@@ -214,6 +214,17 @@ describe('scheduledReportsRouteRepository', () => {
     }
   });
 
+  it('accepts the choice to send only on a regression as a boolean', () => {
+    const schema = scheduledReportsRouteRepository[SCHEDULED_REPORTS_CREATE_ENDPOINT].params;
+    const parse = (onlyOnRegression: unknown) =>
+      schema.safeParse({ path: { serviceName: 'shop' }, body: { ...validBody, onlyOnRegression } });
+
+    expect(parse(true).success).toBe(true);
+    expect(parse(false).success).toBe(true);
+    expect(parse('yes').success).toBe(false);
+    expect(schema.safeParse({ path: { serviceName: 'shop' }, body: validBody }).success).toBe(true);
+  });
+
   it('returns 404 when the Digital Experience feature flag is off', async () => {
     const handler = scheduledReportsRouteRepository[SCHEDULED_REPORTS_LIST_ENDPOINT]
       .handler as unknown as (resources: unknown) => Promise<unknown>;

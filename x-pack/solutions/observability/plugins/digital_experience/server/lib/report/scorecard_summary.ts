@@ -363,6 +363,12 @@ export const describeScorecardHeading = (
   return { title, periods, ...(filtersLine ? { filtersLine } : {}) };
 };
 
+/** The text of the link that opens the scheduled report, to scope, change or stop it. */
+export const MANAGE_REPORT_LABEL = i18n.translate(
+  'xpack.digitalExperience.report.summary.manageReport',
+  { defaultMessage: 'Customize or stop this report' }
+);
+
 /** The text of the link to the live scorecard. */
 export const VIEW_IN_KIBANA_LABEL = i18n.translate(
   'xpack.digitalExperience.report.summary.viewInKibana',
@@ -376,7 +382,9 @@ export const buildScorecardSummary = (
   scorecardUrl?: string,
   scope?: { filters?: OverviewFilters; kuery?: string },
   /** The scorecard of each worst page, by page, which its row links to. */
-  pageLinks?: ReadonlyMap<string, string>
+  pageLinks?: ReadonlyMap<string, string>,
+  /** Where to customize or stop the scheduled report that sends this summary. */
+  manageUrl?: string
 ): string => {
   const { coreWebVitals, sections, worstPages } = report;
   const { title, periods, filtersLine } = describeScorecardHeading(
@@ -388,6 +396,7 @@ export const buildScorecardSummary = (
 
   const highlights = formatHighlights(sections);
   const viewLink = scorecardUrl ? markdownLink(VIEW_IN_KIBANA_LABEL, scorecardUrl) : undefined;
+  const manageLink = manageUrl ? markdownLink(MANAGE_REPORT_LABEL, manageUrl) : undefined;
 
   return [
     markdownHeading(2, title),
@@ -398,5 +407,6 @@ export const buildScorecardSummary = (
     ...sections.map(formatSectionTable),
     ...(worstPages.length > 0 ? [formatWorstPagesTable(worstPages, pageLinks)] : []),
     ...(viewLink ? [viewLink] : []),
+    ...(manageLink ? [manageLink] : []),
   ].join('\n\n');
 };

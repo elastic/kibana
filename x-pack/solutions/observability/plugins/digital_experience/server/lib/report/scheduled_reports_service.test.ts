@@ -418,6 +418,28 @@ describe('scheduled_reports_service', () => {
       expect(reports[0].connectorId).toBeUndefined();
     });
 
+    it('returns the choice to send only on a regression of a schedule', async () => {
+      const { services, managedWorkflows, workflowsManagement } = makeServices();
+      const id = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-1`;
+      managedWorkflows.listInstalledWorkflowStates.mockResolvedValue([
+        makeState(id, {
+          templateValues: { ...makeState(id).templateValues, onlyOnRegression: true },
+        }),
+      ]);
+      workflowsManagement.getWorkflowsByIds.mockResolvedValue([
+        { id, enabled: true, lastUpdatedAt: '2026-11-20T09:00:00.000Z' },
+      ]);
+
+      const { reports } = await listScheduledReports({
+        services,
+        request: makeRequest(),
+        serviceName: 'shop',
+        logger,
+      });
+
+      expect(reports[0].onlyOnRegression).toBe(true);
+    });
+
     it('omits connectorName without failing when caller lacks Actions read access', async () => {
       const { services, managedWorkflows, workflowsManagement, actionsClient } = makeServices();
       const id = `${DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW_ID}-1`;
@@ -771,6 +793,36 @@ describe('scheduled_reports_service', () => {
         ).rejects.toMatchObject({ output: { statusCode: 403 } });
         expect(ctx.requestManagedWorkflows.install).not.toHaveBeenCalled();
       });
+    });
+
+    it('stores and returns the choice to send only on a regression, and leaves it out otherwise', async () => {
+      const ctx = makeServices();
+      ctx.managedWorkflows.getInstalledWorkflowState.mockImplementation(
+        async (workflowId: string) => makeState(workflowId)
+      );
+      const create = (input: ScheduledReportInput) =>
+        createScheduledReport({
+          services: ctx.services,
+          request: makeRequest(),
+          serviceName: 'shop',
+          input,
+          logger,
+        });
+
+      const gated = await create(makeInput({ onlyOnRegression: true }));
+      const everyRun = await create(makeInput({ onlyOnRegression: false }));
+      const unset = await create(makeInput());
+
+      expect(gated.onlyOnRegression).toBe(true);
+      expect(ctx.requestManagedWorkflows.install.mock.calls[0][2].values.onlyOnRegression).toBe(
+        true
+      );
+      for (const [index, report] of [everyRun, unset].entries()) {
+        expect(report).not.toHaveProperty('onlyOnRegression');
+        expect(
+          ctx.requestManagedWorkflows.install.mock.calls[index + 1][2].values
+        ).not.toHaveProperty('onlyOnRegression');
+      }
     });
 
     it('rejects callers lacking connector execute privileges with 403', async () => {

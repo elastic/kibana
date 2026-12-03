@@ -918,4 +918,56 @@ describe('ScheduleReportFlyout', () => {
       ).toBeInTheDocument();
     });
   });
+  describe('sending only on a regression', () => {
+    it('sends every run by default and says what the switch does', async () => {
+      fetchMock.mockResolvedValue(EXISTING_REPORT);
+      renderFlyout();
+
+      expect(
+        screen.getByTestId('digitalExperienceScheduleReportOnlyOnRegression')
+      ).not.toBeChecked();
+      expect(screen.getByText(/A report you run yourself is always sent/)).toBeInTheDocument();
+
+      const recipientInput = within(
+        screen.getByTestId('digitalExperienceScheduleReportRecipients')
+      ).getByRole('combobox');
+      fireEvent.change(recipientInput, { target: { value: 'team@example.com' } });
+      fireEvent.keyDown(recipientInput, { key: 'Enter', code: 'Enter' });
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(fetchMock.mock.calls[0][1].params.body).not.toHaveProperty('onlyOnRegression');
+    });
+
+    it('saves the choice when it is on', async () => {
+      fetchMock.mockResolvedValue(EXISTING_REPORT);
+      renderFlyout();
+      const recipientInput = within(
+        screen.getByTestId('digitalExperienceScheduleReportRecipients')
+      ).getByRole('combobox');
+      fireEvent.change(recipientInput, { target: { value: 'team@example.com' } });
+      fireEvent.keyDown(recipientInput, { key: 'Enter', code: 'Enter' });
+
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportOnlyOnRegression'));
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(fetchMock.mock.calls[0][1].params.body.onlyOnRegression).toBe(true);
+    });
+
+    it('opens a report that sends only on a regression with the switch on, and can turn it off', async () => {
+      fetchMock.mockResolvedValue(EXISTING_REPORT);
+      renderFlyout({ report: { ...EXISTING_REPORT, onlyOnRegression: true } });
+      const regressionSwitch = screen.getByTestId(
+        'digitalExperienceScheduleReportOnlyOnRegression'
+      );
+      expect(regressionSwitch).toBeChecked();
+
+      fireEvent.click(regressionSwitch);
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(fetchMock.mock.calls[0][1].params.body).not.toHaveProperty('onlyOnRegression');
+    });
+  });
 });

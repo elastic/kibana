@@ -74,17 +74,20 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
             filters: '{{ consts.filters }}',
             kuery: '{{ consts.kuery }}',
             lookback_days: 7,
+            only_on_regression: false,
             time_zone: 'UTC',
           },
         },
         {
           name: 'scorecard_pdf',
           type: 'digital-experience.renderScorecardPdf',
+          if: '${{ steps.scorecard.output.should_send == true }}',
           with: { report: '${{ steps.scorecard.output.report }}', time_zone: 'UTC' },
         },
         {
           name: 'send_email',
           type: 'email',
+          if: '${{ steps.scorecard.output.should_send == true }}',
           'connector-id': 'email-connector-1',
           with: {
             to: ['team@example.com'],
@@ -232,6 +235,7 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
         {
           name: 'send_slack_message',
           type: 'slack2.sendMessage',
+          if: '${{ steps.scorecard.output.should_send == true }}',
           'connector-id': 'slack-connector-1',
           with: {
             channel: 'C0123456789',
@@ -241,6 +245,7 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
         {
           name: 'send_slack_pdf',
           type: 'slack2.uploadFile',
+          if: '${{ steps.scorecard.output.should_send == true }}',
           'connector-id': 'slack-connector-1',
           with: {
             channel: 'C0123456789',
@@ -271,6 +276,7 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
       expect(byId.steps[2]).toEqual({
         name: 'send_slack',
         type: 'slack_api.postMessage',
+        if: '${{ steps.scorecard.output.should_send == true }}',
         'connector-id': 'slack-api-1',
         with: {
           channelIds: ['C0123456789'],
@@ -294,6 +300,7 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
         {
           name: 'send_slack',
           type: 'slack',
+          if: '${{ steps.scorecard.output.should_send == true }}',
           'connector-id': 'slack-webhook-1',
           with: { message: '{{ steps.scorecard.output.slack_summary }}' },
         },
@@ -314,6 +321,7 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
         {
           name: 'send_teams',
           type: 'teams',
+          if: '${{ steps.scorecard.output.should_send == true }}',
           'connector-id': 'teams-connector-1',
           with: { message: '{{ steps.scorecard.output.teams_summary }}' },
         },
@@ -349,6 +357,37 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
 
       expect(parsed.steps).toHaveLength(5);
       expect(parsed.steps[3].with.channel).toBe('C1\nsteps: []');
+    });
+  });
+  describe('sending only on a regression', () => {
+    it('does not ask for it by default', () => {
+      expect(render().steps[0].with.only_on_regression).toBe(false);
+    });
+
+    it('asks the scorecard step for it', () => {
+      expect(render({ onlyOnRegression: true }).steps[0].with.only_on_regression).toBe(true);
+    });
+
+    it('holds back the PDF and every delivery step on the answer of the scorecard step', () => {
+      const parsed = render({
+        slack: { connectorId: 'slack-connector-1', connectorTypeId: '.slack2', channel: 'C1' },
+        teams: { connectorId: 'teams-connector-1' },
+        onlyOnRegression: true,
+      });
+
+      expect(stepNames(parsed)).toEqual([
+        'scorecard',
+        'scorecard_pdf',
+        'send_email',
+        'send_slack_message',
+        'send_slack_pdf',
+        'send_teams',
+      ]);
+      const [scorecard, ...gated] = parsed.steps as Array<{ if?: string }>;
+      expect(scorecard.if).toBeUndefined();
+      expect(gated.map((step) => step.if)).toEqual(
+        gated.map(() => '${{ steps.scorecard.output.should_send == true }}')
+      );
     });
   });
 });

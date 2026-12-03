@@ -63,6 +63,12 @@ export const InputSchema = lazySchema(() =>
       .describe(
         'How many full days ending yesterday to report on, compared with the same number before.'
       ),
+    only_on_regression: z
+      .boolean()
+      .default(false)
+      .describe(
+        'When true, `should_send` is true only if something got worse than in the previous period, or the run was started by hand.'
+      ),
     time_zone: z
       .string()
       .min(1)
@@ -164,6 +170,16 @@ export const OutputSchema = lazySchema(() =>
     teams_summary: z
       .string()
       .describe('The key numbers and their change, as a short Microsoft Teams message (Markdown).'),
+    has_regression: z
+      .boolean()
+      .describe(
+        'Whether a measure got worse than in the previous period, or the Core Web Vitals assessment starts to fail.'
+      ),
+    should_send: z
+      .boolean()
+      .describe(
+        'Whether to deliver the report: always, unless `only_on_regression` is set and nothing got worse. A run started by hand always delivers. Use it as the `if` of the steps that deliver.'
+      ),
   })
 );
 
@@ -208,7 +224,7 @@ export const getScorecardReportStepCommonDefinition: CommonStepDefinition<
     lookback_days: 7
     time_zone: "UTC"
 \`\`\`
-Use \`{{ steps.scorecard.output.summary }}\` as the message of an email step, \`{{ steps.scorecard.output.slack_summary }}\` as the text of a Slack step and \`{{ steps.scorecard.output.teams_summary }}\` as the message of a Microsoft Teams step.`,
+Set \`only_on_regression: true\` and give the steps that deliver the report \`if: "\${{ steps.scorecard.output.should_send == true }}"\` to send it only when something got worse. Use \`{{ steps.scorecard.output.summary }}\` as the message of an email step, \`{{ steps.scorecard.output.slack_summary }}\` as the text of a Slack step and \`{{ steps.scorecard.output.teams_summary }}\` as the message of a Microsoft Teams step.`,
     ],
   },
   inputSchema: InputSchema,

@@ -266,6 +266,9 @@ export function ScheduleReportFlyout({
   const [filterValueInput, setFilterValueInput] = useState('');
   const [filterError, setFilterError] = useState<string | undefined>();
   const [kuery, setKuery] = useState<string>(() => report?.kuery ?? defaultKuery ?? '');
+  const [onlyOnRegression, setOnlyOnRegression] = useState<boolean>(
+    () => report?.onlyOnRegression ?? false
+  );
   const [enabled, setEnabled] = useState<boolean>(() => report?.enabled ?? true);
 
   const [submitted, setSubmitted] = useState(false);
@@ -693,6 +696,7 @@ export function ScheduleReportFlyout({
           }
         : {}),
       ...(teamsChosen ? { teams: { connectorId: teamsConnectorId } } : {}),
+      ...(onlyOnRegression ? { onlyOnRegression: true } : {}),
       enabled,
     };
 
@@ -1318,6 +1322,29 @@ export function ScheduleReportFlyout({
               ) : null}
             </>
           )}
+
+          <EuiSpacer size="m" />
+
+          <EuiFormRow
+            fullWidth
+            helpText={i18n.translate(
+              'xpack.digitalExperience.reports.scheduleForm.onlyOnRegressionHelp',
+              {
+                defaultMessage:
+                  'Skips a scheduled run in which no measure got worse than in the previous period. A report you run yourself is always sent, and a skipped run still shows as completed.',
+              }
+            )}
+          >
+            <EuiSwitch
+              label={i18n.translate(
+                'xpack.digitalExperience.reports.scheduleForm.onlyOnRegressionLabel',
+                { defaultMessage: 'Send only when something got worse' }
+              )}
+              checked={onlyOnRegression}
+              onChange={(event) => setOnlyOnRegression(event.target.checked)}
+              data-test-subj="digitalExperienceScheduleReportOnlyOnRegression"
+            />
+          </EuiFormRow>
 
           <EuiSpacer size="m" />
 

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
   EuiBadge,
@@ -17,6 +17,7 @@ import {
   EuiFlexItem,
   EuiLink,
   EuiSpacer,
+  EuiText,
   EuiTitle,
   EuiToolTip,
   useGeneratedHtmlId,
@@ -36,6 +37,7 @@ import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, REPORTS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useFormatters } from '../../../hooks/use_formatters';
 import { useKibanaServices } from '../../../hooks/use_kibana_services';
+import { useQueryParam } from '../../../hooks/use_query_param';
 import { getChannelLabel, getReportChannels } from './delivery_channels';
 import { describeSchedule, REPORT_TYPE_LABELS } from './describe_schedule';
 import { ScheduleReportFlyout } from './schedule_report_flyout';
@@ -230,6 +232,20 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
   const [pendingIds, setPendingIds] = useState<ReadonlySet<string>>(() => new Set());
   const [flyout, setFlyout] = useState<FlyoutState | undefined>();
 
+  // The link at the end of a report opens that schedule's flyout. The param is dropped once it has
+  // been handled, so closing the flyout does not open it again and a reload shows the table.
+  const { value: scheduleParam, setValue: setScheduleParam } = useQueryParam('schedule');
+  useEffect(() => {
+    if (!scheduleParam || isLoading || error) {
+      return;
+    }
+    const linked = reports?.find(({ id }) => id === scheduleParam);
+    if (linked && canSchedule) {
+      setFlyout({ mode: 'edit', report: linked });
+    }
+    setScheduleParam(undefined);
+  }, [scheduleParam, isLoading, error, reports, canSchedule, setScheduleParam]);
+
   const runRowAction = async (id: string, operation: () => Promise<void>) => {
     setPendingIds((prev) => new Set(prev).add(id));
     try {
@@ -387,7 +403,19 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
       name: i18n.translate('xpack.digitalExperience.reports.scheduled.scheduleColumn', {
         defaultMessage: 'Schedule',
       }),
-      render: (schedule: ScheduledReport['schedule']) => describeSchedule(schedule),
+      render: (schedule: ScheduledReport['schedule'], report: ScheduledReport) =>
+        report.onlyOnRegression ? (
+          <>
+            {describeSchedule(schedule)}
+            <EuiText size="xs" color="subdued" data-test-subj="scheduledReportOnlyOnRegression">
+              {i18n.translate('xpack.digitalExperience.reports.scheduled.onlyOnRegression', {
+                defaultMessage: 'Only when something got worse',
+              })}
+            </EuiText>
+          </>
+        ) : (
+          describeSchedule(schedule)
+        ),
     },
     {
       field: 'recipients',

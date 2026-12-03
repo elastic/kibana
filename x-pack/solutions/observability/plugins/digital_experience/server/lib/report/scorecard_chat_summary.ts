@@ -21,6 +21,7 @@ import {
   DIRECTION_LABELS,
   RATING_LABELS,
   SECTION_MARKERS,
+  MANAGE_REPORT_LABEL,
   VERDICT_MARKERS,
   VIEW_IN_KIBANA_LABEL,
   WORST_PAGES_MARKER,
@@ -123,7 +124,9 @@ export const buildScorecardChatSummary = (
   report: ScorecardReport,
   timeZone = 'UTC',
   scorecardUrl?: string,
-  scope?: { filters?: OverviewFilters; kuery?: string }
+  scope?: { filters?: OverviewFilters; kuery?: string },
+  /** Where to customize or stop the scheduled report that posts this message. */
+  manageUrl?: string
 ): string => {
   const markup = MARKUP[format];
   const { bold, link, escape, lineBreak, blockBreak } = markup;
@@ -157,5 +160,6 @@ export const buildScorecardChatSummary = (
     ...sectionBlocks,
     ...(worstPagesBlock ? [worstPagesBlock] : []),
     ...(scorecardUrl ? [link(VIEW_IN_KIBANA_LABEL, scorecardUrl)] : []),
+    ...(manageUrl ? [link(MANAGE_REPORT_LABEL, manageUrl)] : []),
   ].join(blockBreak);
 };

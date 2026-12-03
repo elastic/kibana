@@ -81,6 +81,11 @@ export interface DigitalExperienceScorecardReportTemplateValues extends ManagedW
   slack?: DigitalExperienceReportSlackDelivery;
   /** Posts the report to Microsoft Teams when set. */
   teams?: DigitalExperienceReportTeamsDelivery;
+  /**
+   * Delivers the report only when something got worse than in the previous period, unless it is
+   * run by hand.
+   */
+  onlyOnRegression?: boolean;
 }
 
 // Mirrors `@kbn/apm-types`, which `@kbn/workflows` does not depend on.
@@ -129,6 +134,7 @@ const renderScorecardReportYaml = ({
   recipients = [],
   slack,
   teams,
+  onlyOnRegression = false,
 }: DigitalExperienceScorecardReportTemplateValues): string => {
   const rrule = {
     freq: frequency,
@@ -167,6 +173,7 @@ const renderScorecardReportYaml = ({
       __EMAIL_SUBJECT__: name,
       __RRULE__: rrule,
       __LOOKBACK_DAYS__: lookbackDays,
+      __ONLY_ON_REGRESSION__: onlyOnRegression,
       __TIME_ZONE__: timeZone,
     }),
     // A channel's steps run in the order of this list: email, Slack, then Teams.

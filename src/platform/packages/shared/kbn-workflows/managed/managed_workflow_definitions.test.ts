@@ -247,6 +247,7 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     recipients: ['team@example.com'],
     slack: { connectorId: 'slack-connector-1', connectorTypeId: '.slack2', channel: 'C0123456789' },
     teams: { connectorId: 'teams-connector-1' },
+    onlyOnRegression: true,
   },
 };
 

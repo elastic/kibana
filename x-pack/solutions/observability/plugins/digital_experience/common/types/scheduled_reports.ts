@@ -84,6 +84,11 @@ export interface ScheduledReportInput {
   slack?: ScheduledReportSlackInput;
   /** Posts the summary and a link to the live scorecard to Microsoft Teams. */
   teams?: ScheduledReportTeamsInput;
+  /**
+   * Delivers a scheduled run only when something got worse than in the previous period; a run
+   * started by hand always delivers. Unset delivers every run.
+   */
+  onlyOnRegression?: boolean;
   enabled: boolean;
 }
 

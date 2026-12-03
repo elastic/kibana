@@ -207,6 +207,7 @@ const scheduledReportShape = () => ({
     })
     .optional(),
   teams: z.object({ connectorId: deliveryConnectorId() }).optional(),
+  onlyOnRegression: z.boolean().optional(),
   enabled: z.boolean(),
 });
 

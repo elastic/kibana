@@ -199,6 +199,7 @@ const templateValuesSchema = lazySchema(
         })
         .optional(),
       teams: z.object({ connectorId: z.string() }).optional(),
+      onlyOnRegression: z.boolean().optional(),
     } satisfies Record<keyof DigitalExperienceScorecardReportTemplateValues, z.ZodType>;
 
     return z
@@ -214,6 +215,7 @@ const templateValuesSchema = lazySchema(
           recipients,
           slack,
           teams,
+          onlyOnRegression,
           ...rest
         }) => ({
           ...rest,
@@ -234,6 +236,7 @@ const templateValuesSchema = lazySchema(
               }
             : {}),
           ...(teams !== undefined ? { teams: { connectorId: teams.connectorId } } : {}),
+          ...(onlyOnRegression ? { onlyOnRegression: true } : {}),
         })
       );
   }
@@ -295,6 +298,7 @@ const toTemplateValues = (
         }
       : {}),
     ...(delivery.teams ? { teams: { connectorId: delivery.teams.id } } : {}),
+    ...(input.onlyOnRegression ? { onlyOnRegression: true } : {}),
   };
 };
 
@@ -357,6 +361,7 @@ const toScheduledReport = ({
           },
         }
       : {}),
+    ...(values.onlyOnRegression ? { onlyOnRegression: true } : {}),
     enabled,
     ...(lastRun ? { lastRun } : {}),
   };
