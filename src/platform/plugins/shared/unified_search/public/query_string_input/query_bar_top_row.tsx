@@ -1479,11 +1479,14 @@ export const QueryBarTopRow = React.memo(
 
     function renderQueryInput() {
       const filterButtonGroup = !renderFilterMenuOnly() && renderFilterButtonGroup();
+      const queryText = (props.query as Query | undefined)?.query;
       const queryInput = shouldRenderQueryInput() && (
         <EuiFlexItem data-test-subj="unifiedQueryInput">
           {askAi && isAskAiMode ? (
             <AskAiInput
               suggestedPrompts={askAi.suggestedPrompts}
+              // The text typed in the query bar carries over as the prompt
+              initialPrompt={typeof queryText === 'string' ? queryText : ''}
               onSubmit={askAi.onSubmit}
               onClose={() => setIsAskAiMode(false)}
             />

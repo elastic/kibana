@@ -71,14 +71,20 @@ export const AskAiButton = ({ onClick, buttonRef }: AskAiButtonProps) => (
 );
 
 export interface AskAiInputProps extends AskAiConfig {
+  initialPrompt?: string;
   onClose: () => void;
 }
 
-export const AskAiInput = ({ suggestedPrompts, onSubmit, onClose }: AskAiInputProps) => {
+export const AskAiInput = ({
+  suggestedPrompts,
+  initialPrompt = '',
+  onSubmit,
+  onClose,
+}: AskAiInputProps) => {
   const styles = useMemoCss(askAiInputStyles);
   const inputRef = useRef<HTMLInputElement>(null);
   const promptRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const [prompt, setPrompt] = useState('');
+  const [prompt, setPrompt] = useState(initialPrompt);
   const [isPopoverOpen, setIsPopoverOpen] = useState(true);
   // Measured so the text never runs under the buttons, whatever their rendered width
   const [actionsWidth, setActionsWidth] = useState<number>();

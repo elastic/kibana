@@ -717,6 +717,7 @@ describe('QueryBarTopRowTopRow', () => {
 
   describe('ask AI', () => {
     const getTestProps = (onSubmit: jest.Mock) => ({
+      query: { query: '', language: 'kuery' },
       screenTitle: 'Another Screen',
       isDirty: false,
       indexPatterns: [stubIndexPattern],
@@ -735,7 +736,7 @@ describe('QueryBarTopRowTopRow', () => {
             resolveSubmit = resolve;
           })
       );
-      render(wrapQueryBarTopRowInContext({ ...getTestProps(onSubmit), query: kqlQuery }));
+      render(wrapQueryBarTopRowInContext(getTestProps(onSubmit)));
 
       await userEvent.click(await screen.findByTestId('unifiedSearchAskAiButton'));
 
@@ -757,11 +758,28 @@ describe('QueryBarTopRowTopRow', () => {
       expect(screen.getByTestId('unifiedSearchAskAiSend')).toBeEnabled();
     });
 
+    it('should start the prompt from the text typed in the query input', async () => {
+      const onSubmit = jest.fn();
+      render(
+        wrapQueryBarTopRowInContext({
+          ...getTestProps(onSubmit),
+          query: { query: 'errors in the last hour', language: 'kuery' },
+        })
+      );
+
+      await userEvent.click(await screen.findByTestId('unifiedSearchAskAiButton'));
+      expect(screen.getByTestId('unifiedSearchAskAiInput')).toHaveValue('errors in the last hour');
+      expect(screen.queryByTestId('unifiedSearchAskAiPrompt')).not.toBeInTheDocument();
+
+      await userEvent.keyboard('{enter}');
+      expect(onSubmit).toHaveBeenCalledWith('errors in the last hour', expect.any(AbortSignal));
+    });
+
     it('should submit on Enter and cancel the submission on close', async () => {
       const onSubmit = jest.fn(
         (_prompt: string, _signal: AbortSignal) => new Promise<void>(() => {})
       );
-      render(wrapQueryBarTopRowInContext({ ...getTestProps(onSubmit), query: kqlQuery }));
+      render(wrapQueryBarTopRowInContext(getTestProps(onSubmit)));
 
       await userEvent.click(await screen.findByTestId('unifiedSearchAskAiButton'));
       await userEvent.type(screen.getByTestId('unifiedSearchAskAiInput'), '  my prompt {enter}');
@@ -775,7 +793,7 @@ describe('QueryBarTopRowTopRow', () => {
 
     it('should not submit a prompt longer than the generation accepts', async () => {
       const onSubmit = jest.fn();
-      render(wrapQueryBarTopRowInContext({ ...getTestProps(onSubmit), query: kqlQuery }));
+      render(wrapQueryBarTopRowInContext(getTestProps(onSubmit)));
 
       await userEvent.click(await screen.findByTestId('unifiedSearchAskAiButton'));
       fireEvent.change(screen.getByTestId('unifiedSearchAskAiInput'), {
@@ -790,7 +808,7 @@ describe('QueryBarTopRowTopRow', () => {
 
     it('should not submit on the Enter that confirms an input method editor candidate', async () => {
       const onSubmit = jest.fn();
-      render(wrapQueryBarTopRowInContext({ ...getTestProps(onSubmit), query: kqlQuery }));
+      render(wrapQueryBarTopRowInContext(getTestProps(onSubmit)));
 
       await userEvent.click(await screen.findByTestId('unifiedSearchAskAiButton'));
       fireEvent.change(screen.getByTestId('unifiedSearchAskAiInput'), {
@@ -805,7 +823,7 @@ describe('QueryBarTopRowTopRow', () => {
     });
 
     it('should close on Escape once the suggested prompts are hidden', async () => {
-      render(wrapQueryBarTopRowInContext({ ...getTestProps(jest.fn()), query: kqlQuery }));
+      render(wrapQueryBarTopRowInContext(getTestProps(jest.fn())));
 
       await userEvent.click(await screen.findByTestId('unifiedSearchAskAiButton'));
       await userEvent.keyboard('{Escape}');
@@ -817,7 +835,7 @@ describe('QueryBarTopRowTopRow', () => {
     });
 
     it('should navigate the suggested prompts with the arrow keys', async () => {
-      render(wrapQueryBarTopRowInContext({ ...getTestProps(jest.fn()), query: kqlQuery }));
+      render(wrapQueryBarTopRowInContext(getTestProps(jest.fn())));
 
       await userEvent.click(await screen.findByTestId('unifiedSearchAskAiButton'));
       const prompts = await screen.findAllByTestId('unifiedSearchAskAiPrompt');
@@ -835,24 +853,18 @@ describe('QueryBarTopRowTopRow', () => {
 
     it('should leave Ask AI mode when switching to ES|QL', async () => {
       const testProps = getTestProps(jest.fn());
-      const { rerender } = render(wrapQueryBarTopRowInContext({ ...testProps, query: kqlQuery }));
+      const { rerender } = render(wrapQueryBarTopRowInContext(testProps));
 
       await userEvent.click(await screen.findByTestId('unifiedSearchAskAiButton'));
       rerender(wrapQueryBarTopRowInContext({ ...testProps, query: esqlQuery }));
-      rerender(wrapQueryBarTopRowInContext({ ...testProps, query: kqlQuery }));
+      rerender(wrapQueryBarTopRowInContext(testProps));
 
       expect(await screen.findByTestId('unifiedSearchAskAiButton')).toBeInTheDocument();
       expect(screen.queryByTestId('unifiedSearchAskAiInput')).not.toBeInTheDocument();
     });
 
     it('should not render the Ask AI button when the query input is disabled', async () => {
-      render(
-        wrapQueryBarTopRowInContext({
-          ...getTestProps(jest.fn()),
-          query: kqlQuery,
-          isDisabled: true,
-        })
-      );
+      render(wrapQueryBarTopRowInContext({ ...getTestProps(jest.fn()), isDisabled: true }));
 
       expect(await screen.findByTestId('queryInput')).toBeInTheDocument();
       expect(screen.queryByTestId('unifiedSearchAskAiButton')).not.toBeInTheDocument();
