@@ -13,6 +13,7 @@ import type {
   AttachmentTimelineEvent,
   BrowserApiToolMetadata,
   ChatAgentEvent,
+  DynamicToolDefinition,
   MetadataFieldValue,
   PreExecutionWorkflowStepData,
   RoundInput,
@@ -354,10 +355,13 @@ export const runDefaultAgentMode: RunChatAgentFn = async (
   // The tools of the active attachments no rendered event describes get a notice ahead of the
   // history: a conversation stored before attachment events existed carries its attachments on
   // its messages, and a summary stored before bound tools were dynamic hides their events without
-  // carrying their definitions. The events of the run reach `prepare`, so resolving at render
-  // time reflects them.
+  // carrying their definitions. Resolved once, on the first prompt build: the notice is part of
+  // the cached prompt prefix, so when a tool of the run updates one of these attachments, its
+  // event carries the new definitions and the notice keeps the old ones.
+  let unannouncedBoundToolDefinitions: Promise<DynamicToolDefinition[]> | undefined;
   processedConversation.unannouncedBoundToolDefinitions = () =>
-    attachmentDynamicTools.unannouncedDefinitions(renderedAttachmentEvents);
+    (unannouncedBoundToolDefinitions ??=
+      attachmentDynamicTools.unannouncedDefinitions(renderedAttachmentEvents));
 
   // Started before the tool setup so a 'first' hook overlaps it, as the skill selection below does.
   const cycleHooks = new CycleHookRuntime({

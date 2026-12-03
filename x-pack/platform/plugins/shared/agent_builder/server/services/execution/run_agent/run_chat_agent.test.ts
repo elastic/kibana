@@ -1957,6 +1957,24 @@ describe('runDefaultAgentMode attachment bound tools', () => {
     ]);
   });
 
+  it('keeps the notice of the attachments no event announces stable within the run', async () => {
+    const legacyDefinition: DynamicToolDefinition = { ...definition, tool_id: 'legacy.bound' };
+    // the run's tools then update the legacy attachment: its new version is announced
+    mockAttachmentDynamicTools.unannouncedDefinitions
+      .mockResolvedValueOnce([legacyDefinition])
+      .mockResolvedValueOnce([]);
+
+    const { processedConversation } = await run();
+    const first = await processedConversation.unannouncedBoundToolDefinitions?.();
+    const second = await processedConversation.unannouncedBoundToolDefinitions?.();
+
+    // resolved once: the notice ahead of the history is part of the cached prompt prefix, so the
+    // update's event carries the new definitions rather than the notice losing the old ones
+    expect(first).toEqual([legacyDefinition]);
+    expect(second).toEqual([legacyDefinition]);
+    expect(mockAttachmentDynamicTools.unannouncedDefinitions).toHaveBeenCalledTimes(1);
+  });
+
   it('counts an event the summary hides as not announcing its tools', async () => {
     const hiddenEvent = attachmentEventFixture({ id: 'hidden' });
     const visibleEvent = attachmentEventFixture({ id: 'visible', attachmentId: 'att-2' });
