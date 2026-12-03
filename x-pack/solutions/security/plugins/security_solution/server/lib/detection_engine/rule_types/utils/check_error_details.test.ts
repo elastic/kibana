@@ -7,7 +7,7 @@
 
 import { errors } from '@elastic/elasticsearch';
 import { fromKueryExpression } from '@kbn/es-query';
-import { checkErrorDetails, isAuthenticationFailure } from './check_error_details';
+import { checkErrorDetails } from './check_error_details';
 
 describe('checkErrorDetails', () => {
   describe('syntax errors', () => {
@@ -251,125 +251,36 @@ Error: ResponseError: search_phase_execution_exception
     });
   });
 
-  describe('authentication failures', () => {
-    const authenticationFailureReason =
-      'unable to authenticate with provided credentials and anonymous access is not allowed for this request';
-    const authenticationFailureMessage = `security_exception\n\tRoot causes:\n\t\tsecurity_exception: ${authenticationFailureReason}`;
-    const authenticationFailureResponse = {
-      errBody: {
-        error: {
-          root_cause: [{ type: 'security_exception', reason: authenticationFailureReason }],
-          type: 'security_exception',
-          reason: authenticationFailureReason,
-        },
-      },
-    };
-
-    it('should mark an authentication failure as user error from an Error, a string and a search response body', () => {
-      expect(checkErrorDetails(new Error(authenticationFailureMessage))).toEqual({
-        isUserError: true,
-      });
-      expect(checkErrorDetails(authenticationFailureMessage)).toEqual({ isUserError: true });
-      expect(checkErrorDetails(authenticationFailureResponse)).toEqual({ isUserError: true });
-    });
-
-    it('should keep marking authorization security_exceptions as user errors', () => {
-      const error = new Error(
-        'security_exception: action [indices:data/read/search] is unauthorized for user [analyst]'
+  describe('authentication errors', () => {
+    // An expired, revoked or deleted rule API key fails every request with a 401 security_exception
+    // until the rule owner re-saves or re-enables the rule, which mints a new key. The security
+    // rule type wrapper only sees it from a request made before the pre-run index check, such as
+    // the exception list fetch, which rethrows it with this prefix. The two reasons are the
+    // stateful Elasticsearch wording and the Serverless (UIAM) wording; both must stay user errors
+    // or dead keys count against the rule-run SLO (https://github.com/elastic/kibana/issues/287128).
+    const esClientMessage = (reason: string) =>
+      `security_exception\n\tRoot causes:\n\t\tsecurity_exception: ${reason}`;
+    const exceptionListFetchError = (reason: string) =>
+      new Error(
+        `unable to fetch exception list items, message: "${esClientMessage(
+          reason
+        )}" full error: "ResponseError: ${esClientMessage(reason)}"`
       );
 
-      expect(checkErrorDetails(error)).toEqual({ isUserError: true });
+    it.each([
+      [
+        'stateful',
+        'unable to authenticate with provided credentials and anonymous access is not allowed for this request',
+      ],
+      ['Serverless', 'failed to authenticate cloud API key: [0xD38358]'],
+    ])('should mark a %s API key authentication failure as user error', (_, reason) => {
+      expect(checkErrorDetails(exceptionListFetchError(reason))).toEqual({ isUserError: true });
     });
 
-    describe('isAuthenticationFailure', () => {
-      it('should detect the failure from an Error, a string and a search response body', () => {
-        expect(isAuthenticationFailure(new Error(authenticationFailureMessage))).toBe(true);
-        expect(isAuthenticationFailure(authenticationFailureMessage)).toBe(true);
-        expect(isAuthenticationFailure(authenticationFailureResponse)).toBe(true);
-      });
-
-      it('should not detect a security_exception that is not an authentication failure', () => {
-        expect(
-          isAuthenticationFailure(
-            new Error('security_exception: action [indices:data/read/search] is unauthorized')
-          )
-        ).toBe(false);
-      });
-
-      it('should not detect an authentication reason that is not a security_exception', () => {
-        expect(isAuthenticationFailure(new Error(authenticationFailureReason))).toBe(false);
-        expect(isAuthenticationFailure(undefined)).toBe(false);
-        expect(isAuthenticationFailure({ errBody: { error: {} } })).toBe(false);
-      });
-
-      it('should detect the failure in a shard failure rendered by createErrorsFromShard', () => {
-        expect(
-          isAuthenticationFailure(
-            `index: "logs-a-000001" reason: "${authenticationFailureReason}" type: "security_exception"`
-          )
-        ).toBe(true);
-        expect(
-          isAuthenticationFailure(
-            `index: "logs-a-000001" reason: "all shards failed" type: "search_phase_execution_exception" caused by reason: "${authenticationFailureReason}" caused by type: "security_exception"`
-          )
-        ).toBe(true);
-        expect(
-          isAuthenticationFailure(
-            `index: "logs-a-000001" reason: "${authenticationFailureReason}" type: "illegal_argument_exception"`
-          )
-        ).toBe(false);
-      });
-
-      it('should detect the failure in a root cause wrapped by another exception type', () => {
-        const wrappedResponse = {
-          errBody: {
-            error: {
-              root_cause: [{ type: 'security_exception', reason: authenticationFailureReason }],
-              type: 'search_phase_execution_exception',
-              reason: 'all shards failed',
-            },
-          },
-        };
-
-        expect(isAuthenticationFailure(wrappedResponse)).toBe(true);
-        // The generic security_exception entry only reads the top-level type, so this is the case
-        // the explicit check adds.
-        expect(checkErrorDetails(wrappedResponse)).toEqual({ isUserError: true });
-      });
-
-      it('should not detect a reason that only quotes the authentication failure text', () => {
-        const verificationError = new Error(
-          'verification_exception: Found 1 problem\nline 1:20: Unknown column [security_exception unable to authenticate]'
-        );
-        const verificationResponse = {
-          errBody: {
-            error: {
-              root_cause: [{ type: 'verification_exception', reason: verificationError.message }],
-              type: 'verification_exception',
-              reason: verificationError.message,
-            },
-          },
-        };
-
-        expect(isAuthenticationFailure(verificationError)).toBe(false);
-        expect(isAuthenticationFailure(verificationResponse)).toBe(false);
-        // Still a user error, through the verification_exception entry.
-        expect(checkErrorDetails(verificationError)).toEqual({ isUserError: true });
-        expect(checkErrorDetails(verificationResponse)).toEqual({ isUserError: true });
-      });
-
-      it('should not detect a security_exception body whose reason is an authorization failure', () => {
-        expect(
-          isAuthenticationFailure({
-            errBody: {
-              error: {
-                type: 'security_exception',
-                reason: 'action [indices:data/read/search] is unauthorized for user [analyst]',
-              },
-            },
-          })
-        ).toBe(false);
-      });
+    it('should mark an API key authentication failure from a shard failure string as user error', () => {
+      const error =
+        'index: "logs-a-000001" reason: "unable to authenticate with provided credentials and anonymous access is not allowed for this request" type: "security_exception"';
+      expect(checkErrorDetails(error)).toEqual({ isUserError: true });
     });
   });
 

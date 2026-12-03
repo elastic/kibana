@@ -66,67 +66,6 @@ const isUserErrorReason = (errorString: string): boolean =>
   USER_ERROR_REASON_SUBSTRINGS.some((reason) => errorString.includes(reason)) ||
   isFielddataUserError(errorString);
 
-interface EsErrorCause {
-  type?: unknown;
-  reason?: unknown;
-}
-
-interface EsErrorBody extends EsErrorCause {
-  root_cause?: EsErrorCause[];
-}
-
-interface SearchErrorWithBody {
-  errBody: { error: EsErrorBody };
-}
-
-/**
- * Narrows to the `KbnSearchError` shape carrying an Elasticsearch error body.
- */
-const isSearchErrorWithBody = (error: unknown): error is SearchErrorWithBody =>
-  (error as SearchErrorWithBody)?.errBody?.error != null;
-
-// Reason Elasticsearch returns with a 401 security_exception when the credentials on the request
-// are rejected, e.g. the rule's API key has expired or was invalidated.
-const AUTHENTICATION_FAILURE_REASON = 'unable to authenticate';
-
-// How the failure reads in an error message, as a type and reason pair rather than two words found
-// anywhere, so a reason that merely quotes them, e.g. an unknown column name in an ES|QL
-// verification_exception, is not taken for an authentication failure. The Elasticsearch client
-// renders each cause of a response error as `<type>: <reason>`, in the message head and in its
-// "Root causes" lines, and KbnServerError keeps that message. createErrorsFromShard renders a shard
-// failure as `reason: "<reason>" type: "<type>"`, or `caused by reason: ... caused by type: ...`.
-const AUTHENTICATION_FAILURE_MESSAGE_PATTERNS = [
-  new RegExp(`security_exception: ${AUTHENTICATION_FAILURE_REASON}`),
-  new RegExp(
-    `reason: "${AUTHENTICATION_FAILURE_REASON}[^"]*" (?:caused by )?type: "security_exception"`
-  ),
-];
-
-const isAuthenticationFailureMessage = (message: string): boolean =>
-  AUTHENTICATION_FAILURE_MESSAGE_PATTERNS.some((pattern) => pattern.test(message));
-
-const isAuthenticationFailureCause = ({ type, reason }: EsErrorCause): boolean =>
-  type === 'security_exception' &&
-  typeof reason === 'string' &&
-  reason.includes(AUTHENTICATION_FAILURE_REASON);
-
-/**
- * Returns true when Elasticsearch rejected the credentials on the request, as opposed to a
- * security_exception for an action the authenticated user is not authorized to perform. A
- * structured body is checked at its top level and in each root cause, so the failure is still
- * found when another exception type, e.g. search_phase_execution_exception, wraps it.
- */
-export const isAuthenticationFailure = (error: unknown): boolean => {
-  if (isSearchErrorWithBody(error)) {
-    const esError = error.errBody.error;
-    return [esError, ...(esError.root_cause ?? [])].some(isAuthenticationFailureCause);
-  }
-  if (error instanceof Error) {
-    return isAuthenticationFailureMessage(error.message);
-  }
-  return typeof error === 'string' && isAuthenticationFailureMessage(error);
-};
-
 /**
  *
  * @param error
@@ -155,16 +94,6 @@ export const checkErrorDetails = (error: unknown): { isUserError: boolean } => {
 
   // The response size depends on the rule's query and the data it matches.
   if (isMaximumResponseSizeExceededError(error)) {
-    return { isUserError: true };
-  }
-
-  // An expired or invalidated API key fails every run with this error until the rule owner
-  // re-saves or re-enables the rule, which mints a new key; Kibana does not recover on its own.
-  // That holds whether the key was supplied by the user or granted by Kibana from the user's
-  // session, so it is a user error regardless of who created the key. The explicit check also
-  // finds the failure in a root cause when another exception type wraps it, which the generic
-  // security_exception entry below misses.
-  if (isAuthenticationFailure(error)) {
     return { isUserError: true };
   }
 

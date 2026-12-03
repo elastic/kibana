@@ -144,29 +144,6 @@ describe('esqlExecutor', () => {
       expect(result).toHaveProperty('errors', ['Unknown Error']);
     });
 
-    describe('authentication failures', () => {
-      const authenticationFailureReason =
-        'unable to authenticate with provided credentials and anonymous access is not allowed for this request';
-      it('should return result with user error equal true', async () => {
-        (
-          ruleServices.scopedClusterClient.asCurrentUser.esql.asyncQuery as unknown as jest.Mock
-        ).mockRejectedValue(
-          new KbnServerError(`security_exception: ${authenticationFailureReason}`, 401, {
-            error: {
-              root_cause: [{ type: 'security_exception', reason: authenticationFailureReason }],
-              type: 'security_exception',
-              reason: authenticationFailureReason,
-            },
-          })
-        );
-
-        const result = await esqlExecutor(mockedArguments);
-
-        expect(result).toHaveProperty('success', false);
-        expect(result).toHaveProperty('userError', true);
-      });
-    });
-
     it.each([
       // Thrown by the Alerting Framework's scoped cluster client when Task Manager cancels the run
       'ES|QL search has been aborted due to cancelled execution',
