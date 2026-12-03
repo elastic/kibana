@@ -145,6 +145,20 @@ export const FLYOUT_ALERT_ID_COPIED = i18n.translate(
   }
 );
 
+export const FLYOUT_LOADING_TRIGGERED = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.flyout.loading.triggered',
+  {
+    defaultMessage: 'triggered time',
+  }
+);
+
+export const FLYOUT_LOADING_STATUS = i18n.translate(
+  'xpack.alertingV2EpisodesUi.details.flyout.loading.status',
+  {
+    defaultMessage: 'status',
+  }
+);
+
 export const FLYOUT_INFO_BLOCK_SEVERITY = i18n.translate(
   'xpack.alertingV2EpisodesUi.details.flyout.infoBlock.severity',
   {

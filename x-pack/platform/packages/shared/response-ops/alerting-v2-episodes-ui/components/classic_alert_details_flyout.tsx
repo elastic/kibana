@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo } from 'react';
 import { EuiDescriptionList, EuiEmptyPrompt } from '@elastic/eui';
 import { useQuery } from '@kbn/react-query';
 import { FlyoutTemplate, type FlyoutTabBarProps, type FlyoutTabProps } from '@kbn/flyout-template';
@@ -30,7 +30,11 @@ import {
   AlertDetailsTitleSkeleton,
   AlertEpisodeDescriptionListSkeleton,
 } from './details/section_skeletons';
-import { AlertDetailsFrame } from './details/alert_details_frame';
+import {
+  AlertDetailsFrame,
+  useAlertDetailsFrame,
+  type AlertDetailsTabId,
+} from './details/alert_details_frame';
 import { CLASSIC_SOURCE_LABEL, ELASTIC_SOURCE_ICON } from '../source_labels';
 import type { EpisodeAction } from '../actions';
 import { mapClassicAlertToEpisode } from '../classic_alerts/utils/map_alert';
@@ -57,8 +61,6 @@ type AlertFieldsTableAlert = React.ComponentProps<typeof AlertFieldsTable>['aler
 const toAlertFieldsTableAlert = (fields: ClassicAlertFields): AlertFieldsTableAlert =>
   fields as unknown as AlertFieldsTableAlert;
 
-type TabId = 'overview' | 'fields';
-
 const TABS: FlyoutTabProps[] = [
   {
     id: 'overview',
@@ -66,7 +68,8 @@ const TABS: FlyoutTabProps[] = [
     'data-test-subj': 'classicAlertEpisodeOverviewTab',
   },
   {
-    id: 'fields',
+    // Shares the Universal Data container tab's id, so the selection holds across both kinds.
+    id: 'metadata',
     label: i18n.CLASSIC_ALERT_DETAILS_FIELDS_TAB,
     'data-test-subj': 'classicAlertEpisodeFieldsTab',
   },
@@ -152,7 +155,10 @@ export const ClassicAlertDetailsFlyoutContent = ({
   actions,
   onSuccess,
 }: ClassicAlertDetailsFlyoutProps) => {
-  const [selectedTabId, setSelectedTabId] = useState<TabId>('overview');
+  const { selectedTabId: requestedTabId, setSelectedTabId } = useAlertDetailsFrame();
+  // The frame keeps the tab across alert kinds. A tab only Universal alerts have, such as
+  // Timeline, renders as Overview here without losing the selection.
+  const selectedTabId = requestedTabId === 'metadata' ? 'metadata' : 'overview';
   const ruleTypeIds =
     useAdditionalEpisodesDataSource()?.ruleTypeIds ?? CLASSIC_OBS_AND_STACK_RULE_TYPE_IDS;
 
@@ -277,7 +283,7 @@ export const ClassicAlertDetailsFlyoutContent = ({
       tabs={showTabs ? TABS : undefined}
       tabBarProps={TAB_BAR_PROPS}
       selectedTabId={selectedTabId}
-      onTabChange={(tabId) => setSelectedTabId(tabId as TabId)}
+      onTabChange={(tabId) => setSelectedTabId(tabId as AlertDetailsTabId)}
     >
       <FlyoutTemplate.Header title={isLoading ? <AlertDetailsTitleSkeleton /> : title}>
         <FlyoutTemplate.Header.Badge
@@ -308,7 +314,7 @@ export const ClassicAlertDetailsFlyoutContent = ({
               )}
             </FlyoutTemplate.Body.TabPanel>
             <FlyoutTemplate.Body.TabPanel
-              tabId="fields"
+              tabId="metadata"
               data-test-subj="classicAlertEpisodeFieldsTabPanel"
             >
               {loadedAlert ? (
@@ -352,7 +358,11 @@ export const ClassicAlertDetailsFlyoutContent = ({
 export const ClassicAlertDetailsFlyout = (props: ClassicAlertDetailsFlyoutProps) => {
   const { onClose } = props;
   return (
-    <AlertDetailsFrame onClose={onClose} data-test-subj={CLASSIC_ALERT_DETAILS_FLYOUT_TEST_SUBJ}>
+    <AlertDetailsFrame
+      alertId={props.alertId}
+      onClose={onClose}
+      data-test-subj={CLASSIC_ALERT_DETAILS_FLYOUT_TEST_SUBJ}
+    >
       <ClassicAlertDetailsFlyoutContent {...props} />
     </AlertDetailsFrame>
   );

@@ -40,11 +40,12 @@ export const AlertEpisodeDescriptionListSkeleton = ({
   >
     {Array.from({ length: rows }, (_, index) => (
       <EuiFlexGroup key={index} gutterSize="m" responsive={false} alignItems="center">
+        {/* Each EUI skeleton is a progressbar, so a labelled wrapper hides them to announce once. */}
         <EuiFlexItem grow={1}>
-          <EuiSkeletonText lines={1} size="s" />
+          <EuiSkeletonText lines={1} size="s" aria-hidden={ariaLabel ? true : undefined} />
         </EuiFlexItem>
         <EuiFlexItem grow={2}>
-          <EuiSkeletonText lines={1} size="s" />
+          <EuiSkeletonText lines={1} size="s" aria-hidden={ariaLabel ? true : undefined} />
         </EuiFlexItem>
       </EuiFlexGroup>
     ))}
@@ -109,6 +110,8 @@ export const AlertDetailsTitleSkeleton = () => (
 );
 
 export interface AlertDetailsValueSkeletonProps {
+  /** Names the value that loads, so screen readers announce "Loading <value>". */
+  contentAriaLabel: string;
   width?: number;
   height?: number;
 }
@@ -118,6 +121,7 @@ export interface AlertDetailsValueSkeletonProps {
  * block, a badge or the description. It holds the value's space so the header keeps its height.
  */
 export const AlertDetailsValueSkeleton = ({
+  contentAriaLabel,
   width = 80,
   height = 16,
 }: AlertDetailsValueSkeletonProps) => (
@@ -125,6 +129,7 @@ export const AlertDetailsValueSkeleton = ({
     width={width}
     height={height}
     borderRadius="s"
+    contentAriaLabel={contentAriaLabel}
     data-test-subj="alertDetailsValueSkeleton"
   />
 );

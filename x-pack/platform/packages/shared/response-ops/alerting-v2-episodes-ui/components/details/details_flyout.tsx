@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { Suspense, useMemo, useState } from 'react';
+import React, { Suspense, useMemo } from 'react';
 import { EuiBadge, EuiFlexGroup, EuiLink, EuiPanel, EuiToolTip } from '@elastic/eui';
 import { css, Global } from '@emotion/react';
 import { alertAttachmentConverter, useManualAddToChat } from '@kbn/alerting-v2-browser-shared';
@@ -42,7 +42,11 @@ import { EMPTY_VALUE } from '../../constants';
 import { getConnectorSource, useEpisodeSource } from '../../source_labels';
 import { formatDateTime } from '../../utils/format_date_time';
 import { formatMetadataListDuration } from './translations';
-import { AlertDetailsFrame, useAlertDetailsFrame } from './alert_details_frame';
+import {
+  AlertDetailsFrame,
+  useAlertDetailsFrame,
+  type AlertDetailsTabId,
+} from './alert_details_frame';
 import {
   AlertDetailsTitleSkeleton,
   AlertDetailsValueSkeleton,
@@ -53,8 +57,6 @@ import type { AlertEpisodeDetailsServices } from './types';
 import * as i18n from './translations';
 import * as flappingI18n from '../flapping/translations';
 import { FlappingPopover } from '../flapping/flapping_badge';
-
-type TabId = 'overview' | 'timeline' | 'metadata';
 
 export const ALERT_EPISODE_DETAILS_FLYOUT_TEST_SUBJ = 'alertingV2EpisodeFlyout';
 const FLYOUT_FOOTER_TEST_SUBJ = 'alertingV2EpisodeFlyoutFooter';
@@ -167,7 +169,6 @@ export const AlertEpisodeDetailsFlyoutContent = ({
   getRuleDetailsHref,
   getEpisodeDetailsHref,
 }: AlertEpisodeDetailsFlyoutProps) => {
-  const [tab, setTab] = useState<TabId>('overview');
   const invalidateEpisodeQueries = useInvalidateEpisodeQueries();
 
   const {
@@ -243,10 +244,10 @@ export const AlertEpisodeDetailsFlyoutContent = ({
     [menuActions, episodes, viewDetailsHref, invalidateEpisodeQueries]
   );
 
-  const { openStackedFlyout } = useAlertDetailsFrame();
+  const { openStackedFlyout, selectedTabId: tab, setSelectedTabId } = useAlertDetailsFrame();
 
   const handleTabChange = (tabId: string) => {
-    setTab(tabId as TabId);
+    setSelectedTabId(tabId as AlertDetailsTabId);
   };
 
   const tabs = [
@@ -293,13 +294,16 @@ export const AlertEpisodeDetailsFlyoutContent = ({
   // Header description: triggered timestamp.
   const triggeredAt = episode?.triggered_at ?? undefined;
   const dateFormat = services.uiSettings.get('dateFormat') ?? undefined;
-  const descriptionSkeleton = isLoading ? <AlertDetailsValueSkeleton width={160} /> : undefined;
+  const descriptionSkeleton = isLoading ? (
+    <AlertDetailsValueSkeleton contentAriaLabel={i18n.FLYOUT_LOADING_TRIGGERED} width={160} />
+  ) : undefined;
   const descriptionNode = triggeredAt
     ? formatDateTime(triggeredAt, dateFormat)
     : descriptionSkeleton;
-  const emptyValue = isLoading ? <AlertDetailsValueSkeleton /> : EMPTY_VALUE;
 
   // Info block values
+  const getEmptyValue = (contentAriaLabel: string) =>
+    isLoading ? <AlertDetailsValueSkeleton contentAriaLabel={contentAriaLabel} /> : EMPTY_VALUE;
   const durationMs = episode?.duration;
   const assigneeUid = episodeAction?.lastAssigneeUid ?? undefined;
   const episodeData = parseEpisodeDataJson(episode?.episode_data);
@@ -330,7 +334,11 @@ export const AlertEpisodeDetailsFlyoutContent = ({
             {status ? (
               <AlertEpisodeStatusHealth status={status} />
             ) : (
-              <AlertDetailsValueSkeleton width={56} height={12} />
+              <AlertDetailsValueSkeleton
+                contentAriaLabel={i18n.FLYOUT_LOADING_STATUS}
+                width={56}
+                height={12}
+              />
             )}
           </FlyoutTemplate.Header.Badge>
         )}
@@ -393,7 +401,7 @@ export const AlertEpisodeDetailsFlyoutContent = ({
                 <AlertEpisodeSeverityBadge severity={normalizedSeverity} />
               </span>
             ) : (
-              emptyValue
+              getEmptyValue(i18n.FLYOUT_INFO_BLOCK_SEVERITY)
             )}
           </FlyoutTemplate.Header.InfoBlock>
         )}
@@ -405,7 +413,7 @@ export const AlertEpisodeDetailsFlyoutContent = ({
          */}
         <FlyoutTemplate.Header.InfoBlock title={i18n.FLYOUT_INFO_BLOCK_ASSIGNEE}>
           {isLoading ? (
-            <AlertDetailsValueSkeleton />
+            <AlertDetailsValueSkeleton contentAriaLabel={i18n.FLYOUT_INFO_BLOCK_ASSIGNEE} />
           ) : (
             (assigneeInlineControl ?? (
               <AlertEpisodeAssigneeCell
@@ -418,7 +426,9 @@ export const AlertEpisodeDetailsFlyoutContent = ({
 
         {/* Duration */}
         <FlyoutTemplate.Header.InfoBlock title={i18n.FLYOUT_INFO_BLOCK_DURATION}>
-          {durationMs != null ? formatMetadataListDuration(durationMs) : emptyValue}
+          {durationMs != null
+            ? formatMetadataListDuration(durationMs)
+            : getEmptyValue(i18n.FLYOUT_INFO_BLOCK_DURATION)}
         </FlyoutTemplate.Header.InfoBlock>
 
         {alertUrl && (
@@ -606,7 +616,11 @@ export const AlertEpisodeDetailsFlyoutContent = ({
 export const AlertEpisodeDetailsFlyout = (props: AlertEpisodeDetailsFlyoutProps) => {
   const { onClose } = props;
   return (
-    <AlertDetailsFrame onClose={onClose} data-test-subj={ALERT_EPISODE_DETAILS_FLYOUT_TEST_SUBJ}>
+    <AlertDetailsFrame
+      alertId={props.episodeId}
+      onClose={onClose}
+      data-test-subj={ALERT_EPISODE_DETAILS_FLYOUT_TEST_SUBJ}
+    >
       <AlertEpisodeDetailsFlyoutContent {...props} />
     </AlertDetailsFrame>
   );

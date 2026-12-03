@@ -360,6 +360,20 @@ describe('AlertEpisodeDetailsFlyout', () => {
       expect(screen.getAllByTestId('alertDetailsValueSkeleton')).toHaveLength(5);
     });
 
+    it('names each header value skeleton, so none announces as an empty "Loading"', () => {
+      render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
+
+      [
+        'Loading triggered time',
+        'Loading status',
+        'Loading Severity',
+        'Loading Assignee',
+        'Loading Duration',
+      ].forEach((name) => {
+        expect(screen.getByRole('progressbar', { name })).toBeInTheDocument();
+      });
+    });
+
     it('keeps the metadata tab and shows a skeleton until the alert loads', () => {
       render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
 

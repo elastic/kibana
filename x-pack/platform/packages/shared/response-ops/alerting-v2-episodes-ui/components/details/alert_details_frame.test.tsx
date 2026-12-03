@@ -16,12 +16,14 @@ import {
 
 const mockEuiFlyout = jest.fn();
 const mockEuiFlyoutMount = jest.fn();
+const mockGetFlyoutManagerStore = jest.fn();
 
 jest.mock('@elastic/eui', () => {
   const actual = jest.requireActual('@elastic/eui');
   const react = jest.requireActual('react');
   return {
     ...actual,
+    getFlyoutManagerStore: () => mockGetFlyoutManagerStore(),
     EuiFlyout: (props: Record<string, unknown>) => {
       mockEuiFlyout(props);
       react.useEffect(() => mockEuiFlyoutMount(props['data-test-subj']), []);
@@ -29,6 +31,18 @@ jest.mock('@elastic/eui', () => {
     },
   };
 });
+
+/** Stands in for EUI's flyout manager, whose session stack the Jest `EuiFlyout` does not fill. */
+const mockFlyoutManager = (topMainFlyoutId?: string) => {
+  const goBack = jest.fn();
+  mockGetFlyoutManagerStore.mockReturnValue({
+    getState: () => ({
+      sessions: topMainFlyoutId ? [{ mainFlyoutId: topMainFlyoutId }] : [],
+    }),
+    goBack,
+  });
+  return goBack;
+};
 
 const flyoutProps = (dataTestSubj: string) =>
   mockEuiFlyout.mock.calls.filter(([props]) => props['data-test-subj'] === dataTestSubj).at(-1)![0];
@@ -64,14 +78,33 @@ const DetailsWithStackedFlyout = ({ alertId }: { alertId: string }) => {
   );
 };
 
+/** Details with tab controls that read and write the tab the frame keeps. */
+const DetailsWithTabs = () => {
+  const { selectedTabId, setSelectedTabId } = useAlertDetailsFrame();
+  return (
+    <FlyoutTemplate onClose={jest.fn()}>
+      <FlyoutTemplate.Header title="Details" />
+      <FlyoutTemplate.Body>
+        <span data-test-subj="selectedTab">{selectedTabId}</span>
+        <button
+          type="button"
+          data-test-subj="pickTimeline"
+          onClick={() => setSelectedTabId('timeline')}
+        />
+      </FlyoutTemplate.Body>
+    </FlyoutTemplate>
+  );
+};
+
 describe('AlertDetailsFrame', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockFlyoutManager();
   });
 
   it('opens a maskless overlay in the alert details history group', () => {
     render(
-      <AlertDetailsFrame onClose={jest.fn()} data-test-subj="frame">
+      <AlertDetailsFrame alertId="a" onClose={jest.fn()} data-test-subj="frame">
         <Details title="First" />
       </AlertDetailsFrame>
     );
@@ -90,7 +123,12 @@ describe('AlertDetailsFrame', () => {
     const pagination = { currentIndex: 1, total: 3, onPrevious: jest.fn(), onNext: jest.fn() };
 
     render(
-      <AlertDetailsFrame onClose={jest.fn()} pagination={pagination} data-test-subj="frame">
+      <AlertDetailsFrame
+        alertId="a"
+        onClose={jest.fn()}
+        pagination={pagination}
+        data-test-subj="frame"
+      >
         <Details title="First" />
       </AlertDetailsFrame>
     );
@@ -100,14 +138,14 @@ describe('AlertDetailsFrame', () => {
 
   it('keeps one flyout mounted while the details inside it change', () => {
     const { rerender } = render(
-      <AlertDetailsFrame onClose={jest.fn()} data-test-subj="frame">
+      <AlertDetailsFrame alertId="a" onClose={jest.fn()} data-test-subj="frame">
         <Details key="first" title="First" />
       </AlertDetailsFrame>
     );
     expect(screen.getByText('First body')).toBeInTheDocument();
 
     rerender(
-      <AlertDetailsFrame onClose={jest.fn()} data-test-subj="frame">
+      <AlertDetailsFrame alertId="a" onClose={jest.fn()} data-test-subj="frame">
         <Details key="second" title="Second" />
       </AlertDetailsFrame>
     );
@@ -116,9 +154,27 @@ describe('AlertDetailsFrame', () => {
     expect(mockEuiFlyoutMount).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps the selected tab while the details inside the frame are swapped', () => {
+    const { rerender } = render(
+      <AlertDetailsFrame alertId="a" onClose={jest.fn()} data-test-subj="frame">
+        <DetailsWithTabs />
+      </AlertDetailsFrame>
+    );
+    expect(screen.getByTestId('selectedTab')).toHaveTextContent('overview');
+
+    act(() => screen.getByTestId('pickTimeline').click());
+    rerender(
+      <AlertDetailsFrame alertId="b" onClose={jest.fn()} data-test-subj="frame">
+        <DetailsWithTabs key="other" />
+      </AlertDetailsFrame>
+    );
+
+    expect(screen.getByTestId('selectedTab')).toHaveTextContent('timeline');
+  });
+
   describe('stacked flyout', () => {
     const renderFrame = (alertId: string) => (
-      <AlertDetailsFrame onClose={jest.fn()} data-test-subj="frame">
+      <AlertDetailsFrame alertId={alertId} onClose={jest.fn()} data-test-subj="frame">
         <DetailsWithStackedFlyout alertId={alertId} />
       </AlertDetailsFrame>
     );
@@ -135,17 +191,56 @@ describe('AlertDetailsFrame', () => {
       });
     });
 
-    it('stays open when the details inside the frame are swapped, such as for another alert', () => {
+    it('stays open when the details inside the frame are swapped for the same alert', () => {
       const { rerender } = render(renderFrame('a'));
       act(() => screen.getByTestId('openStacked').click());
 
       rerender(
-        <AlertDetailsFrame onClose={jest.fn()} data-test-subj="frame">
-          <Details title="Other alert" />
+        <AlertDetailsFrame alertId="a" onClose={jest.fn()} data-test-subj="frame">
+          <Details title="Same alert" />
         </AlertDetailsFrame>
       );
 
       expect(screen.getByText('a runbook')).toBeInTheDocument();
+    });
+
+    it('goes back from the stacked flyout when the shown alert changes', () => {
+      const { rerender } = render(renderFrame('a'));
+      act(() => screen.getByTestId('openStacked').click());
+      const goBack = mockFlyoutManager(flyoutProps('stacked').id);
+
+      rerender(renderFrame('b'));
+
+      expect(goBack).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not go back when the stacked flyout is not the one on top', () => {
+      const { rerender } = render(renderFrame('a'));
+      act(() => screen.getByTestId('openStacked').click());
+      const goBack = mockFlyoutManager('someOtherFlyout');
+
+      rerender(renderFrame('b'));
+
+      expect(goBack).not.toHaveBeenCalled();
+    });
+
+    it('does not go back when the shown alert stays the same', () => {
+      const { rerender } = render(renderFrame('a'));
+      act(() => screen.getByTestId('openStacked').click());
+      const goBack = mockFlyoutManager(flyoutProps('stacked').id);
+
+      rerender(renderFrame('a'));
+
+      expect(goBack).not.toHaveBeenCalled();
+    });
+
+    it('clears once EUI reports it closed', () => {
+      render(renderFrame('a'));
+      act(() => screen.getByTestId('openStacked').click());
+
+      act(() => flyoutProps('stacked').onClose());
+
+      expect(screen.queryByText('a runbook')).not.toBeInTheDocument();
     });
   });
 });

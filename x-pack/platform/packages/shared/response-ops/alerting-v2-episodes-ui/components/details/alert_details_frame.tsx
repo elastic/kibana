@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
+import { getFlyoutManagerStore } from '@elastic/eui';
 import type { EuiFlyoutMenuPagination } from '@elastic/eui';
 import { FlyoutTemplate } from '@kbn/flyout-template';
 import { useAlertDetailsFlyoutWidth } from './use_alert_details_flyout_width';
@@ -29,8 +30,17 @@ export interface AlertDetailsStackedFlyout {
   'data-test-subj'?: string;
 }
 
+/** The tabs of the alert details. Classic alerts show `overview` and `metadata` (Fields). */
+export type AlertDetailsTabId = 'overview' | 'timeline' | 'metadata';
+
+/** Fixed id so the frame can tell when the stacked flyout is the one on top. */
+const STACKED_FLYOUT_ID = 'alertDetailsStackedFlyout';
+
 interface AlertDetailsFrameContextValue {
   openStackedFlyout: (flyout: AlertDetailsStackedFlyout) => void;
+  /** The tab the user picked. It lives in the frame, so it holds while the shown alert changes. */
+  selectedTabId: AlertDetailsTabId;
+  setSelectedTabId: (tabId: AlertDetailsTabId) => void;
 }
 
 const AlertDetailsFrameContext = createContext<AlertDetailsFrameContextValue | null>(null);
@@ -45,6 +55,8 @@ export const useAlertDetailsFrame = (): AlertDetailsFrameContextValue => {
 };
 
 export interface AlertDetailsFrameProps {
+  /** Id of the alert the frame currently shows. A change closes the stacked flyout. */
+  alertId: string;
   onClose: () => void;
   pagination?: EuiFlyoutMenuPagination;
   'data-test-subj'?: string;
@@ -56,6 +68,7 @@ export interface AlertDetailsFrameProps {
  * details declared inside it change, so moving between alerts of either kind keeps one flyout open.
  */
 export const AlertDetailsFrame = ({
+  alertId,
   onClose,
   pagination,
   'data-test-subj': dataTestSubj,
@@ -64,7 +77,24 @@ export const AlertDetailsFrame = ({
   const initialWidth = useAlertDetailsFlyoutWidth();
   const [stackedFlyout, setStackedFlyout] = useState<AlertDetailsStackedFlyout>();
   const closeStackedFlyout = useCallback(() => setStackedFlyout(undefined), []);
-  const contextValue = useMemo(() => ({ openStackedFlyout: setStackedFlyout }), []);
+  const [selectedTabId, setSelectedTabId] = useState<AlertDetailsTabId>('overview');
+  const contextValue = useMemo(
+    () => ({ openStackedFlyout: setStackedFlyout, selectedTabId, setSelectedTabId }),
+    [selectedTabId]
+  );
+
+  /*
+   * The stacked flyout holds the content of the alert it was opened from. When the shown alert
+   * changes, EUI's `goBack` closes it from the top of the history and returns to the details. Its
+   * `onClose` then clears the state. Unmounting it directly would make EUI close the whole group.
+   */
+  useEffect(() => {
+    const store = getFlyoutManagerStore();
+    const { sessions } = store.getState();
+    if (sessions.at(-1)?.mainFlyoutId === STACKED_FLYOUT_ID) {
+      store.goBack();
+    }
+  }, [alertId]);
 
   return (
     <AlertDetailsFrameContext.Provider value={contextValue}>
@@ -89,6 +119,7 @@ export const AlertDetailsFrame = ({
        */}
       {stackedFlyout && (
         <FlyoutTemplate
+          id={STACKED_FLYOUT_ID}
           type="overlay"
           ownFocus={false}
           resizable

@@ -556,6 +556,7 @@ export const EpisodesTable = ({
        */
       return (
         <AlertDetailsFrame
+          alertId={hit.id}
           onClose={closeFlyout}
           pagination={pagination}
           data-test-subj={
