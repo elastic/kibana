@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { displayName, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { wrapError } from '../../errors';
@@ -22,29 +22,38 @@ export function defineRoleMappingPostRoutes({ router }: RouteDefinitionParams) {
         },
       },
       validate: {
-        params: schema.object({
-          name: schema.string(),
+        params: z.strictObject({
+          name: displayName.warn({ label: 'security.role_mapping.name' }),
         }),
-        body: schema.object({
-          roles: schema.arrayOf(schema.string(), { defaultValue: [], maxSize: 100 }),
-          role_templates: schema.arrayOf(
-            schema.object({
-              // Not validating `template` because the ES API currently accepts invalid payloads here.
-              // We allow this as well so that existing mappings can be updated via our Role Management UI
-              template: schema.any(),
-              format: schema.maybe(
-                schema.oneOf([schema.literal('string'), schema.literal('json')])
-              ),
-            }),
-            { defaultValue: [], maxSize: 100 }
+        body: z.strictObject({
+          roles: z
+            .array(displayName.warn({ label: 'security.role_mapping.roles' }))
+            .max(100)
+            .default([]),
+          role_templates: z
+            .array(
+              z.strictObject({
+                // Not validating `template` because the ES API currently accepts invalid payloads here.
+                // We allow this as well so that existing mappings can be updated via our Role Management UI
+                template: z.unknown().nonoptional(),
+                format: z.enum(['string', 'json']).optional(),
+              })
+            )
+            .max(100)
+            .default([]),
+          enabled: z.preprocess(
+            (value) =>
+              typeof value === 'string' && ['true', 'false'].includes(value.toLowerCase())
+                ? value.toLowerCase() === 'true'
+                : value,
+            z.boolean()
           ),
-          enabled: schema.boolean(),
           // Also lax on validation here because the real rules get quite complex,
           // and keeping this in sync (and testable!) with ES could prove problematic.
           // We do not interpret any of these rules within this route handler;
           // they are simply passed to ES for processing.
-          rules: schema.object({}, { unknowns: 'allow' }),
-          metadata: schema.object({}, { unknowns: 'allow' }),
+          rules: z.looseObject({}).default({}),
+          metadata: z.looseObject({}).default({}),
         }),
       },
     },
