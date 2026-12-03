@@ -335,4 +335,30 @@ describe('buildScorecardSummary', () => {
   it('leaves the pages out without any that fail', () => {
     expect(buildScorecardSummary(report())).not.toContain('Pages failing Core Web Vitals');
   });
+
+  it('links a worst page to the scorecard of that page when it has a link', () => {
+    const page = {
+      pageLoads: 10,
+      lcpP75Ms: 4200,
+      inpP75Ms: 120,
+      clsP75: 0.02,
+      failing: ['lcp' as const],
+      jsErrors: null,
+    };
+    const summary = buildScorecardSummary(
+      report({
+        worstPages: [
+          { ...page, page: '/products/{slug}' },
+          { ...page, page: '/cart' },
+        ],
+      }),
+      'UTC',
+      undefined,
+      undefined,
+      new Map([['/products/{slug}', 'http://kibana/app/x?filters=a (b)']])
+    );
+
+    expect(summary).toContain('| [`/products/{slug}`](http://kibana/app/x?filters=a%20%28b%29) |');
+    expect(summary).toContain('| `/cart` |');
+  });
 });

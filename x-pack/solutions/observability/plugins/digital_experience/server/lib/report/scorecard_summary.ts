@@ -321,7 +321,10 @@ const formatSectionTable = ({ id, title, measures }: ScorecardSection): string =
   );
 };
 
-const formatWorstPagesTable = (worstPages: ScorecardWorstPage[]): string => {
+const formatWorstPagesTable = (
+  worstPages: ScorecardWorstPage[],
+  pageLinks?: ReadonlyMap<string, string>
+): string => {
   const headers = Object.values(WORST_PAGES_COLUMNS);
   // The vitals that are not good stand out, so what to fix on a page is visible at a glance.
   const vitalCell = (page: ScorecardWorstPage, vital: ScorecardWorstPage['failing'][number]) => {
@@ -334,7 +337,9 @@ const formatWorstPagesTable = (worstPages: ScorecardWorstPage[]): string => {
     return page.failing.includes(vital) ? `**${value}**` : value;
   };
   const rows = worstPages.map((page) => [
-    markdownCode(page.page),
+    pageLinks?.has(page.page)
+      ? markdownLink(markdownCode(page.page), pageLinks.get(page.page) ?? '')
+      : markdownCode(page.page),
     page.pageLoads.toLocaleString('en-US'),
     vitalCell(page, 'lcp'),
     vitalCell(page, 'inp'),
@@ -360,7 +365,9 @@ export const buildScorecardSummary = (
   }: ScorecardReport,
   timeZone = 'UTC',
   scorecardUrl?: string,
-  scope?: { filters?: OverviewFilters; kuery?: string }
+  scope?: { filters?: OverviewFilters; kuery?: string },
+  /** The scorecard of each worst page, by page, which its row links to. */
+  pageLinks?: ReadonlyMap<string, string>
 ): string => {
   const safeServiceName = escapeMarkdown(serviceName);
   const environmentLabel =
@@ -410,7 +417,7 @@ export const buildScorecardSummary = (
     formatAssessment(coreWebVitals),
     ...(highlights ? [highlights] : []),
     ...sections.map(formatSectionTable),
-    ...(worstPages.length > 0 ? [formatWorstPagesTable(worstPages)] : []),
+    ...(worstPages.length > 0 ? [formatWorstPagesTable(worstPages, pageLinks)] : []),
     ...(viewLink ? [viewLink] : []),
   ].join('\n\n');
 };
