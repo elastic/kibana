@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { createKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { createMemoryHistory } from 'history';
 import {
   ALERTS_LIST_APP_STATE_KEY,

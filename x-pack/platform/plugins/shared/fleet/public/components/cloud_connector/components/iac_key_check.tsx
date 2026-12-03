@@ -109,6 +109,16 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   const onTemplateRecordedRef = useRef(onTemplateRecorded);
   onTemplateRecordedRef.current = onTemplateRecorded;
 
+  // A render can finish after the host has unmounted this check (it keys the check by identity),
+  // for example when the user switched identity while the update was rendering.
+  const isMountedRef = useRef(false);
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const onTemplateRendered = useCallback(
     ({ key, blueprintId, blueprintVersion }: TemplateRendered) => {
       // Runs on the "Update CloudFormation stack" click, once the render succeeded and the console
@@ -122,6 +132,11 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
       setLaunchedFor({ connectorId: cloudConnectorId, integrationsKey });
 
       if (!writeOnRender) {
+        // The host stores these once its own flow succeeds; a launch from a check it has since
+        // unmounted (the user switched identity mid-render) no longer belongs to that flow.
+        if (!isMountedRef.current) {
+          return;
+        }
         // The host records the template details once its own flow succeeds (the onboarding writes it
         // after Deploy), so a launch the user never applies leaves the connector untouched.
         onTemplateRecordedRef.current?.(

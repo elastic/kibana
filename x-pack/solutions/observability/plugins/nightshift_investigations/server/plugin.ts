@@ -68,8 +68,9 @@ import { createShouldIncludeExplanations } from './online_evals/should_include_e
 import {
   alertOutcomeJudges,
   memoryJudges,
+  recoveryDueDiligenceJudges,
   referenceFreeJudges,
-  wikiJudges,
+  knowledgeUseJudges,
 } from './online_evals/judges';
 import { obtainSandboxStepDefinition } from './step_definitions/obtain_sandbox';
 import { composeHydrateNotificationsStepDefinition } from './step_definitions/compose_hydrate_notifications';
@@ -154,21 +155,19 @@ import type {
   NightshiftInvestigationsServerStart,
   NightshiftInvestigationsSetupDeps,
   NightshiftInvestigationsStartDeps,
+  SlackChannelBindingChecker,
 } from './types';
 
 type ManagedWorkflowsClient = Awaited<
   ReturnType<WorkflowsExtensionsServerPluginStart['initManagedWorkflowsClient']>
 >;
 
-export class NightshiftInvestigationsPlugin
-  implements
-    Plugin<
-      NightshiftInvestigationsServerSetup,
-      NightshiftInvestigationsServerStart,
-      NightshiftInvestigationsSetupDeps,
-      NightshiftInvestigationsStartDeps
-    >
-{
+export class NightshiftInvestigationsPlugin implements Plugin<
+  NightshiftInvestigationsServerSetup,
+  NightshiftInvestigationsServerStart,
+  NightshiftInvestigationsSetupDeps,
+  NightshiftInvestigationsStartDeps
+> {
   private readonly logger: Logger;
   private workflowsManagement?: NightshiftInvestigationsSetupDeps['workflowsManagement'];
   private workflowsExtensionsStart?: NightshiftInvestigationsStartDeps['workflowsExtensions'];
@@ -205,6 +204,7 @@ export class NightshiftInvestigationsPlugin
   private telemetry?: NightshiftTelemetryClient;
   private taskManager?: NightshiftInvestigationsStartDeps['taskManager'];
   private detectionSnapshotContributor?: DetectionSnapshotContributor;
+  private slackChannelBindingChecker?: SlackChannelBindingChecker;
   private decisionTreesEnabled = false;
   private assistantEnabled = false;
 
@@ -281,7 +281,8 @@ export class NightshiftInvestigationsPlugin
     for (const judge of [
       ...referenceFreeJudges,
       ...alertOutcomeJudges,
-      ...wikiJudges,
+      ...recoveryDueDiligenceJudges,
+      ...knowledgeUseJudges,
       ...memoryJudges,
     ]) {
       plugins.evals?.registerEvaluator(judge);
@@ -778,8 +779,6 @@ export class NightshiftInvestigationsPlugin
             telemetry,
             logger: this.logger.get('online_evals'),
             isEnabled: () => this.wikiEnabled || this.memoryEnabled || this.decisionTreesEnabled,
-            isWikiEnabled: () => this.wikiEnabled,
-            isDecisionTreesEnabled: () => this.decisionTreesEnabled,
           })
         );
       }
@@ -798,6 +797,7 @@ export class NightshiftInvestigationsPlugin
             return start.userProfile;
           },
           isUniversalAlertingAvailable: () => this.alertingVTwo !== undefined,
+          getSlackChannelBindingChecker: () => this.slackChannelBindingChecker,
           isWikiEnabled: () => this.wikiEnabled,
           listSandboxConnectors,
           listSandboxConnectorTypes,
@@ -877,6 +877,12 @@ export class NightshiftInvestigationsPlugin
           throw new Error('Detection snapshot contributor is already registered');
         }
         this.detectionSnapshotContributor = contributor;
+      },
+      registerSlackChannelBindingChecker: (checker) => {
+        if (this.slackChannelBindingChecker) {
+          throw new Error('Slack channel binding checker is already registered');
+        }
+        this.slackChannelBindingChecker = checker;
       },
     };
   }
