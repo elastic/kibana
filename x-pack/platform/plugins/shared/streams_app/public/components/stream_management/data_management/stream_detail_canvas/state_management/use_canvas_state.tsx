@@ -24,9 +24,9 @@ const CanvasCreateHistoryContext =
   React.createContext<React.MutableRefObject<CanvasCreateHistoryHandlers> | null>(null);
 
 const noopCreateHistory: CanvasCreateHistoryHandlers = {
-  hold: () => {},
+  record: () => {},
   reset: () => {},
-  discard: () => {},
+  rebase: () => {},
 };
 
 const useCanvasStateSelector = CanvasStateContext.useSelector;
@@ -84,15 +84,8 @@ export const useCanvasIsSaving = () => {
   );
 };
 
-/** True from the moment a processing flyout save is staged until it persists or fails. */
-export const useCanvasIsSavingProcessing = () => {
-  return useCanvasStateSelector((state) => state.context.savingComponentIntent === 'processing');
-};
-
-/** The unit a routing flyout save last staged, if any. */
-export const useCanvasRoutingStagedUnit = () => {
-  return useCanvasStateSelector((state) => state.context.routingStagedUnit);
-};
+export const useCanvasFlyoutStagedUnit = (): Unit | undefined =>
+  useCanvasStateSelector((state) => state.context.flyoutStagedUnit);
 
 export const useCanvasIsInitializing = () => {
   return useCanvasStateSelector(

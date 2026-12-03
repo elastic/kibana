@@ -1,5 +1,5 @@
 {
-  "sha1": "76aed38416eb3acbada58df88ce3eab8542334ce",
+  "sha1": "c068e563c266bc7fd0e155bc6bd8ef220f950e84",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -46,8 +46,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
-        "line": 90,
-        "column": 13
+        "line": 140,
+        "column": 11
       }
     },
     {
@@ -60,8 +60,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
-        "line": 97,
-        "column": 7
+        "line": 155,
+        "column": 18
       }
     },
     {
@@ -74,8 +74,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
-        "line": 114,
-        "column": 90
+        "line": 176,
+        "column": 28
       }
     },
     {
@@ -88,8 +88,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
-        "line": 128,
-        "column": 9
+        "line": 194,
+        "column": 32
       }
     },
     {
@@ -102,8 +102,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
-        "line": 162,
-        "column": 41
+        "line": 234,
+        "column": 11
       }
     },
     {
@@ -116,8 +116,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
-        "line": 128,
-        "column": 9
+        "line": 194,
+        "column": 32
       }
     },
     {
@@ -130,8 +130,36 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
-        "line": 162,
-        "column": 41
+        "line": 234,
+        "column": 11
+      }
+    },
+    {
+      "id": "330bc4659d4e93d-227afb62d504b0e",
+      "title": "Service map grouping puts each service in the smallest saved group it matches, and the rest in one group",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
+        "line": 303,
+        "column": 8
+      }
+    },
+    {
+      "id": "330bc4659d4e93d-7611de203529469",
+      "title": "Service map grouping matches saved groups in the selected environment",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@local-serverless-observability_complete"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
+        "line": 352,
+        "column": 24
       }
     },
     {
@@ -144,8 +172,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
-        "line": 223,
-        "column": 14
+        "line": 372,
+        "column": 32
       }
     },
     {
@@ -158,8 +186,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/api/tests/service_map/service_map_grouping.spec.ts",
-        "line": 248,
-        "column": 18
+        "line": 387,
+        "column": 13
       }
     },
     {
