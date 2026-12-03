@@ -90,6 +90,7 @@ import { getPocRememberConflictingVerdictsStepDefinition } from './step_types/po
 import { getPocAskUserStepDefinition } from './step_types/poc_investigation_approach/ask_user_step';
 import { getPocFollowInvestigationApproachStepDefinition } from './step_types/poc_investigation_approach/follow_investigation_approach_step';
 import { getPocCollectClosedInvestigationsStepDefinition } from './step_types/poc_investigation_approach/collect_closed_investigations_step';
+import { getPocPlanLearnedKnowledgeAdjustmentsStepDefinition } from './step_types/poc_learned_knowledge_optimizer/plan_learned_knowledge_adjustments_step';
 import { enumerateSpaceIds } from './lib/enumerate_space_ids';
 import { ThreatIntelSupplyService } from './services/threat_intel_supply';
 import {
@@ -275,6 +276,11 @@ export class AlertZeroPlugin implements Plugin<
         })
       );
       workflowsExtensions.registerStepDefinition(getPocCollectClosedInvestigationsStepDefinition());
+      workflowsExtensions.registerStepDefinition(
+        getPocPlanLearnedKnowledgeAdjustmentsStepDefinition({
+          getContextEngine: () => this.contextEngineStart,
+        })
+      );
     }
     // Outside the optional-plugin guard below: the browser offers this step whenever AlertZero is
     // enabled, and an unregistered step type fails the run before `on-failure: continue` applies.
