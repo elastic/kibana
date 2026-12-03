@@ -302,6 +302,34 @@ describe('the weekly eval pipeline membership', () => {
     expect(weeklySuiteIds.has('threat-intel-enrichment')).toBe(true);
     expect(problems).toEqual([]);
   });
+
+  it('gives every weekly suite an owner channel to post failures to, or lists the omission', () => {
+    // `run_suite.sh` only uploads the suite-owner notify step for a weekly run when the suite's
+    // `slackChannel` is set, so a weekly suite without one fails every week without telling anyone.
+    // Every entry here needs a reason; a weekly suite that is not listed must name its channel.
+    const WEEKLY_SUITES_WITHOUT_OWNER_CHANNEL: Record<string, string> = {
+      'attack-discovery': 'no owner channel has been chosen for this suite yet',
+      workflows: 'no owner channel has been chosen for this suite yet',
+    };
+
+    const problems = [...weeklySuiteIds].flatMap((suiteId) => {
+      const suite = suites.find(({ id }) => id === suiteId);
+      if (!suite || suite.slackChannel) {
+        return [];
+      }
+      return WEEKLY_SUITES_WITHOUT_OWNER_CHANNEL[suiteId]
+        ? []
+        : [
+            `${suiteId}: has a weekly step in llm_evals.yml but no "slackChannel" in ` +
+              `evals.suites.json, so its weekly failures are not posted to any team ` +
+              `(add the channel, or list it here with a reason)`,
+          ];
+    });
+
+    // Guards against the whole check going vacuous on a parse/walk regression.
+    expect(weeklySuiteIds.size).toBeGreaterThan(0);
+    expect(problems).toEqual([]);
+  });
 });
 
 describe('evals.suites.json weeklyEisModelGroups', () => {
