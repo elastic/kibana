@@ -1,23 +1,74 @@
 {
-  "catalog_version": "2026.12.0",
+  "catalog_version": "2026.12.1",
   "sources": {
-    "semconv_http": { "kind": "otel_semconv", "ref": "https://opentelemetry.io/docs/specs/semconv/http/http-metrics/" },
-    "semconv_rpc": { "kind": "otel_semconv", "ref": "https://opentelemetry.io/docs/specs/semconv/rpc/rpc-metrics/" },
-    "semconv_db": { "kind": "otel_semconv", "ref": "https://opentelemetry.io/docs/specs/semconv/database/database-metrics/" },
-    "semconv_jvm": { "kind": "otel_semconv", "ref": "https://opentelemetry.io/docs/specs/semconv/runtime/jvm-metrics/" },
-    "semconv_system": { "kind": "otel_semconv", "ref": "https://opentelemetry.io/docs/specs/semconv/system/system-metrics/" },
-    "semconv_process": { "kind": "otel_semconv", "ref": "https://opentelemetry.io/docs/specs/semconv/system/process-metrics/" },
-    "semconv_container": { "kind": "otel_semconv", "ref": "https://opentelemetry.io/docs/specs/semconv/system/container-metrics/" },
-    "semconv_k8s": { "kind": "otel_semconv", "ref": "https://opentelemetry.io/docs/specs/semconv/system/k8s-metrics/" },
-    "spanmetrics_connector": { "kind": "otel_collector_component", "ref": "https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/connector/spanmetricsconnector" },
-    "dockerstats_receiver": { "kind": "otel_collector_component", "ref": "https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/dockerstatsreceiver" },
-    "kubeletstats_receiver": { "kind": "otel_collector_component", "ref": "https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/kubeletstatsreceiver" },
-    "k8scluster_receiver": { "kind": "otel_collector_component", "ref": "https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/k8sclusterreceiver" },
-    "elastic_kubernetes": { "kind": "integration", "ref": "Elastic Agent kubernetes integration fields; SIGNAL_TEMPLATES ecs variants (signals/signal_templates.ts)" },
-    "elastic_system": { "kind": "integration", "ref": "Elastic Agent system integration fields; SIGNAL_TEMPLATES ecs variants and system rule templates" },
-    "elastic_apm": { "kind": "integration", "ref": "Elastic APM aggregated metrics (apm.service_transaction.1m); SIGNAL_TEMPLATES service.error_rate" },
-    "kubernetes_otel_rules": { "kind": "integration_rule_template", "ref": "kubernetes_otel rule templates cited in SIGNAL_TEMPLATES" },
-    "nightshift_default": { "kind": "nightshift_default", "ref": "Golden signal reading chosen by Nightshift where the convention defines the metric but no rule" }
+    "semconv_http": {
+      "kind": "otel_semconv",
+      "ref": "https://opentelemetry.io/docs/specs/semconv/http/http-metrics/"
+    },
+    "semconv_rpc": {
+      "kind": "otel_semconv",
+      "ref": "https://opentelemetry.io/docs/specs/semconv/rpc/rpc-metrics/"
+    },
+    "semconv_db": {
+      "kind": "otel_semconv",
+      "ref": "https://opentelemetry.io/docs/specs/semconv/database/database-metrics/"
+    },
+    "semconv_jvm": {
+      "kind": "otel_semconv",
+      "ref": "https://opentelemetry.io/docs/specs/semconv/runtime/jvm-metrics/"
+    },
+    "semconv_system": {
+      "kind": "otel_semconv",
+      "ref": "https://opentelemetry.io/docs/specs/semconv/system/system-metrics/"
+    },
+    "semconv_process": {
+      "kind": "otel_semconv",
+      "ref": "https://opentelemetry.io/docs/specs/semconv/system/process-metrics/"
+    },
+    "semconv_container": {
+      "kind": "otel_semconv",
+      "ref": "https://opentelemetry.io/docs/specs/semconv/system/container-metrics/"
+    },
+    "semconv_k8s": {
+      "kind": "otel_semconv",
+      "ref": "https://opentelemetry.io/docs/specs/semconv/system/k8s-metrics/"
+    },
+    "spanmetrics_connector": {
+      "kind": "otel_collector_component",
+      "ref": "https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/connector/spanmetricsconnector"
+    },
+    "dockerstats_receiver": {
+      "kind": "otel_collector_component",
+      "ref": "https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/dockerstatsreceiver"
+    },
+    "kubeletstats_receiver": {
+      "kind": "otel_collector_component",
+      "ref": "https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/kubeletstatsreceiver"
+    },
+    "k8scluster_receiver": {
+      "kind": "otel_collector_component",
+      "ref": "https://github.com/open-telemetry/opentelemetry-collector-contrib/tree/main/receiver/k8sclusterreceiver"
+    },
+    "elastic_kubernetes": {
+      "kind": "integration",
+      "ref": "Elastic Agent kubernetes integration fields; SIGNAL_TEMPLATES ecs variants (signals/signal_templates.ts)"
+    },
+    "elastic_system": {
+      "kind": "integration",
+      "ref": "Elastic Agent system integration fields; SIGNAL_TEMPLATES ecs variants and system rule templates"
+    },
+    "elastic_apm": {
+      "kind": "integration",
+      "ref": "Elastic APM aggregated metrics (apm.service_transaction.1m); SIGNAL_TEMPLATES service.error_rate"
+    },
+    "kubernetes_otel_rules": {
+      "kind": "integration_rule_template",
+      "ref": "kubernetes_otel rule templates cited in SIGNAL_TEMPLATES"
+    },
+    "nightshift_default": {
+      "kind": "nightshift_default",
+      "ref": "Golden signal reading chosen by Nightshift where the convention defines the metric but no rule"
+    }
   },
   "entries": [
     {
@@ -26,16 +77,39 @@
       "direction": "higher_is_worse",
       "unit": "ms",
       "bounded": false,
-      "measure": { "kind": "percentile", "p": 95 },
+      "measure": {
+        "kind": "percentile",
+        "p": 95
+      },
       "known_fields": [
-        { "convention": "otel", "name": "http.server.request.duration", "unit": "s", "metric_type": "histogram" },
-        { "convention": "otel", "name": "http.server.duration", "unit": "ms", "metric_type": "histogram" }
+        {
+          "convention": "otel",
+          "name": "http.server.request.duration",
+          "unit": "s",
+          "metric_type": "histogram"
+        },
+        {
+          "convention": "otel",
+          "name": "http.server.duration",
+          "unit": "ms",
+          "metric_type": "histogram"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["http.route"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "http.route"
+      ],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["semconv_http", "nightshift_default"]
+      "sources": [
+        "semconv_http",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "http.server.request_rate",
@@ -43,16 +117,38 @@
       "direction": "both",
       "unit": "count_per_s",
       "bounded": false,
-      "measure": { "kind": "rate" },
+      "measure": {
+        "kind": "rate"
+      },
       "known_fields": [
-        { "convention": "otel", "name": "http.server.request.duration", "unit": "s", "metric_type": "histogram" },
-        { "convention": "otel", "name": "http.server.duration", "unit": "ms", "metric_type": "histogram" }
+        {
+          "convention": "otel",
+          "name": "http.server.request.duration",
+          "unit": "s",
+          "metric_type": "histogram"
+        },
+        {
+          "convention": "otel",
+          "name": "http.server.duration",
+          "unit": "ms",
+          "metric_type": "histogram"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["http.route"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "http.route"
+      ],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["semconv_http", "nightshift_default"]
+      "sources": [
+        "semconv_http",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "http.server.error_ratio",
@@ -60,16 +156,49 @@
       "direction": "higher_is_worse",
       "unit": "ratio",
       "bounded": true,
-      "measure": { "kind": "rate" },
+      "measure": {
+        "kind": "rate"
+      },
       "known_fields": [
-        { "convention": "otel", "name": "http.server.request.duration", "unit": "s", "metric_type": "histogram" },
-        { "convention": "otel", "name": "http.server.duration", "unit": "ms", "metric_type": "histogram" }
+        {
+          "convention": "otel",
+          "name": "http.server.request.duration",
+          "unit": "s",
+          "metric_type": "histogram"
+        },
+        {
+          "convention": "otel",
+          "name": "http.server.duration",
+          "unit": "ms",
+          "metric_type": "histogram"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["http.route"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "http.route"
+      ],
       "ratio_pair": "http.server.request_rate",
-      "filter": { "any_of": [{ "field": "http.response.status_code", "gte": 500 }, { "field": "http.status_code", "gte": 500 }] },
-      "sources": ["semconv_http", "nightshift_default"]
+      "filter": {
+        "any_of": [
+          {
+            "field": "http.response.status_code",
+            "gte": 500
+          },
+          {
+            "field": "http.status_code",
+            "gte": 500
+          }
+        ]
+      },
+      "sources": [
+        "semconv_http",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "http.client.latency_p95",
@@ -77,16 +206,39 @@
       "direction": "higher_is_worse",
       "unit": "ms",
       "bounded": false,
-      "measure": { "kind": "percentile", "p": 95 },
+      "measure": {
+        "kind": "percentile",
+        "p": 95
+      },
       "known_fields": [
-        { "convention": "otel", "name": "http.client.request.duration", "unit": "s", "metric_type": "histogram" },
-        { "convention": "otel", "name": "http.client.duration", "unit": "ms", "metric_type": "histogram" }
+        {
+          "convention": "otel",
+          "name": "http.client.request.duration",
+          "unit": "s",
+          "metric_type": "histogram"
+        },
+        {
+          "convention": "otel",
+          "name": "http.client.duration",
+          "unit": "ms",
+          "metric_type": "histogram"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["server.address"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "server.address"
+      ],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["semconv_http", "nightshift_default"]
+      "sources": [
+        "semconv_http",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "http.client.error_ratio",
@@ -94,16 +246,53 @@
       "direction": "higher_is_worse",
       "unit": "ratio",
       "bounded": true,
-      "measure": { "kind": "rate" },
+      "measure": {
+        "kind": "rate"
+      },
       "known_fields": [
-        { "convention": "otel", "name": "http.client.request.duration", "unit": "s", "metric_type": "histogram" },
-        { "convention": "otel", "name": "http.client.duration", "unit": "ms", "metric_type": "histogram" }
+        {
+          "convention": "otel",
+          "name": "http.client.request.duration",
+          "unit": "s",
+          "metric_type": "histogram"
+        },
+        {
+          "convention": "otel",
+          "name": "http.client.duration",
+          "unit": "ms",
+          "metric_type": "histogram"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["server.address"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "server.address"
+      ],
       "ratio_pair": "http.client.request_rate",
-      "filter": { "any_of": [{ "field": "http.response.status_code", "gte": 500 }, { "field": "http.status_code", "gte": 500 }, { "field": "error.type", "exists": true }] },
-      "sources": ["semconv_http", "nightshift_default"]
+      "filter": {
+        "any_of": [
+          {
+            "field": "http.response.status_code",
+            "gte": 500
+          },
+          {
+            "field": "http.status_code",
+            "gte": 500
+          },
+          {
+            "field": "error.type",
+            "exists": true
+          }
+        ]
+      },
+      "sources": [
+        "semconv_http",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "http.client.request_rate",
@@ -111,16 +300,38 @@
       "direction": "both",
       "unit": "count_per_s",
       "bounded": false,
-      "measure": { "kind": "rate" },
+      "measure": {
+        "kind": "rate"
+      },
       "known_fields": [
-        { "convention": "otel", "name": "http.client.request.duration", "unit": "s", "metric_type": "histogram" },
-        { "convention": "otel", "name": "http.client.duration", "unit": "ms", "metric_type": "histogram" }
+        {
+          "convention": "otel",
+          "name": "http.client.request.duration",
+          "unit": "s",
+          "metric_type": "histogram"
+        },
+        {
+          "convention": "otel",
+          "name": "http.client.duration",
+          "unit": "ms",
+          "metric_type": "histogram"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["server.address"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "server.address"
+      ],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["semconv_http", "nightshift_default"]
+      "sources": [
+        "semconv_http",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "rpc.server.latency_p95",
@@ -128,16 +339,39 @@
       "direction": "higher_is_worse",
       "unit": "ms",
       "bounded": false,
-      "measure": { "kind": "percentile", "p": 95 },
+      "measure": {
+        "kind": "percentile",
+        "p": 95
+      },
       "known_fields": [
-        { "convention": "otel", "name": "rpc.server.duration", "unit": "ms", "metric_type": "histogram" },
-        { "convention": "otel", "name": "rpc.server.call.duration", "unit": "s", "metric_type": "histogram" }
+        {
+          "convention": "otel",
+          "name": "rpc.server.duration",
+          "unit": "ms",
+          "metric_type": "histogram"
+        },
+        {
+          "convention": "otel",
+          "name": "rpc.server.call.duration",
+          "unit": "s",
+          "metric_type": "histogram"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["rpc.method"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "rpc.method"
+      ],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["semconv_rpc", "nightshift_default"]
+      "sources": [
+        "semconv_rpc",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "rpc.server.request_rate",
@@ -145,16 +379,38 @@
       "direction": "both",
       "unit": "count_per_s",
       "bounded": false,
-      "measure": { "kind": "rate" },
+      "measure": {
+        "kind": "rate"
+      },
       "known_fields": [
-        { "convention": "otel", "name": "rpc.server.duration", "unit": "ms", "metric_type": "histogram" },
-        { "convention": "otel", "name": "rpc.server.call.duration", "unit": "s", "metric_type": "histogram" }
+        {
+          "convention": "otel",
+          "name": "rpc.server.duration",
+          "unit": "ms",
+          "metric_type": "histogram"
+        },
+        {
+          "convention": "otel",
+          "name": "rpc.server.call.duration",
+          "unit": "s",
+          "metric_type": "histogram"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["rpc.method"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "rpc.method"
+      ],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["semconv_rpc", "nightshift_default"]
+      "sources": [
+        "semconv_rpc",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "rpc.server.error_ratio",
@@ -162,16 +418,53 @@
       "direction": "higher_is_worse",
       "unit": "ratio",
       "bounded": true,
-      "measure": { "kind": "rate" },
+      "measure": {
+        "kind": "rate"
+      },
       "known_fields": [
-        { "convention": "otel", "name": "rpc.server.duration", "unit": "ms", "metric_type": "histogram" },
-        { "convention": "otel", "name": "rpc.server.call.duration", "unit": "s", "metric_type": "histogram" }
+        {
+          "convention": "otel",
+          "name": "rpc.server.duration",
+          "unit": "ms",
+          "metric_type": "histogram"
+        },
+        {
+          "convention": "otel",
+          "name": "rpc.server.call.duration",
+          "unit": "s",
+          "metric_type": "histogram"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["rpc.method"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "rpc.method"
+      ],
       "ratio_pair": "rpc.server.request_rate",
-      "filter": { "any_of": [{ "field": "rpc.grpc.status_code", "not_in": [0, "0", "OK"] }, { "field": "error.type", "exists": true }] },
-      "sources": ["semconv_rpc", "nightshift_default"]
+      "filter": {
+        "any_of": [
+          {
+            "field": "rpc.grpc.status_code",
+            "not_in": [
+              0,
+              "0",
+              "OK"
+            ]
+          },
+          {
+            "field": "error.type",
+            "exists": true
+          }
+        ]
+      },
+      "sources": [
+        "semconv_rpc",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "rpc.client.latency_p95",
@@ -179,16 +472,78 @@
       "direction": "higher_is_worse",
       "unit": "ms",
       "bounded": false,
-      "measure": { "kind": "percentile", "p": 95 },
+      "measure": {
+        "kind": "percentile",
+        "p": 95
+      },
       "known_fields": [
-        { "convention": "otel", "name": "rpc.client.duration", "unit": "ms", "metric_type": "histogram" },
-        { "convention": "otel", "name": "rpc.client.call.duration", "unit": "s", "metric_type": "histogram" }
+        {
+          "convention": "otel",
+          "name": "rpc.client.duration",
+          "unit": "ms",
+          "metric_type": "histogram"
+        },
+        {
+          "convention": "otel",
+          "name": "rpc.client.call.duration",
+          "unit": "s",
+          "metric_type": "histogram"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["rpc.service"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "rpc.service"
+      ],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["semconv_rpc", "nightshift_default"]
+      "sources": [
+        "semconv_rpc",
+        "nightshift_default"
+      ]
+    },
+    {
+      "signal": "rpc.client.request_rate",
+      "symptom_class": "traffic",
+      "direction": "both",
+      "unit": "count_per_s",
+      "bounded": false,
+      "measure": {
+        "kind": "rate"
+      },
+      "known_fields": [
+        {
+          "convention": "otel",
+          "name": "rpc.client.duration",
+          "unit": "ms",
+          "metric_type": "histogram"
+        },
+        {
+          "convention": "otel",
+          "name": "rpc.client.call.duration",
+          "unit": "s",
+          "metric_type": "histogram"
+        }
+      ],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "rpc.service"
+      ],
+      "ratio_pair": null,
+      "filter": null,
+      "sources": [
+        "semconv_rpc",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "db.client.latency_p95",
@@ -196,15 +551,34 @@
       "direction": "higher_is_worse",
       "unit": "ms",
       "bounded": false,
-      "measure": { "kind": "percentile", "p": 95 },
+      "measure": {
+        "kind": "percentile",
+        "p": 95
+      },
       "known_fields": [
-        { "convention": "otel", "name": "db.client.operation.duration", "unit": "s", "metric_type": "histogram" }
+        {
+          "convention": "otel",
+          "name": "db.client.operation.duration",
+          "unit": "s",
+          "metric_type": "histogram"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["db.system.name", "db.system"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "db.system.name",
+        "db.system"
+      ],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["semconv_db", "nightshift_default"]
+      "sources": [
+        "semconv_db",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "span.latency_p95",
@@ -212,16 +586,49 @@
       "direction": "higher_is_worse",
       "unit": "ms",
       "bounded": false,
-      "measure": { "kind": "percentile", "p": 95 },
+      "measure": {
+        "kind": "percentile",
+        "p": 95
+      },
       "known_fields": [
-        { "convention": "otel", "name": "traces.span.metrics.duration", "unit": "ms", "metric_type": "histogram" },
-        { "convention": "otel", "name": "duration", "unit": "ms", "metric_type": "histogram", "requires_dimension": "span.name" }
+        {
+          "convention": "otel",
+          "name": "traces.span.metrics.duration",
+          "unit": "ms",
+          "metric_type": "histogram"
+        },
+        {
+          "convention": "otel",
+          "name": "duration",
+          "unit": "ms",
+          "metric_type": "histogram",
+          "requires_dimension": "span.name"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["span.name"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "span.name"
+      ],
       "ratio_pair": null,
-      "filter": { "field": "span.kind", "in": ["SPAN_KIND_SERVER", "SPAN_KIND_CONSUMER", "server", "consumer"], "optional": true },
-      "sources": ["spanmetrics_connector", "nightshift_default"]
+      "filter": {
+        "field": "span.kind",
+        "in": [
+          "SPAN_KIND_SERVER",
+          "SPAN_KIND_CONSUMER",
+          "server",
+          "consumer"
+        ],
+        "optional": true
+      },
+      "sources": [
+        "spanmetrics_connector",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "span.call_rate",
@@ -229,16 +636,48 @@
       "direction": "both",
       "unit": "count_per_s",
       "bounded": false,
-      "measure": { "kind": "rate" },
+      "measure": {
+        "kind": "rate"
+      },
       "known_fields": [
-        { "convention": "otel", "name": "traces.span.metrics.calls", "unit": "1", "metric_type": "counter" },
-        { "convention": "otel", "name": "calls", "unit": "1", "metric_type": "counter", "requires_dimension": "span.name" }
+        {
+          "convention": "otel",
+          "name": "traces.span.metrics.calls",
+          "unit": "1",
+          "metric_type": "counter"
+        },
+        {
+          "convention": "otel",
+          "name": "calls",
+          "unit": "1",
+          "metric_type": "counter",
+          "requires_dimension": "span.name"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["span.name"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "span.name"
+      ],
       "ratio_pair": null,
-      "filter": { "field": "span.kind", "in": ["SPAN_KIND_SERVER", "SPAN_KIND_CONSUMER", "server", "consumer"], "optional": true },
-      "sources": ["spanmetrics_connector", "nightshift_default"]
+      "filter": {
+        "field": "span.kind",
+        "in": [
+          "SPAN_KIND_SERVER",
+          "SPAN_KIND_CONSUMER",
+          "server",
+          "consumer"
+        ],
+        "optional": true
+      },
+      "sources": [
+        "spanmetrics_connector",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "span.error_ratio",
@@ -246,16 +685,46 @@
       "direction": "higher_is_worse",
       "unit": "ratio",
       "bounded": true,
-      "measure": { "kind": "rate" },
+      "measure": {
+        "kind": "rate"
+      },
       "known_fields": [
-        { "convention": "otel", "name": "traces.span.metrics.calls", "unit": "1", "metric_type": "counter" },
-        { "convention": "otel", "name": "calls", "unit": "1", "metric_type": "counter", "requires_dimension": "span.name" }
+        {
+          "convention": "otel",
+          "name": "traces.span.metrics.calls",
+          "unit": "1",
+          "metric_type": "counter"
+        },
+        {
+          "convention": "otel",
+          "name": "calls",
+          "unit": "1",
+          "metric_type": "counter",
+          "requires_dimension": "span.name"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["span.name"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "span.name"
+      ],
       "ratio_pair": "span.call_rate",
-      "filter": { "field": "status.code", "in": ["STATUS_CODE_ERROR", "Error", "ERROR"] },
-      "sources": ["spanmetrics_connector", "nightshift_default"]
+      "filter": {
+        "field": "status.code",
+        "in": [
+          "STATUS_CODE_ERROR",
+          "Error",
+          "ERROR"
+        ]
+      },
+      "sources": [
+        "spanmetrics_connector",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "service.error_rate",
@@ -263,15 +732,32 @@
       "direction": "higher_is_worse",
       "unit": "ratio",
       "bounded": true,
-      "measure": { "kind": "inverse_success_ratio" },
+      "measure": {
+        "kind": "inverse_success_ratio"
+      },
       "known_fields": [
-        { "convention": "ecs", "name": "event.success_count", "unit": "1", "metric_type": "summary", "dataset": "apm.service_transaction.1m" }
+        {
+          "convention": "ecs",
+          "name": "event.success_count",
+          "unit": "1",
+          "metric_type": "summary",
+          "dataset": "apm.service_transaction.1m"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["transaction.type"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "transaction.type"
+      ],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["elastic_apm"]
+      "sources": [
+        "elastic_apm"
+      ]
     },
     {
       "signal": "service.latency_p95",
@@ -279,16 +765,41 @@
       "direction": "higher_is_worse",
       "unit": "ms",
       "bounded": false,
-      "measure": { "kind": "percentile", "p": 95 },
+      "measure": {
+        "kind": "percentile",
+        "p": 95
+      },
       "known_fields": [
-        { "convention": "ecs", "name": "transaction.duration.histogram", "unit": "us", "metric_type": "histogram", "dataset": "apm.service_transaction.1m" },
-        { "convention": "ecs", "name": "transaction.duration.summary", "unit": "us", "metric_type": "summary", "dataset": "apm.service_transaction.1m" }
+        {
+          "convention": "ecs",
+          "name": "transaction.duration.histogram",
+          "unit": "us",
+          "metric_type": "histogram",
+          "dataset": "apm.service_transaction.1m"
+        },
+        {
+          "convention": "ecs",
+          "name": "transaction.duration.summary",
+          "unit": "us",
+          "metric_type": "summary",
+          "dataset": "apm.service_transaction.1m"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
-      "series_key": ["transaction.type"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
+      "series_key": [
+        "transaction.type"
+      ],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["elastic_apm", "nightshift_default"]
+      "sources": [
+        "elastic_apm",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "jvm.memory.used",
@@ -296,15 +807,37 @@
       "direction": "higher_is_worse",
       "unit": "bytes",
       "bounded": false,
-      "measure": { "kind": "value", "agg": "max" },
+      "measure": {
+        "kind": "value",
+        "agg": "max"
+      },
       "known_fields": [
-        { "convention": "otel", "name": "jvm.memory.used", "unit": "By", "metric_type": "gauge" }
+        {
+          "convention": "otel",
+          "name": "jvm.memory.used",
+          "unit": "By",
+          "metric_type": "gauge"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
       "series_key": [],
       "ratio_pair": null,
-      "filter": { "field": "jvm.memory.type", "in": ["heap"], "optional": true },
-      "sources": ["semconv_jvm", "nightshift_default"]
+      "filter": {
+        "field": "jvm.memory.type",
+        "in": [
+          "heap"
+        ],
+        "optional": true
+      },
+      "sources": [
+        "semconv_jvm",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "jvm.gc.duration_rate",
@@ -312,15 +845,30 @@
       "direction": "higher_is_worse",
       "unit": "s",
       "bounded": false,
-      "measure": { "kind": "histogram_sum_rate" },
+      "measure": {
+        "kind": "histogram_sum_rate"
+      },
       "known_fields": [
-        { "convention": "otel", "name": "jvm.gc.duration", "unit": "s", "metric_type": "histogram" }
+        {
+          "convention": "otel",
+          "name": "jvm.gc.duration",
+          "unit": "s",
+          "metric_type": "histogram"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["semconv_jvm", "nightshift_default"]
+      "sources": [
+        "semconv_jvm",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "jvm.cpu.utilization",
@@ -328,15 +876,31 @@
       "direction": "higher_is_worse",
       "unit": "ratio",
       "bounded": true,
-      "measure": { "kind": "value", "agg": "avg" },
+      "measure": {
+        "kind": "value",
+        "agg": "avg"
+      },
       "known_fields": [
-        { "convention": "otel", "name": "jvm.cpu.recent_utilization", "unit": "1", "metric_type": "gauge" }
+        {
+          "convention": "otel",
+          "name": "jvm.cpu.recent_utilization",
+          "unit": "1",
+          "metric_type": "gauge"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["semconv_jvm", "nightshift_default"]
+      "sources": [
+        "semconv_jvm",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "process.cpu.time_rate",
@@ -344,15 +908,30 @@
       "direction": "higher_is_worse",
       "unit": "s",
       "bounded": false,
-      "measure": { "kind": "rate" },
+      "measure": {
+        "kind": "rate"
+      },
       "known_fields": [
-        { "convention": "otel", "name": "process.cpu.time", "unit": "s", "metric_type": "counter" }
+        {
+          "convention": "otel",
+          "name": "process.cpu.time",
+          "unit": "s",
+          "metric_type": "counter"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name"] },
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name"
+        ]
+      },
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["semconv_process", "nightshift_default"]
+      "sources": [
+        "semconv_process",
+        "nightshift_default"
+      ]
     },
     {
       "signal": "host.cpu.utilization",
@@ -360,17 +939,45 @@
       "direction": "higher_is_worse",
       "unit": "ratio",
       "bounded": true,
-      "measure": { "kind": "value", "agg": "avg" },
+      "measure": {
+        "kind": "value",
+        "agg": "avg"
+      },
       "known_fields": [
-        { "convention": "ecs", "name": "system.cpu.total.norm.pct", "unit": "1", "metric_type": "gauge", "dataset": "system.cpu" },
-        { "convention": "otel", "name": "system.cpu.utilization", "unit": "1", "metric_type": "gauge", "inverse_of_state": "idle" }
+        {
+          "convention": "ecs",
+          "name": "system.cpu.total.norm.pct",
+          "unit": "1",
+          "metric_type": "gauge",
+          "dataset": "system.cpu"
+        },
+        {
+          "convention": "otel",
+          "name": "system.cpu.utilization",
+          "unit": "1",
+          "metric_type": "gauge",
+          "inverse_of_state": "idle"
+        }
       ],
-      "entity": { "type": "source", "fields": ["host.name"] },
-      "native_entity": { "type": "host", "fields": ["host.name"] },
+      "entity": {
+        "type": "source",
+        "fields": [
+          "host.name"
+        ]
+      },
+      "native_entity": {
+        "type": "host",
+        "fields": [
+          "host.name"
+        ]
+      },
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["elastic_system", "semconv_system"]
+      "sources": [
+        "elastic_system",
+        "semconv_system"
+      ]
     },
     {
       "signal": "host.memory.utilization",
@@ -378,17 +985,45 @@
       "direction": "higher_is_worse",
       "unit": "ratio",
       "bounded": true,
-      "measure": { "kind": "value", "agg": "avg" },
+      "measure": {
+        "kind": "value",
+        "agg": "avg"
+      },
       "known_fields": [
-        { "convention": "ecs", "name": "system.memory.actual.used.pct", "unit": "1", "metric_type": "gauge", "dataset": "system.memory" },
-        { "convention": "otel", "name": "system.memory.utilization", "unit": "1", "metric_type": "gauge", "state": "used" }
+        {
+          "convention": "ecs",
+          "name": "system.memory.actual.used.pct",
+          "unit": "1",
+          "metric_type": "gauge",
+          "dataset": "system.memory"
+        },
+        {
+          "convention": "otel",
+          "name": "system.memory.utilization",
+          "unit": "1",
+          "metric_type": "gauge",
+          "state": "used"
+        }
       ],
-      "entity": { "type": "source", "fields": ["host.name"] },
-      "native_entity": { "type": "host", "fields": ["host.name"] },
+      "entity": {
+        "type": "source",
+        "fields": [
+          "host.name"
+        ]
+      },
+      "native_entity": {
+        "type": "host",
+        "fields": [
+          "host.name"
+        ]
+      },
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["elastic_system", "semconv_system"]
+      "sources": [
+        "elastic_system",
+        "semconv_system"
+      ]
     },
     {
       "signal": "host.load_1m_norm",
@@ -396,17 +1031,44 @@
       "direction": "higher_is_worse",
       "unit": "other",
       "bounded": false,
-      "measure": { "kind": "value", "agg": "avg" },
+      "measure": {
+        "kind": "value",
+        "agg": "avg"
+      },
       "known_fields": [
-        { "convention": "ecs", "name": "system.load.norm.1", "unit": "1", "metric_type": "gauge", "dataset": "system.load" },
-        { "convention": "otel", "name": "system.cpu.load_average.1m", "unit": "1", "metric_type": "gauge" }
+        {
+          "convention": "ecs",
+          "name": "system.load.norm.1",
+          "unit": "1",
+          "metric_type": "gauge",
+          "dataset": "system.load"
+        },
+        {
+          "convention": "otel",
+          "name": "system.cpu.load_average.1m",
+          "unit": "1",
+          "metric_type": "gauge"
+        }
       ],
-      "entity": { "type": "source", "fields": ["host.name"] },
-      "native_entity": { "type": "host", "fields": ["host.name"] },
+      "entity": {
+        "type": "source",
+        "fields": [
+          "host.name"
+        ]
+      },
+      "native_entity": {
+        "type": "host",
+        "fields": [
+          "host.name"
+        ]
+      },
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["elastic_system", "semconv_system"]
+      "sources": [
+        "elastic_system",
+        "semconv_system"
+      ]
     },
     {
       "signal": "host.filesystem.utilization",
@@ -414,17 +1076,45 @@
       "direction": "higher_is_worse",
       "unit": "ratio",
       "bounded": true,
-      "measure": { "kind": "value", "agg": "max" },
+      "measure": {
+        "kind": "value",
+        "agg": "max"
+      },
       "known_fields": [
-        { "convention": "ecs", "name": "system.fsstat.total_size.used", "unit": "By", "metric_type": "gauge", "dataset": "system.fsstat", "ratio_denominator": "system.fsstat.total_size.total" },
-        { "convention": "otel", "name": "system.filesystem.utilization", "unit": "1", "metric_type": "gauge" }
+        {
+          "convention": "ecs",
+          "name": "system.fsstat.total_size.used",
+          "unit": "By",
+          "metric_type": "gauge",
+          "dataset": "system.fsstat",
+          "ratio_denominator": "system.fsstat.total_size.total"
+        },
+        {
+          "convention": "otel",
+          "name": "system.filesystem.utilization",
+          "unit": "1",
+          "metric_type": "gauge"
+        }
       ],
-      "entity": { "type": "source", "fields": ["host.name"] },
-      "native_entity": { "type": "host", "fields": ["host.name"] },
+      "entity": {
+        "type": "source",
+        "fields": [
+          "host.name"
+        ]
+      },
+      "native_entity": {
+        "type": "host",
+        "fields": [
+          "host.name"
+        ]
+      },
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["elastic_system", "semconv_system"]
+      "sources": [
+        "elastic_system",
+        "semconv_system"
+      ]
     },
     {
       "signal": "host.network.errors_rate",
@@ -432,17 +1122,42 @@
       "direction": "higher_is_worse",
       "unit": "count_per_s",
       "bounded": false,
-      "measure": { "kind": "rate" },
+      "measure": {
+        "kind": "rate"
+      },
       "known_fields": [
-        { "convention": "otel", "name": "system.network.errors", "unit": "{error}", "metric_type": "counter" },
-        { "convention": "ecs", "name": "host.network.ingress.errors", "unit": "1", "metric_type": "counter" }
+        {
+          "convention": "otel",
+          "name": "system.network.errors",
+          "unit": "{error}",
+          "metric_type": "counter"
+        },
+        {
+          "convention": "ecs",
+          "name": "host.network.ingress.errors",
+          "unit": "1",
+          "metric_type": "counter"
+        }
       ],
-      "entity": { "type": "source", "fields": ["host.name"] },
-      "native_entity": { "type": "host", "fields": ["host.name"] },
+      "entity": {
+        "type": "source",
+        "fields": [
+          "host.name"
+        ]
+      },
+      "native_entity": {
+        "type": "host",
+        "fields": [
+          "host.name"
+        ]
+      },
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["semconv_system", "elastic_system"]
+      "sources": [
+        "semconv_system",
+        "elastic_system"
+      ]
     },
     {
       "signal": "container.cpu.utilization",
@@ -450,17 +1165,46 @@
       "direction": "higher_is_worse",
       "unit": "ratio",
       "bounded": true,
-      "measure": { "kind": "value", "agg": "avg" },
+      "measure": {
+        "kind": "value",
+        "agg": "avg"
+      },
       "known_fields": [
-        { "convention": "otel", "name": "container.cpu.utilization", "unit": "1", "metric_type": "gauge" },
-        { "convention": "otel", "name": "container.cpu.usage.total", "unit": "ns", "metric_type": "counter", "as": "rate" }
+        {
+          "convention": "otel",
+          "name": "container.cpu.utilization",
+          "unit": "1",
+          "metric_type": "gauge"
+        },
+        {
+          "convention": "otel",
+          "name": "container.cpu.usage.total",
+          "unit": "ns",
+          "metric_type": "counter",
+          "as": "rate"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name", "container.name"] },
-      "native_entity": { "type": "container", "fields": ["container.name", "container.id"] },
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name",
+          "container.name"
+        ]
+      },
+      "native_entity": {
+        "type": "container",
+        "fields": [
+          "container.name",
+          "container.id"
+        ]
+      },
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["semconv_container", "dockerstats_receiver"]
+      "sources": [
+        "semconv_container",
+        "dockerstats_receiver"
+      ]
     },
     {
       "signal": "container.memory.usage",
@@ -468,18 +1212,51 @@
       "direction": "higher_is_worse",
       "unit": "bytes",
       "bounded": false,
-      "measure": { "kind": "value", "agg": "max" },
+      "measure": {
+        "kind": "value",
+        "agg": "max"
+      },
       "known_fields": [
-        { "convention": "otel", "name": "container.memory.usage.total", "unit": "By", "metric_type": "gauge" },
-        { "convention": "otel", "name": "container.memory.usage", "unit": "By", "metric_type": "gauge" },
-        { "convention": "otel", "name": "container.memory.percent", "unit": "%", "metric_type": "gauge" }
+        {
+          "convention": "otel",
+          "name": "container.memory.usage.total",
+          "unit": "By",
+          "metric_type": "gauge"
+        },
+        {
+          "convention": "otel",
+          "name": "container.memory.usage",
+          "unit": "By",
+          "metric_type": "gauge"
+        },
+        {
+          "convention": "otel",
+          "name": "container.memory.percent",
+          "unit": "%",
+          "metric_type": "gauge"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name", "container.name"] },
-      "native_entity": { "type": "container", "fields": ["container.name", "container.id"] },
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name",
+          "container.name"
+        ]
+      },
+      "native_entity": {
+        "type": "container",
+        "fields": [
+          "container.name",
+          "container.id"
+        ]
+      },
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["semconv_container", "dockerstats_receiver"]
+      "sources": [
+        "semconv_container",
+        "dockerstats_receiver"
+      ]
     },
     {
       "signal": "k8s.container.cpu_vs_limit",
@@ -487,19 +1264,53 @@
       "direction": "higher_is_worse",
       "unit": "ratio",
       "bounded": true,
-      "measure": { "kind": "value", "agg": "avg" },
+      "measure": {
+        "kind": "value",
+        "agg": "avg"
+      },
       "known_fields": [
-        { "convention": "ecs", "name": "kubernetes.container.cpu.usage.limit.pct", "unit": "1", "metric_type": "gauge", "dataset": "kubernetes.container" },
-        { "convention": "otel", "name": "k8s.container.cpu_limit_utilization", "unit": "1", "metric_type": "gauge" }
+        {
+          "convention": "ecs",
+          "name": "kubernetes.container.cpu.usage.limit.pct",
+          "unit": "1",
+          "metric_type": "gauge",
+          "dataset": "kubernetes.container"
+        },
+        {
+          "convention": "otel",
+          "name": "k8s.container.cpu_limit_utilization",
+          "unit": "1",
+          "metric_type": "gauge"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name", "kubernetes.deployment.name", "k8s.deployment.name"] },
-      "native_entity": { "type": "container", "fields": ["kubernetes.container.name", "k8s.container.name"] },
-      "series_split": ["kubernetes.pod.uid", "k8s.pod.uid"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name",
+          "kubernetes.deployment.name",
+          "k8s.deployment.name"
+        ]
+      },
+      "native_entity": {
+        "type": "container",
+        "fields": [
+          "kubernetes.container.name",
+          "k8s.container.name"
+        ]
+      },
+      "series_split": [
+        "kubernetes.pod.uid",
+        "k8s.pod.uid"
+      ],
       "combine_override": "max",
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["elastic_kubernetes", "kubernetes_otel_rules", "semconv_k8s"]
+      "sources": [
+        "elastic_kubernetes",
+        "kubernetes_otel_rules",
+        "semconv_k8s"
+      ]
     },
     {
       "signal": "k8s.container.memory_vs_limit",
@@ -507,19 +1318,53 @@
       "direction": "higher_is_worse",
       "unit": "ratio",
       "bounded": true,
-      "measure": { "kind": "value", "agg": "avg" },
+      "measure": {
+        "kind": "value",
+        "agg": "avg"
+      },
       "known_fields": [
-        { "convention": "ecs", "name": "kubernetes.container.memory.usage.limit.pct", "unit": "1", "metric_type": "gauge", "dataset": "kubernetes.container" },
-        { "convention": "otel", "name": "k8s.container.memory_limit_utilization", "unit": "1", "metric_type": "gauge" }
+        {
+          "convention": "ecs",
+          "name": "kubernetes.container.memory.usage.limit.pct",
+          "unit": "1",
+          "metric_type": "gauge",
+          "dataset": "kubernetes.container"
+        },
+        {
+          "convention": "otel",
+          "name": "k8s.container.memory_limit_utilization",
+          "unit": "1",
+          "metric_type": "gauge"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name", "kubernetes.deployment.name", "k8s.deployment.name"] },
-      "native_entity": { "type": "container", "fields": ["kubernetes.container.name", "k8s.container.name"] },
-      "series_split": ["kubernetes.pod.uid", "k8s.pod.uid"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name",
+          "kubernetes.deployment.name",
+          "k8s.deployment.name"
+        ]
+      },
+      "native_entity": {
+        "type": "container",
+        "fields": [
+          "kubernetes.container.name",
+          "k8s.container.name"
+        ]
+      },
+      "series_split": [
+        "kubernetes.pod.uid",
+        "k8s.pod.uid"
+      ],
       "combine_override": "max",
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["elastic_kubernetes", "kubernetes_otel_rules", "semconv_k8s"]
+      "sources": [
+        "elastic_kubernetes",
+        "kubernetes_otel_rules",
+        "semconv_k8s"
+      ]
     },
     {
       "signal": "k8s.container.restarts",
@@ -527,19 +1372,52 @@
       "direction": "higher_is_worse",
       "unit": "count",
       "bounded": false,
-      "measure": { "kind": "increase" },
+      "measure": {
+        "kind": "increase"
+      },
       "known_fields": [
-        { "convention": "ecs", "name": "kubernetes.container.status.restarts", "unit": "1", "metric_type": "counter", "dataset": "kubernetes.state_container" },
-        { "convention": "otel", "name": "k8s.container.restarts", "unit": "{restart}", "metric_type": "counter" }
+        {
+          "convention": "ecs",
+          "name": "kubernetes.container.status.restarts",
+          "unit": "1",
+          "metric_type": "counter",
+          "dataset": "kubernetes.state_container"
+        },
+        {
+          "convention": "otel",
+          "name": "k8s.container.restarts",
+          "unit": "{restart}",
+          "metric_type": "counter"
+        }
       ],
-      "entity": { "type": "service", "fields": ["service.name", "kubernetes.deployment.name", "k8s.deployment.name"] },
-      "native_entity": { "type": "container", "fields": ["kubernetes.container.name", "k8s.container.name"] },
-      "series_split": ["kubernetes.pod.uid", "k8s.pod.uid"],
+      "entity": {
+        "type": "service",
+        "fields": [
+          "service.name",
+          "kubernetes.deployment.name",
+          "k8s.deployment.name"
+        ]
+      },
+      "native_entity": {
+        "type": "container",
+        "fields": [
+          "kubernetes.container.name",
+          "k8s.container.name"
+        ]
+      },
+      "series_split": [
+        "kubernetes.pod.uid",
+        "k8s.pod.uid"
+      ],
       "combine_override": "sum",
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["elastic_kubernetes", "semconv_k8s", "k8scluster_receiver"]
+      "sources": [
+        "elastic_kubernetes",
+        "semconv_k8s",
+        "k8scluster_receiver"
+      ]
     },
     {
       "signal": "k8s.node.not_ready",
@@ -547,17 +1425,50 @@
       "direction": "higher_is_worse",
       "unit": "count",
       "bounded": true,
-      "measure": { "kind": "state_match", "values": ["false", "unknown"] },
+      "measure": {
+        "kind": "state_match",
+        "values": [
+          "false",
+          "unknown"
+        ]
+      },
       "known_fields": [
-        { "convention": "ecs", "name": "kubernetes.node.status.ready", "unit": "1", "metric_type": "state", "dataset": "kubernetes.state_node" },
-        { "convention": "otel", "name": "k8s.node.condition_ready", "unit": "1", "metric_type": "gauge", "bad_below": 1 }
+        {
+          "convention": "ecs",
+          "name": "kubernetes.node.status.ready",
+          "unit": "1",
+          "metric_type": "state",
+          "dataset": "kubernetes.state_node"
+        },
+        {
+          "convention": "otel",
+          "name": "k8s.node.condition_ready",
+          "unit": "1",
+          "metric_type": "gauge",
+          "bad_below": 1
+        }
       ],
-      "entity": { "type": "source", "fields": ["kubernetes.node.name", "k8s.node.name"] },
-      "native_entity": { "type": "node", "fields": ["kubernetes.node.name", "k8s.node.name"] },
+      "entity": {
+        "type": "source",
+        "fields": [
+          "kubernetes.node.name",
+          "k8s.node.name"
+        ]
+      },
+      "native_entity": {
+        "type": "node",
+        "fields": [
+          "kubernetes.node.name",
+          "k8s.node.name"
+        ]
+      },
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["elastic_kubernetes", "kubernetes_otel_rules"]
+      "sources": [
+        "elastic_kubernetes",
+        "kubernetes_otel_rules"
+      ]
     },
     {
       "signal": "k8s.node.memory_pressure",
@@ -565,17 +1476,48 @@
       "direction": "higher_is_worse",
       "unit": "count",
       "bounded": true,
-      "measure": { "kind": "state_match", "values": ["true"] },
+      "measure": {
+        "kind": "state_match",
+        "values": [
+          "true"
+        ]
+      },
       "known_fields": [
-        { "convention": "ecs", "name": "kubernetes.node.status.memory_pressure", "unit": "1", "metric_type": "state", "dataset": "kubernetes.state_node" },
-        { "convention": "otel", "name": "k8s.node.condition_memory_pressure", "unit": "1", "metric_type": "gauge" }
+        {
+          "convention": "ecs",
+          "name": "kubernetes.node.status.memory_pressure",
+          "unit": "1",
+          "metric_type": "state",
+          "dataset": "kubernetes.state_node"
+        },
+        {
+          "convention": "otel",
+          "name": "k8s.node.condition_memory_pressure",
+          "unit": "1",
+          "metric_type": "gauge"
+        }
       ],
-      "entity": { "type": "source", "fields": ["kubernetes.node.name", "k8s.node.name"] },
-      "native_entity": { "type": "node", "fields": ["kubernetes.node.name", "k8s.node.name"] },
+      "entity": {
+        "type": "source",
+        "fields": [
+          "kubernetes.node.name",
+          "k8s.node.name"
+        ]
+      },
+      "native_entity": {
+        "type": "node",
+        "fields": [
+          "kubernetes.node.name",
+          "k8s.node.name"
+        ]
+      },
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["elastic_kubernetes", "kubernetes_otel_rules"]
+      "sources": [
+        "elastic_kubernetes",
+        "kubernetes_otel_rules"
+      ]
     },
     {
       "signal": "k8s.node.disk_pressure",
@@ -583,17 +1525,48 @@
       "direction": "higher_is_worse",
       "unit": "count",
       "bounded": true,
-      "measure": { "kind": "state_match", "values": ["true"] },
+      "measure": {
+        "kind": "state_match",
+        "values": [
+          "true"
+        ]
+      },
       "known_fields": [
-        { "convention": "ecs", "name": "kubernetes.node.status.disk_pressure", "unit": "1", "metric_type": "state", "dataset": "kubernetes.state_node" },
-        { "convention": "otel", "name": "k8s.node.condition_disk_pressure", "unit": "1", "metric_type": "gauge" }
+        {
+          "convention": "ecs",
+          "name": "kubernetes.node.status.disk_pressure",
+          "unit": "1",
+          "metric_type": "state",
+          "dataset": "kubernetes.state_node"
+        },
+        {
+          "convention": "otel",
+          "name": "k8s.node.condition_disk_pressure",
+          "unit": "1",
+          "metric_type": "gauge"
+        }
       ],
-      "entity": { "type": "source", "fields": ["kubernetes.node.name", "k8s.node.name"] },
-      "native_entity": { "type": "node", "fields": ["kubernetes.node.name", "k8s.node.name"] },
+      "entity": {
+        "type": "source",
+        "fields": [
+          "kubernetes.node.name",
+          "k8s.node.name"
+        ]
+      },
+      "native_entity": {
+        "type": "node",
+        "fields": [
+          "kubernetes.node.name",
+          "k8s.node.name"
+        ]
+      },
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["elastic_kubernetes", "kubernetes_otel_rules"]
+      "sources": [
+        "elastic_kubernetes",
+        "kubernetes_otel_rules"
+      ]
     },
     {
       "signal": "k8s.node.filesystem_usage",
@@ -601,17 +1574,48 @@
       "direction": "higher_is_worse",
       "unit": "ratio",
       "bounded": true,
-      "measure": { "kind": "value", "agg": "avg" },
+      "measure": {
+        "kind": "value",
+        "agg": "avg"
+      },
       "known_fields": [
-        { "convention": "ecs", "name": "kubernetes.node.fs.used.bytes", "unit": "By", "metric_type": "gauge", "dataset": "kubernetes.node", "ratio_denominator": "kubernetes.node.fs.capacity.bytes" },
-        { "convention": "otel", "name": "k8s.node.filesystem.usage", "unit": "By", "metric_type": "gauge", "ratio_denominator": "k8s.node.filesystem.capacity" }
+        {
+          "convention": "ecs",
+          "name": "kubernetes.node.fs.used.bytes",
+          "unit": "By",
+          "metric_type": "gauge",
+          "dataset": "kubernetes.node",
+          "ratio_denominator": "kubernetes.node.fs.capacity.bytes"
+        },
+        {
+          "convention": "otel",
+          "name": "k8s.node.filesystem.usage",
+          "unit": "By",
+          "metric_type": "gauge",
+          "ratio_denominator": "k8s.node.filesystem.capacity"
+        }
       ],
-      "entity": { "type": "source", "fields": ["kubernetes.node.name", "k8s.node.name"] },
-      "native_entity": { "type": "node", "fields": ["kubernetes.node.name", "k8s.node.name"] },
+      "entity": {
+        "type": "source",
+        "fields": [
+          "kubernetes.node.name",
+          "k8s.node.name"
+        ]
+      },
+      "native_entity": {
+        "type": "node",
+        "fields": [
+          "kubernetes.node.name",
+          "k8s.node.name"
+        ]
+      },
       "series_key": [],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["elastic_kubernetes", "kubernetes_otel_rules"]
+      "sources": [
+        "elastic_kubernetes",
+        "kubernetes_otel_rules"
+      ]
     },
     {
       "signal": "k8s.volume.space_available",
@@ -619,17 +1623,51 @@
       "direction": "lower_is_worse",
       "unit": "ratio",
       "bounded": true,
-      "measure": { "kind": "value", "agg": "min" },
+      "measure": {
+        "kind": "value",
+        "agg": "min"
+      },
       "known_fields": [
-        { "convention": "ecs", "name": "kubernetes.volume.fs.available.bytes", "unit": "By", "metric_type": "gauge", "dataset": "kubernetes.volume", "ratio_denominator": "kubernetes.volume.fs.capacity.bytes" },
-        { "convention": "otel", "name": "k8s.volume.available", "unit": "By", "metric_type": "gauge", "ratio_denominator": "k8s.volume.capacity" }
+        {
+          "convention": "ecs",
+          "name": "kubernetes.volume.fs.available.bytes",
+          "unit": "By",
+          "metric_type": "gauge",
+          "dataset": "kubernetes.volume",
+          "ratio_denominator": "kubernetes.volume.fs.capacity.bytes"
+        },
+        {
+          "convention": "otel",
+          "name": "k8s.volume.available",
+          "unit": "By",
+          "metric_type": "gauge",
+          "ratio_denominator": "k8s.volume.capacity"
+        }
       ],
-      "entity": { "type": "source", "fields": ["kubernetes.namespace", "k8s.namespace.name"] },
-      "native_entity": { "type": "volume", "fields": ["kubernetes.volume.name", "k8s.volume.name"] },
-      "series_key": ["kubernetes.pod.name", "k8s.pod.name"],
+      "entity": {
+        "type": "source",
+        "fields": [
+          "kubernetes.namespace",
+          "k8s.namespace.name"
+        ]
+      },
+      "native_entity": {
+        "type": "volume",
+        "fields": [
+          "kubernetes.volume.name",
+          "k8s.volume.name"
+        ]
+      },
+      "series_key": [
+        "kubernetes.pod.name",
+        "k8s.pod.name"
+      ],
       "ratio_pair": null,
       "filter": null,
-      "sources": ["elastic_kubernetes", "kubernetes_otel_rules"]
+      "sources": [
+        "elastic_kubernetes",
+        "kubernetes_otel_rules"
+      ]
     }
   ]
 }
