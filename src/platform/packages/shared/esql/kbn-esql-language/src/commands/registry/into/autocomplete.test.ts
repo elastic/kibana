@@ -31,6 +31,25 @@ describe('INTO autocomplete', () => {
     expect(suggestions.every(({ text }) => text.endsWith(' '))).toBe(true);
   });
 
+  it('leaves remote sources and integrations out of the destination', async () => {
+    const context = {
+      ...mockContext,
+      sources: [
+        { name: 'local-index', hidden: false },
+        { name: 'cluster_one:remote-index', hidden: false },
+        {
+          name: 'nginx',
+          hidden: false,
+          type: 'Integration',
+          dataStreams: [{ name: 'logs-nginx.access-*' }],
+        },
+      ],
+    };
+    const suggestions = await suggest('FROM index | INTO ', context, 'into', undefined, autocomplete);
+
+    expect(suggestions.map(({ label }) => label)).toEqual(['local-index']);
+  });
+
   it('suggests only WITH after the destination, since INTO is the last command', async () => {
     await complete('FROM index | INTO dest ', ['WITH { $0 }']);
   });

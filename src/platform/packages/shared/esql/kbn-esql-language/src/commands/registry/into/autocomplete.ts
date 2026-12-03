@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 import { i18n } from '@kbn/i18n';
+import { SOURCES_TYPES, type ESQLSourceResult } from '@kbn/esql-types';
 import { isMap, isOptionNode } from '@elastic/esql';
 import type { ESQLAstAllCommands, ESQLAstIntoCommand } from '@elastic/esql/types';
 import type { MapParameters } from '../../definitions/utils/autocomplete/map_expression';
@@ -79,6 +80,14 @@ const getMapParameters = (): MapParameters => ({
   },
 });
 
+// Remote sources (`cluster:index`) are rejected by INTO, and an integration is a package name, not
+// an index. Both come with the shared source list, so they are left out of the destination.
+const getWritableSources = (sources: ESQLSourceResult[]): ESQLSourceResult[] =>
+  sources.filter(
+    ({ name, type, dataStreams }) =>
+      !name.includes(':') && type !== SOURCES_TYPES.INTEGRATION && !dataStreams?.length
+  );
+
 export async function autocomplete(
   query: string,
   command: ESQLAstAllCommands,
@@ -91,7 +100,7 @@ export async function autocomplete(
   switch (getPosition(command as ESQLAstIntoCommand, innerText, cursorPosition)) {
     case IntoPosition.DESTINATION:
       // The trailing space moves the cursor past the destination, so WITH is suggested next.
-      return getSourceSuggestions(context?.sources ?? [], []).map((suggestion) => ({
+      return getSourceSuggestions(getWritableSources(context?.sources ?? []), []).map((suggestion) => ({
         ...suggestion,
         text: `${suggestion.text} `,
       }));
