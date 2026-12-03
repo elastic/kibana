@@ -8,7 +8,7 @@
  */
 
 import type { DateRounding } from '..';
-import { ianaTimeZone, nextBucketKey, roundToBucketKey, toDateRounding } from '..';
+import { ianaTimeZone, nextBucketKey, roundToBucketKey, toEsqlBucketRounding } from '..';
 
 const utc = ianaTimeZone('UTC');
 const rome = ianaTimeZone('Europe/Rome');
@@ -18,7 +18,7 @@ const saoPaulo = ianaTimeZone('America/Sao_Paulo');
 const at = (iso: string): number => Date.parse(iso);
 
 const rounding = (expression: string): DateRounding => {
-  const parsed = toDateRounding(expression);
+  const parsed = toEsqlBucketRounding(expression);
   if (!parsed) {
     throw new Error(`Unsupported test interval: ${expression}`);
   }
@@ -36,7 +36,7 @@ const expectBucket = (
   expect(nextBucketKey(at(timestamp), parsed, timeZone)).toBe(at(expected.next));
 };
 
-describe('toDateRounding', () => {
+describe('toEsqlBucketRounding', () => {
   it.each([
     ['100ms', { kind: 'fixed', widthMs: 100 }],
     ['30s', { kind: 'fixed', widthMs: 30_000 }],
@@ -44,17 +44,17 @@ describe('toDateRounding', () => {
     ['12h', { kind: 'fixed', widthMs: 43_200_000 }],
     ['1d', { kind: 'calendar', unit: 'day', amount: 1 }],
     ['2d', { kind: 'fixed', widthMs: 172_800_000 }],
-    ['7d', { kind: 'calendar', unit: 'isoWeek', amount: 1 }],
+    ['7d', { kind: 'fixed', widthMs: 604_800_000 }],
+    ['14d', { kind: 'fixed', widthMs: 1_209_600_000 }],
     ['1w', { kind: 'calendar', unit: 'isoWeek', amount: 1 }],
-    ['2w', { kind: 'fixed', widthMs: 1_209_600_000 }],
     ['3M', { kind: 'calendar', unit: 'month', amount: 3 }],
     ['2y', { kind: 'calendar', unit: 'year', amount: 2 }],
   ])('parses %s', (expression, expected) => {
-    expect(toDateRounding(expression)).toEqual(expected);
+    expect(toEsqlBucketRounding(expression)).toEqual(expected);
   });
 
-  it.each(['', '0h', '1.5h', '1q', 'h', '1 h', 'auto'])('rejects %p', (expression) => {
-    expect(toDateRounding(expression)).toBeUndefined();
+  it.each(['', '0h', '1.5h', '1q', '2w', 'h', '1 h', 'auto'])('rejects %p', (expression) => {
+    expect(toEsqlBucketRounding(expression)).toBeUndefined();
   });
 });
 
@@ -180,10 +180,10 @@ describe('calendar intervals', () => {
     );
   });
 
-  it('rounds 7 days like a week, to ISO weeks starting on Monday', () => {
+  it('rounds 7 days as a fixed width aligned to the epoch, not to ISO weeks', () => {
     expectBucket('7d', utc, '2026-01-07T10:00:00.000Z', {
-      key: '2026-01-05T00:00:00.000Z',
-      next: '2026-01-12T00:00:00.000Z',
+      key: '2026-01-01T00:00:00.000Z',
+      next: '2026-01-08T00:00:00.000Z',
     });
   });
 

@@ -8,6 +8,6 @@
  */
 
 export type { CalendarDateRounding, DateRounding, FixedDateRounding } from './src/date_rounding';
-export { nextBucketKey, roundToBucketKey, toDateRounding } from './src/date_rounding';
+export { nextBucketKey, roundToBucketKey, toEsqlBucketRounding } from './src/date_rounding';
 export type { IanaTimeZone } from './src/time_zone';
 export { ianaTimeZone, ianaTimeZoneOrUtc } from './src/time_zone';

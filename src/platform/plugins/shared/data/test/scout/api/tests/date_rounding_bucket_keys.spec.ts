@@ -13,7 +13,7 @@ import {
   ianaTimeZone,
   nextBucketKey,
   roundToBucketKey,
-  toDateRounding,
+  toEsqlBucketRounding,
 } from '@kbn/es-date-rounding';
 import { tags } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
@@ -24,11 +24,35 @@ const MINUTE_MS = 6e4;
 const HOUR_MS = 36e5;
 const DAY_MS = 864e5;
 
-const UNIT_SUFFIX = { minute: 'm', hour: 'h', day: 'd', week: 'w', month: 'M', year: 'y' } as const;
+// How Kibana writes the `bucket` column metadata as an interval (see getDateHistogramMeta).
+const METADATA_UNIT = {
+  millisecond: { suffix: 'ms', multiplier: 1 },
+  second: { suffix: 's', multiplier: 1 },
+  minute: { suffix: 'm', multiplier: 1 },
+  hour: { suffix: 'h', multiplier: 1 },
+  day: { suffix: 'd', multiplier: 1 },
+  week: { suffix: 'w', multiplier: 1 },
+  month: { suffix: 'M', multiplier: 1 },
+  quarter: { suffix: 'M', multiplier: 3 },
+  year: { suffix: 'y', multiplier: 1 },
+} as const;
 
 interface Span {
   readonly value: number;
-  readonly unit: keyof typeof UNIT_SUFFIX;
+  readonly unit: 'minute' | 'hour' | 'day' | 'week' | 'month' | 'year';
+}
+
+interface BucketMetadata {
+  readonly interval: number;
+  readonly unit: string;
+}
+
+interface EsqlResponse {
+  readonly columns: ReadonlyArray<{
+    readonly name: string;
+    readonly _meta?: { bucket?: BucketMetadata };
+  }>;
+  readonly values: unknown[][];
 }
 
 interface BucketKeysCase {
@@ -102,7 +126,8 @@ const CASES: readonly BucketKeysCase[] = [
     from: '2024-09-01T04:00:00Z',
     to: '2024-12-01T05:00:00Z',
     stepMs: HOUR_MS,
-    spans: [span(1, 'week'), span(7, 'day')],
+    // `7 days` is a calendar week; `168 hours` is a fixed width that the metadata reports as 7 days.
+    spans: [span(1, 'week'), span(7, 'day'), span(168, 'hour')],
   },
   {
     name: 'Rome months and month multiples',
@@ -110,6 +135,7 @@ const CASES: readonly BucketKeysCase[] = [
     from: '2024-01-01T00:00:00Z',
     to: '2026-01-01T00:00:00Z',
     stepMs: DAY_MS,
+    // `3 months` is a calendar quarter, which the metadata reports as its own unit.
     spans: [span(1, 'month'), span(3, 'month'), span(5, 'month')],
   },
   {
@@ -124,10 +150,17 @@ const CASES: readonly BucketKeysCase[] = [
 
 const esqlSpan = ({ value, unit }: Span): string => `${value} ${unit}${value === 1 ? '' : 's'}`;
 
-const toRounding = ({ value, unit }: Span): DateRounding => {
-  const rounding = toDateRounding(`${value}${UNIT_SUFFIX[unit]}`);
+const isMetadataUnit = (unit: string): unit is keyof typeof METADATA_UNIT => unit in METADATA_UNIT;
+
+/** The rounding Kibana reads from the `bucket` metadata of an ES|QL column. */
+const toRounding = (metadata: BucketMetadata | undefined): DateRounding => {
+  if (!metadata || !isMetadataUnit(metadata.unit)) {
+    throw new Error(`Unsupported bucket metadata: ${JSON.stringify(metadata)}`);
+  }
+  const { suffix, multiplier } = METADATA_UNIT[metadata.unit];
+  const rounding = toEsqlBucketRounding(`${metadata.interval * multiplier}${suffix}`);
   if (!rounding) {
-    throw new Error(`Unsupported span: ${value} ${unit}`);
+    throw new Error(`Unsupported bucket metadata: ${JSON.stringify(metadata)}`);
   }
   return rounding;
 };
@@ -195,19 +228,24 @@ apiTest.describe(
           const timeZone = ianaTimeZone(bucketKeysCase.zone);
 
           for (const bucketSpan of bucketKeysCase.spans) {
-            const rounding = toRounding(bucketSpan);
             const params = [
               { _tstart: new Date(Date.parse(bucketKeysCase.from)).toISOString() },
               { _tend: new Date(Date.parse(bucketKeysCase.to)).toISOString() },
             ];
-            const response = await esClient.esql.query({
-              query: `FROM "${INDEX}"
+            const response = await esClient.transport.request<EsqlResponse>({
+              method: 'POST',
+              path: '/_query',
+              body: {
+                query: `FROM "${INDEX}"
               | WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend
               | STATS BY bucket = BUCKET(@timestamp, ${esqlSpan(bucketSpan)})
               | SORT bucket`,
-              params,
-              time_zone: timeZone,
+                params,
+                time_zone: timeZone,
+                settings: { column_metadata: true },
+              },
             });
+            const rounding = toRounding(response.columns[0]?._meta?.bucket);
             const esqlKeys = response.values.map(([bucket]) => Date.parse(String(bucket)));
             const label = `${bucketKeysCase.zone} ${esqlSpan(bucketSpan)}`;
 
