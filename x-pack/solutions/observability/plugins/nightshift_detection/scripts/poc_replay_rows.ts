@@ -63,7 +63,11 @@ export const loadReplay = async ({
     .filter((definition) => definition.preview_record?.passed)
     .map(({ preview_error: _ignored, ...definition }, index) => ({
       id: `md_${String(index).padStart(3, '0')}_def`,
-      definition: metricDefinitionSchema.parse(definition),
+      // A wildcard stream (round 2's index pattern) would read past the replay's source: use the source.
+      definition: metricDefinitionSchema.parse({
+        ...definition,
+        data_stream: definition.data_stream?.includes('*') ? null : definition.data_stream,
+      }),
     }));
   // Ratio pairs point at ids from the onboarding run; re-point them at the replay ids.
   for (const item of stored) {
