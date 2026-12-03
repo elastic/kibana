@@ -7,11 +7,12 @@
 
 import Boom from '@hapi/boom';
 
-import type { Type } from '@kbn/config-schema';
 import type { RequestHandler, RouteValidatorConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
+import { z } from '@kbn/zod';
+import type { ZodType } from '@kbn/zod';
 
 import { defineCreateApiKeyRoutes } from './create';
 import type { InternalAuthenticationServiceStart } from '../../authentication';
@@ -28,7 +29,7 @@ describe('Create API Key route', () => {
   }
 
   let routeHandler: RequestHandler<any, any, any, any>;
-  let bodyValidation: Type<unknown>;
+  let bodyValidation: ZodType;
   let authc: DeeplyMockedKeys<InternalAuthenticationServiceStart>;
   beforeEach(() => {
     authc = authenticationServiceMock.createStart();
@@ -43,13 +44,18 @@ describe('Create API Key route', () => {
       )!;
     routeHandler = apiKeyRouteHandler;
     bodyValidation = (apiKeyRouteConfig.validate as RouteValidatorConfig<{}, {}, {}>)
-      .body as Type<unknown>;
+      .body as ZodType;
   });
 
   describe('payload validation', () => {
+    test('exposes all three variants as a JSON schema union', () => {
+      expect(z.toJSONSchema(bodyValidation)).toHaveProperty('anyOf', expect.any(Array));
+      expect(z.toJSONSchema(bodyValidation).anyOf).toHaveLength(3);
+    });
+
     test('accepts a REST API key payload', () => {
       expect(() =>
-        bodyValidation.validate({
+        bodyValidation.parse({
           name: 'my api key',
           expiration: '12d',
           role_descriptors: { role_1: {} },
@@ -60,7 +66,7 @@ describe('Create API Key route', () => {
 
     test('accepts a cross-cluster API key payload', () => {
       expect(() =>
-        bodyValidation.validate({
+        bodyValidation.parse({
           type: 'cross_cluster',
           name: 'my cc api key',
           access: {
@@ -71,39 +77,93 @@ describe('Create API Key route', () => {
       ).not.toThrow();
     });
 
-    test('rejects a name longer than 256 characters', () => {
+    test('preserves Kibana role descriptors and rejects overlapping spaces', () => {
+      const payload = {
+        name: 'my api key',
+        kibana_role_descriptors: {
+          role_1: {
+            elasticsearch: {
+              indices: [
+                {
+                  names: ['logs-*'],
+                  privileges: ['read'],
+                  field_security: { grant: ['message'] },
+                },
+              ],
+            },
+            kibana: [{ spaces: ['marketing'], feature: { dashboard: ['read'] } }],
+          },
+        },
+      };
+      expect(bodyValidation.parse(payload)).toEqual(payload);
       expect(() =>
-        bodyValidation.validate({ name: 'a'.repeat(257), role_descriptors: {} })
-      ).toThrow(/value has length \[257\] but it must have a maximum length of \[256\]/);
+        bodyValidation.parse({
+          ...payload,
+          kibana_role_descriptors: {
+            role_1: {
+              elasticsearch: {},
+              kibana: [
+                { spaces: ['marketing'], feature: { dashboard: ['read'] } },
+                { spaces: ['marketing'], feature: { dashboard: ['read'] } },
+              ],
+            },
+          },
+        })
+      ).toThrow();
+    });
+
+    test('defaults REST role descriptors and rejects unknown top-level fields', () => {
+      expect(bodyValidation.parse({ name: 'my api key' })).toEqual({
+        name: 'my api key',
+        role_descriptors: {},
+      });
+      expect(() => bodyValidation.parse({ name: 'my api key', unexpected: true })).toThrow();
+    });
+
+    test('accepts empty strings and rejects mixed REST role descriptor variants', () => {
+      expect(
+        bodyValidation.parse({ name: '', expiration: '', role_descriptors: { '': {} } })
+      ).toEqual({ name: '', expiration: '', role_descriptors: { '': {} } });
+      expect(() =>
+        bodyValidation.parse({
+          name: 'my api key',
+          role_descriptors: {},
+          kibana_role_descriptors: {},
+        })
+      ).toThrow();
+    });
+
+    test('rejects a name longer than 256 characters', () => {
+      expect(() => bodyValidation.parse({ name: 'a'.repeat(257), role_descriptors: {} })).toThrow();
     });
 
     test('rejects an expiration longer than 64 characters', () => {
       expect(() =>
-        bodyValidation.validate({
+        bodyValidation.parse({
           name: 'my api key',
           expiration: '1'.repeat(65),
           role_descriptors: {},
         })
-      ).toThrow(/value has length \[65\] but it must have a maximum length of \[64\]/);
+      ).toThrow();
     });
 
     test('rejects a role descriptor name longer than 1024 characters', () => {
       expect(() =>
-        bodyValidation.validate({
+        bodyValidation.parse({
           name: 'my api key',
           role_descriptors: { ['r'.repeat(1025)]: {} },
         })
-      ).toThrow(/value has length \[1025\] but it must have a maximum length of \[1024\]/);
+      ).toThrow();
     });
 
     test('rejects a cross-cluster index name expression longer than 4096 characters', () => {
       expect(() =>
-        bodyValidation.validate({
+        bodyValidation.parse({
           type: 'cross_cluster',
           name: 'my cc api key',
           access: { search: [{ names: ['l'.repeat(4097)] }] },
         })
-      ).toThrow(/value has length \[4097\] but it must have a maximum length of \[4096\]/);
+      ).toThrow();
     });
   });
 

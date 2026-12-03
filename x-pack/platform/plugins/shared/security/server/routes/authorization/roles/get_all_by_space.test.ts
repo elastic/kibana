@@ -150,12 +150,32 @@ describe('GET all roles by space id', () => {
     const paramsSchema = (config.validate as any).params;
 
     expect(config.security?.authz).toEqual({ requiredPrivileges: ['manage_spaces'] });
-    expect(() => paramsSchema.validate({})).toThrowErrorMatchingInlineSnapshot(
-      `"[spaceId]: expected value of type [string] but got [undefined]"`
-    );
-    expect(() => paramsSchema.validate({ spaceId: '' })).toThrowErrorMatchingInlineSnapshot(
-      `"[spaceId]: value has length [0] but it must have a minimum length of [1]."`
-    );
+    expect(() => paramsSchema.parse({})).toThrowErrorMatchingInlineSnapshot(`
+      "[
+        {
+          \\"expected\\": \\"string\\",
+          \\"code\\": \\"invalid_type\\",
+          \\"path\\": [
+            \\"spaceId\\"
+          ],
+          \\"message\\": \\"Invalid input: expected string, received undefined\\"
+        }
+      ]"
+    `);
+    expect(() => paramsSchema.parse({ spaceId: '' })).toThrowErrorMatchingInlineSnapshot(`
+      "[
+        {
+          \\"origin\\": \\"string\\",
+          \\"code\\": \\"too_small\\",
+          \\"minimum\\": 1,
+          \\"inclusive\\": true,
+          \\"path\\": [
+            \\"spaceId\\"
+          ],
+          \\"message\\": \\"Too small: expected string to have >=1 characters\\"
+        }
+      ]"
+    `);
   });
 
   const getRolesTest = (

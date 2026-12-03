@@ -5,9 +5,9 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import { AuthzDisabled } from '@kbn/core-security-server';
 import type { QueryRolesResult } from '@kbn/security-plugin-types-common';
+import { querySortField, searchFilter, z } from '@kbn/zod';
 
 import { queryRolesResponseSchema } from './model';
 import type { RouteDefinitionParams } from '../..';
@@ -15,6 +15,7 @@ import { API_VERSIONS } from '../../../../common/constants';
 import { transformElasticsearchRoleToRole } from '../../../authorization';
 import { wrapIntoCustomErrorResponse } from '../../../errors';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
+import { booleanSchema, numberSchema } from '../schemas';
 
 interface QueryClause {
   [key: string]: any;
@@ -96,46 +97,36 @@ export function defineQueryRolesRoutes({
         },
         validate: {
           request: {
-            body: schema.object(
-              {
-                query: schema.maybe(schema.string()),
-                from: schema.maybe(schema.number()),
-                size: schema.maybe(schema.number()),
-                sort: schema.maybe(
-                  schema.object(
-                    {
-                      field: schema.string(),
-                      direction: schema.oneOf([schema.literal('asc'), schema.literal('desc')]),
-                    },
-                    {
-                      meta: {
-                        id: 'security_query_roles_sort',
-                        description: 'The sort criteria for the query.',
-                      },
-                    }
-                  )
-                ),
-                filters: schema.maybe(
-                  schema.object(
-                    {
-                      showReservedRoles: schema.maybe(schema.boolean({ defaultValue: true })),
-                    },
-                    {
-                      meta: {
-                        id: 'security_query_roles_filters',
-                        description: 'The filter criteria for the query.',
-                      },
-                    }
-                  )
-                ),
-              },
-              {
-                meta: {
-                  id: 'security_query_roles_body',
-                  description: 'The request body for querying roles.',
-                },
-              }
-            ),
+            body: z
+              .strictObject({
+                query: searchFilter.warn().optional(),
+                from: numberSchema().optional(),
+                size: numberSchema().optional(),
+                sort: z
+                  .strictObject({
+                    field: querySortField.warn(),
+                    direction: z.enum(['asc', 'desc']),
+                  })
+                  .meta({
+                    id: 'security_query_roles_sort',
+                    description: 'The sort criteria for the query.',
+                  })
+                  .optional(),
+                filters: z
+                  .strictObject({
+                    showReservedRoles: booleanSchema.optional(),
+                  })
+                  .meta({
+                    id: 'security_query_roles_filters',
+                    description: 'The filter criteria for the query.',
+                  })
+                  .optional(),
+              })
+              .meta({
+                id: 'security_query_roles_body',
+                description: 'The request body for querying roles.',
+              })
+              .prefault({}),
           },
           response: {
             200: {

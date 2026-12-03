@@ -6,7 +6,7 @@
  */
 import type { SecurityQueryRoleQueryRole } from '@elastic/elasticsearch/lib/api/types';
 
-import { schema } from '@kbn/config-schema';
+import { spaceId, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '../..';
 import type { Role } from '../../../../common';
@@ -32,7 +32,7 @@ export function defineGetAllRolesBySpaceRoutes({
         },
       },
       validate: {
-        params: schema.object({ spaceId: schema.string({ minLength: 1 }) }),
+        params: z.strictObject({ spaceId: spaceId.warn({ minLength: 1 }) }),
       },
     },
     createLicensedRouteHandler(async (context, request, response) => {

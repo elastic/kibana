@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import { AuthzDisabled } from '@kbn/core-security-server';
+import { boundedString, z } from '@kbn/zod';
 
 import { roleGrantsSubFeaturePrivileges } from './lib';
 import { getPutPayloadSchema, transformPutPayloadToElasticsearchRole } from './model';
@@ -15,6 +15,7 @@ import { API_VERSIONS, MAX_NAME_LENGTH } from '../../../../common/constants';
 import { wrapIntoCustomErrorResponse } from '../../../errors';
 import { validateKibanaPrivileges } from '../../../lib';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
+import { booleanSchema } from '../schemas';
 
 export function definePutRolesRoutes({
   router,
@@ -63,19 +64,20 @@ export function definePutRolesRoutes({
         },
         validate: {
           request: {
-            params: schema.object({
-              name: schema.string({
+            params: z.strictObject({
+              name: boundedString({
                 minLength: 1,
                 maxLength: MAX_NAME_LENGTH,
-                meta: { description: 'The role name.' },
-              }),
+              }).describe('The role name.'),
             }),
-            query: schema.object({
-              createOnly: schema.boolean({
-                defaultValue: false,
-                meta: { description: 'When true, a role is not overwritten if it already exists.' },
-              }),
-            }),
+            query: z
+              .strictObject({
+                createOnly: booleanSchema
+                  .default(false)
+                  .optional()
+                  .describe('When true, a role is not overwritten if it already exists.'),
+              })
+              .prefault({}),
             body: getPutPayloadSchema(() => {
               const privileges = authz.privileges.get();
               return {

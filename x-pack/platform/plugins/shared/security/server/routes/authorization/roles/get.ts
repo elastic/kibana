@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import { AuthzDisabled } from '@kbn/core-security-server';
+import { boundedString, z } from '@kbn/zod';
 
 import { queryRoleByName } from './lib';
 import { roleResponseSchema } from './model';
@@ -15,6 +15,7 @@ import { API_VERSIONS } from '../../../../common/constants';
 import { transformElasticsearchRoleToRole } from '../../../authorization';
 import { wrapIntoCustomErrorResponse } from '../../../errors';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
+import { booleanSchema } from '../schemas';
 
 export function defineGetRolesRoutes({
   router,
@@ -71,24 +72,24 @@ export function defineGetRolesRoutes({
         },
         validate: {
           request: {
-            params: schema.object({
-              name: schema.string({
-                minLength: 1,
-                meta: { description: 'The role name.' },
-              }),
+            params: z.strictObject({
+              name: boundedString
+                .warn({
+                  minLength: 1,
+                  maxLength: 1024,
+                  label: 'security.get_role.name',
+                })
+                .describe('The role name.'),
             }),
-            query: schema.maybe(
-              schema.object({
-                replaceDeprecatedPrivileges: schema.maybe(
-                  schema.boolean({
-                    meta: {
-                      description:
-                        'If `true` and the response contains any privileges that are associated with deprecated features, they are omitted in favor of details about the appropriate replacement feature privileges.',
-                    },
-                  })
-                ),
+            query: z
+              .strictObject({
+                replaceDeprecatedPrivileges: booleanSchema
+                  .optional()
+                  .describe(
+                    'If `true` and the response contains any privileges that are associated with deprecated features, they are omitted in favor of details about the appropriate replacement feature privileges.'
+                  ),
               })
-            ),
+              .optional(),
           },
           response: {
             200: {
