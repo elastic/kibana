@@ -46,7 +46,6 @@ import * as i18n from './translations';
 import type { RulesFilterOptions, RuleMigrationStats, RuleMigrationSettings } from '../../types';
 import { MigrationRulesFilter } from './filters';
 import { convertFilterOptions } from './utils/filters';
-import { getRelatedIntegrationsForMigrationRule } from './utils/related_integrations';
 import { UpdateIndexPatternForm } from './update_index_pattern';
 import { EmptyMigration, MemoizedBasicTable, SearchField } from '../../../common/components';
 import {
@@ -354,19 +353,21 @@ export const MigrationRulesTable: React.FC<MigrationRulesTableProps> = React.mem
       (migrationRule: RuleMigrationRule) => {
         if (!isRulesLoading) {
           const matchedPrebuiltRule = getMatchedPrebuiltRule(migrationRule);
-          // Prebuilt badges already have their integration list. The popover loads
-          // install status itself, so only catalog-backed rows wait on that request.
-          const waitsForIntegrationsCatalog = !(
-            isMigrationPrebuiltRule(migrationRule.elastic_rule) && matchedPrebuiltRule != null
-          );
-          return {
-            relatedIntegrations: getRelatedIntegrationsForMigrationRule({
-              migrationRule,
-              matchedPrebuiltRule,
-              integrations,
-            }),
-            isIntegrationsLoading: waitsForIntegrationsCatalog ? isIntegrationsLoading : false,
-          };
+          if (isMigrationPrebuiltRule(migrationRule.elastic_rule) && matchedPrebuiltRule) {
+            return {
+              relatedIntegrations: matchedPrebuiltRule.related_integrations ?? [],
+              isIntegrationsLoading: false,
+            };
+          }
+
+          let relatedIntegrations: RelatedIntegration[] = [];
+          const integrationIds = migrationRule.elastic_rule?.integration_ids;
+          if (integrations && integrationIds) {
+            relatedIntegrations = integrationIds
+              .map((integrationId) => integrations[integrationId])
+              .filter((integration): integration is RelatedIntegration => integration != null);
+          }
+          return { relatedIntegrations, isIntegrationsLoading };
         }
       },
       [getMatchedPrebuiltRule, integrations, isIntegrationsLoading, isRulesLoading]
