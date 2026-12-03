@@ -2,78 +2,28 @@
 
 exports[`NetworkHttp Table Component rendering it renders the default NetworkHttp table 1`] = `
 .c0 {
-  width: 100%;
-  display: -webkit-box;
-  display: -webkit-flex;
-  display: -ms-flexbox;
-  display: flex;
-  -webkit-box-flex: 1;
-  -webkit-flex-grow: 1;
-  -ms-flex-positive: 1;
-  flex-grow: 1;
-}
-
-.c0 > * {
-  max-width: 100%;
-}
-
-.c0 .inspectButtonComponent {
-  pointer-events: none;
-  opacity: 0;
-  -webkit-transition: opacity 250ms ease;
-  transition: opacity 250ms ease;
-}
-
-.c0 .inspectButtonComponent:focus-visible {
-  pointer-events: auto;
-  opacity: 1;
-}
-
-.c0:hover .inspectButtonComponent {
-  pointer-events: auto;
-  opacity: 1;
-}
-
-.c2 .siemSubtitle__item {
-  color: #98A8C3;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.c1 {
   position: relative;
 }
 
-.c3 tbody th,
-.c3 tbody td {
+.c1 tbody th,
+.c1 tbody td {
   vertical-align: top;
 }
 
-.c3 tbody .euiTableCellContent {
+.c1 tbody .euiTableCellContent {
   display: block;
 }
 
-.c4 {
+.c2 {
   margin-top: 4px;
 }
 
-@media only screen and (min-width:575px) {
-  .c2 .siemSubtitle__item {
-    display: inline-block;
-    margin-right: 16px;
-  }
-
-  .c2 .siemSubtitle__item:last-child {
-    margin-right: 0;
-  }
-}
-
 <div
-  class="c0"
+  class="css-kv3j5k-StyledDiv e1akfoel0"
   data-test-subj="hoverVisibilityContainer"
 >
   <div
-    class="euiPanel euiPanel--plain euiPanel--paddingMedium c1 emotion-euiPanel-grow-m-m-plain-hasBorder"
+    class="euiPanel euiPanel--plain euiPanel--paddingMedium c0 emotion-euiPanel-grow-m-m-plain-hasBorder"
     data-test-subj="table-http-loading-false"
   >
     <header
@@ -173,7 +123,7 @@ exports[`NetworkHttp Table Component rendering it renders the default NetworkHtt
           class="euiFlexItem emotion-euiFlexItem-grow-1"
         >
           <div
-            class="c2 siemSubtitle"
+            class="siemSubtitle css-1w64bmr-Wrapper e1oqdcq50"
             data-test-subj="header-section-subtitle"
           >
             <p
@@ -187,7 +137,7 @@ exports[`NetworkHttp Table Component rendering it renders the default NetworkHtt
       </div>
     </header>
     <div
-      class="euiBasicTable c3"
+      class="euiBasicTable c1"
       data-test-subj="paginated-basic-table"
     >
       <div
@@ -767,7 +717,7 @@ exports[`NetworkHttp Table Component rendering it renders the default NetworkHtt
       </div>
     </div>
     <div
-      class="euiFlexGroup c4 emotion-euiFlexGroup-m-spaceBetween-center-row"
+      class="euiFlexGroup c2 emotion-euiFlexGroup-m-spaceBetween-center-row"
     >
       <div
         class="euiFlexItem emotion-euiFlexItem-growZero"

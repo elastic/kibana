@@ -2,71 +2,28 @@
 
 exports[`Paginated Table Component rendering it renders the default load more table 1`] = `
 .c0 {
-  width: 100%;
-  display: -webkit-box;
-  display: -webkit-flex;
-  display: -ms-flexbox;
-  display: flex;
-  -webkit-box-flex: 1;
-  -webkit-flex-grow: 1;
-  -ms-flex-positive: 1;
-  flex-grow: 1;
-}
-
-.c0 > * {
-  max-width: 100%;
-}
-
-.c0 .inspectButtonComponent {
-  pointer-events: none;
-  opacity: 0;
-  -webkit-transition: opacity 250 ease;
-  transition: opacity 250 ease;
-}
-
-.c0 .inspectButtonComponent:focus-visible {
-  pointer-events: auto;
-  opacity: 1;
-}
-
-.c0:hover .inspectButtonComponent {
-  pointer-events: auto;
-  opacity: 1;
-}
-
-.c1 {
   position: relative;
 }
 
-.c3 tbody th,
-.c3 tbody td {
+.c1 tbody th,
+.c1 tbody td {
   vertical-align: top;
 }
 
-.c3 tbody .euiTableCellContent {
+.c1 tbody .euiTableCellContent {
   display: block;
 }
 
-@media only screen and (min-width:450px) {
-  .c2 .siemSubtitle__item {
-    display: inline-block;
-  }
-
-  .c2 .siemSubtitle__item:last-child {
-    margin-right: 0;
-  }
-}
-
 @media only screen and (min-width:) {
-  .c4 .euiButtonIcon:last-child {
+  .c2 .euiButtonIcon:last-child {
     margin-left: 28px;
   }
 
-  .c4 .euiPagination {
+  .c2 .euiPagination {
     position: relative;
   }
 
-  .c4 .euiPagination::before {
+  .c2 .euiPagination::before {
     bottom: 0;
     content: '\\2026';
     padding: 5px;
@@ -77,11 +34,11 @@ exports[`Paginated Table Component rendering it renders the default load more ta
 
 <div>
   <div
-    class="c0"
+    class="css-kv3j5k-StyledDiv e1akfoel0"
     data-test-subj="hoverVisibilityContainer"
   >
     <div
-      class="euiPanel euiPanel--plain euiPanel--paddingMedium c1 emotion-euiPanel-grow-m-m-plain-hasBorder"
+      class="euiPanel euiPanel--plain euiPanel--paddingMedium c0 emotion-euiPanel-grow-m-m-plain-hasBorder"
       data-test-subj="paginated-table-loading-false"
     >
       <header
@@ -179,7 +136,7 @@ exports[`Paginated Table Component rendering it renders the default load more ta
             class="euiFlexItem emotion-euiFlexItem-grow-1"
           >
             <div
-              class="c2 siemSubtitle"
+              class="siemSubtitle css-1w64bmr-Wrapper e1oqdcq50"
               data-test-subj="header-section-subtitle"
             >
               <p
@@ -193,7 +150,7 @@ exports[`Paginated Table Component rendering it renders the default load more ta
         </div>
       </header>
       <div
-        class="euiBasicTable c3"
+        class="euiBasicTable c1"
         data-test-subj="paginated-basic-table"
       >
         <div
@@ -399,7 +356,7 @@ exports[`Paginated Table Component rendering it renders the default load more ta
           </div>
         </div>
         <div
-          class="euiFlexItem c4 emotion-euiFlexItem-growZero"
+          class="euiFlexItem c2 emotion-euiFlexItem-growZero"
         >
           <nav
             aria-label="Table pagination"

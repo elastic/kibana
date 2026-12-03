@@ -2,82 +2,32 @@
 
 exports[`NetworkTopCountries Table Component rendering it renders the IP Details NetworkTopCountries table 1`] = `
 .c0 {
-  width: 100%;
-  display: -webkit-box;
-  display: -webkit-flex;
-  display: -ms-flexbox;
-  display: flex;
-  -webkit-box-flex: 1;
-  -webkit-flex-grow: 1;
-  -ms-flex-positive: 1;
-  flex-grow: 1;
-}
-
-.c0 > * {
-  max-width: 100%;
-}
-
-.c0 .inspectButtonComponent {
-  pointer-events: none;
-  opacity: 0;
-  -webkit-transition: opacity 250ms ease;
-  transition: opacity 250ms ease;
-}
-
-.c0 .inspectButtonComponent:focus-visible {
-  pointer-events: auto;
-  opacity: 1;
-}
-
-.c0:hover .inspectButtonComponent {
-  pointer-events: auto;
-  opacity: 1;
-}
-
-.c2 .siemSubtitle__item {
-  color: #98A8C3;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.c1 {
   position: relative;
 }
 
-.c3 tbody th,
-.c3 tbody td {
+.c1 tbody th,
+.c1 tbody td {
   vertical-align: top;
 }
 
-.c3 tbody .euiTableCellContent {
+.c1 tbody .euiTableCellContent {
   display: block;
 }
 
-.c4 {
+.c2 {
   margin-top: 4px;
 }
 
-@media only screen and (min-width:575px) {
-  .c2 .siemSubtitle__item {
-    display: inline-block;
-    margin-right: 16px;
-  }
-
-  .c2 .siemSubtitle__item:last-child {
-    margin-right: 0;
-  }
-}
-
 @media only screen and (min-width:768px) {
-  .c5 .euiButtonIcon:last-child {
+  .c3 .euiButtonIcon:last-child {
     margin-left: 28px;
   }
 
-  .c5 .euiPagination {
+  .c3 .euiPagination {
     position: relative;
   }
 
-  .c5 .euiPagination::before {
+  .c3 .euiPagination::before {
     bottom: 0;
     color: #1D2A3E;
     content: '\\2026';
@@ -89,11 +39,11 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
 }
 
 <div
-  class="c0"
+  class="css-kv3j5k-StyledDiv e1akfoel0"
   data-test-subj="hoverVisibilityContainer"
 >
   <div
-    class="euiPanel euiPanel--plain euiPanel--paddingMedium c1 emotion-euiPanel-grow-m-m-plain-hasBorder"
+    class="euiPanel euiPanel--plain euiPanel--paddingMedium c0 emotion-euiPanel-grow-m-m-plain-hasBorder"
     data-test-subj="table-topCountriesSource-loading-false"
   >
     <header
@@ -193,7 +143,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
           class="euiFlexItem emotion-euiFlexItem-grow-1"
         >
           <div
-            class="c2 siemSubtitle"
+            class="siemSubtitle css-1w64bmr-Wrapper e1oqdcq50"
             data-test-subj="header-section-subtitle"
           >
             <p
@@ -207,7 +157,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
       </div>
     </header>
     <div
-      class="euiBasicTable c3"
+      class="euiBasicTable c1"
       data-test-subj="paginated-basic-table"
     >
       <div
@@ -502,7 +452,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
       </div>
     </div>
     <div
-      class="euiFlexGroup c4 emotion-euiFlexGroup-m-spaceBetween-center-row"
+      class="euiFlexGroup c2 emotion-euiFlexGroup-m-spaceBetween-center-row"
     >
       <div
         class="euiFlexItem emotion-euiFlexItem-growZero"
@@ -534,7 +484,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
         </div>
       </div>
       <div
-        class="euiFlexItem c5 emotion-euiFlexItem-growZero"
+        class="euiFlexItem c3 emotion-euiFlexItem-growZero"
       >
         <nav
           aria-label="Table pagination"
@@ -696,82 +646,32 @@ exports[`NetworkTopCountries Table Component rendering it renders the IP Details
 
 exports[`NetworkTopCountries Table Component rendering it renders the default NetworkTopCountries table 1`] = `
 .c0 {
-  width: 100%;
-  display: -webkit-box;
-  display: -webkit-flex;
-  display: -ms-flexbox;
-  display: flex;
-  -webkit-box-flex: 1;
-  -webkit-flex-grow: 1;
-  -ms-flex-positive: 1;
-  flex-grow: 1;
-}
-
-.c0 > * {
-  max-width: 100%;
-}
-
-.c0 .inspectButtonComponent {
-  pointer-events: none;
-  opacity: 0;
-  -webkit-transition: opacity 250ms ease;
-  transition: opacity 250ms ease;
-}
-
-.c0 .inspectButtonComponent:focus-visible {
-  pointer-events: auto;
-  opacity: 1;
-}
-
-.c0:hover .inspectButtonComponent {
-  pointer-events: auto;
-  opacity: 1;
-}
-
-.c2 .siemSubtitle__item {
-  color: #98A8C3;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.c1 {
   position: relative;
 }
 
-.c3 tbody th,
-.c3 tbody td {
+.c1 tbody th,
+.c1 tbody td {
   vertical-align: top;
 }
 
-.c3 tbody .euiTableCellContent {
+.c1 tbody .euiTableCellContent {
   display: block;
 }
 
-.c4 {
+.c2 {
   margin-top: 4px;
 }
 
-@media only screen and (min-width:575px) {
-  .c2 .siemSubtitle__item {
-    display: inline-block;
-    margin-right: 16px;
-  }
-
-  .c2 .siemSubtitle__item:last-child {
-    margin-right: 0;
-  }
-}
-
 @media only screen and (min-width:768px) {
-  .c5 .euiButtonIcon:last-child {
+  .c3 .euiButtonIcon:last-child {
     margin-left: 28px;
   }
 
-  .c5 .euiPagination {
+  .c3 .euiPagination {
     position: relative;
   }
 
-  .c5 .euiPagination::before {
+  .c3 .euiPagination::before {
     bottom: 0;
     color: #1D2A3E;
     content: '\\2026';
@@ -783,11 +683,11 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
 }
 
 <div
-  class="c0"
+  class="css-kv3j5k-StyledDiv e1akfoel0"
   data-test-subj="hoverVisibilityContainer"
 >
   <div
-    class="euiPanel euiPanel--plain euiPanel--paddingMedium c1 emotion-euiPanel-grow-m-m-plain-hasBorder"
+    class="euiPanel euiPanel--plain euiPanel--paddingMedium c0 emotion-euiPanel-grow-m-m-plain-hasBorder"
     data-test-subj="table-topCountriesSource-loading-false"
   >
     <header
@@ -887,7 +787,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
           class="euiFlexItem emotion-euiFlexItem-grow-1"
         >
           <div
-            class="c2 siemSubtitle"
+            class="siemSubtitle css-1w64bmr-Wrapper e1oqdcq50"
             data-test-subj="header-section-subtitle"
           >
             <p
@@ -901,7 +801,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
       </div>
     </header>
     <div
-      class="euiBasicTable c3"
+      class="euiBasicTable c1"
       data-test-subj="paginated-basic-table"
     >
       <div
@@ -1249,7 +1149,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
       </div>
     </div>
     <div
-      class="euiFlexGroup c4 emotion-euiFlexGroup-m-spaceBetween-center-row"
+      class="euiFlexGroup c2 emotion-euiFlexGroup-m-spaceBetween-center-row"
     >
       <div
         class="euiFlexItem emotion-euiFlexItem-growZero"
@@ -1281,7 +1181,7 @@ exports[`NetworkTopCountries Table Component rendering it renders the default Ne
         </div>
       </div>
       <div
-        class="euiFlexItem c5 emotion-euiFlexItem-growZero"
+        class="euiFlexItem c3 emotion-euiFlexItem-growZero"
       >
         <nav
           aria-label="Table pagination"

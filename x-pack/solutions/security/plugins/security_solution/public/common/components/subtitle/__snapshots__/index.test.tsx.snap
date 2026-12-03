@@ -1,25 +1,8 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
 exports[`Subtitle it renders 1`] = `
-.c0 .siemSubtitle__item {
-  color: #98A8C3;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-@media only screen and (min-width:575px) {
-  .c0 .siemSubtitle__item {
-    display: inline-block;
-    margin-right: 16px;
-  }
-
-  .c0 .siemSubtitle__item:last-child {
-    margin-right: 0;
-  }
-}
-
 <div
-  class="c0 siemSubtitle"
+  class="siemSubtitle css-1w64bmr-Wrapper e1oqdcq50"
   data-test-subj="subtitle"
 >
   <p

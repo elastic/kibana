@@ -6,25 +6,24 @@
  */
 
 import React from 'react';
-import styled, { css } from 'styled-components';
+import { euiFontSize } from '@elastic/eui';
+import styled from '@emotion/styled';
 
 const Wrapper = styled.div`
-  ${({ theme }) => css`
-    .siemSubtitle__item {
-      color: ${theme.eui.euiTextSubduedColor};
-      font-size: ${theme.eui.euiFontSizeXS};
-      line-height: ${theme.eui.euiLineHeight};
+  .siemSubtitle__item {
+    color: ${({ theme }) => theme.euiTheme.colors.textSubdued};
+    font-size: ${({ theme }) => euiFontSize(theme, 'xs').fontSize};
+    line-height: ${({ theme }) => theme.euiTheme.font.lineHeightMultiplier};
 
-      @media only screen and (min-width: ${theme.eui.euiBreakpoints.s}) {
-        display: inline-block;
-        margin-right: ${theme.eui.euiSize};
+    @media only screen and (min-width: ${({ theme }) => theme.euiTheme.breakpoint.s}px) {
+      display: inline-block;
+      margin-right: ${({ theme }) => theme.euiTheme.size.base};
 
-        &:last-child {
-          margin-right: 0;
-        }
+      &:last-child {
+        margin-right: 0;
       }
     }
-  `}
+  }
 `;
 Wrapper.displayName = 'Wrapper';
 

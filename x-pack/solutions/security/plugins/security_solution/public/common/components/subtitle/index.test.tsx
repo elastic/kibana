@@ -5,15 +5,41 @@
  * 2.0.
  */
 
+import { euiFontSize, useEuiTheme } from '@elastic/eui';
+import { matchers as emotionMatchers } from '@emotion/jest';
 import React from 'react';
-// Necessary until components being tested are migrated of styled-components https://github.com/elastic/kibana/issues/219037
-import 'jest-styled-components';
-import { render, screen } from '@testing-library/react';
+import { render, renderHook, screen } from '@testing-library/react';
 
 import { TestProviders } from '../../mock';
 import { Subtitle } from '.';
 
+expect.extend(emotionMatchers);
+
 describe('Subtitle', () => {
+  test('it styles the subtitle items with EUI theme tokens', () => {
+    const { result } = renderHook(() => useEuiTheme(), { wrapper: TestProviders });
+    const { euiTheme } = result.current;
+    render(
+      <TestProviders>
+        <Subtitle items="Test subtitle" />
+      </TestProviders>
+    );
+
+    const container = screen.getByTestId('subtitle');
+    const target = /\.siemSubtitle__item$/;
+    const media = `only screen and (min-width:${euiTheme.breakpoint.s}px)`;
+
+    expect(container).toHaveStyleRule('color', euiTheme.colors.textSubdued, { target });
+    expect(container).toHaveStyleRule('font-size', euiFontSize(result.current, 'xs').fontSize, {
+      target,
+    });
+    expect(container).toHaveStyleRule('line-height', `${euiTheme.font.lineHeightMultiplier}`, {
+      target,
+    });
+    expect(container).toHaveStyleRule('display', 'inline-block', { target, media });
+    expect(container).toHaveStyleRule('margin-right', euiTheme.size.base, { target, media });
+  });
+
   test('it renders', () => {
     render(
       <TestProviders>

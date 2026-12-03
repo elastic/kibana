@@ -10,7 +10,6 @@ import React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { KibanaStyledComponentsThemeProvider } from '@kbn/react-kibana-context-styled';
 import type { AttackDiscoverySchedule } from '@kbn/elastic-assistant-common';
 
 import { Header } from '.';
@@ -20,16 +19,14 @@ import { mockAttackDiscoverySchedule } from '../../../../mock/mock_attack_discov
 const MockKibanaContextProvider = createKibanaContextProviderMock();
 
 /**
- * The `Header` subtree consumes only these four contexts, and unlike `TestProviders` this
+ * The `Header` subtree consumes only these three contexts, and unlike `TestProviders` this
  * builds no redux store or query client per render, which the per-test budget cannot afford
  * on a contended CI worker.
  */
 const HeaderTestProviders = ({ children }: PropsWithChildren<{}>) => (
   <MockKibanaContextProvider>
     <I18nProvider>
-      <KibanaStyledComponentsThemeProvider>
-        <EuiProvider highContrastMode={false}>{children}</EuiProvider>
-      </KibanaStyledComponentsThemeProvider>
+      <EuiProvider highContrastMode={false}>{children}</EuiProvider>
     </I18nProvider>
   </MockKibanaContextProvider>
 );

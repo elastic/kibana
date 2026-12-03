@@ -1,38 +1,21 @@
 // Jest Snapshot v1, https://goo.gl/fbAQLP
 
 exports[`Authentication Host Table Component rendering it renders the host authentication table 1`] = `
-.c1 .siemSubtitle__item {
-  color: #98A8C3;
-  font-size: 12px;
-  line-height: 1.5;
-}
-
 .c0 {
   position: relative;
 }
 
-.c2 tbody th,
-.c2 tbody td {
+.c1 tbody th,
+.c1 tbody td {
   vertical-align: top;
 }
 
-.c2 tbody .euiTableCellContent {
+.c1 tbody .euiTableCellContent {
   display: block;
 }
 
-.c3 {
+.c2 {
   margin-top: 4px;
-}
-
-@media only screen and (min-width:575px) {
-  .c1 .siemSubtitle__item {
-    display: inline-block;
-    margin-right: 16px;
-  }
-
-  .c1 .siemSubtitle__item:last-child {
-    margin-right: 0;
-  }
 }
 
 <div
@@ -136,7 +119,7 @@ exports[`Authentication Host Table Component rendering it renders the host authe
         class="euiFlexItem emotion-euiFlexItem-grow-1"
       >
         <div
-          class="c1 siemSubtitle"
+          class="siemSubtitle css-1w64bmr-Wrapper e1oqdcq50"
           data-test-subj="header-section-subtitle"
         >
           <p
@@ -150,7 +133,7 @@ exports[`Authentication Host Table Component rendering it renders the host authe
     </div>
   </header>
   <div
-    class="euiBasicTable c2"
+    class="euiBasicTable c1"
     data-test-subj="paginated-basic-table"
   >
     <div
@@ -349,7 +332,7 @@ exports[`Authentication Host Table Component rendering it renders the host authe
     </div>
   </div>
   <div
-    class="euiFlexGroup c3 emotion-euiFlexGroup-m-spaceBetween-center-row"
+    class="euiFlexGroup c2 emotion-euiFlexGroup-m-spaceBetween-center-row"
   >
     <div
       class="euiFlexItem emotion-euiFlexItem-growZero"
