@@ -13,7 +13,7 @@ import {
   PKI_INTERMEDIATE_CLIENT_KEY_PATH,
 } from '@kbn/dev-utils';
 
-import type { PkiClientIdentity } from './pki_http2_client';
+import type { ClientCertificate } from '../../../scout/api/fixtures/client_certificate';
 
 export const COMMON_HEADERS = {
   'kbn-xsrf': 'some-xsrf-token',
@@ -26,13 +26,13 @@ const read = (path: string) => readFileSync(path, 'utf8');
 export const INTERMEDIATE_CLIENT_USERNAME = 'pki_intermediate_client';
 
 /** Sends its leaf certificate followed by the intermediate CA, as a real client would. */
-export const INTERMEDIATE_CLIENT: PkiClientIdentity = {
+export const INTERMEDIATE_CLIENT: ClientCertificate = {
   cert: read(PKI_INTERMEDIATE_CLIENT_CERT_PATH) + read(PKI_INTERMEDIATE_CA_CERT_PATH),
   key: read(PKI_INTERMEDIATE_CLIENT_KEY_PATH),
 };
 
 /** Same leaf certificate, without the intermediate CA, so the server can't build a trusted path. */
-export const LEAF_ONLY_CLIENT: PkiClientIdentity = {
+export const LEAF_ONLY_CLIENT: ClientCertificate = {
   cert: read(PKI_INTERMEDIATE_CLIENT_CERT_PATH),
   key: read(PKI_INTERMEDIATE_CLIENT_KEY_PATH),
 };
