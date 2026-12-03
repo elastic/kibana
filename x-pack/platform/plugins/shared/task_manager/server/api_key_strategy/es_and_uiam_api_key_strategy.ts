@@ -70,7 +70,7 @@ export class EsAndUiamApiKeyStrategy implements ApiKeyStrategy {
     // Invariant: when this flag is true, the same flag must govern invalidation
     // for every credential (ES and UIAM) that this strategy persists on the task.
     // This holds for each path below. A cloned UIAM request and a UIAM service
-    // account both get a single freshly granted UIAM key (flag false). A raw
+    // account both get a single fresh UIAM key (flag false). A raw
     // user-created Cloud key is reused as-is (flag true). The ES path either
     // reuses the caller's key pair or grants both keys anew. If future changes
     // allow the ES and UIAM credentials to have different ownership (e.g., mint

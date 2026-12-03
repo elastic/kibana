@@ -22,6 +22,7 @@ import type {
   ISavedObjectsRepository,
 } from '@kbn/core/server';
 import { SECURITY_EXTENSION_ID } from '@kbn/core-saved-objects-server';
+import { HTTPAuthorizationHeader } from '@kbn/core-security-server';
 import type {
   EncryptedSavedObjectsClient,
   EncryptedSavedObjectsPluginSetup,
@@ -861,6 +862,11 @@ export class ActionsPlugin implements Plugin<
     async function getCurrentUserProfileIdFromAPIKey(
       request: KibanaRequest
     ): Promise<string | undefined> {
+      // Sessions and Basic credentials fall back to the executor's current user; resolving them
+      // here would read the session or activate the profile on every run.
+      if (HTTPAuthorizationHeader.parseFromRequest(request)?.scheme.toLowerCase() !== 'apikey') {
+        return undefined;
+      }
       try {
         return (await core.userProfile.getCurrentProfileId({ request })) ?? undefined;
       } catch (error) {

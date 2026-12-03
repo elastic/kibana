@@ -169,7 +169,7 @@ export const initBackgroundProfile = ({
     validate: {
       config: { schema: emptySchema },
       secrets: { schema: emptySchema },
-      params: { schema: z.object({ key: z.string() }).strict() },
+      params: { schema: z.object({ key: z.string().max(128) }).strict() },
     },
     // Only system connectors receive the request; others get the profile ID Actions resolves.
     async executor({ actionId, params, profileUid }) {
