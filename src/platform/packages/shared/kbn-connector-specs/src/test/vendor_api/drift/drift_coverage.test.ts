@@ -61,8 +61,21 @@ describe('driftCoverageOf', () => {
       trackedActions: 2,
       totalActions: 4,
       followingSources: ['rest'],
+      pinnedSources: [],
       capturedSources: ['mcp'],
       unmatchedRequests: 4,
+    });
+  });
+
+  it('names the pinned sources among the following ones', () => {
+    const pinned = manifest({ rest: {}, release: {} });
+    const sources = {
+      ...pinned.sources,
+      release: { ...pinned.sources.release, pinned: true as const, note: 'Per release only' },
+    };
+    expect(driftCoverageOf({ ...pinned, sources }, [])).toMatchObject({
+      followingSources: ['release', 'rest'],
+      pinnedSources: ['release'],
     });
   });
 });
@@ -264,6 +277,23 @@ describe('renderCoverageAnnotation', () => {
       "0 can detect a vendor change (1 had a source that couldn't be fetched)."
     );
     expect(markdown).toContain('| `.github` | 2 of 3 | `rest` (unreachable) | — | 1 |');
+  });
+
+  it('marks pinned sources, and heads the captured column as such', () => {
+    const markdown = renderCoverageAnnotation(
+      summarizeDriftCoverage(documents, [
+        drift(
+          '.github',
+          { followingSources: ['release', 'rest'], pinnedSources: ['release'] },
+          { release: { status: 'unreachable', error: '404' }, rest: { status: 'unchanged' } }
+        ),
+      ])
+    );
+
+    expect(markdown).toContain('| Captured sources |');
+    expect(markdown).toContain(
+      '| `.github` | 2 of 3 | `release` (pinned, unreachable), `rest` | — | 1 |'
+    );
   });
 
   it('says a report without coverage has no action counts, and has no table', () => {

@@ -169,6 +169,7 @@ describe('detectDrift', () => {
         trackedActions: 1,
         totalActions: 1,
         followingSources: ['main'],
+        pinnedSources: [],
         capturedSources: [],
         unmatchedRequests: 0,
       },

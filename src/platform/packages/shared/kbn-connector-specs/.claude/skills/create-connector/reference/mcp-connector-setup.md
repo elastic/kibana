@@ -182,9 +182,9 @@ first, in this order:
 3. Anything a plain `GET` can't fetch, because it needs credentials or an MCP request: fetch the
    `tools/list` result yourself, save it to a file and record with
    `--capture <source>=<file> --note <source>="<what capturing it took>"` (a first capture needs the
-   note). The source is pinned, so drift is only found when someone captures it again.
+   note). A captured source is never fetched, so drift is only found when someone captures it again.
 
-See "GraphQL and MCP sources" in the package README. Only if none of these is possible, add it to
+See [GraphQL and MCP sources](../../../../src/test/vendor_api/README.md#graphql-and-mcp-sources) in the vendor API README. Only if none of these is possible, add it to
 `src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/vendor_api_exemptions.json`, in the PR that adds the connector:
 
 ```json
@@ -197,7 +197,7 @@ See "GraphQL and MCP sources" in the package README. Only if none of these is po
 ```
 
 Use `temporary` with an open issue that tracks recording this connector in `blockedBy` (open one if
-none does), or `permanent` if nothing could record it. The package README lists the categories and API
+none does), or `permanent` if nothing could record it. [Contract Tests](../../../../src/test/vendor_api/README.md#contract-tests) in the vendor API README lists the categories and API
 types.
 
 If some actions also call the vendor's REST API directly, record those instead; see "Record the vendor

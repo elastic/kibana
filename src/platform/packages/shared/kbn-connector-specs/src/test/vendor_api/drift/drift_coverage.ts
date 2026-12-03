@@ -20,8 +20,13 @@ export interface DriftCoverage {
   readonly trackedActions: number;
   /** Every action the connector declares, as the coverage report's `total_actions` counts them. */
   readonly totalActions: number;
-  /** Sources fetched from the vendor on every run, so a change to them is noticed. */
+  /**
+   * Sources fetched from the vendor on every run, so a change to them is noticed. Pinned ones are
+   * among them, but their fixed URL only shows a vendor that edits or removes that file.
+   */
   readonly followingSources: readonly string[];
+  /** The following sources pinned to a fixed version; absent from reports written before them. */
+  readonly pinnedSources?: readonly string[];
   /** Sources captured once with credentials, which only change when captured again. */
   readonly capturedSources: readonly string[];
   /** Requests the manifest records as matching no operation, which drift doesn't check. */
@@ -37,6 +42,7 @@ export const driftCoverageOf = (
     trackedActions: actions.filter(({ operations }) => operations.length > 0).length,
     totalActions: actions.length,
     followingSources: names.filter((name) => !manifest.sources[name].captured),
+    pinnedSources: names.filter((name) => manifest.sources[name].pinned),
     capturedSources: names.filter((name) => manifest.sources[name].captured),
     unmatchedRequests: actions.reduce((sum, { unmatched }) => sum + unmatched.length, 0),
   };
@@ -176,18 +182,29 @@ export const summarizeDriftCoverage = (
 const plural = (count: number, one: string, many = `${one}s`) =>
   `${count} ${count === 1 ? one : many}`;
 
-const sourceList = (names: readonly string[], unreachable: readonly string[] = []) =>
+const sourceList = (
+  names: readonly string[],
+  {
+    unreachable = [],
+    pinned = [],
+  }: { unreachable?: readonly string[]; pinned?: readonly string[] } = {}
+) =>
   names.length > 0
     ? names
-        .map((name) => `\`${name}\`${unreachable.includes(name) ? ' (unreachable)' : ''}`)
+        .map((name) => {
+          const notes = [
+            pinned.includes(name) ? 'pinned' : '',
+            unreachable.includes(name) ? 'unreachable' : '',
+          ].filter(Boolean);
+          return `\`${name}\`${notes.length > 0 ? ` (${notes.join(', ')})` : ''}`;
+        })
         .join(', ')
     : '—';
 
 const checkedSentence = (totals: CoverageTotals): string => {
-  const verb = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
   const exceptions = [
     totals.capturedOnly > 0
-      ? `${verb(totals.capturedOnly, 'only has', 'only have')} captured sources`
+      ? `${plural(totals.capturedOnly, 'only has', 'only have')} captured sources`
       : '',
     totals.unreachable > 0 ? `${totals.unreachable} had a source that couldn't be fetched` : '',
     totals.detectionUnknown > 0
@@ -232,7 +249,7 @@ export const renderCoverageAnnotation = ({ totals, connectors }: DriftCoverageSu
     '',
     '<details><summary>Coverage per connector</summary>',
     '',
-    '| Connector | Actions tracked | Sources following the vendor | Pinned sources | Unmatched requests |',
+    '| Connector | Actions tracked | Sources following the vendor | Captured sources | Unmatched requests |',
     '| --- | ---: | --- | --- | ---: |',
     ...connectors.map(
       ({
@@ -240,13 +257,14 @@ export const renderCoverageAnnotation = ({ totals, connectors }: DriftCoverageSu
         trackedActions,
         totalActions,
         followingSources,
+        pinnedSources,
         capturedSources,
         unreachableSources,
         unmatchedRequests,
       }) =>
         `| \`${connector}\` | ${trackedActions} of ${totalActions} | ${sourceList(
           followingSources,
-          unreachableSources
+          { unreachable: unreachableSources, pinned: pinnedSources }
         )} | ${sourceList(capturedSources)} | ${unmatchedRequests} |`
     ),
     '',

@@ -42,8 +42,8 @@ const operationOf = (
   return typeof operationName === 'string'
     ? operations.find(({ name }) => name?.value === operationName)
     : operations.length === 1
-    ? operations[0]
-    : undefined;
+      ? operations[0]
+      : undefined;
 };
 
 // Records the fields of an argument value as `sent`, through the variables it refers to.
