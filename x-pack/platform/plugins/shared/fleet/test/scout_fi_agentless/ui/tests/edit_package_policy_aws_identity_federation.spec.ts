@@ -371,6 +371,11 @@ test.describe(
       await openEdit(page);
 
       await expect(page.getByTestId(sharedExistingIdentity)).toBeVisible();
+      // The first verdict has landed: Save is no longer held by the pending check.
+      await expect(page.getByTestId(sharedExistingIdentity)).toHaveAttribute(
+        'data-iac-check-verdict',
+        'valid'
+      );
       await expect(page.getByTestId(identitySelect)).toContainText('First');
       await expect(page.getByTestId(credentialSelector)).toBeDisabled();
       await expect(page.getByRole('tab', { name: 'New Identity' })).toBeDisabled();
@@ -617,7 +622,7 @@ test.describe(
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
     });
 
-    test('asks for a smaller stack when every input is turned off and another policy uses the identity', async ({
+    test('offers no stack update when every input is turned off and another policy uses the identity', async ({
       apiServices,
       page,
     }) => {
@@ -630,21 +635,28 @@ test.describe(
           sharedWithCloudtrailPolicy: true,
         },
       });
-      const renders = await mockUpdateLaunch(page);
       await mockAgentlessPolicy(page, packageVersion, 'connector-a');
 
       await openEdit(page);
-      await expect(page.getByTestId(callout)).toHaveCount(0);
+      // The first verdict has landed: Save is no longer held by the pending check.
+      await expect(page.getByTestId(sharedExistingIdentity)).toHaveAttribute(
+        'data-iac-check-verdict',
+        'valid'
+      );
 
       await page.getByRole('switch', { name: 'Collect Amazon GuardDuty logs via API' }).click();
 
-      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
+      // Save is blocked with no input enabled, so an update here could never be saved, and would
+      // narrow the stack under the saved GuardDuty input.
+      await expect(page.getByTestId('identityFederationNoInputsCallout')).toContainText(
+        'No inputs are enabled'
+      );
+      await expect(page.getByTestId(callout)).toHaveCount(0);
+      await expect(page.getByTestId(updateStackButton)).toHaveCount(0);
       await expect(page.getByTestId(saveButton)).toBeDisabled();
-      expect(verifyRequests.at(-1)).toMatchObject({ integrations: [], packagePolicyId: policyId });
-
-      await launchUpdate(page, stackArnA);
-      // Only the other policy's inputs are left for the stack to grant.
-      expect(renders.at(-1)?.integrations).toStrictEqual([cloudtrailPolicySet]);
+      expect(verifyRequests.filter((request) => request.integrations?.length === 0)).toHaveLength(
+        0
+      );
     });
 
     test('grants only the new input when one input is swapped for another', async ({
@@ -719,6 +731,11 @@ test.describe(
 
       await openEdit(page);
 
+      // The first verdict has landed: Save is no longer held by the pending check.
+      await expect(page.getByTestId(sharedExistingIdentity)).toHaveAttribute(
+        'data-iac-check-verdict',
+        'valid'
+      );
       await expect(page.getByTestId(identitySelect)).toContainText('First');
       await expect(page.getByTestId(callout)).toHaveCount(0);
       // Opening the page must not detach it: nothing changed yet.

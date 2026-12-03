@@ -155,8 +155,10 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   // and while its first verdict is pending. Readiness therefore starts pessimistic exactly when
   // a check will run (same condition IacKeyCheck uses), so Deploy cannot be pressed during the
   // verify round-trip; with no check coming, nothing would ever flip it back to true.
-  // The edited policy is checked even with every input off (its identity may then grant less).
-  const hasCheckableSet = (integrations?.length ?? 0) > 0 || packagePolicyId !== undefined;
+  // With no input enabled there is nothing to check: the host blocks Save in that state, so a
+  // stack update offered here could never be saved, and would narrow the stack under the saved
+  // policy's inputs.
+  const hasCheckableSet = (integrations?.length ?? 0) > 0;
   const willRunIacCheck = isIacProvisionerEnabled && hasCheckableSet;
   // Stable identity of the set, for the check key below.
   const integrationsKey = useMemo(() => JSON.stringify(integrations ?? []), [integrations]);
@@ -175,6 +177,15 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     (isValid: boolean) => setCheckVerdict({ key: checkKey, isValid }),
     [checkKey]
   );
+  // Exposed on the Existing Identity tab so tests can wait for the first verdict to land.
+  const checkVerdictState =
+    willRunIacCheck && selected?.id
+      ? checkVerdict?.key === checkKey
+        ? checkVerdict.isValid
+          ? 'valid'
+          : 'invalid'
+        : 'pending'
+      : undefined;
 
   // Validate what Create will post: a pasted ARN often carries surrounding whitespace.
   const trimmedStackArn = stackArn.trim();
@@ -689,7 +700,10 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
         />
       ),
       content: (
-        <div data-test-subj="awsIdentityFederationSetup-existingIdentity">
+        <div
+          data-test-subj="awsIdentityFederationSetup-existingIdentity"
+          data-iac-check-verdict={checkVerdictState}
+        >
           <CloudConnectorSelector
             provider="aws"
             cloudConnectorId={selected?.id}

@@ -1592,7 +1592,9 @@ describe('AwsIdentityFederationSetup', () => {
       expect(lastReadyValue(onReadyChange)).toBe(true);
     });
 
-    it('keeps checking, and blocks until a verdict, when every input of the edited policy is off', async () => {
+    // The host blocks Save with no input enabled, so a stack update offered here could never be
+    // saved; launching it would narrow the stack under the policy's saved inputs.
+    it('runs no check, and offers no update, when every input of the edited policy is off', async () => {
       renderSetup({
         cloud,
         integrations: [],
@@ -1601,8 +1603,35 @@ describe('AwsIdentityFederationSetup', () => {
         packagePolicyId: 'policy-1',
       });
 
-      await waitFor(() => expect(lastIacKeyCheckProps()?.packagePolicyId).toBe('policy-1'));
-      expect(lastReadyValue(onReadyChange)).toBe(false);
+      await waitFor(() => expect(onReadyChange).toHaveBeenCalled());
+      expect(mockIacKeyCheck).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('mockIacKeyCheck')).not.toBeInTheDocument();
+    });
+
+    it('marks the Existing Identity tab with the check verdict', async () => {
+      renderSetup({
+        cloud,
+        integrations,
+        isEditPage: true,
+        initialConnectorId: 'connector-1',
+        packagePolicyId: 'policy-1',
+      });
+      const existingIdentity = await screen.findByTestId(
+        'awsIdentityFederationSetup-existingIdentity'
+      );
+
+      await waitFor(() => expect(lastIacKeyCheckProps()).toBeDefined());
+      expect(existingIdentity).toHaveAttribute('data-iac-check-verdict', 'pending');
+
+      act(() => {
+        lastIacKeyCheckProps()?.onValidityChange?.(false);
+      });
+      expect(existingIdentity).toHaveAttribute('data-iac-check-verdict', 'invalid');
+
+      act(() => {
+        lastIacKeyCheckProps()?.onValidityChange?.(true);
+      });
+      expect(existingIdentity).toHaveAttribute('data-iac-check-verdict', 'valid');
     });
 
     it('passes the package policy being edited to the check', async () => {
