@@ -86,7 +86,13 @@ apiTest.describe(
             expect(hasBacktestRun(review)).toBe(true);
             expect(readBacktest(review)).toMatchObject(EXPECTED_BACKTEST_COUNTS);
             expect(ruleAfter.query).toBe(NARROWED_QUERY);
-            await waitForAlertTag(esClient, space.spaceId, rule.ruleId, APPLIED_TAG);
+            const alertTags = await waitForAlertTag(
+              esClient,
+              space.spaceId,
+              rule.ruleId,
+              APPLIED_TAG
+            );
+            expect(alertTags.flat()).not.toContain(DISMISSED_TAG);
           }
         );
       }
@@ -124,7 +130,13 @@ apiTest.describe(
                 value: EXCEPTION_ENTRY.value,
               }),
             ]);
-            await waitForAlertTag(esClient, space.spaceId, rule.ruleId, APPLIED_TAG);
+            const alertTags = await waitForAlertTag(
+              esClient,
+              space.spaceId,
+              rule.ruleId,
+              APPLIED_TAG
+            );
+            expect(alertTags.flat()).not.toContain(DISMISSED_TAG);
           }
         );
       }
@@ -155,7 +167,13 @@ apiTest.describe(
             expect(ruleAfter.risk_score).toBe(RISK_SCORE_PROPOSAL.proposed_risk_score);
             expect(ruleAfter.severity).toBe(RISK_SCORE_PROPOSAL.proposed_severity);
             expect(ruleAfter.query).toBe(OVERBROAD_QUERY);
-            await waitForAlertTag(esClient, space.spaceId, rule.ruleId, APPLIED_TAG);
+            const alertTags = await waitForAlertTag(
+              esClient,
+              space.spaceId,
+              rule.ruleId,
+              APPLIED_TAG
+            );
+            expect(alertTags.flat()).not.toContain(DISMISSED_TAG);
           }
         );
       }

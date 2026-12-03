@@ -105,7 +105,13 @@ apiTest.describe(
           },
           async ({ rule, ruleAfter, space }) => {
             expect(ruleAfter.query).toBe(NARROWED_QUERY);
-            await waitForAlertTag(esClient, space.spaceId, rule.ruleId, APPLIED_TAG);
+            const alertTags = await waitForAlertTag(
+              esClient,
+              space.spaceId,
+              rule.ruleId,
+              APPLIED_TAG
+            );
+            expect(alertTags.flat()).not.toContain(DISMISSED_TAG);
           }
         );
       }
