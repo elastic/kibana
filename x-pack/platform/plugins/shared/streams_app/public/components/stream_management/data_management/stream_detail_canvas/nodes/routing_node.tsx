@@ -26,6 +26,7 @@ import { ConnectionHandle } from './connection_handle';
 import type { RoutingNode as RoutingNodeType, RoutingNodeRule } from '../types';
 import { ROUTING_NODE_WIDTH } from '../canvas_constants';
 import { getNodeCardStyles } from './node_card_styles';
+import { useIsUnsaved } from '../canvas_unsaved_marks';
 import { DESTINATION_SIGNAL_LABELS } from '../../../../streams_layout/destinations/destination_type_config';
 
 const copyLabel = i18n.translate('xpack.streams.canvas.routingNode.copyBadgeLabel', {
@@ -163,8 +164,9 @@ function RoutingRuleRow({ rule, id }: { rule: RoutingNodeRule; id: number }) {
   );
 }
 
-export function RoutingNode({ data, selected, dragging }: NodeProps<RoutingNodeType>) {
+export function RoutingNode({ id, data, selected, dragging }: NodeProps<RoutingNodeType>) {
   const { euiTheme } = useEuiTheme();
+  const unsaved = useIsUnsaved(id, 'node');
 
   return (
     <>
@@ -174,14 +176,16 @@ export function RoutingNode({ data, selected, dragging }: NodeProps<RoutingNodeT
         // on the card, so Shift+click multi-select stays stable.
         className="nokey"
         hasShadow={false}
-        hasBorder
+        hasBorder={!unsaved}
         paddingSize="none"
         data-test-subj="streamsCanvasRoutingNode"
+        data-unsaved={unsaved || undefined}
         css={getNodeCardStyles(euiTheme, {
           width: ROUTING_NODE_WIDTH,
           selected,
           dragging,
           danger: data.diagnostics !== undefined,
+          unsaved,
         })}
       >
         <EuiFlexGroup gutterSize="none" alignItems="stretch" responsive={false}>

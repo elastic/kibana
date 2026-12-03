@@ -7,7 +7,11 @@
 
 import { STREAMS_DEFAULT_UNIT_ID } from '@kbn/streams-plugin/common';
 import type { StreamsUnit } from '@kbn/streams-schema';
-import { createDefaultUnit, createUnitRepository } from './unit_repository';
+import {
+  createDefaultUnit,
+  createUnitRepository,
+  getRemoteClusterUncheckedText,
+} from './unit_repository';
 
 const createNotFoundError = (): Error =>
   Object.assign(new Error('Streams unit [default] not found.'), {
@@ -229,6 +233,71 @@ describe('unit repository', () => {
         },
       ],
     ]);
+  });
+
+  it('validates the published unit with its secrets and returns the verdict, without toasts', async () => {
+    const verdict: StreamsUnit.ValidateResponse = {
+      valid: true,
+      diagnostics: [{ severity: 'warning', code: 'W1', message: 'Check this' }],
+    };
+    const addWarning = jest.fn();
+    const fetch = jest.fn().mockResolvedValue(verdict);
+    const repository = createRepository(fetch, { toasts: { addWarning } as never });
+    const secrets = { 'es-prod-api-key': 'plaintext' };
+    const { signal } = new AbortController();
+
+    await expect(repository.validate(storedUnit, secrets, signal)).resolves.toBe(verdict);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith('POST /internal/streams/unit/{id}/_validate', {
+      params: { path: { id: STREAMS_DEFAULT_UNIT_ID }, body: { ...storedUnit, secrets } },
+      signal,
+    });
+    expect(addWarning).not.toHaveBeenCalled();
+  });
+
+  it('validates the unit as it would be published', async () => {
+    const fetch = jest.fn().mockResolvedValue({ valid: true, diagnostics: [] });
+    const repository = createRepository(fetch);
+    const routedUnit: StreamsUnit.GetResponse = {
+      ...storedUnit,
+      unit: {
+        ...storedUnit.unit,
+        pipelines: [
+          {
+            id: 'main',
+            supported_telemetry: ['logs'],
+            config: [
+              { name: 'sources', value: ['otlp-input'] },
+              {
+                name: 'routes',
+                value: [{ when: 'true', destinations: [] }, { destinations: ['es-prod'] }],
+              },
+            ],
+          },
+        ],
+      },
+    };
+
+    await repository.validate(routedUnit, {}, new AbortController().signal);
+
+    const [[, { params }]] = fetch.mock.calls;
+    expect(params.body.unit.pipelines[0].config[1]).toEqual({
+      name: 'routes',
+      value: [{ destinations: ['es-prod'] }],
+    });
+    expect(params.body.secrets).toEqual({});
+  });
+
+  it('describes an unverified remote destination before Save without saying it was saved', () => {
+    expect(
+      getRemoteClusterUncheckedText({
+        destination_id: 'r1',
+        host: 'abc.elastic.cloud',
+        reason: 'unreachable',
+      })
+    ).toBe(
+      'abc.elastic.cloud could not be reached. Check that the cluster is reachable and the API key can write.'
+    );
   });
 
   it('sends secrets in the PUT envelope when given', async () => {

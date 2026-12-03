@@ -144,7 +144,10 @@ export const createConfigDistributorClient = ({
       const parsed = parseValidationVerdict(response.text);
 
       if (parsed?.valid) {
-        return compiledConfigResult(parsed.compiled_config);
+        return {
+          ...compiledConfigResult(parsed.compiled_config),
+          ...(parsed.diagnostics.length > 0 ? { diagnostics: parsed.diagnostics } : {}),
+        };
       }
 
       if (parsed) {

@@ -45,9 +45,12 @@ const readDiagnostics = (error: unknown): unknown[] => {
 };
 
 /** Maps diagnostics from the published processor order back to the staged processor IDs. */
-export const getProcessingDiagnostics = (error: unknown, staged: Unit): ProcessingDiagnostic[] => {
+export const traceProcessingDiagnostics = (
+  diagnostics: readonly unknown[],
+  staged: Unit
+): ProcessingDiagnostic[] => {
   const processors = toPublishedUnit(staged).unit.processors ?? [];
-  return readDiagnostics(error).flatMap((diagnostic) => {
+  return diagnostics.flatMap((diagnostic) => {
     if (!isRecord(diagnostic) || typeof diagnostic.message !== 'string') {
       return [];
     }
@@ -59,6 +62,9 @@ export const getProcessingDiagnostics = (error: unknown, staged: Unit): Processi
       : [];
   });
 };
+
+export const getProcessingDiagnostics = (error: unknown, staged: Unit): ProcessingDiagnostic[] =>
+  traceProcessingDiagnostics(readDiagnostics(error), staged);
 
 /** A distributor diagnostic from a failed save, traced back to a routing node and rule. */
 export interface RoutingDiagnostic extends Pick<StreamsUnit.Diagnostic, 'code' | 'message'> {
@@ -138,9 +144,12 @@ const findStagedRuleIndex = (
  * without targets and narrows the telemetry of the others, so a rule is matched
  * back by its condition and action, in order.
  */
-export const getRoutingDiagnostics = (error: unknown, savedUnit: Unit): RoutingDiagnostic[] => {
+export const traceRoutingDiagnostics = (
+  diagnostics: readonly unknown[],
+  savedUnit: Unit
+): RoutingDiagnostic[] => {
   const sentPipelines = toPublishedUnit(savedUnit).unit.pipelines;
-  return readDiagnostics(error).flatMap((diagnostic): RoutingDiagnostic[] => {
+  return diagnostics.flatMap((diagnostic): RoutingDiagnostic[] => {
     if (!isRecord(diagnostic) || typeof diagnostic.message !== 'string') {
       return [];
     }
@@ -172,3 +181,6 @@ export const getRoutingDiagnostics = (error: unknown, savedUnit: Unit): RoutingD
     return [ruleIndex === undefined ? routing : { ...routing, ruleIndex }];
   });
 };
+
+export const getRoutingDiagnostics = (error: unknown, savedUnit: Unit): RoutingDiagnostic[] =>
+  traceRoutingDiagnostics(readDiagnostics(error), savedUnit);

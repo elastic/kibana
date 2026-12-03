@@ -32,7 +32,11 @@ import { canvasStateMachine, createCanvasMachineImplementations } from './canvas
 import type { destinationsStateMachine } from '../../../../streams_layout/destinations/state_machines/destinations_state_machine';
 import type { DestinationApiKeyGenerationDeps } from '../../../../streams_layout/destinations/destination_api_keys';
 import type { sourcesStateMachine } from '../../../../streams_layout/sources/state_machines/sources_state_machine';
-import { getUnitSources, withUnitSources } from '../../../../streams_layout/sources/source_models';
+import {
+  getUnitSources,
+  withUnitSources,
+  type UnitSource,
+} from '../../../../streams_layout/sources/source_models';
 import { defaultCanvasUrlState } from './types';
 
 const timeState: TimeState = {
@@ -80,7 +84,8 @@ const processor = {
 const startCanvas = (
   persistUnitDefinition: (unit: Unit) => Promise<Unit>,
   unit: Unit = loadedUnit(),
-  history = { record: jest.fn(), reset: jest.fn(), rebase: jest.fn() }
+  history = { record: jest.fn(), reset: jest.fn(), rebase: jest.fn() },
+  loadUnitDefinition = async () => unit
 ) => {
   const core = coreMock.createStart();
   // The destinations machine resolves each destination's indices when it loads.
@@ -99,7 +104,7 @@ const startCanvas = (
       timeState,
       timeState$: EMPTY,
       loadSourceEnvironment: async () => ({ managedInputBaseUrl: 'https://inputs.example.com' }),
-      loadUnitDefinition: async () => unit,
+      loadUnitDefinition,
       persistUnitDefinition,
       createHistoryRef: { current: history },
     })
@@ -762,11 +767,19 @@ describe('canvas save', () => {
 
   const startSourceCreate = async (
     persist: (unit: Unit) => Promise<Unit>,
-    { staged }: { staged?: (saved: Unit) => Unit } = {}
+    {
+      staged,
+      respond = sourceKeyResponse,
+      load,
+    }: {
+      staged?: (saved: Unit) => Unit;
+      respond?: (path: unknown) => Promise<unknown>;
+      load?: () => Promise<Unit>;
+    } = {}
   ) => {
     const saved = withArchive(loadedUnit());
     const history = { record: jest.fn(), reset: jest.fn(), rebase: jest.fn() };
-    const { canvas, http } = startCanvas(persist, saved, history);
+    const { canvas, http } = startCanvas(persist, saved, history, load);
     await waitForUnitReady(canvas);
     history.reset.mockClear();
     const { sourcesRef } = canvas.getSnapshot().context;
@@ -775,7 +788,7 @@ describe('canvas save', () => {
     if (stagedUnit) {
       canvas.send({ type: 'unit.stage', unitDefinition: stagedUnit });
     }
-    http.fetch.mockImplementation(sourceKeyResponse);
+    http.fetch.mockImplementation(respond);
     sourcesRef.send({ type: 'modal.openCreate' });
     sourcesRef.send({
       type: 'source.create',
@@ -878,6 +891,31 @@ describe('canvas save', () => {
     canvas.stop();
   });
 
+  it('ignores Discard while the key of a created source is still being generated', async () => {
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const { canvas, sourcesRef, stagedUnit } = await startSourceCreate(persist, {
+      staged: connectSourceToArchive,
+      respond: async (path) =>
+        path === '/internal/streams/sources/api_key'
+          ? new Promise(() => {})
+          : sourceKeyResponse(path),
+    });
+    await waitFor(sourcesRef, (snapshot) =>
+      snapshot.matches({ configuring: { apiKey: 'generating' } })
+    );
+    await waitForUnitReady(canvas);
+
+    canvas.send({ type: 'unit.discard' });
+
+    expect(canvas.getSnapshot().matches({ ready: { unit: 'ready' } })).toBe(true);
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(canvas.getSnapshot().context.newSourceIds).toEqual(['new-intake']);
+    expect(canvas.getSnapshot().context.nextUnit.unit.pipelines).toEqual(
+      stagedUnit?.unit.pipelines
+    );
+    canvas.stop();
+  });
+
   it('refuses a source create while the last Save may have landed', async () => {
     const persist = jest.fn(async (): Promise<Unit> => {
       throw new TypeError('Failed to fetch');
@@ -924,6 +962,28 @@ describe('canvas save', () => {
     await waitForUnitReady(canvas);
 
     expect(persist).toHaveBeenLastCalledWith(withoutSource, undefined);
+    canvas.stop();
+  });
+
+  it('deletes a created source on Discard after its key was generated', async () => {
+    let stored = withArchive(loadedUnit());
+    const persist = jest.fn(async (unit: Unit) => (stored = unit));
+    const { canvas, sourcesRef } = await startSourceCreate(persist, {
+      staged: connectSourceToArchive,
+      load: async () => stored,
+    });
+    await waitFor(sourcesRef, (snapshot) =>
+      snapshot.matches({ configuring: 'viewingEndpointInformation' })
+    );
+    await waitForUnitReady(canvas);
+    expect(sourcesRef.getSnapshot().context.revealedApiKey?.encoded).toBe('test-encoded-key');
+
+    canvas.send({ type: 'unit.discard' });
+    await waitForUnitReady(canvas);
+
+    expect(persist).toHaveBeenCalledTimes(2);
+    expect(sourceIds(persist.mock.calls[1][0])).not.toContain('new-intake');
+    expect(canvas.getSnapshot().context.newSourceIds).toBeUndefined();
     canvas.stop();
   });
 
@@ -1362,7 +1422,7 @@ describe('canvasStateMachine', () => {
     await waitFor(actor, failed);
     expect(persist).toHaveBeenLastCalledWith(unitWithS3, secrets);
     expect(actor.getSnapshot().context.nextUnit).toBe(unitWithS3);
-    expect(core.notifications.toasts.addError).toHaveBeenCalledTimes(1);
+    expect(core.notifications.toasts.addError).not.toHaveBeenCalled();
 
     actor.send({ type: 'unit.save' });
     await waitFor(actor, ready);
@@ -1595,6 +1655,28 @@ describe('canvas destination keys', () => {
     expect(deletedKeyIds()).toEqual(['key-1', 'key-1']);
   });
 
+  it('warns when a Discard cannot delete a key', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(kibanaError(500));
+    load.mockResolvedValueOnce(unitWithLocal);
+    await save(failed);
+    const respond = fetch.getMockImplementation();
+    fetch.mockImplementation(async (endpoint: string, options: unknown) => {
+      if (endpoint === DELETE) {
+        throw lostResponse();
+      }
+      return respond?.(endpoint, options);
+    });
+
+    actor.send({ type: 'unit.discard' });
+    await waitFor(actor, ready);
+
+    expect(deletedKeyIds()).toEqual(['key-1']);
+    expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Some API keys may still be active' })
+    );
+  });
+
   it('keeps the key when the destination is stored despite the error', async () => {
     stageLocal(unitWithLocal, 'local-es');
     persist.mockRejectedValueOnce(kibanaError(500));
@@ -1690,6 +1772,483 @@ describe('canvas destination keys', () => {
     expect(persist).not.toHaveBeenCalled();
     expect(deletedKeyIds()).toEqual(['key-1']);
   });
+
+  it('leaves a failed Save to the review modal, with no toast', async () => {
+    stageLocal(unitWithLocal, 'local-es');
+    persist.mockRejectedValueOnce(kibanaError(400));
+    await save(failed);
+
+    expect(core.notifications.toasts.addError).not.toHaveBeenCalled();
+    expect(actor.getSnapshot().context.error?.message).toBeDefined();
+  });
+
+  describe('new sources', () => {
+    const createSource = async (id = 'intake') => {
+      actor.send({
+        type: 'unit.changed',
+        unitDefinition: withUnitSources(unit, [
+          ...getUnitSources(unit),
+          { id, type: 'otlp', supported_telemetry: ['logs'] },
+        ]),
+        sourceIds: [id],
+        intent: 'create',
+      });
+      await waitFor(actor, ready);
+    };
+    const newSourceIds = () => actor.getSnapshot().context.newSourceIds;
+
+    it('lists a source created on the Map and lets Save run for it alone', async () => {
+      await createSource();
+      expect(newSourceIds()).toEqual(['intake']);
+
+      await save(ready);
+
+      expect(persist).toHaveBeenCalledTimes(2);
+      expect(newSourceIds()).toBeUndefined();
+    });
+
+    it('keeps the list when a Save fails, with or without a response', async () => {
+      await createSource();
+      persist.mockRejectedValueOnce(kibanaError(400));
+      await save(failed);
+      expect(newSourceIds()).toEqual(['intake']);
+
+      persist.mockRejectedValueOnce(lostResponse());
+      await save(failed);
+      expect(newSourceIds()).toEqual(['intake']);
+    });
+
+    it('clears the list on reload', async () => {
+      await createSource();
+      actor.send({ type: 'unit.reload' });
+      await waitFor(actor, ready);
+      expect(newSourceIds()).toBeUndefined();
+    });
+
+    it('ignores Save when the unsaved unit equals the saved one', async () => {
+      actor.send({
+        type: 'unit.stage',
+        unitDefinition: structuredClone(actor.getSnapshot().context.unit),
+      });
+      actor.send({ type: 'unit.save' });
+
+      expect(actor.getSnapshot().matches({ ready: { unit: 'ready' } })).toBe(true);
+      expect(persist).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('discard', () => {
+    let stored: Unit;
+    beforeEach(() => {
+      stored = unit;
+      persist.mockImplementation(async (unitDefinition: Unit) => (stored = unitDefinition));
+      load.mockImplementation(async () => stored);
+    });
+    const createSource = async (
+      id = 'intake',
+      telemetry: UnitSource['supported_telemetry'] = ['logs']
+    ) => {
+      actor.send({
+        type: 'unit.changed',
+        unitDefinition: withUnitSources(unit, [
+          ...getUnitSources(unit),
+          { id, type: 'otlp', supported_telemetry: telemetry },
+        ]),
+        sourceIds: [id],
+        intent: 'create',
+      });
+      await waitFor(actor, ready);
+    };
+    const discard = async (outcome: (snapshot: CanvasSnapshot) => boolean = ready) => {
+      actor.send({ type: 'unit.discard' });
+      await waitFor(actor, outcome);
+    };
+    const context = () => actor.getSnapshot().context;
+    const sourceIds = (unitDefinition: Unit) => getUnitSources(unitDefinition).map(({ id }) => id);
+
+    it('discards edits locally when nothing is stored or kept', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      await discard();
+
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(persist).not.toHaveBeenCalled();
+      expect(context().nextUnit).toBe(context().unit);
+      expect(context().draftDestinations).toEqual({});
+    });
+
+    it('deletes a new source from the stored unit with one PUT', async () => {
+      await createSource();
+      stageLocal(withLocal(context().nextUnit, 'local-es'), 'local-es');
+      await discard();
+
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(persist).toHaveBeenCalledTimes(2);
+      expect(sourceIds(persist.mock.calls[1][0])).not.toContain('intake');
+      expect(persist.mock.calls[1]).toHaveLength(1);
+      expect(mintCount()).toBe(0);
+      expect(context().newSourceIds).toBeUndefined();
+      expect(context().nextUnit).toBe(context().unit);
+      expect(sourceIds(context().unit)).not.toContain('intake');
+    });
+
+    it('keeps a new source that a stored pipeline reads from', async () => {
+      await createSource();
+      stored = {
+        ...stored,
+        unit: {
+          ...stored.unit,
+          pipelines: [
+            {
+              id: 'p-intake',
+              supported_telemetry: ['logs'],
+              config: [{ name: 'sources', value: ['intake'] }],
+            },
+          ],
+        },
+      };
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(context().unit).toBe(stored);
+      expect(context().newSourceIds).toBeUndefined();
+    });
+
+    it.each([
+      ['name', { name: 'Theirs' }],
+      ['type', { type: 'nop' as const }],
+    ])(
+      'keeps a source that another tab put under the same id with a different %s',
+      async (_, change) => {
+        await createSource();
+        stored = withUnitSources(
+          stored,
+          getUnitSources(stored).map((source) =>
+            source.id === 'intake' ? { ...source, ...change } : source
+          )
+        );
+        await discard();
+
+        expect(persist).toHaveBeenCalledTimes(1);
+        expect(context().unit).toBe(stored);
+        expect(sourceIds(context().unit)).toContain('intake');
+        expect(context().nextUnit).toBe(context().unit);
+        expect(context().newSourceIds).toBeUndefined();
+      }
+    );
+
+    it('deletes a new source that the server stored with its signals reordered and a field added', async () => {
+      await createSource('intake', ['logs', 'metrics']);
+      stored = withUnitSources(
+        stored,
+        getUnitSources(stored).map((source) =>
+          source.id === 'intake'
+            ? { ...source, supported_telemetry: ['metrics', 'logs'], path_template: '/intake' }
+            : source
+        )
+      );
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(2);
+      expect(sourceIds(context().unit)).not.toContain('intake');
+    });
+
+    it('only loads the stored unit when the last Save may have landed', async () => {
+      const edited = withUnitSources(unit, [
+        { id: 'edit', type: 'otlp', supported_telemetry: ['logs'] },
+      ]);
+      actor.send({ type: 'unit.stage', unitDefinition: edited });
+      persist.mockImplementationOnce(async (unitDefinition: Unit) => {
+        stored = unitDefinition;
+        throw lostResponse();
+      });
+      await save(failed);
+      expect(context().saveOutcomeUnknown).toBe(true);
+
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(context().unit).toBe(stored);
+      expect(context().nextUnit).toBe(stored);
+      expect(context().saveOutcomeUnknown).toBeUndefined();
+    });
+
+    it('deletes a held key whose destination is no longer stored after Kibana rejected the Save', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      persist.mockRejectedValueOnce(kibanaError(500));
+      stored = unitWithLocal;
+      await save(failed);
+      expect(context().heldDestinationKeys).toBeDefined();
+      stored = unit;
+
+      await discard();
+
+      expect(deletedKeyIds()).toEqual(['key-1']);
+      expect(context().heldDestinationKeys).toBeUndefined();
+      expect(context().supersededDestinationKeys).toBeUndefined();
+    });
+
+    it('forgets a held key of a stored local Elasticsearch destination without deleting it', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      persist.mockRejectedValueOnce(kibanaError(500));
+      stored = unitWithLocal;
+      await save(failed);
+      expect(context().heldDestinationKeys).toBeDefined();
+
+      await discard();
+
+      expect(deletedKeyIds()).toEqual([]);
+      expect(context().heldDestinationKeys).toBeUndefined();
+      expect(context().supersededDestinationKeys).toBeUndefined();
+      expect(context().unit).toBe(unitWithLocal);
+    });
+
+    it('keeps a key whose delete failed for the next save', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      persist.mockRejectedValueOnce(kibanaError(500));
+      stored = unitWithLocal;
+      await save(failed);
+      stored = unit;
+      const mint = fetch.getMockImplementation();
+      fetch.mockImplementation(async (endpoint: string, options: unknown) => {
+        if (endpoint === DELETE) {
+          throw new Error('Delete failed');
+        }
+        return mint?.(endpoint, options);
+      });
+
+      await discard();
+
+      expect(context().supersededDestinationKeys).toEqual([
+        { destinationId: 'local-es', apiKeyId: 'key-1' },
+      ]);
+    });
+
+    it('deletes no key and forgets the kept ones while the last Save may have landed', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      persist.mockRejectedValueOnce(kibanaError(504));
+      await save(failed);
+      now += 6 * 60 * 1000;
+      persist.mockRejectedValueOnce(lostResponse());
+      await save(failed);
+      expect(context().saveOutcomeUnknown).toBe(true);
+      expect(context().heldDestinationKeys).toEqual({
+        'local-es': expect.objectContaining({ id: 'key-2' }),
+      });
+      expect(context().supersededDestinationKeys).toEqual([
+        { destinationId: 'local-es', apiKeyId: 'key-1' },
+      ]);
+
+      await discard();
+
+      expect(getUnitDestinations(context().unit).map(({ id }) => id)).not.toContain('local-es');
+      expect(deletedKeyIds()).toEqual([]);
+      expect(context().heldDestinationKeys).toBeUndefined();
+      expect(context().supersededDestinationKeys).toBeUndefined();
+    });
+
+    /** A Save lands but the delete of the key it replaced fails, so the key waits for a retry. */
+    const saveWithFailedKeyDelete = async () => {
+      let deleteFails = true;
+      const respond = fetch.getMockImplementation();
+      stageLocal(unitWithLocal, 'local-es');
+      persist.mockRejectedValueOnce(lostResponse());
+      await save(failed);
+      now += 6 * 60 * 1000;
+      fetch.mockImplementation(async (endpoint: string, options: unknown) => {
+        if (endpoint === DELETE && deleteFails) {
+          throw new Error('Delete failed');
+        }
+        return respond?.(endpoint, options);
+      });
+      await save(ready);
+      expect(context().supersededDestinationKeys).toEqual([
+        { destinationId: 'local-es', apiKeyId: 'key-1' },
+      ]);
+      actor.send({
+        type: 'unit.stage',
+        unitDefinition: withUnitSources(context().unit, [
+          ...getUnitSources(context().unit),
+          { id: 'edit', type: 'otlp', supported_telemetry: ['logs'] },
+        ]),
+      });
+      return {
+        setDeleteFails: (fails: boolean) => {
+          deleteFails = fails;
+        },
+      };
+    };
+
+    it('deletes a replaced key of a stored destination that a Save could not delete', async () => {
+      const { setDeleteFails } = await saveWithFailedKeyDelete();
+      setDeleteFails(false);
+
+      await discard();
+
+      expect(deletedKeyIds()).toEqual(['key-1', 'key-1']);
+      expect(context().supersededDestinationKeys).toBeUndefined();
+    });
+
+    it('keeps a replaced key for the next try when its delete in Discard fails again', async () => {
+      await saveWithFailedKeyDelete();
+      core.notifications.toasts.addWarning.mockClear();
+
+      await discard();
+
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Some API keys may still be active' })
+      );
+      expect(deletedKeyIds()).toEqual(['key-1', 'key-1']);
+      expect(context().supersededDestinationKeys).toEqual([
+        { destinationId: 'local-es', apiKeyId: 'key-1' },
+      ]);
+    });
+
+    it('reloads and keeps the new source when the Discard PUT gets no answer', async () => {
+      await createSource();
+      persist.mockRejectedValueOnce(lostResponse());
+      await discard();
+
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
+      expect(context().newSourceIds).toEqual(['intake']);
+      expect(context().discardUnconfirmed).toBe(true);
+      expect(sourceIds(context().unit)).toContain('intake');
+    });
+
+    it('refuses Save until a second Discard when the unanswered Discard PUT lands after the reload', async () => {
+      await createSource();
+      let land = () => {};
+      persist.mockImplementationOnce(async (unitDefinition: Unit) => {
+        land = () => {
+          stored = unitDefinition;
+        };
+        throw kibanaError(504);
+      });
+      await discard();
+      land();
+      const persistCalls = persist.mock.calls.length;
+
+      actor.send({ type: 'unit.save' });
+      expect(actor.getSnapshot().matches({ ready: { unit: 'ready' } })).toBe(true);
+      expect(persist).toHaveBeenCalledTimes(persistCalls);
+
+      await discard();
+      expect(persist).toHaveBeenCalledTimes(persistCalls);
+      expect(context().discardUnconfirmed).toBeUndefined();
+      expect(context().newSourceIds).toBeUndefined();
+      expect(sourceIds(context().unit)).not.toContain('intake');
+    });
+
+    it('drops an unconfirmed new source that the reload no longer finds, without a warning', async () => {
+      await createSource();
+      persist.mockImplementationOnce(async (unitDefinition: Unit) => {
+        stored = unitDefinition;
+        throw kibanaError(504);
+      });
+      await discard();
+
+      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+      expect(context().discardUnconfirmed).toBeUndefined();
+      expect(context().newSourceIds).toBeUndefined();
+      expect(sourceIds(context().unit)).not.toContain('intake');
+    });
+
+    it('ignores an edit made during the reload after an unanswered Discard PUT', async () => {
+      await createSource();
+      let finishReload = () => {};
+      persist.mockRejectedValueOnce(lostResponse());
+      load
+        .mockImplementationOnce(async () => stored)
+        .mockImplementationOnce(
+          () =>
+            new Promise<Unit>((resolve) => {
+              finishReload = () => resolve(stored);
+            })
+        );
+      actor.send({ type: 'unit.discard' });
+      await waitFor(actor, (snapshot) => snapshot.matches({ ready: { unit: 'reloading' } }));
+      const before = context().nextUnit;
+
+      actor.send({
+        type: 'unit.stage',
+        unitDefinition: withUnitSources(before, [
+          ...getUnitSources(before),
+          { id: 'edit', type: 'otlp', supported_telemetry: ['logs'] },
+        ]),
+      });
+
+      expect(context().nextUnit).toBe(before);
+      finishReload();
+      await waitFor(actor, ready);
+      expect(sourceIds(context().nextUnit)).not.toContain('edit');
+    });
+
+    it('keeps the error and loads again when the reload after an unanswered PUT fails', async () => {
+      await createSource();
+      persist.mockRejectedValueOnce(lostResponse());
+      load.mockImplementationOnce(async () => stored).mockRejectedValueOnce(lostResponse());
+      await discard();
+
+      expect(context().discardError?.message).toBeDefined();
+      expect(context().discardUnconfirmed).toBe(true);
+      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+
+      await discard();
+      expect(load).toHaveBeenCalledTimes(4);
+      expect(sourceIds(persist.mock.calls.at(-1)[0])).not.toContain('intake');
+      expect(context().discardUnconfirmed).toBeUndefined();
+      expect(context().discardError).toBeUndefined();
+    });
+
+    it('refuses Save and a source create while an unanswered Discard is unconfirmed', async () => {
+      await createSource();
+      persist.mockRejectedValueOnce(lostResponse());
+      load.mockImplementationOnce(async () => stored).mockRejectedValueOnce(lostResponse());
+      await discard();
+      expect(context().discardUnconfirmed).toBe(true);
+      const persistCalls = persist.mock.calls.length;
+
+      actor.send({
+        type: 'unit.changed',
+        unitDefinition: withUnitSources(context().nextUnit, [
+          ...getUnitSources(context().nextUnit),
+          { id: 'second', type: 'otlp', supported_telemetry: ['logs'] },
+        ]),
+        sourceIds: ['second'],
+        intent: 'create',
+      });
+      actor.send({ type: 'unit.save' });
+
+      expect(actor.getSnapshot().matches({ ready: { unit: 'ready' } })).toBe(true);
+      expect(persist).toHaveBeenCalledTimes(persistCalls);
+      expect(sourceIds(context().nextUnit)).not.toContain('second');
+    });
+
+    it('discards nothing and keeps the error when Kibana rejects the PUT', async () => {
+      await createSource();
+      const before = context().nextUnit;
+      persist.mockRejectedValueOnce(kibanaError(400));
+      await discard();
+
+      expect(context().discardError?.message).toBeDefined();
+      expect(context().nextUnit).toBe(before);
+      expect(context().newSourceIds).toEqual(['intake']);
+      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+
+      await discard();
+      expect(context().discardError).toBeUndefined();
+      expect(context().newSourceIds).toBeUndefined();
+    });
+
+    it('discards nothing when the stored unit cannot be loaded', async () => {
+      await createSource();
+      load.mockRejectedValueOnce(lostResponse());
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(context().discardError?.message).toBeDefined();
+      expect(context().newSourceIds).toEqual(['intake']);
+    });
+  });
 });
 
 describe('canvas save diagnostics', () => {
@@ -1770,6 +2329,45 @@ describe('canvas save diagnostics', () => {
     expect(
       canvas.getSnapshot().context.processingFlyout?.ref.getSnapshot().context.diagnostics
     ).toEqual([{ code: 'E034', message: 'invalid fields', processorId: 'add-fields-1' }]);
+    canvas.stop();
+  });
+
+  it('marks the routing rule and processor from an invalid review check, without failing a save', async () => {
+    const { canvas } = startCanvas(async (unit: Unit) => unit, routedUnit());
+    await waitForUnitReady(canvas);
+    stageProcessorAndSave(canvas);
+
+    canvas.send({
+      type: 'unit.check.invalid',
+      diagnostics: [
+        {
+          severity: 'error',
+          code: 'E050',
+          message: 'unexpected end of condition',
+          path: '/pipelines/0/config/2/value/0/when',
+        },
+        {
+          severity: 'error',
+          code: 'E034',
+          message: 'invalid fields',
+          path: '/processors/0/config/0',
+        },
+      ],
+    });
+
+    const snapshot = canvas.getSnapshot();
+    expect(snapshot.matches({ ready: { unit: 'ready' } })).toBe(true);
+    expect(snapshot.context.error).toBeUndefined();
+    expect(snapshot.context.routingDiagnostics).toEqual([
+      { code: 'E050', message: 'unexpected end of condition', pipelineId: 'p-src', ruleIndex: 0 },
+    ]);
+    expect(snapshot.context.processingDiagnostics).toEqual([
+      { code: 'E034', message: 'invalid fields', processorId: 'add-fields-1' },
+    ]);
+
+    canvas.send({ type: 'unit.discard' });
+    expect(canvas.getSnapshot().context.routingDiagnostics).toEqual([]);
+    expect(canvas.getSnapshot().context.processingDiagnostics).toEqual([]);
     canvas.stop();
   });
 

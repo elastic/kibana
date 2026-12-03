@@ -71,7 +71,7 @@ const routingNode = (pipelineId: string): ClassicCanvasNode => ({
   id: configuredRoutingNodeId(pipelineId),
   type: ROUTING_NODE_TYPE,
   position: { x: 0, y: 0 },
-  data: { pipelineId, rules: [] },
+  data: { title: pipelineId, pipelineId, rules: [] },
 });
 
 const LOGS_IN = configuredSourceNodeId('logs-in');

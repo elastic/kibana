@@ -42,6 +42,7 @@ import {
   selectRemoteDestinationsToProbe,
 } from '../unit_config/remote_destinations_to_probe';
 import { invalidateUnitApiKeys } from '../unit_config/unit_api_keys';
+import { getUnitValidationDiagnostics } from '../unit_config/validation_verdict';
 import type { InvalidateApiKeysAsInternalUser, UnitApiKey } from '../unit_config/unit_api_keys';
 
 const isNotFoundError = (error: unknown): boolean => {
@@ -96,6 +97,13 @@ const pruneStaleNodeMetadata = (
 };
 
 const emptySecrets = (): StreamsUnit.Secrets => ({});
+
+const unverifiedField = (
+  remoteDestinationsUnverified: RemoteDestinationUnverified[]
+): { remote_destinations_unverified?: RemoteDestinationUnverified[] } =>
+  remoteDestinationsUnverified.length > 0
+    ? { remote_destinations_unverified: remoteDestinationsUnverified }
+    : {};
 
 const MAX_REMOTE_DESTINATIONS_CHECKED_PER_SAVE = 10;
 
@@ -293,73 +301,14 @@ export class StreamsUnitService {
       remote_destinations_unverified?: RemoteDestinationUnverified[];
     }
   > {
-    if (!this.canEncrypt) {
-      throw new StatusError(
-        'Cannot store Streams unit credentials: encrypted saved objects are not configured.',
-        503
-      );
-    }
-
-    const referencedNames = collectCredentialReferenceNames(unit);
-    const unreferencedNames = Object.keys(secrets ?? {}).filter(
-      (name) => !referencedNames.has(name)
-    );
-    if (unreferencedNames.length > 0) {
-      throw new StatusError(
-        `Streams unit secrets must be referenced by a { credential: <name> } config value: ${unreferencedNames.join(
-          ', '
-        )}`,
-        400
-      );
-    }
-
-    const existingConfiguration = await this.getDecryptedConfigurationSavedObject(unitId);
-    const previousSecrets = existingConfiguration?.attributes.secrets ?? emptySecrets();
-    // GET omits secrets, and the UI only sends newly entered ones. Merge
-    // those secrets with the stored secrets, do not replace them. Stored
-    // secrets of deleted nodes are dropped.
-    const secretsToStore = pickReferencedSecrets(
-      mergeUnitSecrets(secrets, previousSecrets),
-      referencedNames
-    );
-
-    // `in` would see Object.prototype keys such as `constructor`, which are valid identifiers.
-    const unresolvedNames = [...referencedNames]
-      .filter((name) => !Object.hasOwn(secretsToStore, name))
-      .sort();
-    if (unresolvedNames.length > 0) {
-      throw new StatusError(
-        `Streams unit references credentials that have no secret: ${unresolvedNames.join(', ')}`,
-        400
-      );
-    }
-
-    const invalidFixedIndices = findInvalidFixedIndices({
-      unit,
-      previousUnit: existingConfiguration?.attributes.unit,
-    });
-    if (invalidFixedIndices.length > 0) {
-      throw new StatusError(invalidFixedIndices.map(describeInvalidFixedIndex).join(' '), 400);
-    }
-
-    const remoteDestinationsUnverified = await this.checkRemoteDestinations({
-      unit,
-      secrets: secretsToStore,
-      previousUnit: existingConfiguration?.attributes.unit,
-      previousSecrets,
-    });
-    const unverified =
-      remoteDestinationsUnverified.length > 0
-        ? { remote_destinations_unverified: remoteDestinationsUnverified }
-        : {};
-
-    const { credentials, sealed } = await this.prepareUnitCredentials({
-      secrets: secretsToStore,
-      previous: {
-        secrets: previousSecrets,
-        sealed: existingConfiguration?.attributes.sealed_credentials ?? [],
-      },
-    });
+    const {
+      existingConfiguration,
+      secretsToStore,
+      credentials,
+      sealed,
+      remoteDestinationsUnverified,
+    } = await this.prepareUpsert({ unitId, unit, secrets });
+    const unverified = unverifiedField(remoteDestinationsUnverified);
 
     // Validate before any write, with the same credentials the publish sends.
     const validation = await this.validateUnit({ unit, credentials });
@@ -419,6 +368,130 @@ export class StreamsUnitService {
     }
 
     return { ...validation, ...unverified };
+  }
+
+  /** Runs the checks and the validation of `upsertUnit` without writing or publishing anything. */
+  async validateUpsert({
+    unitId,
+    unit,
+    secrets,
+    signal,
+  }: {
+    unitId: string;
+    unit: StreamsUnit.Configuration;
+    secrets?: StreamsUnit.Secrets;
+    signal?: AbortSignal;
+  }): Promise<StreamsUnit.ValidateResponse> {
+    const { credentials, remoteDestinationsUnverified } = await this.prepareUpsert({
+      unitId,
+      unit,
+      secrets,
+    });
+    const unverified = unverifiedField(remoteDestinationsUnverified);
+
+    try {
+      const { diagnostics = [] } = await this.validateUnit({
+        unit,
+        credentials,
+        ...(signal ? { signal } : {}),
+      });
+      return { valid: true, diagnostics, ...unverified };
+    } catch (error) {
+      const diagnostics = getUnitValidationDiagnostics(error);
+      if (!diagnostics) {
+        throw error;
+      }
+      return { valid: false, diagnostics, ...unverified };
+    }
+  }
+
+  /** The checks a save runs before validating, and the credentials it validates and publishes with. */
+  private async prepareUpsert({
+    unitId,
+    unit,
+    secrets,
+  }: {
+    unitId: string;
+    unit: StreamsUnit.Configuration;
+    secrets?: StreamsUnit.Secrets;
+  }): Promise<
+    PreparedCredentials & {
+      existingConfiguration: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined;
+      secretsToStore: StreamsUnit.Secrets;
+      remoteDestinationsUnverified: RemoteDestinationUnverified[];
+    }
+  > {
+    if (!this.canEncrypt) {
+      throw new StatusError(
+        'Cannot store Streams unit credentials: encrypted saved objects are not configured.',
+        503
+      );
+    }
+
+    const referencedNames = collectCredentialReferenceNames(unit);
+    const unreferencedNames = Object.keys(secrets ?? {}).filter(
+      (name) => !referencedNames.has(name)
+    );
+    if (unreferencedNames.length > 0) {
+      throw new StatusError(
+        `Streams unit secrets must be referenced by a { credential: <name> } config value: ${unreferencedNames.join(
+          ', '
+        )}`,
+        400
+      );
+    }
+
+    const existingConfiguration = await this.getDecryptedConfigurationSavedObject(unitId);
+    const previousSecrets = existingConfiguration?.attributes.secrets ?? emptySecrets();
+    // GET omits secrets, and the UI only sends newly entered ones. Merge
+    // those secrets with the stored secrets, do not replace them. Stored
+    // secrets of deleted nodes are dropped.
+    const secretsToStore = pickReferencedSecrets(
+      mergeUnitSecrets(secrets, previousSecrets),
+      referencedNames
+    );
+
+    // `in` would see Object.prototype keys such as `constructor`, which are valid identifiers.
+    const unresolvedNames = [...referencedNames]
+      .filter((name) => !Object.hasOwn(secretsToStore, name))
+      .sort();
+    if (unresolvedNames.length > 0) {
+      throw new StatusError(
+        `Streams unit references credentials that have no secret: ${unresolvedNames.join(', ')}`,
+        400
+      );
+    }
+
+    const invalidFixedIndices = findInvalidFixedIndices({
+      unit,
+      previousUnit: existingConfiguration?.attributes.unit,
+    });
+    if (invalidFixedIndices.length > 0) {
+      throw new StatusError(invalidFixedIndices.map(describeInvalidFixedIndex).join(' '), 400);
+    }
+
+    const remoteDestinationsUnverified = await this.checkRemoteDestinations({
+      unit,
+      secrets: secretsToStore,
+      previousUnit: existingConfiguration?.attributes.unit,
+      previousSecrets,
+    });
+
+    const { credentials, sealed } = await this.prepareUnitCredentials({
+      secrets: secretsToStore,
+      previous: {
+        secrets: previousSecrets,
+        sealed: existingConfiguration?.attributes.sealed_credentials ?? [],
+      },
+    });
+
+    return {
+      existingConfiguration,
+      secretsToStore,
+      credentials,
+      sealed,
+      remoteDestinationsUnverified,
+    };
   }
 
   private async checkRemoteDestinations(

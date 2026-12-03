@@ -161,7 +161,7 @@ const endpointHandleId = (endpoint: UnitGraphEndpoint): string | undefined =>
     ? routingRuleHandleId(endpoint.rule.ruleIndex)
     : undefined;
 
-const edgeId = ({ source, target }: UnitGraphEdge): string => {
+export const unitEdgeId = ({ source, target }: UnitGraphEdge): string => {
   if (
     source.kind === GRAPH_ENDPOINT_KIND.source &&
     target.kind === GRAPH_ENDPOINT_KIND.destination
@@ -231,6 +231,7 @@ const buildRoutingNode = (routing: UnitGraphRoutingNode): RoutingNode => {
     }),
     data: {
       pipelineId: routing.pipelineId,
+      title: name,
       rules: routing.rules.map((rule) => ({
         handleId: routingRuleHandleId(rule.index),
         label: ruleLabel(rule.when, routing.rules.length),
@@ -321,7 +322,7 @@ const buildEdge = (unit: Unit, edge: UnitGraphEdge): ClassicCanvasEdge => {
   };
   const sourceHandle = endpointHandleId(source);
   return {
-    id: edgeId(edge),
+    id: unitEdgeId(edge),
     source: endpointNodeId(source),
     ...(sourceHandle ? { sourceHandle } : {}),
     target: endpointNodeId(target),

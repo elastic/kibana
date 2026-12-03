@@ -6,7 +6,7 @@
  */
 
 import { randomBytes } from 'crypto';
-import { mkdtemp, rm, writeFile } from 'fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { SavedObject } from '@kbn/core/server';
@@ -26,6 +26,7 @@ import { createConfigDistributorClient } from '../unit_config/config_distributor
 import { createEncryptionKeyStore } from '../unit_config/encryption_key_store';
 import { createCredentialPreparer } from '../unit_config/seal_credentials';
 import { createRemoteDestinationProbe } from '../unit_config/remote_destination_probe';
+import { unitValidationError } from '../unit_config/validation_verdict';
 import type {
   PrepareUnitCredentials,
   ProbeRemoteDestination,
@@ -714,6 +715,258 @@ describe('StreamsUnitService', () => {
     await expect(
       service.upsertUnit({ unitId: 'default', unit, ui_metadata: {}, secrets })
     ).resolves.toEqual({ compiled_config: 'receivers: {}' });
+  });
+
+  describe('validateUpsert', () => {
+    const warning: StreamsUnit.Diagnostic = {
+      severity: 'warning',
+      code: 'unused_field',
+      message: 'field is unused',
+    };
+    const error: StreamsUnit.Diagnostic = {
+      severity: 'error',
+      code: 'unknown_reference',
+      message: 'pipeline main references unknown destination missing',
+      path: '/pipelines/0/config/1',
+    };
+
+    type Destination = StreamsUnit.Configuration['destinations'][number];
+
+    const remoteDestination = (id: string): Destination => ({
+      id,
+      type: 'remote_elasticsearch',
+      supported_telemetry: ['logs'],
+      config: [
+        { name: 'endpoint', value: 'https://abc.elastic.cloud' },
+        { name: 'api_key', value: { credential: `${id}-api-key` } },
+      ],
+    });
+    const remoteUnit: StreamsUnit.Configuration = {
+      ...unit,
+      destinations: [remoteDestination('remote-1')],
+    };
+    const remoteSecrets: StreamsUnit.Secrets = { 'remote-1-api-key': 'REMOTE-KEY' };
+    const unverifiedRemote = {
+      destination_id: 'remote-1',
+      host: 'abc.elastic.cloud',
+      reason: 'unexpected_status',
+      status: 503,
+    };
+
+    const setup = ({
+      validateUnit = jest.fn().mockResolvedValue({}),
+      probeRemoteDestination,
+      stored,
+      canEncrypt = true,
+      prepareCredentials = fakePrepareCredentials(),
+    }: {
+      validateUnit?: jest.Mock;
+      probeRemoteDestination?: ProbeRemoteDestination;
+      stored?: SavedObject<StreamsConfigurationSavedObjectAttributes>;
+      canEncrypt?: boolean;
+      prepareCredentials?: jest.MockedFunction<PrepareUnitCredentials>;
+    } = {}) => {
+      const soClient = createSoClient();
+      soClient.get.mockImplementation(async (type: string) => {
+        if (type === 'streams-configuration' && stored) {
+          return stored;
+        }
+        throw notFoundError;
+      });
+      const encryptedSavedObjectsClient = {
+        getDecryptedAsInternalUser: jest.fn(async () => {
+          if (!stored) {
+            throw notFoundError;
+          }
+          return stored;
+        }),
+      } as unknown as EncryptedSavedObjectsClient;
+      const publishUnit = jest.fn();
+      const invalidateApiKeys = jest.fn();
+      const service = new StreamsUnitService({
+        soClient,
+        logger: loggerMock.create(),
+        validateUnit,
+        publishUnit,
+        prepareCredentials,
+        encryptedSavedObjectsClient,
+        canEncrypt,
+        invalidateApiKeys,
+        probeRemoteDestination,
+      });
+
+      const expectNothingWritten = () => {
+        expect(soClient.create).not.toHaveBeenCalled();
+        expect(soClient.update).not.toHaveBeenCalled();
+        expect(soClient.delete).not.toHaveBeenCalled();
+        expect(publishUnit).not.toHaveBeenCalled();
+        expect(invalidateApiKeys).not.toHaveBeenCalled();
+      };
+
+      return { service, validateUnit, prepareCredentials, expectNothingWritten };
+    };
+
+    it('returns a valid verdict without writing, publishing or revoking keys', async () => {
+      const { service, validateUnit, expectNothingWritten } = setup({
+        validateUnit: jest.fn().mockResolvedValue({ compiled_config: 'receivers: {}' }),
+      });
+
+      await expect(service.validateUpsert({ unitId: 'default', unit, secrets })).resolves.toEqual({
+        valid: true,
+        diagnostics: [],
+      });
+      expect(validateUnit).toHaveBeenCalledWith({ unit, credentials: sealedFor(['es-prod']) });
+      expectNothingWritten();
+    });
+
+    it('returns the warnings of a valid unit', async () => {
+      const { service } = setup({
+        validateUnit: jest.fn().mockResolvedValue({ diagnostics: [warning] }),
+      });
+
+      await expect(service.validateUpsert({ unitId: 'default', unit, secrets })).resolves.toEqual({
+        valid: true,
+        diagnostics: [warning],
+      });
+    });
+
+    it('returns an invalid verdict with every diagnostic instead of throwing', async () => {
+      const { service, expectNothingWritten } = setup({
+        validateUnit: jest.fn().mockRejectedValue(unitValidationError([error, warning])),
+      });
+
+      await expect(service.validateUpsert({ unitId: 'default', unit, secrets })).resolves.toEqual({
+        valid: false,
+        diagnostics: [error, warning],
+      });
+      expectNothingWritten();
+    });
+
+    it('rethrows a validation failure that carries no verdict', async () => {
+      const failure = new StatusError('Failed to validate Streams unit: 413 too large', 413);
+      const { service } = setup({ validateUnit: jest.fn().mockRejectedValue(failure) });
+
+      await expect(service.validateUpsert({ unitId: 'default', unit, secrets })).rejects.toBe(
+        failure
+      );
+    });
+
+    it('validates with the stored secrets merged in, as the save does', async () => {
+      const { service, validateUnit, prepareCredentials, expectNothingWritten } = setup({
+        stored: storedConfiguration,
+      });
+
+      await service.validateUpsert({ unitId: 'default', unit });
+
+      expect(prepareCredentials).toHaveBeenCalledWith({
+        secrets,
+        previous: { secrets, sealed: [] },
+      });
+      expect(validateUnit).toHaveBeenCalledWith({ unit, credentials: sealedFor(['es-prod']) });
+      expectNothingWritten();
+    });
+
+    it('passes the abort signal to the validation', async () => {
+      const { service, validateUnit } = setup();
+      const { signal } = new AbortController();
+
+      await service.validateUpsert({ unitId: 'default', unit, secrets, signal });
+
+      expect(validateUnit).toHaveBeenCalledWith({
+        unit,
+        credentials: sealedFor(['es-prod']),
+        signal,
+      });
+    });
+
+    it.each([
+      ['a valid', jest.fn().mockResolvedValue({}), true],
+      ['an invalid', jest.fn().mockRejectedValue(unitValidationError([error])), false],
+    ])('reports unverified remote destinations with %s verdict', async (_, validateUnit, valid) => {
+      const { service, expectNothingWritten } = setup({
+        validateUnit,
+        probeRemoteDestination: jest.fn().mockResolvedValue({
+          outcome: 'unverified',
+          reason: 'unexpected_status',
+          status: 503,
+        }),
+      });
+
+      await expect(
+        service.validateUpsert({ unitId: 'default', unit: remoteUnit, secrets: remoteSecrets })
+      ).resolves.toEqual({
+        valid,
+        diagnostics: valid ? [] : [error],
+        remote_destinations_unverified: [unverifiedRemote],
+      });
+      expectNothingWritten();
+    });
+
+    const localUnit: StreamsUnit.Configuration = {
+      ...unit,
+      destinations: [
+        {
+          id: 'es-local',
+          type: 'elasticsearch',
+          supported_telemetry: ['logs'],
+          config: [
+            { name: 'api_key', value: { credential: 'es-local-api-key' } },
+            { name: 'index', value: 'logs-billing-default' },
+          ],
+        },
+      ],
+    };
+    const manyRemoteIds = Array.from({ length: 11 }, (_, index) => `remote-${index}`);
+
+    it.each<
+      [string, { unit: StreamsUnit.Configuration; secrets?: StreamsUnit.Secrets; probe?: boolean }]
+    >([
+      ['a secret nothing references', { unit, secrets: { 'es-prod': 'x', unknown: 'y' } }],
+      ['a credential with no secret', { unit }],
+      ['an invalid fixed index', { unit: localUnit, secrets: { 'es-local-api-key': 'k' } }],
+      ['a rejected remote destination', { unit: remoteUnit, secrets: remoteSecrets, probe: true }],
+      [
+        'too many remote destinations to check',
+        {
+          unit: { ...unit, destinations: manyRemoteIds.map(remoteDestination) },
+          secrets: Object.fromEntries(manyRemoteIds.map((id) => [`${id}-api-key`, 'k'])),
+          probe: true,
+        },
+      ],
+    ])('answers the 400 the save answers for %s', async (_, input) => {
+      const create = () =>
+        setup({
+          probeRemoteDestination: input.probe
+            ? jest.fn().mockResolvedValue({ outcome: 'rejected', message: 'nope' })
+            : undefined,
+        });
+      const params = { unitId: 'default', unit: input.unit, secrets: input.secrets };
+      const saveError = await create()
+        .service.upsertUnit(params)
+        .catch((rejection: StatusError) => rejection);
+      const { service, validateUnit, expectNothingWritten } = create();
+
+      expect(saveError).toMatchObject({ statusCode: 400 });
+      await expect(service.validateUpsert(params)).rejects.toMatchObject({
+        statusCode: 400,
+        message: (saveError as StatusError).message,
+      });
+      expect(validateUnit).not.toHaveBeenCalled();
+      expectNothingWritten();
+    });
+
+    it('answers 503 like the save when encrypted saved objects are not configured', async () => {
+      const { service, validateUnit } = setup({ canEncrypt: false });
+
+      await expect(
+        service.validateUpsert({ unitId: 'default', unit, secrets })
+      ).rejects.toMatchObject({
+        statusCode: 503,
+        message:
+          'Cannot store Streams unit credentials: encrypted saved objects are not configured.',
+      });
+      expect(validateUnit).not.toHaveBeenCalled();
+    });
   });
 
   describe('fixed index check', () => {
@@ -1768,7 +2021,7 @@ describe('StreamsUnitService', () => {
           .filter(([, init]) => init.method === 'PUT')
           .map(([, init]) => JSON.parse(init.body));
 
-      return { service, soClient, unitPuts };
+      return { service, soClient, unitPuts, fetchImpl };
     };
 
     const saveTwice = async (betweenSaves: () => Promise<void> = async () => {}) => {
@@ -1781,6 +2034,25 @@ describe('StreamsUnitService', () => {
 
       return unitPuts();
     };
+
+    it('seals and validates on a dry run without writing a key file, a document or a unit PUT', async () => {
+      const { service, soClient, unitPuts, fetchImpl } = createRealService();
+      const keyFilesBefore = await readdir(keyDir);
+
+      await expect(service.validateUpsert({ unitId: 'default', unit, secrets })).resolves.toEqual({
+        valid: true,
+        diagnostics: [],
+      });
+
+      const [[validateUrl, validateInit]] = fetchImpl.mock.calls;
+      expect(validateUrl).toBe('http://distributor.example/v1/units/validate');
+      expect(JSON.parse(validateInit.body).credentials[0].ciphertext.startsWith('v1.kid-1.')).toBe(
+        true
+      );
+      expect(unitPuts()).toHaveLength(0);
+      expect(soClient.create).not.toHaveBeenCalled();
+      expect(await readdir(keyDir)).toEqual(keyFilesBefore);
+    });
 
     it('keeps the same config_hash on a no-op re-save', async () => {
       const [first, second] = await saveTwice();

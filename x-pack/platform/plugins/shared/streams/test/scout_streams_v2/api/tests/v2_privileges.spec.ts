@@ -153,6 +153,11 @@ apiTest.describe('Streams V2 privileges', { tag: tags.serverless.observability.c
           unit: { sources: [], destinations: [], pipelines: [] },
         })
       ).toHaveStatusCode(403);
+      expect(
+        await request(apiClient, 'post', `${UNIT_PATH}/_validate`, cookieHeader, {
+          unit: { sources: [], destinations: [], pipelines: [] },
+        })
+      ).toHaveStatusCode(403);
       expect(await request(apiClient, 'get', SOURCE_API_KEYS_PATH, cookieHeader)).toHaveStatusCode(
         403
       );

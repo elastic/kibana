@@ -135,6 +135,12 @@ export interface CanvasState {
   reservedIds?: readonly string[];
   /** A Save failed without a Kibana response. A source create would PUT the older saved unit over it. */
   saveOutcomeUnknown?: boolean;
+  /** Sources created on the Map since the last load or save. Stored, but shown as unsaved. */
+  newSourceIds?: readonly string[];
+  /** The last Discard failed with a clear error, so nothing was discarded. */
+  discardError?: Error;
+  /** A Discard PUT got no answer. The reload keeps the new sources that may still be stored. */
+  discardUnconfirmed?: boolean;
   sourcesRef: SourcesActorRef;
   destinationsRef: DestinationsActorRef;
   error?: Error;
@@ -159,7 +165,10 @@ export type CanvasUrlEvent =
     }
   | { type: 'unit.stage'; unitDefinition: Unit }
   | { type: 'unit.save' }
+  | { type: 'unit.discard' }
   | { type: 'unit.reload' }
+  /** The review check found the unit invalid: mark the nodes its diagnostics point at. */
+  | { type: 'unit.check.invalid'; diagnostics: StreamsUnit.Diagnostic[] }
   | { type: 'nodes.positions.change'; positions: Record<string, XYPosition> }
   | { type: 'nodes.positions.restore'; positions: Record<string, XYPosition> }
   | { type: 'xstate.done.actor.loadUnitDefinition'; output: Unit }
@@ -170,6 +179,8 @@ export type CanvasUrlEvent =
   | { type: 'xstate.error.actor.persistUnitDefinition'; error: unknown }
   | { type: 'xstate.done.actor.persistSourceCreate'; output: Unit }
   | { type: 'xstate.error.actor.persistSourceCreate'; error: unknown }
+  | { type: 'xstate.done.actor.discardUnitChanges'; output: CanvasSaveResult }
+  | { type: 'xstate.error.actor.discardUnitChanges'; error: unknown }
   | { type: 'flyout.open'; flyoutName: string; flyoutKind?: CanvasFlyoutKind }
   | { type: 'flyout.tab'; flyoutTab: string }
   | { type: 'flyout.close' }
