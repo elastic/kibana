@@ -80,10 +80,10 @@ else
   echo "Warning: KBN_EVALS_CONFIG_B64 not set; skipping LLM Gateway model labels" >&2
 fi
 
-# Without the gateway as a source, --prune would see every models:llm-gateway/* label as stale and
-# deprecate it, so do not prune in that case.
-if [[ "$GATEWAY_LABELS_OK" != "true" ]]; then
-  echo "Warning: not pruning stale labels, because the LLM Gateway models were not listed" >&2
+# Without a source, --prune would see every label of that source (models:eis/*, models:llm-gateway/*)
+# as stale and deprecate it, so only prune when both sources were listed.
+if [[ "$GATEWAY_LABELS_OK" != "true" || "$EIS_DISCOVERY_OK" != "true" ]]; then
+  echo "Warning: not pruning stale labels, because not every model source was listed (EIS: ${EIS_DISCOVERY_OK}, LLM Gateway: ${GATEWAY_LABELS_OK})" >&2
   PRUNE_FREE_ARGS=()
   for arg in "${LABEL_ARGS[@]}"; do
     [[ "$arg" == "--prune" ]] || PRUNE_FREE_ARGS+=("$arg")
