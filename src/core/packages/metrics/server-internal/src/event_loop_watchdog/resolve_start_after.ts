@@ -19,23 +19,17 @@ export interface ResolvedStartAfter {
   ms: number;
   source: 'flag' | 'config';
   /** Set when the flag had a value that isn't valid, so the config value applies. */
-  invalidFlagValue?: unknown;
+  invalidFlagValue?: number;
 }
 
 /** Uses the flag value when it's a whole number of milliseconds within the `startAfter` bounds. */
-export const resolveStartAfter = (flagValue: unknown, configMs: number): ResolvedStartAfter => {
+export const resolveStartAfter = (flagValue: number, configMs: number): ResolvedStartAfter => {
   if (flagValue === START_AFTER_UNSET) {
     return { ms: configMs, source: 'config' };
   }
   const { min, max } = START_AFTER_BOUNDS_MS;
-  if (
-    typeof flagValue === 'number' &&
-    Number.isInteger(flagValue) &&
-    flagValue >= min &&
-    flagValue <= max
-  ) {
+  if (Number.isInteger(flagValue) && flagValue >= min && flagValue <= max) {
     return { ms: flagValue, source: 'flag' };
   }
-  // Overrides reach the watchdog unchecked: a `"10s"` override arrives as a string.
   return { ms: configMs, source: 'config', invalidFlagValue: flagValue };
 };

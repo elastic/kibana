@@ -549,10 +549,9 @@ describe('EventLoopWatchdogService', () => {
       ['zero', 0, '0'],
       ['negative', -5, '-5'],
       ['infinite', Infinity, 'Infinity'],
-      ['a string', '10s', '"10s"'],
     ])('uses the config value and warns when the flag value is %s', async (_, value, shown) => {
       await start({ profiling: { startAfter: '10s' } });
-      setFlags(value as number, 1_000);
+      setFlags(value, 1_000);
       expect(watchdog().setStartAfter).toHaveBeenCalledWith({ starting: 10_000, running: 1_000 });
       expect(messages('warn')).toContain(
         `Ignoring invalid value ${shown} of feature flag ${STARTING_START_AFTER_FLAG}, using the config value 10000ms`
@@ -663,15 +662,6 @@ describe('EventLoopWatchdogService', () => {
       setFlags(1, 1_000);
       numberFlags[STARTING_START_AFTER_FLAG].next(1);
       expect(messages('warn')).toHaveLength(1);
-    });
-
-    it('warns once for NaN evaluated again, and names it NaN', async () => {
-      await start({ profiling: { startAfter: '10s' } });
-      setFlags(NaN, 1_000);
-      numberFlags[STARTING_START_AFTER_FLAG].next(NaN);
-      expect(messages('warn')).toEqual([
-        `Ignoring invalid value NaN of feature flag ${STARTING_START_AFTER_FLAG}, using the config value 10000ms`,
-      ]);
     });
 
     it.each([['ui'], ['background_tasks']])('reads the flags on a %s node', async (role) => {

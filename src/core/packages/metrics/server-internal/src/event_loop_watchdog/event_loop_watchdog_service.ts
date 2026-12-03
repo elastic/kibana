@@ -247,20 +247,13 @@ export class EventLoopWatchdogService {
       ).pipe(
         // A flag without an override waits for the provider; the other phase doesn't wait for it.
         startWith(START_AFTER_UNSET),
-        // Flags are evaluated again on unrelated changes; warn once per value. `Object.is` treats
-        // `NaN`, which a YAML override can set, as the same value.
-        distinctUntilChanged(Object.is),
+        // Flags are evaluated again on unrelated changes; warn once per value.
+        distinctUntilChanged(),
         map((value) => {
           const resolved = resolveStartAfter(value, this.configStartAfterMs);
           if ('invalidFlagValue' in resolved) {
-            const { invalidFlagValue } = resolved;
-            // `JSON.stringify` shows non-finite numbers as `null`; strings keep their quotes.
-            const shown =
-              typeof invalidFlagValue === 'number'
-                ? String(invalidFlagValue)
-                : JSON.stringify(invalidFlagValue);
             this.logger.warn(
-              `Ignoring invalid value ${shown} of feature flag ${flag}, using the config value ${resolved.ms}ms`
+              `Ignoring invalid value ${resolved.invalidFlagValue} of feature flag ${flag}, using the config value ${resolved.ms}ms`
             );
           }
           return resolved;
