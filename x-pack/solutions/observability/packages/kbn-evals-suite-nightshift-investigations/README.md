@@ -179,7 +179,10 @@ Efficiency scores are raw, minimized CODE scores, `null` when the run never meas
 `latency_seconds` sums the agent's time over every round. `time_to_report_seconds` is the
 wall-clock time from the request until the runner saw the investigation finished, so it also
 counts Task Manager queueing and the time between rounds. `traceIds` keeps every round's traces;
-`traceId` is the last of them.
+`traceId` is the last of them. `Estimated Cost (USD)`, from `@kbn/evals`, prices the token usage of
+all of those traces at EIS list prices; it is `null` for models without an EIS price, such as
+non-EIS connectors. An ORCA run's report.md is written outside the investigation's conversation,
+so it is not priced.
 
 Reports above 512 KiB are represented in the score by their summary, conclusion and severity,
 with `report_truncated: true`; summary and conclusion are limited to 10,000 characters in that
