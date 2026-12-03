@@ -15,7 +15,7 @@ import {
   PROFILE_DELETED_RULES_API_ROUTE,
   RULE_API_ROUTE,
   RULE_FALLBACKS_API_ROUTE,
-} from '../../common/constants';
+} from '../../common/api_paths';
 import type {
   BoostProfile,
   BoostRule,

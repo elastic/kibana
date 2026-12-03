@@ -11,7 +11,7 @@ import userEvent from '@testing-library/user-event';
 import { coreMock } from '@kbn/core/public/mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import { getProfileDeletedRulesApiPath, getRuleFallbacksApiPath } from '../../../common/constants';
+import { getProfileDeletedRulesApiPath, getRuleFallbacksApiPath } from '../../../common/api_paths';
 import { SearchBoostServicesProvider } from '../../services_context';
 import { mockProfiles, mockRules } from '../test_utils/mock_boost_data';
 import { createFetchError } from '../test_utils/create_fetch_error';

@@ -16,12 +16,8 @@ import { coreMock, httpServiceMock } from '@kbn/core/public/mocks';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { Router } from '@kbn/shared-ux-router';
-import {
-  PROFILES_API_PATH,
-  RULES_API_PATH,
-  getProfileDeletedRulesApiPath,
-  getRuleFallbacksApiPath,
-} from '../../common/constants';
+import { PROFILES_API_PATH, RULES_API_PATH } from '../../common/constants';
+import { getProfileDeletedRulesApiPath, getRuleFallbacksApiPath } from '../../common/api_paths';
 import type { GetProfileDeletedRulesResponse, GetRuleFallbacksResponse } from '../../common/types';
 import type { DatastreamFlyoutProps } from '@kbn/index-management-shared-types';
 import { isDefaultRule } from '../../common/rules';

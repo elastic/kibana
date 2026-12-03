@@ -5,14 +5,13 @@
  * 2.0.
  */
 
+import { PROFILES_API_PATH, RULES_API_PATH } from '../../../../common/constants';
 import {
-  PROFILES_API_PATH,
-  RULES_API_PATH,
   getProfileApiPath,
   getProfileDeletedRulesApiPath,
   getRuleApiPath,
   getRuleFallbacksApiPath,
-} from '../../../../common/constants';
+} from '../../../../common/api_paths';
 
 export { apiTest } from '@kbn/scout';
 

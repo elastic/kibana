@@ -9,7 +9,7 @@ import type { DiagnosticResult } from '@elastic/elasticsearch';
 import { errors } from '@elastic/elasticsearch';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
-import { PROFILE_API_ROUTE, PROFILE_DELETED_RULES_API_ROUTE } from '../../common/constants';
+import { PROFILE_API_ROUTE, PROFILE_DELETED_RULES_API_ROUTE } from '../../common/api_paths';
 import type { BoostProfile, BoostRule } from '../../common/types';
 import { loadCoverage } from '../lib/load_coverage';
 import { registerDeleteRoutes } from './delete_routes';
