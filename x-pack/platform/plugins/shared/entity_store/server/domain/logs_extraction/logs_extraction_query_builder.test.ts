@@ -331,16 +331,22 @@ describe('buildLogsExtractionEsqlQuery', () => {
     it('sets user.entity.id to null right before the join so an unmapped lookup column resolves', async () => {
       const query = buildFor('user');
 
-      const placeholder =
-        '| EVAL user.entity.id = TO_STRING(null)\n| LOOKUP JOIN _coordinator:latest-index';
+      const placeholder = '| EVAL user.entity.id = TO_STRING(null)';
       expect(query).toContain(placeholder);
       expect(query.indexOf(placeholder)).toBeGreaterThan(query.indexOf('| STATS'));
-      expect(query.split('TO_STRING(null)')).toHaveLength(2);
+      expect(query.indexOf(placeholder)).toBeLessThan(
+        query.indexOf('| LOOKUP JOIN _coordinator:latest-index')
+      );
+      // user.entity.id plus the extraction content hash placeholder
+      expect(query.split('TO_STRING(null)')).toHaveLength(3);
       await expect(validateQuery(query)).resolves.toHaveProperty('errors', []);
     });
 
     it('adds no placeholder to a definition that does not store the field', () => {
-      expect(buildFor('host')).not.toContain('TO_STRING(null)');
+      const query = buildFor('host');
+      expect(query).not.toContain('user.entity.id = TO_STRING(null)');
+      // only the extraction content hash placeholder
+      expect(query.split('TO_STRING(null)')).toHaveLength(2);
     });
   });
 
