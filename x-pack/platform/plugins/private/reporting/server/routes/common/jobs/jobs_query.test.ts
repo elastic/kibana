@@ -25,6 +25,24 @@ const fakeRawRequest = {
 
 const mockUser = { username: 'somebody' } as ReportingUser;
 
+// A user without ownership IDs only matches reports created before IDs were recorded.
+const ownedBySomebody = {
+  bool: {
+    should: [
+      {
+        bool: {
+          filter: [{ term: { created_by: 'somebody' } }],
+          must_not: [
+            { exists: { field: 'created_by_id' } },
+            { exists: { field: 'created_by_api_key_id' } },
+          ],
+        },
+      },
+    ],
+    minimum_should_match: 1,
+  },
+};
+
 describe('jobsQuery', () => {
   let client: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
   let jobsQuery: ReturnType<typeof jobsQueryFactory>;
@@ -62,7 +80,7 @@ describe('jobsQuery', () => {
             {},
             'constant_score.filter.bool.must',
             expect.arrayContaining([
-              { term: { created_by: 'somebody' } },
+              ownedBySomebody,
               { ids: { values: ['id1', 'id2'] } },
               {
                 bool: {
@@ -123,21 +141,21 @@ describe('jobsQuery', () => {
     });
 
     it('should pass parameters in the request body', async () => {
-      await jobsQuery.count(mockUser);
+      await jobsQuery.count(fakeRawRequest, mockUser);
 
       expect(client.count).toHaveBeenCalledWith(
         expect.objectContaining({
           query: set(
             {},
             'constant_score.filter.bool.must',
-            expect.arrayContaining([{ term: { created_by: 'somebody' } }])
+            expect.arrayContaining([ownedBySomebody])
           ),
         })
       );
     });
 
     it('should return reports number', async () => {
-      await expect(jobsQuery.count(mockUser)).resolves.toBe(10);
+      await expect(jobsQuery.count(fakeRawRequest, mockUser)).resolves.toBe(10);
     });
   });
 
@@ -151,21 +169,53 @@ describe('jobsQuery', () => {
     });
 
     it('should pass parameters in the request body', async () => {
-      await jobsQuery.get(mockUser, 'id1');
+      await jobsQuery.get(fakeRawRequest, mockUser, 'id1');
 
       expect(client.search).toHaveBeenCalledWith(
         expect.objectContaining({
           query: set(
             {},
             'constant_score.filter.bool.must',
-            expect.arrayContaining([{ term: { _id: 'id1' } }, { term: { created_by: 'somebody' } }])
+            expect.arrayContaining([{ term: { _id: 'id1' } }, ownedBySomebody])
+          ),
+        })
+      );
+    });
+
+    it('should match a realm user on their ownership IDs', async () => {
+      const realmUser = {
+        username: 'somebody',
+        profile_uid: 'u_profile_0',
+        lookup_realm: { type: 'native', name: 'native1' },
+      } as ReportingUser;
+      const ids = ['u_profile_0', 'realm:["native","native1","somebody"]'];
+
+      await jobsQuery.get(fakeRawRequest, realmUser, 'id1');
+
+      expect(client.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: set(
+            {},
+            'constant_score.filter.bool.must',
+            expect.arrayContaining([
+              {
+                bool: {
+                  should: [
+                    { terms: { created_by_id: ids } },
+                    { terms: { 'created_by_id.keyword': ids } },
+                    ownedBySomebody.bool.should[0],
+                  ],
+                  minimum_should_match: 1,
+                },
+              },
+            ])
           ),
         })
       );
     });
 
     it('should return the report', async () => {
-      await expect(jobsQuery.get(mockUser, 'id1')).resolves.toEqual(
+      await expect(jobsQuery.get(fakeRawRequest, mockUser, 'id1')).resolves.toEqual(
         expect.objectContaining({ id: 'id1', jobtype: 'pdf' })
       );
     });
@@ -173,11 +223,11 @@ describe('jobsQuery', () => {
     it('should return undefined when there is no report', async () => {
       client.search.mockResponse({} as Awaited<ReturnType<ElasticsearchClient['search']>>);
 
-      await expect(jobsQuery.get(mockUser, 'id1')).resolves.toBeUndefined();
+      await expect(jobsQuery.get(fakeRawRequest, mockUser, 'id1')).resolves.toBeUndefined();
     });
 
     it('should return undefined when id is empty', async () => {
-      await expect(jobsQuery.get(mockUser, '')).resolves.toBeUndefined();
+      await expect(jobsQuery.get(fakeRawRequest, mockUser, '')).resolves.toBeUndefined();
       expect(client.search).not.toHaveBeenCalled();
     });
   });
