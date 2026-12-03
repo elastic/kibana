@@ -223,7 +223,7 @@ const BUDGET_TOLERANCE = 1e-9;
 /** Rounds a runs per minute figure for a message. */
 const formatRuns = (runsPerMinute: number): number => Number(runsPerMinute.toFixed(2));
 
-/** Skips the rules to create or turn on past the space's runs per minute, admitting the cheapest first, then by id. */
+/** Skips the rules to create or turn on past this space's own budget of runs per minute, cheapest first, then by id. */
 const fitRulesToBudget = ({
   existing,
   changes,
@@ -234,9 +234,12 @@ const fitRulesToBudget = ({
   maxRunsPerMinute: number;
 }): { changes: RuleChanges; skipped: Array<{ rule_id: string; reason: string }> } => {
   const leaving = new Set([...changes.toDelete, ...changes.toDisable]);
+  // A schedule that cannot be measured counts as nothing here; Alerting answers for it.
   let used = existing
     .filter(({ id, enabled }) => enabled && !leaving.has(id))
-    .reduce((sum, { every }) => sum + getRunsPerMinute(every), 0);
+    .map(({ every }) => getRunsPerMinute(every))
+    .filter(Number.isFinite)
+    .reduce((sum, runsPerMinute) => sum + runsPerMinute, 0);
 
   // A rule to turn on runs on the schedule Alerting holds, which a hand edit may have changed.
   const everyById = new Map(existing.map(({ id, every }) => [id, every]));
@@ -246,8 +249,11 @@ const fitRulesToBudget = ({
   });
   const byCostThenId = (a: ReturnType<typeof withCost>, b: ReturnType<typeof withCost>) =>
     a.cost - b.cost || (a.rule.id < b.rule.id ? -1 : 1);
+  // A rule whose schedule cannot be measured goes to Alerting, which rejects it with its own error
+  // instead of the engine retrying a skip for ever.
   const candidates = [...changes.toCreate.filter(({ enabled }) => enabled), ...changes.toEnable]
     .map(withCost)
+    .filter(({ cost }) => Number.isFinite(cost))
     .sort(byCostThenId);
 
   const skipped: Array<{ rule_id: string; reason: string }> = [];

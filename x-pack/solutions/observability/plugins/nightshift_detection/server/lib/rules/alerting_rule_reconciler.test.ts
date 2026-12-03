@@ -271,6 +271,15 @@ describe('AlertingRuleReconciler', () => {
     expect(stored?.enabled).toBe(false);
   });
 
+  it('sends a rule whose schedule cannot be measured to Alerting instead of skipping it', async () => {
+    const { rulesClient, reconcile } = setUp({ engineBudget: 1 });
+
+    const result = await reconcile([createRule({ sourceId: 'odd', every: 'soon' })]);
+
+    expect(result.skipped).toEqual([]);
+    expect(rulesClient.createCalls).toHaveLength(1);
+  });
+
   it('counts the runs of a rule it deletes as free, so its replacement fits the same budget', async () => {
     const old = createRule({ sourceId: 'old' });
     const replacement = createRule({ sourceId: 'replacement' });
