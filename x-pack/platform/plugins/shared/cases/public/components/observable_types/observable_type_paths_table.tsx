@@ -85,7 +85,7 @@ const ExcludedValuesField: React.FC<ExcludedValuesFieldProps> = ({
   );
 
   return (
-    <EuiFormRow fullWidth isInvalid={error !== undefined} error={error}>
+    <EuiFormRow fullWidth css={fullWidthCss} isInvalid={error !== undefined} error={error}>
       <EuiComboBox
         aria-label={i18n.EXCLUDED_VALUES_FOR_FIELD(path)}
         placeholder={i18n.EXCLUDED_VALUES_PLACEHOLDER}
@@ -265,6 +265,7 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
             columns={columns}
             cellProps={cellProps}
             compressed
+            hasBackground={false}
             data-test-subj={`observable-type-paths-${typeKey}`}
           />
           <EuiSpacer size="s" />
