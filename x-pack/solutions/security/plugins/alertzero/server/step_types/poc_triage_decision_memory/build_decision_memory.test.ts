@@ -87,7 +87,49 @@ describe('buildDecisionMemory', () => {
       decided_at: '2026-12-01T00:00:00.000Z',
       expires_at: '2026-12-31T00:00:00.000Z',
       approved_via: 'group',
+      approval_count: '1',
+      approval_investigation_ids: 'investigation-1',
     });
+    expect(content).toContain(
+      '- Investigation investigation-1, proposal proposal-1: approved by analyst on 2026-12-01T00:00:00.000Z, 2 alerts closed.'
+    );
+  });
+
+  it('lists every approval the decision keeps, oldest first', () => {
+    const approvals = [
+      {
+        investigation_id: 'investigation-0',
+        proposal_id: 'proposal-0',
+        approver: 'first-analyst',
+        decided_at: '2026-11-20T00:00:00.000Z',
+        alert_count: 6,
+      },
+      {
+        investigation_id: 'investigation-1',
+        proposal_id: 'proposal-1',
+        approver: 'analyst',
+        decided_at: '2026-12-01T00:00:00.000Z',
+        alert_count: 2,
+      },
+    ];
+    const { content, attributes } = buildDecisionMemory({
+      decision: { ...decision, attributes: { ...decision.attributes, approvals } },
+      alerts: [alert('a1', 'low')],
+      verdicts: [],
+      alertsIndex: '.alerts-security.alerts-default',
+    });
+
+    expect(content).toContain('Approvals of this decision, oldest first (2).');
+    expect(content).toMatch(
+      /investigation-0, proposal proposal-0: approved by first-analyst[^\n]*\n- Investigation investigation-1/
+    );
+    expect(attributes).toEqual(
+      expect.objectContaining({
+        investigation_id: 'investigation-1',
+        approval_count: '2',
+        approval_investigation_ids: 'investigation-0,investigation-1',
+      })
+    );
   });
 });
 
