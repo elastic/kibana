@@ -462,14 +462,14 @@ const replayTreesAfterRun = async (
   startedAtMs: number
 ): Promise<NonNullable<ReinforcementTaskOutput['trees']>> => {
   const { tree_id: seededId, markdown: seededMarkdown } = example.input.prior_tree;
-  const reinforced = async (treeId: string) =>
-    reinforcedByRun(await readTreeDoc(esClient, headId(treeId)), conversationId, startedAtMs);
+  const runWrites = async (treeId: string) =>
+    writesByRun(await readTreeDoc(esClient, headId(treeId)), conversationId, startedAtMs);
   const trees: NonNullable<ReinforcementTaskOutput['trees']> = [
     {
       tree_id: seededId,
       prior_mermaid: seededMarkdown,
       submitted_mermaid: (await readSubmittedMarkdown(esClient, seededId)) ?? seededMarkdown,
-      reinforced: await reinforced(seededId),
+      ...(await runWrites(seededId)),
     },
   ];
   const seededSlug = symptomSlugFromTreeId(seededId);
@@ -488,7 +488,7 @@ const replayTreesAfterRun = async (
       tree_id: treeId,
       prior_mermaid: headContent(treeId, snapshots.get(treeId)),
       submitted_mermaid: await readSubmittedMarkdown(esClient, treeId),
-      reinforced: await reinforced(treeId),
+      ...(await runWrites(treeId)),
     });
   }
   return trees;
@@ -707,6 +707,16 @@ export const reinforcedByRun = (
       reinforcedAt !== undefined && Date.parse(reinforcedAt) >= sinceMs
   );
 
+/** What the run's writes left on the tree's head, for the grader. */
+const writesByRun = (
+  head: StoredTree | undefined,
+  conversationId: string,
+  sinceMs: number
+): { written: boolean; reinforced: boolean } => ({
+  written: writtenByRun(head, conversationId),
+  reinforced: reinforcedByRun(head, conversationId, sinceMs),
+});
+
 /** Undefined only when the document is missing; any other failure throws, so no tree is skipped on a transient error. */
 const readTreeDoc = async (esClient: Client, id: string): Promise<StoredTree | undefined> => {
   try {
@@ -761,7 +771,7 @@ export const treesAfterRun = async (
       tree_id: treeId,
       prior_mermaid: committed ? previous?.content : head?.content,
       submitted_mermaid: head?.content,
-      reinforced: reinforcedByRun(head, conversationId, startedAtMs),
+      ...writesByRun(head, conversationId, startedAtMs),
     });
   }
   return trees;

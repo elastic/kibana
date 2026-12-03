@@ -11,6 +11,7 @@ import {
   parseSubmissions,
   reinforcesTree,
   submissionsForTree,
+  submissionsForTrees,
 } from './arguments';
 import type { SubmitArguments } from './types';
 
@@ -343,6 +344,23 @@ describe('submissionsForTree', () => {
   });
 });
 
+describe('submissionsForTrees', () => {
+  const traversing = (treeId: string): SubmitArguments => ({
+    traversals: [{ tree_id: treeId, visited_path: ['S1', 'E1'] }],
+  });
+  const submissions = [traversing('symptom:a'), traversing('symptom:b')];
+
+  it('returns one tree list for a single tree', () => {
+    expect(submissionsForTrees(submissions, ['symptom:a'])).toHaveLength(1);
+  });
+
+  it('keys each tree list by tree id when the round touched several trees', () => {
+    const keyed = submissionsForTrees(submissions, ['symptom:a', 'symptom:b']);
+
+    expect(Object.keys(keyed)).toEqual(['symptom:a', 'symptom:b']);
+  });
+});
+
 describe('grading every submit for a tree', () => {
   const TREE_ID = 'symptom:eql-slo-burn-rate';
   const CONFIRMED = '{"status":"confirmed","candidate":"pod deleted"}';
@@ -412,6 +430,34 @@ describe('grading every submit for a tree', () => {
     });
 
     expect(score).toBe(1);
+  });
+
+  it('fails a tree the run never wrote, even when a later empty submit looks consistent', () => {
+    // The tool rejected the only submit that walked the tree; the empty one after it saved nothing.
+    const { score, explanation } = gradeSubmissions({
+      submissions: [noChange, { summary: 'Done.', symptom_trees: [], traversals: [] }],
+      prior,
+      submitted: prior,
+      response: 'No cause was confirmed.',
+      written: false,
+      reinforced: false,
+    });
+
+    expect(score).toBe(0);
+    expect(explanation).toContain(`The run saved nothing to ${TREE_ID}`);
+  });
+
+  it('passes a reinforced tree when a rejected retry after it carried a bad causal path', () => {
+    const badRetry: SubmitArguments = {
+      traversals: [{ tree_id: TREE_ID, visited_path: ['S1', 'E1'], causal_path: ['E1', 'X2'] }],
+    };
+    const submissions = [reinforcing, badRetry, noChange];
+    const grade = (reinforced?: boolean) =>
+      gradeSubmissions({ submissions, prior, submitted, response: CONFIRMED, reinforced });
+
+    expect(grade(true).score).toBe(1);
+    // Without the counts, only the last causal path is trusted.
+    expect(grade(undefined).score).toBe(0);
   });
 
   it('fails a tree the run reinforced when the response confirms no cause', () => {

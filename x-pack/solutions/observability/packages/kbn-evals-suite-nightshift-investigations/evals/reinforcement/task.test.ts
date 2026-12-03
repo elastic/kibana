@@ -371,12 +371,14 @@ describe('runReinforcementExample', () => {
         tree_id: seededId,
         prior_mermaid: negativeRound.input.prior_tree.markdown,
         submitted_mermaid: negativeRound.input.prior_tree.markdown,
+        written: false,
         reinforced: false,
       },
       {
         tree_id: 'symptom:checkout-high-latency',
         prior_mermaid: 'checkout tree',
         submitted_mermaid: editedCheckout,
+        written: true,
         reinforced: false,
       },
     ]);
@@ -609,6 +611,7 @@ describe('treesAfterRun', () => {
         tree_id: 'symptom:proxy',
         prior_mermaid: undefined,
         submitted_mermaid: undefined,
+        written: false,
         reinforced: false,
       },
     ]);
@@ -626,6 +629,7 @@ describe('treesAfterRun', () => {
           tree_id: 'symptom:gateway',
           prior_mermaid: 'v1',
           submitted_mermaid: 'v3',
+          written: true,
           reinforced: false,
         },
       ]
@@ -688,18 +692,21 @@ describe('treesAfterRun', () => {
         tree_id: 'symptom:proxy',
         prior_mermaid: 'proxy v1',
         submitted_mermaid: 'proxy v2',
+        written: true,
         reinforced: false,
       },
       {
         tree_id: 'symptom:slo',
         prior_mermaid: 'slo v1',
         submitted_mermaid: 'slo v1',
+        written: true,
         reinforced: false,
       },
       {
         tree_id: 'symptom:gateway',
         prior_mermaid: 'gateway v1',
         submitted_mermaid: 'gateway v1',
+        written: false,
         reinforced: false,
       },
     ]);

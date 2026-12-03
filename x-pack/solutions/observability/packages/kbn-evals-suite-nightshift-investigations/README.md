@@ -550,12 +550,13 @@ a captured cluster transcript.
 A code evaluator checks that the submit includes a traversal for each tree it names, that the visit
 path is non-empty and resolves on the submitted tree, that a causal path is present only when the
 investigator response confirms a cause and those edges carry ✅, and that declared `merged_nodes`
-agree with the tree before the run and the tree after it. Whether the run reinforced a tree comes from
-its stored counts: the run wrote the head and reinforced an edge after it started. So a rejected
-submit does not count, and a later submit without a causal path does not undo an earlier one. Paths
-are read from the last submit that walked the tree, and a merge or causal path from an earlier
-submit is checked against the submitted tree too. The LLM judge gets every submit for the tree. An LLM judge scores whether those merges
-and paths match the investigation. A run passes when its reinforce step finishes with a code score
+agree with the tree before the run and the tree after it. Whether the run wrote and reinforced a tree comes
+from its stored head: the run wrote it, and reinforced an edge after it started. So a tree the run
+never wrote fails, a rejected submit does not count, and a later submit without a causal path does
+not undo an earlier one. Paths are read from the last submit that walked the tree, and a merge or
+causal path from an earlier submit is checked against the submitted tree too. An LLM judge scores
+whether those merges and paths match the investigation. It gets every submit, keyed by tree id
+when the round touched several trees. A run passes when its reinforce step finishes with a code score
 of 1, and the spec fails when fewer than 75% of runs pass: one miss in four replays passes, two
 fail. A replay that throws is a failed run rather than a failed experiment. A failed rollback
 also fails the spec outright once the scores are recorded, since it leaves trees for later
