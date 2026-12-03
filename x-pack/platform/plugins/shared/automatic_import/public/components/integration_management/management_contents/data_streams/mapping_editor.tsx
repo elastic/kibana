@@ -76,29 +76,6 @@ interface MappingEditorProps {
   isBusy?: boolean;
 }
 
-const getEditStateNotice = (editState: DataStreamEditState): string => {
-  switch (editState) {
-    case 'reanalyzing':
-      return i18n.translate('xpack.automaticImport.mappingEditor.reanalyzingNotice', {
-        defaultMessage:
-          'Analysis is in progress. Field types will be editable when analysis completes.',
-      });
-    case 'loading':
-      return i18n.translate('xpack.automaticImport.mappingEditor.loadingEditStateNotice', {
-        defaultMessage: 'Checking whether field types can be edited…',
-      });
-    case 'read_only':
-      return i18n.translate('xpack.automaticImport.mappingEditor.readOnlyNotice', {
-        defaultMessage: 'You have view-only access, so field types cannot be changed.',
-      });
-    default:
-      return i18n.translate('xpack.automaticImport.mappingEditor.editStateErrorNotice', {
-        defaultMessage:
-          'Field types cannot be edited because their edit status could not be loaded. Reload and try again.',
-      });
-  }
-};
-
 // SuperSelect's dropdown inherits the trigger width, which is too narrow for
 // types like `constant_keyword` when the current selection is a short name.
 const TYPE_SELECT_PANEL_MIN_WIDTH = 300;
@@ -111,12 +88,11 @@ const getIssueDescription = (issue: string | undefined, type: string): string =>
   switch (issue) {
     case 'object_value':
       return i18n.translate('xpack.automaticImport.mappingEditor.issue.objectValue', {
-        defaultMessage: 'Objects can’t be stored in a {type} field.',
-        values: { type },
+        defaultMessage: 'Values are objects.',
       });
     case 'multiple_constant_values':
       return i18n.translate('xpack.automaticImport.mappingEditor.issue.multipleConstantValues', {
-        defaultMessage: 'The sample values are not constant across documents.',
+        defaultMessage: 'Values aren’t the same in every sample.',
       });
     case 'out_of_range':
       return i18n.translate('xpack.automaticImport.mappingEditor.issue.outOfRange', {
@@ -129,60 +105,45 @@ const getIssueDescription = (issue: string | undefined, type: string): string =>
       });
     case 'not_numeric':
       return i18n.translate('xpack.automaticImport.mappingEditor.issue.notNumeric', {
-        defaultMessage: 'Values are not numbers.',
+        defaultMessage: 'Values aren’t numbers.',
       });
     case 'not_integer':
       return i18n.translate('xpack.automaticImport.mappingEditor.issue.notInteger', {
-        defaultMessage: 'Values are not whole numbers.',
+        defaultMessage: 'Values aren’t whole numbers.',
       });
     case 'not_boolean':
       return i18n.translate('xpack.automaticImport.mappingEditor.issue.notBoolean', {
-        defaultMessage: 'Values are not true or false.',
+        defaultMessage: 'Values aren’t true or false.',
       });
     case 'not_ip':
       return i18n.translate('xpack.automaticImport.mappingEditor.issue.notIp', {
-        defaultMessage: 'Values are not IP addresses.',
+        defaultMessage: 'Values aren’t IP addresses.',
       });
     case 'not_date':
       return i18n.translate('xpack.automaticImport.mappingEditor.issue.notDate', {
-        defaultMessage: 'Values are not ISO 8601 dates or epoch milliseconds.',
+        defaultMessage: 'Values aren’t ISO 8601 dates or epoch milliseconds.',
       });
-    case 'convert_failed':
-      return i18n.translate('xpack.automaticImport.mappingEditor.issue.convertFailed', {
-        defaultMessage: 'The generated convert processor could not convert values to {type}.',
-        values: { type },
-      });
+    // Each of these means the generated processor was edited in a way the editor can't read back.
     case 'convert_unsupported':
-      return i18n.translate('xpack.automaticImport.mappingEditor.issue.convertUnsupported', {
-        defaultMessage:
-          'Values were not converted to {type}. Check any conditions added to the generated convert processor.',
-        values: { type },
-      });
     case 'duplicate_generated_processor':
-      return i18n.translate('xpack.automaticImport.mappingEditor.issue.duplicateProcessor', {
-        defaultMessage: 'The ingest pipeline has more than one generated processor for this field.',
-      });
     case 'invalid_convert_type':
-      return i18n.translate('xpack.automaticImport.mappingEditor.issue.invalidConvertType', {
-        defaultMessage: 'The generated processor for this field has an unsupported convert type.',
-      });
     case 'unsupported_generated_processor':
-      return i18n.translate('xpack.automaticImport.mappingEditor.issue.unsupportedProcessor', {
+      return i18n.translate('xpack.automaticImport.mappingEditor.issue.unsupportedProcessorEdit', {
         defaultMessage:
-          'This generated processor can’t change the type of this field. Remove it from the ingest pipeline.',
+          'This field’s generated processor has an unsupported edit. Undo the edit or remove the processor.',
       });
     case 'mixed_array_shape':
       return i18n.translate('xpack.automaticImport.mappingEditor.issue.mixedArrayShape', {
         defaultMessage:
-          'This field is inside an array in some samples and an object in others, so its type can’t be changed here. Convert it in the ingest pipeline instead.',
+          'This field is a list in some samples. Change its type in the ingest pipeline instead.',
       });
     case 'approved_field_locked':
       return i18n.translate('xpack.automaticImport.mappingEditor.issue.approvedFieldLocked', {
-        defaultMessage: 'Changing the type of this field could break data that is already indexed.',
+        defaultMessage: 'You can’t change an approved type.',
       });
     default:
-      return i18n.translate('xpack.automaticImport.mappingEditor.issue.unknown', {
-        defaultMessage: 'Values can’t be stored as {type}.',
+      return i18n.translate('xpack.automaticImport.mappingEditor.issue.notConvertible', {
+        defaultMessage: 'Values can’t be converted to {type}.',
         values: { type },
       });
   }
@@ -194,8 +155,12 @@ const formatCompatibilityMessage = (
 ): string =>
   i18n.translate('xpack.automaticImport.mappingEditor.compatibilityMessage', {
     defaultMessage:
-      '{description} Affects {failingDocuments} of {totalDocuments, plural, one {# sample document} other {# sample documents}}.',
-    values: { description: getIssueDescription(issue, type), failingDocuments, totalDocuments },
+      '{description} {failingDocuments} of {totalDocuments, plural, one {# sample is} other {# samples are}} affected.',
+    values: {
+      description: getIssueDescription(issue, type),
+      failingDocuments,
+      totalDocuments,
+    },
   });
 
 /** Formats a field type error returned by the server. */
@@ -222,7 +187,7 @@ export const formatServerError = (
         });
   if (approvedType === undefined) return message;
   return i18n.translate('xpack.automaticImport.mappingEditor.approvedTypeNote', {
-    defaultMessage: '{message} It is {approvedType} in an approved version.',
+    defaultMessage: '{message} The approved type is {approvedType}.',
     values: { message, approvedType },
   });
 };
@@ -330,7 +295,9 @@ export const useMappingEditor = ({
         ? getFieldTypeCompatibility(
             pendingType,
             unwrappedDocuments.map((document) => getFieldValue(document, mapping.name)),
-            { isConverted: getConvertType(inferredType, pendingType) !== undefined }
+            {
+              isConverted: getConvertType(inferredType, pendingType) !== undefined,
+            }
           )
         : undefined;
       const serverError = serverErrors[mapping.name];
@@ -345,7 +312,7 @@ export const useMappingEditor = ({
         validationError = formatServerError(displayedType, serverError);
       } else if (pendingType && compatibility?.totalDocuments === 0) {
         warning = i18n.translate('xpack.automaticImport.mappingEditor.noSampleValueAvailable', {
-          defaultMessage: 'No sample value is available to verify this type.',
+          defaultMessage: 'No sample values to check this type against.',
         });
       }
 
@@ -402,7 +369,10 @@ export const MappingEditor = ({
   const canEditTypes = isEditable && !isDataStreamApproved;
   // Controlled because the table resets to the first page whenever `items` changes,
   // which happens on every staged type change.
-  const [{ pageIndex, pageSize }, setPage] = useState({ pageIndex: 0, pageSize: 10 });
+  const [{ pageIndex, pageSize }, setPage] = useState({
+    pageIndex: 0,
+    pageSize: 10,
+  });
   const [searchQuery, setSearchQuery] = useState('');
   // Controlled so new errors can reset it: the jump below finds rows in source order.
   const [sort, setSort] = useState<Criteria<MappingRow>['sort']>();
@@ -567,7 +537,7 @@ export const MappingEditor = ({
             nameTooltip: {
               content: i18n.translate('xpack.automaticImport.mappingEditor.typeColumnTooltip', {
                 defaultMessage:
-                  'Non-ECS field types can be edited until the data stream is approved.',
+                  'You can edit custom field types until the data stream is approved.',
               }),
               icon: 'info',
               iconProps: { 'data-test-subj': 'mappingEditorTypeHeaderTip' },
@@ -596,27 +566,19 @@ export const MappingEditor = ({
 
   return (
     <>
-      {!isEditable && (
-        <>
-          <EuiText size="s" color="subdued" data-test-subj="mappingEditorReadOnlyNotice">
-            {getEditStateNotice(editState)}
-          </EuiText>
-          <EuiSpacer size="m" />
-        </>
-      )}
       {serverErrorNames.length > 0 && (
         <>
           <KbnDangerCallout
             announceOnMount
-            title={i18n.translate('xpack.automaticImport.mappingEditor.serverErrorsTitle', {
-              defaultMessage: 'Some field types don’t work with the sample data',
-            })}
+            title={EDIT_PIPELINE_FLYOUT.fieldErrorsTitle}
             data-test-subj="mappingEditorServerErrors"
             text={
               <FormattedMessage
                 id="xpack.automaticImport.mappingEditor.serverErrorsDescription"
-                defaultMessage="Failed for {fieldNames}."
-                values={{ fieldNames: i18n.formatList('conjunction', serverErrorNames) }}
+                defaultMessage="Check the type of {fieldNames}."
+                values={{
+                  fieldNames: i18n.formatList('conjunction', serverErrorNames),
+                }}
               />
             }
           />
@@ -639,7 +601,9 @@ export const MappingEditor = ({
             setPage((current) => ({ ...current, pageIndex: 0 }));
           },
         }}
-        executeQueryOptions={{ defaultFields: ['name', 'effectiveType', 'value'] }}
+        executeQueryOptions={{
+          defaultFields: ['name', 'effectiveType', 'value'],
+        }}
         tableCaption={EDIT_PIPELINE_FLYOUT.tableCaption}
         pagination={{
           pageIndex: Math.min(pageIndex, lastPageIndex),

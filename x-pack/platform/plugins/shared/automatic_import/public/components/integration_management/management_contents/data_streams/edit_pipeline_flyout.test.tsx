@@ -334,7 +334,7 @@ describe('EditPipelineFlyout', () => {
 
       expect(screen.getByText('Test Data Stream')).toBeInTheDocument();
       expect(screen.queryByTestId('mappingEditorEditType-test.number')).not.toBeInTheDocument();
-      expect(screen.getByTestId('mappingEditorReadOnlyNotice')).toHaveTextContent(
+      expect(screen.getByTestId('editPipelineFlyoutReadOnlyNotice')).toHaveTextContent(
         'view-only access'
       );
       expect(screen.queryByTestId('mappingEditorApplyButton')).not.toBeInTheDocument();
@@ -581,9 +581,7 @@ describe('EditPipelineFlyout', () => {
       await userEvent.click(screen.getByTestId('mappingEditorApplyButton'));
 
       expect(
-        await screen.findByText(
-          'Values are out of range for short. Affects 1 of 1 sample document.'
-        )
+        await screen.findByText('Values are out of range for short. 1 of 1 sample is affected.')
       ).toBeInTheDocument();
       expect(screen.getByTestId('mappingEditorServerErrors')).toHaveTextContent('test.number');
       expect(screen.getByTestId('mappingEditorApplyButton')).toBeEnabled();
@@ -732,9 +730,7 @@ describe('EditPipelineFlyout', () => {
 
       expect(screen.getByTestId('mappingEditorInlineTypeSelect-test.field')).toBeInTheDocument();
       expect(
-        screen.getByText(
-          'The sample values are not constant across documents. Affects 1 of 2 sample documents.'
-        )
+        screen.getByText('Values aren’t the same in every sample. 1 of 2 samples are affected.')
       ).toBeInTheDocument();
       expect(screen.getByTestId('mappingEditorApplyButton')).toBeEnabled();
     });
@@ -890,7 +886,7 @@ describe('EditPipelineFlyout', () => {
       await userEvent.click(screen.getByTestId('mappingEditorApplyButton'));
 
       expect(await screen.findByTestId('mappingEditorError-test.number')).toHaveTextContent(
-        'Values are not numbers. Affects 1 of 2 sample documents. It is long in an approved version.'
+        'Values aren’t numbers. 1 of 2 samples are affected. The approved type is long.'
       );
       expect(
         screen.queryByTestId('mappingEditorInlineTypeSelect-test.number')
@@ -898,13 +894,13 @@ describe('EditPipelineFlyout', () => {
     });
 
     it.each([
-      ['loading', 'Checking whether field types can be edited'],
-      ['error', 'edit status could not be loaded'],
+      ['loading', 'Checking whether you can edit this data stream'],
+      ['error', 'Couldn’t check whether you can edit this data stream'],
       ['reanalyzing', 'Analysis is in progress'],
     ] as const)('keeps field types read-only while edit state is %s', (editState, text) => {
       render(<EditPipelineFlyout {...defaultProps} editState={editState} />);
 
-      expect(screen.getByTestId('mappingEditorReadOnlyNotice')).toHaveTextContent(text);
+      expect(screen.getByTestId('editPipelineFlyoutReadOnlyNotice')).toHaveTextContent(text);
       expect(screen.queryByTestId('mappingEditorEditType-test.field')).not.toBeInTheDocument();
       expect(screen.queryByTestId('mappingEditorFooter')).not.toBeInTheDocument();
     });
@@ -1112,7 +1108,7 @@ describe('EditPipelineFlyout', () => {
       await userEvent.click(screen.getByRole('tab', { name: 'Table' }));
 
       expect(await screen.findByTestId('editPipelineFlyoutFieldErrors')).toHaveTextContent(
-        'test.number: The ingest pipeline has more than one generated processor for this field.'
+        'test.number: This field’s generated processor has an unsupported edit. Undo the edit or remove the processor.'
       );
       expect(mockSelectPipelineTab).not.toHaveBeenCalled();
     });
@@ -1139,7 +1135,7 @@ describe('EditPipelineFlyout', () => {
       mockUIState.selectedPipelineTab = 'table';
       rerender(<EditPipelineFlyout {...defaultProps} />);
       expect(screen.getByTestId('mappingEditorServerErrors')).toHaveTextContent(
-        'Failed for test.number.'
+        'Check the type of test.number.'
       );
     });
 
@@ -2064,8 +2060,8 @@ describe('EditPipelineFlyout', () => {
     });
 
     it.each([
-      ['loading', 'Checking whether the ingest pipeline can be edited'],
-      ['error', 'edit status could not be loaded'],
+      ['loading', 'Checking whether you can edit this data stream'],
+      ['error', 'Couldn’t check whether you can edit this data stream'],
       ['reanalyzing', 'Analysis is in progress'],
     ] as const)(
       'explains why the pipeline is read-only while edit state is %s',
@@ -2162,9 +2158,9 @@ describe('EditPipelineFlyout', () => {
         rerender(<EditPipelineFlyout {...defaultProps} />);
 
         const callout = screen.getByTestId('editPipelineFlyoutBreakingChanges');
-        expect(callout).toHaveTextContent('This could introduce breaking changes');
+        expect(callout).toHaveTextContent('Fields from an approved version are missing');
         expect(callout).toHaveTextContent(
-          'test.number was in an approved version, and the ingest pipeline no longer produces it'
+          'The ingest pipeline no longer produces test.number. Searches, dashboards, and rules that use this field might stop finding new data.'
         );
       });
 
@@ -2176,7 +2172,7 @@ describe('EditPipelineFlyout', () => {
         await userEvent.click(screen.getByTestId('editPipelineFlyoutSaveButton'));
 
         const modal = await screen.findByTestId('editPipelineFlyoutBreakingChangesModal');
-        expect(modal).toHaveTextContent('Save changes that could break existing data?');
+        expect(modal).toHaveTextContent('Save changes that might break existing data?');
         expect(modal).toHaveTextContent('test.number');
         expect(onClose).not.toHaveBeenCalled();
 

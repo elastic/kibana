@@ -348,7 +348,7 @@ export const EDIT_PIPELINE_FLYOUT = Object.freeze({
   saveErrorTitle: i18n.translate(
     'xpack.automaticImport.dataStreams.editPipelineFlyout.applyErrorTitle',
     {
-      defaultMessage: 'Unable to apply changes',
+      defaultMessage: 'Couldn’t save changes',
     }
   ),
   pipelineNotObjectError: i18n.translate(
@@ -357,21 +357,18 @@ export const EDIT_PIPELINE_FLYOUT = Object.freeze({
       defaultMessage: 'The ingest pipeline must be a JSON object with a processors array.',
     }
   ),
-  pipelineRegressionTitle: i18n.translate(
-    'xpack.automaticImport.dataStreams.editPipelineFlyout.pipelineRegressionTitle',
+  pipelineRegressionTitle: (failedSamples: number) =>
+    i18n.translate('xpack.automaticImport.dataStreams.editPipelineFlyout.pipelineRegressionTitle', {
+      defaultMessage:
+        'The ingest pipeline fails on {failedSamples, plural, one {# sample} other {# samples}}',
+      values: { failedSamples },
+    }),
+  pipelineRegressionDescription: i18n.translate(
+    'xpack.automaticImport.dataStreams.editPipelineFlyout.pipelineRegressionDescription',
     {
-      defaultMessage: 'The edited ingest pipeline fails on sample documents',
+      defaultMessage: 'Fix these errors to save.',
     }
   ),
-  pipelineRegressionDescription: (failedSamples: number) =>
-    i18n.translate(
-      'xpack.automaticImport.dataStreams.editPipelineFlyout.pipelineRegressionDescription',
-      {
-        defaultMessage:
-          '{failedSamples, plural, one {# sample fails} other {# samples fail}}. Fix the errors below to continue.',
-        values: { failedSamples },
-      }
-    ),
   pipelineErrorGroup: (error: string, count: number) =>
     i18n.translate('xpack.automaticImport.dataStreams.editPipelineFlyout.pipelineErrorGroup', {
       defaultMessage: '{error} ({count, plural, one {# sample} other {# samples}})',
@@ -380,7 +377,7 @@ export const EDIT_PIPELINE_FLYOUT = Object.freeze({
   fieldErrorsTitle: i18n.translate(
     'xpack.automaticImport.dataStreams.editPipelineFlyout.fieldErrorsTitle',
     {
-      defaultMessage: 'Some field types do not work with this ingest pipeline',
+      defaultMessage: 'Some field types don’t work',
     }
   ),
   fieldProblem: (name: string, message: string) =>
@@ -391,19 +388,15 @@ export const EDIT_PIPELINE_FLYOUT = Object.freeze({
   droppedFieldTypesTitle: i18n.translate(
     'xpack.automaticImport.dataStreams.editPipelineFlyout.droppedFieldTypesTitle',
     {
-      defaultMessage: 'Some field type changes were removed',
+      defaultMessage: 'Some field type changes aren’t saved',
     }
   ),
   droppedFieldTypesDescription: (fieldNames: string[]) =>
     i18n.translate(
       'xpack.automaticImport.dataStreams.editPipelineFlyout.droppedFieldTypesDescription',
       {
-        defaultMessage:
-          '{count, plural, one {The ingest pipeline no longer produces {fieldNames}, so its field type change will be removed when you save.} other {The ingest pipeline no longer produces {fieldNames}, so their field type changes will be removed when you save.}}',
-        values: {
-          fieldNames: i18n.formatList('conjunction', fieldNames),
-          count: fieldNames.length,
-        },
+        defaultMessage: 'The ingest pipeline no longer produces {fieldNames}.',
+        values: { fieldNames: i18n.formatList('conjunction', fieldNames) },
       }
     ),
   checkingPipeline: i18n.translate(
@@ -420,7 +413,7 @@ export const EDIT_PIPELINE_FLYOUT = Object.freeze({
   breakingChangesTitle: i18n.translate(
     'xpack.automaticImport.dataStreams.editPipelineFlyout.breakingChangesTitle',
     {
-      defaultMessage: 'This could introduce breaking changes',
+      defaultMessage: 'Fields from an approved version are missing',
     }
   ),
   breakingChangesDescription: (fieldNames: string[]) =>
@@ -428,7 +421,7 @@ export const EDIT_PIPELINE_FLYOUT = Object.freeze({
       'xpack.automaticImport.dataStreams.editPipelineFlyout.breakingChangesDescription',
       {
         defaultMessage:
-          '{count, plural, one {{fieldNames} was in an approved version, and the ingest pipeline no longer produces it for the sample documents. Searches, dashboards, and rules that use it may stop finding new data.} other {{fieldNames} were in an approved version, and the ingest pipeline no longer produces them for the sample documents. Searches, dashboards, and rules that use them may stop finding new data.}}',
+          'The ingest pipeline no longer produces {fieldNames}. Searches, dashboards, and rules that use {count, plural, one {this field} other {these fields}} might stop finding new data.',
         values: {
           fieldNames:
             fieldNames.length <= MAX_LISTED_FIELDS
@@ -450,7 +443,7 @@ export const EDIT_PIPELINE_FLYOUT = Object.freeze({
   breakingChangesConfirmTitle: i18n.translate(
     'xpack.automaticImport.dataStreams.editPipelineFlyout.breakingChangesConfirmTitle',
     {
-      defaultMessage: 'Save changes that could break existing data?',
+      defaultMessage: 'Save changes that might break existing data?',
     }
   ),
   breakingChangesConfirmSave: i18n.translate(
@@ -469,26 +462,25 @@ export const EDIT_PIPELINE_FLYOUT = Object.freeze({
     'xpack.automaticImport.dataStreams.editPipelineFlyout.reanalyzingNotice',
     {
       defaultMessage:
-        'Analysis is in progress. The ingest pipeline will be editable when analysis completes.',
+        'Analysis is in progress. You can edit this data stream when analysis finishes.',
     }
   ),
   loadingEditStateNotice: i18n.translate(
     'xpack.automaticImport.dataStreams.editPipelineFlyout.loadingEditStateNotice',
     {
-      defaultMessage: 'Checking whether the ingest pipeline can be edited…',
+      defaultMessage: 'Checking whether you can edit this data stream…',
     }
   ),
   editStateErrorNotice: i18n.translate(
     'xpack.automaticImport.dataStreams.editPipelineFlyout.editStateErrorNotice',
     {
-      defaultMessage:
-        'The ingest pipeline cannot be edited because its edit status could not be loaded. Reload and try again.',
+      defaultMessage: 'Couldn’t check whether you can edit this data stream. Reload and try again.',
     }
   ),
   readOnlyNotice: i18n.translate(
     'xpack.automaticImport.dataStreams.editPipelineFlyout.readOnlyNotice',
     {
-      defaultMessage: 'You have view-only access, so the ingest pipeline cannot be edited.',
+      defaultMessage: 'You have view-only access, so you can’t edit this data stream.',
     }
   ),
   closeConfirmTitle: i18n.translate(

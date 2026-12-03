@@ -37,7 +37,7 @@ export const SAVE_EDITS_SUCCESS = i18n.translate(
 );
 
 export const SAVE_EDITS_ERROR = i18n.translate('xpack.automaticImport.saveDataStreamEdits.error', {
-  defaultMessage: 'Failed to save data stream changes',
+  defaultMessage: 'Couldn’t save data stream changes',
 });
 
 export const SAVE_INTEGRATION_SUCCESS_DESCRIPTION = (integrationId: string) =>

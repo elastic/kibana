@@ -21,7 +21,6 @@ import {
   EuiText,
 } from '@elastic/eui';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
 import { CodeEditor, XJSON_LANG_ID, monaco } from '@kbn/code-editor';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { useTelemetry } from '../../../telemetry_context';
@@ -253,9 +252,9 @@ const PipelineErrorsCallout = ({
   <>
     <KbnDangerCallout
       announceOnMount
-      title={i18n.EDIT_PIPELINE_FLYOUT.pipelineRegressionTitle}
+      title={i18n.EDIT_PIPELINE_FLYOUT.pipelineRegressionTitle(pipelineErrors.failed_samples)}
       data-test-subj="editPipelineFlyoutPipelineErrors"
-      text={i18n.EDIT_PIPELINE_FLYOUT.pipelineRegressionDescription(pipelineErrors.failed_samples)}
+      text={i18n.EDIT_PIPELINE_FLYOUT.pipelineRegressionDescription}
     >
       <ProblemList problems={problems} onGoToLine={onGoToLine} />
     </KbnDangerCallout>
@@ -484,7 +483,6 @@ export const PipelineEditorPanel = ({
   onChange,
   readOnly,
   isBusy,
-  notice,
   requestError,
   pipelineErrors,
   fieldErrors,
@@ -498,7 +496,6 @@ export const PipelineEditorPanel = ({
   /** Shows the pipeline as a code block instead of an editor. */
   readOnly: boolean;
   isBusy: boolean;
-  notice?: ReactNode;
   requestError: string | null;
   pipelineErrors?: PipelineErrors;
   fieldErrors: PipelineFieldError[];
@@ -541,12 +538,6 @@ export const PipelineEditorPanel = ({
       aria-labelledby="editPipelineFlyoutPipelineTab"
       ref={containerRef}
     >
-      {notice && (
-        <>
-          {notice}
-          <EuiSpacer size="m" />
-        </>
-      )}
       <PipelineProblemCallouts
         text={value}
         requestError={requestError}

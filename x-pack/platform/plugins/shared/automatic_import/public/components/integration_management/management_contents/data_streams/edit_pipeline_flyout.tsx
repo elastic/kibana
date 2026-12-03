@@ -33,8 +33,8 @@ interface EditPipelineFlyoutProps {
   editState: DataStreamEditState;
 }
 
-// Matches the Table tab's notice for each state where editing is unavailable.
-const getPipelineNotice = (editState: DataStreamEditState): string => {
+// One notice for both tabs, for each state where editing is unavailable.
+const getEditStateNotice = (editState: DataStreamEditState): string => {
   switch (editState) {
     case 'reanalyzing':
       return i18n.EDIT_PIPELINE_FLYOUT.reanalyzingNotice;
@@ -154,13 +154,6 @@ export const EditPipelineFlyout = ({
   }, [isBusy, onClose]);
 
   const showFooter = isEditable && (isTableVisible || isEditorVisible);
-  const pipelineNotice = isEditable ? undefined : (
-    <KbnInfoCallout
-      size="s"
-      title={getPipelineNotice(editState)}
-      data-test-subj="editPipelineFlyoutReadOnlyNotice"
-    />
-  );
 
   return (
     <EuiFlyout
@@ -203,6 +196,17 @@ export const EditPipelineFlyout = ({
           />
         )}
 
+        {!isEditable && (isTableVisible || isEditorVisible) && (
+          <>
+            <KbnInfoCallout
+              size="s"
+              title={getEditStateNotice(editState)}
+              data-test-subj="editPipelineFlyoutReadOnlyNotice"
+            />
+            <EuiSpacer size="m" />
+          </>
+        )}
+
         <FlyoutStatusCallouts
           isLoading={isLoading}
           isError={isError}
@@ -230,7 +234,6 @@ export const EditPipelineFlyout = ({
             onChange={draft.setPipelineText}
             readOnly={!isEditable}
             isBusy={isBusy}
-            notice={pipelineNotice}
             requestError={draft.requestError}
             pipelineErrors={draft.pipelineErrors}
             fieldErrors={pipelineFieldErrors}
