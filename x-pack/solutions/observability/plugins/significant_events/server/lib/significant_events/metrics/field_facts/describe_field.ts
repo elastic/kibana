@@ -55,6 +55,8 @@ export interface FieldEvidence {
   varyingDimensions?: readonly string[];
   /** Mapping type per dimension, from field caps. */
   dimensionTypes?: Readonly<Record<string, string>>;
+  /** Evidence queries that failed for this field's stream; their readings are missing. */
+  evidenceErrors?: readonly string[];
 }
 
 /** A catalog hint for a field the binding builder matched; only its unit is used here. */
@@ -395,7 +397,7 @@ const decideCombine = (metricType: MetricType, unit: Unit, bounded: boolean): Co
 /** Returns the deterministic facts for one metric field from what the gatherer read. */
 export const describeField = (evidence: FieldEvidence, hint?: CatalogUnitHint): FieldFacts => {
   const { metricType, basis: metricTypeBasis } = decideMetricType(evidence);
-  const flags: string[] = [];
+  const flags: string[] = [...(evidence.evidenceErrors ?? [])];
 
   let counterKind: CounterKind | null = null;
   let counterKindBasis: Basis | null = null;

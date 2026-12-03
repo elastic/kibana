@@ -137,21 +137,6 @@ const fromFieldCaps = async (opts: GatherOptions): Promise<MetricRow[]> => {
   return rows;
 };
 
-/** Merges METRICS_INFO rows of the same field across data streams, keeping the union of dimensions. */
-const mergeByField = (rows: MetricRow[]): MetricRow[] => {
-  const merged = new Map<string, MetricRow>();
-  for (const row of rows) {
-    const existing = merged.get(row.field);
-    if (!existing) {
-      merged.set(row.field, { ...row, dimensions: [...row.dimensions] });
-      continue;
-    }
-    existing.dimensions = [...new Set([...existing.dimensions, ...row.dimensions])];
-    existing.mappingUnit ??= row.mappingUnit;
-  }
-  return [...merged.values()];
-};
-
 const valueRanges = async (
   opts: GatherOptions,
   fields: MetricRow[]
@@ -261,46 +246,104 @@ const defaultEntityField = (dimensions: string[]): string | undefined => {
   return undefined;
 };
 
+const clusterPrefix = (index: string): string => {
+  const prefixes = index.split(',').map((part) => (part.includes(':') ? `${part.split(':')[0]}:` : ''));
+  return prefixes.every((prefix) => prefix === prefixes[0]) ? prefixes[0] : '';
+};
+
 /**
  * Collects the evidence part B needs for every metric field of an index, inside an absolute
- * window. Every query carries the window; nothing reads past `asOf`.
+ * window. Every query carries the window; nothing reads past `asOf`. Queries run per data stream,
+ * since one field can have incompatible mappings across the streams of a source.
  */
 export const gatherFieldEvidence = async (opts: GatherOptions): Promise<FieldEvidence[]> => {
   const asOf = opts.asOf ?? opts.window.to;
   assertWithin(opts.window, asOf);
   const sample = sampleWindow(opts.window, opts.sampleMinutes ?? 60);
+  const prefix = clusterPrefix(opts.index);
 
-  const metricRows = mergeByField((await fromMetricsInfo(opts)) ?? (await fromFieldCaps(opts))).slice(
-    0,
-    opts.maxFields ?? 2000
-  );
+  const rawRows = ((await fromMetricsInfo(opts)) ?? (await fromFieldCaps(opts))).map((row) => ({
+    ...row,
+    dataStream: row.dataStream && !row.dataStream.includes(':') && prefix ? `${prefix}${row.dataStream}` : row.dataStream || opts.index,
+  }));
+  const keptFields = new Set([...new Set(rawRows.map(({ field }) => field))].slice(0, opts.maxFields ?? 2000));
+  const rows = rawRows.filter(({ field }) => keptFields.has(field));
   const caps = await opts.readFieldCaps(opts.index);
   const hasStartTimestamp = Boolean(caps.start_timestamp);
 
-  const ranges = await valueRanges(opts, metricRows);
-  const kindFields = metricRows.filter(
-    ({ timeSeriesMetric, mappingType }) =>
-      timeSeriesMetric === 'counter' || timeSeriesMetric === 'histogram' || /histogram/.test(mappingType)
-  );
-  const starts = hasStartTimestamp ? await startTimestampSamples(opts, kindFields, sample) : new Map();
-  const varying = await varyingDimensions(opts, metricRows, sample, defaultEntityField);
+  const byStream = new Map<string, MetricRow[]>();
+  for (const row of rows) byStream.set(row.dataStream, [...(byStream.get(row.dataStream) ?? []), row]);
+
+  const perStream: FieldEvidence[] = [];
+  for (const [stream, streamRows] of byStream) {
+    const streamOpts = { ...opts, index: stream };
+    const errors: string[] = [];
+    const attempt = async <T,>(step: string, run: () => Promise<T>, fallback: T): Promise<T> => {
+      try {
+        return await run();
+      } catch {
+        errors.push(`${step}_query_failed`);
+        return fallback;
+      }
+    };
+    const ranges = await attempt('value_range', () => valueRanges(streamOpts, streamRows), new Map());
+    const kindFields = streamRows.filter(
+      ({ timeSeriesMetric, mappingType }) =>
+        timeSeriesMetric === 'counter' || timeSeriesMetric === 'histogram' || /histogram/.test(mappingType)
+    );
+    const starts = hasStartTimestamp
+      ? await attempt('start_timestamp', () => startTimestampSamples(streamOpts, kindFields, sample), new Map())
+      : new Map();
+    const varying = await attempt(
+      'cardinality',
+      () => varyingDimensions(streamOpts, streamRows, sample, defaultEntityField),
+      new Map<string, string[]>()
+    );
+    for (const row of streamRows) {
+      perStream.push({
+        field: row.field,
+        dataStream: stream,
+        mappingType: row.mappingType,
+        timeSeriesMetric: row.timeSeriesMetric,
+        mappingUnit: row.mappingUnit,
+        dimensions: row.dimensions,
+        startTimestamp: starts.get(row.field),
+        valueRange: ranges.get(row.field),
+        varyingDimensions: varying.get([...row.dimensions].sort().join('|')),
+        evidenceErrors: errors.length > 0 ? [...errors] : undefined,
+      });
+    }
+  }
 
   const typeOf = (field: string): string | undefined => {
     const byType = caps[field];
     return byType ? Object.keys(byType)[0] : undefined;
   };
-  return metricRows.map((row) => ({
-    field: row.field,
-    dataStream: row.dataStream,
-    mappingType: row.mappingType,
-    timeSeriesMetric: row.timeSeriesMetric,
-    mappingUnit: row.mappingUnit,
-    dimensions: row.dimensions,
-    startTimestamp: starts.get(row.field),
-    valueRange: ranges.get(row.field),
-    varyingDimensions: varying.get([...row.dimensions].sort().join('|')),
+  // One evidence per field: the first stream's readings, every stream and dimension it appears in.
+  const merged = new Map<string, FieldEvidence>();
+  for (const item of perStream) {
+    const prior = merged.get(item.field);
+    if (!prior) {
+      merged.set(item.field, { ...item, dimensions: [...item.dimensions] });
+      continue;
+    }
+    merged.set(item.field, {
+      ...prior,
+      dataStream: [...new Set([...prior.dataStream.split(','), item.dataStream])].join(','),
+      dimensions: [...new Set([...prior.dimensions, ...item.dimensions])],
+      mappingUnit: prior.mappingUnit ?? item.mappingUnit,
+      startTimestamp: prior.startTimestamp ?? item.startTimestamp,
+      valueRange: prior.valueRange ?? item.valueRange,
+      varyingDimensions:
+        prior.varyingDimensions || item.varyingDimensions
+          ? [...new Set([...(prior.varyingDimensions ?? []), ...(item.varyingDimensions ?? [])])]
+          : undefined,
+    });
+  }
+  return [...merged.values()].map((item) => ({
+    ...item,
     dimensionTypes: Object.fromEntries(
-      row.dimensions.flatMap((dimension) => {
+      item.dimensions.flatMap((dimension) => {
         const type = typeOf(dimension);
         return type ? [[dimension, type]] : [];
       })

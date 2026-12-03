@@ -108,6 +108,16 @@ const aggregate = (
   }
 };
 
+/**
+ * The streams a rule reads: those its definitions came from, when every one names them, else the
+ * source's targets. Narrower reads, and no clash with a field mapped differently in other streams.
+ */
+const targetsFor = (members: StoredDefinition[], sourceTargets: string): string => {
+  const streams = members.map(({ definition }) => definition.data_stream);
+  if (streams.some((stream) => !stream)) return sourceTargets;
+  return [...new Set(streams.flatMap((stream) => (stream as string).split(',')))].sort().join(',');
+};
+
 const groupKey = ({ definition }: StoredDefinition): string =>
   JSON.stringify([definition.read.query_mode, definition.entity.name_field, [...definition.series_key].sort()]);
 
@@ -208,7 +218,7 @@ export const compileRules = ({
     let chunk: StoredDefinition[] = [];
     const flush = () => {
       if (chunk.length === 0) return;
-      const { query, columns } = renderQuery(split.targets, split.pipeline, chunk, cpsEnabled);
+      const { query, columns } = renderQuery(targetsFor(chunk, split.targets), split.pipeline, chunk, cpsEnabled);
       const [{ definition }] = chunk;
       rules.push({
         data: ruleData(source.title, query, chunk),
@@ -222,7 +232,7 @@ export const compileRules = ({
     for (const member of members) {
       const candidate = [...chunk, member];
       // The cross-project form is the longest; a query that fits it fits either way.
-      const length = renderQuery(split.targets, split.pipeline, candidate, true).query.length;
+      const length = renderQuery(targetsFor(candidate, split.targets), split.pipeline, candidate, true).query.length;
       if (length > MAX_ESQL_QUERY_LENGTH && chunk.length === 0) {
         skipped.push({ id: member.id, reason: 'one definition alone passes the query length limit' });
         continue;
@@ -265,6 +275,7 @@ export const buildEvidenceQuery = ({
 }): string | undefined => {
   const split = splitSourceQuery(sourceEsql);
   if (!split) return undefined;
+  const targets = definition.data_stream ?? split.targets;
   const { stats, value } = aggregate(definition, 'v');
   const scaled = definition.scale === 1 ? value : `(${value}) * ${definition.scale}`;
   const where = [`@timestamp >= ${isoLiteral(from)}`, `@timestamp < ${isoLiteral(to)}`, `${quote(definition.field)} IS NOT NULL`];
@@ -273,7 +284,7 @@ export const buildEvidenceQuery = ({
     if (keyValue !== null) where.push(`${quote(field)} == ${stringLiteral(keyValue)}`);
   }
   const query = [
-    `${definition.read.query_mode} ${split.targets}`,
+    `${definition.read.query_mode} ${targets}`,
     ...(split.pipeline ? [split.pipeline] : []),
     `| WHERE ${where.join(' AND ')}`,
     `| STATS ${stats.join(', ')} BY ${MINUTE_COLUMN} = ${definition.read.query_mode === 'TS' ? 'TBUCKET(1 minute)' : 'BUCKET(@timestamp, 1 minute)'}`,

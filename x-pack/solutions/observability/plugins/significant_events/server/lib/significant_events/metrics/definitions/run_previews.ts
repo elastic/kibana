@@ -41,7 +41,8 @@ export const runPreviews = async ({
     let error: string | undefined;
     let rows: Array<Record<string, unknown>> = [];
     try {
-      rows = await runEsql(renderPreview(definition, index, { from, to }));
+      // The definition's own streams: one field can map differently across the source's other streams.
+      rows = await runEsql(renderPreview(definition, definition.data_stream ?? index, { from, to }));
     } catch (caught) {
       error = caught instanceof Error ? caught.message.slice(0, 300) : 'preview failed';
     }
