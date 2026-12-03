@@ -13,7 +13,7 @@ import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { cleanPrompt } from '@kbn/agent-builder-genai-utils/prompts';
 import {
   getExecutionState,
-  hasWorkflowExecutePrivilege,
+  hasWorkflowResumePrivilege,
 } from '@kbn/agent-builder-genai-utils/tools/utils/workflows';
 import { errorResult, otherResult } from '@kbn/agent-builder-genai-utils/tools/utils/results';
 import { hasWorkflowExecutionReadPrivilege } from './utils/check_execution_read_privilege';
@@ -60,7 +60,7 @@ export const resumeWorkflowExecutionTool = ({
     schema: resumeWorkflowExecutionSchema,
     handler: async ({ executionId, input }, { spaceId, request }) => {
       try {
-        if (!(await hasWorkflowExecutePrivilege({ security: getSecurity(), request, spaceId }))) {
+        if (!(await hasWorkflowResumePrivilege({ security: getSecurity(), request, spaceId }))) {
           return {
             results: [
               errorResult(

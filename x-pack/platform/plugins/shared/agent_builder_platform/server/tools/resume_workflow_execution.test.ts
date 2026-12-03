@@ -73,7 +73,7 @@ describe('resumeWorkflowExecutionTool', () => {
 
       expect(security.authz.checkPrivilegesWithRequest).toHaveBeenCalledWith(mockContext.request);
       expect(atSpace).toHaveBeenCalledWith('default', {
-        kibana: expect.arrayContaining(['api:workflowsManagement:execute']),
+        kibana: ['api:workflowsManagement:execute'],
       });
       expect(getExecutionState).not.toHaveBeenCalled();
       if (canExecute) {

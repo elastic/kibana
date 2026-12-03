@@ -10,5 +10,6 @@ export { getExecutionState, type WorkflowExecutionState } from './get_execution_
 export {
   hasWorkflowReadPrivilege,
   hasWorkflowExecutePrivilege,
+  hasWorkflowResumePrivilege,
   type CheckWorkflowPrivilegeParams,
 } from './check_privileges';
