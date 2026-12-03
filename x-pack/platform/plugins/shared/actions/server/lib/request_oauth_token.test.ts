@@ -46,7 +46,7 @@ describe('requestOAuthToken', () => {
           clientSecret: 'secret',
         })
       ).rejects.toThrow(
-        'OAuth token endpoint returned a redirect (HTTP 307). Configure the token URL it redirects to.'
+        'OAuth token endpoint returned a redirect (HTTP 307). Token requests do not follow redirects, so the configured URL must reach the token endpoint without one.'
       );
       expect(axiosInstanceMock).toHaveBeenCalledWith(
         'https://test/token',
@@ -68,7 +68,7 @@ describe('requestOAuthToken', () => {
     );
 
     await expect(result).rejects.toThrow(
-      'OAuth token endpoint returned a redirect (HTTP 302). Configure the token URL it redirects to.'
+      'OAuth token endpoint returned a redirect (HTTP 302). Token requests do not follow redirects, so the configured URL must reach the token endpoint without one.'
     );
     const [logged] = mockLogger.warn.mock.calls[mockLogger.warn.mock.calls.length - 1];
     expect(logged).toContain('Token URL: https://test/token');

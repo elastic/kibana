@@ -175,6 +175,14 @@ describe('getBeforeRedirectFn', () => {
     expect(logger.debug.mock.calls[0][0]).toContain('User-Agent');
   });
 
+  test('matches secret header names that have surrounding whitespace', () => {
+    const hook = getBeforeRedirectFn(configurationUtilities, logger, '.webhook', [' User-Agent ']);
+
+    const crossOrigin = redirect(hook, 'https://api.example.com/a', 'https://evil.example.org/a');
+
+    expect(crossOrigin).not.toHaveProperty('User-Agent');
+  });
+
   test('rejects a redirect to a host that is not allowed', () => {
     configurationUtilities.ensureHostnameAllowed.mockImplementationOnce(() => {
       throw new Error('not allowed');
