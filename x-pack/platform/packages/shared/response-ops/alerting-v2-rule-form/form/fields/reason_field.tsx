@@ -18,6 +18,7 @@ import { useQueryColumns } from '../hooks/use_query_columns';
 import { getBreachQuery } from '../utils/query_helpers';
 import { OPTIONAL_LABEL } from '../optional_field_label';
 import { createReasonCompletionProvider } from './reason_completion_provider';
+import { parseReasonTemplate } from './parse_reason_template';
 import type { ReasonTemplateVariable } from './reason_template_variables';
 import { buildReasonTemplateVariables } from './reason_template_variables';
 
@@ -53,6 +54,13 @@ export const validateReasonTemplate = (value: string | undefined): string | true
     return i18n.translate('xpack.alertingV2.ruleForm.reasonTooLongError', {
       defaultMessage: 'Reason cannot exceed {maxLength} characters.',
       values: { maxLength: MAX_REASON_TEMPLATE_LENGTH },
+    });
+  }
+  const parsed = parseReasonTemplate(value);
+  if (!parsed.valid) {
+    return i18n.translate('xpack.alertingV2.ruleForm.reasonInvalidTemplateError', {
+      defaultMessage: 'Invalid reason template: {message}',
+      values: { message: parsed.message },
     });
   }
   return true;

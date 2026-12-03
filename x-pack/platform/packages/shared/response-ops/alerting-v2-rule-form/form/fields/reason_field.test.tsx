@@ -150,4 +150,20 @@ describe('validateReasonTemplate', () => {
       `Reason cannot exceed ${MAX_REASON_TEMPLATE_LENGTH} characters.`
     );
   });
+
+  it('accepts a template that parses, even with an unknown variable', () => {
+    expect(validateReasonTemplate('CPU on {{ data.host.name }} was {{ data.typo }}%')).toBe(true);
+  });
+
+  it('rejects a template that does not parse, with the engine message', () => {
+    expect(validateReasonTemplate('{{ data.x')).toEqual(
+      expect.stringContaining('Invalid reason template: output "{{ data.x" not closed')
+    );
+  });
+
+  it('rejects an unknown filter', () => {
+    expect(validateReasonTemplate('{{ data.x | upcasee }}')).toEqual(
+      expect.stringContaining('undefined filter: upcasee')
+    );
+  });
 });
