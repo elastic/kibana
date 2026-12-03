@@ -114,6 +114,9 @@ An Elastic Agent Builder MCP tool can send the same kind of information. When yo
 | `co.elastic.kibana/agent_id` | The ID of the agent that calls the tool. |
 | `co.elastic.kibana/conversation_id` | The ID of the conversation, when the agent runs in a conversation. |
 | `co.elastic.kibana/agent_execution_id` | The ID of the agent execution. |
+| `co.elastic.kibana/run_as` | The ID of the service account that the agent runs as. Only for agents that run as a service account. |
+
+For an agent that runs as a service account, the user is the identity that started the run, not the service account. The service account is in `co.elastic.kibana/run_as`.
 
 {{kib}} sets these values. The agent and the tool arguments can't change them.
 

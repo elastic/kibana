@@ -384,6 +384,68 @@ describe('MCP tool_type', () => {
         );
       });
 
+      it('should send the owner and the service account when the agent runs as a service account', async () => {
+        const security = {
+          authc: { getCurrentUser: jest.fn() },
+        } as unknown as SecurityPluginStart;
+        const authenticate = jest.fn();
+        const toolType = getMcpToolType({ actions: mockActions, security, logger: mockLogger });
+        const dynamicProps = await toolType.getDynamicProps(
+          { ...testConfig, include_metadata: true },
+          { request: mockRequest, spaceId: 'default' }
+        );
+        mockActionsClient.execute.mockResolvedValue({ status: 'ok', data: {} });
+
+        const handler = await dynamicProps.getHandler();
+        await handler({}, {
+          logger: mockLogger,
+          callContext: { toolId: 'hunting.test_tool' },
+          runContext: {
+            runId: 'run-1',
+            stack: [{ type: 'agent', agentId: 'hunting-agent', executionId: 'execution-1' }],
+          },
+          esClient: { asCurrentUser: { security: { authenticate } } },
+          owner: { id: 'u_alice', username: 'alice' },
+          runAs: { type: 'service_account', serviceAccountId: 'hunting-sa' },
+        } as any);
+
+        expect(security.authc.getCurrentUser).not.toHaveBeenCalled();
+        expect(authenticate).not.toHaveBeenCalled();
+        expect(mockActionsClient.execute.mock.calls[0][0].source.meta).toEqual({
+          'co.elastic.kibana/username': 'alice',
+          'co.elastic.kibana/user_profile_uid': 'u_alice',
+          'co.elastic.kibana/agent_id': 'hunting-agent',
+          'co.elastic.kibana/conversation_id': undefined,
+          'co.elastic.kibana/agent_execution_id': 'execution-1',
+          'co.elastic.kibana/run_as': 'hunting-sa',
+        });
+      });
+
+      it('should not send a synthetic owner id as the user profile uid', async () => {
+        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const dynamicProps = await toolType.getDynamicProps(
+          { ...testConfig, include_metadata: true },
+          { request: mockRequest, spaceId: 'default' }
+        );
+        mockActionsClient.execute.mockResolvedValue({ status: 'ok', data: {} });
+
+        const handler = await dynamicProps.getHandler();
+        await handler({}, {
+          logger: mockLogger,
+          callContext: { toolId: 'hunting.test_tool' },
+          runContext: { runId: 'run-1', stack: [] },
+          owner: { id: 'realm:native:alice', username: 'alice' },
+          runAs: { type: 'service_account', serviceAccountId: 'hunting-sa' },
+        } as any);
+
+        expect(mockActionsClient.execute.mock.calls[0][0].source.meta).toEqual(
+          expect.objectContaining({
+            'co.elastic.kibana/username': 'alice',
+            'co.elastic.kibana/user_profile_uid': undefined,
+          })
+        );
+      });
+
       it('should return error result without calling the connector when it is not an MCP connector', async () => {
         const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
         const dynamicProps = await toolType.getDynamicProps(testConfig, {
