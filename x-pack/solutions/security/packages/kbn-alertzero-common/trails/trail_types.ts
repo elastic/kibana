@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { TrailRunGroup } from './trail_run_groups';
+
 /** Look-back ranges the trails list and summary accept. */
 export const TRAIL_RANGES = ['24h', '7d', '30d'] as const;
 export type TrailRange = (typeof TRAIL_RANGES)[number];
@@ -346,6 +348,10 @@ export type TrailResolution =
 
 export interface TrailListItem {
   batchExecutionId: string;
+  /** The workflow the run belongs to, for the link to its execution page. */
+  workflowId: string;
+  /** The rule uuid of the run's first alert, for the link to the detection rule. */
+  ruleId?: string;
   startedAt: string;
   durationMs?: number;
   status: string;
@@ -359,6 +365,10 @@ export interface TrailListResponse {
   total: number;
   page: number;
   perPage: number;
+  /** Runs per group among the scanned runs; only a response filtered by verdict has it. */
+  verdictTotals?: Record<TrailRunGroup, number>;
+  /** True when the range holds more runs than the verdict scan reads; only a filtered response has it. */
+  truncated?: boolean;
 }
 
 export interface TrailSummary {

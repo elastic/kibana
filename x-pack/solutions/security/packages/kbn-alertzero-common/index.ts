@@ -311,10 +311,17 @@ export {
   TRAIL_EVIDENCE_FIELDS,
   TRAIL_EXECUTION_TEXT_MAX_LENGTH,
   TRAIL_INVESTIGATION_BOUNDS,
+  MAX_TRAIL_VERDICT_SCAN,
   TRAIL_PROPOSAL_CREATION_WORKFLOW_ID,
   buildTrailAlertUrl,
   buildTrailBatchUrl,
 } from './trails/trail_constants';
+export {
+  TRAIL_RUN_GROUPS,
+  getTrailRunGroupAlertCount,
+  getTrailRunGroups,
+} from './trails/trail_run_groups';
+export type { TrailRunGroup } from './trails/trail_run_groups';
 export {
   TRAIL_CONNECTOR_KINDS,
   TRAIL_CONNECTOR_KIND_BY_LINK,

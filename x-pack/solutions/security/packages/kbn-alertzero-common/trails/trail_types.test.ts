@@ -29,6 +29,8 @@ import type {
   TrailInvestigationEvent,
   TrailInvestigationEventKind,
   TrailLinkKind,
+  TrailListItem,
+  TrailListResponse,
   TrailNode,
   TrailNodeUnavailableReasonCode,
 } from '..';
@@ -251,5 +253,50 @@ describe('trail investigation', () => {
     };
 
     expect(bare.details).toEqual({ conversationId: 'c2', alertCount: 1 });
+  });
+});
+
+describe('trail list contract', () => {
+  const item: TrailListItem = {
+    batchExecutionId: 'b1',
+    workflowId: 'wf-1',
+    ruleId: 'rule-1',
+    startedAt: '2026-12-01T10:00:00.000Z',
+    status: 'completed',
+    ruleName: 'Rule one',
+    alertCount: 3,
+    verdictCounts: { true_positive: 2, false_positive: 1 },
+  };
+
+  it('allows an item with a workflow id and no rule id', () => {
+    const bare: TrailListItem = {
+      batchExecutionId: 'b2',
+      workflowId: 'wf-1',
+      startedAt: '2026-12-01T10:00:00.000Z',
+      status: 'failed',
+    };
+
+    expect(bare.ruleId).toBeUndefined();
+    expect(bare.workflowId).toBe('wf-1');
+  });
+
+  it('allows a response with no totals and no truncated flag, as the unfiltered route sends', () => {
+    const response: TrailListResponse = { items: [item], total: 1, page: 1, perPage: 20 };
+
+    expect(response.verdictTotals).toBeUndefined();
+    expect(response.truncated).toBeUndefined();
+  });
+
+  it('keeps the new item and response fields through a JSON round-trip', () => {
+    const response: TrailListResponse = {
+      items: [item],
+      total: 1,
+      page: 1,
+      perPage: 20,
+      verdictTotals: { true_positive: 1, false_positive: 1, other: 0 },
+      truncated: true,
+    };
+
+    expect(JSON.parse(JSON.stringify(response))).toEqual(response);
   });
 });

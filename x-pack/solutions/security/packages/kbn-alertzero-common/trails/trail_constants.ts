@@ -30,6 +30,9 @@ export const TRAIL_PROPOSAL_CREATION_WORKFLOW_ID = 'system-create-alertzero-prop
 export const TRAIL_CLOSE_ALERTS_ACTION_WORKFLOW_ID =
   'system-alertzero-action-close-alerts-fp' as const;
 
+/** The most runs the verdict-filtered trails list reads and classifies in one request, newest first. */
+export const MAX_TRAIL_VERDICT_SCAN = 500;
+
 /** The longest workflow id, trigger or execution id the server copies from an execution onto a node. */
 export const TRAIL_EXECUTION_TEXT_MAX_LENGTH = 128;
 
