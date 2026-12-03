@@ -229,6 +229,25 @@ describe('KnownFailuresGenerator', () => {
     expect(result.notes).toEqual([]);
   });
 
+  // The entity has the source as a fallback, so a feature read problem must not block the space.
+  it('reports the source as entity and notes it when the entity features cannot be read', async () => {
+    const context = createContext({ rows: [createRow(0, [2, 2, 40, 2, 2, 2, 2])] });
+    const listFeatures = jest.fn().mockRejectedValue(new Error('features index unavailable'));
+
+    const result = await new KnownFailuresGenerator().generate({
+      ...context,
+      knowledge: { ...context.knowledge, listFeatures },
+    });
+
+    expect(result.readings).toEqual([
+      expect.objectContaining({ value: 40, entity: { type: 'source', name: 'source-1' } }),
+    ]);
+    expect(result.notes).toEqual([expect.stringMatching(/could not read the entity features/)]);
+    expect(context.logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('features index unavailable')
+    );
+  });
+
   // One series per check: the store keeps one reading per series and minute, so in one series the
   // second reading on a minute would replace the first.
   it('reports a spike and a rise on the same minute, each in its own series', async () => {
