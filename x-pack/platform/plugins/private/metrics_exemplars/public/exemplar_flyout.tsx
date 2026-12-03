@@ -135,7 +135,7 @@ export const openExemplarFlyout = (
     {
       session: 'start',
       historyKey: EXEMPLAR_FLYOUT_HISTORY_KEY,
-      size: 's',
+      size: 'm',
       'aria-label': FLYOUT_TITLE,
     },
     ({ onClose }) => (
