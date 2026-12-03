@@ -171,7 +171,7 @@ export const ContextSwitcherPopoverContent = ({
   footerLinks,
   spacesConfig,
 }: ContextSwitcherPopoverContentProps) => {
-  const { environmentContext, spaces, activeSpaceId } = useContextSwitcherState();
+  const { environmentContext, spaces, activeSpaceId, allowSpaceSolutionVisibility } = useContextSwitcherState();
   const activeSpace = useMemo(
     () => spaces.find((space) => space.id === activeSpaceId),
     [spaces, activeSpaceId]
@@ -182,8 +182,8 @@ export const ContextSwitcherPopoverContent = ({
   const { onSelect, search, isLoading, headerAction, footerAction } = spacesConfig;
 
   const selectableItems = useMemo(
-    () => spaces.map((space) => mapSpaceToSelectableItem(space, activeSpaceId)),
-    [spaces, activeSpaceId]
+    () => spaces.map((space) => mapSpaceToSelectableItem(space, activeSpaceId, allowSpaceSolutionVisibility)),
+    [spaces, activeSpaceId, allowSpaceSolutionVisibility]
   );
 
   const handleSpaceSelect = useCallback<SpacesListViewProps['onSelect']>(
@@ -284,7 +284,7 @@ export const ContextSwitcherPopoverContent = ({
     if (!activeSpace) return undefined;
 
     const description =
-      isDeployment && activeSpace.solution ? (
+      isDeployment && allowSpaceSolutionVisibility && activeSpace.solution ? (
         <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false} component="span">
           {activeSpace.solutionIcon && (
             <EuiFlexItem grow={false} component="span">
@@ -313,7 +313,7 @@ export const ContextSwitcherPopoverContent = ({
       value: description,
       'data-test-subj': 'contextSwitcherSpacesRow',
     };
-  }, [activeSpace, isDeployment]);
+  }, [activeSpace, isDeployment, allowSpaceSolutionVisibility]);
 
   return environmentContext && spacesRow ? (
     <ContextSwitcherContextMenu

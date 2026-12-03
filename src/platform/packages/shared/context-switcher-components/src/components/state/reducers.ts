@@ -11,6 +11,7 @@
 import type { SpaceItem, ContextSwitcherEnvironmentConfig } from '../types';
 
 export interface ContextSwitcherState {
+    readonly allowSpaceSolutionVisibility: boolean;
     readonly spaces: SpaceItem[];
     readonly activeSpaceId: string;
     readonly environmentContext?: ContextSwitcherEnvironmentConfig;
@@ -19,7 +20,7 @@ export interface ContextSwitcherState {
 /** The part of the state that is owned by the `ContextSwitcher` props and kept in sync with them. */
 export type ContextSwitcherSyncedState = Pick<
     ContextSwitcherState,
-    'spaces' | 'activeSpaceId' | 'environmentContext'
+    'allowSpaceSolutionVisibility' | 'spaces' | 'activeSpaceId' | 'environmentContext'
 >;
 
 export const createContextSwitcherStoreReducer = () => {
@@ -32,7 +33,8 @@ export const createContextSwitcherStoreReducer = () => {
             if (
                 state.spaces === payload.spaces &&
                 state.activeSpaceId === payload.activeSpaceId &&
-                state.environmentContext === payload.environmentContext
+                state.environmentContext === payload.environmentContext &&
+                state.allowSpaceSolutionVisibility === payload.allowSpaceSolutionVisibility
             ) {
                 return state;
             }
@@ -42,7 +44,8 @@ export const createContextSwitcherStoreReducer = () => {
                 spaces: payload.spaces,
                 activeSpaceId: payload.activeSpaceId,
                 environmentContext: payload.environmentContext,
-            }
+                allowSpaceSolutionVisibility: payload.allowSpaceSolutionVisibility,
+            };
         },
     }
 }

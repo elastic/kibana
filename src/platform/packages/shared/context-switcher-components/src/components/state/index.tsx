@@ -38,17 +38,18 @@ export const useContextSwitcherState = () => {
     return ctx.state;
 };
 
-type ContextSwitcherStoreProviderProps = Pick<ContextSwitcherState, 'spaces' | 'activeSpaceId' | 'environmentContext'>;
+type ContextSwitcherStoreProviderProps = Pick<ContextSwitcherState, 'spaces' | 'activeSpaceId' | 'environmentContext' | 'allowSpaceSolutionVisibility'>;
 
-export const ContextSwitcherStoreProvider = ({ children, spaces, activeSpaceId, environmentContext }: PropsWithChildren<ContextSwitcherStoreProviderProps>) => {
+export const ContextSwitcherStoreProvider = ({ children, spaces, activeSpaceId, environmentContext, allowSpaceSolutionVisibility }: PropsWithChildren<ContextSwitcherStoreProviderProps>) => {
     const StoreContext = useMemo(() => createSwitcherStoreContext(), []);
     const reducers = useMemo(() => createContextSwitcherStoreReducer(), []);
     
     const initialState = useMemo<ContextSwitcherState>(() => ({
         spaces,
         activeSpaceId,
-        environmentContext
-    }), [spaces, activeSpaceId, environmentContext]);
+        environmentContext,
+        allowSpaceSolutionVisibility
+    }), [spaces, activeSpaceId, environmentContext, allowSpaceSolutionVisibility]);
 
     const store = useCreateStore({
         initialState,
@@ -60,8 +61,13 @@ export const ContextSwitcherStoreProvider = ({ children, spaces, activeSpaceId, 
     // Keep the store in sync with the props, e.g. spaces that load after the first render
     // or an active space that changes after a selection.
     useEffect(() => {
-        actions._setStoreState({ spaces, activeSpaceId, environmentContext });
-    }, [actions, spaces, activeSpaceId, environmentContext]);
+        actions._setStoreState({
+            spaces,
+            activeSpaceId,
+            environmentContext,
+            allowSpaceSolutionVisibility,
+        });
+    }, [actions, spaces, activeSpaceId, environmentContext, allowSpaceSolutionVisibility]);
 
     const contextValue = useMemo(() => {
         const { _setStoreState, ...publicActions } = actions;

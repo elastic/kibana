@@ -54,13 +54,12 @@ const ContextSwitcherInner = ({
   core,
   cloud,
   isServerless,
-  allowSolutionVisibility,
+  allowSolutionVisibility: allowSpaceSolutionVisibility,
 }: ContextSwitcherComponentProps) => {
   const { spaces, isLoading, activeSpaceId, refetch } = useSpacesInfo(spacesManager);
 
   const { spaceItems, activeSpaceItem } = useSpaceItems({
     activeSpaceId,
-    allowSolutionVisibility,
     isServerless,
     serverlessProjectType: isServerless ? cloud?.serverless.projectType : undefined,
     spaces,
@@ -123,6 +122,7 @@ const ContextSwitcherInner = ({
       environmentContext={environmentContext}
       onOpen={handleOpen}
       footerLinks={footerLinks}
+      allowSpaceSolutionVisibility={allowSpaceSolutionVisibility}
     />
   );
 };
