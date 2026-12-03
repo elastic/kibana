@@ -8,9 +8,9 @@
 import { set } from '@kbn/safer-lodash-set';
 import type { EsClient } from '@kbn/scout-security';
 
-/** The alias the workflow reads, and the backing index it expects when the alias is missing. */
+/** The alias the workflow reads, and the backing index to create when the alias is missing. */
 export const ALERTS_ALIAS = '.alerts-security.alerts-default';
-export const ALERTS_BACKING_INDEX = '.internal.alerts-security.alerts-default-000001';
+const ALERTS_BACKING_INDEX = '.internal.alerts-security.alerts-default-000001';
 
 export interface AlertSpec {
   /** Stable name inside a scenario. The alert id is `<scenario id>.<key>`. */
@@ -22,6 +22,8 @@ export interface AlertSpec {
 export interface SeededAlert {
   id: string;
   key: string;
+  /** The backing index the alert was written to. The alias can point past the first generation. */
+  index: string;
   /** The alert as a workflow caller (the Worker) passes it in `alerts`. */
   callerAlert: Record<string, unknown>;
 }
@@ -90,14 +92,16 @@ const buildDocument = ({
  */
 const toCallerAlert = ({
   id,
+  index,
   document,
 }: {
   id: string;
+  index: string;
   document: Record<string, unknown>;
 }): Record<string, unknown> =>
   Object.entries(document).reduce<Record<string, unknown>>(
     (nested, [field, value]) => set(nested, field, value),
-    { _id: id, _index: ALERTS_BACKING_INDEX }
+    { _id: id, _index: index }
   );
 
 /** Writes the alerts of one scenario into the alerts index and returns them with their ids. */
@@ -113,26 +117,30 @@ export const seedAlerts = async ({
   await ensureAlertsIndex(esClient);
   const ruleId = ruleIdOf(scenarioId);
   const timestamp = new Date(Date.now() - 60_000).toISOString();
-  const seeded = alerts.map(({ key, workflowTags = [] }) => {
+  const documents = alerts.map(({ key, workflowTags = [] }) => {
     const id = `${scenarioId}.${key}`;
-    const document = buildDocument({ id, ruleId, timestamp, workflowTags });
-    return {
-      id,
-      key,
-      document,
-      callerAlert: toCallerAlert({ id, document }),
-    };
+    return { id, key, document: buildDocument({ id, ruleId, timestamp, workflowTags }) };
   });
 
-  await esClient.bulk({
+  const response = await esClient.bulk({
     refresh: 'wait_for',
-    operations: seeded.flatMap(({ id, document }) => [
+    operations: documents.flatMap(({ id, document }) => [
       { index: { _index: ALERTS_ALIAS, _id: id } },
       document,
     ]),
   });
+  if (response.errors) {
+    throw new Error(`Seeding the alerts failed: ${JSON.stringify(response.items)}`);
+  }
 
-  return seeded.map(({ id, key, callerAlert }) => ({ id, key, callerAlert }));
+  // The alias resolves to its write index, so ask the response where each alert went.
+  return documents.map(({ id, key, document }, position) => {
+    const index = response.items[position].index?._index;
+    if (!index) {
+      throw new Error(`Seeding the alert ${id} did not report the index it was written to`);
+    }
+    return { id, key, index, callerAlert: toCallerAlert({ id, index, document }) };
+  });
 };
 
 export const deleteAlerts = async (esClient: EsClient, ids: string[]): Promise<void> => {

@@ -10,7 +10,7 @@ import { expect } from '@kbn/scout-security/api';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
 import { getExecution, runWorkflow, waitForExecution } from '../helpers';
 import type { ApiClient } from '../helpers';
-import { ALERTS_BACKING_INDEX, deleteAlerts, seedAlerts } from './alert_docs';
+import { ALERTS_ALIAS, deleteAlerts, seedAlerts } from './alert_docs';
 import type { AlertSpec, SeededAlert } from './alert_docs';
 import type { MockModel, MockReplyOrBuilder } from './mock_model';
 
@@ -259,7 +259,7 @@ const buildInputs = ({
         ...extra,
         event: {
           triggerType: 'alert',
-          alertIds: seeded.map(({ id }) => ({ _id: id, _index: ALERTS_BACKING_INDEX })),
+          alertIds: seeded.map(({ id, index }) => ({ _id: id, _index: index })),
         },
       }
     : { ...extra, calledByWorker: true, alerts: seeded.map(({ callerAlert }) => callerAlert) };
@@ -305,11 +305,11 @@ export const runScenario = async ({
     await waitForExecution(apiClient, headers, executionId, EXECUTION_TIMEOUT_MS);
     const execution = await getExecution(apiClient, headers, executionId);
 
-    await esClient.indices.refresh({ index: ALERTS_BACKING_INDEX });
+    await esClient.indices.refresh({ index: ALERTS_ALIAS });
     const outcomes: Record<string, AlertOutcome> = {};
     for (const { id, key } of seeded) {
       const { hits } = await esClient.search({
-        index: ALERTS_BACKING_INDEX,
+        index: ALERTS_ALIAS,
         query: { ids: { values: [id] } },
         fields: [
           'kibana.alert.workflow_tags',
