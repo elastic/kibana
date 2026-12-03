@@ -129,7 +129,8 @@ export const classifyOnlineEvalsRoundStepDefinition = ({
             );
           });
 
-        // Runs after the agent's round, so the latest round is the one this run created.
+        // Without a round id, the step runs after the agent's round, so the latest round is the one
+        // this run created.
         const resolution = resolveRound(conversation, {
           roundId: input.round_id,
           followUp: input.follow_up || undefined,
