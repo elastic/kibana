@@ -162,6 +162,21 @@ describe('useUnitReviewCheck', () => {
     expect(onDiagnostics).not.toHaveBeenCalled();
   });
 
+  it('blocks Save when the map is too large for the route', async () => {
+    const { result } = renderCheck(
+      jest
+        .fn()
+        .mockRejectedValue(httpError(413, 'Payload content length greater than maximum allowed'))
+    );
+    await waitFor(() =>
+      expect(result.current).toEqual({
+        status: 'invalid',
+        errors: ['The map is too large to save. Remove some components and try again.'],
+        warnings: [],
+      })
+    );
+  });
+
   it.each([
     ['a server error', httpError(500, 'Internal Server Error')],
     ['a lost response', new TypeError('Failed to fetch')],

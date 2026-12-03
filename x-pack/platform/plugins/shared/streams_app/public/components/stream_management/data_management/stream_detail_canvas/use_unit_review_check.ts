@@ -31,6 +31,10 @@ const INVALID_FALLBACK = i18n.translate('xpack.streams.canvas.reviewModal.checkI
   defaultMessage: 'The map is not valid.',
 });
 
+const TOO_LARGE = i18n.translate('xpack.streams.canvas.reviewModal.checkTooLarge', {
+  defaultMessage: 'The map is too large to save. Remove some components and try again.',
+});
+
 const unique = (messages: string[]): string[] => [...new Set(messages)];
 
 const isError = ({ severity }: StreamsUnit.Diagnostic): boolean => severity === 'error';
@@ -51,11 +55,20 @@ const toCheck = ({
   return { status: 'invalid', errors: errors.length ? errors : [INVALID_FALLBACK], warnings };
 };
 
-// A 400 is the route refusing the unit before the distributor sees it, as the PUT would.
-const toFailedCheck = (error: Error): UnitReviewCheck =>
-  isHttpFetchError(error) && error.body?.statusCode === 400
-    ? { status: 'invalid', errors: [error.body.message ?? error.message], warnings: [] }
-    : { status: 'unavailable' };
+// The PUT refuses the same body with the same 400 or 413, so these block Save.
+const toFailedCheck = (error: Error): UnitReviewCheck => {
+  if (!isHttpFetchError(error)) {
+    return { status: 'unavailable' };
+  }
+  switch (error.body?.statusCode) {
+    case 400:
+      return { status: 'invalid', errors: [error.body.message ?? error.message], warnings: [] };
+    case 413:
+      return { status: 'invalid', errors: [TOO_LARGE], warnings: [] };
+    default:
+      return { status: 'unavailable' };
+  }
+};
 
 /**
  * Runs the server checks of a Save on what the Save would send, with placeholders for the

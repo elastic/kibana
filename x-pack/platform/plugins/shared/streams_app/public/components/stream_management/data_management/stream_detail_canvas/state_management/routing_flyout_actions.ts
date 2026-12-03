@@ -121,6 +121,10 @@ export const getRoutingStageUpdate = ({
   return {
     nextUnit,
     error: undefined,
+    routedPipelineIds:
+      target.kind === 'pipeline'
+        ? [...new Set([...(context.routedPipelineIds ?? []), target.pipelineId])]
+        : context.routedPipelineIds,
     routingDiagnostics:
       target.kind === 'pipeline'
         ? context.routingDiagnostics?.filter(({ pipelineId }) => pipelineId !== target.pipelineId)

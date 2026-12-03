@@ -83,7 +83,11 @@ export const useCanvasUnitChanges = (): UnitChange[] => {
   const newSourceIds = useCanvasStateSelector(
     (state) => state.context.newSourceIds ?? NO_NEW_SOURCES
   );
-  return useMemo(() => diffUnits(unit, nextUnit, { newSourceIds }), [unit, nextUnit, newSourceIds]);
+  const routedPipelineIds = useCanvasStateSelector((state) => state.context.routedPipelineIds);
+  return useMemo(
+    () => diffUnits(unit, nextUnit, { newSourceIds, routedPipelineIds }),
+    [unit, nextUnit, newSourceIds, routedPipelineIds]
+  );
 };
 
 /** The unit and secrets a Save would send now, before it mints any destination key. */

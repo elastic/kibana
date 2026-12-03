@@ -65,8 +65,8 @@ const isNothingToDiscard = (snapshot: CanvasSnapshot): boolean => {
   const isIdle =
     snapshot.matches({ ready: { unit: 'ready' } }) ||
     snapshot.matches({ ready: { unit: 'saveFailed' } });
-  const { unit, nextUnit, newSourceIds = [] } = snapshot.context;
-  return isIdle && diffUnits(unit, nextUnit, { newSourceIds }).length === 0;
+  const { unit, nextUnit, newSourceIds = [], routedPipelineIds } = snapshot.context;
+  return isIdle && diffUnits(unit, nextUnit, { newSourceIds, routedPipelineIds }).length === 0;
 };
 
 /** A Save or Discard that ended while the leave modal was open can leave nothing to discard. */

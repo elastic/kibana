@@ -39,6 +39,7 @@ import {
 } from '../unit_config/fixed_index_names';
 import {
   credentialReferenceName,
+  findRemoteDestinationsReusingStoredKey,
   selectRemoteDestinationsToProbe,
 } from '../unit_config/remote_destinations_to_probe';
 import { invalidateUnitApiKeys } from '../unit_config/unit_api_keys';
@@ -458,6 +459,20 @@ export class StreamsUnitService {
     if (unresolvedNames.length > 0) {
       throw new StatusError(
         `Streams unit references credentials that have no secret: ${unresolvedNames.join(', ')}`,
+        400
+      );
+    }
+
+    const reusedKeyIds = findRemoteDestinationsReusingStoredKey({
+      unit,
+      suppliedSecrets: secrets ?? {},
+      previousUnit: existingConfiguration?.attributes.unit,
+    });
+    if (reusedKeyIds.length > 0) {
+      throw new StatusError(
+        `Enter the API key again for remote Elasticsearch destinations: ${reusedKeyIds.join(
+          ', '
+        )}. A saved key is only sent to the cluster it was entered for.`,
         400
       );
     }

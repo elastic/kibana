@@ -53,6 +53,8 @@ export type UnitChange =
 export interface UnitChangesOptions {
   /** Sources created on the Map since the last load or save. Stored, so only this list tells them apart. */
   newSourceIds: readonly string[];
+  /** Routing nodes applied in the routing flyout. Their signals can also change with a line. */
+  routedPipelineIds?: readonly string[];
 }
 
 interface NamedComponent {
@@ -195,6 +197,42 @@ const pairEditedRules = (
   return pairs.map((match) => match ?? remainingSaved.shift());
 };
 
+/**
+ * Pairs rules for their processing. A rule keeps the saved slot whose processors it alone has,
+ * so swapping the conditions of two rules does not read as two processing edits.
+ */
+const pairProcessingSlots = (
+  matches: ReadonlyArray<number | undefined>,
+  saved: readonly ScopedRoute[],
+  unsaved: readonly ScopedRoute[]
+) => {
+  const pairs = [...matches];
+  unsaved.forEach((rule, index) => {
+    const ids = processorsOf(rule);
+    if (ids.length === 0) {
+      return;
+    }
+    const onSaved = saved.flatMap((other, savedIndex) =>
+      isEqual(processorsOf(other), ids) ? [savedIndex] : []
+    );
+    const onUnsaved = unsaved.filter((other) => isEqual(processorsOf(other), ids));
+    if (onSaved.length !== 1 || onUnsaved.length !== 1) {
+      return;
+    }
+    const [savedIndex] = onSaved;
+    const previous = pairs.indexOf(savedIndex);
+    if (previous !== -1 && previous !== index) {
+      pairs[previous] = undefined;
+    }
+    pairs[index] = savedIndex;
+  });
+  return pairEditedRules(pairs, saved, unsaved);
+};
+
+const publishedSignalsOf = (published: Unit, pipelineId: string): UnitSignal[] => [
+  ...(published.unit.pipelines.find(({ id }) => id === pipelineId)?.supported_telemetry ?? []),
+];
+
 const slotOp = (
   savedIds: readonly string[],
   unsavedIds: readonly string[],
@@ -213,7 +251,7 @@ const slotOp = (
 export const diffUnits = (
   saved: Unit,
   unsaved: Unit,
-  { newSourceIds }: UnitChangesOptions
+  { newSourceIds, routedPipelineIds = [] }: UnitChangesOptions
 ): UnitChange[] => {
   if (saved === unsaved && newSourceIds.length === 0) {
     return [];
@@ -223,6 +261,18 @@ export const diffUnits = (
   const savedSources = byId<NamedComponent>(saved.unit.sources);
   const unsavedSources = byId<NamedComponent>(unsaved.unit.sources);
   const newSources = new Set(newSourceIds);
+  const routedPipelines = new Set(routedPipelineIds);
+  let published: [Unit, Unit] | undefined;
+  const getPublished = (): [Unit, Unit] =>
+    (published ??= [withPublishedTelemetry(saved), withPublishedTelemetry(unsaved)]);
+  /** Compares what Save publishes, so a flyout Apply that changes nothing published adds no row. */
+  const publishesOtherSignals = (pipelineId: string): boolean => {
+    const [publishedSaved, publishedUnsaved] = getPublished();
+    return !isEqual(
+      publishedSignalsOf(publishedSaved, pipelineId).sort(),
+      publishedSignalsOf(publishedUnsaved, pipelineId).sort()
+    );
+  };
   const removedNodes = new Set<string>();
   for (const source of unsavedSources.values()) {
     if (!savedSources.has(source.id) || newSources.has(source.id)) {
@@ -284,6 +334,7 @@ export const diffUnits = (
     const usedRoutesAfter = after?.config.some(({ name }) => name === PIPELINE_ENTRY.routes);
     const matches = matchRules(savedRoutes, unsavedRoutes);
     const slotMatches = pairEditedRules(matches, savedRoutes, unsavedRoutes);
+    const processingMatches = pairProcessingSlots(matches, savedRoutes, unsavedRoutes);
 
     if (usedRoutesBefore || usedRoutesAfter) {
       const newRuleIndexes = matches.flatMap((match, index) =>
@@ -295,7 +346,8 @@ export const diffUnits = (
           ? 'removed'
           : newRuleIndexes.length > 0 ||
               savedRoutes.length !== unsavedRoutes.length ||
-              matches.some((match, index) => match !== index)
+              matches.some((match, index) => match !== index) ||
+              (routedPipelines.has(pipelineId) && publishesOtherSignals(pipelineId))
             ? 'edited'
             : undefined;
       if (op) {
@@ -329,7 +381,7 @@ export const diffUnits = (
     }
 
     unsavedRoutes.forEach(({ route }, routeIndex) => {
-      const match = slotMatches[routeIndex];
+      const match = processingMatches[routeIndex];
       const op = slotOp(
         match === undefined ? [] : (savedRoutes[match].route.processors ?? []),
         route.processors ?? [],
@@ -406,8 +458,7 @@ export const diffUnits = (
   if (saved === unsaved) {
     return changes;
   }
-  const publishedSaved = withPublishedTelemetry(saved);
-  const publishedUnsaved = withPublishedTelemetry(unsaved);
+  const [publishedSaved, publishedUnsaved] = getPublished();
   if (
     changes.length === 0
       ? !isEqual(publishedSaved, publishedUnsaved)

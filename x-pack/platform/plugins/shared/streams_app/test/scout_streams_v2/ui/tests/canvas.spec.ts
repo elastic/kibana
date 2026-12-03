@@ -72,6 +72,10 @@ const mockUnitDefinition = async (page: ScoutPage) => {
       body: JSON.stringify({ destinations: {} }),
     });
   });
+  // The review checks the mock, so the real route must not check the stored unit instead.
+  await page.route('**/internal/streams/unit/*/_validate', async (route) => {
+    await route.fulfill({ json: { valid: true, diagnostics: [] } });
+  });
   // The unit is only a mock, so the real stats route would answer 404 for it and raise a toast.
   await page.route('**/internal/streams/unit/*/_stats', async (route) => {
     await route.fulfill({
@@ -286,6 +290,7 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     await streams.canvasLeaveSave.click();
     await expect(streams.canvasLeaveModal).toHaveCount(0);
     await expect(streams.canvasReviewModal).toBeVisible();
+    await expect(page.testSubj.locator('streamsCanvasReviewNoProblems')).toBeVisible();
     expect(writes).toHaveLength(0);
 
     await streams.canvasReviewSave.click();

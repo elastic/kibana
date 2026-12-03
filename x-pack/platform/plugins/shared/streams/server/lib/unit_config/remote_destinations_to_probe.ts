@@ -66,6 +66,71 @@ const toRemoteDestination = (
   };
 };
 
+// The probe and the collector use the path too, so a proxy could route by it.
+const clusterOf = (endpoint: string): string => {
+  try {
+    const { origin, pathname } = new URL(endpoint);
+    return `${origin}${pathname.replace(/\/+$/, '')}`;
+  } catch {
+    return endpoint;
+  }
+};
+
+interface RemoteKeyBinding {
+  id: string;
+  cluster: string;
+  credentialName: string | undefined;
+}
+
+const toKeyBinding = (destination: unknown): RemoteKeyBinding | undefined => {
+  if (
+    !isRecord(destination) ||
+    destination.type !== REMOTE_ELASTICSEARCH_TYPE ||
+    typeof destination.id !== 'string'
+  ) {
+    return undefined;
+  }
+  const endpoint = configValue(destination.config, 'endpoint');
+  return typeof endpoint === 'string'
+    ? {
+        id: destination.id,
+        cluster: clusterOf(endpoint),
+        credentialName: credentialReferenceName(configValue(destination.config, 'api_key')),
+      }
+    : undefined;
+};
+
+/**
+ * Remote destinations that would send a stored key to another cluster or destination than the one
+ * it was entered for. Each needs its key in the request.
+ */
+export const findRemoteDestinationsReusingStoredKey = ({
+  unit,
+  suppliedSecrets,
+  previousUnit,
+}: {
+  unit: StreamsUnit.Configuration;
+  suppliedSecrets: StreamsUnit.Secrets;
+  previousUnit: StreamsUnit.Configuration | undefined;
+}): string[] => {
+  const previousById = new Map(
+    destinationsOf(previousUnit).flatMap((destination) => {
+      const binding = toKeyBinding(destination);
+      return binding ? [[binding.id, binding] as const] : [];
+    })
+  );
+  return destinationsOf(unit).flatMap((destination) => {
+    const binding = toKeyBinding(destination);
+    if (!binding?.credentialName || Object.hasOwn(suppliedSecrets, binding.credentialName)) {
+      return [];
+    }
+    const previous = previousById.get(binding.id);
+    const isSameBinding =
+      previous?.credentialName === binding.credentialName && previous.cluster === binding.cluster;
+    return isSameBinding ? [] : [binding.id];
+  });
+};
+
 /** Remote destinations that are new on the unit or whose endpoint or key changed since the stored unit. */
 export const selectRemoteDestinationsToProbe = ({
   unit,

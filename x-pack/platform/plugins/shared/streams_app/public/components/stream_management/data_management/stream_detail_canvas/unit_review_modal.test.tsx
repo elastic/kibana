@@ -122,6 +122,8 @@ describe('UnitReviewModal', () => {
       expect(within(errors).getByText('bad condition')).toBeInTheDocument();
       const warnings = screen.getByTestId('streamsCanvasReviewCheckWarnings');
       expect(within(warnings).getByText('Slow condition')).toBeInTheDocument();
+      expect(within(warnings).getByText('Warnings')).toBeInTheDocument();
+      expect(within(warnings).queryByText('You can save, but check these')).not.toBeInTheDocument();
       const order = Array.from(
         document.querySelectorAll(
           '[data-test-subj="streamsCanvasReviewCheckErrors"], [data-test-subj="streamsCanvasReviewCheckWarnings"]'

@@ -1177,7 +1177,7 @@ describe('StreamsUnitService', () => {
       );
     });
 
-    it('checks an edited endpoint with the stored key', async () => {
+    it('checks an edited endpoint with the new key sent with it', async () => {
       const probe = probeReturning({ outcome: 'ok' });
       const service = createService({
         soClient: soClientWith(storedWith(remoteUnit, remoteSecrets)),
@@ -1187,13 +1187,65 @@ describe('StreamsUnitService', () => {
       await service.upsertUnit({
         unitId: 'default',
         unit: unitWith([remoteDestination('remote-1', 'https://def.elastic.cloud')]),
-        secrets: undefined,
+        secrets: { 'remote-1-api-key': 'NEW-KEY' },
       });
 
       expect(probe).toHaveBeenCalledWith({
         endpoint: 'https://def.elastic.cloud',
-        apiKey: REMOTE_KEY,
+        apiKey: 'NEW-KEY',
       });
+    });
+
+    it.each([
+      ['an upsert', 'upsertUnit'],
+      ['a validation', 'validateUpsert'],
+    ] as const)(
+      'refuses %s that would send the stored key to another cluster, without checking it',
+      async (_, method) => {
+        const soClient = soClientWith(storedWith(remoteUnit, remoteSecrets));
+        const probe = probeReturning({ outcome: 'ok' });
+        const validateUnit = jest.fn().mockResolvedValue({});
+        const service = createService({ soClient, validateUnit, probeRemoteDestination: probe });
+
+        await expect(
+          service[method]({
+            unitId: 'default',
+            unit: unitWith([remoteDestination('remote-1', 'https://def.elastic.cloud')]),
+            secrets: undefined,
+          })
+        ).rejects.toMatchObject({
+          statusCode: 400,
+          message:
+            'Enter the API key again for remote Elasticsearch destinations: remote-1. A saved key is only sent to the cluster it was entered for.',
+        });
+        expect(probe).not.toHaveBeenCalled();
+        expect(validateUnit).not.toHaveBeenCalled();
+        expect(soClient.create).not.toHaveBeenCalled();
+      }
+    );
+
+    it('refuses a new remote that points at the stored key of another destination', async () => {
+      const probe = probeReturning({ outcome: 'ok' });
+      const service = createService({
+        soClient: soClientWith(storedWith(remoteUnit, remoteSecrets)),
+        probeRemoteDestination: probe,
+      });
+      const borrowing: Destination = {
+        ...remoteDestination('remote-2', 'https://def.elastic.cloud'),
+        config: [
+          { name: 'endpoint', value: 'https://def.elastic.cloud' },
+          { name: 'api_key', value: { credential: 'remote-1-api-key' } },
+        ],
+      };
+
+      await expect(
+        service.upsertUnit({
+          unitId: 'default',
+          unit: unitWith([remoteDestination(), borrowing]),
+          secrets: undefined,
+        })
+      ).rejects.toMatchObject({ statusCode: 400 });
+      expect(probe).not.toHaveBeenCalled();
     });
 
     it('does not check an unchanged remote on an unrelated save', async () => {

@@ -2114,6 +2114,26 @@ describe('canvas destination keys', () => {
       expect(sourceIds(context().unit)).toContain('intake');
     });
 
+    it('keeps a source another tab put under the id of ours after an unanswered Discard PUT', async () => {
+      await createSource();
+      persist.mockImplementationOnce(async () => {
+        stored = withUnitSources(stored, [
+          ...getUnitSources(stored).filter(({ id }) => id !== 'intake'),
+          { id: 'intake', type: 'async_bulk', supported_telemetry: ['logs'] },
+        ]);
+        throw lostResponse();
+      });
+      await discard();
+
+      expect(context().newSourceIds).toBeUndefined();
+      expect(context().discardUnconfirmed).toBeUndefined();
+      const persistCalls = persist.mock.calls.length;
+
+      await discard();
+      expect(persist).toHaveBeenCalledTimes(persistCalls);
+      expect(getUnitSources(stored).find(({ id }) => id === 'intake')?.type).toBe('async_bulk');
+    });
+
     it('refuses Save until a second Discard when the unanswered Discard PUT lands after the reload', async () => {
       await createSource();
       let land = () => {};
@@ -2369,6 +2389,24 @@ describe('canvas save diagnostics', () => {
     expect(canvas.getSnapshot().context.routingDiagnostics).toEqual([]);
     expect(canvas.getSnapshot().context.processingDiagnostics).toEqual([]);
     canvas.stop();
+  });
+
+  it('remembers the routing nodes applied in the flyout until the next save', async () => {
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const { canvas } = startCanvas(persist, routedUnit());
+    await waitForUnitReady(canvas);
+    canvas.send({ type: 'routing.open', target: { kind: 'pipeline', pipelineId: 'p-src' } });
+    const ref = canvas.getSnapshot().context.routingFlyout?.ref;
+    ref?.send({ type: 'rule.update', key: 'rule-0', changes: { when: 'attributes["a"] == "b"' } });
+    ref?.send({ type: 'flyout.save' });
+    expect(canvas.getSnapshot().context.routedPipelineIds).toEqual(['p-src']);
+
+    canvas.send({ type: 'unit.save' });
+    await waitFor(
+      canvas,
+      (snapshot) => persist.mock.calls.length > 0 && snapshot.matches({ ready: { unit: 'ready' } })
+    );
+    expect(canvas.getSnapshot().context.routedPipelineIds).toBeUndefined();
   });
 
   it('drops the routing node diagnostics once its rules are staged again', async () => {

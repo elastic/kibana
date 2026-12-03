@@ -169,8 +169,13 @@ class CanvasSaveError extends Error {
   }
 }
 
-const hasUnitChanges = ({ unit, nextUnit, newSourceIds = [] }: CanvasState): boolean =>
-  diffUnits(unit, nextUnit, { newSourceIds }).length > 0;
+const hasUnitChanges = ({
+  unit,
+  nextUnit,
+  newSourceIds = [],
+  routedPipelineIds,
+}: CanvasState): boolean =>
+  diffUnits(unit, nextUnit, { newSourceIds, routedPipelineIds }).length > 0;
 
 /** Compares only what the create form sets, so server ordering or added fields do not count. */
 const isSameCreatedSource = (stored: UnitSource, created: UnitSource): boolean =>
@@ -190,11 +195,21 @@ const getUnreferencedSourceIds = (unit: Unit, sourceIds: readonly string[]): str
   return sourceIds.filter((id) => stored.has(id) && !referenced.has(id));
 };
 
-/** After a Discard PUT that got no answer, the new sources the reload still finds unconnected. */
+/**
+ * After a Discard PUT that got no answer, the new sources the reload still finds unconnected. A
+ * source another tab put under the same id is not ours, so a later Discard must not delete it.
+ */
 const getUnconfirmedNewSourceIds = (context: CanvasState, loaded: Unit): string[] | undefined => {
-  const kept = context.discardUnconfirmed
-    ? getUnreferencedSourceIds(loaded, context.newSourceIds ?? [])
-    : [];
+  if (!context.discardUnconfirmed) {
+    return undefined;
+  }
+  const created = getUnitSources(context.unit);
+  const ownIds = (context.newSourceIds ?? []).filter((id) => {
+    const ours = created.find((source) => source.id === id);
+    const stored = getUnitSources(loaded).find((source) => source.id === id);
+    return ours !== undefined && stored !== undefined && isSameCreatedSource(stored, ours);
+  });
+  const kept = getUnreferencedSourceIds(loaded, ownIds);
   return kept.length > 0 ? kept : undefined;
 };
 
@@ -384,6 +399,7 @@ export const canvasStateMachine = setup({
         heldDestinationKeys: undefined,
         supersededDestinationKeys: undefined,
         reservedIds: undefined,
+        routedPipelineIds: undefined,
         saveOutcomeUnknown: undefined,
         newSourceIds,
         discardError: undefined,
@@ -409,6 +425,7 @@ export const canvasStateMachine = setup({
         supersededDestinationKeys:
           undeletedDestinationKeys.length > 0 ? undeletedDestinationKeys : undefined,
         reservedIds: undefined,
+        routedPipelineIds: undefined,
         saveOutcomeUnknown: undefined,
         newSourceIds: undefined,
         discardUnconfirmed: undefined,
@@ -422,6 +439,7 @@ export const canvasStateMachine = setup({
       routingDiagnostics: [],
       processingDiagnostics: [],
       reservedIds: undefined,
+      routedPipelineIds: undefined,
       discardError: undefined,
       error: undefined,
     })),
@@ -442,6 +460,7 @@ export const canvasStateMachine = setup({
         supersededDestinationKeys:
           undeletedDestinationKeys.length > 0 ? undeletedDestinationKeys : undefined,
         reservedIds: undefined,
+        routedPipelineIds: undefined,
         saveOutcomeUnknown: undefined,
         newSourceIds: undefined,
         discardUnconfirmed: undefined,
@@ -1317,7 +1336,7 @@ function createDiscardUnitChangesActor({
         }
       }
       // A Save without an answer may still land with any key it or an earlier Save sent, so all
-      // are forgotten. The server revokes the unused ones after its grace period.
+      // are forgotten. The first save after the server's grace period revokes the unused ones.
       if (saveOutcomeUnknown) {
         return { unit: stored, undeletedDestinationKeys: [] };
       }

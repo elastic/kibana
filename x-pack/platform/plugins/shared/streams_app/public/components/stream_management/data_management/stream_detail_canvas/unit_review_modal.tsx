@@ -176,19 +176,29 @@ const NoProblems = () => (
   </EuiText>
 );
 
+const CHECK_WARNINGS_TITLE = i18n.translate('xpack.streams.canvas.reviewModal.checkWarningsTitle', {
+  defaultMessage: 'You can save, but check these',
+});
+
+// Next to errors, Save is blocked, so the title must not say it can save.
+const MIXED_WARNINGS_TITLE = i18n.translate(
+  'xpack.streams.canvas.reviewModal.checkMixedWarningsTitle',
+  { defaultMessage: 'Warnings' }
+);
+
 const CheckWarnings = ({
   warnings,
+  title,
   announceOnMount,
 }: {
   warnings: readonly string[];
+  title: string;
   announceOnMount: boolean;
 }) => (
   <KbnWarningCallout
     announceOnMount={announceOnMount}
     size="s"
-    title={i18n.translate('xpack.streams.canvas.reviewModal.checkWarningsTitle', {
-      defaultMessage: 'You can save, but check these',
-    })}
+    title={title}
     data-test-subj="streamsCanvasReviewCheckWarnings"
   >
     <MessageList messages={warnings} />
@@ -243,7 +253,7 @@ const ReviewChecks = ({
       );
     case 'valid':
       return check.warnings.length > 0 ? (
-        <CheckWarnings warnings={check.warnings} announceOnMount />
+        <CheckWarnings warnings={check.warnings} title={CHECK_WARNINGS_TITLE} announceOnMount />
       ) : (
         <NoProblems />
       );
@@ -261,7 +271,11 @@ const ReviewChecks = ({
           {check.warnings.length > 0 ? (
             <>
               <EuiSpacer size="s" />
-              <CheckWarnings warnings={check.warnings} announceOnMount={false} />
+              <CheckWarnings
+                warnings={check.warnings}
+                title={MIXED_WARNINGS_TITLE}
+                announceOnMount={false}
+              />
             </>
           ) : null}
         </>

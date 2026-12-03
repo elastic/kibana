@@ -372,6 +372,80 @@ describe('diffUnits', () => {
       ]);
     });
 
+    it('lists a signal change applied in the routing flyout as edited routing', () => {
+      const saved = routedAllSignals();
+      const pipelineId = routingPipelineId(saved);
+      expect(
+        diffUnits(saved, limitToLogs(saved), { newSourceIds: [], routedPipelineIds: [pipelineId] })
+      ).toEqual<UnitChange[]>([
+        { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
+      ]);
+    });
+
+    it('lists a routing flyout signal change next to a new line into the same routing node', () => {
+      const saved = routedAllSignals();
+      const pipelineId = routingPipelineId(saved);
+      const connected = connectLine(
+        saved,
+        { kind: 'source', id: 'src2' },
+        { kind: 'pipeline', id: pipelineId }
+      );
+      expect(diffUnits(saved, connected, noNewSources)).toEqual<UnitChange[]>([
+        {
+          kind: 'connection',
+          op: 'added',
+          from: { kind: 'source', id: 'src2' },
+          to: { kind: 'pipeline', pipelineId },
+        },
+      ]);
+      expect(
+        diffUnits(saved, limitToLogs(connected), {
+          newSourceIds: [],
+          routedPipelineIds: [pipelineId],
+        })
+      ).toEqual<UnitChange[]>([
+        { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
+        {
+          kind: 'connection',
+          op: 'added',
+          from: { kind: 'source', id: 'src2' },
+          to: { kind: 'pipeline', pipelineId },
+        },
+      ]);
+    });
+
+    it('lists no routing row for a flyout Apply that changes nothing Save publishes', () => {
+      const saved = routedAllSignals();
+      const pipelineId = routingPipelineId(saved);
+      const unsaved: Unit = {
+        ...saved,
+        unit: {
+          ...saved.unit,
+          pipelines: saved.unit.pipelines.map((pipeline) =>
+            pipeline.id === pipelineId
+              ? { ...pipeline, supported_telemetry: ['logs', 'metrics', 'traces'] }
+              : pipeline
+          ),
+        },
+      };
+      expect(toPublishedUnit(unsaved)).toEqual(toPublishedUnit(saved));
+      expect(
+        diffUnits(saved, unsaved, { newSourceIds: [], routedPipelineIds: [pipelineId] })
+      ).toEqual<UnitChange[]>([]);
+    });
+
+    it('lists no routing row once the routing flyout signals are back to the saved ones', () => {
+      const saved = routedAllSignals();
+      const pipelineId = routingPipelineId(saved);
+      const unsaved = writePipelineRoutes(saved, pipelineId, routesOf(saved, pipelineId), [
+        'logs',
+        'metrics',
+      ]);
+      expect(
+        diffUnits(saved, unsaved, { newSourceIds: [], routedPipelineIds: [pipelineId] })
+      ).toEqual<UnitChange[]>([]);
+    });
+
     it('adds no row for signals that change with a listed line into the routing node', () => {
       const routed = routedAllSignals();
       const pipelineId = routingPipelineId(routed);
@@ -435,6 +509,17 @@ describe('diffUnits', () => {
       const unsaved = writePipelineRoutes(saved, pipelineId, [
         { ...rules[1], when: 'attributes.b == 2' } as RouteRule,
         { ...rules[0], when: 'attributes.a == 2' } as RouteRule,
+      ]);
+      expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([
+        { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
+      ]);
+    });
+
+    it('does not report processing when two rules swap conditions and keep their processors', () => {
+      const { saved, pipelineId, rules } = twoProcessedRules();
+      const unsaved = writePipelineRoutes(saved, pipelineId, [
+        { ...rules[0], when: rules[1].when } as RouteRule,
+        { ...rules[1], when: rules[0].when } as RouteRule,
       ]);
       expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([
         { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
