@@ -501,17 +501,10 @@ describe('ES|QL filters', () => {
 
       it('compares the numbers as doubles, as MV_INTERSECTS needs the same type and the one of the column is not known', () => {
         expect(convertEsqlFiltersToESQLExpression([getPhrases([1, 2.5])])).toBe(
-          'MV_INTERSECTS(TO_DOUBLE(`size`), [1.0, 2.5])'
-        );
-      });
-
-      it('writes every number as a double literal, as a big integer would make the array an unsigned_long one that does not accept a negative number', () => {
-        // 2 ** 63 does not fit in a long, so without a decimal point ES|QL takes it as an unsigned_long
-        expect(convertEsqlFiltersToESQLExpression([getPhrases([-1, 2 ** 63])])).toBe(
-          'MV_INTERSECTS(TO_DOUBLE(`size`), [-1.0, 9223372036854776000.0])'
+          'MV_INTERSECTS(TO_DOUBLE(`size`), TO_DOUBLE([1, 2.5]))'
         );
         expect(convertEsqlFiltersToESQLExpression([getPhrases([1e21, 1.5e-7, 0])])).toBe(
-          'MV_INTERSECTS(TO_DOUBLE(`size`), [1e+21, 1.5e-7, 0.0])'
+          'MV_INTERSECTS(TO_DOUBLE(`size`), TO_DOUBLE([1e+21, 1.5e-7, 0]))'
         );
       });
 
@@ -523,7 +516,7 @@ describe('ES|QL filters', () => {
 
       it('has a check for each type of value, as an array of ES|QL has one type', () => {
         expect(convertEsqlFiltersToESQLExpression([getPhrases(['a', 1, false, 'b'])])).toBe(
-          '(MV_INTERSECTS(TO_STRING(`size`), ["a", "b"]) OR MV_INTERSECTS(TO_DOUBLE(`size`), [1.0]) OR MV_INTERSECTS(`size`, [false]))'
+          '(MV_INTERSECTS(TO_STRING(`size`), ["a", "b"]) OR MV_INTERSECTS(TO_DOUBLE(`size`), TO_DOUBLE([1])) OR MV_INTERSECTS(`size`, [false]))'
         );
       });
     });

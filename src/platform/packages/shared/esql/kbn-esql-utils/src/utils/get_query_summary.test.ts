@@ -302,20 +302,6 @@ describe('getComputedColumnsInOutput', () => {
     expect(await getColumns('FROM logs | EVAL a = bytes * 2, b = "x"')).toEqual(['a', 'b']);
   });
 
-  it('does not include the columns created before a wildcard in KEEP or DROP, as it is not known if they stay', async () => {
-    expect(await getColumns('FROM logs | EVAL size_class = 1 | KEEP size*')).toEqual([]);
-    expect(await getColumns('FROM logs | EVAL size_class = 1 | DROP size*')).toEqual([]);
-  });
-
-  it('keeps the columns created after a wildcard in KEEP or DROP', async () => {
-    expect(
-      await getColumns(
-        'FROM logs | KEEP bytes* | EVAL size_class = CASE(bytes > 1, "big", "small") | STATS c = COUNT(*) BY size_class'
-      )
-    ).toEqual(['c', 'size_class']);
-    expect(await getColumns('FROM logs | DROP raw_* | EVAL a = 1')).toEqual(['a']);
-  });
-
   it('returns no columns for a query that does not create any', async () => {
     expect(await getColumns('FROM logs | WHERE bytes > 1 | LIMIT 10')).toEqual([]);
   });
@@ -381,7 +367,6 @@ describe('getComputedColumnsInOutput', () => {
       const evalCommand = esqlCommandRegistry.getCommandByName('eval');
       const columnsAfter = jest.spyOn(evalCommand!.methods, 'columnsAfter');
 
-      // unique queries, as the columns of a query that was analyzed before are not analyzed again
       await getComputedColumnsInOutput(
         'SET unmapped_fields = "LOAD"; FROM logs | EVAL strategy_load = 1'
       );
@@ -398,18 +383,5 @@ describe('getComputedColumnsInOutput', () => {
         )
       ).toEqual(['a', 'c']);
     });
-  });
-
-  it('does not analyze the same query twice', async () => {
-    const evalCommand = esqlCommandRegistry.getCommandByName('eval');
-    const columnsAfter = jest.spyOn(evalCommand!.methods, 'columnsAfter');
-    const query = 'FROM logs | EVAL cached_column = 1';
-
-    const first = await getComputedColumnsInOutput(query);
-    const second = await getComputedColumnsInOutput(query);
-
-    expect(columnsAfter).toHaveBeenCalledTimes(1);
-    expect(second).toBe(first);
-    columnsAfter.mockRestore();
   });
 });

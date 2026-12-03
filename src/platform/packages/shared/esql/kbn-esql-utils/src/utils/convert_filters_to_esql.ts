@@ -176,16 +176,6 @@ const wrapWithNot = (expression: string | null, negate: boolean): string | null 
 };
 
 /**
- * A number as a double literal, for the values of an array. A big integer written without a decimal point or an
- * exponent is a long, or an unsigned_long when it does not fit in a long, and an array needs all its values to
- * have the same type.
- */
-const formatDoubleLiteral = (value: number): string => {
-  const text = String(value);
-  return /[.e]/i.test(text) ? text : `${text}.0`;
-};
-
-/**
  * Checks that a column, that can have several values, has any of the values, like the phrases filters of DSL.
  * An operator like IN evaluates to null on a multivalued column, and MV_INTERSECTS needs the same type on both
  * sides. The type of the column is not known, so the numbers are compared as doubles and the other values as
@@ -208,9 +198,7 @@ const getMultiValueCheck = (
     checks.push(`MV_INTERSECTS(TO_STRING(${escapedField}), [${formatValues(strings)}])`);
   }
   if (numbers.length) {
-    checks.push(
-      `MV_INTERSECTS(TO_DOUBLE(${escapedField}), [${numbers.map(formatDoubleLiteral).join(', ')}])`
-    );
+    checks.push(`MV_INTERSECTS(TO_DOUBLE(${escapedField}), TO_DOUBLE([${formatValues(numbers)}]))`);
   }
   if (booleans.length) {
     checks.push(`MV_INTERSECTS(${escapedField}, [${formatValues(booleans)}])`);
