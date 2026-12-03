@@ -197,13 +197,13 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     });
 
     await test.step('shows the ANR rate, the hang shares and the hang durations', async () => {
-      // The values themselves are the API specs' and the unit tests' concern
+      // Three Android users and two iOS users and sessions, below the users and sessions a rate needs
       for (const tile of [
         digitalExperience.mobileAnrRate,
         digitalExperience.mobileHangUserRate,
         digitalExperience.mobileHangSessionRate,
       ]) {
-        await expect(tile).toHaveText(/\d%/);
+        await expect(tile).toContainText('Not enough data');
       }
       await expect(digitalExperience.mobileHangDurationsChart).toBeVisible();
       await expect(digitalExperience.mobileHangDurationsChart).not.toContainText(
