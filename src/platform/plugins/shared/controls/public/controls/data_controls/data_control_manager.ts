@@ -30,7 +30,7 @@ import {
 } from '@kbn/controls-constants';
 import type { DataControlState } from '@kbn/controls-schemas';
 
-import type { DataSource, FilterableField, FilterableSource } from '@kbn/data-source';
+import type { FilterableField, FilterableSource } from '@kbn/data-source';
 import type { Filter } from '@kbn/es-query';
 import type { ES_FIELD_TYPES, KBN_FIELD_TYPES } from '@kbn/field-types';
 import type { ESQLControlVariable } from '@kbn/esql-types';
@@ -44,7 +44,7 @@ import { coreServices, dataService } from '../../services/kibana_services';
 import { openDataControlEditor } from './open_data_control_editor';
 import type { DataControlApi, DataControlFieldFormatter, ValuesSourceFetchPlan } from './types';
 import { getEsqlColumnName, haveSameVariableKeys } from './esql_column_name';
-import { getValuesSourceFetchPlan, isSameFetchPlan } from './values_source_fetch_plan';
+import { getValuesSourceFetchPlan } from './values_source_fetch_plan';
 import { initializeLabelManager, defaultControlLabelComparators } from '../control_labels';
 import type { DataControlSourceState } from '../utils/control_source';
 import { isSameControlSource, resolveControlSource } from '../utils/control_source';
@@ -88,12 +88,6 @@ export type DataControlStateManager = Omit<StateManager<DataControlState>, 'api'
     setOutputFilter: (filter: Filter | undefined) => void;
   };
 };
-
-interface ResolvedControlSource {
-  sourceState: DataControlSourceState;
-  dataSource: DataSource;
-  filterableSource: FilterableSource;
-}
 
 export const initializeDataControlManager = async <EditorState extends object = object>({
   controlId,
@@ -143,7 +137,8 @@ export const initializeDataControlManager = async <EditorState extends object = 
     if (willHaveInitialFilter && getInitialFilter) rejectInitialDataSourceReady(error);
   };
 
-  const resolvedSource$ = new BehaviorSubject<ResolvedControlSource | undefined>(undefined);
+  // the source state that the published data source was loaded for
+  let loadedSourceState: DataControlSourceState | undefined;
   const dataSources$ = new BehaviorSubject<FilterableSource[] | undefined>(undefined);
   const sourceSubscription = combineLatest([
     dataControlStateManager.api.valuesSource$,
@@ -165,22 +160,21 @@ export const initializeDataControlManager = async <EditorState extends object = 
       }),
       switchMap(async (sourceState) => {
         try {
-          const dataSource = await resolveControlSource(sourceState, { parentApi });
-          const filterableSource = await dataSource.toFilterableSource(coreServices.http);
-          return { resolved: { sourceState, dataSource, filterableSource } };
+          const source = await resolveControlSource(sourceState, { parentApi });
+          return { sourceState, dataSource: await source.toFilterableSource(coreServices.http) };
         } catch (error) {
           return { error };
         }
       })
     )
-    .subscribe(({ resolved, error }) => {
-      if (!resolved) {
+    .subscribe(({ sourceState, dataSource, error }) => {
+      if (!dataSource) {
         onSourceError(error);
         return;
       }
-      resolveInitialDataSourceReady(resolved.filterableSource);
-      resolvedSource$.next(resolved);
-      dataSources$.next([resolved.filterableSource]);
+      resolveInitialDataSourceReady(dataSource);
+      loadedSourceState = sourceState;
+      dataSources$.next([dataSource]);
     });
 
   // Pull variables from the parent (typically the dashboard) so queries that
@@ -222,22 +216,23 @@ export const initializeDataControlManager = async <EditorState extends object = 
   const defaultFieldFormatter = (toFormat: unknown) => String(toFormat);
   const fieldFormatter = new BehaviorSubject<DataControlFieldFormatter>(defaultFieldFormatter);
   const defaultFieldLabel$ = new BehaviorSubject<string>(state.field_name ?? '');
-  const fieldSubscription = combineLatest([resolvedSource$, fieldName$])
+  const fieldSubscription = combineLatest([dataSources$, fieldName$])
     .pipe(
-      filter(([resolved, fieldName]) => Boolean(resolved) && fieldName !== undefined),
+      filter(([dataSources, fieldName]) => Boolean(dataSources) && fieldName !== undefined),
       tap(() => {
         filtersLoading$.next(true);
       })
     )
-    .subscribe(([resolved, nextFieldName]) => {
+    .subscribe(([nextDataSources, nextFieldName]) => {
+      const dataSource = nextDataSources?.[0];
       // the source of the previous state may still be there while the next one loads
       if (
-        !resolved ||
-        !isSameControlSource(resolved.sourceState, dataControlStateManager.getLatestState())
+        !dataSource ||
+        !loadedSourceState ||
+        !isSameControlSource(loadedSourceState, dataControlStateManager.getLatestState())
       ) {
         return;
       }
-      const { filterableSource: dataSource } = resolved;
 
       const field = dataSource.getFieldByName(nextFieldName ?? '');
       if (!field) {
@@ -326,19 +321,19 @@ export const initializeDataControlManager = async <EditorState extends object = 
   const valuesSourceFetchPlanSubscription = combineLatest([
     dataControlStateManager.api.valuesSource$,
     dataControlStateManager.api.esqlQuery$,
-    resolvedSource$,
+    dataSources$,
     field$,
   ])
     .pipe(
-      map(([valuesSource, esqlQuery, resolved, field]) =>
+      map(([valuesSource, esqlQuery, nextDataSources, field]) =>
         getValuesSourceFetchPlan({
           valuesSource,
           esqlQuery,
-          dataSource: resolved?.dataSource,
+          dataSource: nextDataSources?.[0],
           field,
         })
       ),
-      distinctUntilChanged(isSameFetchPlan)
+      distinctUntilChanged(isEqual)
     )
     .subscribe((plan) => valuesSourceFetchPlan$.next(plan));
 
@@ -355,8 +350,8 @@ export const initializeDataControlManager = async <EditorState extends object = 
     }))
   );
   const esqlSelection$ = combineLatest([
-    resolvedSource$.pipe(
-      map((resolved) => resolved?.filterableSource.id),
+    dataSources$.pipe(
+      map((nextDataSources) => nextDataSources?.[0]?.id),
       filter((sourceId): sourceId is string => sourceId !== undefined)
     ),
     // the column is not known while the next query runs

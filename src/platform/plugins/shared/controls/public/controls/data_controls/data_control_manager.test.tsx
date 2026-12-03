@@ -241,6 +241,62 @@ describe('initializeDataControlManager', () => {
         dataControlManager!.api.setFieldName('myFieldName');
       });
     });
+
+    it('does not look up the next field in the previous data view while the next one loads', async () => {
+      const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+      const sourceWithField = (id: string, fieldName: string) => {
+        const field = { name: fieldName, type: 'string' };
+        const source: FilterableSource = {
+          id,
+          title: id,
+          fields: [field],
+          getFieldByName: (name: string) => (name === fieldName ? field : undefined),
+          isTimeBased: () => false,
+        };
+        return { toFilterableSource: async () => source };
+      };
+      let loadNextSource: (source: ReturnType<typeof sourceWithField>) => void = () => {};
+      mockResolveControlSource.mockImplementation(
+        async ({ data_view_id: dataViewId }: DataControlState) =>
+          dataViewId === 'nextDataViewId'
+            ? new Promise((resolve) => {
+                loadNextSource = resolve;
+              })
+            : sourceWithField(dataViewId ?? '', 'myFieldName')
+      );
+      const dataControlManager = await initializeDataControlManager({
+        controlId: 'myControlId',
+        controlType: 'myControlType',
+        state: dataControlState,
+        editorStateManager: initializeStateManager({}, {}),
+        parentApi: {},
+        typeDisplayName: 'My Control Type',
+      });
+      await flush();
+      expect(dataControlManager.api.field$.value?.name).toBe('myFieldName');
+
+      const errors: Error[] = [];
+      const errorSubscription = dataControlManager.api.blockingError$
+        .pipe(filter((error): error is Error => error !== undefined))
+        .subscribe((error) => errors.push(error));
+      dataControlManager.reinitializeState({
+        ...dataControlState,
+        data_view_id: 'nextDataViewId',
+        field_name: 'nextFieldName',
+      });
+      await flush();
+
+      expect(errors).toEqual([]);
+      expect(dataControlManager.api.field$.value?.name).toBe('myFieldName');
+
+      loadNextSource(sourceWithField('nextDataViewId', 'nextFieldName'));
+      await flush();
+      errorSubscription.unsubscribe();
+
+      expect(errors).toEqual([]);
+      expect(dataControlManager.api.dataSources$.value?.[0].id).toBe('nextDataViewId');
+      expect(dataControlManager.api.field$.value?.name).toBe('nextFieldName');
+    });
   });
 
   describe('ESQL query subscription', () => {
@@ -594,10 +650,7 @@ describe('initializeDataControlManager', () => {
       firstValueFrom(manager.api.valuesSourceFetchPlan$.pipe(filter(Boolean)));
 
     it('is a DSL request for a field of a data view', async () => {
-      expect(await planOf(await initializeManager({}))).toEqual({
-        fetchMode: 'dsl',
-        dataView: expect.objectContaining({ id: 'myDataViewId' }),
-      });
+      expect(await planOf(await initializeManager({}))).toEqual({ fetchMode: 'dsl' });
     });
 
     it('is a generated ES|QL query on the FROM target for a field of an ES|QL source', async () => {

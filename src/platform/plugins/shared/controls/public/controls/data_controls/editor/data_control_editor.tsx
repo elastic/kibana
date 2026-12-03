@@ -236,7 +236,7 @@ export const DataControlEditor = <State extends DataControlEditorState = DataCon
 
   const {
     source: filterableSource,
-    dataView: selectedDataView,
+    fieldPickerDataView,
     loading: sourceLoading,
     error: fieldListError,
   } = useControlSource({
@@ -385,7 +385,7 @@ export const DataControlEditor = <State extends DataControlEditorState = DataCon
                       }}
                       trigger={{
                         label:
-                          selectedDataView?.getName() ??
+                          fieldPickerDataView?.getName() ??
                           DataControlEditorStrings.manageControl.dataSource.getSelectDataViewMessage(),
                       }}
                       selectableProps={{ isLoading: dataViewListLoading }}
@@ -411,7 +411,7 @@ export const DataControlEditor = <State extends DataControlEditorState = DataCon
                       );
                     }}
                     selectedFieldName={editorState.field_name}
-                    dataView={selectedDataView}
+                    dataView={fieldPickerDataView}
                     onSelectField={(field) => {
                       setEditorState({ ...editorState, field_name: field.name });
                       onChangeField(field.name, field.displayName);
@@ -538,7 +538,7 @@ export const DataControlEditor = <State extends DataControlEditorState = DataCon
                     onUpdate(transformedState ?? editorState);
                   }
                   // the source of a query is not a data view that a next control can start from
-                  onSave(selectedDataView?.id);
+                  onSave(fieldPickerDataView?.id);
                 }}
               >
                 {DataControlEditorStrings.manageControl.getSaveChangesTitle()}

@@ -18,7 +18,7 @@ import { isSameControlSource, resolveControlSource } from '../../utils/control_s
 interface ControlSource {
   source?: FilterableSource;
   /** The data view of a field control, which its field picker lists the fields of */
-  dataView?: DataView;
+  fieldPickerDataView?: DataView;
   loading: boolean;
   error?: Error;
 }
@@ -47,20 +47,19 @@ export const useControlSource = ({
     error,
   } = useAsync(async () => {
     if (!sourceState) return;
-    const dataSource = await resolveControlSource(sourceState, { parentApi });
-    const source = await dataSource.toFilterableSource(coreServices.http);
-    return { sourceState, dataSource, source };
+    const controlSource = await resolveControlSource(sourceState, { parentApi });
+    return {
+      sourceState,
+      source: await controlSource.toFilterableSource(coreServices.http),
+      fieldPickerDataView:
+        controlSource.kind === 'index-pattern' ? controlSource.getDataView() : undefined,
+    };
   }, [sourceState]);
 
   // the source of the previous state is still returned for one render after it changes
   if (!resolved || !sourceState || !isSameControlSource(resolved.sourceState, sourceState)) {
     return { loading, error };
   }
-  const { dataSource, source } = resolved;
-  return {
-    source,
-    dataView: dataSource.kind === 'index-pattern' ? dataSource.getDataView() : undefined,
-    loading,
-    error,
-  };
+  const { source, fieldPickerDataView } = resolved;
+  return { source, fieldPickerDataView, loading, error };
 };
