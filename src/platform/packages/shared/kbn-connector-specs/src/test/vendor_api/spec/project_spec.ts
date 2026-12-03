@@ -10,6 +10,7 @@
 import type { OpenApiDocument } from '@kbn/connector-emulate';
 import { AWS_JSON_EXTENSION, convertSwagger2 } from '@kbn/connector-emulate';
 import type { JsonObject } from '../json_pointer';
+import { PATH_MAPS } from '../openapi_paths';
 import {
   forEachRef,
   getAtTokens,
@@ -107,10 +108,6 @@ export const normalizeSpecNode = (value: unknown, isNameMap = false): unknown =>
   }
   return result;
 };
-
-// AutoRest's `x-ms-paths` holds operations whose keys add fixed query parameters, such as Azure
-// Blob Storage's `/?comp=list`; the emulator routes them like `paths`.
-const PATH_MAPS = ['paths', 'x-ms-paths'] as const;
 
 const pickPaths = (
   document: OpenApiDocument,

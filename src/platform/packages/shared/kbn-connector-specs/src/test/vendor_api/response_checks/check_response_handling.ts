@@ -24,6 +24,13 @@ import { createContractContext } from '../create_contract_context';
 import type { VendorApiFixtures } from '../record/fixtures';
 import { toResponseFixtures } from '../record/fixtures';
 import { authTypeIdsOf, generateFixtureInputs, sampleConfig } from '../record/record_actions';
+import type { MatchedOperation } from '../matched_operation';
+import {
+  isGraphQLOperation,
+  matchedOperationOf,
+  operationLabel,
+  sameOperation,
+} from '../matched_operation';
 import { errorMessage } from '../values';
 
 /** The response-side checks, each with its own opt-out in an action's `responseChecks`. */
@@ -133,18 +140,12 @@ export interface CheckResponseHandlingOptions {
   /** The paginated operations, from the manifest's `pagination` descriptors. */
   readonly pagination?: readonly PaginatedOperation[];
   /** The operations the manifest recorded, which win over the same path in other sources. */
-  readonly preferredOperations?: ReadonlyArray<CalledOperation>;
+  readonly preferredOperations?: ReadonlyArray<MatchedOperation>;
   readonly config?: Readonly<Record<string, unknown>>;
   /** The auth type to run under; defaults to the first one each action sends a request under. */
   readonly authType?: string;
   /** Defaults to all of them. */
   readonly modes?: readonly ResponseCheckMode[];
-}
-
-interface CalledOperation {
-  readonly method: string;
-  readonly path: string;
-  readonly source?: string;
 }
 
 const JSON_HEADERS = { 'content-type': 'application/json' };
@@ -188,22 +189,16 @@ const capRequests = (respond?: Responder) => {
   return { respond: capped, exceeded: () => exceeded };
 };
 
-const describe = ({ method, path, source }: CalledOperation): string =>
-  `${source === undefined ? '' : `${source} `}${method.toUpperCase()} ${path}`;
+const isOperation = (operation: ContractOperation, called: MatchedOperation) =>
+  sameOperation({ ...operation, source: operation.spec.source }, called);
 
-const isOperation = (operation: ContractOperation, { method, path, source }: CalledOperation) =>
-  operation.method === method.toLowerCase() &&
-  operation.path === path &&
-  (source === undefined || operation.spec.source === source);
-
-const toCalledOperation = ({ matched }: ContractCall): CalledOperation | undefined =>
-  matched && 'method' in matched
-    ? {
-        method: matched.method.toLowerCase(),
-        path: matched.path,
-        ...(matched.source === undefined ? {} : { source: matched.source }),
-      }
+// The HTTP operation a call matched, so GraphQL and MCP calls, which have no status to vary, are left out.
+const httpOperationOf = ({ matched }: ContractCall): MatchedOperation | undefined => {
+  const operation = matchedOperationOf(matched);
+  return operation && !isGraphQLOperation(operation)
+    ? { ...operation, method: operation.method.toLowerCase() }
     : undefined;
+};
 
 // The error statuses an operation declares: exact codes, and 400 or 500 for `4XX` and `5XX`.
 const declaredErrorStatuses = (codes: readonly string[]): number[] => {
@@ -332,7 +327,7 @@ const runChecks = async ({
     // status.
     const isOptedOut = (
       mode: 'pagination' | 'errors',
-      operation: CalledOperation,
+      operation: MatchedOperation,
       status?: number
     ) => {
       const optOut = fixture.responseChecks?.[mode];
@@ -342,11 +337,7 @@ const runChecks = async ({
       const { operations } = optOut;
       const statuses = 'statuses' in optOut ? optOut.statuses : undefined;
       const matching = (operations ?? []).flatMap((ref, index) =>
-        ref.method.toLowerCase() === operation.method &&
-        ref.path === operation.path &&
-        (ref.source === undefined || ref.source === operation.source)
-          ? [index]
-          : []
+        sameOperation(ref, operation) ? [index] : []
       );
       if (operations !== undefined && matching.length === 0) {
         return false;
@@ -366,7 +357,7 @@ const runChecks = async ({
       return [
         ...(optOut.operations ?? [])
           .filter((_, index) => !reached[mode].operations.has(index))
-          .map((ref) => describe({ ...ref, method: ref.method.toLowerCase() })),
+          .map((ref) => operationLabel({ ...ref, method: ref.method.toLowerCase() })),
         ...(statuses ?? [])
           .filter((status) => !reached[mode].statuses.has(status))
           .map((status) => `HTTP ${status}`),
@@ -456,9 +447,9 @@ const runChecks = async ({
       const overridden = new Set(
         vendorCalls
           .filter(({ responseSource }) => responseSource === 'fixture')
-          .map((call) => toCalledOperation(call))
-          .filter((operation): operation is CalledOperation => operation !== undefined)
-          .map(describe)
+          .map(httpOperationOf)
+          .filter((operation): operation is MatchedOperation => operation !== undefined)
+          .map(operationLabel)
       );
       return {
         works,
@@ -531,7 +522,7 @@ const runChecks = async ({
     // still counts for the requests it made first.
     const discovered = new Map<
       string,
-      { operation: CalledOperation; input: unknown; requests: ContractRequest[] }
+      { operation: MatchedOperation; input: unknown; requests: ContractRequest[] }
     >();
     for (const input of inputs) {
       const seen: Array<{ operation: ContractOperation; request: ContractRequest }> = [];
@@ -543,8 +534,8 @@ const runChecks = async ({
       });
       await probe.runAction(action, input).catch(() => undefined);
       for (const call of probe.mock.calls.filter(({ token }) => !token)) {
-        const operation = toCalledOperation(call);
-        const key = operation && describe(operation);
+        const operation = httpOperationOf(call);
+        const key = operation && operationLabel(operation);
         if (operation && key !== undefined && !discovered.has(key)) {
           discovered.set(key, {
             operation,
@@ -559,12 +550,7 @@ const runChecks = async ({
 
     if (enabled('pagination')) {
       for (const { operation, input, requests: asked } of discovered.values()) {
-        const paginated = pagination.find(
-          (entry) =>
-            entry.operation.method.toLowerCase() === operation.method &&
-            entry.operation.path === operation.path &&
-            (entry.operation.source === undefined || entry.operation.source === operation.source)
-        );
+        const paginated = pagination.find((entry) => sameOperation(entry.operation, operation));
         if (!paginated || isOptedOut('pagination', operation)) {
           continue;
         }
@@ -582,12 +568,12 @@ const runChecks = async ({
           // the paginated operation itself, which then can't be paged.
           const withOverrides = await runWithOverrides(authTypeToRun, input);
           if (withOverrides.works) {
-            if (withOverrides.overridden.has(describe(operation))) {
+            if (withOverrides.overridden.has(operationLabel(operation))) {
               findings.push({
                 kind: 'check-skipped',
                 action,
                 check: 'pagination',
-                operation: describe(operation),
+                operation: operationLabel(operation),
               });
               continue;
             }
@@ -625,7 +611,7 @@ const runChecks = async ({
             collectionSize,
             overrides,
           });
-          const base = { action, operation: describe(operation), collectionSize };
+          const base = { action, operation: operationLabel(operation), collectionSize };
           let result: unknown;
           let failure: string | undefined;
           try {
@@ -666,11 +652,7 @@ const runChecks = async ({
       const { mock } = await open(authTypeToRun);
       for (const { operation, input } of discovered.values()) {
         const target = mock.operations.find(
-          (candidate) =>
-            candidate.protocol === 'openapi' &&
-            candidate.method.toLowerCase() === operation.method &&
-            candidate.path === operation.path &&
-            (operation.source === undefined || candidate.source === operation.source)
+          (candidate) => candidate.protocol === 'openapi' && sameOperation(candidate, operation)
         );
         const described =
           target?.protocol === 'openapi'
@@ -697,7 +679,7 @@ const runChecks = async ({
               ? { statusCode: status, headers: JSON_HEADERS, body }
               : context.next();
           const { runAction } = await open(authTypeToRun, { respond });
-          const base = { action, operation: describe(operation), status };
+          const base = { action, operation: operationLabel(operation), status };
           try {
             await runAction(action, input);
             findings.push({ kind: 'error-swallowed', ...base });

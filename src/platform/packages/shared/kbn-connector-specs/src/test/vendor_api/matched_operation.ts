@@ -18,6 +18,19 @@ export interface MatchedOperation {
   readonly path: string;
 }
 
+/** `v1 GET /items/{id}`: an operation as messages name it, with its source when it has one. */
+export const operationLabel = ({ source, method, path }: MatchedOperation): string =>
+  `${source === undefined ? '' : `${source} `}${method.toUpperCase()} ${path}`;
+
+/**
+ * Whether two operations are the same, by method in any case and path template. A side without a
+ * source matches the operation in every source.
+ */
+export const sameOperation = (a: MatchedOperation, b: MatchedOperation): boolean =>
+  a.method.toLowerCase() === b.method.toLowerCase() &&
+  a.path === b.path &&
+  (a.source === undefined || b.source === undefined || a.source === b.source);
+
 // The emulator names a GraphQL call by the operation type and root field it selects.
 const GRAPHQL_OPERATION = /^(query|mutation) (\S+)$/;
 

@@ -11,13 +11,9 @@ import type { ContractCall, OpenApiDocument } from '@kbn/connector-emulate';
 import type { StrictnessGap } from './compare_input_strictness';
 import { compareInputStrictness } from './compare_input_strictness';
 import type { JsonObject } from '../json_pointer';
-import {
-  getAtTokens,
-  isJsonObject,
-  localRefToPointer,
-  resolvePathItem,
-  toTokens,
-} from '../json_pointer';
+import { isJsonObject, resolveLocalRef } from '../json_pointer';
+import { isHttpMethod, pathItemOf } from '../openapi_paths';
+import { operationLabel } from '../matched_operation';
 
 /** An action input that accepts values the vendor rejects. */
 export interface LooseInput {
@@ -46,41 +42,17 @@ export interface CheckInputStrictnessOptions {
   readonly allowed?: readonly string[];
 }
 
-const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
-const PATH_MAPS = ['paths', 'x-ms-paths'] as const;
-/** Follows a chain of `$ref`s; deep enough for the wrappers vendors put around a scalar. */
-const REF_DEPTH = 8;
 /** How far into a request body the fields are read, enough for JSON:API's `data.attributes.x`. */
 const BODY_DEPTH = 6;
 
 const normalize = (name: string) => name.replace(/[^a-z0-9]/gi, '').toLowerCase();
-
-/** Resolves a local `$ref`, following a chain of them, so a wrapped scalar still shows its rules. */
-const resolveRefs = (document: OpenApiDocument, value: unknown): unknown => {
-  let node = value;
-  for (let step = 0; step < REF_DEPTH; step++) {
-    if (!isJsonObject(node) || typeof node.$ref !== 'string') {
-      return node;
-    }
-    const pointer = localRefToPointer(node.$ref);
-    if (pointer === undefined) {
-      return node;
-    }
-    const target = getAtTokens(document, toTokens(pointer));
-    if (target === undefined || target === node) {
-      return node;
-    }
-    node = target;
-  }
-  return node;
-};
 
 /**
  * Resolves the `$ref`s a comparison reads: the schema itself and the branches of its
  * combinators, so `allOf: [{ $ref }]` still shows the vendor's constraints.
  */
 const resolveSchema = (document: OpenApiDocument, value: unknown, depth = 2): unknown => {
-  const resolved = resolveRefs(document, value);
+  const resolved = resolveLocalRef(document, value);
   if (!isJsonObject(resolved) || depth <= 0) {
     return resolved;
   }
@@ -93,12 +65,6 @@ const resolveSchema = (document: OpenApiDocument, value: unknown, depth = 2): un
   }
   return copy;
 };
-
-const pathItemsOf = (document: OpenApiDocument): Array<[string, unknown]> =>
-  PATH_MAPS.flatMap((key) => {
-    const map = (document as JsonObject)[key];
-    return isJsonObject(map) ? Object.entries(map) : [];
-  });
 
 /** A vendor parameter or request body property the action feeds. */
 interface VendorField {
@@ -152,7 +118,7 @@ const bodyPropertiesOf = (
 };
 
 const bodyFieldsOf = (document: OpenApiDocument, operation: JsonObject): VendorField[] => {
-  const body = resolveRefs(document, operation.requestBody);
+  const body = resolveLocalRef(document, operation.requestBody);
   if (!isJsonObject(body) || !isJsonObject(body.content)) {
     return [];
   }
@@ -166,34 +132,30 @@ const fieldsOf = (
   method: string,
   path: string
 ): { fields: VendorField[]; template?: string } => {
-  for (const [template, value] of pathItemsOf(document)) {
-    const pathItem = resolveRefs(document, resolvePathItem(document, value));
-    if (!isJsonObject(pathItem)) {
-      continue;
-    }
-    const operation = pathItem[method.toLowerCase()];
-    if (template !== path || !isJsonObject(operation) || !METHODS.includes(method.toLowerCase())) {
-      continue;
-    }
-    const byKey = new Map<string, JsonObject>();
-    for (const list of [pathItem.parameters, operation.parameters]) {
-      for (const entry of Array.isArray(list) ? list : []) {
-        const parameter = resolveRefs(document, entry);
-        if (isJsonObject(parameter) && typeof parameter.name === 'string') {
-          byKey.set(`${parameter.in}:${parameter.name}`, parameter);
-        }
+  const pathItem = pathItemOf(document, path);
+  const operation = isHttpMethod(method.toLowerCase())
+    ? pathItem?.[method.toLowerCase()]
+    : undefined;
+  if (!pathItem || !isJsonObject(operation)) {
+    return { fields: [] };
+  }
+  const byKey = new Map<string, JsonObject>();
+  for (const list of [pathItem.parameters, operation.parameters]) {
+    for (const entry of Array.isArray(list) ? list : []) {
+      const parameter = resolveLocalRef(document, entry);
+      if (isJsonObject(parameter) && typeof parameter.name === 'string') {
+        byKey.set(`${parameter.in}:${parameter.name}`, parameter);
       }
     }
-    const parameters = [...byKey.values()].map((parameter) => ({
-      label: `${parameter.in} ${parameter.name}`,
-      name: String(parameter.name),
-      path: String(parameter.name),
-      in: String(parameter.in),
-      schema: resolveSchema(document, parameter.schema),
-    }));
-    return { fields: [...parameters, ...bodyFieldsOf(document, operation)], template };
   }
-  return { fields: [] };
+  const parameters = [...byKey.values()].map((parameter) => ({
+    label: `${parameter.in} ${parameter.name}`,
+    name: String(parameter.name),
+    path: String(parameter.name),
+    in: String(parameter.in),
+    schema: resolveSchema(document, parameter.schema),
+  }));
+  return { fields: [...parameters, ...bodyFieldsOf(document, operation)], template: path };
 };
 
 /** Every leaf of a generated input, by dotted path. Arrays report their items' own paths. */
@@ -402,7 +364,7 @@ export const checkInputStrictness = ({
       const { fields, template } = fieldsOf(document, matched.method, matched.path);
       const url = call.request.split(' ').at(-1) ?? '';
       const sent = template === undefined ? {} : pathValues(template, url);
-      const operation = `${matched.method.toUpperCase()} ${matched.path}`;
+      const operation = operationLabel({ method: matched.method, path: matched.path });
       const fed = fields.flatMap(
         (field) => inputFor(field, leaves, field.in === 'path' ? sent[field.name] : undefined) ?? []
       );

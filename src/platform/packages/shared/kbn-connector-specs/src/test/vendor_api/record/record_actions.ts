@@ -30,7 +30,7 @@ import type { GeneratedInputs, RejectedInput } from './generate_action_inputs';
 import { generateActionInputs, toInputJsonSchema } from './generate_action_inputs';
 import type { ManifestCall, ManifestOperation } from '../manifest';
 import { matchesPathTemplate } from '../manifest';
-import { matchedOperationOf } from '../matched_operation';
+import { matchedOperationOf, operationLabel } from '../matched_operation';
 import { errorMessage } from '../values';
 
 const SAFE_METHODS = new Set(['get', 'head', 'options']);
@@ -423,7 +423,9 @@ export const recordActions = async ({
           if (violations.length > 0) {
             // Named by operation, so the runs of one action report each shortfall once.
             const named = matchedOperationOf(matched);
-            const operation = named ? `${named.method.toUpperCase()} ${named.path}` : request;
+            const operation = named
+              ? operationLabel({ method: named.method, path: named.path })
+              : request;
             findings.push({
               kind: 'insufficient-scope',
               action,
@@ -487,7 +489,7 @@ export const recordActions = async ({
         responseViolations.length > 0 &&
         fixture.responses?.some((response) => isOperation(response, matched))
       ) {
-        const operation = `${named.method.toUpperCase()} ${named.path}`;
+        const operation = operationLabel({ method: named.method, path: named.path });
         findings.push({
           kind: 'rejected-response',
           action,
@@ -498,7 +500,7 @@ export const recordActions = async ({
     }
     for (const query of queries.filter((candidate) => !usedQueries.has(candidate))) {
       const operation =
-        'name' in query ? query.name : `${query.method.toUpperCase()} ${query.path}`;
+        'name' in query ? query.name : operationLabel({ method: query.method, path: query.path });
       findings.push({ kind: 'unused-query', action, operation });
     }
     const strictness = checkInputStrictness({
