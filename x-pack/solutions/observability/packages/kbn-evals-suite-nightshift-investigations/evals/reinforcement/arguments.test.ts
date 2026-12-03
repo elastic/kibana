@@ -343,7 +343,7 @@ describe('submissionsForTree', () => {
   });
 });
 
-describe('grading accepted submits', () => {
+describe('grading every submit for a tree', () => {
   const TREE_ID = 'symptom:eql-slo-burn-rate';
   const CONFIRMED = '{"status":"confirmed","candidate":"pod deleted"}';
   const reinforcing: SubmitArguments = {
@@ -385,30 +385,46 @@ describe('grading accepted submits', () => {
     expect(reinforcesTree(submissions, TREE_ID)).toBe(true);
   });
 
-  it('fails when the only causal path came from a submit the tool rejected', () => {
-    const submissions = [{ ...reinforcing, rejected: true }, noChange];
+  it('fails when the stored counts show the run did not reinforce the tree', () => {
+    // The submit carrying the causal path was rejected, so nothing was reinforced.
+    const submissions = [reinforcing, noChange];
 
     const { score, explanation } = gradeSubmissions({
       submissions,
       prior,
       submitted,
       response: CONFIRMED,
+      reinforced: false,
     });
 
     expect(score).toBe(0);
-    expect(explanation).toContain(`causal_path for ${TREE_ID} is empty`);
-    expect(reinforcesTree(submissions, TREE_ID)).toBe(false);
+    expect(explanation).toContain(`the run did not reinforce ${TREE_ID}`);
+    expect(reinforcesTree(submissions, TREE_ID, false)).toBe(false);
   });
 
-  it('grades the last accepted submit, not a rejected retry after it', () => {
+  it('passes on stored counts that show the tree was reinforced', () => {
     const { score } = gradeSubmissions({
-      submissions: [reinforcing, { summary: 'Broken retry.', traversals: [], rejected: true }],
+      submissions: [reinforcing, noChange],
       prior,
       submitted,
       response: CONFIRMED,
+      reinforced: true,
     });
 
     expect(score).toBe(1);
+  });
+
+  it('fails a tree the run reinforced when the response confirms no cause', () => {
+    const { score, explanation } = gradeSubmissions({
+      submissions: [noChange],
+      prior,
+      submitted,
+      response: 'No cause was confirmed.',
+      reinforced: true,
+    });
+
+    expect(score).toBe(0);
+    expect(explanation).toContain(`the run reinforced ${TREE_ID}`);
   });
 
   it('fails an earlier causal path that no longer carries ✅ on the submitted tree', () => {
@@ -421,35 +437,6 @@ describe('grading accepted submits', () => {
 
     expect(score).toBe(0);
     expect(explanation).toContain('causal_path edges must carry ✅');
-  });
-
-  it('still grades the submits when the tool rejected every one', () => {
-    const { score, explanation } = gradeSubmissions({
-      submissions: [{ ...noChange, rejected: true }],
-      prior,
-      submitted,
-      response: CONFIRMED,
-    });
-
-    expect(score).toBe(0);
-    expect(explanation).toContain('Graded rejected');
-  });
-
-  it('counts a submit for the trees it saved when the tool rejected another tree', () => {
-    const OTHER_ID = 'symptom:es-proxy-errors';
-    const partlyRejected: SubmitArguments = { ...reinforcing, rejected_tree_ids: [OTHER_ID] };
-    const savedHere = submissionsForTree([partlyRejected, noChange], TREE_ID);
-    const notSavedHere = submissionsForTree(
-      [{ ...reinforcing, rejected_tree_ids: [TREE_ID] }, noChange],
-      TREE_ID
-    );
-
-    expect(
-      gradeSubmissions({ submissions: savedHere, prior, submitted, response: CONFIRMED })
-    ).toEqual(expect.objectContaining({ score: 1 }));
-    expect(
-      gradeSubmissions({ submissions: notSavedHere, prior, submitted, response: CONFIRMED }).score
-    ).toBe(0);
   });
 
   it('fails an earlier merge that the submitted tree does not reflect', () => {

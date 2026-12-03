@@ -49,48 +49,25 @@ export const agentTraceId = (traceId: string | string[] | undefined): string | u
   return ids.at(-1);
 };
 
-const submitSteps = (steps: readonly ConversationRoundStep[] | undefined) =>
-  (steps ?? [])
-    .filter(isToolCallStep)
-    .filter((step) => step.tool_id === DECISION_TREE_SUBMIT_TOOL_ID);
-
-const isRejected = (step: ReturnType<typeof submitSteps>[number]): boolean =>
-  step.results.some((result) => result.type === ToolResultType.error);
-
 /** True when the last submit call returned a tool error. A completed step can still have been rejected. */
 export const lastSubmitRejected = (
   steps: readonly ConversationRoundStep[] | undefined
 ): boolean => {
-  const last = submitSteps(steps).at(-1);
-  return last ? isRejected(last) : false;
+  const submits = (steps ?? [])
+    .filter(isToolCallStep)
+    .filter((step) => step.tool_id === DECISION_TREE_SUBMIT_TOOL_ID);
+  const last = submits.at(-1);
+  return last?.results.some((result) => result.type === ToolResultType.error) ?? false;
 };
 
-/**
- * The tree ids a rejected submit did not save. The tool saves the trees that passed and rejects
- * the rest, so a rejection is per tree; an error without ids comes from outside that path.
- */
-const rejectedTreeIds = (step: ReturnType<typeof submitSteps>[number]): string[] | undefined => {
-  for (const result of step.results) {
-    if (result.type !== ToolResultType.error) continue;
-    const ids = (result.data as { rejected_tree_ids?: unknown }).rejected_tree_ids;
-    if (Array.isArray(ids)) return ids.filter((id): id is string => typeof id === 'string');
-  }
-  return undefined;
-};
-
-/**
- * Arguments of each submit call, so a micro-eval can grade them without a persisted conversation.
- * A rejected call carries `rejected_tree_ids`, the trees it did not save, or `rejected: true` when
- * the error names no trees.
- */
+/** Arguments of each submit call, so a micro-eval can grade them without a persisted conversation. */
 export const submitArgumentsJson = (
   steps: readonly ConversationRoundStep[] | undefined
 ): string => {
-  const submissions = submitSteps(steps).map((step) => {
-    if (!isRejected(step)) return step.params;
-    const ids = rejectedTreeIds(step);
-    return ids ? { ...step.params, rejected_tree_ids: ids } : { ...step.params, rejected: true };
-  });
+  const submissions = (steps ?? [])
+    .filter(isToolCallStep)
+    .filter((step) => step.tool_id === DECISION_TREE_SUBMIT_TOOL_ID)
+    .map((step) => step.params);
   const json = JSON.stringify(submissions);
   if (json.length <= SUBMIT_ARGUMENTS_JSON_LIMIT) return json;
   const last = JSON.stringify(submissions.slice(-1));

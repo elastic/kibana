@@ -33,13 +33,6 @@ export interface SubmitArguments {
   symptom_trees?: SymptomTreeSubmission[];
   traversals?: TraversalSubmission[];
   summary?: string;
-  /**
-   * Set by the reinforce step when the submit returned an error naming no trees. On a submit
-   * narrowed to one tree, true when the tool did not save that tree.
-   */
-  rejected?: boolean;
-  /** Set by the reinforce step: the trees a rejected submit did not save. It saved the others. */
-  rejected_tree_ids?: string[];
 }
 
 /** A tool call from the investigator round that the reinforcement agent replays. */
@@ -111,5 +104,7 @@ export interface ReinforcementTaskOutput {
     tree_id: string;
     prior_mermaid?: string;
     submitted_mermaid?: string;
+    /** Whether this run's writes reinforced an edge of the tree, read from its stored counts. */
+    reinforced?: boolean;
   }>;
 }

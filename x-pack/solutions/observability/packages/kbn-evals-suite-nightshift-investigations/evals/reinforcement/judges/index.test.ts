@@ -127,7 +127,7 @@ describe('submitArgumentsEvaluator', () => {
       { live: true }
     );
 
-    expect(graded.explanation).toContain('no tree has a causal_path');
+    expect(graded.explanation).toContain('the run reinforced no tree');
     expect(graded.score).toBe(0);
   });
 });

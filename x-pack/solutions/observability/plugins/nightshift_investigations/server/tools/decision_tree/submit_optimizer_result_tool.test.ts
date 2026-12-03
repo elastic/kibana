@@ -849,7 +849,7 @@ describe('nightshift_submit_optimizer_result counts', () => {
     expect('results' in result && result.results[0]).toEqual(
       expect.objectContaining({
         type: ToolResultType.error,
-        data: { message: expect.stringMatching(message), rejected_tree_ids: [TREE_ID] },
+        data: { message: expect.stringMatching(message) },
       })
     );
     expect(store.commit).not.toHaveBeenCalled();
@@ -1232,10 +1232,7 @@ describe('nightshift_submit_optimizer_result counts', () => {
       expect('results' in result && result.results[0]).toEqual(
         expect.objectContaining({
           type: ToolResultType.error,
-          data: {
-            message: expect.stringContaining(`${TREE_ID} no longer exists`),
-            rejected_tree_ids: [TREE_ID],
-          },
+          data: { message: expect.stringContaining(`${TREE_ID} no longer exists`) },
         })
       );
     });
@@ -1339,25 +1336,6 @@ describe('nightshift_submit_optimizer_result counts', () => {
     };
     const getProvenance = () => provenanceFields;
 
-    it('lists only the trees it did not save when it saves some and rejects others', async () => {
-      const store = createStore(stored(FULL_TREE));
-      const { submit } = createTool({
-        store,
-        files: { [ABSOLUTE_PATH]: markdownFor(FULL_TREE) },
-      });
-
-      const result = await submit({ symptom_trees: [mainSubmission(), otherSubmission] });
-
-      expect(resultOf(result)).toEqual({
-        type: ToolResultType.error,
-        data: {
-          message: expect.stringContaining('1 other tree(s) were saved successfully.'),
-          rejected_tree_ids: [OTHER_TREE_ID],
-        },
-      });
-      expect(commitsFor(store, TREE_ID)).toHaveLength(1);
-    });
-
     it('keeps a tree created by an earlier attempt of the turn tentative on the retry', async () => {
       const store = createStore();
       store.get.mockResolvedValueOnce(undefined).mockResolvedValue(stored(CAUSAL_TREE));
@@ -1399,10 +1377,7 @@ describe('nightshift_submit_optimizer_result counts', () => {
       expect(resultOf(result)).toEqual(
         expect.objectContaining({
           type: ToolResultType.error,
-          data: {
-            message: expect.stringMatching(/Submit each tree once in symptom_trees/),
-            rejected_tree_ids: [TREE_ID],
-          },
+          data: { message: expect.stringMatching(/Submit each tree once in symptom_trees/) },
         })
       );
       expect(store.commit).not.toHaveBeenCalled();
@@ -1673,12 +1648,7 @@ describe('nightshift_submit_optimizer_result counts', () => {
         });
 
         const first = await submit({ symptom_trees: [mainSubmission()] });
-        expect(resultOf(first)).toEqual(
-          expect.objectContaining({
-            type: ToolResultType.error,
-            data: expect.objectContaining({ rejected_tree_ids: [] }),
-          })
-        );
+        expect(resultOf(first).type).toBe(ToolResultType.error);
         expect(onAppliedWrite).toHaveBeenCalledWith(
           'default__conv-1',
           expect.objectContaining({
@@ -1710,10 +1680,7 @@ describe('nightshift_submit_optimizer_result counts', () => {
 
         expect(resultOf(second)).toEqual({
           type: ToolResultType.error,
-          data: {
-            message: expect.stringContaining(`- ${TREE_ID}: ${error.message}`),
-            rejected_tree_ids: [TREE_ID],
-          },
+          data: { message: expect.stringContaining(`- ${TREE_ID}: ${error.message}`) },
         });
 
         const third = await submit({ symptom_trees: [mainSubmission()] });
