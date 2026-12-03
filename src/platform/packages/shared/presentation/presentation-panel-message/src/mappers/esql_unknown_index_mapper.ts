@@ -30,5 +30,6 @@ export const mapEsqlUnknownIndex: PanelMessageMapper = (
   );
   if (!panelMessage) return undefined;
 
+  // The inspector shows the raw Elasticsearch error, which is more useful than a stack trace here.
   return { ...panelMessage, onViewDetails: unknownIndexError.openInInspector };
 };

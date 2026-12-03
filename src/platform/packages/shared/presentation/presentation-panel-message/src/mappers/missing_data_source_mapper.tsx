@@ -13,6 +13,7 @@ import { EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { MissingDataSourceError } from '../errors/missing_data_source_error';
+import { openStackTraceModal } from '../utils/open_stack_trace_modal';
 import type { PanelMessageProps } from '../types';
 import type { PanelMessageMapper } from './types';
 
@@ -37,6 +38,7 @@ export const mapMissingDataSource: PanelMessageMapper = (
         values={{ count, names: <DataSourceNames names={names} /> }}
       />
     ),
+    onViewDetails: () => openStackTraceModal(error),
     'data-test-subj': 'dataSourceNotFoundMessage',
   };
 };
