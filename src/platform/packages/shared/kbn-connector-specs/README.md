@@ -459,6 +459,10 @@ The connector doc page (`docs/reference/connectors-kibana/{type}-action-type.md`
 
 ## Authentication Patterns
 
+When adding an auth type, put its implementation and tests in `src/auth_types` and add a CODEOWNERS rule for the implementing team. Export the definition from `src/all_auth_types.ts`. If it needs Node-only code, export the server implementation from `server.ts` under the same name and reuse the shared schema.
+
+The auth type contract suite in `server.test.ts` checks every registered type. Add tests for the auth type's own behavior, including how it uses credentials and handles errors, with external requests mocked.
+
 ### Header-Based Authentication
 
 ```typescript
