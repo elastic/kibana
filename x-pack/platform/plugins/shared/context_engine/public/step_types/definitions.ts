@@ -6,6 +6,9 @@
  */
 
 import type { PublicStepDefinition } from '@kbn/workflows-extensions/public';
+import { createKiStepDefinition } from './create_ki';
+import { updateKiStepDefinition } from './update_ki';
+import { deleteKiStepDefinition } from './delete_ki';
 import { VerifyKiStepDefinition } from './verify_ki_step';
 import { gatherMaintenanceStepDefinition } from './gather_maintenance';
 import { applyMaintenanceChangesStepDefinition } from './apply_maintenance_changes';
@@ -21,12 +24,11 @@ import { loadSessionTranscriptsStepDefinition } from './load_session_transcripts
 import { applyDreamChangesStepDefinition } from './apply_dream_changes';
 import { applyDreamRelationshipsStepDefinition } from './apply_dream_relationships';
 
-export { createKiStepDefinition } from './create_ki';
-export { updateKiStepDefinition } from './update_ki';
-export { deleteKiStepDefinition } from './delete_ki';
-
-/** The steps registered whatever the Context Engine setting, like on the server. */
-export const ungatedStepDefinitions: readonly PublicStepDefinition[] = [
+/** Every Context Engine workflow step, as the server registers them. */
+export const contextEngineStepDefinitions: readonly PublicStepDefinition[] = [
+  createKiStepDefinition,
+  updateKiStepDefinition,
+  deleteKiStepDefinition,
   VerifyKiStepDefinition,
   gatherMaintenanceStepDefinition,
   applyMaintenanceChangesStepDefinition,

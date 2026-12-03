@@ -38,11 +38,4 @@ export const CLIENT_REGISTRATION_EXCEPTIONS: readonly string[] = [
   // @elastic/nightshift — significant_events
   'significantEvents.classifyDetections',
   'significantEvents.resolveModel',
-
-  // @elastic/context-eng — context_engine
-  // The client registers these only when the `contextEngine:enabled` advanced setting is on,
-  // while the server registers them whatever the setting.
-  'context-engine.createKi',
-  'context-engine.deleteKi',
-  'context-engine.updateKi',
 ];
