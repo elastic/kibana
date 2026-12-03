@@ -5,9 +5,18 @@
  * 2.0.
  */
 
-import { randomUUID } from 'crypto';
+import { createHash } from 'crypto';
+import type { VerifiedSshIdentity } from '@kbn/connector-schemas/ssh_host';
 import type { ConnectorCallContext } from './execute_in_connector';
-import { execScript, uploadFile } from './execute_in_connector';
+import {
+  describeVerifiedIdentity,
+  execScript,
+  RemoteJobOutcomeUnknownError,
+  SSH_IDENTITY_UNKNOWN_MESSAGE,
+  uploadFile,
+} from './execute_in_connector';
+
+export { RemoteJobOutcomeUnknownError };
 
 /** Each SSH login gets its own private root, so connectors using different accounts do not collide. */
 const REMOTE_HOST_JOB_ROOT_PATTERN = /^\/tmp\/wf_remote_host_\d+$/;
@@ -20,6 +29,19 @@ const SSH_PERMANENT_FAILURE_PATTERN =
 
 /** Job directories older than this are removed when a new job is prepared. Terminal state is kept until then, but env.sh and script.sh are removed as soon as the job ends. */
 const STALE_JOB_DIR_DAYS = 2;
+
+/** Matches the ssh2 exec buffer cap. Each remote stream stops growing at this size. */
+export const REMOTE_STREAM_CAP_BYTES = 100 * 1024 * 1024;
+
+/** Enforced on the remote host, so the command stops even if Kibana is no longer polling. */
+export const REMOTE_JOB_MAX_RUNTIME_MS = 24 * 60 * 60 * 1000;
+const REMOTE_JOB_MAX_RUNTIME_SEC = REMOTE_JOB_MAX_RUNTIME_MS / 1000;
+
+const UNCERTAIN_LAUNCH_MESSAGE =
+  'A previous launch for this step did not record a process, so the remote job outcome is unknown.';
+const MISSING_PIN_MESSAGE =
+  'The SSH connector has no pinned host key, so the remote job outcome is unknown.';
+const MISSING_DIRECTORY_MESSAGE = 'The remote job directory is gone, so its outcome is unknown.';
 
 export class RemoteHostUnreachableError extends Error {
   constructor(detail: string) {
@@ -43,10 +65,12 @@ export interface RemoteHostJobStatus {
   exitCode: number;
   output?: string;
   pid?: number;
+  stdoutTruncated?: boolean;
+  stderrTruncated?: boolean;
 }
 
 interface JobStatusPayload {
-  status: 'running' | 'terminated' | 'lost';
+  status: 'running' | 'terminated' | 'lost' | 'unknown';
   exitCode: number;
   stdout: string;
   stderr: string;
@@ -54,9 +78,22 @@ interface JobStatusPayload {
   stderrOffset: number;
   output: string;
   pid?: number | null;
+  stdoutTruncated?: boolean;
+  stderrTruncated?: boolean;
+  probe?: 'prepare' | 'unknown';
+  root?: string;
 }
 
-const createJobId = (): string => randomUUID();
+/** Same directory for a retried start of one step run, including a foreach or while iteration. */
+export const createStableJobId = (parts: {
+  executionId: string;
+  stepId: string;
+  iteration?: number;
+}): string =>
+  createHash('sha256')
+    .update(`${parts.executionId}\0${parts.stepId}\0${parts.iteration ?? ''}`)
+    .digest('hex')
+    .slice(0, 32);
 
 /** Shell expression for the job directory. Expands inside double quotes on the remote host. */
 export const getWorkdir = (jobId: string): string => `${REMOTE_HOST_JOB_ROOT_EXPRESSION}/${jobId}`;
@@ -99,6 +136,10 @@ export const parseJobStatus = (stdout: string): RemoteHostJobStatus => {
   const decode = (value: string): string =>
     value ? Buffer.from(value, 'base64').toString('utf-8') : '';
 
+  if (payload.status === 'unknown' || payload.probe === 'unknown') {
+    throw new RemoteJobOutcomeUnknownError(MISSING_DIRECTORY_MESSAGE);
+  }
+
   const output = decode(payload.output);
   const status =
     payload.status === 'terminated' || payload.status === 'lost' ? payload.status : 'running';
@@ -116,6 +157,8 @@ export const parseJobStatus = (stdout: string): RemoteHostJobStatus => {
     exitCode: payload.exitCode,
     output: output === '' ? undefined : output,
     ...(pid != null ? { pid } : {}),
+    ...(payload.stdoutTruncated === true ? { stdoutTruncated: true } : {}),
+    ...(payload.stderrTruncated === true ? { stderrTruncated: true } : {}),
   };
 };
 
@@ -156,6 +199,11 @@ STDERR=$(_b64_from ${stderrOffset} "$STDERR_N" "${stderrFile}")
 STDOUT_END=$(( ${stdoutOffset} + STDOUT_N ))
 STDERR_END=$(( ${stderrOffset} + STDERR_N ))`;
 
+const truncationFlags = (workdir: string): string => `STDOUT_TRUNCATED=false
+STDERR_TRUNCATED=false
+if [ -f "${workdir}/stdout.truncated" ] || [ "\${STDOUT_SIZE:-0}" -ge ${REMOTE_STREAM_CAP_BYTES} ]; then STDOUT_TRUNCATED=true; fi
+if [ -f "${workdir}/stderr.truncated" ] || [ "\${STDERR_SIZE:-0}" -ge ${REMOTE_STREAM_CAP_BYTES} ]; then STDERR_TRUNCATED=true; fi`;
+
 const printTerminatedStatus = (
   workdir: string,
   stdoutOffset: number,
@@ -182,8 +230,9 @@ OUTPUT=''
 if [ -f "${outputFile}" ]; then
   ${sizeGuard}OUTPUT=$(_b64_from 0 "$(_fsize "${outputFile}")" "${outputFile}")
 fi
-printf '{"status":"terminated","exitCode":%s,"stdout":"%s","stderr":"%s","stdoutOffset":%s,"stderrOffset":%s,"output":"%s"}\\n' \\
-  "$EXIT_CODE" "$STDOUT" "$STDERR" "$STDOUT_END" "$STDERR_END" "$OUTPUT"`;
+${truncationFlags(workdir)}
+printf '{"status":"terminated","exitCode":%s,"stdout":"%s","stderr":"%s","stdoutOffset":%s,"stderrOffset":%s,"output":"%s","stdoutTruncated":%s,"stderrTruncated":%s}\\n' \\
+  "$EXIT_CODE" "$STDOUT" "$STDERR" "$STDOUT_END" "$STDERR_END" "$OUTPUT" "$STDOUT_TRUNCATED" "$STDERR_TRUNCATED"`;
 };
 
 const printRunningStatus = (
@@ -195,8 +244,9 @@ const printRunningStatus = (
   const stderrFile = `${workdir}/stderr.txt`;
 
   return `${readStreamsScript(stdoutFile, stderrFile, stdoutOffset, stderrOffset)}
-printf '{"status":"running","exitCode":0,"stdout":"%s","stderr":"%s","stdoutOffset":%s,"stderrOffset":%s,"output":""}\\n' \\
-  "$STDOUT" "$STDERR" "$STDOUT_END" "$STDERR_END"`;
+${truncationFlags(workdir)}
+printf '{"status":"running","exitCode":0,"stdout":"%s","stderr":"%s","stdoutOffset":%s,"stderrOffset":%s,"output":"","stdoutTruncated":%s,"stderrTruncated":%s}\\n' \\
+  "$STDOUT" "$STDERR" "$STDOUT_END" "$STDERR_END" "$STDOUT_TRUNCATED" "$STDERR_TRUNCATED"`;
 };
 
 const printLostStatus = (workdir: string, stdoutOffset: number, stderrOffset: number): string => {
@@ -204,6 +254,7 @@ const printLostStatus = (workdir: string, stdoutOffset: number, stderrOffset: nu
   const stderrFile = `${workdir}/stderr.txt`;
 
   return `${readStreamsScript(stdoutFile, stderrFile, stdoutOffset, stderrOffset, 0)}
+${truncationFlags(workdir)}
 case "$PID" in
   ''|*[!0-9]*) LOST_PID=null ;;
   *) LOST_PID=$PID ;;
@@ -212,8 +263,8 @@ if [ "$LOST_PID" != null ]; then
   kill -9 -"$LOST_PID" 2>/dev/null || true
 fi
 rm -f "${workdir}/env.sh" "${workdir}/script.sh"
-printf '{"status":"lost","exitCode":0,"pid":%s,"stdout":"%s","stderr":"%s","stdoutOffset":%s,"stderrOffset":%s,"output":""}\\n' \\
-  "$LOST_PID" "$STDOUT" "$STDERR" "$STDOUT_END" "$STDERR_END"`;
+printf '{"status":"lost","exitCode":0,"pid":%s,"stdout":"%s","stderr":"%s","stdoutOffset":%s,"stderrOffset":%s,"output":"","stdoutTruncated":%s,"stderrTruncated":%s}\\n' \\
+  "$LOST_PID" "$STDOUT" "$STDERR" "$STDOUT_END" "$STDERR_END" "$STDOUT_TRUNCATED" "$STDERR_TRUNCATED"`;
 };
 
 /** PID still alive reports running. A gone PID reads code.txt: present is a normal exit, missing is lost. */
@@ -242,7 +293,23 @@ const buildLauncherScript = (workdir: string, scriptFile: string, maxBytes: numb
   const codeFile = `${workdir}/code.txt`;
   const pidFile = `${workdir}/pid.txt`;
   // $$ is the wrapper that writes code.txt. $! is the setsid parent, which exits when setsid forks.
-  const jobCmd = `echo $$ > "${pidFile}"; WORKDIR="${workdir}" bash "${scriptFile}" < /dev/null > "${stdoutFile}" 2>"${stderrFile}"; echo $? > "${codeFile}"; rm -f "${workdir}/env.sh" "${scriptFile}"`;
+  const cap = REMOTE_STREAM_CAP_BYTES;
+  const jobCmd = [
+    `echo $$ > "${pidFile}"`,
+    `( sleep ${REMOTE_JOB_MAX_RUNTIME_SEC}; kill -9 -$$ >/dev/null 2>&1 || kill -9 $$ >/dev/null 2>&1 || true ) &`,
+    `echo $! > "${workdir}/watchdog.pid"`,
+    `mkfifo "${workdir}/stdout.fifo" "${workdir}/stderr.fifo"`,
+    `head -c ${cap} < "${workdir}/stdout.fifo" > "${stdoutFile}" &`,
+    `head -c ${cap} < "${workdir}/stderr.fifo" > "${stderrFile}" &`,
+    `WORKDIR="${workdir}" bash "${scriptFile}" < /dev/null > "${workdir}/stdout.fifo" 2> "${workdir}/stderr.fifo"`,
+    `echo $? > "${codeFile}"`,
+    `kill $(cat "${workdir}/watchdog.pid") >/dev/null 2>&1 || true`,
+    `wait || true`,
+    `if [ $(wc -c < "${stdoutFile}" | tr -d " ") -ge ${cap} ]; then echo 1 > "${workdir}/stdout.truncated"; fi`,
+    `if [ $(wc -c < "${stderrFile}" | tr -d " ") -ge ${cap} ]; then echo 1 > "${workdir}/stderr.truncated"; fi`,
+    `rm -f "${workdir}/env.sh" "${scriptFile}" "${workdir}/stdout.fifo" "${workdir}/stderr.fifo"`,
+    // Newlines, not '; '. A command that already ends in '&' plus a semicolon is a bash syntax error.
+  ].join('\n');
 
   return `#!/bin/bash
 ${BASH_STATUS_HELPERS}
@@ -275,15 +342,42 @@ const buildStatusScript = (
   maxBytes: number
 ): string => {
   return `#!/bin/bash
+if [ ! -d "${workdir}" ]; then
+  printf '{"status":"unknown"}\\n'
+  exit 0
+fi
 ${BASH_STATUS_HELPERS}
 ${buildStatusDecision(workdir, stdoutOffset, stderrOffset, maxBytes)}
 `;
 };
 
 const buildKillScript = (workdir: string): string => `#!/bin/bash
+PID=""
 if [ -f "${workdir}/pid.txt" ]; then
   PID=$(cat "${workdir}/pid.txt")
-  kill -9 -$PID 2>/dev/null || kill -9 $PID 2>/dev/null || true
+fi
+if [ -z "$PID" ]; then
+  printf '{"confirmed":false}\\n'
+  exit 0
+fi
+kill -9 -$PID 2>/dev/null || kill -9 $PID 2>/dev/null || true
+if kill -0 "$PID" 2>/dev/null; then
+  printf '{"confirmed":false}\\n'
+  exit 0
+fi
+if [ -f "${workdir}/watchdog.pid" ]; then
+  kill -9 "$(cat "${workdir}/watchdog.pid")" 2>/dev/null || true
+fi
+rm -rf "${workdir}"
+printf '{"confirmed":true}\\n'
+`;
+
+const buildCleanupScript = (workdir: string): string => `#!/bin/bash
+if [ -f "${workdir}/pid.txt" ]; then
+  PID=$(cat "${workdir}/pid.txt")
+  if [ -n "$PID" ] && kill -0 "$PID" 2>/dev/null; then
+    exit 0
+  fi
 fi
 rm -rf "${workdir}"
 `;
@@ -302,9 +396,10 @@ ${variable}=$(printf '%s' '${encoded}' | base64 -d; echo x)
 ${variable}=\${${variable}%x}`;
 };
 
-const buildPrepareScript = (jobId: string): string => `#!/bin/bash
+const buildProbeScript = (jobId: string): string => `#!/bin/bash
 umask 077
 ROOT="${REMOTE_HOST_JOB_ROOT_EXPRESSION}"
+JOB="$ROOT/${jobId}"
 mkdir -p -m 700 "$ROOT" || exit 1
 if [ -L "$ROOT" ] || [ ! -O "$ROOT" ]; then
   echo "Unsafe job root $ROOT" >&2
@@ -312,21 +407,62 @@ if [ -L "$ROOT" ] || [ ! -O "$ROOT" ]; then
 fi
 chmod 700 "$ROOT" || exit 1
 find "$ROOT" -mindepth 1 -maxdepth 1 -type d -mtime +${STALE_JOB_DIR_DAYS} -exec rm -rf {} + 2>/dev/null || true
-mkdir -m 700 "$ROOT/${jobId}" || exit 1
-printf '%s\\n' "$ROOT"
+if [ ! -d "$JOB" ]; then
+  if mkdir -m 700 "$JOB" 2>/dev/null; then
+    printf '{"probe":"prepare","root":"%s"}\\n' "$ROOT"
+    exit 0
+  fi
+fi
+if [ -f "$JOB/pid.txt" ] || [ -f "$JOB/code.txt" ]; then
+${BASH_STATUS_HELPERS}
+${buildStatusDecision('$JOB', 0, 0, 0)}
+  exit 0
+fi
+printf '{"probe":"unknown"}\\n'
 `;
 
-const prepareWorkdir = async (ctx: ConnectorCallContext, jobId: string): Promise<string> => {
-  const { stdout, stderr, code } = await execScript(ctx, buildPrepareScript(jobId));
-  if (code !== 0) {
-    throw new Error(`Failed to prepare remote job directory: ${stderr}`);
+interface ProbeOutcome {
+  kind: 'prepare' | 'adopt' | 'unknown';
+  root?: string;
+  status?: RemoteHostJobStatus;
+}
+
+const parseProbe = (stdout: string): ProbeOutcome => {
+  const line = stdout.trim().split('\n').at(-1) ?? '';
+  let payload: JobStatusPayload;
+  try {
+    payload = JSON.parse(line) as JobStatusPayload;
+  } catch {
+    throw new Error(`Remote job directory has an unexpected path: ${line}`);
   }
 
-  const root = stdout.trim().split('\n').at(-1) ?? '';
-  if (!REMOTE_HOST_JOB_ROOT_PATTERN.test(root)) {
-    throw new Error(`Remote job directory has an unexpected path: ${root}`);
+  if (payload.probe === 'prepare') {
+    const root = payload.root ?? '';
+    if (!REMOTE_HOST_JOB_ROOT_PATTERN.test(root)) {
+      throw new Error(`Remote job directory has an unexpected path: ${root}`);
+    }
+    return { kind: 'prepare', root };
   }
-  return `${root}/${jobId}`;
+
+  if (payload.probe === 'unknown') {
+    return { kind: 'unknown' };
+  }
+
+  if (
+    payload.status === 'running' ||
+    payload.status === 'terminated' ||
+    payload.status === 'lost'
+  ) {
+    return { kind: 'adopt', status: parseJobStatus(stdout) };
+  }
+
+  throw new Error(`Remote job directory has an unexpected path: ${line}`);
+};
+
+const throwIfUnknown = (outcome: string | undefined): void => {
+  if (outcome === 'unknown') {
+    throw new RemoteJobOutcomeUnknownError(SSH_IDENTITY_UNKNOWN_MESSAGE);
+  }
 };
 
 const envRecordToScript = (env: Record<string, string>): string =>
@@ -334,51 +470,83 @@ const envRecordToScript = (env: Record<string, string>): string =>
     .map(([key, value]) => createVariableAssignment(key, value))
     .join('\n');
 
+export interface StartJobRequest {
+  jobId: string;
+  env?: Record<string, string>;
+  cwd?: string;
+  maxBytes?: number;
+}
+
 export async function startJob(
   ctx: ConnectorCallContext,
   script: string,
-  env?: Record<string, string>,
-  cwd?: string,
-  maxBytes = 0
-): Promise<RemoteHostJobStatus & { jobId: string }> {
-  const jobId = createJobId();
+  request: StartJobRequest
+): Promise<RemoteHostJobStatus & { jobId: string; identity: VerifiedSshIdentity }> {
+  const { jobId, env, cwd, maxBytes = 0 } = request;
   const hasEnv = env != null && Object.keys(env).length > 0;
   const outputLimit = Math.max(0, Math.floor(maxBytes));
   const envScript = hasEnv ? envRecordToScript(env) : undefined;
+  const identity = await describeVerifiedIdentity(ctx);
+  if (!identity) {
+    throw new RemoteJobOutcomeUnknownError(MISSING_PIN_MESSAGE);
+  }
 
-  // The private (0700) job directory is created first, so uploaded files are never exposed.
-  const workdir = await prepareWorkdir(ctx, jobId);
+  const probe = await execScript(ctx, buildProbeScript(jobId), identity);
+  throwIfUnknown(probe.outcome);
+  if (probe.code !== 0) {
+    throw new Error(`Failed to prepare remote job directory: ${probe.stderr}`);
+  }
+
+  const probed = parseProbe(probe.stdout);
+  if (probed.kind === 'unknown') {
+    throw new RemoteJobOutcomeUnknownError(UNCERTAIN_LAUNCH_MESSAGE);
+  }
+  if (probed.kind === 'adopt' && probed.status) {
+    return { ...probed.status, jobId, identity };
+  }
+
+  const workdir = `${probed.root}/${jobId}`;
   const scriptFile = `${workdir}/script.sh`;
 
   try {
     if (envScript !== undefined) {
-      await uploadFile(ctx, { remotePath: `${workdir}/env.sh`, content: envScript });
+      await uploadFile(ctx, {
+        remotePath: `${workdir}/env.sh`,
+        content: envScript,
+        expectIdentity: identity,
+      });
     }
 
     await uploadFile(ctx, {
       remotePath: scriptFile,
       content: wrapUserScript(script, hasEnv, cwd),
+      expectIdentity: identity,
     });
 
-    const { stdout, stderr, code } = await execScript(
+    const launched = await execScript(
       ctx,
-      buildLauncherScript(workdir, scriptFile, outputLimit)
+      buildLauncherScript(workdir, scriptFile, outputLimit),
+      identity
     );
-    if (code !== 0) {
-      throw new Error(`Failed to start remote command: ${stderr}`);
+    throwIfUnknown(launched.outcome);
+    if (launched.code !== 0) {
+      throw new Error(`Failed to start remote command: ${launched.stderr}`);
     }
 
-    return { ...parseJobStatus(stdout), jobId };
+    return { ...parseJobStatus(launched.stdout), jobId, identity };
   } catch (error) {
-    // Best effort: do not leave env.sh and script.sh behind when the job never started.
-    await killJob(ctx, jobId).catch(() => undefined);
+    if (error instanceof RemoteJobOutcomeUnknownError) {
+      throw error;
+    }
+    // The process was not confirmed running. Remove the directory only when it is not alive.
+    await execScript(ctx, buildCleanupScript(getWorkdir(jobId)), identity).catch(() => undefined);
     throw error;
   }
 }
 
 export async function pollJob(
   ctx: ConnectorCallContext,
-  state: RemoteHostJobState,
+  state: RemoteHostJobState & { identity: VerifiedSshIdentity },
   maxBytes = 0
 ): Promise<RemoteHostJobStatus> {
   const workdir = getWorkdir(state.jobId);
@@ -386,10 +554,12 @@ export async function pollJob(
   const stderrOffset = Math.max(0, Math.floor(state.stderrOffset));
   const outputLimit = Math.max(0, Math.floor(maxBytes));
 
-  const { stdout, stderr, code } = await execScript(
+  const { stdout, stderr, code, outcome } = await execScript(
     ctx,
-    buildStatusScript(workdir, stdoutOffset, stderrOffset, outputLimit)
+    buildStatusScript(workdir, stdoutOffset, stderrOffset, outputLimit),
+    state.identity
   );
+  throwIfUnknown(outcome);
   if (code === SSH_CLIENT_FAILURE_CODE) {
     // Auth and host key refusals are permanent, so retrying them would only hide the real error.
     if (SSH_PERMANENT_FAILURE_PATTERN.test(stderr)) {
@@ -404,9 +574,27 @@ export async function pollJob(
   return parseJobStatus(stdout);
 }
 
-export async function killJob(ctx: ConnectorCallContext, jobId: string): Promise<void> {
-  const { stderr, code } = await execScript(ctx, buildKillScript(getWorkdir(jobId)));
+export async function killJob(
+  ctx: ConnectorCallContext,
+  jobId: string,
+  identity: VerifiedSshIdentity
+): Promise<{ confirmed: boolean }> {
+  const { stdout, stderr, code, outcome } = await execScript(
+    ctx,
+    buildKillScript(getWorkdir(jobId)),
+    identity
+  );
+  throwIfUnknown(outcome);
   if (code !== 0) {
     throw new Error(`Failed to cancel remote command: ${stderr}`);
   }
+
+  const line = stdout.trim().split('\n').at(-1) ?? '';
+  let payload: { confirmed?: boolean };
+  try {
+    payload = JSON.parse(line) as { confirmed?: boolean };
+  } catch {
+    throw new Error('Remote kill script returned invalid JSON');
+  }
+  return { confirmed: payload.confirmed === true };
 }

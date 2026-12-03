@@ -35,12 +35,12 @@ These are product calls. Each one needs an owner and a sentence on the issue bef
 
 ### TH07 — remote job lifecycle
 
-- Forward the workflow abort signal into connect, exec, and transfer. The sub-action executor calls the SSH method without the signal.
-- On poll and cancel, require the same SSH account and the same verified server identity as the launch. If the connector was deleted, the credential was revoked, or the destination changed, report the outcome as unknown.
-- With skip-verification there is no verified server identity to compare. Report the job outcome as unknown. Do not treat skip as a waiver of that check.
-- Report the job as terminated only after the kill is confirmed. The kill script uses `|| true`, and the poll-limit message can say the command was terminated after cleanup failed.
-- Reconcile an uncertain launch before retry. `startJob` allocates a new job id on every call, and the remote command can start before Kibana records success.
-- Bound remote job runtime and the growth of the remote stdout and stderr files. A Kibana request deadline only bounds how long Kibana waits. The 2-day directory sweep runs only when another job is prepared.
+- [ ] Forward the workflow abort signal into connect, exec, and transfer. Skipped: the sub-action executor would have to pass the signal into the SSH call.
+- [x] On poll and cancel, require the same SSH account and the same verified server identity as the launch. If the connector was deleted, the credential was revoked, or the destination changed, report the outcome as unknown.
+- [x] With skip-verification there is no verified server identity to compare. `ssh.run` does not upload or launch, and poll or cancel reports the outcome as unknown.
+- [x] Report the job as terminated only after the kill is confirmed. The kill script checks `kill -0` before deleting the workdir. The poll-limit message says the command was terminated only when that check passes.
+- [x] Reconcile an uncertain launch before retry. The job id is derived from the execution, the step, and the loop iteration. A directory with a live process or an exit code is adopted. A directory with neither is unknown and is not launched again.
+- [x] Bound remote job runtime and the growth of the remote stdout and stderr files. A remote watchdog kills the job after 24 hours. Each stream is capped at 100 MiB through `head -c`. The 2-day directory sweep on the next prepare stays. A missing directory is an unknown outcome.
 
 ### TH08 — attribution
 

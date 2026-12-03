@@ -14,6 +14,8 @@ import type {
   ExecParamsSchema,
   DownloadFileParamsSchema,
   UploadFileParamsSchema,
+  VerifiedSshIdentitySchema,
+  DescribeIdentityParamsSchema,
 } from '../schemas/v1';
 
 export type Config = z.infer<typeof ConfigSchema>;
@@ -21,3 +23,5 @@ export type Secrets = z.infer<typeof SecretsSchema>;
 export type ExecParams = z.infer<typeof ExecParamsSchema>;
 export type DownloadFileParams = z.infer<typeof DownloadFileParamsSchema>;
 export type UploadFileParams = z.infer<typeof UploadFileParamsSchema>;
+export type VerifiedSshIdentity = z.infer<typeof VerifiedSshIdentitySchema>;
+export type DescribeIdentityParams = z.infer<typeof DescribeIdentityParamsSchema>;

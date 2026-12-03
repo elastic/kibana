@@ -6,7 +6,8 @@
  */
 
 import { ExecutionError } from '@kbn/workflows/server';
-import { execScript, uploadFile } from './execute_in_connector';
+import { describeVerifiedIdentity, execScript, uploadFile } from './execute_in_connector';
+import { createStableJobId } from './remote_host_job';
 import { createRemoteHostRunCommandStepDefinition } from './remote_host_run_command_step';
 import type { PollHandlerContext, StepHandlerContext } from '../../step_registry/types';
 
@@ -15,10 +16,29 @@ jest.mock('./execute_in_connector', () => ({
   execScript: jest.fn(),
   uploadFile: jest.fn(),
   downloadFile: jest.fn(),
+  describeVerifiedIdentity: jest.fn(),
+  RemoteJobOutcomeUnknownError: class extends Error {
+    constructor(message: string) {
+      super(message);
+      this.name = 'RemoteJobOutcomeUnknownError';
+    }
+  },
+  SSH_IDENTITY_UNKNOWN_MESSAGE:
+    'The SSH account or verified host key does not match the launch, so the remote job outcome is unknown.',
 }));
 
 const mockedExecScript = execScript as jest.MockedFunction<typeof execScript>;
 const mockedUploadFile = uploadFile as jest.MockedFunction<typeof uploadFile>;
+const mockedDescribeIdentity = describeVerifiedIdentity as jest.MockedFunction<
+  typeof describeVerifiedIdentity
+>;
+
+const identity = {
+  username: 'alice',
+  hostname: 'example.com',
+  port: 22,
+  hostKey: 'pinned-host-key',
+};
 
 const b64 = (value: string): string => Buffer.from(value).toString('base64');
 
@@ -56,7 +76,13 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
   const createContext = (
     overrides: {
       input?: { command: string };
-      state?: { jobId: string; stdoutOffset: number; stderrOffset: number; polls?: number };
+      state?: {
+        jobId: string;
+        stdoutOffset: number;
+        stderrOffset: number;
+        polls?: number;
+        identity?: typeof identity;
+      };
     } = {}
   ): PollHandlerContext<any, any, any> => {
     const input = overrides.input ?? { command: 'echo hi' };
@@ -65,7 +91,9 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
       input,
       rawInput: input,
       contextManager: {
-        getContext: jest.fn(),
+        getContext: jest.fn().mockReturnValue({
+          execution: { id: 'exec-1' },
+        }),
         getFakeRequest: jest.fn().mockReturnValue({}),
         getScopedEsClient: jest.fn(),
         renderInputTemplate: jest.fn((val) => val),
@@ -90,18 +118,29 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
     };
   };
 
-  /** The first exec of startJob prepares the job dir and returns its root. Everything else gets `result`. */
+  const prepareStdout = `${JSON.stringify({
+    probe: 'prepare',
+    root: '/tmp/wf_remote_host_1000',
+  })}\n`;
+
+  /** The probe script creates the job dir. A kill script reports confirmation. Everything else gets `result`. */
   const mockLauncherResult = (result: { stdout: string; stderr: string; code: number }) => {
-    mockedExecScript.mockImplementation(async (_ctx, script) =>
-      script.includes('mkdir -m 700')
-        ? { stdout: '/tmp/wf_remote_host_1000\n', stderr: '', code: 0 }
-        : result
-    );
+    mockedExecScript.mockImplementation(async (_ctx, script) => {
+      if (script.includes('mkdir -m 700')) {
+        return { stdout: prepareStdout, stderr: '', code: 0 };
+      }
+      if (script.includes('"confirmed"')) {
+        return { stdout: '{"confirmed":true}\n', stderr: '', code: 0 };
+      }
+      return result;
+    });
   };
 
   beforeEach(() => {
     mockedExecScript.mockReset();
     mockedUploadFile.mockReset();
+    mockedDescribeIdentity.mockReset();
+    mockedDescribeIdentity.mockResolvedValue(identity);
     mockedUploadFile.mockResolvedValue(undefined);
     mockLauncherResult({
       stdout: statusJson({ status: 'running' }),
@@ -131,17 +170,19 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
 
       expect(result).toEqual({
         state: {
-          jobId: expect.any(String),
+          jobId: createStableJobId({ executionId: 'exec-1', stepId: 'run-command' }),
           stdoutOffset: 0,
           stderrOffset: 0,
           polls: 0,
+          identity,
         },
       });
       expect(mockedUploadFile).toHaveBeenCalledTimes(1);
       expect(mockedExecScript).toHaveBeenCalledTimes(2);
       expect(mockedExecScript).toHaveBeenCalledWith(
         expect.anything(),
-        expect.stringContaining('-gt 10485760')
+        expect.stringContaining('-gt 10485760'),
+        identity
       );
     });
 
@@ -178,6 +219,30 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
       });
     });
 
+    it('reports an unknown outcome when the connector has no pinned host key', async () => {
+      mockedDescribeIdentity.mockResolvedValue(null);
+
+      await expect(start()(createContext())).rejects.toMatchObject({
+        type: 'RemoteJobOutcomeUnknown',
+      });
+      expect(mockedExecScript).not.toHaveBeenCalled();
+      expect(mockedUploadFile).not.toHaveBeenCalled();
+    });
+
+    it('reports an unknown outcome when the SSH connector is gone', async () => {
+      mockedDescribeIdentity.mockRejectedValue(
+        new ExecutionError({
+          type: 'ConnectorExecutionError',
+          message: 'Connector conn-1 not found',
+        })
+      );
+
+      await expect(start()(createContext())).rejects.toMatchObject({
+        type: 'RemoteJobOutcomeUnknown',
+        message: expect.stringContaining('no longer available'),
+      });
+    });
+
     it('throws RemoteProcessLost when the process is already gone', async () => {
       mockLauncherResult({
         stdout: statusJson({
@@ -200,7 +265,7 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
   });
 
   describe('poll', () => {
-    const runningState = { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0 };
+    const runningState = { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0, identity };
 
     it('throws when state has no jobId', async () => {
       await expect(definition.poll(createContext({ state: undefined }))).rejects.toThrow(
@@ -223,16 +288,35 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
       const result = await definition.poll(createContext({ state: runningState }));
 
       expect(result).toEqual({
-        state: { jobId: 'job-1', stdoutOffset: 7, stderrOffset: 0, polls: 1 },
+        state: { jobId: 'job-1', stdoutOffset: 7, stderrOffset: 0, polls: 1, identity },
+      });
+    });
+
+    it('reports an unknown outcome when the verified host no longer matches', async () => {
+      mockedExecScript.mockResolvedValue({
+        stdout: '',
+        stderr: '',
+        code: 0,
+        outcome: 'unknown',
+      });
+
+      await expect(definition.poll(createContext({ state: runningState }))).rejects.toMatchObject({
+        type: 'RemoteJobOutcomeUnknown',
+        message: expect.stringContaining('does not match'),
       });
     });
 
     it('kills the remote job and fails when the poll limit is reached', async () => {
-      mockedExecScript.mockResolvedValue({ stdout: '', stderr: '', code: 0 });
+      mockedExecScript.mockResolvedValue({
+        stdout: '{"confirmed":true}\n',
+        stderr: '',
+        code: 0,
+      });
 
       const context = createContext({ state: { ...runningState, polls: 20000 } });
       await expect(definition.poll(context)).rejects.toMatchObject({
         type: 'RemoteCommandTimeout',
+        message: expect.stringContaining('It was terminated.'),
       });
 
       expect(mockedExecScript).toHaveBeenCalledTimes(1);
@@ -285,12 +369,12 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
       });
 
       const context = createContext({
-        state: { jobId: 'job-1', stdoutOffset: 4, stderrOffset: 2 },
+        state: { jobId: 'job-1', stdoutOffset: 4, stderrOffset: 2, identity },
       });
       const result = await definition.poll(context);
 
       expect(result).toEqual({
-        state: { jobId: 'job-1', stdoutOffset: 4, stderrOffset: 2, polls: 1 },
+        state: { jobId: 'job-1', stdoutOffset: 4, stderrOffset: 2, polls: 1, identity },
       });
       expect(context.logger.warn).toHaveBeenCalledWith(
         'SSH host is unreachable (Connection reset by peer). The remote command is still running; polling will continue.'
@@ -343,7 +427,9 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
 
     it('kills the remote job when state has a jobId', async () => {
       await onCancel()(
-        createContext({ state: { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0 } })
+        createContext({
+          state: { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0, identity },
+        })
       );
 
       expect(mockedExecScript).toHaveBeenCalledTimes(1);
@@ -352,7 +438,7 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
 
     it('kills the job with a signal that is not already aborted', async () => {
       const context = createContext({
-        state: { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0 },
+        state: { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0, identity },
       });
       const controller = new AbortController();
       controller.abort();
@@ -360,6 +446,25 @@ describe('createRemoteHostRunCommandStepDefinition', () => {
 
       const [callContext] = mockedExecScript.mock.calls[0];
       expect(callContext.abortSignal?.aborted).toBe(false);
+    });
+
+    it('does not say the command was terminated when the kill is not confirmed', async () => {
+      mockedExecScript.mockResolvedValue({
+        stdout: '{"confirmed":false}\n',
+        stderr: '',
+        code: 0,
+      });
+
+      await expect(
+        onCancel()(
+          createContext({
+            state: { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0, identity },
+          })
+        )
+      ).rejects.toMatchObject({
+        type: 'RemoteJobOutcomeUnknown',
+        message: expect.not.stringMatching(/terminated/),
+      });
     });
   });
 });

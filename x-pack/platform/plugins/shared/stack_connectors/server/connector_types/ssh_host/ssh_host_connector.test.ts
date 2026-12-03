@@ -33,6 +33,9 @@ jest.mock('ssh2', () => {
         if (chunk !== undefined) {
           execStream.write(chunk);
         }
+        if (MockSshClient.holdExec) {
+          return execStream;
+        }
         const result = MockSshClient.nextExecResult;
         if (result.stdout) {
           execStream.emit('data', Buffer.from(result.stdout));
@@ -86,6 +89,9 @@ jest.mock('ssh2', () => {
         const stream = new Writable({
           write(chunk, _encoding, callback) {
             chunks.push(Buffer.from(chunk));
+            if (MockSshClient.holdWrite) {
+              return;
+            }
             callback();
           },
         });
@@ -145,6 +151,9 @@ jest.mock('ssh2', () => {
     nextExecResult: { stdout: string; stderr: string; code: number };
     sftp: ReturnType<typeof createSftp>;
     lastStream?: ReturnType<typeof createExecStream>;
+    holdReady: boolean;
+    holdExec: boolean;
+    holdWrite: boolean;
     reset: () => void;
   };
   Object.setPrototypeOf(MockSshClient.prototype, Emitter.prototype);
@@ -164,6 +173,9 @@ jest.mock('ssh2', () => {
     }
     if (MockSshClient.connectError) {
       this.emit('error', MockSshClient.connectError);
+      return;
+    }
+    if (MockSshClient.holdReady) {
       return;
     }
     this.emit('ready');
@@ -196,6 +208,9 @@ jest.mock('ssh2', () => {
     MockSshClient.nextExecResult = { stdout: '', stderr: '', code: 0 };
     MockSshClient.sftp = createSftp();
     MockSshClient.lastStream = undefined;
+    MockSshClient.holdReady = false;
+    MockSshClient.holdExec = false;
+    MockSshClient.holdWrite = false;
   };
   MockSshClient.reset();
 
@@ -234,7 +249,10 @@ const MockClient = Client as unknown as {
     files: Map<string, Buffer>;
     statSize?: number;
   };
-  lastStream?: { command: string; stdin: Buffer };
+  lastStream?: { command: string; stdin: Buffer; destroy: () => unknown };
+  holdReady: boolean;
+  holdExec: boolean;
+  holdWrite: boolean;
   reset: () => void;
 };
 
@@ -485,6 +503,103 @@ describe('SshHostConnector', () => {
       expect(result).toEqual({ stdout: 'out', stderr: 'err', code: 7 });
     });
 
+    it('returns an unknown outcome when the expected identity does not match, without connecting', async () => {
+      const result = await createConnector().exec({
+        script: 'true',
+        expectIdentity: {
+          username: 'bob',
+          hostname: 'example.com',
+          port: 22,
+          hostKey: pinnedHostKey,
+        },
+      });
+
+      expect(result).toEqual({ stdout: '', stderr: '', code: 0, outcome: 'unknown' });
+      expect(MockClient.instances).toHaveLength(0);
+    });
+
+    it('returns an unknown outcome when skip verification has no host key to compare', async () => {
+      const result = await createConnector({ skipHostKeyVerification: true }).exec({
+        script: 'true',
+        expectIdentity: {
+          username: 'alice',
+          hostname: 'example.com',
+          port: 22,
+          hostKey: pinnedHostKey,
+        },
+      });
+
+      expect(result.outcome).toBe('unknown');
+      expect(MockClient.instances).toHaveLength(0);
+    });
+
+    it('returns an unknown outcome when authentication fails for a bound call', async () => {
+      MockClient.connectError = Object.assign(
+        new Error('All configured authentication methods failed'),
+        { level: 'client-authentication' }
+      );
+
+      const result = await createConnector().exec({
+        script: 'true',
+        expectIdentity: {
+          username: 'alice',
+          hostname: 'example.com',
+          port: 22,
+          hostKey: pinnedHostKey,
+        },
+      });
+
+      expect(result).toEqual({ stdout: '', stderr: '', code: 0, outcome: 'unknown' });
+    });
+
+    it('aborts an in-flight exec without closing the pooled client', async () => {
+      MockClient.holdExec = true;
+      const connector = createConnector();
+      const controller = new AbortController();
+
+      const pending = connector.exec({ script: 'sleep 30' }, undefined, controller.signal);
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(MockClient.lastStream).toBeDefined();
+      controller.abort();
+
+      await expect(pending).rejects.toMatchObject({ name: 'SshLocalFailure', kind: 'aborted' });
+      expect(MockClient.instances[0]?.ended).toBe(false);
+    });
+
+    it('ends a client that has not finished connecting when the call is aborted', async () => {
+      MockClient.holdReady = true;
+      const connector = createConnector();
+      const controller = new AbortController();
+
+      const pending = connector.exec({ script: 'true' }, undefined, controller.signal);
+      await new Promise((resolve) => setImmediate(resolve));
+      controller.abort();
+
+      await expect(pending).rejects.toMatchObject({ kind: 'aborted' });
+      expect(MockClient.instances[0]?.ended).toBe(true);
+    });
+
+    it('reports the pinned account and host key without connecting', async () => {
+      const result = await createConnector({ host: 'example.com:2222' }).describeIdentity();
+
+      expect(result).toEqual({
+        identity: {
+          username: 'alice',
+          hostname: 'example.com',
+          port: 2222,
+          hostKey: pinnedHostKey,
+        },
+      });
+      expect(MockClient.instances).toHaveLength(0);
+    });
+
+    it('reports no identity when host key verification is skipped', async () => {
+      const result = await createConnector({ skipHostKeyVerification: true }).describeIdentity();
+
+      expect(result).toEqual({ identity: null });
+      expect(MockClient.instances).toHaveLength(0);
+    });
+
     it('returns code 255 for an authentication failure', async () => {
       MockClient.connectError = Object.assign(
         new Error('All configured authentication methods failed'),
@@ -619,6 +734,27 @@ describe('SshHostConnector', () => {
         '{"ok":true}'
       );
       expect(MockClient.lastStream).toBeUndefined();
+    });
+
+    it('aborts an in-flight upload without closing the pooled client', async () => {
+      MockClient.holdWrite = true;
+      const connector = createConnector();
+      const controller = new AbortController();
+
+      const pending = connector.uploadFile(
+        {
+          remotePath: '/tmp/payload.bin',
+          content: Buffer.from('hello').toString('base64'),
+          encoding: 'base64',
+        },
+        undefined,
+        controller.signal
+      );
+      await new Promise((resolve) => setImmediate(resolve));
+      controller.abort();
+
+      await expect(pending).rejects.toMatchObject({ name: 'SshLocalFailure', kind: 'aborted' });
+      expect(MockClient.instances[0]?.ended).toBe(false);
     });
   });
 });

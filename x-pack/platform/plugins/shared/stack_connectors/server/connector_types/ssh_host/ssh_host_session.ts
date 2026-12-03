@@ -21,7 +21,7 @@ export const SSH_SESSION_IDLE_MS = 10 * 1000;
 const SSH_CLIENT_FAILURE_CODE = 255;
 const SFTP_NO_SUCH_FILE = utils.sftp.STATUS_CODE.NO_SUCH_FILE;
 
-export type SshLocalFailureKind = 'timeout' | 'output-limit';
+export type SshLocalFailureKind = 'timeout' | 'output-limit' | 'aborted';
 
 export class SshLocalFailure extends Error {
   public readonly kind: SshLocalFailureKind;
@@ -173,17 +173,67 @@ const markDead = (session: PooledSession): void => {
   }
 };
 
-const openClient = (target: SshTarget, key: string): Promise<PooledSession> =>
+const abortError = (): SshLocalFailure => new SshLocalFailure('aborted', 'SSH operation aborted');
+
+const throwIfAborted = (signal?: AbortSignal): void => {
+  if (signal?.aborted) {
+    throw abortError();
+  }
+};
+
+/** Rejects when `signal` aborts without cancelling `operation`. */
+const raceAbort = async <T>(operation: Promise<T>, signal?: AbortSignal): Promise<T> => {
+  if (!signal) {
+    return operation;
+  }
+  throwIfAborted(signal);
+  return await new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(abortError());
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    operation.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      }
+    );
+  });
+};
+
+const openClient = (target: SshTarget, key: string, signal?: AbortSignal): Promise<PooledSession> =>
   new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
     const client = new Client();
     let settled = false;
+    let detachAbort: () => void = () => undefined;
     const fail = (error: unknown) => {
       if (settled) {
         return;
       }
       settled = true;
+      detachAbort();
       reject(error instanceof Error ? error : new Error(String(error)));
     };
+    const onAbort = () => {
+      try {
+        client.end();
+      } catch {
+        // The socket is already closed.
+      }
+      fail(abortError());
+    };
+    if (signal) {
+      signal.addEventListener('abort', onAbort, { once: true });
+      detachAbort = () => signal.removeEventListener('abort', onAbort);
+    }
     const onError = (error: Error) => {
       fail(error);
     };
@@ -200,6 +250,7 @@ const openClient = (target: SshTarget, key: string): Promise<PooledSession> =>
         return;
       }
       settled = true;
+      detachAbort();
       client.removeListener('error', onError);
       const session: PooledSession = { key, client, refs: 0, dead: false };
       sessions.set(key, session);
@@ -216,7 +267,8 @@ const openClient = (target: SshTarget, key: string): Promise<PooledSession> =>
     }
   });
 
-const acquire = async (target: SshTarget): Promise<PooledSession> => {
+const acquire = async (target: SshTarget, signal?: AbortSignal): Promise<PooledSession> => {
+  throwIfAborted(signal);
   const key = sessionKey(target);
   const current = sessions.get(key);
   if (current && !current.dead) {
@@ -229,14 +281,16 @@ const acquire = async (target: SshTarget): Promise<PooledSession> => {
   }
 
   let pending = opening.get(key);
+  const ownsOpen = pending == null;
   if (!pending) {
-    pending = openClient(target, key).finally(() => {
+    pending = openClient(target, key, signal).finally(() => {
       opening.delete(key);
     });
     opening.set(key, pending);
   }
 
-  const session = await pending;
+  // A later abort of a caller that did not open the socket must not close it for the owner.
+  const session = ownsOpen ? await pending : await raceAbort(pending, signal);
   if (session.dead) {
     const error = new Error('SSH connection closed') as SshClientError;
     error.level = 'client-socket';
@@ -274,10 +328,12 @@ const release = (session: PooledSession): void => {
 
 const withSession = async <T>(
   target: SshTarget,
+  signal: AbortSignal | undefined,
   run: (client: Client) => Promise<T>
 ): Promise<T> => {
-  const session = await acquire(target);
+  const session = await acquire(target, signal);
   try {
+    throwIfAborted(signal);
     return await run(session.client);
   } finally {
     release(session);
@@ -289,9 +345,22 @@ const remoteCommand = (): string =>
   'if command -v base64 >/dev/null 2>&1; then base64 -d > "$f"; else openssl base64 -d -A > "$f"; fi; ' +
   'bash "$f"; rc=$?; rm -f "$f"; exit $rc\'';
 
-const execOnClient = (client: Client, script: string): Promise<RemoteExecResult> =>
+const execOnClient = (
+  client: Client,
+  script: string,
+  signal?: AbortSignal
+): Promise<RemoteExecResult> =>
   new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
     client.exec(remoteCommand(), (error, stream) => {
+      if (signal?.aborted) {
+        stream?.destroy();
+        reject(abortError());
+        return;
+      }
       if (error || !stream) {
         reject(error ?? new Error('Failed to start remote command'));
         return;
@@ -304,12 +373,14 @@ const execOnClient = (client: Client, script: string): Promise<RemoteExecResult>
       let settled = false;
       let aborted = false;
 
+      let detachAbort: () => void = () => undefined;
       const finish = (settle: () => void) => {
         if (settled) {
           return;
         }
         settled = true;
         clearTimeout(timer);
+        detachAbort();
         settle();
       };
       const fail = (failure: Error) => {
@@ -317,6 +388,11 @@ const execOnClient = (client: Client, script: string): Promise<RemoteExecResult>
         stream.destroy();
         finish(() => reject(failure));
       };
+      if (signal) {
+        const onAbort = () => fail(abortError());
+        signal.addEventListener('abort', onAbort, { once: true });
+        detachAbort = () => signal.removeEventListener('abort', onAbort);
+      }
       const timer = setTimeout(() => {
         fail(
           new SshLocalFailure('timeout', `ssh timed out after ${COMMAND_TIMEOUT_MS / 1000} seconds`)
@@ -428,20 +504,44 @@ const ensureRemoteDir = async (sftp: SFTPWrapper, remoteDir: string): Promise<vo
   }
 };
 
-const sftpRead = (sftp: SFTPWrapper, remotePath: string, maxBytes: number): Promise<Buffer> =>
+const sftpRead = (
+  sftp: SFTPWrapper,
+  remotePath: string,
+  maxBytes: number,
+  signal?: AbortSignal
+): Promise<Buffer> =>
   new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
     const chunks: Buffer[] = [];
     let total = 0;
     let settled = false;
+    let detachAbort: () => void = () => undefined;
     const finish = (settle: () => void) => {
       if (settled) {
         return;
       }
       settled = true;
+      detachAbort();
       settle();
     };
+    let aborted = false;
     const stream = sftp.createReadStream(remotePath);
+    const failAborted = () => {
+      aborted = true;
+      stream.destroy();
+      finish(() => reject(abortError()));
+    };
+    if (signal) {
+      signal.addEventListener('abort', failAborted, { once: true });
+      detachAbort = () => signal.removeEventListener('abort', failAborted);
+    }
     stream.on('data', (chunk: Buffer) => {
+      if (aborted) {
+        return;
+      }
       total += chunk.length;
       if (total > maxBytes) {
         stream.destroy();
@@ -457,28 +557,65 @@ const sftpRead = (sftp: SFTPWrapper, remotePath: string, maxBytes: number): Prom
       chunks.push(chunk);
     });
     stream.on('error', (error: Error) => {
+      if (aborted) {
+        finish(() => reject(abortError()));
+        return;
+      }
       finish(() => reject(error));
     });
     stream.on('end', () => {
+      if (aborted) {
+        finish(() => reject(abortError()));
+        return;
+      }
       finish(() => resolve(Buffer.concat(chunks)));
     });
   });
 
-const sftpWrite = (sftp: SFTPWrapper, remotePath: string, bytes: Buffer): Promise<void> =>
+const sftpWrite = (
+  sftp: SFTPWrapper,
+  remotePath: string,
+  bytes: Buffer,
+  signal?: AbortSignal
+): Promise<void> =>
   new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(abortError());
+      return;
+    }
     let settled = false;
+    let detachAbort: () => void = () => undefined;
     const finish = (settle: () => void) => {
       if (settled) {
         return;
       }
       settled = true;
+      detachAbort();
       settle();
     };
+    let aborted = false;
     const stream = sftp.createWriteStream(remotePath);
+    const failAborted = () => {
+      aborted = true;
+      stream.destroy();
+      finish(() => reject(abortError()));
+    };
+    if (signal) {
+      signal.addEventListener('abort', failAborted, { once: true });
+      detachAbort = () => signal.removeEventListener('abort', failAborted);
+    }
     stream.on('error', (error: Error) => {
+      if (aborted) {
+        finish(() => reject(abortError()));
+        return;
+      }
       finish(() => reject(new Error(`Failed to upload file to ${remotePath}: ${error.message}`)));
     });
     stream.on('close', () => {
+      if (aborted) {
+        finish(() => reject(abortError()));
+        return;
+      }
       finish(() => resolve());
     });
     stream.end(bytes);
@@ -525,17 +662,23 @@ export const normalizeClientError = (error: unknown): Error => {
   return err;
 };
 
-export const execRemote = async (target: SshTarget, script: string): Promise<RemoteExecResult> =>
-  withSession(target, (client) => execOnClient(client, script));
+export const execRemote = async (
+  target: SshTarget,
+  script: string,
+  signal?: AbortSignal
+): Promise<RemoteExecResult> =>
+  withSession(target, signal, (client) => execOnClient(client, script, signal));
 
 export const downloadRemote = async (
   target: SshTarget,
   remotePath: string,
-  maxBytes: number
+  maxBytes: number,
+  signal?: AbortSignal
 ): Promise<Buffer> =>
-  withSession(target, async (client) => {
+  withSession(target, signal, async (client) => {
     const sftp = await openSftp(client);
     try {
+      throwIfAborted(signal);
       let size: number;
       try {
         size = await sftpStat(sftp, remotePath);
@@ -546,7 +689,7 @@ export const downloadRemote = async (
       if (size > maxBytes) {
         throw new Error(sizeLimitMessage(size, maxBytes));
       }
-      return await sftpRead(sftp, remotePath, maxBytes);
+      return await sftpRead(sftp, remotePath, maxBytes, signal);
     } finally {
       sftp.end();
     }
@@ -555,18 +698,21 @@ export const downloadRemote = async (
 export const uploadRemote = async (
   target: SshTarget,
   remotePath: string,
-  bytes: Buffer
+  bytes: Buffer,
+  signal?: AbortSignal
 ): Promise<void> =>
-  withSession(target, async (client) => {
+  withSession(target, signal, async (client) => {
     const sftp = await openSftp(client);
     try {
+      throwIfAborted(signal);
       const remoteDir = remotePath.includes('/')
         ? remotePath.slice(0, remotePath.lastIndexOf('/'))
         : '';
       if (remoteDir) {
         await ensureRemoteDir(sftp, remoteDir);
       }
-      await sftpWrite(sftp, remotePath, bytes);
+      throwIfAborted(signal);
+      await sftpWrite(sftp, remotePath, bytes, signal);
     } finally {
       sftp.end();
     }

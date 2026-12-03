@@ -31,9 +31,21 @@ export const SecretsSchema = lazySchema(() =>
     .strict()
 );
 
+export const VerifiedSshIdentitySchema = lazySchema(() =>
+  z.object({
+    username: z.string().min(1).max(256),
+    hostname: z.string().min(1).max(253),
+    port: z.number().int().min(1).max(65535),
+    hostKey: z.string().min(1).max(4096),
+  })
+);
+
+const expectIdentity = lazySchema(() => VerifiedSshIdentitySchema.optional());
+
 export const ExecParamsSchema = lazySchema(() =>
   z.object({
     script: z.string().min(1).max(1048576),
+    expectIdentity,
   })
 );
 
@@ -46,6 +58,7 @@ export const DownloadFileParamsSchema = lazySchema(() =>
       .positive()
       .max(1024 * 1024 * 1024)
       .optional(),
+    expectIdentity,
   })
 );
 
@@ -54,5 +67,8 @@ export const UploadFileParamsSchema = lazySchema(() =>
     remotePath: z.string().min(1).max(4096),
     content: z.string().min(1).max(104857600),
     encoding: z.literal('base64'),
+    expectIdentity,
   })
 );
+
+export const DescribeIdentityParamsSchema = lazySchema(() => z.object({}));

@@ -26,4 +26,5 @@ export enum SUB_ACTION {
   Exec = 'exec',
   UploadFile = 'uploadFile',
   DownloadFile = 'downloadFile',
+  DescribeIdentity = 'describeIdentity',
 }

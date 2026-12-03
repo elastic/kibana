@@ -6,13 +6,21 @@
  */
 
 import type { ConnectorCallContext } from './execute_in_connector';
-import { execScript, uploadFile } from './execute_in_connector';
 import {
+  describeVerifiedIdentity,
+  execScript,
+  RemoteJobOutcomeUnknownError,
+  uploadFile,
+} from './execute_in_connector';
+import {
+  createStableJobId,
   getWorkdir,
   killJob,
   parseJobStatus,
   parseScriptOutput,
   pollJob,
+  REMOTE_JOB_MAX_RUNTIME_MS,
+  REMOTE_STREAM_CAP_BYTES,
   RemoteHostUnreachableError,
   startJob,
   wrapUserScript,
@@ -23,10 +31,29 @@ jest.mock('./execute_in_connector', () => ({
   execScript: jest.fn(),
   uploadFile: jest.fn(),
   downloadFile: jest.fn(),
+  describeVerifiedIdentity: jest.fn(),
+  RemoteJobOutcomeUnknownError: class extends Error {
+    constructor(message: string) {
+      super(message);
+      this.name = 'RemoteJobOutcomeUnknownError';
+    }
+  },
+  SSH_IDENTITY_UNKNOWN_MESSAGE:
+    'The SSH account or verified host key does not match the launch, so the remote job outcome is unknown.',
 }));
 
 const mockedExecScript = execScript as jest.MockedFunction<typeof execScript>;
 const mockedUploadFile = uploadFile as jest.MockedFunction<typeof uploadFile>;
+const mockedDescribeIdentity = describeVerifiedIdentity as jest.MockedFunction<
+  typeof describeVerifiedIdentity
+>;
+
+const identity = {
+  username: 'alice',
+  hostname: 'example.com',
+  port: 22,
+  hostKey: 'pinned-host-key',
+};
 
 const ctx = {
   connectorId: 'conn-1',
@@ -174,16 +201,20 @@ describe('startJob', () => {
     mockedExecScript.mock.calls.map(([, script]) => script).find((s) => s.includes('TIMEOUT=20')) ??
     '';
 
-  /** The prepare script creates the job dir and prints the root. Other execs get `result`. */
+  const prepareStdout = `${JSON.stringify({ probe: 'prepare', root: REMOTE_ROOT })}\n`;
+
+  /** The probe script creates the job dir. Other execs get `result`. */
   const mockLauncherResult = (result: { stdout: string; stderr: string; code: number }) => {
     mockedExecScript.mockImplementation(async (_ctx, script) =>
-      script.includes('mkdir -m 700') ? { stdout: `${REMOTE_ROOT}\n`, stderr: '', code: 0 } : result
+      script.includes('mkdir -m 700') ? { stdout: prepareStdout, stderr: '', code: 0 } : result
     );
   };
 
   beforeEach(() => {
     mockedUploadFile.mockReset();
     mockedExecScript.mockReset();
+    mockedDescribeIdentity.mockReset();
+    mockedDescribeIdentity.mockResolvedValue(identity);
     mockedUploadFile.mockResolvedValue(undefined);
     mockLauncherResult({
       stdout: statusJson({ status: 'running' }),
@@ -193,7 +224,7 @@ describe('startJob', () => {
   });
 
   it('uploads the wrapped script, waits up to 2s, and hands off when still running', async () => {
-    const result = await startJob(ctx, 'echo hi');
+    const result = await startJob(ctx, 'echo hi', { jobId: 'job-1' });
 
     expect(result).toMatchObject({
       jobId: expect.any(String),
@@ -204,30 +235,39 @@ describe('startJob', () => {
     expect(mockedUploadFile).toHaveBeenCalledWith(ctx, {
       remotePath: `${REMOTE_ROOT}/${result.jobId}/script.sh`,
       content: expect.stringContaining('echo hi'),
+      expectIdentity: identity,
     });
-    expect(mockedExecScript).toHaveBeenCalledWith(ctx, expect.stringContaining('TIMEOUT=20'));
-    expect(mockedExecScript).toHaveBeenCalledWith(ctx, expect.stringContaining('set -m'));
     expect(mockedExecScript).toHaveBeenCalledWith(
       ctx,
-      expect.stringContaining('command -v setsid')
+      expect.stringContaining('TIMEOUT=20'),
+      identity
+    );
+    expect(mockedExecScript).toHaveBeenCalledWith(ctx, expect.stringContaining('set -m'), identity);
+    expect(mockedExecScript).toHaveBeenCalledWith(
+      ctx,
+      expect.stringContaining('command -v setsid'),
+      identity
     );
     const workdir = `${REMOTE_ROOT}/${result.jobId}`;
     expect(mockedExecScript).toHaveBeenCalledWith(
       ctx,
-      expect.stringContaining(
-        `setsid bash -c 'echo $$ > "${workdir}/pid.txt"; WORKDIR="${workdir}"`
-      )
+      expect.stringContaining(`setsid bash -c 'echo $$ > "${workdir}/pid.txt"`),
+      identity
     );
     expect(mockedExecScript).toHaveBeenCalledWith(
       ctx,
-      expect.stringContaining(
-        `else\n  bash -c 'echo $$ > "${workdir}/pid.txt"; WORKDIR="${workdir}"`
-      )
+      expect.stringContaining(`head -c ${REMOTE_STREAM_CAP_BYTES}`),
+      identity
+    );
+    expect(mockedExecScript).toHaveBeenCalledWith(
+      ctx,
+      expect.stringContaining(`sleep ${REMOTE_JOB_MAX_RUNTIME_MS / 1000}`),
+      identity
     );
   });
 
   it('checks the recorded PID before reading the exit code', async () => {
-    const result = await startJob(ctx, 'echo hi');
+    const result = await startJob(ctx, 'echo hi', { jobId: 'job-1' });
     const script = launcherScript();
     const pidCheck = script.indexOf('kill -0 "$PID"');
     const exitCodeCheck = script.indexOf(`elif [ -f "${REMOTE_ROOT}/${result.jobId}/code.txt" ]`);
@@ -238,7 +278,7 @@ describe('startJob', () => {
   });
 
   it('creates a private job directory before uploading anything', async () => {
-    await startJob(ctx, 'echo hi', { A: 'b' });
+    await startJob(ctx, 'echo hi', { jobId: 'job-1', env: { A: 'b' } });
 
     const prepare = mockedExecScript.mock.calls[0][1];
     expect(prepare).toContain('umask 077');
@@ -249,7 +289,7 @@ describe('startJob', () => {
   });
 
   it('kills the process group of a lost job', async () => {
-    await startJob(ctx, 'echo hi');
+    await startJob(ctx, 'echo hi', { jobId: 'job-1' });
 
     const script = launcherScript();
     const lostBranch = script.slice(script.indexOf('LOST_PID=null'));
@@ -257,14 +297,14 @@ describe('startJob', () => {
   });
 
   it('keeps terminal job state readable instead of deleting it during the status read', async () => {
-    await startJob(ctx, 'echo hi', undefined, undefined, 1024);
+    await startJob(ctx, 'echo hi', { jobId: 'job-1', maxBytes: 1024 });
 
     const script = launcherScript();
     expect(script).not.toContain('rm -rf');
   });
 
   it('sweeps stale job directories when preparing a new job', async () => {
-    await startJob(ctx, 'echo hi');
+    await startJob(ctx, 'echo hi', { jobId: 'job-1' });
 
     const prepare = mockedExecScript.mock.calls[0][1];
     expect(prepare).toContain('-mtime +2');
@@ -273,7 +313,7 @@ describe('startJob', () => {
   it('cleans up the workdir when the upload fails', async () => {
     mockedUploadFile.mockRejectedValue(new Error('scp failed'));
 
-    await expect(startJob(ctx, 'echo hi')).rejects.toThrow('scp failed');
+    await expect(startJob(ctx, 'echo hi', { jobId: 'job-1' })).rejects.toThrow('scp failed');
 
     const lastScript = mockedExecScript.mock.calls.at(-1)?.[1];
     expect(lastScript).toContain('rm -rf');
@@ -282,42 +322,49 @@ describe('startJob', () => {
   it('rejects an unexpected job root from the remote host', async () => {
     mockedExecScript.mockResolvedValue({ stdout: '/etc\n', stderr: '', code: 0 });
 
-    await expect(startJob(ctx, 'echo hi')).rejects.toThrow('unexpected path');
+    await expect(startJob(ctx, 'echo hi', { jobId: 'job-1' })).rejects.toThrow('unexpected path');
     expect(mockedUploadFile).not.toHaveBeenCalled();
   });
 
   it('caps STEP_OUTPUT reads at maxBytes before encoding', async () => {
-    await startJob(ctx, 'echo hi', undefined, undefined, 1024);
+    await startJob(ctx, 'echo hi', { jobId: 'job-1', maxBytes: 1024 });
 
     expect(mockedExecScript).toHaveBeenCalledWith(
       ctx,
-      expect.stringContaining('STEP_OUTPUT exceeds max-step-size')
+      expect.stringContaining('STEP_OUTPUT exceeds max-step-size'),
+      identity
     );
-    expect(mockedExecScript).toHaveBeenCalledWith(ctx, expect.stringContaining('-gt 1024'));
+    expect(mockedExecScript).toHaveBeenCalledWith(
+      ctx,
+      expect.stringContaining('-gt 1024'),
+      identity
+    );
   });
 
   it('does not cap STEP_OUTPUT when maxBytes is 0', async () => {
-    await startJob(ctx, 'echo hi', undefined, undefined, 0);
+    await startJob(ctx, 'echo hi', { jobId: 'job-1', maxBytes: 0 });
 
     expect(mockedExecScript).toHaveBeenCalledWith(
       ctx,
-      expect.not.stringContaining('STEP_OUTPUT exceeds max-step-size')
+      expect.not.stringContaining('STEP_OUTPUT exceeds max-step-size'),
+      identity
     );
   });
 
   it('uploads env.sh with base64-encoded values', async () => {
-    const result = await startJob(ctx, 'echo hi', { APP_DIR: '/opt/app' });
+    const result = await startJob(ctx, 'echo hi', { jobId: 'job-1', env: { APP_DIR: '/opt/app' } });
 
     const encoded = Buffer.from('/opt/app').toString('base64');
     expect(mockedUploadFile).toHaveBeenCalledWith(ctx, {
       remotePath: `${REMOTE_ROOT}/${result.jobId}/env.sh`,
       content: `export APP_DIR\nAPP_DIR=$(printf '%s' '${encoded}' | base64 -d; echo x)\nAPP_DIR=\${APP_DIR%x}`,
+      expectIdentity: identity,
     });
   });
 
   it('never embeds raw env values in env.sh', async () => {
     const value = 'a\nEOF\ntouch /tmp/pwn';
-    await startJob(ctx, 'echo hi', { APP_DIR: value });
+    await startJob(ctx, 'echo hi', { jobId: 'job-1', env: { APP_DIR: value } });
 
     const { content } = mockedUploadFile.mock.calls[0][1];
     expect(content).not.toContain('EOF');
@@ -325,9 +372,9 @@ describe('startJob', () => {
   });
 
   it('throws on invalid env keys', async () => {
-    await expect(startJob(ctx, 'echo hi', { 'FOO; rm': 'x' })).rejects.toThrow(
-      'Invalid environment variable name: FOO; rm'
-    );
+    await expect(
+      startJob(ctx, 'echo hi', { jobId: 'job-1', env: { 'FOO; rm': 'x' } })
+    ).rejects.toThrow('Invalid environment variable name: FOO; rm');
     expect(mockedUploadFile).not.toHaveBeenCalled();
   });
 
@@ -342,17 +389,57 @@ describe('startJob', () => {
       code: 0,
     });
 
-    const result = await startJob(ctx, 'echo hi');
+    const result = await startJob(ctx, 'echo hi', { jobId: 'job-1' });
 
     expect(result.status).toBe('terminated');
     expect(result.stdout).toBe('hello');
     expect(result.output).toBe('{"ok":true}');
   });
 
+  it('does not upload when the connector has no pinned host key', async () => {
+    mockedDescribeIdentity.mockResolvedValue(null);
+
+    await expect(startJob(ctx, 'echo hi', { jobId: 'job-1' })).rejects.toBeInstanceOf(
+      RemoteJobOutcomeUnknownError
+    );
+    expect(mockedExecScript).not.toHaveBeenCalled();
+    expect(mockedUploadFile).not.toHaveBeenCalled();
+  });
+
+  it('adopts a live job instead of launching again', async () => {
+    mockedExecScript.mockResolvedValue({
+      stdout: statusJson({ status: 'running', stdout: 'still going' }),
+      stderr: '',
+      code: 0,
+    });
+
+    const result = await startJob(ctx, 'echo hi', { jobId: 'job-1' });
+
+    expect(result.status).toBe('running');
+    expect(result.stdout).toBe('still going');
+    expect(mockedUploadFile).not.toHaveBeenCalled();
+    expect(mockedExecScript).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not launch again when a previous attempt left a directory without a process', async () => {
+    mockedExecScript.mockResolvedValue({
+      stdout: '{"probe":"unknown"}\n',
+      stderr: '',
+      code: 0,
+    });
+
+    await expect(startJob(ctx, 'echo hi', { jobId: 'job-1' })).rejects.toBeInstanceOf(
+      RemoteJobOutcomeUnknownError
+    );
+    expect(mockedUploadFile).not.toHaveBeenCalled();
+  });
+
   it('throws when the launcher exits non-zero', async () => {
     mockLauncherResult({ stdout: '', stderr: 'boom', code: 1 });
 
-    await expect(startJob(ctx, 'echo hi')).rejects.toThrow('Failed to start remote command: boom');
+    await expect(startJob(ctx, 'echo hi', { jobId: 'job-1' })).rejects.toThrow(
+      'Failed to start remote command: boom'
+    );
   });
 });
 
@@ -368,7 +455,12 @@ describe('pollJob', () => {
       code: 0,
     });
 
-    const result = await pollJob(ctx, { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0 });
+    const result = await pollJob(ctx, {
+      jobId: 'job-1',
+      stdoutOffset: 0,
+      stderrOffset: 0,
+      identity,
+    });
 
     expect(result.status).toBe('running');
     expect(result.stdout).toBe('out');
@@ -390,7 +482,12 @@ describe('pollJob', () => {
       code: 0,
     });
 
-    const result = await pollJob(ctx, { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0 });
+    const result = await pollJob(ctx, {
+      jobId: 'job-1',
+      stdoutOffset: 0,
+      stderrOffset: 0,
+      identity,
+    });
 
     expect(result).toMatchObject({
       status: 'lost',
@@ -407,16 +504,32 @@ describe('pollJob', () => {
       code: 0,
     });
 
-    await pollJob(ctx, { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0 }, 2048);
+    await pollJob(ctx, { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0, identity }, 2048);
 
-    expect(mockedExecScript).toHaveBeenCalledWith(ctx, expect.stringContaining('-gt 2048'));
+    expect(mockedExecScript).toHaveBeenCalledWith(
+      ctx,
+      expect.stringContaining('-gt 2048'),
+      identity
+    );
+  });
+
+  it('reports unknown when the remote directory is gone', async () => {
+    mockedExecScript.mockResolvedValue({
+      stdout: '{"status":"unknown"}\n',
+      stderr: '',
+      code: 0,
+    });
+
+    await expect(
+      pollJob(ctx, { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0, identity })
+    ).rejects.toBeInstanceOf(RemoteJobOutcomeUnknownError);
   });
 
   it('throws when the status script exits non-zero', async () => {
     mockedExecScript.mockResolvedValue({ stdout: '', stderr: 'nope', code: 1 });
 
     await expect(
-      pollJob(ctx, { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0 })
+      pollJob(ctx, { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0, identity })
     ).rejects.toThrow('Failed to poll remote command: nope');
   });
 
@@ -428,10 +541,10 @@ describe('pollJob', () => {
     });
 
     await expect(
-      pollJob(ctx, { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0 })
+      pollJob(ctx, { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0, identity })
     ).rejects.toBeInstanceOf(RemoteHostUnreachableError);
     await expect(
-      pollJob(ctx, { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0 })
+      pollJob(ctx, { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0, identity })
     ).rejects.toThrow('Connection timed out');
   });
 
@@ -442,7 +555,7 @@ describe('pollJob', () => {
   ])('does not treat a permanent SSH refusal as unreachable: %s', async (stderr) => {
     mockedExecScript.mockResolvedValue({ stdout: '', stderr, code: 255 });
 
-    const promise = pollJob(ctx, { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0 });
+    const promise = pollJob(ctx, { jobId: 'job-1', stdoutOffset: 0, stderrOffset: 0, identity });
     await expect(promise).rejects.toThrow(stderr);
     await expect(promise).rejects.not.toBeInstanceOf(RemoteHostUnreachableError);
   });
@@ -451,21 +564,40 @@ describe('pollJob', () => {
 describe('killJob', () => {
   beforeEach(() => {
     mockedExecScript.mockReset();
-    mockedExecScript.mockResolvedValue({ stdout: '', stderr: '', code: 0 });
+    mockedExecScript.mockResolvedValue({ stdout: '{"confirmed":true}\n', stderr: '', code: 0 });
   });
 
-  it('runs the kill script for the job workdir', async () => {
-    await killJob(ctx, 'job-1');
+  it('runs the kill script for the job workdir and reports a confirmed kill', async () => {
+    const result = await killJob(ctx, 'job-1', identity);
+    const script = mockedExecScript.mock.calls[0][1];
 
-    expect(mockedExecScript).toHaveBeenCalledWith(
-      ctx,
-      expect.stringContaining(`${getWorkdir('job-1')}/pid.txt`)
-    );
+    expect(result).toEqual({ confirmed: true });
+    expect(script).toContain(`${getWorkdir('job-1')}/pid.txt`);
+    expect(script.indexOf('kill -0 "$PID"')).toBeLessThan(script.indexOf('rm -rf'));
+    expect(mockedExecScript).toHaveBeenCalledWith(ctx, script, identity);
+  });
+
+  it('does not claim the command stopped when the process is still alive', async () => {
+    mockedExecScript.mockResolvedValue({ stdout: '{"confirmed":false}\n', stderr: '', code: 0 });
+
+    await expect(killJob(ctx, 'job-1', identity)).resolves.toEqual({ confirmed: false });
   });
 
   it('throws when the kill script exits non-zero', async () => {
     mockedExecScript.mockResolvedValue({ stdout: '', stderr: 'denied', code: 1 });
 
-    await expect(killJob(ctx, 'job-1')).rejects.toThrow('Failed to cancel remote command: denied');
+    await expect(killJob(ctx, 'job-1', identity)).rejects.toThrow(
+      'Failed to cancel remote command: denied'
+    );
+  });
+});
+
+describe('createStableJobId', () => {
+  it('is stable for one execution and changes for another iteration', () => {
+    const first = createStableJobId({ executionId: 'exec-1', stepId: 'run', iteration: 0 });
+    expect(createStableJobId({ executionId: 'exec-1', stepId: 'run', iteration: 0 })).toBe(first);
+    expect(createStableJobId({ executionId: 'exec-1', stepId: 'run', iteration: 1 })).not.toBe(
+      first
+    );
   });
 });

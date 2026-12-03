@@ -69,7 +69,7 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
       const definition = { id: 'my.step' } as any;
       setup.registerStepDefinition(definition);
 
-      const start = plugin.start(coreMock.createStart(), {});
+      const start = plugin.start(coreMock.createStart(), { actions: {} });
 
       expect(start.hasStepDefinition('my.step')).toBe(true);
       expect(start.getStepDefinition('my.step')).toEqual(
@@ -87,7 +87,7 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
       const definition = { id: 'my.trigger' } as any;
       setup.registerTriggerDefinition(definition);
 
-      const start = plugin.start(coreMock.createStart(), {});
+      const start = plugin.start(coreMock.createStart(), { actions: {} });
 
       expect(start.hasTriggerDefinition('my.trigger')).toBe(true);
       expect(start.getTriggerDefinition('my.trigger')).toEqual(
@@ -101,7 +101,7 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
     it('isReady resolves when both registries have settled', async () => {
       const plugin = createPlugin();
       plugin.setup(coreMock.createSetup(), mockSetupDeps);
-      const start = plugin.start(coreMock.createStart(), {});
+      const start = plugin.start(coreMock.createStart(), { actions: {} });
 
       // No async loaders registered, should resolve immediately
       await expect(start.isReady()).resolves.toBeUndefined();
@@ -117,7 +117,7 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
       });
       setup.registerStepDefinition(() => loaderPromise);
 
-      const start = plugin.start(coreMock.createStart(), {});
+      const start = plugin.start(coreMock.createStart(), { actions: {} });
 
       let ready = false;
       const readyPromise = start.isReady().then(() => {
@@ -149,7 +149,7 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
       );
       setup.registerStepDefinition(() => Promise.resolve(undefined));
 
-      plugin.start(coreMock.createStart(), {});
+      plugin.start(coreMock.createStart(), { actions: {} });
 
       const stepIds = await window.__workflowsExtensionsTestBridge?.getStepDefinitionIds();
       expect(stepIds).toEqual(['sync.step', 'async.step']);
@@ -158,7 +158,7 @@ describe('WorkflowsExtensionsPublicPlugin', () => {
     it('is removed on stop', () => {
       const plugin = createPlugin();
       plugin.setup(coreMock.createSetup(), {});
-      plugin.start(coreMock.createStart(), {});
+      plugin.start(coreMock.createStart(), { actions: {} });
       expect(window.__workflowsExtensionsTestBridge).toBeDefined();
 
       plugin.stop();

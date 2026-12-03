@@ -14,11 +14,13 @@ import type {
   ExecParams,
   DownloadFileParams,
   UploadFileParams,
+  VerifiedSshIdentity,
 } from '@kbn/connector-schemas/ssh_host';
 import {
   ExecParamsSchema,
   DownloadFileParamsSchema,
   UploadFileParamsSchema,
+  DescribeIdentityParamsSchema,
 } from '@kbn/connector-schemas/ssh_host';
 import type { RemoteExecResult, SshTarget } from './ssh_host_session';
 import {
@@ -33,6 +35,20 @@ import {
 const DEFAULT_SSH_PORT = 22;
 const DEFAULT_DOWNLOAD_MAX_BYTES = 10 * 1024 * 1024;
 const SSH_CLIENT_FAILURE_CODE = 255;
+
+export interface SshCommandResult extends RemoteExecResult {
+  outcome?: 'unknown';
+}
+
+const UNKNOWN_RESULT: SshCommandResult = { stdout: '', stderr: '', code: 0, outcome: 'unknown' };
+
+/** Auth and host-key failures mean the server identity was not verified. */
+const isUnverifiedFailure = (error: unknown): boolean => {
+  const message = error instanceof Error ? error.message : String(error);
+  return /authentication methods failed|permission denied|host denied \(verification failed\)|host key verification failed|identification has changed/i.test(
+    message
+  );
+};
 
 export const parseHost = (host: string): { hostname: string; port: number } => {
   if (host.startsWith('[')) {
@@ -93,18 +109,42 @@ export class SshHostConnector extends SubActionConnector<Config, Secrets> {
       method: 'uploadFile',
       schema: UploadFileParamsSchema,
     });
+    this.registerSubAction({
+      name: SUB_ACTION.DescribeIdentity,
+      method: 'describeIdentity',
+      schema: DescribeIdentityParamsSchema,
+    });
   }
 
   protected getResponseErrorMessage(error: Error & { response?: { data?: unknown } }): string {
     return (error.response?.data as { message?: string })?.message ?? error.message;
   }
 
-  public async exec(params: ExecParams): Promise<RemoteExecResult> {
+  public async describeIdentity(): Promise<{ identity: VerifiedSshIdentity | null }> {
+    this.assertHostAllowed();
+    this.assertCredentials();
+    if (this.config.authType === AUTH_TYPE.Password && this.config.skipHostKeyVerification) {
+      throw new Error('Password authentication requires a pinned host key');
+    }
+    return { identity: this.verifiedIdentity() };
+  }
+
+  public async exec(
+    params: ExecParams,
+    _collector?: unknown,
+    signal?: AbortSignal
+  ): Promise<SshCommandResult> {
+    if (!this.identityMatches(params.expectIdentity)) {
+      return UNKNOWN_RESULT;
+    }
     const target = this.prepare();
     try {
-      return await execRemote(target, params.script);
+      return await execRemote(target, params.script, signal);
     } catch (error) {
       rethrowLocalFailure(error);
+      if (params.expectIdentity && isUnverifiedFailure(error)) {
+        return UNKNOWN_RESULT;
+      }
       if (isSshClientFailure(error)) {
         return {
           stdout: '',
@@ -117,16 +157,24 @@ export class SshHostConnector extends SubActionConnector<Config, Secrets> {
   }
 
   public async downloadFile(
-    params: DownloadFileParams
-  ): Promise<{ content: string; encoding: 'base64' }> {
+    params: DownloadFileParams,
+    _collector?: unknown,
+    signal?: AbortSignal
+  ): Promise<{ content: string; encoding: 'base64' } | SshCommandResult> {
+    if (!this.identityMatches(params.expectIdentity)) {
+      return UNKNOWN_RESULT;
+    }
     const target = this.prepare();
     const maxBytes =
       params.maxBytes && params.maxBytes > 0 ? params.maxBytes : DEFAULT_DOWNLOAD_MAX_BYTES;
     try {
-      const bytes = await downloadRemote(target, params.remotePath, maxBytes);
+      const bytes = await downloadRemote(target, params.remotePath, maxBytes, signal);
       return { content: bytes.toString('base64'), encoding: 'base64' };
     } catch (error) {
       rethrowLocalFailure(error);
+      if (params.expectIdentity && isUnverifiedFailure(error)) {
+        return UNKNOWN_RESULT;
+      }
       if (isSshClientFailure(error)) {
         throw normalizeClientError(error);
       }
@@ -134,17 +182,67 @@ export class SshHostConnector extends SubActionConnector<Config, Secrets> {
     }
   }
 
-  public async uploadFile(params: UploadFileParams): Promise<void> {
+  public async uploadFile(
+    params: UploadFileParams,
+    _collector?: unknown,
+    signal?: AbortSignal
+  ): Promise<SshCommandResult | void> {
+    if (!this.identityMatches(params.expectIdentity)) {
+      return UNKNOWN_RESULT;
+    }
     const target = this.prepare();
     try {
-      await uploadRemote(target, params.remotePath, Buffer.from(params.content, 'base64'));
+      await uploadRemote(
+        target,
+        params.remotePath,
+        Buffer.from(params.content, 'base64'),
+        signal
+      );
     } catch (error) {
       rethrowLocalFailure(error);
+      if (params.expectIdentity && isUnverifiedFailure(error)) {
+        return UNKNOWN_RESULT;
+      }
       if (isSshClientFailure(error)) {
         throw normalizeClientError(error);
       }
       throw error;
     }
+  }
+
+  /** The account and pinned host key this connector would use. Null when verification is skipped or the pin is missing. */
+  private verifiedIdentity(): VerifiedSshIdentity | null {
+    if (this.config.skipHostKeyVerification) {
+      return null;
+    }
+    const hostKey = parsePinnedHostKey(this.config.hostKey);
+    if (!hostKey) {
+      return null;
+    }
+    const { hostname, port } = parseHost(this.config.host);
+    return {
+      username: this.secrets.username,
+      hostname,
+      port,
+      hostKey,
+    };
+  }
+
+  /** A missing expectation matches. A present one must equal the verified identity before any connection. */
+  private identityMatches(expected: VerifiedSshIdentity | undefined): boolean {
+    if (!expected) {
+      return true;
+    }
+    const current = this.verifiedIdentity();
+    if (!current) {
+      return false;
+    }
+    return (
+      current.username === expected.username &&
+      current.hostname === expected.hostname &&
+      current.port === expected.port &&
+      current.hostKey === expected.hostKey
+    );
   }
 
   private prepare(): SshTarget {

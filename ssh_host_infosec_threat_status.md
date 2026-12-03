@@ -31,13 +31,13 @@ In scope is the SSH connector, its form, its schema, and the `ssh.*` steps. Out 
 | TH05 document `allowedHosts` plus egress | In scope | Docs. `allowedHosts` already runs. It matches the hostname string, not the resolved address or the port. |
 | TH05 make `allowedHosts` check the resolved IP | Out of scope | That comparison lives in Actions config. |
 | TH06 keep an `error` listener for the life of the client, deadlines, caps | In scope | All of this is `ssh_host_session.ts`. A second `error` before `ready` is unhandled today. SFTP has no deadline. |
-| TH07 same account and verified server identity on poll and cancel; unknown outcome when that check fails; confirm the kill; reconcile a lost launch; bound remote logs | In scope | `remote_host_job.ts` and the `ssh.run` step. |
-| TH07 cancel an in-flight connect, exec, or transfer | Out of scope | The sub-action executor calls the SSH method with the params only. It does not take the workflow abort signal. |
+| TH07 same account and verified server identity on poll and cancel; unknown outcome when that check fails; confirm the kill; reconcile a lost launch; bound remote logs | Built | Launch stores the account and pinned host key. Poll and cancel refuse a different account, host, port, or pin, a missing pin, and a missing connector, and report the outcome as unknown. The kill script removes the directory only after `kill -0` fails. A retried start reuses the job id and adopts a live process. Remote stdout and stderr stop at 100 MiB, and a remote watchdog kills the job after 24 hours. |
+| TH07 cancel an in-flight connect, exec, or transfer | Skipped | The session cancels when it is given a signal. The sub-action executor does not pass the workflow abort signal through, and that Actions change is skipped. |
 | TH08 audit principal, connector, destination, operation, outcome, tied to the run | Out of scope | Execution audit is emitted by the Actions executor for every connector. It does not carry the SSH destination or the remote outcome. |
 | Passphrase-protected keys, key strength, post-quantum key exchange, upload overwrite opt-in | Not in this build | Infosec marked these as follow-ons. Reply on the issue with a ticket or an accepted risk. |
 
 ## Build
 
-TH01 is built except the audit event. Next, still outside Actions: TH06, the TH07 step behavior, and the TH03 and TH05 docs.
+TH01 is built except the audit event. TH07 is built except cancelling an in-flight connect, exec, or transfer, which is skipped. Next, still outside Actions: TH06, and the TH03 and TH05 docs.
 
 The TH01 audit gap stays open: a connector save still records who saved it and which connector, and does not record that host-key verification was skipped.
