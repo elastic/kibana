@@ -85,6 +85,43 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
       expect(messages.sort()).to.eql(['payment 42 failed on host 2', 'payment failed on host 1']);
     });
 
+    it('drills into a pattern on a text field with the keyword analyzer', async () => {
+      const es = getService('es');
+      const index = 'logstash_find_patterns_keyword_analyzer';
+      const messages = ['payment 42 failed on host', 'payment 43 failed on host'];
+      await es.indices.create({
+        index,
+        mappings: { properties: { message: { type: 'text', analyzer: 'keyword' } } },
+      });
+      try {
+        await es.bulk({
+          index,
+          operations: messages.flatMap((message) => [{ index: {} }, { message }]),
+          refresh: true,
+        });
+        await monacoEditor.setCodeEditorValue(`FROM ${index}`);
+        await testSubjects.click('querySubmitButton');
+        await discover.waitUntilTabIsLoaded();
+        await testSubjects.click('dscFindPatternsButton');
+        await discover.waitUntilTabIsLoaded();
+        const count = await dataGrid.getCellElementByColumnName(0, 'count');
+        expect(await count.getVisibleText()).to.be('2');
+
+        await dataGrid.clickCellExpandButton(0, { columnName: 'pattern' });
+        await dataGrid.clickCellExpandPopoverAction('patterns-action-view-docs-in-discover');
+        await discover.waitUntilTabIsLoaded();
+        expect(await discover.getHitCountInt()).to.be(2);
+        const results = await Promise.all(
+          [0, 1].map(async (row) =>
+            (await dataGrid.getCellElementByColumnName(row, 'message')).getVisibleText()
+          )
+        );
+        expect(results.sort()).to.eql(messages);
+      } finally {
+        await es.indices.delete({ index });
+      }
+    });
+
     it('preserves the count without a sparkline when only an out-of-range date is returned', async () => {
       const source = [
         'FROM logstash-* | LIMIT 2',

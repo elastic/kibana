@@ -35,11 +35,11 @@ describe('findPatterns', () => {
     ).toBeUndefined();
   });
 
-  it('matches the indexed dotted field when the source allows pushdown', () => {
+  it('escapes a dotted field name in the runtime MATCH', () => {
     const grouped = findPatterns('FROM logs', 'log.my-field');
     const [field] = getCategorizeField(grouped);
     expect(getMatchingMessagesQuery(grouped, field, '.*?error.*?')).toContain(
-      'WHERE MATCH(log.`my-field`, "error"'
+      'WHERE MATCH(TO_TEXT(TO_STRING(log.`my-field`)), "error"'
     );
   });
 
@@ -50,7 +50,9 @@ describe('findPatterns', () => {
       'message',
       pattern
     );
-    expect(query).toContain(String.raw`MATCH(message, "[log\\path.*?] @\"host\""`);
+    expect(query).toContain(
+      String.raw`MATCH(TO_TEXT(TO_STRING(message)), "[log\\path.*?] @\"host\""`
+    );
     expect(query).toContain(String.raw`TOP_SNIPPETS("[log\\path.*?]"`);
   });
 

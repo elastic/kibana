@@ -50,12 +50,8 @@ export const getMatchingMessagesQuery = (
     .filter(Boolean);
   if (!tokens.length) return `${source}\n  | WHERE ${column} IS NOT NULL`;
 
-  // Use the index for a simple source. Later pipeline stages can limit rows or redefine the field.
-  const commands = Parser.parse(source).root.commands;
-  const indexed =
-    commands[0]?.name === 'from' &&
-    commands.slice(1).every(({ name }) => ['where', 'sort', 'keep', 'drop'].includes(name));
-  const target = indexed ? column : `TO_TEXT(TO_STRING(${column}))`;
+  // Match the message as runtime text so its mapped analyzer cannot discard category matches.
+  const target = `TO_TEXT(TO_STRING(${column}))`;
   const terms = escapeStringValue(tokens.join(' '));
   const stages = [source, `WHERE MATCH(${target}, ${terms}, {"operator": "AND"})`];
 
