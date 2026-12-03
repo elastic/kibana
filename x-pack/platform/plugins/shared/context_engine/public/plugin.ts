@@ -22,7 +22,12 @@ import { CONTEXT_ENGINE_ENABLED_SETTING_ID } from '@kbn/management-settings-ids'
 import { from, map, switchMap } from 'rxjs';
 import { CONTEXT_ENGINE_APP_ID, CONTEXT_ENGINE_APP_PATH } from '../common/features';
 import type { ContextEngineAppChromeAdapter } from './app_chrome_adapter';
-import { registerMaintenanceStepDefinitions, registerStepDefinitions } from './step_types';
+import {
+  registerMaintenanceStepDefinitions,
+  registerSessionMemoryStepDefinitions,
+  registerSessionTranscriptStepDefinitions,
+  registerStepDefinitions,
+} from './step_types';
 import type {
   AgentBuilderIntegration,
   ContextEnginePluginSetup,
@@ -64,6 +69,8 @@ export class ContextEnginePlugin implements Plugin<
       import('./step_types/verify_ki_step').then((m) => m.VerifyKiStepDefinition)
     );
     registerMaintenanceStepDefinitions(setupDeps.workflowsExtensions);
+    registerSessionMemoryStepDefinitions(setupDeps.workflowsExtensions);
+    registerSessionTranscriptStepDefinitions(setupDeps.workflowsExtensions);
 
     this.setupAgentBuilderStart(core);
     registerStepDefinitions({

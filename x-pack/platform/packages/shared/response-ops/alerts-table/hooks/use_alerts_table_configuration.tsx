@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useState } from 'react';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import { noop } from 'lodash';
 import type { NotificationsStart } from '@kbn/core-notifications-browser';
 import { i18n } from '@kbn/i18n';

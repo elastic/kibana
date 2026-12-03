@@ -10,15 +10,15 @@ import type { HistogramInterval } from '../types/applications';
 import type { RESULT_COLUMNS } from './fields';
 import { inValues, mobileColumn, resultColumn } from './fields';
 import { appStartStats, withAppStartDurations, type AppStartStats } from './app_starts';
-import { errorRateStats, kpiStats } from './kpis';
+import { kpiStats, releaseSeriesStats } from './kpis';
 import { MAX_SERIES_ROWS, toEsqlDuration } from './series';
 
 export const TOP_RELEASES = 5;
 
-/** Sessions a release needs in the range to show an error rate. */
+/** Sessions a release needs in the range to show crash and error rates. */
 export const MIN_RELEASE_SESSIONS = 100;
 
-/** Sessions a time bucket needs to draw an error rate. */
+/** Sessions a time bucket needs to draw crash and error rates. */
 export const MIN_BUCKET_SESSIONS = 10;
 
 /** Empty, so no real release can collide with it: `withRelease` drops empty ones. */
@@ -37,10 +37,13 @@ const withReleaseGroup = (query: ComposerQuery, releases: readonly string[]): Co
     ${OTHER_RELEASE_KEY}
   )`;
 
-/** The KPIs, app starts and first document of each release in the range, most sessions first. */
+/**
+ * The KPIs, app starts and first sighting of each release in a `withCrashEventsInRange` query, most
+ * sessions first; no first sighting for a release only reports without a `Version:` line attribute to.
+ */
 export const withReleaseStats = (query: ComposerQuery, limit: number): ComposerQuery =>
   withAppStartDurations(withRelease(query)).pipe`STATS ${kpiStats()}, ${appStartStats()},
-      ${resultColumn('firstSeen')} = MIN(@timestamp)
+      ${resultColumn('firstSeen')} = MIN(@timestamp) WHERE ${resultColumn('releaseSighting')}
       BY ${resultColumn('release')} = ${mobileColumn('serviceVersion')}`.pipe`SORT ${resultColumn(
     'sessions'
   )} DESC, ${resultColumn('release')} DESC`.pipe`LIMIT ${limit}`;
@@ -54,13 +57,13 @@ export const withOtherReleaseStats = (
     withRelease(query).pipe`WHERE NOT (${inValues('serviceVersion', releases)})`
   ).pipe`STATS ${kpiStats()}, ${appStartStats()}`;
 
-/** Sessions and exceptions per time bucket and group, in the request's `time_zone`. */
+/** Sessions, exceptions and crashed sessions per time bucket and group, in the request's `time_zone`. */
 export const withReleaseSeries = (
   query: ComposerQuery,
   releases: readonly string[],
   interval: HistogramInterval
 ): ComposerQuery =>
-  withReleaseGroup(query, releases).pipe`STATS ${errorRateStats()}
+  withReleaseGroup(query, releases).pipe`STATS ${releaseSeriesStats()}
     BY ${resultColumn('bucket')} = TBUCKET(${toEsqlDuration(interval)}), ${resultColumn(
       'releaseGroup'
     )}`.pipe`SORT ${resultColumn('bucket')} ASC`.pipe`LIMIT ${MAX_SERIES_ROWS}`;
@@ -78,16 +81,21 @@ interface ReleaseKpis {
   [RESULT_COLUMNS.sessions]?: number;
   [RESULT_COLUMNS.users]?: number;
   [RESULT_COLUMNS.exceptions]?: number;
+  [RESULT_COLUMNS.crashedSessions]?: number;
+  [RESULT_COLUMNS.crashedUsers]?: number;
 }
 
 export interface ReleaseStatsRow extends ReleaseKpis, AppStartStats {
   [RESULT_COLUMNS.release]: string;
-  [RESULT_COLUMNS.firstSeen]: string;
+  [RESULT_COLUMNS.firstSeen]?: string;
 }
 
 export type OtherReleaseStatsRow = ReleaseKpis & AppStartStats;
 
-export interface ReleaseSeriesRow extends Omit<ReleaseKpis, typeof RESULT_COLUMNS.users> {
+export interface ReleaseSeriesRow extends Omit<
+  ReleaseKpis,
+  typeof RESULT_COLUMNS.users | typeof RESULT_COLUMNS.crashedUsers
+> {
   [RESULT_COLUMNS.releaseGroup]: string;
   [RESULT_COLUMNS.bucket]: string;
 }

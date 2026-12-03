@@ -240,6 +240,13 @@ export class SecurityPlugin implements Plugin<
 
   private olsService?: OlsService;
 
+  private readonly getOlsService = () => {
+    if (!this.olsService) {
+      throw new Error(`olsService is not registered!`);
+    }
+    return this.olsService;
+  };
+
   private elasticsearchUrl?: string;
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
@@ -472,6 +479,8 @@ export class SecurityPlugin implements Plugin<
       getAnonymousAccessService: this.getAnonymousAccess,
       getUserProfileService: this.getUserProfileService,
       getServiceAccountsService: this.getServiceAccountsService,
+      getOlsService: this.getOlsService,
+      getSpaceId: (request) => spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
       serverlessProjectId: cloud?.serverless?.projectId,
       serverlessProjectType: cloud?.serverless?.projectType,
       analyticsService: this.analyticsService.setup({ analytics: core.analytics }),

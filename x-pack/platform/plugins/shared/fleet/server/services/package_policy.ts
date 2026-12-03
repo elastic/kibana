@@ -1290,7 +1290,12 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
             )
           : inputs;
 
-        const elasticsearch = pkgInfo?.elasticsearch;
+        // Only package-level privileges belong on the package policy (read back to build the agent
+        // API key role descriptors). Always assigned so any incoming value is overwritten.
+        const elasticsearchPrivileges = pkgInfo?.elasticsearch?.privileges;
+        const elasticsearch = elasticsearchPrivileges
+          ? { privileges: elasticsearchPrivileges }
+          : undefined;
 
         const requiresRoot = isRootPrivilegesRequired(pkgInfo);
         if (packagePolicy.package && requiresRoot) {
@@ -1446,7 +1451,10 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
       ? await _compilePackagePolicyInputs(pkgInfo, packagePolicy.vars || {}, inputs, assetsMap)
       : inputs;
 
-    const elasticsearch = pkgInfo?.elasticsearch;
+    const elasticsearchPrivileges = pkgInfo?.elasticsearch?.privileges;
+    const elasticsearch = elasticsearchPrivileges
+      ? { privileges: elasticsearchPrivileges }
+      : undefined;
 
     return {
       id: packagePolicy.id,
@@ -3717,22 +3725,25 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
 
   public async removeOutputFromAll(
     esClient: ElasticsearchClient,
-    outputId: string,
-    options?: { force?: boolean }
+    outputId: string | string[],
+    options?: { force?: boolean; validateOnly?: boolean }
   ) {
+    const outputIds = [outputId].flat();
     const savedObjectType = await getPackagePolicySavedObjectType();
-    const packagePolicies = (
-      await appContextService
-        .getInternalUserSOClientWithoutSpaceExtension()
-        .find<PackagePolicySOAttributes>({
-          type: savedObjectType,
-          fields: ['name', 'enabled', 'policy_ids', 'inputs', 'output_id', 'vars', 'package'],
-          searchFields: ['output_id'],
-          search: escapeSearchQueryPhrase(outputId),
-          perPage: SO_SEARCH_LIMIT,
-          namespaces: ['*'],
-        })
-    ).saved_objects.map((so) => mapPackagePolicySavedObjectToPackagePolicy(so));
+    const internalSoClient = appContextService.getInternalUserSOClientWithoutSpaceExtension();
+    const found = await pMap(outputIds, (id) =>
+      internalSoClient.find<PackagePolicySOAttributes>({
+        type: savedObjectType,
+        fields: ['name', 'enabled', 'policy_ids', 'inputs', 'output_id', 'vars', 'package'],
+        searchFields: ['output_id'],
+        search: escapeSearchQueryPhrase(id),
+        perPage: SO_SEARCH_LIMIT,
+        namespaces: ['*'],
+      })
+    );
+    const packagePolicies = [
+      ...new Map(found.flatMap((r) => r.saved_objects).map((so) => [so.id, so])).values(),
+    ].map((so) => mapPackagePolicySavedObjectToPackagePolicy(so));
 
     if (packagePolicies.length > 0) {
       const getPackagePolicyUpdate = (packagePolicy: PackagePolicy) => ({
@@ -3741,7 +3752,9 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
         policy_ids: packagePolicy.policy_ids,
         inputs: packagePolicy.inputs,
         vars: packagePolicy.vars,
-        output_id: packagePolicy.output_id === outputId ? null : packagePolicy.output_id,
+        output_id: outputIds.includes(packagePolicy.output_id ?? '')
+          ? null
+          : packagePolicy.output_id,
         package: packagePolicy.package,
       });
 
@@ -3778,6 +3791,14 @@ class PackagePolicyClientImpl implements PackagePolicyClient {
           concurrency: MAX_CONCURRENT_AGENT_POLICIES_OPERATIONS,
         }
       );
+      if (options?.validateOnly) {
+        this.getLogger('removeOutputFromAll').debug(
+          `Validated removal of output(s) ${JSON.stringify(outputIds)} from ${
+            packagePolicies.length
+          } package policies, skipping update (validate only)`
+        );
+        return;
+      }
       await pMap(
         packagePolicies,
         (packagePolicy) => {

@@ -71,6 +71,13 @@ export interface ReadSessionMemoriesInput {
   size: number;
 }
 
+export interface ReadSessionMemoriesByIdsInput {
+  space: string;
+  /** Only memories that list this AI index in `aiIndexIds`. */
+  aiIndexId: string;
+  ids: readonly string[];
+}
+
 export interface ReadSessionMemoriesResult {
   /** The latest revision of each memory that was revised in the window, skipping forgotten ones. */
   memories: SessionMemory[];
@@ -93,6 +100,13 @@ export interface ReadLatestSessionMemoriesInput {
   ids: readonly string[];
 }
 
+export interface SearchSessionMemoriesInput {
+  readonly query: string;
+  /** When omitted or empty, searches across all sessions in scope. */
+  readonly sessionIds?: readonly string[];
+  readonly size: number;
+}
+
 /**
  * Nothing refreshes the stream, so `get` and `forget` see a write only after the next refresh. A
  * read right after `remember` or `forget` can still miss that write.
@@ -109,6 +123,11 @@ export interface SessionMemoryService {
    */
   forget(scope: SessionMemoryScope, ids: readonly string[]): Promise<ForgetResult[]>;
   /**
+   * Returns the live memories in scope that best match the query, in hybrid rank order, at most
+   * `input.size`. Throws for more than `MAX_RECALL_SESSION_IDS` unique session ids.
+   */
+  search(scope: SessionMemoryScope, input: SearchSessionMemoriesInput): Promise<SessionMemory[]>;
+  /**
    * Whether any revision in scope lists the AI index. A forgotten memory still counts, and so does
    * a memory whose latest revision no longer lists the AI index.
    */
@@ -118,6 +137,11 @@ export interface SessionMemoryService {
    * A memory whose latest revision no longer lists the AI index, or is a tombstone, is left out.
    */
   readRevised(input: ReadSessionMemoriesInput): Promise<ReadSessionMemoriesResult>;
+  /**
+   * Reads the latest revision of each memory, across all users of a space, in the order given. A
+   * memory that is missing, forgotten, or no longer lists the AI index is left out.
+   */
+  readByIds(input: ReadSessionMemoriesByIdsInput): Promise<SessionMemory[]>;
   /** Returns the ids of the memories forgotten since a time, across all users of a space. */
   readForgotten(input: ReadForgottenSessionMemoriesInput): Promise<string[]>;
   /** Returns the latest revision of each memory, tombstones included, across all users of a space. */
