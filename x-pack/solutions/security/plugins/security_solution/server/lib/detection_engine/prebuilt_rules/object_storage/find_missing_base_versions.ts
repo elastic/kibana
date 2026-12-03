@@ -90,4 +90,3 @@ async function findInstalledRuleVersions(
 
   return [...unique.values()].slice(0, MAX_INSTALLED_VERSIONS);
 }
-
