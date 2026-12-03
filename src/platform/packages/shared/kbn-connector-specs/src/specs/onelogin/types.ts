@@ -211,7 +211,7 @@ export const SetPasswordCleartextInputSchema = lazySchema(() =>
       .min(1)
       .max(MAX_PASSWORD_LENGTH)
       .describe(
-        "The new password. It must meet the user's OneLogin password policy. It is saved with the workflow step or the API call, like every action input."
+        "The new password. It must meet the user's OneLogin password policy. A workflow saves it with the step's execution."
       ),
   })
 );

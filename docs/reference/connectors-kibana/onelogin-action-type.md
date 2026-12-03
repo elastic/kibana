@@ -14,7 +14,9 @@ Use the OneLogin connector to respond to an identity incident in OneLogin, such 
 You can use this connector in **Agent Builder** and **Workflows**. Agents can use only the actions that read data. The actions that change data in OneLogin (`lockUser`, `unlockUser`, `logUserOut`, `setPasswordCleartext`, and `deleteUser`) aren't offered to agents. Run them in a workflow or with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ::::{note}
-This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change data, if the API credential's scope allows them. A workflow can also run them, including a workflow that an agent starts. To keep these actions from running, enable only the read actions on the connector, and for a connector that only agents should use, give its API credential the **Read users** or **Read All** scope.
+This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change data, if the API credential's scope allows them. A workflow can also run them, including a workflow that an agent starts.
+
+To keep these actions from running, enable only the read actions on the connector. For a connector that only agents should use, also give its API credential the **Read users** or **Read All** scope.
 ::::
 
 ## Prerequisites [onelogin-prerequisites]
@@ -38,6 +40,18 @@ To create a OneLogin API credential for the connector:
 4. Copy the client ID and client secret that OneLogin shows.
 
 The API credential belongs to the administrator who created it. If that administrator is deleted, OneLogin rejects token requests for the credential. Create a new API credential and update the connector.
+
+### Required scopes [onelogin-required-scopes]
+
+OneLogin grants each API credential one scope. The scope decides which actions work:
+
+| Scope | Actions |
+| ----- | ------- |
+| **Manage All** (recommended) | All actions |
+| **Manage users** | All actions except `lockUser` and `setPasswordCleartext` |
+| **Read users** or **Read All** | `listUsers`, `getUser`, `getUserApps`, `getUserRoles`, `getEvents` |
+
+An action that the scope does not allow fails with `401 Insufficient Permission`.
 
 ### Connector configuration [onelogin-connector-configuration]
 
@@ -113,7 +127,7 @@ The OneLogin connector exposes the following actions. Every action that acts on 
 `setPasswordCleartext`
 :   Set a new password for a user, replacing a compromised one. OneLogin rejects a password that does not meet the user's password policy. The action does not force the user to set another password at the next sign-in. Returns `id`, `status`, and `password_changed_at`. Needs the **Manage All** scope.
     - `userId` (required): Numeric OneLogin user ID.
-    - `password` (required): The new password. Like every action input, it is saved with the workflow step or the API call, so set a temporary password and have the user change it.
+    - `password` (required): The new password. A workflow saves each step's inputs with its execution, so in a workflow set a temporary password and have the user change it. The Run a connector API doesn't save it.
 
 `deleteUser`
 :   Permanently delete a user. You cannot undo this action. Returns `deleted: true`, or `deleted: false` and `notFound: true` when the user does not exist.
@@ -122,20 +136,8 @@ The OneLogin connector exposes the following actions. Every action that acts on 
 ### Restore access
 
 `unlockUser`
-:   Unlock a locked user before the lock period ends, for example after a false positive. Unlocking restores sign-in, so it is a recovery step, not part of containment. OneLogin fails the action when it can't unlock the user. Returns `userId`, `unlocked: true`, and OneLogin's `message`.
+:   Unlock a locked user before the lock period ends, for example after a false positive. The action fails when OneLogin can't unlock the user, for example when the user isn't locked. Returns `userId`, `unlocked: true`, and OneLogin's `message`.
     - `userId` (required): Numeric OneLogin user ID.
-
-## Required scopes [onelogin-required-scopes]
-
-OneLogin grants each API credential one scope. The scope decides which actions work:
-
-| Scope | Actions |
-| ----- | ------- |
-| **Manage All** (recommended) | All actions |
-| **Manage users** | All actions except `lockUser` and `setPasswordCleartext` |
-| **Read users** or **Read All** | `listUsers`, `getUser`, `getUserApps`, `getUserRoles`, `getEvents` |
-
-An action that the scope does not allow fails with `401 Insufficient Permission`.
 
 ## Usage notes [onelogin-usage-notes]
 
