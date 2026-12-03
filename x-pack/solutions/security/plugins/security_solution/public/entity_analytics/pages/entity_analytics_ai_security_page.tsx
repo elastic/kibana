@@ -26,9 +26,11 @@ import { SecuritySolutionPageWrapper } from '../../common/components/page_wrappe
 import { HeaderPage } from '../../common/components/header_page';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
 import { useFlyoutApi } from '../../flyout_v2/use_flyout_api';
-import { useApprovedLists } from '../components/ai_security/hooks/use_approved_lists';
-import { ApprovedToolsControl } from '../components/ai_security/components/approved_tools_control';
-import { getEmailDomain } from '../../../common/entity_analytics/ai_security/sessions/session_summary';
+import { useApprovedLists } from '../components/ai_security/hooks/use_policies';
+import { PoliciesTab } from '../components/ai_security/policies/policies_tab';
+import { PolicyFindingFlyout } from '../components/ai_security/policies/finding_flyout';
+import type { PolicyFinding } from '../../../common/entity_analytics/ai_security/policies/policy_types';
+import { TAB_POLICIES } from '../components/ai_security/policies/tab_label';
 import { useAgentGroups } from '../components/ai_security/hooks/use_agent_groups';
 import { useStartSessionJob } from '../components/ai_security/hooks/use_start_session_job';
 import { AiAgentsTable, getGroupLabel } from '../components/ai_security/components/ai_agents_table';
@@ -89,7 +91,7 @@ import {
 
 export const AI_SECURITY_PAGE_TEST_ID = 'entityAnalyticsAiSecurityPage';
 
-type PageTab = 'sessions' | 'agents';
+type PageTab = 'sessions' | 'agents' | 'policies';
 
 const STORE_FREE_TILES: readonly AiAgentTileId[] = ['suspiciousActivity'];
 
@@ -127,6 +129,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
   const [activeTile, setActiveTile] = useState<AiAgentTileId | null>(null);
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<PageTab>('agents');
+  const [openFinding, setOpenFinding] = useState<PolicyFinding | undefined>();
   const [activeDetection, setActiveDetection] = useState<string | null>(null);
   // A grouping whose sessions the Sessions tab shows. Set by opening a row of the Agents tab.
   const [sessionGroup, setSessionGroup] = useState<AgentGroupRow | null>(null);
@@ -143,16 +146,6 @@ export const EntityAnalyticsAiSecurityPage = () => {
   const tileContext = useMemo(
     (): TileContext => ({ approvedLists: approved.lists }),
     [approved.lists]
-  );
-  // The tools and account domains the sessions show, for the switches.
-  const toolsSeen = useMemo(
-    () => [...new Set(rows.map(({ toolName }) => toolName))].sort(),
-    [rows]
-  );
-  const domainsSeen = useMemo(
-    () =>
-      [...new Set(rows.flatMap(({ accountEmail }) => getEmailDomain(accountEmail) ?? []))].sort(),
-    [rows]
   );
   const shownRows = useMemo(() => {
     const tileRows = activeTile
@@ -221,9 +214,18 @@ export const EntityAnalyticsAiSecurityPage = () => {
         >
           {TAB_SESSIONS}
         </EuiTab>
+        <EuiTab
+          isSelected={tab === 'policies'}
+          onClick={() => setTab('policies')}
+          data-test-subj="aiSecurityTab-policies"
+        >
+          {TAB_POLICIES}
+        </EuiTab>
       </EuiTabs>
       <EuiSpacer size="m" />
-      {tab === 'sessions' ? (
+      {tab === 'policies' ? (
+        <PoliciesTab onOpenFinding={setOpenFinding} />
+      ) : tab === 'sessions' ? (
         isError || listState === 'error' ? (
           <KbnDangerCallout announceOnMount title={SESSIONS_LOAD_ERROR}>
             <p>{SESSIONS_ERROR_BODY}</p>
@@ -346,22 +348,6 @@ export const EntityAnalyticsAiSecurityPage = () => {
               <EuiSpacer size="m" />
             </>
           )}
-          <ApprovedToolsControl
-            lists={approved.lists}
-            toolsSeen={toolsSeen}
-            domainsSeen={domainsSeen}
-            isLoading={approved.isLoading}
-            isSettingUp={approved.setUp.isLoading}
-            onSetUp={() => approved.setUp.mutate()}
-            isTurningOn={approved.turnOn.isLoading}
-            onTurnOn={() => approved.turnOn.mutate()}
-            onToggleTool={(value, isApproved) =>
-              approved.setTool.mutate({ value, approved: isApproved })
-            }
-            onToggleDomain={(value, isApproved) =>
-              approved.setDomain.mutate({ value, approved: isApproved })
-            }
-          />
           <EuiSpacer size="m" />
           {inventory.alertsUnavailable && (
             <>
@@ -400,6 +386,9 @@ export const EntityAnalyticsAiSecurityPage = () => {
             />
           </EuiPanel>
         </>
+      )}
+      {openFinding && (
+        <PolicyFindingFlyout finding={openFinding} onClose={() => setOpenFinding(undefined)} />
       )}
       <SpyRoute pageName={SecurityPageName.aiSecurity} />
     </SecuritySolutionPageWrapper>

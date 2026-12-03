@@ -1,0 +1,321 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+/**
+ * The three AI security policies. Each is an alerting v2 (Universal Alerting) rule in the space:
+ * its ES|QL reads source records, never a session summary, and returns the exact source reference
+ * of every action it evaluates. The rule's version is the policy's revision.
+ */
+
+export type AiPolicyId =
+  | 'claude-code-outside-domain'
+  | 'launch-outside-domain'
+  | 'tool-not-approved';
+
+/** What a policy's approved values are: account domains, or tool names. */
+export type PolicyValueKind = 'domain' | 'tool';
+
+export type PolicySourceId = 'claude_code' | 'endpoint';
+
+export interface AiPolicyDefinition {
+  readonly id: AiPolicyId;
+  readonly name: string;
+  /** One sentence for the Policies tab. */
+  readonly purpose: string;
+  readonly valueKind: PolicyValueKind;
+  /** The sources the policy reads, as the Policies tab names them. */
+  readonly sources: readonly PolicySourceId[];
+  /** What one action is, for this policy. */
+  readonly unit: 'tool call' | 'launch' | 'tool call or launch';
+  /** What the approved values are called on the page. */
+  readonly valuesLabel: string;
+  /** Approved values a new policy starts with. */
+  readonly defaultApproved: readonly string[];
+}
+
+export const AI_POLICIES: readonly AiPolicyDefinition[] = [
+  {
+    id: 'claude-code-outside-domain',
+    name: 'Claude Code tool call through an account outside the approved domains',
+    purpose:
+      'A Claude Code tool call, whether it succeeded or failed, made through an account whose email domain is not approved.',
+    valueKind: 'domain',
+    sources: ['claude_code'],
+    unit: 'tool call',
+    valuesLabel: 'Approved domains',
+    defaultApproved: ['example.org'],
+  },
+  {
+    id: 'launch-outside-domain',
+    name: 'AI tool launched through an account outside the approved domains',
+    purpose:
+      'An AI tool Elastic Defend saw launched through an account whose email domain is not approved.',
+    valueKind: 'domain',
+    sources: ['endpoint'],
+    unit: 'launch',
+    valuesLabel: 'Approved domains',
+    defaultApproved: ['example.org'],
+  },
+  {
+    id: 'tool-not-approved',
+    name: 'AI tool that is not on the approved list',
+    purpose:
+      'An AI tool launched on a machine, or a Claude Code tool call, where the tool is not on the approved list.',
+    valueKind: 'tool',
+    sources: ['endpoint', 'claude_code'],
+    unit: 'tool call or launch',
+    valuesLabel: 'Approved tools',
+    defaultApproved: ['claude_code'],
+  },
+];
+
+export const getPolicy = (id: string): AiPolicyDefinition | undefined =>
+  AI_POLICIES.find((policy) => policy.id === id);
+
+/** The id of the policy's rule in the space. */
+export const getPolicyRuleId = (id: AiPolicyId): string => `ai-security-${id}`;
+
+export const getPolicyIdFromRuleId = (ruleId: string): AiPolicyId | undefined =>
+  AI_POLICIES.find((policy) => getPolicyRuleId(policy.id) === ruleId)?.id;
+
+/** How far back a rule reads on each run, and the window the preview reads. */
+export const POLICY_LOOKBACK = '7d';
+export const POLICY_SCHEDULE = '15m';
+
+export const APPROVED_TAG_PREFIX = 'approved:';
+const POLICY_TAG_PREFIX = 'policy:';
+
+const DOMAIN_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+const TOOL_PATTERN = /^[a-z0-9][a-z0-9_.-]*$/;
+
+/** A value as a policy stores it: trimmed and lower-cased, or undefined where it isn't one. */
+export const normalisePolicyValue = (kind: PolicyValueKind, value: string): string | undefined => {
+  const trimmed = value.trim().toLowerCase();
+  return (kind === 'domain' ? DOMAIN_PATTERN : TOOL_PATTERN).test(trimmed) ? trimmed : undefined;
+};
+
+export const normalisePolicyValues = (kind: PolicyValueKind, values: readonly string[]): string[] =>
+  [...new Set(values.flatMap((value) => normalisePolicyValue(kind, value) ?? []))].sort();
+
+const quote = (value: string): string => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
+/** The address check: one `@`, and a domain with a dot. The same rule evaluates and previews. */
+const USABLE_EMAIL = '"""[^\\s@]+@[^\\s@.]+([.][^\\s@.]+)+"""';
+
+const emailParts = (field: string): string[] => [
+  `| EVAL account_email = TRIM(${field})`,
+  '| EVAL domain = TO_LOWER(MV_LAST(SPLIT(account_email, "@")))',
+  `| EVAL usable = COALESCE(account_email RLIKE ${USABLE_EMAIL}, false)`,
+];
+
+interface PolicyQueryParts {
+  /** Reads the source and works out `usable`, `action_key` and the value the policy compares. */
+  readonly source: string[];
+  /** The column the approved values are compared with. */
+  readonly valueColumn: 'domain' | 'tool';
+  /** The columns every returned row carries, so a finding can open its exact source record. */
+  readonly keep: readonly string[];
+}
+
+const CLAUDE_CODE_FROM = (space: string): string =>
+  `FROM logs-claude_code.events*-${space} METADATA _index, _id`;
+const ENDPOINT_FROM = (space: string): string =>
+  `FROM logs-endpoint*.events.process-${space} METADATA _index, _id`;
+
+const ENDPOINT_LAUNCH =
+  '(process.ai_agent.name IS NOT NULL AND (process.ai_agent.is_descendant IS NULL OR process.ai_agent.is_descendant == false) AND (MV_CONTAINS(event.action, "exec") OR MV_CONTAINS(event.action, "fork")))';
+
+const CLAUDE_ACTION_KEY =
+  'CASE(claude_code.events.session.id IS NOT NULL AND gen_ai.tool.call.id IS NOT NULL, CONCAT(claude_code.events.session.id, "|", gen_ai.tool.call.id), CONCAT(_index, "|", _id))';
+
+const getQueryParts = (id: AiPolicyId, space: string): PolicyQueryParts => {
+  switch (id) {
+    case 'claude-code-outside-domain':
+      return {
+        valueColumn: 'domain',
+        source: [
+          CLAUDE_CODE_FROM(space),
+          '| WHERE event.action == "tool_result"',
+          ...emailParts('user.email'),
+          `| EVAL action_key = ${CLAUDE_ACTION_KEY}`,
+          '| EVAL source = "claude_code"',
+        ],
+        keep: [
+          '@timestamp',
+          '_index',
+          '_id',
+          'action_key',
+          'source',
+          'claude_code.events.session.id',
+          'gen_ai.tool.call.id',
+          'gen_ai.tool.name',
+          'event.outcome',
+          'user.email',
+          'domain',
+        ],
+      };
+    case 'launch-outside-domain':
+      return {
+        valueColumn: 'domain',
+        source: [
+          ENDPOINT_FROM(space),
+          `| WHERE ${ENDPOINT_LAUNCH}`,
+          ...emailParts('process.ai_agent.email'),
+          '| EVAL action_key = CONCAT(host.id, "|", process.entity_id)',
+          '| EVAL source = "endpoint"',
+        ],
+        keep: [
+          '@timestamp',
+          '_index',
+          '_id',
+          'action_key',
+          'source',
+          'process.ai_agent.name',
+          'process.entity_id',
+          'process.executable',
+          'host.id',
+          'host.name',
+          'user.name',
+          'process.ai_agent.email',
+          'domain',
+        ],
+      };
+    case 'tool-not-approved':
+      return {
+        valueColumn: 'tool',
+        source: [
+          `FROM logs-endpoint*.events.process-${space}, logs-claude_code.events*-${space} METADATA _index, _id`,
+          `| WHERE ${ENDPOINT_LAUNCH} OR event.action == "tool_result"`,
+          '| EVAL source = CASE(process.ai_agent.name IS NOT NULL, "endpoint", "claude_code")',
+          '| EVAL tool = CASE(source == "endpoint", TO_LOWER(process.ai_agent.name), "claude_code")',
+          '| EVAL usable = tool IS NOT NULL AND tool != ""',
+          `| EVAL action_key = CASE(source == "endpoint", CONCAT(host.id, "|", process.entity_id), ${CLAUDE_ACTION_KEY})`,
+        ],
+        keep: [
+          '@timestamp',
+          '_index',
+          '_id',
+          'action_key',
+          'source',
+          'claude_code.events.session.id',
+          'gen_ai.tool.call.id',
+          'gen_ai.tool.name',
+          'event.outcome',
+          'process.entity_id',
+          'process.executable',
+          'host.id',
+          'host.name',
+          'user.name',
+          'tool',
+        ],
+      };
+  }
+};
+
+const notApproved = (column: string, approved: readonly string[]): string =>
+  approved.length > 0
+    ? `WHERE NOT (${column} IN (${approved.map(quote).join(', ')}))`
+    : 'WHERE true';
+
+/** The columns a rule row carries, which a finding reads back out of the rule event's `data`. */
+export const getPolicyColumns = (id: AiPolicyId): readonly string[] => getQueryParts(id, 'x').keep;
+
+/** The rule's base query: only the rows the policy can evaluate. */
+export const buildPolicyBaseQuery = (id: AiPolicyId, space: string): string => {
+  const { source, keep } = getQueryParts(id, space);
+  return [...source, '| WHERE usable', `| KEEP ${keep.join(', ')}`].join(' ');
+};
+
+/** The rule's breach segment: what the approved values don't cover. */
+export const buildPolicyBreachSegment = (id: AiPolicyId, approved: readonly string[]): string =>
+  notApproved(getQueryParts(id, 'x').valueColumn, approved);
+
+/**
+ * The preview: every action the policy reads in the window, with what it would do with it. `match`
+ * would raise a finding, `approved` is covered by an approved value, and `cannot_evaluate` has no
+ * usable address (or no tool), so no rule can judge it. The engine records nothing for the last, so
+ * the page works that count out here.
+ */
+export const buildPolicyPreviewQuery = (
+  id: AiPolicyId,
+  space: string,
+  approved: readonly string[],
+  limit = 2000
+): string => {
+  const { source, keep, valueColumn } = getQueryParts(id, space);
+  const approvedClause =
+    approved.length > 0 ? `${valueColumn} IN (${approved.map(quote).join(', ')})` : 'false';
+  return [
+    ...source,
+    `| WHERE @timestamp >= NOW() - ${POLICY_LOOKBACK.replace('d', ' days')}`,
+    `| EVAL evaluation = CASE(NOT usable, "cannot_evaluate", ${approvedClause}, "approved", "match")`,
+    `| KEEP ${[...new Set([...keep, 'usable', 'evaluation'])].join(', ')}`,
+    '| SORT @timestamp DESC',
+    `| LIMIT ${limit}`,
+  ].join(' ');
+};
+
+export interface PolicyRuleBody {
+  readonly kind: 'alert';
+  readonly enabled: boolean;
+  readonly metadata: { readonly name: string; readonly tags: readonly string[] };
+  readonly schedule: { readonly every: string; readonly lookback: string };
+  readonly time_field: '@timestamp';
+  readonly query: { readonly base: string; readonly breach: { readonly segment: string } };
+  readonly recovery: { readonly strategy: 'no_breach' };
+  readonly no_data: { readonly strategy: 'ignore' };
+  readonly grouping: { readonly fields: readonly string[] };
+}
+
+/**
+ * The body of a policy's rule for the approved values. Each action is its own group, so the engine
+ * keeps one series per action. The approved values are in the tags too, so a revision's snapshot
+ * says what it approved. A policy only detects: the rule has no action.
+ */
+export const buildPolicyRuleBody = ({
+  id,
+  space,
+  approved,
+  enabled = true,
+}: {
+  id: AiPolicyId;
+  space: string;
+  approved: readonly string[];
+  enabled?: boolean;
+}): PolicyRuleBody => {
+  const policy = getPolicy(id);
+  if (!policy) throw new Error(`Unknown policy ${id}`);
+  const values = normalisePolicyValues(policy.valueKind, approved);
+  return {
+    kind: 'alert',
+    enabled,
+    metadata: {
+      name: policy.name,
+      tags: [
+        'ai-security',
+        `${POLICY_TAG_PREFIX}${id}`,
+        ...values.map((value) => `${APPROVED_TAG_PREFIX}${value}`),
+      ],
+    },
+    schedule: { every: POLICY_SCHEDULE, lookback: POLICY_LOOKBACK },
+    time_field: '@timestamp',
+    query: {
+      base: buildPolicyBaseQuery(id, space),
+      breach: { segment: buildPolicyBreachSegment(id, values) },
+    },
+    recovery: { strategy: 'no_breach' },
+    no_data: { strategy: 'ignore' },
+    grouping: { fields: ['action_key'] },
+  };
+};
+
+/** The approved values a rule's tags carry. */
+export const getApprovedFromTags = (tags: readonly string[] | undefined): string[] =>
+  (tags ?? [])
+    .filter((tag) => tag.startsWith(APPROVED_TAG_PREFIX))
+    .map((tag) => tag.slice(APPROVED_TAG_PREFIX.length))
+    .sort();
