@@ -70,11 +70,6 @@ export const unsavedChangesBadgeStrings = {
     }),
 };
 
-export const getCreateVisualizationButtonTitle = () =>
-  i18n.translate('dashboard.solutionToolbar.addPanelButtonLabel', {
-    defaultMessage: 'Visualization',
-  });
-
 export const getQuickCreateButtonGroupLegend = () =>
   i18n.translate('dashboard.solutionToolbar.quickCreateButtonGroupLegend', {
     defaultMessage: 'Shortcuts to popular visualization types',
