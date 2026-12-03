@@ -44079,7 +44079,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Create a new agent policy.<br/><br/>[Required authorization] Route required privileges: fleet-agent-policies-all.
+        Create a new agent policy.<br/><br/>[Required authorization] Route required privileges: fleet-agent-policies-all. Extended privileges (optional, expand functionality when granted): fleet-settings-all.
       operationId: post-fleet-agent-policies
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -44396,7 +44396,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Update an agent policy by ID.<br/><br/>[Required authorization] Route required privileges: fleet-agent-policies-all.
+        Update an agent policy by ID.<br/><br/>[Required authorization] Route required privileges: fleet-agent-policies-all. Extended privileges (optional, expand functionality when granted): fleet-settings-all.
       operationId: put-fleet-agent-policies-agentpolicyid
       parameters:
         - description: A required header to protect against CSRF attacks
