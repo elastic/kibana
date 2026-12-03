@@ -259,6 +259,9 @@ export const registerRoutes = (
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENT_POLICIES.ALL],
+          // Not enforced here: surfaced in `request.authzResult` so the handler can require it only
+          // when the body sets a Settings-gated override (outputs/fleet/agent.download).
+          extendedPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],
         },
       },
       summary: `Create an agent policy`,
@@ -298,6 +301,9 @@ export const registerRoutes = (
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENT_POLICIES.ALL],
+          // Not enforced here: surfaced in `request.authzResult` so the handler can require it only
+          // when the body sets a Settings-gated override (outputs/fleet/agent.download).
+          extendedPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],
         },
       },
       summary: `Create an agent policy and its package policies in one request`,
@@ -337,6 +343,9 @@ export const registerRoutes = (
       security: {
         authz: {
           requiredPrivileges: [FLEET_API_PRIVILEGES.AGENT_POLICIES.ALL],
+          // Not enforced here: surfaced in `request.authzResult` so the handler can require it only
+          // when the body sets a Settings-gated override (outputs/fleet/agent.download).
+          extendedPrivileges: [FLEET_API_PRIVILEGES.SETTINGS.ALL],
         },
       },
       summary: `Update an agent policy`,

@@ -20,12 +20,40 @@ export const DENIED_AGENT_POLICY_OVERRIDE_KEYS = [
 ] as const;
 
 /**
+ * Override keys that correspond to settings-managed configuration (outputs, Fleet Server, and agent
+ * binary source). Gated behind Settings: All over REST.
+ */
+export const SETTINGS_GATED_AGENT_POLICY_OVERRIDE_KEYS = [
+  'outputs',
+  'fleet',
+  'agent.download',
+] as const;
+
+/**
  * The agent expands dotted keys (`service.pipelines`) into nested ones, so a key is denied when it
  * is exactly a denied key or a dotted path below it.
  */
 export function getDeniedAgentPolicyOverrideKey(key: string): string | undefined {
   return DENIED_AGENT_POLICY_OVERRIDE_KEYS.find(
     (denied) => key === denied || key.startsWith(`${denied}.`)
+  );
+}
+
+/**
+ * True when `overrides` sets any Settings-gated key (exact key or a dotted path below it), so the
+ * caller must hold Settings: All in addition to Agent policies: All. Same dotted-path matching as
+ * {@link getDeniedAgentPolicyOverrideKey}.
+ */
+export function overridesRequireSettingsPrivilege(
+  overrides?: Record<string, unknown> | null
+): boolean {
+  if (!overrides) {
+    return false;
+  }
+  return Object.keys(overrides).some((key) =>
+    SETTINGS_GATED_AGENT_POLICY_OVERRIDE_KEYS.some(
+      (gated) => key === gated || key.startsWith(`${gated}.`)
+    )
   );
 }
 
