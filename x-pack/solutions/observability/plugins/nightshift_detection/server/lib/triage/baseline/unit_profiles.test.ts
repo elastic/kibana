@@ -10,9 +10,9 @@ import { getUnitProfile, KNOWN_UNITS } from './unit_profiles';
 
 describe('getUnitProfile', () => {
   it.each([
-    ['ms', { scale: 'log', zero_fill: false, count_floor: false, known: true }],
-    ['us', { scale: 'log', zero_fill: false, count_floor: false, known: true }],
-    ['s', { scale: 'log', zero_fill: false, count_floor: false, known: true }],
+    ['ms', { scale: 'log', zero_fill: false, count_floor: false, to_ms: 1, known: true }],
+    ['us', { scale: 'log', zero_fill: false, count_floor: false, to_ms: 0.001, known: true }],
+    ['s', { scale: 'log', zero_fill: false, count_floor: false, to_ms: 1000, known: true }],
     ['ratio', { scale: 'linear', zero_fill: false, count_floor: false, known: true }],
     ['count', { scale: 'linear', zero_fill: true, count_floor: true, known: true }],
   ])('returns the profile of %s', (unit, expected) => {

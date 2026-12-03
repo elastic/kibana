@@ -13,6 +13,11 @@ export interface UnitProfile {
   zero_fill: boolean;
   /** Whether the threshold is also held above the count noise of the series. */
   count_floor: boolean;
+  /**
+   * For a log-scale unit, the multiplier that takes a value to milliseconds. `log1p` is taken on
+   * milliseconds, so the same series gives the same verdict whatever unit it is reported in.
+   */
+  to_ms?: number;
 }
 
 export interface ResolvedUnitProfile extends UnitProfile {
@@ -25,15 +30,20 @@ export interface ResolvedUnitProfile extends UnitProfile {
  * `BASELINE_SETTINGS.min_delta`, so evals can override them.
  */
 /** Latency skews right, so its band is on a log scale; a minute without a reading is unknown, not zero. */
-const LATENCY_PROFILE: UnitProfile = { scale: 'log', zero_fill: false, count_floor: false };
+const latencyProfile = (toMs: number): UnitProfile => ({
+  scale: 'log',
+  zero_fill: false,
+  count_floor: false,
+  to_ms: toMs,
+});
 
 const UNIT_PROFILES: Readonly<Record<string, UnitProfile>> = {
   /** Milliseconds, as the latency check reports. */
-  ms: LATENCY_PROFILE,
+  ms: latencyProfile(1),
   /** Microseconds, as APM stores durations (`transaction.duration.us`). */
-  us: LATENCY_PROFILE,
+  us: latencyProfile(0.001),
   /** Seconds, as OpenTelemetry reports request durations. */
-  s: LATENCY_PROFILE,
+  s: latencyProfile(1000),
   /** A ratio is bounded and does not skew like latency; a minute without a reading is unknown, not zero. */
   ratio: { scale: 'linear', zero_fill: false, count_floor: false },
   /** A count series with no row for a minute counted nothing, so the gap is a zero and a noise floor guards sparse counts. */

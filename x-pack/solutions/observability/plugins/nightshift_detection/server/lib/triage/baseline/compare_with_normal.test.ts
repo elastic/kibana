@@ -286,6 +286,32 @@ describe('compareWithNormal', () => {
       }
     );
 
+    it('gives the same verdict and threshold for the same series in ms, us and s', () => {
+      const inUnit = (unit: string, factor: number) => {
+        const history = series(
+          Array.from({ length: 40 }, (_, i) => (i % 2 === 0 ? 100 : 400) * factor),
+          unit
+        );
+        return {
+          within: compare({ signal: signalAt(50, 2_000 * factor, { unit }), history }),
+          above: compare({ signal: signalAt(50, 5_000 * factor, { unit }), history }),
+        };
+      };
+
+      const ms = inUnit('ms', 1);
+      const us = inUnit('us', 1_000);
+      const s = inUnit('s', 0.001);
+
+      expect(ms.within.comparison).toBe('within_normal');
+      expect(ms.above.comparison).toBe('above_normal');
+      [us, s].forEach(({ within, above }) => {
+        expect(within.comparison).toBe(ms.within.comparison);
+        expect(above.comparison).toBe(ms.above.comparison);
+      });
+      expect((us.within.threshold as number) / 1_000).toBeCloseTo(ms.within.threshold as number, 3);
+      expect((s.within.threshold as number) * 1_000).toBeCloseTo(ms.within.threshold as number, 3);
+    });
+
     it('keeps the floor on the raw scale', () => {
       const flatLatencies = flat(40, 1_000, 'ms');
 

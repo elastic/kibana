@@ -181,17 +181,20 @@ export const compareWithNormal = ({
   // The band on the scale the profile says; the floor and the count floor are on the raw scale.
   let bandEdge: number;
   if (profile.scale === 'log') {
-    // `log1p` is undefined under -1, so a negative value counts as 0.
-    const logs = values.map((sample) => Math.log1p(Math.max(0, sample)));
+    // The log is taken on milliseconds, so `ms`, `us` and `s` give the same band for the same
+    // series. `log1p` is undefined under -1, so a negative value counts as 0.
+    const { to_ms: toMs = 1 } = profile;
+    const logs = values.map((sample) => Math.log1p(Math.max(0, sample * toMs)));
     const logCenter = median(logs);
-    bandEdge = Math.expm1(
-      getBandThreshold({
-        median: logCenter,
-        mad: medianAbsoluteDeviation(logs, logCenter),
-        madK,
-        minDelta: 0,
-      })
-    );
+    bandEdge =
+      Math.expm1(
+        getBandThreshold({
+          median: logCenter,
+          mad: medianAbsoluteDeviation(logs, logCenter),
+          madK,
+          minDelta: 0,
+        })
+      ) / toMs;
   } else {
     bandEdge = getBandThreshold({ median: center, mad, madK, minDelta: 0 });
   }
