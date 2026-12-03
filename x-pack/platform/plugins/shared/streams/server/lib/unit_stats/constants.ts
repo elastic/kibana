@@ -88,7 +88,7 @@ export const UNIT_HEARTBEAT_DOWN_THRESHOLD_MS = 2 * 60 * 1000;
 export const UNIT_HEARTBEAT_LOOKBACK_MS = 24 * 60 * 60 * 1000;
 
 /**
- * How long after a save a unit may still be starting, so a missing heartbeat is not down yet. It
+ * How long after it is created a unit may still be starting, so a missing heartbeat is not down yet. It
  * has to cover the publish, the rollout, the pod becoming ready, the first export interval and
  * indexing.
  */

@@ -18,11 +18,11 @@ export const readHeartbeatLastSeen = (rows: EsqlRow[]): string | null =>
   stringOrNull(rows[0]?.[STATS_COLUMN.lastSeen]);
 
 /**
- * The liveness of a unit, from its newest heartbeat in the lookback and `createdAt`, the time of
- * its last full save. The first match wins:
+ * The liveness of a unit, from its newest heartbeat in the lookback and when the unit was created.
+ * The first match wins:
  * 1. A heartbeat no older than the down threshold is `up`, even for a unit that cannot report.
  * 2. A unit that cannot report is `no_heartbeat`. It has no heartbeat to wait for.
- * 3. A unit created within the come-up period is `no_heartbeat`, as it may still be starting.
+ * 3. A new unit, created within the come-up period, is `no_heartbeat`, as it may still be starting.
  * 4. Any heartbeat in the lookback is then `down`.
  * 5. Anything else is `no_heartbeat`.
  * A `createdAt` that is missing or not a date counts as an old one.
