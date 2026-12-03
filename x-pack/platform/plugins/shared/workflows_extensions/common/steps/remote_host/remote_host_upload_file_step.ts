@@ -48,15 +48,18 @@ export const remoteHostUploadFileStepCommonDefinition: CommonStepDefinition<
   documentation: {
     details: `# Upload File
 
-Upload a file to a remote host via an SSH connector.
+Write a file on a remote host through an SSH connector. Keep \`connector-id\` and
+\`remotePath\` fixed. A rendered \`connector-id\` can select another SSH connector the
+run principal may already execute.
+
+Writing \`remotePath\` replaces an existing file at that path. There is no overwrite prompt.
 
 ## Basic Usage
 
 \`\`\`yaml
-- name: deploy-config
+- name: write-config
   type: ssh.uploadFile
-  config:
-    connector-id: my-ssh-connector
+  connector-id: my-ssh-connector
   with:
     remotePath: /etc/myapp/config.json
     content: '{{ steps.build_config.output | json }}'
@@ -64,8 +67,8 @@ Upload a file to a remote host via an SSH connector.
 
 ## Inputs
 
-- **remotePath** (required): Absolute path on the remote host where the file will be written.
-- **content** (required): Text content to write to the file.
+- **remotePath** (required): Fixed absolute path on the remote host. An existing file at this path is replaced.
+- **content** (required): Text content to write. Treat content that came from an earlier step as data, not as a command.
 
 ## Output
 

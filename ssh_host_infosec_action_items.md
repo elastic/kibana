@@ -10,7 +10,7 @@ These are product calls. Each one needs an owner and a sentence on the issue bef
 
 1. **Host-key exceptions.** Default is a host key pinned on the connector. Decide who may turn on trust-on-first-use or skip verification: the connector editor, or a deployment operator who first enables the exception in `kibana.yml`.
 2. **Direct execute API.** Decide whether `.ssh` may be executed through the public Actions execute API. Workflow-only means a server-side block and a test. Supported means the docs say so.
-3. **Agent Builder.** Decide whether an attached agent may run arbitrary shell and file transfer, including when no user is present. Keeping it means limits defined before the run. Removing it means dropping `AgentBuilderConnectorFeatureId` and a test that the generic connector tool rejects `.ssh`.
+3. **Agent Builder.** Product keeps it. An attached agent may use this connector, including when no user is present. `AgentBuilderConnectorFeatureId` stays. Removal is not the mitigation.
 4. **Execution payloads.** Decide the default readers see: run status and selected non-sensitive metadata. Raw command, env, stdout, stderr, and downloaded file contents are an explicit opt-in under an enforced access policy. Separately, decide what the engine must keep so a later step or a resumed run still works, and publish who can read that copy. [infosec#30175](https://github.com/elastic/infosec/issues/30175) does not settle SSH payload access.
 5. **Audit shape.** Decide whether to extend the existing Actions execution event or emit a dedicated event. The record must carry principal, connector, destination, operation, and outcome, correlated to the workflow run or request id. Credentials stay out. Decide whether remote paths are included. For `ssh.run`, the Actions call succeeding and the remote job’s final outcome are separate facts.
 6. **FIPS.** Confirm with the FIPS owners whether the connector is supported in FIPS-mode Kibana. Supported means the negotiated crypto is validated on the shipped runtime. Unsupported means the connector is withheld in that mode.
@@ -61,14 +61,14 @@ These are product calls. Each one needs an owner and a sentence on the issue bef
 ### TH02 — who can exercise the account
 
 - Implement decision 2. A block is server-side, with a test that a direct execute call is rejected. Support is a documented contract, with a test that states it.
-- Implement decision 3. Removal includes a test that the generic Agent Builder connector tool rejects `.ssh`.
+- Decision 3 is keep. No removal, and no test that the generic Agent Builder connector tool rejects `.ssh`.
 - Document that execute privilege on the connector is the authority of the saved SSH account, and that the account should be dedicated and least-privileged.
 
 ### TH03 — untrusted input
 
-- Lead the step docs and examples with a fixed command, a fixed connector id, and absolute paths. Dynamic values go in through fixed `env` names. The script validates each value.
-- State in the docs that templating untrusted input into `command` runs as the SSH user, that a rendered `connector-id` can select another SSH connector the run principal may already execute, and that upload replaces an existing file.
-- State that stdout, stderr, and downloaded contents are untrusted. Kibana shows them as JSON text. A downstream step, app, or model has to render them safely and validate them before they drive a sensitive action.
+- [x] Lead the step docs and examples with a fixed command, a fixed connector id, and absolute paths. Dynamic values go in through fixed `env` names. The script validates each value.
+- [x] State in the docs that templating untrusted input into `command` runs as the SSH user, that a rendered `connector-id` can select another SSH connector the run principal may already execute, and that upload replaces an existing file.
+- [x] State that stdout, stderr, and downloaded contents are untrusted. Kibana shows them as JSON text. A downstream step, app, or model has to render them safely and validate them before they drive a sensitive action.
 
 ## Ticket, or accept in writing
 
@@ -78,8 +78,8 @@ Infosec marked these as follow-ons. Ship them, or reply on the issue with the ac
 |---|---|---|
 | Passphrase-protected client keys, and a check on key strength | TH01 | An unencrypted key sits in the encrypted saved object and in process memory. Strength is not validated. |
 | Post-quantum key exchange, if a target deployment requires it | TH01 | Confirm with the deployment owner. No evidence was collected. |
-| Explicit overwrite opt-in on `uploadFile` | TH03 | Upload replaces an existing file with no extra confirmation. Docs from TH03 still required. |
-| Per-call confirmation for interactive Agent Builder use | TH02 | Only relevant if decision 3 keeps agents. The generic tool’s confirmation policy defaults to `never`. |
+| Explicit overwrite opt-in on `uploadFile` | TH03 | Upload replaces an existing file with no extra confirmation. The step docs say so. |
+| Per-call confirmation for interactive Agent Builder use | TH02 | Agent Builder stays. The generic tool’s confirmation policy defaults to `never`. Changing it is an Agent Builder tool change, and this branch does not do that. |
 
 ## Reply to post on infosec#30627
 
@@ -89,7 +89,7 @@ One comment, after the decisions above are made:
 - Q2: password auth only with a pinned host key, keyboard-interactive disabled. Ticket link.
 - Q3: pin by default. Ticket link. Any remaining trust-on-first-use is the exception from decision 1.
 - Q4: skip stays off by default, and the exception is visible and audited. Ticket link, plus who may enable it.
-- Q5: the Agent Builder decision and its ticket or removal.
+- Q5: Agent Builder stays on this connector. No removal ticket. Per-call confirmation stays an Agent Builder tool change and is not in this branch.
 - Q6: the execution-payload default and its ticket.
 - Q7: the audit shape and its ticket.
 - Q8: `allowedHosts` plus egress, and the managed-deployment check before enablement.

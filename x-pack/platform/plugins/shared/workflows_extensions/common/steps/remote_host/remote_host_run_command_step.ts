@@ -51,61 +51,60 @@ export const remoteHostRunCommandStepCommonDefinition: CommonStepDefinition<
   documentation: {
     details: `# Run Command
 
-Execute a shell command on a remote host via an SSH connector. Write the step result
-to the file at \`$STEP_OUTPUT\` (string or JSON). That file content becomes the step
-output. Standard output and stderr are captured to logs.
+Run a fixed shell command on a remote host through an SSH connector. Keep \`command\`,
+\`connector-id\`, and any path fixed in the workflow. Pass dynamic values through fixed
+\`env\` names, and validate each value in the script before use.
+
+Templating untrusted text into \`command\` runs that text as the SSH user. A rendered
+\`connector-id\` can select another SSH connector the run principal may already execute.
+
+Write the step result to the file at \`$STEP_OUTPUT\` (string or JSON). That file
+becomes the step output. Standard output and stderr are captured to logs.
 
 ## Basic Usage
 
 \`\`\`yaml
-- name: get-hostname
+- name: disk-free
   type: ssh.run
-  config:
-    connector-id: my-ssh-connector
+  connector-id: my-ssh-connector
   with:
+    cwd: /var/lib/myapp
     command: |
-      printf '%s' "$(hostname -f)" > "$STEP_OUTPUT"
+      AVAILABLE=$(df -BG /var/lib/myapp | awk 'NR==2 { print $4 }')
+      printf '%s' "$AVAILABLE" > "$STEP_OUTPUT"
 \`\`\`
 
-## Structured Output
+## Dynamic values
 
 \`\`\`yaml
-- name: disk-info
+- name: lookup-host
   type: ssh.run
-  config:
-    connector-id: my-ssh-connector
+  connector-id: my-ssh-connector
   with:
-    command: |
-      AVAILABLE=$(df -BG / | awk 'NR==2{print $4}')
-      printf '{"available": "%s"}' "$AVAILABLE" > "$STEP_OUTPUT"
-\`\`\`
-
-## Environment Variables and Working Directory
-
-\`\`\`yaml
-- name: deploy
-  type: ssh.run
-  config:
-    connector-id: my-ssh-connector
-  with:
-    cwd: /opt/myapp
     env:
-      DEPLOY_ENV: production
+      HOST_NAME: '{{ inputs.host_name }}'
     command: |
-      echo "Deploying to $DEPLOY_ENV"
+      case "$HOST_NAME" in
+        ''|*[!A-Za-z0-9.-]*) echo "invalid host name" >&2; exit 1 ;;
+      esac
+      getent hosts "$HOST_NAME" > "$STEP_OUTPUT"
 \`\`\`
 
 ## Inputs
 
-- **command** (required): Shell command to execute on the remote host.
-- **env** (optional): Key-value map of environment variables exported before \`command\` runs. Keys must be valid shell identifiers.
-- **cwd** (optional): Working directory for \`command\`.
+- **command** (required): Fixed shell command to execute on the remote host.
+- **env** (optional): Key-value map of environment variables exported before \`command\` runs. Keys must be valid shell identifiers. Use these for dynamic values.
+- **cwd** (optional): Absolute working directory for \`command\`.
 
 ## Output
 
 Returns the contents of the file at \`$STEP_OUTPUT\`. If the value is valid JSON it is
 parsed into an object; otherwise it is returned as a string. Returns \`null\` when
 the file is empty.
+
+\`$STEP_OUTPUT\`, stdout, and stderr are untrusted, including when the command is fixed.
+Kibana stores and shows them as JSON text. A later step, app, or model has to treat
+them as data and validate them before they choose a connector, a path, or a command.
 `,
   },
   inputSchema: InputSchema,

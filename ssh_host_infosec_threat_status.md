@@ -22,9 +22,9 @@ In scope is the SSH connector, its form, its schema, and the `ssh.*` steps. Out 
 | TH01 modern algorithms, legacy behind `xpack.stack_connectors.sshHost.allowLegacyAlgorithms` | ✅ Built | Default ssh2 lists drop `ssh-rsa`, `ssh-dss`, SHA-1 MACs, and SHA-1 key exchange. The flag restores ssh2's own defaults. ssh2 1.17 still cannot turn off its SHA-1 client-signature fallback. |
 | TH01 audit who enabled skip, and which mode | Out of scope | The create and update audit event is written in Actions for every connector. It records the user and the connector id. It has no field for which setting changed. Adding the mode means changing `create.ts`, `update.ts`, and `connectorAuditEvent`. |
 | TH02 block direct execute outside Workflows | Out of scope | `supportedFeatureIds` filters listings. The public execute route does not read it. Enforcing workflows-only is an Actions authorization change. |
-| TH02 remove Agent Builder from this connector | In scope, needs a product call | `supportedFeatureIds` is set on the SSH connector type. Dropping `agentBuilder` is connector registration, not the agent runner. |
-| TH02 per-call confirmation for the generic agent tool | Out of scope | That tool's confirmation policy defaults to `never` in Agent Builder. |
-| TH03 document fixed commands, env for dynamic values, upload replaces a file, output is untrusted | In scope | Step docs and examples. |
+| TH02 remove Agent Builder from this connector | Kept | Product requires Agent Builder to use this connector. `AgentBuilderConnectorFeatureId` stays on the SSH connector type. |
+| TH02 per-call confirmation for the generic agent tool | Out of scope | That tool's confirmation policy defaults to `never` in Agent Builder. Changing it is an Agent Builder tool change. |
+| TH03 document fixed commands, env for dynamic values, upload replaces a file, output is untrusted | Built | Step docs for `ssh.run`, `ssh.uploadFile`, and `ssh.downloadFile`. Examples keep the command, connector id, and paths fixed. Dynamic values go through `env`. The docs say upload replaces a file and that command output and downloaded content are untrusted. |
 | TH03 require an absolute path | In scope | Connector and step schemas. Today a path only has to be non-empty and at most 4096 characters. |
 | TH03 stop the engine from templating untrusted text into `command` | Out of scope | Templating is the workflow engine. The connector receives the rendered script. |
 | TH04 hide command, logs, and downloaded contents by default | Out of scope | The engine stores rendered step input and results, and the step read API returns them, for every step type. |
@@ -38,6 +38,6 @@ In scope is the SSH connector, its form, its schema, and the `ssh.*` steps. Out 
 
 ## Build
 
-TH01 is built except the audit event. TH07 is built except cancelling an in-flight connect, exec, or transfer, which is skipped. Next, still outside Actions: TH06, and the TH03 and TH05 docs.
+TH01 is built except the audit event. TH07 is built except cancelling an in-flight connect, exec, or transfer, which is skipped. The TH03 step docs are written. Next, still outside Actions: TH06, the TH05 docs, and requiring an absolute path.
 
 The TH01 audit gap stays open: a connector save still records who saved it and which connector, and does not record that host-key verification was skipped.

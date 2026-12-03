@@ -51,29 +51,35 @@ export const remoteHostDownloadFileStepCommonDefinition: CommonStepDefinition<
   documentation: {
     details: `# Download File
 
-Download a file from a remote host via an SSH connector.
+Read a file from a remote host through an SSH connector. Keep \`connector-id\` and
+\`remotePath\` fixed. A rendered \`connector-id\` can select another SSH connector the
+run principal may already execute.
 
 ## Basic Usage
 
 \`\`\`yaml
 - name: fetch-log
   type: ssh.downloadFile
-  config:
-    connector-id: my-ssh-connector
+  connector-id: my-ssh-connector
   with:
     remotePath: /var/log/myapp/app.log
 \`\`\`
 
 ## Inputs
 
-- **remotePath** (required): Absolute path on the remote host of the file to download.
+- **remotePath** (required): Fixed absolute path on the remote host of the file to download.
 
 The file must fit in this step's \`max-step-size\` (default 10mb). Larger files fail before the content is returned.
 
 ## Output
 
 Returns an object with:
+
 - **content**: Text content of the downloaded file.
+
+\`content\` is untrusted. Kibana stores and shows it as JSON text. A later step, app,
+or model has to treat it as data and validate it before using it as a command, a path,
+or a connector id.
 `,
   },
   inputSchema: InputSchema,
