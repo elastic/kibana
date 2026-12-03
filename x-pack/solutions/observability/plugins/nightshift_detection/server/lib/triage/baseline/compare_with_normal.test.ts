@@ -265,6 +265,27 @@ describe('compareWithNormal', () => {
       expect(result).toMatchObject({ comparison: 'above_normal', median: -5, threshold: 45 });
     });
 
+    it.each([
+      ['us', 1_000_000, 1_020_000, 1_051_000, '1,050,000 us'],
+      ['s', 1, 1.02, 1.051, '1.05 s'],
+    ])(
+      'keeps the same 50 ms floor in %s and compares on a log scale',
+      (unit, level, between, over, floorText) => {
+        const history = flat(40, level, unit);
+
+        const within = compare({ signal: signalAt(50, between, { unit }), history });
+        const above = compare({ signal: signalAt(50, over, { unit }), history });
+
+        expect(within).toMatchObject({
+          comparison: 'within_normal',
+          transform: 'log',
+          unit_known: true,
+        });
+        expect(within.reason).toContain(`not above ${floorText}`);
+        expect(above.comparison).toBe('above_normal');
+      }
+    );
+
     it('keeps the floor on the raw scale', () => {
       const flatLatencies = flat(40, 1_000, 'ms');
 

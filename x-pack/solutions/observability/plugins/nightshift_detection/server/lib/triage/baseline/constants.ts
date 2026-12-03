@@ -40,8 +40,10 @@ export const BASELINE_SETTINGS: BaselineSettings = {
   /** A dispersion above this is treated as a burst, not as the series' normal. */
   max_dispersion: 25,
   min_delta: {
-    /** Latency: a change under 50 ms is not noticed by anyone. */
+    /** Latency: a change under 50 ms is not noticed by anyone. The same 50 ms in each latency unit. */
     ms: 50,
+    us: 50_000,
+    s: 0.05,
     /** Counts: a change of fewer than 3 events is noise on a sparse series. */
     count: 3,
     /** Ratios are 0 to 1: 3 percentage points. */

@@ -24,9 +24,16 @@ export interface ResolvedUnitProfile extends UnitProfile {
  * The profile of each unit a strategy reports. The floors are not here: they are in
  * `BASELINE_SETTINGS.min_delta`, so evals can override them.
  */
+/** Latency skews right, so its band is on a log scale; a minute without a reading is unknown, not zero. */
+const LATENCY_PROFILE: UnitProfile = { scale: 'log', zero_fill: false, count_floor: false };
+
 const UNIT_PROFILES: Readonly<Record<string, UnitProfile>> = {
-  /** Latency skews right, so its band is on a log scale; a minute without a reading is unknown, not zero. */
-  ms: { scale: 'log', zero_fill: false, count_floor: false },
+  /** Milliseconds, as the latency check reports. */
+  ms: LATENCY_PROFILE,
+  /** Microseconds, as APM stores durations (`transaction.duration.us`). */
+  us: LATENCY_PROFILE,
+  /** Seconds, as OpenTelemetry reports request durations. */
+  s: LATENCY_PROFILE,
   /** A ratio is bounded and does not skew like latency; a minute without a reading is unknown, not zero. */
   ratio: { scale: 'linear', zero_fill: false, count_floor: false },
   /** A count series with no row for a minute counted nothing, so the gap is a zero and a noise floor guards sparse counts. */

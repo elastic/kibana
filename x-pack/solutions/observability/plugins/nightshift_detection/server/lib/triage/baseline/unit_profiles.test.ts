@@ -11,6 +11,8 @@ import { getUnitProfile, KNOWN_UNITS } from './unit_profiles';
 describe('getUnitProfile', () => {
   it.each([
     ['ms', { scale: 'log', zero_fill: false, count_floor: false, known: true }],
+    ['us', { scale: 'log', zero_fill: false, count_floor: false, known: true }],
+    ['s', { scale: 'log', zero_fill: false, count_floor: false, known: true }],
     ['ratio', { scale: 'linear', zero_fill: false, count_floor: false, known: true }],
     ['count', { scale: 'linear', zero_fill: true, count_floor: true, known: true }],
   ])('returns the profile of %s', (unit, expected) => {
@@ -37,11 +39,17 @@ describe('getUnitProfile', () => {
 });
 
 describe('the unit table and the settings', () => {
-  it('lists ms, ratio and count', () => {
-    expect([...KNOWN_UNITS].sort()).toEqual(['count', 'ms', 'ratio']);
+  it('lists the latency units, ratio and count', () => {
+    expect([...KNOWN_UNITS].sort()).toEqual(['count', 'ms', 'ratio', 's', 'us']);
   });
 
   it.each(KNOWN_UNITS)('has a min_delta of its own for %s', (unit) => {
     expect(Object.hasOwn(BASELINE_SETTINGS.min_delta, unit)).toBe(true);
+  });
+
+  it('keeps the same 50 ms floor in every latency unit', () => {
+    const { ms, us, s } = BASELINE_SETTINGS.min_delta;
+
+    expect([ms, us / 1_000, s * 1_000]).toEqual([50, 50, 50]);
   });
 });
