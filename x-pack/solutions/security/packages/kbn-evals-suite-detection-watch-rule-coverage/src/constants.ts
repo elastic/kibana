@@ -35,8 +35,15 @@ export const EVAL_INDICATOR_TAG = 'eval:detection-watch-rule-coverage';
 export const AGENT_BUILDER_CONVERSATIONS_PATH = '/api/agent_builder/conversations';
 export const AGENT_BUILDER_API_VERSION = '2023-10-31';
 
-/** Step that creates the investigation conversation the analyst sees. */
-export const CREATE_INVESTIGATION_STEP_ID = 'create_investigation';
+/**
+ * Steps that open the investigation conversation the analyst sees, with the output field that
+ * holds its id. Branches before elastic/kibana#301386 still use `create_investigation`, so
+ * the suite accepts both. The preflight fails when the yaml has none of them.
+ */
+export const INVESTIGATION_STEPS = [
+  { stepId: 'find_or_create_investigation', conversationIdField: 'investigationConversationId' },
+  { stepId: 'create_investigation', conversationIdField: 'conversation_id' },
+] as const;
 
 /** Fleet package that carries the Elastic prebuilt detection rules catalog. */
 export const PREBUILT_RULES_PACKAGE = 'security_detection_engine';

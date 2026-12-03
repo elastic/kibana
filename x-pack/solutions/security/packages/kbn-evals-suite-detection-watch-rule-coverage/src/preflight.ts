@@ -18,6 +18,7 @@ import {
   EVAL_INDICATOR_TAG,
   FLEET_API_VERSION,
   FLEET_BULK_INSTALL_PATH,
+  INVESTIGATION_STEPS,
   PREBUILT_RULES_PACKAGE,
   PREBUILT_RULES_PACKAGE_VERSION,
   SEARCH_INFERENCE_ENDPOINTS_API_VERSION,
@@ -30,8 +31,9 @@ interface CoverageCleanupClient {
 }
 
 /**
- * Fails when the installed coverage review is missing or no longer has the check step. The
- * suite does not create the workflow: it must measure the document that the plugin installs.
+ * Fails when the installed coverage review is missing or no longer has the check step or an
+ * investigation step. The suite does not create the workflow: it must measure the document that
+ * the plugin installs.
  */
 const assertWorkflowInstalled = async ({
   fetch,
@@ -56,10 +58,20 @@ const assertWorkflowInstalled = async ({
         `Original error: ${String(err)}`
     );
   }
-  if (!new RegExp(`^ {2}- name: ${COVERAGE_CHECK_STEP_ID}$`, 'm').test(yaml)) {
+  const hasStep = (stepId: string): boolean =>
+    new RegExp(`^ {2}- name: ${stepId}$`, 'm').test(yaml);
+  if (!hasStep(COVERAGE_CHECK_STEP_ID)) {
     throw new Error(
       `Managed workflow "${COVERAGE_REVIEW_WORKFLOW_ID}" has no step "${COVERAGE_CHECK_STEP_ID}". ` +
         `Update COVERAGE_CHECK_STEP_ID in src/constants.ts when the yaml renames it.`
+    );
+  }
+  const investigationStepIds = INVESTIGATION_STEPS.map(({ stepId }) => stepId);
+  if (!investigationStepIds.some(hasStep)) {
+    throw new Error(
+      `Managed workflow "${COVERAGE_REVIEW_WORKFLOW_ID}" has none of the investigation steps ` +
+        `${investigationStepIds.join(', ')}, so the suite cannot remove the investigations it ` +
+        `opens. Update INVESTIGATION_STEPS in src/constants.ts when the yaml renames the step.`
     );
   }
   log.info(`Managed workflow ${COVERAGE_REVIEW_WORKFLOW_ID} is installed`);

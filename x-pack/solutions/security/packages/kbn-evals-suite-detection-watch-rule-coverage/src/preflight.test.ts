@@ -41,10 +41,37 @@ const catalogInstall = {
   ],
 };
 
+const workflowYaml = (...stepIds: string[]) => ({
+  yaml: `steps:\n${stepIds.map((stepId) => `  - name: ${stepId}\n`).join('')}`,
+});
+
 const mockPreflight = () =>
-  jest.fn().mockResolvedValueOnce({ yaml: 'steps:\n  - name: coverage_check\n' });
+  jest
+    .fn()
+    .mockResolvedValueOnce(workflowYaml('find_or_create_investigation', 'coverage_check'));
 
 describe('prepareCoverageEnvironment', () => {
+  it('fails before any change if the workflow has no investigation step', async () => {
+    const fetch = jest.fn().mockResolvedValueOnce(workflowYaml('investigation', 'coverage_check'));
+
+    await expect(prepareCoverageEnvironment({ ...options, fetch })).rejects.toThrow(
+      'none of the investigation steps find_or_create_investigation, create_investigation'
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('accepts the create_investigation step of older branches', async () => {
+    const fetch = jest
+      .fn()
+      .mockResolvedValueOnce(workflowYaml('create_investigation', 'coverage_check'))
+      .mockResolvedValueOnce({ items: [] });
+
+    await expect(prepareCoverageEnvironment({ ...options, fetch })).rejects.toThrow(
+      'no install result'
+    );
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it('fails on a per-package error from a successful Fleet HTTP response', async () => {
     const fetch = mockPreflight().mockResolvedValueOnce({
       items: [

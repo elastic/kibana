@@ -81,7 +81,10 @@ anything on the stack.
 
 ## Cleanup
 
-- Each example removes its run, indicator, and investigation in a `finally` block.
+- Each example removes its run, indicator, and investigation in a `finally` block. The client
+  reads the investigation id from the step in `INVESTIGATION_STEPS` (`src/constants.ts`). The
+  preflight fails if the installed review has none of these steps, so a rename cannot leave open
+  investigations behind.
 - A transient polling error is retried. A remaining API error is recorded on that example.
   A run on the wrong model ends the experiment, and the worker teardown removes open runs.
 - If fixture installation fails, the suite requests deletion of every rule it attempted to create.
