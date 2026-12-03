@@ -48,18 +48,19 @@ export const readApprovedLists = async (http: HttpSetup): Promise<ApprovedLists 
   if (!tools || !domains) {
     return undefined;
   }
-  const rulesExist = await Promise.all(
+  const rules = await Promise.all(
     APPROVAL_RULES.map((definition) =>
       http
-        .get('/api/detection_engine/rules', {
+        .get<{ enabled: boolean }>('/api/detection_engine/rules', {
           version: '2023-10-31',
           query: { rule_id: definition.ruleId },
         })
-        .then(() => true)
-        .catch(() => false)
+        .catch(() => undefined)
     )
   );
-  return rulesExist.every(Boolean) ? { tools, domains } : undefined;
+  return rules.every(Boolean)
+    ? { tools, domains, alertsOn: rules.every((rule) => rule?.enabled) }
+    : undefined;
 };
 
 /** Approves a value, or takes the approval away. */
@@ -138,5 +139,15 @@ const ignoreConflict = async <T>(request: Promise<T>): Promise<T | undefined> =>
       return undefined;
     }
     throw error;
+  }
+};
+
+/** Turns both rules on. Set up creates them off, so approving comes first. */
+export const turnOnApprovalAlerts = async (http: HttpSetup): Promise<void> => {
+  for (const definition of APPROVAL_RULES) {
+    await http.patch('/api/detection_engine/rules', {
+      version: '2023-10-31',
+      body: JSON.stringify({ rule_id: definition.ruleId, enabled: true }),
+    });
   }
 };

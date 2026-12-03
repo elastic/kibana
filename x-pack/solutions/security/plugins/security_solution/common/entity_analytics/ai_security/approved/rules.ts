@@ -79,7 +79,8 @@ export const buildApprovalRuleBody = (
   timestamp_override_fallback_disabled: true,
   risk_score: 47,
   severity: 'medium' as const,
-  enabled: true,
+  // Off until the customer approves what they use, since an empty list makes every session alert.
+  enabled: false,
   tags: ['AI security'],
   exceptions_list: [
     {

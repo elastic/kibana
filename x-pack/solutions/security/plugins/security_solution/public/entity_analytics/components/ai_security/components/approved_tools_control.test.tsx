@@ -13,6 +13,7 @@ const base = {
   toolsSeen: ['claude_code', 'cursor'],
   domainsSeen: ['example.org', 'example.net'],
   onSetUp: jest.fn(),
+  onTurnOn: jest.fn(),
   onToggleTool: jest.fn(),
   onToggleDomain: jest.fn(),
 };
@@ -42,5 +43,16 @@ describe('ApprovedToolsControl', () => {
     expect(base.onToggleTool).toHaveBeenCalledWith('cursor', true);
     fireEvent.click(screen.getByTestId(IDS.domainSwitch('example.org')));
     expect(base.onToggleDomain).toHaveBeenCalledWith('example.org', false);
+  });
+
+  it('offers to turn the rules on while they are off, and not once they are on', () => {
+    const lists = { tools: new Set(['claude_code']), domains: new Set(['example.org']) };
+    const { rerender } = render(
+      <ApprovedToolsControl {...base} lists={{ ...lists, alertsOn: false }} />
+    );
+    fireEvent.click(screen.getByTestId(IDS.turnOn));
+    expect(base.onTurnOn).toHaveBeenCalledTimes(1);
+    rerender(<ApprovedToolsControl {...base} lists={{ ...lists, alertsOn: true }} />);
+    expect(screen.queryByTestId(IDS.turnOn)).toBeNull();
   });
 });

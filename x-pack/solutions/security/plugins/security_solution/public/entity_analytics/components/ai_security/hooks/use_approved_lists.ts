@@ -13,7 +13,12 @@ import {
   APPROVED_DOMAINS_LIST_ID,
   APPROVED_TOOLS_LIST_ID,
 } from '../../../../../common/entity_analytics/ai_security/approved/rules';
-import { readApprovedLists, setApproved, setUpApproval } from '../approved/approved_lists_api';
+import {
+  readApprovedLists,
+  setApproved,
+  setUpApproval,
+  turnOnApprovalAlerts,
+} from '../approved/approved_lists_api';
 import { AI_AGENTS_QUERY_KEYS } from '../constants';
 
 /**
@@ -37,6 +42,7 @@ export const useApprovedLists = () => {
   const setUp = useMutation(() => setUpApproval(http, spaceId ?? 'default'), {
     onSuccess: refresh,
   });
+  const turnOn = useMutation(() => turnOnApprovalAlerts(http), { onSuccess: refresh });
   const setTool = useMutation(
     ({ value, approved }: { value: string; approved: boolean }) =>
       setApproved(http, APPROVED_TOOLS_LIST_ID, value, approved),
@@ -47,5 +53,5 @@ export const useApprovedLists = () => {
       setApproved(http, APPROVED_DOMAINS_LIST_ID, value, approved),
     { onSuccess: refresh }
   );
-  return { lists: lists.data, isLoading: lists.isLoading, setUp, setTool, setDomain };
+  return { lists: lists.data, isLoading: lists.isLoading, setUp, turnOn, setTool, setDomain };
 };

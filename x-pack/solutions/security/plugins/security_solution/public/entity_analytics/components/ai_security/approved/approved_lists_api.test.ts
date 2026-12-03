@@ -6,13 +6,19 @@
  */
 
 import type { HttpSetup } from '@kbn/core/public';
-import { readApprovedLists, setApproved, setUpApproval } from './approved_lists_api';
+import {
+  readApprovedLists,
+  setApproved,
+  setUpApproval,
+  turnOnApprovalAlerts,
+} from './approved_lists_api';
 
 const http = () => {
   const mock = {
     get: jest.fn(),
     post: jest.fn().mockResolvedValue({ id: 'container-id' }),
     delete: jest.fn().mockResolvedValue({}),
+    patch: jest.fn().mockResolvedValue({}),
   };
   return { mock, http: mock as unknown as HttpSetup };
 };
@@ -23,6 +29,7 @@ describe('the approved lists', () => {
     mock.get.mockImplementation(
       async (path: string, { query }: { query: Record<string, string> }) => {
         if (path === '/api/lists') return {};
+        if (path === '/api/detection_engine/rules') return { enabled: false };
         return {
           data: [
             {
@@ -35,6 +42,7 @@ describe('the approved lists', () => {
     expect(await readApprovedLists(client)).toEqual({
       tools: new Set(['claude_code']),
       domains: new Set(['example.org']),
+      alertsOn: false,
     });
     mock.get.mockRejectedValue(new Error('404'));
     expect(await readApprovedLists(client)).toBeUndefined();
@@ -110,5 +118,24 @@ describe('the approved lists', () => {
       mock.post.mock.calls.find(([path]) => path === '/api/detection_engine/rules')![1].body
     );
     expect(rule.exceptions_list[0].id).toBe('existing-container-id');
+  });
+
+  it('creates the rules off, and turns both on when asked', async () => {
+    const { mock, http: client } = http();
+    await setUpApproval(client, 'gen-v22-off');
+    const rules = mock.post.mock.calls
+      .filter(([path]) => path === '/api/detection_engine/rules')
+      .map(([, options]) => JSON.parse(options.body));
+    expect(rules.map((rule) => rule.enabled)).toEqual([false, false]);
+    await turnOnApprovalAlerts(client);
+    expect(
+      mock.patch.mock.calls.map(([path, options]) => [path, JSON.parse(options.body)])
+    ).toEqual([
+      ['/api/detection_engine/rules', { rule_id: 'ai-security-tool-not-approved', enabled: true }],
+      [
+        '/api/detection_engine/rules',
+        { rule_id: 'ai-security-account-outside-company', enabled: true },
+      ],
+    ]);
   });
 });

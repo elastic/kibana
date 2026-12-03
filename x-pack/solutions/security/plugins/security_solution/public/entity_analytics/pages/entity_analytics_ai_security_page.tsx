@@ -385,6 +385,8 @@ export const EntityAnalyticsAiSecurityPage = () => {
             isLoading={approved.isLoading}
             isSettingUp={approved.setUp.isLoading}
             onSetUp={() => approved.setUp.mutate()}
+            isTurningOn={approved.turnOn.isLoading}
+            onTurnOn={() => approved.turnOn.mutate()}
             onToggleTool={(value, isApproved) =>
               approved.setTool.mutate({ value, approved: isApproved })
             }

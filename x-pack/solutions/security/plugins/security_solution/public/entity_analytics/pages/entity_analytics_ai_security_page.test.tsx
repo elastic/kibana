@@ -180,6 +180,7 @@ const mockApproved = (lists: { tools: Set<string>; domains: Set<string> } | unde
     lists,
     isLoading: false,
     setUp: { mutate: jest.fn(), isLoading: false },
+    turnOn: { mutate: jest.fn(), isLoading: false },
     setTool: { mutate: jest.fn() },
     setDomain: { mutate: jest.fn() },
   });

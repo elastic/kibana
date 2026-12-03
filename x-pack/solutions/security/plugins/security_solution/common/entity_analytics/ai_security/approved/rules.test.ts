@@ -47,6 +47,7 @@ describe('the approval rules', () => {
 
   it('read the time the job wrote a summary, not when the session started, so a session written late is not missed', () => {
     const body = buildApprovalRuleBody(tools, 'gen-v22-off', 'saved-object-id');
+    expect(body.enabled).toBe(false);
     expect(body.timestamp_override).toBe('event.ingested');
     expect(body.timestamp_override_fallback_disabled).toBe(true);
   });

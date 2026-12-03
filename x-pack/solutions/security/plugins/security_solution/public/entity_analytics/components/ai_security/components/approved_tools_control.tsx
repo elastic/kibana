@@ -24,6 +24,7 @@ export const APPROVED_TOOLS_TEST_IDS = {
   root: 'aiSecurityApprovedTools',
   notSet: 'aiSecurityApprovedToolsNotSet',
   setUp: 'aiSecurityApprovedToolsSetUp',
+  turnOn: 'aiSecurityApprovedToolsTurnOn',
   toolSwitch: (tool: string) => `aiSecurityApprovedTool-${tool}`,
   domainSwitch: (domain: string) => `aiSecurityApprovedDomain-${domain}`,
 } as const;
@@ -47,6 +48,17 @@ const NOT_SET_BODY = i18n.translate(
 const SET_UP = i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.approved.setUp', {
   defaultMessage: 'Set up',
 });
+const ALERTS_OFF = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.approved.alertsOff',
+  {
+    defaultMessage:
+      'The two rules are off. Approve what you use first, then turn them on, or every session alerts.',
+  }
+);
+const TURN_ON = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.approved.turnOn',
+  { defaultMessage: 'Turn on alerts' }
+);
 const TOOLS_GROUP = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.approved.toolsGroup',
   { defaultMessage: 'Approved tools' }
@@ -64,7 +76,9 @@ export interface ApprovedToolsControlProps {
   readonly domainsSeen: readonly string[];
   readonly isLoading?: boolean;
   readonly isSettingUp?: boolean;
+  readonly isTurningOn?: boolean;
   readonly onSetUp: () => void;
+  readonly onTurnOn?: () => void;
   readonly onToggleTool: (tool: string, approved: boolean) => void;
   readonly onToggleDomain: (domain: string, approved: boolean) => void;
 }
@@ -75,7 +89,9 @@ export const ApprovedToolsControl = ({
   domainsSeen,
   isLoading = false,
   isSettingUp = false,
+  isTurningOn = false,
   onSetUp,
+  onTurnOn,
   onToggleTool,
   onToggleDomain,
 }: ApprovedToolsControlProps) => {
@@ -142,6 +158,28 @@ export const ApprovedToolsControl = ({
               ))}
             </EuiFlexItem>
           </EuiFlexGroup>
+        )}
+        {lists && lists.alertsOn === false && (
+          <>
+            <EuiSpacer size="s" />
+            <EuiFlexGroup alignItems="center" responsive={false} gutterSize="m">
+              <EuiFlexItem>
+                <EuiText size="xs" color="subdued">
+                  {ALERTS_OFF}
+                </EuiText>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiButton
+                  size="s"
+                  onClick={onTurnOn}
+                  isLoading={isTurningOn}
+                  data-test-subj={APPROVED_TOOLS_TEST_IDS.turnOn}
+                >
+                  {TURN_ON}
+                </EuiButton>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </>
         )}
       </EuiAccordion>
     </EuiPanel>

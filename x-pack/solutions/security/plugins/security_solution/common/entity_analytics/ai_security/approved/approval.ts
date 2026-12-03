@@ -13,6 +13,8 @@ export interface ApprovedLists {
   readonly tools: ReadonlySet<string>;
   /** Approved account domains, lower-case: `example.org`. */
   readonly domains: ReadonlySet<string>;
+  /** Whether the two rules are on. They are created off. */
+  readonly alertsOn?: boolean;
 }
 
 export interface Approval {
