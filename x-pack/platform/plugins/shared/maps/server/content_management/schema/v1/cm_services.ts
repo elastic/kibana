@@ -6,10 +6,7 @@
  */
 import { z, lazySchema } from '@kbn/zod';
 import type { ContentManagementServicesDefinition as ServicesDefinition } from '@kbn/object-versioning';
-import {
-  savedObjectSchema,
-  referencesSchema,
-} from '@kbn/content-management-utils/zod';
+import { savedObjectSchema, referencesSchema } from '@kbn/content-management-utils/zod';
 import { mapAttributesSchema } from './map_attributes_schema/map_attributes_schema';
 
 export const mapSavedObjectSchema = savedObjectSchema(mapAttributesSchema);

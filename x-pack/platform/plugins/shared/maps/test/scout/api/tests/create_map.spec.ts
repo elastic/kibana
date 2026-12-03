@@ -20,7 +20,9 @@ apiTest.describe('Maps - create map', { tag: [...tags.stateful.classic] }, () =>
   });
 
   apiTest.afterAll(async ({ kbnClient }) => {
-    await Promise.all(createdMapIds.map((id) => kbnClient.savedObjects.delete({ type: 'map', id })));
+    await Promise.all(
+      createdMapIds.map((id) => kbnClient.savedObjects.delete({ type: 'map', id }))
+    );
   });
 
   apiTest('should return 201 and create a map with tags', async ({ apiClient }) => {

@@ -16,11 +16,7 @@ import type { SearchQuery } from '@kbn/content-management-plugin/common';
 import type { MapItem, MapsSearchOut } from '../../common/content_management';
 import { MAP_SAVED_OBJECT_TYPE } from '../../common';
 import { MAPS_API_PATH } from '../../common/constants';
-import type {
-  MapsSearchOptions,
-  MapsUpdateOptions,
-  MapsUpdateOut,
-} from './schema/v1/types';
+import type { MapsSearchOptions, MapsUpdateOptions, MapsUpdateOut } from './schema/v1/types';
 import type { MapAttributes } from './schema/v1/map_attributes_schema';
 import { savedObjectToItem } from './schema/v1/transform_utils';
 import { cmServicesDefinition } from './schema/cm_services';
