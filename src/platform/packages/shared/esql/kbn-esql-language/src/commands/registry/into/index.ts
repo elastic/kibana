@@ -26,6 +26,6 @@ export const intoCommand: ICommand = {
       'FROM logs-* | EVAL _id = HASH(ip) | INTO ip-activity WITH { "collisions": "replace", "refresh": false }',
     ],
     preview: true,
-    // hidden: true,
+    hidden: true,
   },
 };
