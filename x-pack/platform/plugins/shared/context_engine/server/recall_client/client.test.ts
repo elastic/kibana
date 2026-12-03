@@ -9,6 +9,7 @@ import { errors } from '@elastic/elasticsearch';
 import type { KibanaRequest } from '@kbn/core/server';
 import { elasticsearchServiceMock, httpServerMock } from '@kbn/core/server/mocks';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
+import type { RecallJsonResponse } from '@kbn/context-engine-common';
 import { asSpaceId } from '@kbn/core-spaces-common';
 import {
   CONTEXT_ENGINE_ENABLED_SETTING_ID,
@@ -17,7 +18,6 @@ import {
 import type { CheckPrivilegesPayload } from '@kbn/security-plugin/server';
 import { spacesMock } from '@kbn/spaces-plugin/server/mocks';
 import { apiPrivileges } from '../../common/features';
-import type { RecallJsonResponse } from '../../common/http_api/recall';
 import type { AiIndexDataReadServiceApi } from '../ai_indices/data_read_service';
 import { AiIndexThrottledError } from '../ai_indices/errors';
 import type { RecallService } from '../recall/service';

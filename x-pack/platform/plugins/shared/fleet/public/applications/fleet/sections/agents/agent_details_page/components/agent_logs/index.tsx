@@ -7,13 +7,13 @@
 
 import React, { memo, useEffect, useState, useMemo } from 'react';
 
-import type { INullableBaseStateContainer, PureTransition } from '@kbn/kibana-utils-plugin/public';
+import type { INullableBaseStateContainer, PureTransition } from '@kbn/kibana-utils-browser';
 import {
   createStateContainer,
   syncState,
   createKbnUrlStateStorage,
   getStateFromKbnUrl,
-} from '@kbn/kibana-utils-plugin/public';
+} from '@kbn/kibana-utils-browser';
 
 import { DEFAULT_LOGS_STATE, STATE_STORAGE_KEY } from './constants';
 import type { AgentLogsProps, AgentLogsState } from './agent_logs';
