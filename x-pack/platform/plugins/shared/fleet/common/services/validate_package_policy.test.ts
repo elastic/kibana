@@ -2189,6 +2189,96 @@ describe('Fleet - validatePackagePolicyConfig', () => {
 
       expect(res).toEqual(['Exceeds maximum of 500 secret values']);
     });
+
+    it('should reject a secret ref with yaml on a non-yaml or non-secret variable', () => {
+      const nonSecretRes = validatePackagePolicyConfig(
+        {
+          type: 'text',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"Authorization":"$co.elastic.secret{secret1}"}',
+          },
+        },
+        {
+          name: 'custom_text',
+          type: 'text',
+          secret: false,
+        },
+        'custom_text',
+        parse
+      );
+
+      expect(nonSecretRes).toEqual([
+        'Secret reference is invalid, yaml is only allowed for yaml secret variables',
+      ]);
+
+      const nonYamlSecretRes = validatePackagePolicyConfig(
+        {
+          type: 'text',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: '{"Authorization":"$co.elastic.secret{secret1}"}',
+          },
+        },
+        {
+          name: 'api_key',
+          type: 'text',
+          secret: true,
+        },
+        'api_key',
+        parse
+      );
+
+      expect(nonYamlSecretRes).toEqual([
+        'Secret reference is invalid, yaml is only allowed for yaml secret variables',
+      ]);
+    });
+
+    it('should allow more than 500 ids on legacy non-yaml multivalue secret refs', () => {
+      const manyIds = Array.from({ length: 501 }, (_, i) => `sec-${i}`);
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'text',
+          value: { isSecretRef: true, ids: manyIds },
+        },
+        {
+          name: 'tokens',
+          type: 'text',
+          multi: true,
+          secret: true,
+        },
+        'tokens',
+        parse
+      );
+
+      expect(res).toBeNull();
+    });
+
+    it('should reject a yaml secret ref whose yaml exceeds max serialized length', () => {
+      const res = validatePackagePolicyConfig(
+        {
+          type: 'yaml',
+          value: {
+            isSecretRef: true,
+            ids: ['secret1'],
+            yaml: `{"${'k'.repeat(262145)}":"$co.elastic.secret{secret1}"}`,
+          },
+        },
+        {
+          name: 'check.request.headers',
+          type: 'yaml',
+          secret: true,
+        },
+        'check.request.headers',
+        parse
+      );
+
+      expect(res).toEqual([
+        'Secret reference is invalid, yaml exceeds maximum length of 262144 characters',
+      ]);
+    });
   });
 
   describe('Duration', () => {

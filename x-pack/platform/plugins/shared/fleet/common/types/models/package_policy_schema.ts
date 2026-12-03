@@ -14,7 +14,10 @@ import {
   PACKAGE_POLICY_CONDITION_MAX_LENGTH,
   VALIDATE_DATASTREAMS_PERMISSION_REGEX,
 } from '../../constants/package_policy';
-import { PACKAGE_POLICY_SECRET_IDS_MAX_SIZE } from '../../constants/secrets';
+import {
+  PACKAGE_POLICY_SECRET_IDS_MAX_SIZE,
+  PACKAGE_POLICY_SECRET_YAML_MAX_LENGTH,
+} from '../../constants/secrets';
 
 const PACKAGE_POLICY_ID_MAX_LENGTH = 255;
 const PACKAGE_POLICY_NAME_MAX_LENGTH = 255;
@@ -582,11 +585,28 @@ export const SimplifiedVarsSchema = schema.recordOf(
       schema.object({
         ids: schema.arrayOf(schema.string({ maxLength: PACKAGE_POLICY_ID_MAX_LENGTH }), {
           maxSize: PACKAGE_POLICY_SECRET_IDS_MAX_SIZE,
+          meta: {
+            description:
+              'List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).',
+            availability: { since: '9.7.0', stability: 'stable' },
+          },
         }),
         yaml: schema.maybe(
-          schema.unboundedString({ reason: PACKAGE_POLICY_VARIABLE_VALUE_UNBOUNDED_REASON })
+          schema.string({
+            maxLength: PACKAGE_POLICY_SECRET_YAML_MAX_LENGTH,
+            meta: {
+              description:
+                'JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.',
+              availability: { since: '9.7.0', stability: 'stable' },
+            },
+          })
         ),
-        isSecretRef: schema.boolean(),
+        isSecretRef: schema.boolean({
+          meta: {
+            description: 'Indicates that this object is a reference to stored Fleet secrets.',
+            availability: { since: '9.7.0', stability: 'stable' },
+          },
+        }),
       }),
     ])
   ),

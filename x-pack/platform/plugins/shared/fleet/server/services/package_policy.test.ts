@@ -86,6 +86,7 @@ import {
   _validateRestrictedFieldsNotModifiedOrThrow,
   _normalizePackagePolicyKuery,
   _getAssetForTemplatePath,
+  withYamlSecretVarTypes,
 } from './package_policy';
 import { appContextService } from '.';
 
@@ -17722,6 +17723,35 @@ describe('Package policy service agent version guard', () => {
           .filter(({ error }) => error === agentQueryError)
           .map(({ packagePolicy }) => packagePolicy.id)
       ).toEqual(['with-condition']);
+    });
+  });
+
+  describe('withYamlSecretVarTypes', () => {
+    it('restores type yaml only for omitted-type secret refs defined as yaml secrets in the manifest', () => {
+      const yamlRef = {
+        isSecretRef: true,
+        ids: ['s-1'],
+        yaml: '{"Authorization":"$co.elastic.secret{s-1}"}',
+      };
+      const result = withYamlSecretVarTypes(
+        {
+          headers: { value: yamlRef },
+          plain_yaml: { value: yamlRef },
+          text_secret: { value: yamlRef },
+          explicit_text: { type: 'text', value: yamlRef },
+        },
+        [
+          { name: 'headers', type: 'yaml', secret: true } as RegistryVarsEntry,
+          { name: 'plain_yaml', type: 'yaml', secret: false } as RegistryVarsEntry,
+          { name: 'text_secret', type: 'text', secret: true } as RegistryVarsEntry,
+          { name: 'explicit_text', type: 'yaml', secret: true } as RegistryVarsEntry,
+        ]
+      );
+
+      expect(result.headers.type).toBe('yaml');
+      expect(result.plain_yaml.type).toBeUndefined();
+      expect(result.text_secret.type).toBeUndefined();
+      expect(result.explicit_text.type).toBe('text');
     });
   });
 });

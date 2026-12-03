@@ -18,7 +18,10 @@ import type {
   UpdatePackagePolicy,
 } from '../../../common';
 import { SO_SEARCH_LIMIT } from '../../../common';
-import { PACKAGE_POLICY_SECRET_IDS_MAX_SIZE } from '../../../common/constants';
+import {
+  PACKAGE_POLICY_SECRET_IDS_MAX_SIZE,
+  PACKAGE_POLICY_SECRET_YAML_MAX_LENGTH,
+} from '../../../common/constants';
 import {
   doesPackageHaveIntegrations,
   getInputEffectiveName,
@@ -703,9 +706,12 @@ function replaceYamlStringLeaves(
   return node;
 }
 
-// For `type: yaml` secret vars, extract leaf string values rather than storing the whole
-// YAML blob as a single string secret: Fleet Server substitutes `$co.elastic.secret{id}`
-// inline inside maps and slices, so preserving the YAML structure keeps map/array types intact.
+// For `type: yaml` secret vars, extract non-empty string scalars and leaf string values rather
+// than storing the whole YAML blob as a single string secret: Fleet Server substitutes
+// `$co.elastic.secret{id}` as strings inline inside maps and slices, so preserving the YAML
+// structure keeps map/array types intact. Because substitution always produces strings,
+// non-string YAML scalars (numbers, booleans) are left typed and unextracted at both top-level
+// and nested positions — callers with sensitive numeric values must quote them in YAML.
 function prepareSecretExtractions(secretPaths: SecretPathWithType[]): SecretExtractionPlan[] {
   const plans: SecretExtractionPlan[] = [];
 
@@ -723,13 +729,12 @@ function prepareSecretExtractions(secretPaths: SecretPathWithType[]): SecretExtr
     let parsed: unknown;
     try {
       parsed = parse(String(secretPath.value.value));
-    } catch (err) {
+    } catch {
       // Fail closed: disabled streams skip YAML validation, so swallowing parse errors would
-      // leave malformed secret values in plaintext.
+      // leave malformed secret values in plaintext. Omit the parser message so malformed secret
+      // source lines are never echoed into logs or responses.
       throw new PackagePolicyRequestError(
-        `Invalid YAML in secret variable "${secretPath.path.join('.')}": ${
-          err instanceof Error ? err.message : String(err)
-        }`
+        `Invalid YAML in secret variable "${secretPath.path.join('.')}"`
       );
     }
 
@@ -744,15 +749,6 @@ function prepareSecretExtractions(secretPaths: SecretPathWithType[]): SecretExtr
       continue;
     }
 
-    if (typeof parsed === 'number' || typeof parsed === 'boolean') {
-      plans.push({
-        secretPath,
-        kind: 'yaml-scalar',
-        value: String(parsed),
-      });
-      continue;
-    }
-
     if (parsed && typeof parsed === 'object') {
       const values: string[] = [];
       collectYamlStringLeaves(parsed, values, PACKAGE_POLICY_SECRET_IDS_MAX_SIZE);
@@ -764,6 +760,21 @@ function prepareSecretExtractions(secretPaths: SecretPathWithType[]): SecretExtr
         );
       }
       if (values.length > 0) {
+        // Check serialized size with 36-char UUID placeholders before writing secrets so
+        // oversized structured YAML fails without leaving orphaned secrets in Elasticsearch.
+        const placeholderSecrets = values.map(() => ({
+          id: '00000000-0000-0000-0000-000000000000',
+        }));
+        const previewYaml = JSON.stringify(
+          replaceYamlStringLeaves(parsed, placeholderSecrets, { index: 0 })
+        );
+        if (previewYaml.length > PACKAGE_POLICY_SECRET_YAML_MAX_LENGTH) {
+          throw new PackagePolicyRequestError(
+            `Secret YAML variable "${secretPath.path.join(
+              '.'
+            )}" exceeds maximum serialized length of ${PACKAGE_POLICY_SECRET_YAML_MAX_LENGTH} characters`
+          );
+        }
         plans.push({
           secretPath,
           kind: 'yaml-structured',
@@ -803,12 +814,18 @@ function getPolicyWithSecretReferences(
         if (plan.kind === 'yaml-structured') {
           const secretList = secret as Secret[];
           const redacted = replaceYamlStringLeaves(plan.parsed, secretList, { index: 0 });
+          if (!acc[val].type) {
+            acc[val].type = 'yaml';
+          }
           acc[val].value = {
             ids: secretList.map(({ id }) => id),
             yaml: JSON.stringify(redacted),
             isSecretRef: true,
           };
         } else {
+          if (plan.kind === 'yaml-scalar' && !acc[val].type) {
+            acc[val].type = 'yaml';
+          }
           acc[val].value = toVarSecretRef(secret);
         }
       }

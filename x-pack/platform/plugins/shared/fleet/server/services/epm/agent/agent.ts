@@ -230,10 +230,7 @@ function buildTemplateVariables(
         varPart = varPart[keyPart];
       }
 
-      const isYamlSecretRef = Boolean(
-        recordEntry.value?.isSecretRef && recordEntry.value.yaml !== undefined
-      );
-      if ((recordEntry.type && recordEntry.type === 'yaml') || isYamlSecretRef) {
+      if (recordEntry.type && recordEntry.type === 'yaml') {
         const yamlKeyPlaceholder = `##${key}##`;
         varPart[lastKeyPart] = recordEntry.value ? `"${yamlKeyPlaceholder}"` : null;
         if (recordEntry.value && recordEntry.value.isSecretRef) {

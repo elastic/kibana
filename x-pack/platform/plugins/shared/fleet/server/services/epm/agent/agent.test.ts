@@ -899,21 +899,32 @@ type: http
     });
   });
 
-  it('compiles structured yaml secret references even when legacy variable omits type', () => {
+  it('does not parse secret ref yaml on non-yaml or untyped variables', () => {
     const streamTemplate = `
 type: http
-{{#if check.request.headers}}
-check.request.headers: {{check.request.headers}}
+{{#if text_var}}
+text_var: {{text_var}}
+{{/if}}
+{{#if untyped_var}}
+untyped_var: {{untyped_var}}
 {{/if}}
 `;
 
     const output = compileTemplate(
       {
-        'check.request.headers': {
+        text_var: {
+          type: 'text',
           value: {
             isSecretRef: true,
-            ids: ['hdr-1', 'hdr-2'],
-            yaml: '{"Authorization":"$co.elastic.secret{hdr-1}","X-Api-Key":"$co.elastic.secret{hdr-2}"}',
+            ids: ['s-1'],
+            yaml: '{"smuggled":"$co.elastic.secret{victim}"}',
+          },
+        },
+        untyped_var: {
+          value: {
+            isSecretRef: true,
+            ids: ['s-2'],
+            yaml: '{"smuggled":"$co.elastic.secret{victim}"}',
           },
         },
       },
@@ -923,10 +934,8 @@ check.request.headers: {{check.request.headers}}
 
     expect(output).toEqual({
       type: 'http',
-      'check.request.headers': {
-        Authorization: '$co.elastic.secret{hdr-1}',
-        'X-Api-Key': '$co.elastic.secret{hdr-2}',
-      },
+      text_var: '$co.elastic.secret{s-1}',
+      untyped_var: '$co.elastic.secret{s-2}',
     });
   });
 });
