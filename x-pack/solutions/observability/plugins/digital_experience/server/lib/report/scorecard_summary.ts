@@ -22,6 +22,16 @@ import type {
   ScorecardVerdict,
   ScorecardWorstPage,
 } from '../../../common/types/scorecard';
+import {
+  escapeMarkdown,
+  escapeTableCell,
+  markdownCallout,
+  markdownCode,
+  markdownHeading,
+  markdownLink,
+  markdownTable,
+  TONE_MARKERS,
+} from './markdown';
 
 const NO_VALUE = '–';
 
@@ -63,13 +73,12 @@ const DIRECTION_LABELS: Record<ScorecardVerdict, string> = {
 };
 
 // Status markers read in the HTML the email connector renders and in the plain-text part alike.
-const VERDICT_MARKERS: Partial<Record<ScorecardVerdict, string>> = { better: '🟢', worse: '🔴' };
-
-const RATING_MARKERS: Record<VitalRating, string> = {
-  good: '🟢',
-  needsImprovement: '🟡',
-  poor: '🔴',
+const VERDICT_MARKERS: Partial<Record<ScorecardVerdict, string>> = {
+  better: TONE_MARKERS.good,
+  worse: TONE_MARKERS.poor,
 };
+
+const RATING_MARKERS: Record<VitalRating, string> = TONE_MARKERS;
 
 const ASSESSMENT_MARKERS: Record<CoreWebVitalsAssessment['status'], string> = {
   passed: '✅',
@@ -207,25 +216,6 @@ const formatPeriod = ({ start, end }: ScorecardPeriod, timeZone: string): string
   return startDay === endDay ? startDay : `${startDay} – ${endDay}`;
 };
 
-// Intraword underscores (e.g. `checkout_web`) aren't emphasis in GFM, so leave them unescaped for
-// the email connector's plain-text part. Escape `|` as well so table cells stay intact.
-const MARKDOWN_SPECIAL_CHARS = /[\\*~`[\]()!<>|]|(?<![\p{L}\p{N}])_|_(?![\p{L}\p{N}])/gu;
-
-const escapeMarkdown = (value: string): string =>
-  value.replace(/[\r\n]+/g, ' ').replace(MARKDOWN_SPECIAL_CHARS, '\\$&');
-
-// Trusted i18n labels (like "Page load time (p75)") keep parentheses unescaped for plain-text
-// email readability, while still stripping line breaks and escaping table column separators.
-const escapeTableCell = (value: string): string =>
-  value
-    .replace(/[\r\n]+/g, ' ')
-    .replace(/\\/g, '\\\\')
-    .replace(/\|/g, '\\|');
-
-// Parentheses and whitespace break Markdown `[text](url)` syntax even when percent-encoded earlier.
-const escapeMarkdownUrl = (url: string): string =>
-  url.replace(/\(/g, '%28').replace(/\)/g, '%29').replace(/\s/g, '%20');
-
 /** The assessment as a title and its details: the vitals that fail and the previous period's result. */
 export const describeCoreWebVitalsAssessment = ({
   current,
@@ -252,7 +242,11 @@ export const describeCoreWebVitalsAssessment = ({
 
 const formatAssessment = (coreWebVitals: ScorecardReport['coreWebVitals']): string => {
   const { title, details } = describeCoreWebVitalsAssessment(coreWebVitals);
-  return `> ${ASSESSMENT_MARKERS[coreWebVitals.current.status]} **${title}** ${details}`;
+  return markdownCallout({
+    marker: ASSESSMENT_MARKERS[coreWebVitals.current.status],
+    title,
+    details,
+  });
 };
 
 const formatHighlightItem = (measure: ScorecardMeasure): string => {
@@ -289,8 +283,6 @@ const formatHighlights = (sections: ScorecardSection[]): string | undefined => {
   return lines.length > 0 ? lines.join('\n\n') : undefined;
 };
 
-const formatRow = (cells: string[]): string => `| ${cells.join(' | ')} |`;
-
 const formatSectionTable = ({ id, title, measures }: ScorecardSection): string => {
   const isWebVitals = id === 'webVitals';
   const headers = isWebVitals
@@ -305,34 +297,28 @@ const formatSectionTable = ({ id, title, measures }: ScorecardSection): string =
     : [COLUMN_LABELS.measure, COLUMN_LABELS.value, COLUMN_LABELS.previous, COLUMN_LABELS.change];
 
   const rows = measures.map((measure) =>
-    formatRow(
-      isWebVitals
-        ? [
-            escapeTableCell(measure.label),
-            formatValue(measure.value, measure.unit),
-            measure.rating
-              ? `${RATING_MARKERS[measure.rating]} ${RATING_LABELS[measure.rating]}`
-              : NO_VALUE,
-            measure.ratings ? formatGoodShare(measure.ratings.good) : NO_VALUE,
-            formatValue(measure.previous, measure.unit),
-            formatChangeCell(measure),
-          ]
-        : [
-            escapeTableCell(measure.label),
-            formatValue(measure.value, measure.unit),
-            formatValue(measure.previous, measure.unit),
-            formatChangeCell(measure),
-          ]
-    )
+    isWebVitals
+      ? [
+          escapeTableCell(measure.label),
+          formatValue(measure.value, measure.unit),
+          measure.rating
+            ? `${RATING_MARKERS[measure.rating]} ${RATING_LABELS[measure.rating]}`
+            : NO_VALUE,
+          measure.ratings ? formatGoodShare(measure.ratings.good) : NO_VALUE,
+          formatValue(measure.previous, measure.unit),
+          formatChangeCell(measure),
+        ]
+      : [
+          escapeTableCell(measure.label),
+          formatValue(measure.value, measure.unit),
+          formatValue(measure.previous, measure.unit),
+          formatChangeCell(measure),
+        ]
   );
 
-  return [
-    `### ${SECTION_MARKERS[id]} ${title.replace(/[\r\n]+/g, ' ')}`,
-    '',
-    formatRow(headers),
-    formatRow(headers.map(() => '---')),
-    ...rows,
-  ].join('\n');
+  return [markdownHeading(3, title, SECTION_MARKERS[id]), '', markdownTable(headers, rows)].join(
+    '\n'
+  );
 };
 
 const formatWorstPagesTable = (worstPages: ScorecardWorstPage[]): string => {
@@ -347,21 +333,17 @@ const formatWorstPagesTable = (worstPages: ScorecardWorstPage[]): string => {
           : formatValue(page.clsP75, 'score');
     return page.failing.includes(vital) ? `**${value}**` : value;
   };
+  const rows = worstPages.map((page) => [
+    markdownCode(page.page),
+    page.pageLoads.toLocaleString('en-US'),
+    vitalCell(page, 'lcp'),
+    vitalCell(page, 'inp'),
+    vitalCell(page, 'cls'),
+  ]);
   return [
-    `### ${WORST_PAGES_MARKER} ${WORST_PAGES_TITLE}`,
+    markdownHeading(3, WORST_PAGES_TITLE, WORST_PAGES_MARKER),
     '',
-    formatRow(headers),
-    formatRow(headers.map(() => '---')),
-    ...worstPages.map((page) =>
-      formatRow([
-        // Monospace, so a route like `/products/{slug}` reads as a path.
-        `\`${page.page.replace(/[\r\n`]+/g, ' ').replace(/\|/g, '\\|')}\``,
-        page.pageLoads.toLocaleString('en-US'),
-        vitalCell(page, 'lcp'),
-        vitalCell(page, 'inp'),
-        vitalCell(page, 'cls'),
-      ])
-    ),
+    markdownTable(headers, rows),
   ].join('\n');
 };
 
@@ -413,13 +395,16 @@ export const buildScorecardSummary = (
 
   const highlights = formatHighlights(sections);
   const viewLink = scorecardUrl
-    ? `[${i18n.translate('xpack.digitalExperience.report.summary.viewInKibana', {
-        defaultMessage: 'View full scorecard in Kibana',
-      })}](${escapeMarkdownUrl(scorecardUrl)})`
+    ? markdownLink(
+        i18n.translate('xpack.digitalExperience.report.summary.viewInKibana', {
+          defaultMessage: 'View full scorecard in Kibana',
+        }),
+        scorecardUrl
+      )
     : undefined;
 
   return [
-    `## ${title}`,
+    markdownHeading(2, title),
     periods,
     ...(filtersLine ? [filtersLine] : []),
     formatAssessment(coreWebVitals),

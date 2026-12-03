@@ -11,15 +11,9 @@ import { z } from '@kbn/zod/v4';
 import {
   InputSchema,
   renderScorecardPdfStepCommonDefinition,
-  SCORECARD_PDF_CONTENT_TYPE,
 } from '../../common/step_types/render_scorecard_pdf_step';
+import { toPdfAttachment, toPdfFileName } from '../lib/report/pdf/pdf_file';
 import { renderScorecardPdf } from '../lib/report/scorecard_pdf';
-
-const toFileName = (serviceName: string, generatedAt: number): string => {
-  const safeName = serviceName.replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 64);
-  const day = new Date(generatedAt).toISOString().slice(0, 10);
-  return `digital-experience-scorecard-${safeName}-${day}.pdf`;
-};
 
 export const renderScorecardPdfStepDefinition = () =>
   createServerStepDefinition({
@@ -39,12 +33,14 @@ export const renderScorecardPdfStepDefinition = () =>
       try {
         const pdf = await renderScorecardPdf(report);
         return {
-          output: {
-            filename: toFileName(report.serviceName, report.generatedAt),
-            content: Buffer.from(pdf).toString('base64'),
-            contentType: SCORECARD_PDF_CONTENT_TYPE,
-            encoding: 'base64' as const,
-          },
+          output: toPdfAttachment({
+            pdf,
+            fileName: toPdfFileName({
+              reportKind: 'scorecard',
+              subject: report.serviceName,
+              generatedAt: report.generatedAt,
+            }),
+          }),
         };
       } catch (error) {
         logger.error('Could not render the Digital Experience scorecard PDF', error);

@@ -7,6 +7,7 @@
 
 import type { ScorecardReport } from '../../../common/types/scorecard';
 import { getScorecardReport } from '../../lib/report/get_scorecard_report';
+import { toPdfFileName, toPdfResponseOptions } from '../../lib/report/pdf/pdf_file';
 import { renderScorecardPdf } from '../../lib/report/scorecard_pdf';
 import {
   APPLICATION_TAB_ROUTE_OPTIONS,
@@ -40,13 +41,16 @@ const scorecardPdfRoute = createDigitalExperienceServerRoute({
     const report = await getScorecardReport(await toApplicationSearch(resources));
     const pdf = await renderScorecardPdf(report);
 
-    return resources.response.ok({
-      body: Buffer.from(pdf),
-      headers: {
-        'content-type': 'application/pdf',
-        'content-disposition': 'attachment; filename="digital-experience-scorecard.pdf"',
-      },
-    });
+    return resources.response.ok(
+      toPdfResponseOptions({
+        pdf,
+        fileName: toPdfFileName({
+          reportKind: 'scorecard',
+          subject: report.serviceName,
+          generatedAt: report.generatedAt,
+        }),
+      })
+    );
   },
 });
 

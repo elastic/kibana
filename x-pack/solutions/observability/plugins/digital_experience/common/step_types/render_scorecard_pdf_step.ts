@@ -10,10 +10,9 @@ import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { GetScorecardReportStepTypeId, ScorecardReportSchema } from './get_scorecard_report_step';
+import { PdfAttachmentSchema } from './pdf_attachment';
 
 export const RenderScorecardPdfStepTypeId = 'digital-experience.renderScorecardPdf';
-
-export const SCORECARD_PDF_CONTENT_TYPE = 'application/pdf' as const;
 
 export const InputSchema = lazySchema(() =>
   z.object({
@@ -23,15 +22,7 @@ export const InputSchema = lazySchema(() =>
   })
 );
 
-/** Shaped as an email attachment, so the output goes into an email step's `attachments` as is. */
-export const OutputSchema = lazySchema(() =>
-  z.object({
-    filename: z.string().describe('The file name of the PDF.'),
-    content: z.string().describe('The PDF, base64 encoded.'),
-    contentType: z.literal(SCORECARD_PDF_CONTENT_TYPE),
-    encoding: z.literal('base64'),
-  })
-);
+export const OutputSchema = PdfAttachmentSchema;
 
 export type RenderScorecardPdfStepInputSchema = typeof InputSchema;
 export type RenderScorecardPdfStepOutputSchema = typeof OutputSchema;
