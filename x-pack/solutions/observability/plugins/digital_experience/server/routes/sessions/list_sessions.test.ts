@@ -38,7 +38,7 @@ const scopeFilters = [
 ];
 
 const sessionDoc: StoredSessionDocument = {
-  session: { id: 'abc' },
+  session: { id: 'abc', sampling_rate: 1 },
   service: { name: 'checkout-web' },
   start_time: '2026-10-20T10:00:00.000Z',
   end_time: '2026-10-20T10:05:00.000Z',
@@ -323,13 +323,16 @@ describe('toSessionSummary', () => {
   });
 
   it('reads missing frustration counts as 0', () => {
-    expect(toSessionSummary({ session: { id: 's' }, service: { name: 'a' } }).frustration).toEqual(
-      emptyFrustration()
-    );
+    expect(
+      toSessionSummary({ session: { id: 's', sampling_rate: 1 }, service: { name: 'a' } })
+        .frustration
+    ).toEqual(emptyFrustration());
   });
 
   it('defaults the fields a document lacks', () => {
-    expect(toSessionSummary({ session: { id: 'abc' }, service: { name: 'web' } })).toEqual({
+    expect(
+      toSessionSummary({ session: { id: 'abc', sampling_rate: 1 }, service: { name: 'web' } })
+    ).toEqual({
       sessionId: 'abc',
       serviceName: 'web',
       startTime: '',
@@ -469,7 +472,7 @@ describe('parseListSessionsResponse', () => {
         total: { value: 3, relation: 'eq' },
         hits: [
           { _index: 'x', _source: sessionDoc },
-          { _index: 'x', _source: { ...sessionDoc, session: { id: '' } } },
+          { _index: 'x', _source: { ...sessionDoc, session: { id: '', sampling_rate: 1 } } },
           { _index: 'x', _source: omit(sessionDoc, 'service') },
         ],
       },

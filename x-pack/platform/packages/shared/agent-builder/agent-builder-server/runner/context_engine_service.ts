@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import type { RecallResult } from '@kbn/context-engine-common';
+import type {
+  ForgetSessionMemoryResult,
+  RecallResult,
+  RememberSessionMemoryResponse,
+} from '@kbn/context-engine-common';
 
 /**
  * Runtime service to reach Context Engine during agent execution, as the current user.
@@ -20,4 +24,13 @@ export interface ContextEngineService {
    * Rejects with an error whose message is safe to show to the model.
    */
   recall(params: { query: string; aiIndexIds: string[] }): Promise<RecallResult[]>;
+  /** Saves a memory for the session and AI Indices, or replaces the one with the given `id`. */
+  remember(params: {
+    sessionId: string;
+    content: string;
+    aiIndexIds: string[];
+    id?: string;
+  }): Promise<RememberSessionMemoryResponse>;
+  /** Forgets the memories with the given ids. */
+  forget(params: { ids: string[] }): Promise<ForgetSessionMemoryResult[]>;
 }
