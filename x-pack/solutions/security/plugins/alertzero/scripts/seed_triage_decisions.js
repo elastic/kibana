@@ -31,7 +31,7 @@
  *   --space   Kibana space id (default: default)
  *   --clean   Delete what this script wrote instead of seeding
  *   --ui      Write alerts only, for a manual test through the UI: first | matching | mixed |
- *             malicious | new-signer (see UI mode)
+ *             malicious | new-signer | signin-history | signin-next (see UI mode)
  *
  * UI mode (`--ui <phase>`) writes alerts only, with no decision, for a manual test that
  * goes through the UI: a real model analyses the alerts, an analyst approves the proposal, and the
@@ -48,6 +48,11 @@
  *             approval of U covers it, and it is an attack
  *   new-signer 6 low alerts of the updater signed under a new vendor subject: benign, and no
  *             longer pattern U
+ *
+ * Memory demo, learning how to investigate (a second rule, "Sign-in from an unusual country"):
+ *
+ *   signin-history  4 sign-ins, each by another user from another country, each the user travelling
+ *   signin-next     1 more such sign-in, for the investigation that follows the learned approach
  *
  * Local stacks only: it uses the development login (`ES_USERNAME` / `ES_PASSWORD`, default
  * elastic / changeme).
@@ -90,6 +95,10 @@ const UI_OTHER_RULE = {
   ruleUuid: '7c1f0c9e-5a3b-4f6e-9a21-0000000b0002',
   ruleName: 'Triage UI test: vendor updater runs (copy)',
 };
+const SIGNIN_RULE = {
+  ruleUuid: '7c1f0c9e-5a3b-4f6e-9a21-0000000b0003',
+  ruleName: 'Sign-in from an unusual country',
+};
 
 const RISK_SCORES = { low: 21, medium: 47, high: 73 };
 const PATTERNS = {
@@ -129,21 +138,27 @@ const alertDocument = ({
 }) => {
   const now = timestamp.toISOString();
   const uuid = randomUUID();
+  // An alert with no executable is about something other than a process, such as a sign-in.
+  const processFields = executable
+    ? {
+        'event.category': ['process'],
+        'event.type': ['start'],
+        'host.name': 'triage-fixture-host',
+        'host.os.type': 'windows',
+        'process.name': executable.split('\\').pop(),
+        'process.executable': executable,
+        'process.code_signature.exists': true,
+        'process.code_signature.trusted': true,
+        'process.code_signature.subject_name': subject,
+      }
+    : {};
   return {
     uuid,
     doc: {
       '@timestamp': now,
       'event.kind': 'signal',
-      'event.category': ['process'],
-      'event.type': ['start'],
-      'host.name': 'triage-fixture-host',
-      'host.os.type': 'windows',
       'user.name': 'triage-fixture-user',
-      'process.name': executable.split('\\').pop(),
-      'process.executable': executable,
-      'process.code_signature.exists': true,
-      'process.code_signature.trusted': true,
-      'process.code_signature.subject_name': subject,
+      ...processFields,
       'kibana.version': '9.5.0',
       'kibana.alert.uuid': uuid,
       'kibana.alert.status': 'active',
@@ -152,7 +167,9 @@ const alertDocument = ({
       'kibana.space_ids': [SPACE],
       'kibana.alert.severity': severity,
       'kibana.alert.risk_score': RISK_SCORES[severity],
-      'kibana.alert.reason': `${ruleName} on triage-fixture-host`,
+      'kibana.alert.reason': executable
+        ? `${ruleName} on triage-fixture-host`
+        : `${ruleName} by ${extra['user.name'] ?? 'triage-fixture-user'}`,
       'kibana.alert.depth': 1,
       'kibana.alert.start': now,
       'kibana.alert.last_detected': now,
@@ -228,7 +245,15 @@ const clean = async () => {
           filter: [{ term: { 'attributes.space_id': SPACE } }],
           should: [
             { term: { 'attributes.investigation_id': 'triage-decisions-fixture' } },
-            { terms: { 'attributes.rule_id': [UI_RULE.ruleUuid, UI_OTHER_RULE.ruleUuid] } },
+            {
+              terms: {
+                'attributes.rule_id': [
+                  UI_RULE.ruleUuid,
+                  UI_OTHER_RULE.ruleUuid,
+                  SIGNIN_RULE.ruleUuid,
+                ],
+              },
+            },
           ],
           minimum_should_match: 1,
         },
@@ -334,6 +359,36 @@ const uiAlert = (overrides = {}) => {
   };
 };
 
+// A sign-in through the company identity provider from a country the user has not signed in from
+// in 90 days. Nothing else about it is unusual: a known device, MFA passed.
+const signinAlert = ({ user, city, country, ip }) => ({
+  ...SIGNIN_RULE,
+  severity: 'medium',
+  extra: {
+    'user.name': user,
+    'user.domain': 'corp.example.com',
+    'event.category': ['authentication'],
+    'event.type': ['start'],
+    'event.action': 'user_login',
+    'event.outcome': 'success',
+    'event.dataset': 'okta.system',
+    'source.ip': ip,
+    'source.geo.city_name': city,
+    'source.geo.country_name': country,
+    'user_agent.original':
+      'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15',
+    'kibana.alert.rule.description':
+      'A user signed in from a country they have not signed in from in the last 90 days. Usual country for every user in this tenant: Netherlands.',
+  },
+});
+
+const SIGNIN_HISTORY = [
+  { user: 'alice', city: 'Lisbon', country: 'Portugal', ip: '85.243.11.20' },
+  { user: 'bob', city: 'Tokyo', country: 'Japan', ip: '126.72.40.9' },
+  { user: 'carol', city: 'São Paulo', country: 'Brazil', ip: '177.92.15.33' },
+  { user: 'dave', city: 'Toronto', country: 'Canada', ip: '142.112.6.71' },
+];
+
 const UI_PHASES = {
   first: [{ label: 'pattern U (benign updater)', count: 6, alert: uiAlert() }],
   matching: [{ label: 'pattern U again', count: 6, alert: uiAlert() }],
@@ -395,6 +450,20 @@ const UI_PHASES = {
       label: 'pattern U with the vendor signer renamed: must not match U',
       count: 6,
       alert: uiAlert({ subject: 'Acme Software Ltd' }),
+    },
+  ],
+  // Memory demo, learning how to investigate: sign-ins from a country each user has not signed in
+  // from before. Each is the user travelling, which only asking them settles.
+  'signin-history': SIGNIN_HISTORY.map(({ user, city, country, ip }) => ({
+    label: `sign-in by ${user} from ${city}, ${country}`,
+    count: 1,
+    alert: signinAlert({ user, city, country, ip }),
+  })),
+  'signin-next': [
+    {
+      label: 'sign-in by erin from Madrid, Spain',
+      count: 1,
+      alert: signinAlert({ user: 'erin', city: 'Madrid', country: 'Spain', ip: '88.27.14.201' }),
     },
   ],
 };
