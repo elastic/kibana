@@ -18,6 +18,7 @@ import {
 import { componentsPack } from '@kbn/isomer-components';
 import { defineMapsPack, type MapGeometry } from '@kbn/isomer-primitives-maps';
 import { vegaPack } from '@kbn/isomer-primitives-vega';
+import { borealisLight, kibanaCardFrame } from '@kbn/isomer-theme';
 import { fromRoot } from '@kbn/repo-info';
 
 const FONTS = fromRoot('src/core/packages/apps/server-internal/assets/fonts');
@@ -30,6 +31,13 @@ const FACES = [
   'inter/Inter-Bold.woff2',
   'elastic_ui_numeric/ElasticUINumeric-Variable.woff2',
 ] as const;
+
+/** The card, telling its body the width it lays out in, so a `grid` fills a page of any width. */
+const DASHBOARD_FRAME = 'dashboard';
+const dashboardFrame = {
+  ...kibanaCardFrame,
+  contentWidth: (width: number) => Math.max(0, width - 2 * parseFloat(borealisLight.size.l)),
+};
 
 /** The page a composition is drawn on. */
 export interface DrawOptions {
@@ -76,6 +84,8 @@ export const createChartsDrawing = ({
       createChartsPack({ sceneRenderers: [createElasticChartsNodeRenderer()] }),
       defineMapsPack(geometry ? { geometry } : {}),
     ],
+    frames: { card: kibanaCardFrame, [DASHBOARD_FRAME]: dashboardFrame },
+    defaultFrame: 'card',
   });
   const takumi = createTakumiImageBackend({
     fonts: FACES.map((file) => readFileSync(join(FONTS, file))),
