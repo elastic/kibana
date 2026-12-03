@@ -245,8 +245,8 @@ export const useBreakpointDecorations = (
           width: '9px',
           height: '9px',
           borderRadius: '50%',
-          backgroundColor: colors.warning,
-          boxShadow: `0 0 0 2px ${transparentize(colors.warning, 0.25)}`,
+          backgroundColor: colors.textWarning,
+          boxShadow: `0 0 0 2px ${transparentize(colors.textWarning, 0.25)}`,
         },
         '.step-breakpoint-hover-target:hover:before, .step-breakpoint-hover-active:before': {
           content: '""',

@@ -53,7 +53,7 @@ export function registerTestWorkflowRoute(deps: RouteDependencies) {
                     enabled: schema.boolean({
                       meta: {
                         description:
-                          'Enables debug mode. When `true`, steps use their mock definitions and execution pauses at breakpoints. When `false`, both are ignored.',
+                          'When `true`, steps with a `mock` return the mocked output or error instead of running, and execution pauses at breakpoints. When `false`, mocks and breakpoints are ignored and steps run normally, including calls to connectors and external services.',
                       },
                     }),
                     breakpoints: schema.maybe(
@@ -61,7 +61,7 @@ export function registerTestWorkflowRoute(deps: RouteDependencies) {
                         maxSize: 200,
                         meta: {
                           description:
-                            "Names of the steps to pause at. Each name must match the `name` of a step in the workflow YAML. Execution pauses before that step runs. Ignored unless `enabled` is `true`. Steps inside parallel branches don't pause.",
+                            "Names of the steps to pause at, before each step runs. To continue, use the resume execution API. Names that don't match a step are ignored. Flow-control steps such as `if` and `foreach`, and steps in parallel branches, don't pause.",
                         },
                       })
                     ),
@@ -69,7 +69,7 @@ export function registerTestWorkflowRoute(deps: RouteDependencies) {
                   {
                     meta: {
                       description:
-                        'Debug options for the test run: step mocks and breakpoints. Debugging a saved workflow requires permission to edit it.',
+                        'Debug options for the test run: step mocks and breakpoints. Debugging a saved workflow requires permission to edit it. Debugging a workflow that runs as a service account (`settings.run_as`) also requires the `manage_security` cluster privilege.',
                       availability: { since: '9.7.0', stability: 'tech_preview' },
                     },
                   }
