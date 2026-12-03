@@ -68,13 +68,7 @@ describe('cutIndexForThread', () => {
     expect(cutIndexForThread(events)).toBe(twoRounds.length);
   });
 
-  it('extends the default cut over trailing standalone messages', () => {
-    const standalone = { ...userMessageEvent('standalone'), id: 'standalone-message' };
-
-    expect(cutIndexForThread([...twoRounds, standalone])).toBe(twoRounds.length + 1);
-  });
-
-  it('extends the default cut over the attachment events of a trailing message', () => {
+  it('cuts before a trailing standalone message by default, as an explicit cut at it does', () => {
     const message = { ...userMessageEvent('no-run'), id: 'no-run-message' };
     const attachment: AttachmentAddedEvent = {
       id: 'attachment-added',
@@ -90,8 +84,10 @@ describe('cutIndexForThread', () => {
         source: 'chat_input',
       },
     };
+    const events = [...twoRounds, message, attachment];
 
-    expect(cutIndexForThread([...twoRounds, message, attachment])).toBe(twoRounds.length + 2);
+    expect(cutIndexForThread(events)).toBe(twoRounds.length);
+    expect(cutIndexForThread(events, message.id)).toBe(twoRounds.length);
   });
 
   it('leaves a running round out by default, even after a steer sent into it', () => {

@@ -13,7 +13,6 @@ import type {
   ConversationRound,
   ConversationWithPermissions,
   EventActor,
-  ExecutionTerminatedEvent,
   ThreadCreatedEvent,
   ThreadCreatedEventData,
   ThreadStartedEvent,
@@ -21,13 +20,8 @@ import type {
 import {
   TimelineEventType,
   createBadRequestError,
-  isExecutionTerminalEvent,
-  isMessageEvent,
-  isSteerMessageEvent,
   isThreadStartedEvent,
   isTimelineEvent,
-  parseExecutionId,
-  pendingPromptRequest,
   threadCutAt,
 } from '@kbn/agent-builder-common';
 import {
@@ -44,66 +38,26 @@ export interface ThreadCopy {
   cutEventId?: string;
 }
 
-const roundIdOf = (executionId: string): string =>
-  parseExecutionId(executionId)?.roundId ?? executionId;
-
+/** The last place a thread can start: the cut of the last event `threadCutAt` accepts. */
 const defaultCutIndex = (events: ConversationEvent[]): number => {
-  // Messages a run started from. An attachment event also points at its message, but starts nothing.
-  const runTriggerIds = new Set(
-    events.flatMap((event) =>
-      event.execution_id && event.trigger_event_id ? [event.trigger_event_id] : []
-    )
-  );
-
   for (let index = events.length - 1; index >= 0; index--) {
-    const event = events[index];
+    const cut = threadCutAt(events, events[index].id);
 
-    if (isExecutionTerminalEvent(event)) {
-      return index + 1;
-    }
-
-    // No run owns it, started from it or received it as a steer.
-    const isMessageOutsideRuns =
-      !event.execution_id &&
-      !runTriggerIds.has(event.id) &&
-      isMessageEvent(event) &&
-      !isSteerMessageEvent(event);
-
-    if (isMessageOutsideRuns) {
-      // Its attachment events are stored right after it, pointing back to it.
-      let end = index + 1;
-      while (events[end]?.trigger_event_id === event.id) {
-        end++;
-      }
-
-      return end;
+    if (cut !== undefined) {
+      return cut;
     }
   }
 
   return 0;
 };
 
-const pausedRoundStart = (events: ConversationEvent[], pause: ExecutionTerminatedEvent): number => {
-  const roundId = roundIdOf(pause.execution_id ?? pause.id);
-
-  return events.findIndex(
-    (event) =>
-      event.id === pause.trigger_event_id ||
-      (event.execution_id !== undefined && roundIdOf(event.execution_id) === roundId)
-  );
-};
-
 /**
- * The number of parent events a thread copies. Without an id: everything up to the last terminal
- * event or trailing message outside runs, leaving out a round paused on a prompt. With an id: see
- * `threadCutAt`; an id a thread cannot start at is a bad request.
+ * The number of parent events a thread copies: the cut of `threadCutAt` at the given id, or the
+ * last such cut without one. An id a thread cannot start at is a bad request.
  */
 export const cutIndexForThread = (events: ConversationEvent[], cutEventId?: string): number => {
   if (cutEventId === undefined) {
-    const cut = defaultCutIndex(events);
-    const pause = pendingPromptRequest(events.slice(0, cut));
-
-    return pause ? pausedRoundStart(events, pause) : cut;
+    return defaultCutIndex(events);
   }
 
   const cut = threadCutAt(events, cutEventId);
