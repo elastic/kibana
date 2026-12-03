@@ -38,74 +38,22 @@ export default function (providerContext: FtrProviderContext) {
       await esArchiver.unload('x-pack/platform/test/fixtures/es_archives/fleet/empty_fleet_server');
     });
 
-    describe('creating a non-ES default output (Settings: All)', () => {
-      // Creating a non-Elasticsearch default output reassigns the data output of Fleet Server,
+    describe('creating a default output (Settings: All)', () => {
+      // Creating a non-Elasticsearch default output reassigns the data output of the Fleet Server,
       // Synthetics and agentless policies that have no data_output_id. That reassignment writes agent
-      // policies — a type a Settings: All user does not own — so it must run on the internal client.
-      // Before the fix, create 403s here (inside that reassignment) even though the caller may
-      // legitimately manage outputs.
+      // policies, so it must run on an internal client scoped to each policy's space rather than the
+      // caller's request-scoped client (covered directly by the output.ts unit tests).
+      //
+      // At the HTTP boundary, a Settings: All-only user cannot reach that reassignment at all: under
+      // space awareness, setting a global default output first requires Fleet agent policy privileges
+      // in every space (assertCanManageDefaultSettings), so the request is denied up front with a
+      // clear 403. This documents that boundary — the reassignment is only reachable by a caller who
+      // also holds Agent policies: All, which is exactly why the internal-client fix is what keeps the
+      // cross-space write working for that caller.
       const user = testUsers.fleet_settings_all_only;
-      let esDefaultOutputId: string;
-      let fleetServerPolicyId: string;
-      let createdOutputId: string | undefined;
 
-      before(async () => {
-        // A Fleet Server policy with no data_output_id is what makes the reassignment write fire:
-        // creating a logstash default pins this policy to the previous (ES) default, which is the
-        // agent-policy write that 403s pre-fix. On the create path the policy is discovered through
-        // its fleet_server package policy (not the has_fleet_server flag alone), so force-install the
-        // package first — same setup as apis/outputs/crud.ts.
-        const { body: pkgRes } = await supertest
-          .get(`/api/fleet/epm/packages/fleet_server`)
-          .set('kbn-xsrf', 'xxxx')
-          .expect(200);
-        await supertest
-          .post(`/api/fleet/epm/packages/fleet_server/${pkgRes.item.version}`)
-          .set('kbn-xsrf', 'xxxx')
-          .send({ force: true })
-          .expect(200);
-
-        const { body: policyRes } = await supertest
-          .post(`/api/fleet/agent_policies`)
-          .set('kbn-xsrf', 'xxxx')
-          .send({
-            name: `fleet-server-side-effect-${uuidv4()}`,
-            namespace: 'default',
-            has_fleet_server: true,
-          })
-          .expect(200);
-        fleetServerPolicyId = policyRes.item.id;
-
-        const { body: outputsRes } = await supertest.get(`/api/fleet/outputs`).expect(200);
-        esDefaultOutputId = outputsRes.items.find((o: any) => o.is_default).id;
-      });
-
-      after(async () => {
-        await supertest
-          .post(`/api/fleet/agent_policies/delete`)
-          .set('kbn-xsrf', 'xxxx')
-          .send({ agentPolicyId: fleetServerPolicyId })
-          .catch(() => {});
-      });
-
-      afterEach(async () => {
-        if (createdOutputId) {
-          // An output cannot be deleted while it is the default, so restore the ES default first.
-          await supertest
-            .put(`/api/fleet/outputs/${esDefaultOutputId}`)
-            .set('kbn-xsrf', 'xxxx')
-            .send({ is_default: true })
-            .expect(200);
-          await supertest
-            .delete(`/api/fleet/outputs/${createdOutputId}`)
-            .set('kbn-xsrf', 'xxxx')
-            .expect(200);
-          createdOutputId = undefined;
-        }
-      });
-
-      it('lets a Settings: All user create a default logstash output and reassigns policy data outputs', async () => {
-        const { body: createRes } = await supertestWithoutAuth
+      it('denies a Settings: All-only user setting a global default output (needs agent policy privileges in all spaces)', async () => {
+        const { body } = await supertestWithoutAuth
           .post(`/api/fleet/outputs`)
           .set('kbn-xsrf', 'xxxx')
           .auth(user.username, user.password)
@@ -121,19 +69,9 @@ export default function (providerContext: FtrProviderContext) {
               certificate_authorities: ['CA'],
             },
           })
-          .expect(200);
+          .expect(403);
 
-        createdOutputId = createRes.item.id;
-        expect(createRes.item.is_default).to.be(true);
-        expect(createRes.item.type).to.be('logstash');
-
-        // The reassignment ran through the internal client: the Fleet Server policy that followed the
-        // ES default now pins it explicitly, rather than silently switching to the new logstash
-        // output. Pre-fix this write 403s (and the create would have failed above).
-        const { body: policyRes } = await supertest
-          .get(`/api/fleet/agent_policies/${fleetServerPolicyId}`)
-          .expect(200);
-        expect(policyRes.item.data_output_id).to.be(esDefaultOutputId);
+        expect(body.message).to.contain('global defaults apply to every space');
       });
     });
 
@@ -142,7 +80,11 @@ export default function (providerContext: FtrProviderContext) {
       // write targets agent policies — a type an Agents: All user does not own — so it must run on
       // the internal client. Before the fix the write 403s, the error is only logged, and the cancel
       // returns success while the task re-schedules the same agents for unenroll on the next tick.
-      const user = testUsers.fleet_agent_policies_all_and_agents_all_only;
+      //
+      // The user must hold Agents: All but NOT Agent policies: All — otherwise it could write the
+      // policy through the request-scoped client even before the fix, and the test would pass either
+      // way. `fleet_agents_all_only` is that user.
+      const user = testUsers.fleet_agents_all_only;
 
       let policyId: string;
       const agentId = 'agent-privileges-side-effect';
