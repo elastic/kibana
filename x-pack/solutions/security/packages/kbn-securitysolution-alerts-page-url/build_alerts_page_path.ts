@@ -17,6 +17,7 @@ const URL_PARAM_KEY = {
   filters: 'filters',
   timerange: 'timerange',
   pageFilter: 'pageFilters',
+  showBuildingBlockAlerts: 'showBuildingBlockAlerts',
 } as const;
 
 /** The tags analysts and workflows give an alert, as opposed to the rule's tags. */
@@ -94,11 +95,13 @@ const buildTagFilter = (tag: string): Filter => ({
   $state: { store: FilterStateStore.APP_STATE },
 });
 
+// The Alerts page hides building-block alerts unless told otherwise, and a link may select some.
 const buildPagePath = (filter: Filter, createdAt: string, keepOpenForMs?: number): string =>
   [
     [URL_PARAM_KEY.filters, encode([filter])],
     [URL_PARAM_KEY.timerange, buildPageTimerange(createdAt, keepOpenForMs)],
     [URL_PARAM_KEY.pageFilter, ALL_STATUSES_PAGE_FILTER],
+    [URL_PARAM_KEY.showBuildingBlockAlerts, encode(true)],
   ]
     .map(([key, value], index) => `${index === 0 ? '?' : '&'}${key}=${encodePageParam(value)}`)
     .join('');
