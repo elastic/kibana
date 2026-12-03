@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "post",
+        "path": "/api/v2/statements",
+        "source": "sqlapi"
+      }
+    ],
     "cancelStatement": [
       {
         "method": "post",

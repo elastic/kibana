@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/auth.test",
+        "source": "web"
+      }
+    ],
     "addReaction": [
       {
         "method": "post",

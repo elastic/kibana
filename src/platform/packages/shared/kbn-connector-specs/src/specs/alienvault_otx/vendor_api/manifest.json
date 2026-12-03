@@ -1,5 +1,22 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "pageParam": "page",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "results"
+          },
+          "style": "page"
+        },
+        "path": "/api/v1/pulses/subscribed",
+        "source": "docs"
+      }
+    ],
     "getIndicator": [
       {
         "method": "get",

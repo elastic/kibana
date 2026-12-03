@@ -1,5 +1,11 @@
 {
   "operations": {
+    "_test": [
+      {
+        "name": "tools/list",
+        "source": "mcp"
+      }
+    ],
     "callTool": [
       {
         "name": "tools/call tavily_search",

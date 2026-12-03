@@ -1,5 +1,25 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "missing",
+          "request": {
+            "cursorParam": "continuation-token",
+            "in": "query",
+            "sizeParam": "max-buckets"
+          },
+          "response": {
+            "itemsPath": "Buckets",
+            "nextPath": "ContinuationToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/?x-id=ListBuckets",
+        "source": "s3"
+      }
+    ],
     "downloadFile": [
       {
         "method": "head",

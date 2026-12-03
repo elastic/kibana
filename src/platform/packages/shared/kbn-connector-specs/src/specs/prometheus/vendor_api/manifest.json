@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/status",
+        "source": "alertmanager_v2"
+      }
+    ],
     "createAlerts": [
       {
         "method": "post",

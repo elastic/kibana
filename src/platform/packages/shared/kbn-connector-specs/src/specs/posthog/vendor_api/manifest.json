@@ -1,5 +1,22 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "offsetParam": "offset",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "results"
+          },
+          "style": "offset"
+        },
+        "path": "/api/projects/{project_id}/error_tracking/issues/",
+        "source": "v1"
+      }
+    ],
     "assignIssue": [
       {
         "method": "patch",
@@ -118,7 +135,7 @@
   "sources": {
     "v1": {
       "apiVersion": "1.0.0",
-      "fetchedAt": "2026-11-23T11:13:14.429Z",
+      "fetchedAt": "2026-12-03T14:58:01.589Z",
       "format": "openapi",
       "url": "https://us.posthog.com/api/schema/"
     }

@@ -1,5 +1,11 @@
 {
   "operations": {
+    "_test": [
+      {
+        "name": "tools/list",
+        "source": "mcp"
+      }
+    ],
     "addAssignee": [
       {
         "method": "post",

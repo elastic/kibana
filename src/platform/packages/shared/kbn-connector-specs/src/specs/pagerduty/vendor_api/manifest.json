@@ -1,5 +1,6 @@
 {
   "operations": {
+    "_test": [],
     "acknowledgeIncident": [
       {
         "method": "put",
@@ -84,6 +85,13 @@
     }
   },
   "unmatched": {
+    "_test": [
+      {
+        "method": "post",
+        "path": "/mcp",
+        "reason": "PagerDuty's remote MCP server (JSON-RPC over Streamable HTTP at https://mcp.pagerduty.com/mcp), which the REST API spec doesn't cover. It can't be pinned as an MCP source yet: the server answers initialize with 401, so its tools/list needs credentials, and PagerDuty's docs publish no machine-readable tool definitions to pin in their place (both checked 2026-11-17); see https://docs.pagerduty.com/developer/mcp-tooling-remote-server"
+      }
+    ],
     "browseActivity": [
       {
         "method": "post",

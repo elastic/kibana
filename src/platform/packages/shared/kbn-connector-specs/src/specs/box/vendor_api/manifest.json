@@ -1,5 +1,11 @@
 {
   "operations": {
+    "_test": [
+      {
+        "name": "tools/list",
+        "source": "mcp"
+      }
+    ],
     "aiExtractFreeform": [
       {
         "name": "tools/call ai_extract_freeform",

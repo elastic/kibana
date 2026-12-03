@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "post",
+        "path": "/scrape",
+        "source": "v2"
+      }
+    ],
     "crawl": [
       {
         "method": "post",

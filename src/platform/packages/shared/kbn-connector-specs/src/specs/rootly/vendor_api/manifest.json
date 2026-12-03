@@ -1,5 +1,23 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "pageParam": "page[number]",
+            "sizeParam": "page[size]"
+          },
+          "response": {
+            "itemsPath": "data",
+            "totalPath": "meta.total_count"
+          },
+          "style": "page"
+        },
+        "path": "/v1/severities",
+        "source": "v1"
+      }
+    ],
     "acknowledgeAlert": [
       {
         "method": "post",

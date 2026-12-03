@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/ip_addresses/{ip}",
+        "source": "v3"
+      }
+    ],
     "advancedSearch": [
       {
         "method": "get",

@@ -1,5 +1,25 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "null",
+          "request": {
+            "cursorParam": "start_cursor",
+            "sizeParam": "page_size"
+          },
+          "response": {
+            "hasMorePath": "has_more",
+            "itemsPath": "results",
+            "nextPath": "next_cursor"
+          },
+          "style": "cursor"
+        },
+        "path": "/v1/users",
+        "source": "v1"
+      }
+    ],
     "getDataSource": [
       {
         "method": "get",
@@ -60,7 +80,7 @@
   "sources": {
     "v1": {
       "apiVersion": "1.0.0",
-      "fetchedAt": "2026-11-23T11:10:33.026Z",
+      "fetchedAt": "2026-12-03T14:56:36.260Z",
       "format": "openapi",
       "url": "https://developers.notion.com/openapi.json"
     }

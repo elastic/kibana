@@ -1,4 +1,12 @@
 {
+  "_test": {
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/mcp"
+      }
+    ]
+  },
   "getBoardInfo": {
     "queries": [
       {

@@ -1,4 +1,13 @@
 {
+  "_test": {
+    "queries": [
+      {
+        "method": "POST",
+        "path": "/api/v2/statements",
+        "source": "sqlapi"
+      }
+    ]
+  },
   "cortexSearch": {
     "queries": [
       {

@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/shodan/host/{ip}",
+        "source": "rest"
+      }
+    ],
     "countResults": [
       {
         "method": "get",

@@ -1,5 +1,24 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "end": "empty_string",
+          "request": {
+            "cursorParam": "marker",
+            "sizeParam": "maxresults"
+          },
+          "response": {
+            "itemsPath": "ContainerItems",
+            "nextPath": "NextMarker"
+          },
+          "style": "cursor"
+        },
+        "path": "/?comp=list",
+        "source": "blob"
+      }
+    ],
     "getBlob": [
       {
         "method": "get",

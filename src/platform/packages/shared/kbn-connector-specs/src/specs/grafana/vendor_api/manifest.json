@@ -1,5 +1,13 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/v1/provisioning/alert-rules",
+        "source": "http"
+      }
+    ],
     "createAnnotation": [
       {
         "method": "post",

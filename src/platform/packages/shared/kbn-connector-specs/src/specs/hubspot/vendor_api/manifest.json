@@ -1,5 +1,24 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 10,
+          "request": {
+            "cursorParam": "after",
+            "sizeParam": "limit"
+          },
+          "response": {
+            "itemsPath": "results",
+            "nextPath": "paging.next.after"
+          },
+          "style": "cursor"
+        },
+        "path": "/crm/v3/objects/contacts",
+        "source": "contacts_v3"
+      }
+    ],
     "getCrmObject": [
       {
         "method": "post",
