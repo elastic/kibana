@@ -18,7 +18,7 @@ import {
   writePipelineRoutes,
 } from './unit_connections';
 import { applyProcessingDraft } from './unit_processing';
-import { diffUnits, type UnitChange } from './unit_changes';
+import { diffUnits, getPublishedPipelineSignals, type UnitChange } from './unit_changes';
 
 const savedUnit = (): Unit => ({
   unit: {
@@ -347,6 +347,12 @@ describe('diffUnits', () => {
       return writePipelineRoutes(unit, pipelineId, routesOf(unit, pipelineId), ['logs']);
     };
 
+    /** What the canvas records after a flyout Apply that left `unit`. */
+    const appliedIn = (unit: Unit, pipelineId: string) => ({
+      newSourceIds: [],
+      routingSignalEdits: { [pipelineId]: getPublishedPipelineSignals(unit, pipelineId) },
+    });
+
     it('lists a signal change made in the routing flyout on its own', () => {
       const saved = routedAllSignals();
       expect(diffUnits(saved, limitToLogs(saved), noNewSources)).toEqual<UnitChange[]>([
@@ -376,7 +382,7 @@ describe('diffUnits', () => {
       const saved = routedAllSignals();
       const pipelineId = routingPipelineId(saved);
       expect(
-        diffUnits(saved, limitToLogs(saved), { newSourceIds: [], routedPipelineIds: [pipelineId] })
+        diffUnits(saved, limitToLogs(saved), appliedIn(limitToLogs(saved), pipelineId))
       ).toEqual<UnitChange[]>([
         { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
       ]);
@@ -399,12 +405,31 @@ describe('diffUnits', () => {
         },
       ]);
       expect(
-        diffUnits(saved, limitToLogs(connected), {
-          newSourceIds: [],
-          routedPipelineIds: [pipelineId],
-        })
+        diffUnits(saved, limitToLogs(connected), appliedIn(limitToLogs(connected), pipelineId))
       ).toEqual<UnitChange[]>([
         { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
+        {
+          kind: 'connection',
+          op: 'added',
+          from: { kind: 'source', id: 'src2' },
+          to: { kind: 'pipeline', pipelineId },
+        },
+      ]);
+    });
+
+    it('drops a flyout signal edit that Undo took back', () => {
+      const saved = routedAllSignals();
+      const pipelineId = routingPipelineId(saved);
+      const connected = connectLine(
+        saved,
+        { kind: 'source', id: 'src2' },
+        { kind: 'pipeline', id: pipelineId }
+      );
+      const narrowed = limitToLogs(connected);
+      expect(getPublishedPipelineSignals(narrowed, pipelineId)).not.toEqual(
+        getPublishedPipelineSignals(connected, pipelineId)
+      );
+      expect(diffUnits(saved, connected, appliedIn(narrowed, pipelineId))).toEqual<UnitChange[]>([
         {
           kind: 'connection',
           op: 'added',
@@ -429,9 +454,7 @@ describe('diffUnits', () => {
         },
       };
       expect(toPublishedUnit(unsaved)).toEqual(toPublishedUnit(saved));
-      expect(
-        diffUnits(saved, unsaved, { newSourceIds: [], routedPipelineIds: [pipelineId] })
-      ).toEqual<UnitChange[]>([]);
+      expect(diffUnits(saved, unsaved, appliedIn(unsaved, pipelineId))).toEqual<UnitChange[]>([]);
     });
 
     it('lists no routing row once the routing flyout signals are back to the saved ones', () => {
@@ -441,9 +464,7 @@ describe('diffUnits', () => {
         'logs',
         'metrics',
       ]);
-      expect(
-        diffUnits(saved, unsaved, { newSourceIds: [], routedPipelineIds: [pipelineId] })
-      ).toEqual<UnitChange[]>([]);
+      expect(diffUnits(saved, unsaved, appliedIn(unsaved, pipelineId))).toEqual<UnitChange[]>([]);
     });
 
     it('adds no row for signals that change with a listed line into the routing node', () => {

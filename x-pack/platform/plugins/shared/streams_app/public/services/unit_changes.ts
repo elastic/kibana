@@ -53,9 +53,11 @@ export type UnitChange =
 export interface UnitChangesOptions {
   /** Sources created on the Map since the last load or save. Stored, so only this list tells them apart. */
   newSourceIds: readonly string[];
-  /** Routing nodes applied in the routing flyout. Their signals can also change with a line. */
-  routedPipelineIds?: readonly string[];
+  /** What each routing node published after a flyout Apply changed its signals. */
+  routingSignalEdits?: RoutingSignalEdits;
 }
+
+export type RoutingSignalEdits = Readonly<Record<string, readonly UnitSignal[]>>;
 
 interface NamedComponent {
   id: string;
@@ -229,9 +231,14 @@ const pairProcessingSlots = (
   return pairEditedRules(pairs, saved, unsaved);
 };
 
-const publishedSignalsOf = (published: Unit, pipelineId: string): UnitSignal[] => [
-  ...(published.unit.pipelines.find(({ id }) => id === pipelineId)?.supported_telemetry ?? []),
-];
+const publishedSignalsOf = (published: Unit, pipelineId: string): UnitSignal[] =>
+  [
+    ...(published.unit.pipelines.find(({ id }) => id === pipelineId)?.supported_telemetry ?? []),
+  ].sort();
+
+/** The signals Save would publish for the pipeline, sorted. */
+export const getPublishedPipelineSignals = (unit: Unit, pipelineId: string): UnitSignal[] =>
+  publishedSignalsOf(withPublishedTelemetry(unit), pipelineId);
 
 const slotOp = (
   savedIds: readonly string[],
@@ -251,7 +258,7 @@ const slotOp = (
 export const diffUnits = (
   saved: Unit,
   unsaved: Unit,
-  { newSourceIds, routedPipelineIds = [] }: UnitChangesOptions
+  { newSourceIds, routingSignalEdits = {} }: UnitChangesOptions
 ): UnitChange[] => {
   if (saved === unsaved && newSourceIds.length === 0) {
     return [];
@@ -261,16 +268,20 @@ export const diffUnits = (
   const savedSources = byId<NamedComponent>(saved.unit.sources);
   const unsavedSources = byId<NamedComponent>(unsaved.unit.sources);
   const newSources = new Set(newSourceIds);
-  const routedPipelines = new Set(routedPipelineIds);
   let published: [Unit, Unit] | undefined;
   const getPublished = (): [Unit, Unit] =>
     (published ??= [withPublishedTelemetry(saved), withPublishedTelemetry(unsaved)]);
-  /** Compares what Save publishes, so a flyout Apply that changes nothing published adds no row. */
-  const publishesOtherSignals = (pipelineId: string): boolean => {
+  /** A flyout signal edit counts while the node still publishes it (Undo or a line can change that). */
+  const hasActiveSignalEdit = (pipelineId: string): boolean => {
+    const applied = routingSignalEdits[pipelineId];
+    if (!applied) {
+      return false;
+    }
     const [publishedSaved, publishedUnsaved] = getPublished();
-    return !isEqual(
-      publishedSignalsOf(publishedSaved, pipelineId).sort(),
-      publishedSignalsOf(publishedUnsaved, pipelineId).sort()
+    const current = publishedSignalsOf(publishedUnsaved, pipelineId);
+    return (
+      isEqual(current, [...applied].sort()) &&
+      !isEqual(current, publishedSignalsOf(publishedSaved, pipelineId))
     );
   };
   const removedNodes = new Set<string>();
@@ -347,7 +358,7 @@ export const diffUnits = (
           : newRuleIndexes.length > 0 ||
               savedRoutes.length !== unsavedRoutes.length ||
               matches.some((match, index) => match !== index) ||
-              (routedPipelines.has(pipelineId) && publishesOtherSignals(pipelineId))
+              hasActiveSignalEdit(pipelineId)
             ? 'edited'
             : undefined;
       if (op) {

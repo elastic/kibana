@@ -52,7 +52,10 @@ import {
   type Unit,
   type UnitRepository,
 } from '../../../../../services/unit_repository';
-import { applySourceCreate } from '../../../../../services/unit_component_save';
+import {
+  applySourceCreate,
+  getSourceCreationToken,
+} from '../../../../../services/unit_component_save';
 import { diffUnits } from '../../../../../services/unit_changes';
 import { getUnitProblems } from '../../../../../services/unit_problems';
 import { usedComponentIds } from '../../../../../services/unit_pipeline';
@@ -173,9 +176,9 @@ const hasUnitChanges = ({
   unit,
   nextUnit,
   newSourceIds = [],
-  routedPipelineIds,
+  routingSignalEdits,
 }: CanvasState): boolean =>
-  diffUnits(unit, nextUnit, { newSourceIds, routedPipelineIds }).length > 0;
+  diffUnits(unit, nextUnit, { newSourceIds, routingSignalEdits }).length > 0;
 
 /** Compares only what the create form sets, so server ordering or added fields do not count. */
 const isSameCreatedSource = (stored: UnitSource, created: UnitSource): boolean =>
@@ -183,6 +186,18 @@ const isSameCreatedSource = (stored: UnitSource, created: UnitSource): boolean =
   stored.type === created.type &&
   stored.name === created.name &&
   isEqual([...stored.supported_telemetry].sort(), [...created.supported_telemetry].sort());
+
+/** Whether `stored` still has the source this tab created on `created`, not one created again. */
+const isOwnCreatedSource = (stored: Unit, created: Unit, sourceId: string): boolean => {
+  const ours = getUnitSources(created).find(({ id }) => id === sourceId);
+  const theirs = getUnitSources(stored).find(({ id }) => id === sourceId);
+  return (
+    ours !== undefined &&
+    theirs !== undefined &&
+    isSameCreatedSource(theirs, ours) &&
+    getSourceCreationToken(stored, sourceId) === getSourceCreationToken(created, sourceId)
+  );
+};
 
 /** New sources on `unit` that no pipeline reads from. A referenced one means a Save stored it. */
 const getUnreferencedSourceIds = (unit: Unit, sourceIds: readonly string[]): string[] => {
@@ -203,12 +218,9 @@ const getUnconfirmedNewSourceIds = (context: CanvasState, loaded: Unit): string[
   if (!context.discardUnconfirmed) {
     return undefined;
   }
-  const created = getUnitSources(context.unit);
-  const ownIds = (context.newSourceIds ?? []).filter((id) => {
-    const ours = created.find((source) => source.id === id);
-    const stored = getUnitSources(loaded).find((source) => source.id === id);
-    return ours !== undefined && stored !== undefined && isSameCreatedSource(stored, ours);
-  });
+  const ownIds = (context.newSourceIds ?? []).filter((id) =>
+    isOwnCreatedSource(loaded, context.unit, id)
+  );
   const kept = getUnreferencedSourceIds(loaded, ownIds);
   return kept.length > 0 ? kept : undefined;
 };
@@ -399,7 +411,7 @@ export const canvasStateMachine = setup({
         heldDestinationKeys: undefined,
         supersededDestinationKeys: undefined,
         reservedIds: undefined,
-        routedPipelineIds: undefined,
+        routingSignalEdits: undefined,
         saveOutcomeUnknown: undefined,
         newSourceIds,
         discardError: undefined,
@@ -425,7 +437,7 @@ export const canvasStateMachine = setup({
         supersededDestinationKeys:
           undeletedDestinationKeys.length > 0 ? undeletedDestinationKeys : undefined,
         reservedIds: undefined,
-        routedPipelineIds: undefined,
+        routingSignalEdits: undefined,
         saveOutcomeUnknown: undefined,
         newSourceIds: undefined,
         discardUnconfirmed: undefined,
@@ -439,7 +451,7 @@ export const canvasStateMachine = setup({
       routingDiagnostics: [],
       processingDiagnostics: [],
       reservedIds: undefined,
-      routedPipelineIds: undefined,
+      routingSignalEdits: undefined,
       discardError: undefined,
       error: undefined,
     })),
@@ -460,7 +472,7 @@ export const canvasStateMachine = setup({
         supersededDestinationKeys:
           undeletedDestinationKeys.length > 0 ? undeletedDestinationKeys : undefined,
         reservedIds: undefined,
-        routedPipelineIds: undefined,
+        routingSignalEdits: undefined,
         saveOutcomeUnknown: undefined,
         newSourceIds: undefined,
         discardUnconfirmed: undefined,
@@ -985,9 +997,8 @@ export const canvasStateMachine = setup({
                 id: 'discardUnitChanges',
                 src: 'discardUnitChanges',
                 input: ({ context }) => ({
-                  newSources: getUnitSources(context.unit).filter(({ id }) =>
-                    (context.newSourceIds ?? []).includes(id)
-                  ),
+                  created: context.unit,
+                  newSourceIds: context.newSourceIds ?? [],
                   heldDestinationKeys: context.heldDestinationKeys ?? {},
                   supersededDestinationKeys: context.supersededDestinationKeys ?? [],
                   saveOutcomeUnknown: context.saveOutcomeUnknown === true,
@@ -1305,10 +1316,17 @@ function createDiscardUnitChangesActor({
   );
   return fromPromise(
     async ({
-      input: { newSources, heldDestinationKeys, supersededDestinationKeys, saveOutcomeUnknown },
+      input: {
+        created,
+        newSourceIds,
+        heldDestinationKeys,
+        supersededDestinationKeys,
+        saveOutcomeUnknown,
+      },
     }: {
       input: {
-        newSources: readonly UnitSource[];
+        created: Unit;
+        newSourceIds: readonly string[];
         heldDestinationKeys: Record<string, HeldDestinationKey>;
         supersededDestinationKeys: DestinationKeyRef[];
         saveOutcomeUnknown: boolean;
@@ -1316,11 +1334,7 @@ function createDiscardUnitChangesActor({
     }): Promise<CanvasSaveResult> => {
       const base = await loadUnitDefinition();
       // Another tab may have put a different source under the id of ours. That one stays.
-      const ownSourceIds = newSources
-        .filter((source) =>
-          getUnitSources(base).some((stored) => isSameCreatedSource(stored, source))
-        )
-        .map(({ id }) => id);
+      const ownSourceIds = newSourceIds.filter((id) => isOwnCreatedSource(base, created, id));
       const sourceIdsToDelete = new Set(getUnreferencedSourceIds(base, ownSourceIds));
       let stored = base;
       if (sourceIdsToDelete.size > 0) {
@@ -1335,8 +1349,8 @@ function createDiscardUnitChangesActor({
           throw new CanvasDiscardError(!isKibanaErrorResponse(error), { cause: error });
         }
       }
-      // A Save without an answer may still land with any key it or an earlier Save sent, so all
-      // are forgotten. The first save after the server's grace period revokes the unused ones.
+      // A Save without an answer may still land with any key it or an earlier Save sent, so all are
+      // forgotten. The first save after the server's grace period revokes those of absent destinations.
       if (saveOutcomeUnknown) {
         return { unit: stored, undeletedDestinationKeys: [] };
       }

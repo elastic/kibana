@@ -35,6 +35,7 @@ import { notifyUnitUpdated } from '../../notify_unit_updated';
 import { getFormattedError } from '../../../../util/errors';
 import { removeComponentFromPipelines } from '../../../../services/unit_connections';
 import { withReservedComponents } from '../../../../services/unit_pipeline';
+import { withNewSourceCreationToken } from '../../../../services/unit_component_save';
 import type { Unit } from '../../../../services/unit_repository';
 import type {
   ConfiguredSource,
@@ -435,12 +436,15 @@ export const sourcesStateMachine = setup({
             apiKeys: [],
           },
         },
-        unitDefinition: withUnitSources(context.unitDefinition, [
-          ...getUnitSources(context.unitDefinition).filter(
-            ({ id: sourceId }) => sourceId !== unitSource.id
-          ),
-          unitSource,
-        ]),
+        unitDefinition: withNewSourceCreationToken(
+          withUnitSources(context.unitDefinition, [
+            ...getUnitSources(context.unitDefinition).filter(
+              ({ id: sourceId }) => sourceId !== unitSource.id
+            ),
+            unitSource,
+          ]),
+          unitSource.id
+        ),
         metadataBySourceId: {
           ...context.metadataBySourceId,
           [source.id]: metadata,

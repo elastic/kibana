@@ -20,6 +20,10 @@ import {
 } from '../../../../../services/unit_connections';
 import type { ProcessingNodeRef } from '../../../../../services/unit_graph';
 import { createDefaultUnit, type Unit } from '../../../../../services/unit_repository';
+import {
+  getSourceCreationToken,
+  withNewSourceCreationToken,
+} from '../../../../../services/unit_component_save';
 import type { UnitDestination } from '@kbn/streams-schema';
 import {
   getUnitDestinations,
@@ -1850,10 +1854,13 @@ describe('canvas destination keys', () => {
     ) => {
       actor.send({
         type: 'unit.changed',
-        unitDefinition: withUnitSources(unit, [
-          ...getUnitSources(unit),
-          { id, type: 'otlp', supported_telemetry: telemetry },
-        ]),
+        unitDefinition: withNewSourceCreationToken(
+          withUnitSources(unit, [
+            ...getUnitSources(unit),
+            { id, type: 'otlp', supported_telemetry: telemetry },
+          ]),
+          id
+        ),
         sourceIds: [id],
         intent: 'create',
       });
@@ -1935,6 +1942,17 @@ describe('canvas destination keys', () => {
         expect(context().newSourceIds).toBeUndefined();
       }
     );
+
+    it('keeps a source that another tab deleted and created again with the same fields', async () => {
+      await createSource();
+      expect(getSourceCreationToken(stored, 'intake')).toBeDefined();
+      stored = withNewSourceCreationToken(stored, 'intake');
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(sourceIds(context().unit)).toContain('intake');
+      expect(context().newSourceIds).toBeUndefined();
+    });
 
     it('deletes a new source that the server stored with its signals reordered and a field added', async () => {
       await createSource('intake', ['logs', 'metrics']);
@@ -2132,6 +2150,21 @@ describe('canvas destination keys', () => {
       await discard();
       expect(persist).toHaveBeenCalledTimes(persistCalls);
       expect(getUnitSources(stored).find(({ id }) => id === 'intake')?.type).toBe('async_bulk');
+    });
+
+    it('keeps an identical source another tab created again after an unanswered Discard PUT', async () => {
+      await createSource();
+      persist.mockImplementationOnce(async () => {
+        stored = withNewSourceCreationToken(stored, 'intake');
+        throw lostResponse();
+      });
+      await discard();
+
+      expect(context().newSourceIds).toBeUndefined();
+      const persistCalls = persist.mock.calls.length;
+      await discard();
+      expect(persist).toHaveBeenCalledTimes(persistCalls);
+      expect(sourceIds(stored)).toContain('intake');
     });
 
     it('refuses Save until a second Discard when the unanswered Discard PUT lands after the reload', async () => {
@@ -2391,22 +2424,31 @@ describe('canvas save diagnostics', () => {
     canvas.stop();
   });
 
-  it('remembers the routing nodes applied in the flyout until the next save', async () => {
+  it('remembers the signal edits applied in the routing flyout until the next save', async () => {
     const persist = jest.fn(async (unit: Unit) => unit);
-    const { canvas } = startCanvas(persist, routedUnit());
+    const unit = routedUnit();
+    unit.unit.sources[0].supported_telemetry = ['logs', 'metrics'];
+    unit.unit.destinations[0].supported_telemetry = ['logs', 'metrics'];
+    unit.unit.pipelines[0].supported_telemetry = ['logs', 'metrics'];
+    const { canvas } = startCanvas(persist, unit);
     await waitForUnitReady(canvas);
-    canvas.send({ type: 'routing.open', target: { kind: 'pipeline', pipelineId: 'p-src' } });
-    const ref = canvas.getSnapshot().context.routingFlyout?.ref;
-    ref?.send({ type: 'rule.update', key: 'rule-0', changes: { when: 'attributes["a"] == "b"' } });
-    ref?.send({ type: 'flyout.save' });
-    expect(canvas.getSnapshot().context.routedPipelineIds).toEqual(['p-src']);
+    const applyInFlyout = (changes: Record<string, unknown>, keys = ['rule-0']) => {
+      canvas.send({ type: 'routing.open', target: { kind: 'pipeline', pipelineId: 'p-src' } });
+      const ref = canvas.getSnapshot().context.routingFlyout?.ref;
+      keys.forEach((key) => ref?.send({ type: 'rule.update', key, changes }));
+      ref?.send({ type: 'flyout.save' });
+    };
+    applyInFlyout({ when: 'attributes["a"] == "b"' });
+    expect(canvas.getSnapshot().context.routingSignalEdits).toBeUndefined();
+    applyInFlyout({ telemetry: ['logs'] }, ['rule-0', 'rule-1']);
+    expect(canvas.getSnapshot().context.routingSignalEdits).toEqual({ 'p-src': ['logs'] });
 
     canvas.send({ type: 'unit.save' });
     await waitFor(
       canvas,
       (snapshot) => persist.mock.calls.length > 0 && snapshot.matches({ ready: { unit: 'ready' } })
     );
-    expect(canvas.getSnapshot().context.routedPipelineIds).toBeUndefined();
+    expect(canvas.getSnapshot().context.routingSignalEdits).toBeUndefined();
   });
 
   it('drops the routing node diagnostics once its rules are staged again', async () => {

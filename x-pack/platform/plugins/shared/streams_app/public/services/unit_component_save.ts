@@ -5,10 +5,50 @@
  * 2.0.
  */
 
+import { isEqual } from 'lodash';
+import { v4 as uuidv4 } from 'uuid';
 import { replaceUnit } from './unit_pipeline';
 import type { Unit } from './unit_repository';
 
-/** `base` with the sources `sourceIds` taken from `created`, and nothing else from it. */
+const SOURCE_CREATIONS_KEY = 'source_creations';
+
+type SourceCreationTokens = Record<string, string>;
+
+const creationTokensOf = (unit: Unit): SourceCreationTokens => {
+  const value: unknown = unit.ui_metadata?.[SOURCE_CREATIONS_KEY];
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
+  );
+};
+
+const withCreationTokens = (unit: Unit, tokens: SourceCreationTokens): Unit => {
+  const present = new Set(unit.unit.sources.map(({ id }) => id));
+  const kept = Object.fromEntries(Object.entries(tokens).filter(([id]) => present.has(id)));
+  if (isEqual(kept, creationTokensOf(unit))) {
+    return unit;
+  }
+  const { [SOURCE_CREATIONS_KEY]: _previous, ...uiMetadata } = unit.ui_metadata ?? {};
+  return {
+    ...unit,
+    ui_metadata:
+      Object.keys(kept).length > 0 ? { ...uiMetadata, [SOURCE_CREATIONS_KEY]: kept } : uiMetadata,
+  };
+};
+
+/**
+ * The token written when the source was created. A source deleted and created again under the
+ * same id gets a new one, so Discard can tell it apart from its own.
+ */
+export const getSourceCreationToken = (unit: Unit, sourceId: string): string | undefined =>
+  creationTokensOf(unit)[sourceId];
+
+export const withNewSourceCreationToken = (unit: Unit, sourceId: string): Unit =>
+  withCreationTokens(unit, { ...creationTokensOf(unit), [sourceId]: uuidv4() });
+
+/** `base` with the sources `sourceIds` and their creation tokens taken from `created`, and nothing else. */
 export const applySourceCreate = (
   base: Unit,
   created: Unit,
@@ -21,5 +61,14 @@ export const applySourceCreate = (
       sources.set(source.id, source);
     }
   }
-  return replaceUnit(base, { sources: Array.from(sources.values()) });
+  const tokens = creationTokensOf(base);
+  const createdTokens = creationTokensOf(created);
+  for (const id of selected) {
+    if (createdTokens[id] === undefined) {
+      delete tokens[id];
+    } else {
+      tokens[id] = createdTokens[id];
+    }
+  }
+  return withCreationTokens(replaceUnit(base, { sources: Array.from(sources.values()) }), tokens);
 };

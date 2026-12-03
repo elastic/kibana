@@ -11,6 +11,7 @@ import type { XYPosition } from '@xyflow/react';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { Unit, UnitRepository } from '../../../../../services/unit_repository';
 import type { ProcessingNodeRef, UnitLine } from '../../../../../services/unit_graph';
+import type { RoutingSignalEdits } from '../../../../../services/unit_changes';
 import type {
   ProcessingDiagnostic,
   RoutingDiagnostic,
@@ -137,8 +138,8 @@ export interface CanvasState {
   saveOutcomeUnknown?: boolean;
   /** Sources created on the Map since the last load or save. Stored, but shown as unsaved. */
   newSourceIds?: readonly string[];
-  /** Routing nodes applied in the routing flyout since the last load or save, see `diffUnits`. */
-  routedPipelineIds?: readonly string[];
+  /** Signal edits applied in the routing flyout since the last load or save, see `diffUnits`. */
+  routingSignalEdits?: RoutingSignalEdits;
   /** The last Discard failed with a clear error, so nothing was discarded. */
   discardError?: Error;
   /** A Discard PUT got no answer. The reload keeps the new sources that may still be stored. */

@@ -162,12 +162,18 @@ describe('useUnitReviewCheck', () => {
     expect(onDiagnostics).not.toHaveBeenCalled();
   });
 
-  it('blocks Save when the map is too large for the route', async () => {
-    const { result } = renderCheck(
-      jest
-        .fn()
-        .mockRejectedValue(httpError(413, 'Payload content length greater than maximum allowed'))
-    );
+  it.each([
+    ['from Kibana', httpError(413, 'Payload content length greater than maximum allowed')],
+    [
+      'from a proxy with a plain text body',
+      Object.assign(new Error('Payload Too Large'), {
+        name: 'HttpFetchError',
+        request: {},
+        response: { status: 413 },
+      }),
+    ],
+  ])('blocks Save when the map is too large for the route, %s', async (_, error) => {
+    const { result } = renderCheck(jest.fn().mockRejectedValue(error));
     await waitFor(() =>
       expect(result.current).toEqual({
         status: 'invalid',

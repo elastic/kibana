@@ -83,10 +83,10 @@ export const useCanvasUnitChanges = (): UnitChange[] => {
   const newSourceIds = useCanvasStateSelector(
     (state) => state.context.newSourceIds ?? NO_NEW_SOURCES
   );
-  const routedPipelineIds = useCanvasStateSelector((state) => state.context.routedPipelineIds);
+  const routingSignalEdits = useCanvasStateSelector((state) => state.context.routingSignalEdits);
   return useMemo(
-    () => diffUnits(unit, nextUnit, { newSourceIds, routedPipelineIds }),
-    [unit, nextUnit, newSourceIds, routedPipelineIds]
+    () => diffUnits(unit, nextUnit, { newSourceIds, routingSignalEdits }),
+    [unit, nextUnit, newSourceIds, routingSignalEdits]
   );
 };
 
