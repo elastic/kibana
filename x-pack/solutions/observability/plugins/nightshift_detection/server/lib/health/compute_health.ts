@@ -73,6 +73,7 @@ const getStrategyHealth = ({
     consecutive_failures: countLeading(runs, ({ error }) => error !== undefined),
     last_error: runs.find(({ error }) => error !== undefined)?.error ?? null,
     signals_last_hour: runs.reduce((sum, { signals }) => sum + signals, 0),
+    last_run_notes: runs[0]?.notes ?? [],
   };
 };
 

@@ -10,7 +10,7 @@ import type { StoryFn } from '@storybook/react';
 import { TestProvider } from '@kbn/expandable-flyout/src/test/provider';
 import { EntityType } from '../../../../common/search_strategy';
 import { StorybookProviders } from '../../../common/mock/storybook_providers';
-import { mockRiskScoreState, mockEntityRiskScores } from '../../../flyout/shared/mocks';
+import { mockRiskScoreState, mockEntityRiskScores } from '../../../flyout_v2/shared/mocks';
 import { FlyoutRiskSummary } from './risk_summary';
 
 export default {
