@@ -436,7 +436,7 @@ export const CensysConnector: ConnectorSpec = {
         const organizationId = getOrganizationId(ctx);
         await ctx.client.get(
           `${CENSYS_API_BASE_URL}/v3/accounts/organizations/${encodeURIComponent(organizationId)}`,
-          await buildRequestConfig(ctx)
+          { headers: { 'User-Agent': await buildUserAgent() } }
         );
         return {};
       } catch (error) {
