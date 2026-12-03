@@ -16,6 +16,7 @@ describe('isTokenExpiredError', () => {
   it.each([
     { error: { reason: 'token expired' } },
     { error: { caused_by: { authentication_error_code: '0x7E0116' } } },
+    { error: { caused_by: { authentication_error_code: '0xBF708D' } } },
   ])('recognizes scoped expiry: %j', (body) => {
     const error = new errors.ResponseError(
       elasticsearchServiceMock.createApiResponse({ statusCode: 401, body })
@@ -26,6 +27,7 @@ describe('isTokenExpiredError', () => {
   it.each([
     { type: 'security_exception', reason: 'token expired' },
     { type: 'security_exception', caused_by: { authentication_error_code: '0x7E0116' } },
+    { type: 'security_exception', caused_by: { authentication_error_code: '0xBF708D' } },
   ])('unwraps a grant expiry only on the grant path: %j', (cause) => {
     const error = new errors.ResponseError(
       elasticsearchServiceMock.createApiResponse({
@@ -39,6 +41,7 @@ describe('isTokenExpiredError', () => {
 
   it.each([
     { statusCode: 401, body: { error: { reason: 'invalid token' } } },
+    { statusCode: 401, body: { error: { caused_by: { authentication_error_code: '0xD38358' } } } },
     { statusCode: 403, body: { error: { reason: 'token expired' } } },
     {
       statusCode: 403,
@@ -57,10 +60,16 @@ describe('isTokenExpiredError', () => {
     expect(isTokenExpiredError(error, true)).toBe(false);
   });
 
-  it('recognizes the direct UIAM error payload while rejecting other 401s', () => {
+  it.each(['0x7E0116', '0xBF708D'])('recognizes the direct UIAM error payload %s', (code) => {
     const error = Boom.unauthorized('expired UIAM token');
-    Object.assign(error.output, { payload: { error: { code: '0x7E0116' } } });
+    Object.assign(error.output, { payload: { error: { code } } });
     expect(isTokenExpiredError(error)).toBe(true);
+  });
+
+  it('rejects other direct UIAM 401s and non-Boom errors', () => {
+    const revoked = Boom.unauthorized('revoked UIAM key');
+    Object.assign(revoked.output, { payload: { error: { code: '0xD38358' } } });
+    expect(isTokenExpiredError(revoked)).toBe(false);
     expect(isTokenExpiredError(Boom.unauthorized('invalid credential'))).toBe(false);
     expect(isTokenExpiredError(new Error('token expired'))).toBe(false);
   });
