@@ -9,7 +9,6 @@
 
 import moment from 'moment-timezone';
 import type { IanaTimeZone } from './time_zone';
-import { fixedOffsetMs } from './time_zone';
 
 export interface OffsetPeriod {
   readonly start: number;
@@ -29,15 +28,7 @@ export const offsetPeriods = (timeZone: IanaTimeZone): readonly OffsetPeriod[] =
   }
   const zone = moment.tz.zone(timeZone);
   if (zone == null) {
-    const offsetMs = fixedOffsetMs(timeZone);
-    if (offsetMs == null) {
-      throw new Error(`Invalid IANA time zone: ${timeZone}`);
-    }
-    const fixedPeriods = [
-      { start: Number.NEGATIVE_INFINITY, end: Number.POSITIVE_INFINITY, offsetMs },
-    ];
-    OFFSET_PERIODS.set(timeZone, fixedPeriods);
-    return fixedPeriods;
+    throw new Error(`Invalid IANA time zone: ${timeZone}`);
   }
   const periods: OffsetPeriod[] = [];
   zone.untils.forEach((until, i) => {

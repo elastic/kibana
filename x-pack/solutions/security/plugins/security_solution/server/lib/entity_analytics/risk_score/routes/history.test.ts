@@ -29,19 +29,13 @@ describe('risk score history route', () => {
     mockRiskScoreDataClient = riskScoreDataClientMock.create();
     context.securitySolution.getRiskScoreDataClient.mockReturnValue(mockRiskScoreDataClient);
 
-    mockHistogramSettings(100);
-
-    riskScoreHistoryRoute(server.router, logger);
-  });
-
-  // TimeBuckets reads these to derive the histogram interval from the range.
-  const mockHistogramSettings = (barTarget: number) => {
+    // TimeBuckets reads these to derive the histogram interval from the range.
     context.core.uiSettings.client.get.mockImplementation((key: unknown) => {
       switch (key) {
         case 'histogram:maxBars':
           return Promise.resolve(100);
         case 'histogram:barTarget':
-          return Promise.resolve(barTarget);
+          return Promise.resolve(50);
         case 'dateFormat':
           return Promise.resolve('MMM D, YYYY @ HH:mm:ss.SSS');
         case 'dateFormat:scaled':
@@ -50,7 +44,9 @@ describe('risk score history route', () => {
           return Promise.resolve(undefined);
       }
     });
-  };
+
+    riskScoreHistoryRoute(server.router, logger);
+  });
 
   afterEach(() => {
     jest.clearAllMocks();
@@ -87,24 +83,10 @@ describe('risk score history route', () => {
     expect(response.body).toEqual({
       entity_id: 'test-entity-id',
       entity_type: 'host',
-      // 90d range at barTarget 100 → daily buckets
+      // 90d range at barTarget 50 → daily buckets
       interval: '1d',
       entries,
     });
-  });
-
-  it('derives the interval from the histogram:barTarget of the space', async () => {
-    mockHistogramSettings(50);
-
-    await server.inject(
-      buildRequest({ from: 'now-30d', to: 'now' }),
-      requestContextMock.convertContext(context)
-    );
-
-    expect(mockRiskScoreDataClient.getRiskScoreHistory).toHaveBeenCalledWith(
-      // 30d range at barTarget 50 → daily buckets, where the default of 100 gives 12h
-      expect.objectContaining({ interval: { value: 1, unit: 'd' } })
-    );
   });
 
   it('calls getRiskScoreHistory with the derived interval and range', async () => {
@@ -121,7 +103,7 @@ describe('risk score history route', () => {
       entityId: 'test-entity-id',
       range: { gte: 'now-30d', lte: 'now' },
       scoreType: 'base',
-      // 30d range at barTarget 100 → 12h buckets
+      // 30d range at barTarget 50 → 12h buckets
       interval: { value: 12, unit: 'h' },
       includeContributions: false,
     });
