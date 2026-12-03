@@ -197,7 +197,8 @@ export const GroupedSubLevelComponent: React.FC<AlertsTableComponentProps> = ({
     try {
       return [
         buildEsQuery(
-          undefined,
+          // filters on nested fields only match once wrapped in a nested query, which needs the field mappings
+          dataView,
           globalQuery != null ? [globalQuery] : [],
           [
             ...(globalFilters?.filter((f) => f.meta.disabled === false) ?? []),
@@ -210,7 +211,7 @@ export const GroupedSubLevelComponent: React.FC<AlertsTableComponentProps> = ({
     } catch (e) {
       return [];
     }
-  }, [defaultFilters, globalFilters, globalQuery, parentGroupingFilter, uiSettings]);
+  }, [dataView, defaultFilters, globalFilters, globalQuery, parentGroupingFilter, uiSettings]);
 
   // create a unique, but stable (across re-renders) value
   const uniqueValue = useMemo(() => `SuperUniqueValue-${uuidv4()}`, []);

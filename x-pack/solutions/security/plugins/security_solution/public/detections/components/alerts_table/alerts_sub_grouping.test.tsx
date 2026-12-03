@@ -267,6 +267,35 @@ describe('GroupedSubLevelComponent', () => {
     });
   });
 
+  it('wraps a global filter on a nested field in a nested query', async () => {
+    render(
+      <TestProviders>
+        <GroupedSubLevelComponent
+          {...testProps}
+          globalQuery={{ query: '', language: 'kuery' }}
+          globalFilters={[
+            {
+              meta: { disabled: false, key: 'nestedField.firstAttributes' },
+              query: { match_phrase: { 'nestedField.firstAttributes': 'first' } },
+            },
+          ]}
+        />
+      </TestProviders>
+    );
+
+    await waitFor(() => {
+      const groupingQuery = mockUseQueryAlerts.mock.calls.find(([args]) => args?.query)?.[0]?.query;
+      expect(groupingQuery.query.bool.filter[0].bool.filter).toEqual([
+        {
+          nested: {
+            path: 'nestedField',
+            query: { match_phrase: { 'nestedField.firstAttributes': 'first' } },
+          },
+        },
+      ]);
+    });
+  });
+
   it('uses fetchQueryAlerts when pageScope is "alerts"', async () => {
     render(
       <TestProviders>

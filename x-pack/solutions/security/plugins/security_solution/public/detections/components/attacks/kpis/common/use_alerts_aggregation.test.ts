@@ -15,11 +15,14 @@ import { useKibana } from '../../../../../common/lib/kibana';
 import { ALERTS_QUERY_NAMES } from '../../../../containers/detection_engine/alerts/constants';
 import { fetchQueryUnifiedAlerts } from '../../../../containers/detection_engine/alerts/api';
 import { useInspectButton } from '../../../alerts_kpis/common/hooks';
+import { useDataView } from '../../../../../data_view_manager/hooks/use_data_view';
+import { PageScope } from '../../../../../data_view_manager/constants';
 
 jest.mock('../../../../containers/detection_engine/alerts/use_query');
 jest.mock('../../../../../common/containers/use_global_time');
 jest.mock('../../../../../common/lib/kibana');
 jest.mock('../../../alerts_kpis/common/hooks');
+jest.mock('../../../../../data_view_manager/hooks/use_data_view');
 
 describe('useAlertsAggregation', () => {
   const mockFrom = 'now-15m';
@@ -41,6 +44,7 @@ describe('useAlertsAggregation', () => {
       setQuery: mockSetGlobalQuery,
     });
     (useKibana as jest.Mock).mockReturnValue({ services: { uiSettings: mockUiSettings } });
+    (useDataView as jest.Mock).mockReturnValue({ dataView: { title: 'attacks', fields: [] } });
     (useQueryAlerts as jest.Mock).mockReturnValue({
       data: undefined,
       loading: false,
@@ -91,6 +95,42 @@ describe('useAlertsAggregation', () => {
         }),
       })
     );
+  });
+
+  it('wraps a filter on a nested field of the attacks data view in a nested query', () => {
+    (useDataView as jest.Mock).mockReturnValue({
+      dataView: {
+        title: 'attacks',
+        fields: [
+          {
+            name: 'threat.enrichments.matched.atomic',
+            type: 'string',
+            subType: { nested: { path: 'threat.enrichments' } },
+          },
+        ],
+      },
+    });
+    const filters = [
+      {
+        meta: { disabled: false, key: 'threat.enrichments.matched.atomic' },
+        query: { match_phrase: { 'threat.enrichments.matched.atomic': 'evil1.com' } },
+      },
+    ] as Filter[];
+
+    renderHook(() =>
+      useAlertsAggregation({ filters, aggs: {}, queryName: ALERTS_QUERY_NAMES.COUNT_ATTACKS_IDS })
+    );
+
+    expect(useDataView).toHaveBeenCalledWith(PageScope.attacks);
+    const [{ query }] = (useQueryAlerts as jest.Mock).mock.calls[0];
+    expect(query.query.bool.filter[0].bool.filter).toEqual([
+      {
+        nested: {
+          path: 'threat.enrichments',
+          query: { match_phrase: { 'threat.enrichments.matched.atomic': 'evil1.com' } },
+        },
+      },
+    ]);
   });
 
   it('updates query when dependencies change', () => {

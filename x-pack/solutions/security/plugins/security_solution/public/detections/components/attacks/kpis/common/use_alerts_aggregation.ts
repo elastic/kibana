@@ -16,6 +16,8 @@ import type { AlertsQueryName } from '../../../../containers/detection_engine/al
 import { useQueryAlerts } from '../../../../containers/detection_engine/alerts/use_query';
 import { fetchQueryUnifiedAlerts } from '../../../../containers/detection_engine/alerts/api';
 import { useInspectButton } from '../../../alerts_kpis/common/hooks';
+import { useDataView } from '../../../../../data_view_manager/hooks/use_data_view';
+import { PageScope } from '../../../../../data_view_manager/constants';
 
 export interface UseAlertsAggregationProps {
   /** Optional array of filters to apply to the query */
@@ -47,13 +49,15 @@ export const useAlertsAggregation = <Aggs>({
 }: UseAlertsAggregationProps) => {
   const { from, to, deleteQuery, setQuery } = useGlobalTime();
   const { uiSettings } = useKibana().services;
+  const { dataView } = useDataView(PageScope.attacks);
 
   const additionalFilters = useMemo(() => {
     try {
       const config = getEsQueryConfig(uiSettings);
       return [
         buildEsQuery(
-          undefined,
+          // filters on nested fields only match once wrapped in a nested query, which needs the field mappings
+          dataView,
           query != null ? [query] : [],
           filters?.filter((f) => f.meta.disabled === false) ?? [],
           config
@@ -62,7 +66,7 @@ export const useAlertsAggregation = <Aggs>({
     } catch (e) {
       return [];
     }
-  }, [query, filters, uiSettings]);
+  }, [dataView, query, filters, uiSettings]);
 
   // Get the alerts query
   const alertsQuery = useMemo(
