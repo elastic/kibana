@@ -7,7 +7,6 @@
 
 import type { RegistryVarsEntry } from '../../../../../common/types/models/epm';
 
-// Bare factory (not requireActual) — the Fleet barrel is heavy and we only need these senders.
 jest.mock('../../../../hooks/use_request/agent_policy', () => ({
   ...jest.requireActual('../../../../hooks/use_request/agent_policy'),
   sendCreateAgentPolicyWithPackagePolicies: jest.fn(),
@@ -20,11 +19,6 @@ jest.mock('../../../../hooks/use_request/package_policy', () => ({
 jest.mock('../../../../hooks/use_request/epm', () => ({
   ...jest.requireActual('../../../../hooks/use_request/epm'),
   sendGetPackageInfoByKeyForRq: jest.fn(),
-}));
-jest.mock('../../../../services/increment_policy_name', () => ({
-  ...jest.requireActual('../../../../services/increment_policy_name'),
-  incrementPolicyName: jest.requireActual('../../../../services/increment_policy_name')
-    .incrementPolicyName,
 }));
 
 import {

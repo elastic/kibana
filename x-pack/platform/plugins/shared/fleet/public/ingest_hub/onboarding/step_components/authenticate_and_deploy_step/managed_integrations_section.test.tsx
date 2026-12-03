@@ -25,6 +25,7 @@ jest.mock('../../../../components/cloud_connector/utils', () => ({
 }));
 jest.mock('../../../lazy_fleet_components', () => ({
   ...jest.requireActual('../../../lazy_fleet_components'),
+  // Render as a simple div so we can fire onReadyChange without real fleet internals
   LazyAwsIdentityFederationSetup: jest.fn(),
   LazyAwsStaticKeysForm: jest.fn(),
 }));

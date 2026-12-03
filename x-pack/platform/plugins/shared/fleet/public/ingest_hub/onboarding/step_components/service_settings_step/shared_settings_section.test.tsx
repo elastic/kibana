@@ -33,28 +33,6 @@ jest.mock(
     useOutputs: (...args: unknown[]) => mockUseOutputs(...args),
   })
 );
-jest.mock(
-  '../../../../applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/package_policy_output_select',
-  () => ({
-    ...jest.requireActual(
-      '../../../../applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/package_policy_output_select'
-    ),
-    PackagePolicyOutputSelect: jest.requireActual(
-      '../../../../applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/package_policy_output_select'
-    ).PackagePolicyOutputSelect,
-  })
-);
-jest.mock(
-  '../../../../applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/package_policy_condition_field',
-  () => ({
-    ...jest.requireActual(
-      '../../../../applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/package_policy_condition_field'
-    ),
-    PackagePolicyConditionField: jest.requireActual(
-      '../../../../applications/fleet/sections/agent_policy/create_package_policy_page/components/steps/components/package_policy_condition_field'
-    ).PackagePolicyConditionField,
-  })
-);
 jest.mock('../../../../components/namespace_combo_box', () => ({
   ...jest.requireActual('../../../../components/namespace_combo_box'),
   NamespaceComboBox: ({
