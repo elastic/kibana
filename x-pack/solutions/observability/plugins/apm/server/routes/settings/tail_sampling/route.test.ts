@@ -124,10 +124,16 @@ describe('tail sampling routes', () => {
         processor: 'tail_sampling',
         config: { policies },
         hash: 'hash-1',
+        policyState: 'synced',
         version: saved.version,
         updatedBy: 'elastic',
         updatedAt: saved.updatedAt,
       });
+    });
+
+    it.each(['pending', 'failed'] as const)('returns policyState %s', async (policyState) => {
+      await store.save({ ...stored, policyState });
+      expect(await route.handler(getResources())).toMatchObject({ policyState });
     });
 
     it('returns a disabled config as saved but not enabled', async () => {
@@ -205,6 +211,7 @@ describe('tail sampling routes', () => {
         processor: 'tail_sampling',
         config: { policies },
         hash: validHash,
+        policyState: 'synced',
         updatedBy: 'elastic',
       });
       expect(await store.get()).toMatchObject({
@@ -293,7 +300,7 @@ describe('tail sampling routes', () => {
       jest.spyOn(getControlApi(), 'apply').mockRejectedValue(new Error('unreachable'));
       const resources = getSaveResources({ body: saveBody() });
       const result = await route.handler(resources);
-      expect(result).toMatchObject({ saved: true, enabled: true });
+      expect(result).toMatchObject({ saved: true, enabled: true, policyState: 'failed' });
       expect(await store.get()).toMatchObject({ configHash: validHash, policyState: 'failed' });
       expect(resources.logger.warn).toHaveBeenCalledWith(expect.stringContaining('unreachable'));
     });

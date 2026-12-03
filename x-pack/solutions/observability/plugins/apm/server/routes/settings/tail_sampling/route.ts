@@ -48,6 +48,7 @@ function toResponse(stored: StoredTailSampling | undefined): TailSamplingRespons
     processor: stored.processor,
     config: stored.config,
     hash: stored.configHash,
+    policyState: stored.policyState,
     version: stored.version,
     updatedBy: stored.updatedBy,
     updatedAt: stored.updatedAt,
