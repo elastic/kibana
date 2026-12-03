@@ -238,3 +238,49 @@ export const compileRules = ({
   }
   return { rules, skipped };
 };
+
+const isoLiteral = (epochMs: number): string => `TO_DATETIME("${new Date(epochMs).toISOString()}")`;
+const stringLiteral = (value: string): string => `"${value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
+/**
+ * The query that reproduces one series' per-minute values over `[from, to)`, with absolute bounds and
+ * no `NOW()`, built from the definition's fields alone, never from a stored query string.
+ */
+export const buildEvidenceQuery = ({
+  definition,
+  sourceEsql,
+  from,
+  to,
+  entity,
+  seriesKey,
+  cpsEnabled,
+}: {
+  definition: MetricDefinition;
+  sourceEsql: string;
+  from: number;
+  to: number;
+  entity: string | null;
+  seriesKey: Record<string, string | null>;
+  cpsEnabled: boolean;
+}): string | undefined => {
+  const split = splitSourceQuery(sourceEsql);
+  if (!split) return undefined;
+  const { stats, value } = aggregate(definition, 'v');
+  const scaled = definition.scale === 1 ? value : `(${value}) * ${definition.scale}`;
+  const where = [`@timestamp >= ${isoLiteral(from)}`, `@timestamp < ${isoLiteral(to)}`, `${quote(definition.field)} IS NOT NULL`];
+  if (definition.entity.name_field && entity !== null) where.push(`${quote(definition.entity.name_field)} == ${stringLiteral(entity)}`);
+  for (const [field, keyValue] of Object.entries(seriesKey)) {
+    if (keyValue !== null) where.push(`${quote(field)} == ${stringLiteral(keyValue)}`);
+  }
+  const query = [
+    `${definition.read.query_mode} ${split.targets}`,
+    ...(split.pipeline ? [split.pipeline] : []),
+    `| WHERE ${where.join(' AND ')}`,
+    `| STATS ${stats.join(', ')} BY ${MINUTE_COLUMN} = ${definition.read.query_mode === 'TS' ? 'TBUCKET(1 minute)' : 'BUCKET(@timestamp, 1 minute)'}`,
+    `| EVAL value = ${scaled}`,
+    `| KEEP ${MINUTE_COLUMN}, value`,
+    `| SORT ${MINUTE_COLUMN}`,
+    '| LIMIT 1000',
+  ].join('\n');
+  return cpsEnabled ? withAllProjectsRouting(query) : query;
+};
