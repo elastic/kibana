@@ -22,6 +22,7 @@ import { AttachmentTypeToken } from '../agent_builder/tokens';
 import { ActionPolicyClient } from '../lib/action_policy_client';
 import { WorkflowsManagementApiToken } from '../lib/dispatcher/steps/dispatch_step_tokens';
 import { EpisodesClient } from '../lib/episodes_client';
+import { RuleChangesHistoryClientToken } from '../lib/rule_changes_history';
 import { PrivilegeChecker } from '../lib/services/privilege_checker/privilege_checker';
 import { SpacesService } from '../lib/services/spaces_service/spaces_service';
 import { RulesClient } from '../lib/rules_client';
@@ -148,6 +149,8 @@ export function bindAgentBuilder({ bind }: ContainerModuleLoadOptions) {
     registerSkills(agentBuilder, {
       logger: agentBuilderLogger,
       getRulesClient: ({ request }) => resolveRequestScoped(getInjection(), request, RulesClient),
+      getRuleChangesHistoryClient: ({ request }) =>
+        resolveRequestScoped(getInjection(), request, RuleChangesHistoryClientToken),
       getActionPolicyClient: ({ request }) =>
         resolveRequestScoped(getInjection(), request, ActionPolicyClient),
       getPrivilegeChecker: ({ request }) =>

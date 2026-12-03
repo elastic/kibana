@@ -32,6 +32,7 @@ const createDeps = () => ({
     forSubsystem: jest.fn(),
   } as unknown as LoggerServiceContract,
   getRulesClient: jest.fn(),
+  getRuleChangesHistoryClient: jest.fn(),
   getPrivilegeChecker: jest.fn(),
   availability: createAlertingV2Availability({
     getActiveSpace: jest.fn().mockResolvedValue({}),
@@ -123,7 +124,7 @@ describe('createUniversalAlertingFailureDiagnosisSkill', () => {
     });
   });
 
-  it('exposes only the rule inline tools to attach and fix rules', async () => {
+  it('exposes only the rule inline tools to attach, read a version of, and fix rules', async () => {
     const skill = createUniversalAlertingFailureDiagnosisSkill(createDeps());
 
     const inlineTools = (await skill.getInlineTools?.()) ?? [];
@@ -131,7 +132,15 @@ describe('createUniversalAlertingFailureDiagnosisSkill', () => {
     expect(inlineTools.map((tool) => tool.id)).toEqual([
       ALERTING_TOOL_IDS.manageRule,
       ALERTING_TOOL_IDS.attachRule,
+      ALERTING_TOOL_IDS.getRuleVersion,
     ]);
+  });
+
+  it('tells the agent to diagnose against the rule version that ran and to fix the current rule', () => {
+    const { content } = createUniversalAlertingFailureDiagnosisSkill(createDeps());
+
+    expect(content).toContain(`read that version with ${ALERTING_TOOL_IDS.getRuleVersion}`);
+    expect(content).toContain('never to the old version');
   });
 
   it('tells the agent to classify from the error message, not the reason field', () => {
