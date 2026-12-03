@@ -18,6 +18,9 @@ responses:
                   enabled: false
                   periodDays: 365
                   source: default
+              sliIndexRounding:
+                rounding: automatic
+                updatedAt: null
           configOverrideGlobalSettingsResponse:
             summary: Saved settings overridden in kibana.yml
             value:
@@ -29,6 +32,9 @@ responses:
                   enabled: true
                   periodDays: 200
                   source: config
+              sliIndexRounding:
+                rounding: weekly
+                updatedAt: '2026-11-21T10:00:00.000Z'
   '401':
     description: Unauthorized response
     content:

@@ -76,6 +76,29 @@ apiTest.describe('SLO global settings API authorization', { tag: tags.stateful.c
   );
 
   apiTest(
+    'allows a user without the SLI index deletion privilege to update the SLI index rounding',
+    async ({ apiClient, requestAuth }) => {
+      const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(sloAllRole(['*']));
+      const headers = mergeSloApiHeaders(apiKeyHeader);
+
+      const getResponse = await apiClient.get(GLOBAL_SETTINGS_PATH, {
+        headers,
+        responseType: 'json',
+      });
+      expect(getResponse).toHaveStatusCode(200);
+
+      // Saving the rounding just read leaves the deployment-wide settings unchanged.
+      const { rounding } = getResponse.body.sliIndexRounding;
+      const putResponse = await apiClient.put(GLOBAL_SETTINGS_PATH, {
+        headers,
+        body: { sliIndexRounding: { rounding } },
+        responseType: 'json',
+      });
+      expect(putResponse).toHaveStatusCode(200);
+    }
+  );
+
+  apiTest(
     'allows a user with the SLO All privilege in all spaces and the SLI index deletion privilege',
     async ({ apiClient, requestAuth }) => {
       const { apiKeyHeader } = await requestAuth.getApiKeyForCustomRole(

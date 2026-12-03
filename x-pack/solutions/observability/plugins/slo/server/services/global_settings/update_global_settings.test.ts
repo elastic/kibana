@@ -18,7 +18,7 @@ describe('updateGlobalSettings', () => {
   });
 
   it('saves the SLI retention and returns the saved value as the effective setting', async () => {
-    repository.save.mockResolvedValue({
+    repository.get.mockResolvedValue({
       sliRetention: { enabled: true, periodDays: 200, updatedAt: SAVED_AT },
     });
 
@@ -38,11 +38,12 @@ describe('updateGlobalSettings', () => {
         updatedAt: SAVED_AT.toISOString(),
         effective: { enabled: true, periodDays: 200, source: 'settings' },
       },
+      sliIndexRounding: { rounding: 'automatic', updatedAt: null },
     });
   });
 
   it('saves the SLI retention and keeps the kibana.yml override effective', async () => {
-    repository.save.mockResolvedValue({
+    repository.get.mockResolvedValue({
       sliRetention: { enabled: false, periodDays: 400, updatedAt: SAVED_AT },
     });
 
@@ -62,6 +63,31 @@ describe('updateGlobalSettings', () => {
         updatedAt: SAVED_AT.toISOString(),
         effective: { enabled: true, periodDays: 200, source: 'config' },
       },
+      sliIndexRounding: { rounding: 'automatic', updatedAt: null },
+    });
+  });
+
+  it('saves the SLI index rounding alone and returns every stored block', async () => {
+    repository.get.mockResolvedValue({
+      sliRetention: { enabled: true, periodDays: 200, updatedAt: SAVED_AT },
+      sliIndexRounding: { rounding: 'weekly', updatedAt: SAVED_AT },
+    });
+
+    const response = await updateGlobalSettings({
+      repository,
+      override: undefined,
+      settings: { sliIndexRounding: { rounding: 'weekly' } },
+    });
+
+    expect(repository.save).toHaveBeenCalledWith({ sliIndexRounding: { rounding: 'weekly' } });
+    expect(response).toEqual({
+      sliRetention: {
+        enabled: true,
+        periodDays: 200,
+        updatedAt: SAVED_AT.toISOString(),
+        effective: { enabled: true, periodDays: 200, source: 'settings' },
+      },
+      sliIndexRounding: { rounding: 'weekly', updatedAt: SAVED_AT.toISOString() },
     });
   });
 });

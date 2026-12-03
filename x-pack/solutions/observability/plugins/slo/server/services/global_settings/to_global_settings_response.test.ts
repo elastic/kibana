@@ -68,6 +68,21 @@ describe('toGlobalSettingsResponse', () => {
       },
     },
   ])('returns $name', ({ stored, override, expected }) => {
-    expect(toGlobalSettingsResponse({ stored, override })).toEqual({ sliRetention: expected });
+    expect(toGlobalSettingsResponse({ stored, override }).sliRetention).toEqual(expected);
+  });
+
+  it('returns the automatic SLI index rounding when nothing is stored', () => {
+    expect(toGlobalSettingsResponse({ stored: {} }).sliIndexRounding).toEqual({
+      rounding: 'automatic',
+      updatedAt: null,
+    });
+  });
+
+  it('returns the stored SLI index rounding', () => {
+    expect(
+      toGlobalSettingsResponse({
+        stored: { sliIndexRounding: { rounding: 'daily', updatedAt: new Date(SAVED_AT) } },
+      }).sliIndexRounding
+    ).toEqual({ rounding: 'daily', updatedAt: SAVED_AT });
   });
 });

@@ -25,6 +25,42 @@ const sloGlobalSettingsAttributesSchema = {
   ),
 };
 
+const sloGlobalSettingsAttributesSchemaV2 = {
+  ...sloGlobalSettingsAttributesSchema,
+  sliIndexRounding: schema.maybe(
+    schema.object({
+      rounding: schema.oneOf([
+        schema.literal('automatic'),
+        schema.literal('monthly'),
+        schema.literal('weekly'),
+        schema.literal('daily'),
+      ]),
+      updatedAt: schema.string({ maxLength: 64 }),
+    })
+  ),
+  internal: schema.maybe(
+    schema.object({
+      automaticRounding: schema.maybe(
+        schema.oneOf([schema.literal('M'), schema.literal('w'), schema.literal('d')])
+      ),
+      roundingSchedule: schema.maybe(
+        schema.arrayOf(
+          schema.object({
+            from: schema.nullable(schema.string({ maxLength: 64 })),
+            rounding: schema.oneOf([
+              schema.literal('legacy'),
+              schema.literal('M'),
+              schema.literal('w'),
+              schema.literal('d'),
+            ]),
+          }),
+          { minSize: 1, maxSize: 100 }
+        )
+      ),
+    })
+  ),
+};
+
 export const sloGlobalSettings: SavedObjectsType = {
   name: SO_SLO_GLOBAL_SETTINGS_TYPE,
   hidden: true,
@@ -36,6 +72,16 @@ export const sloGlobalSettings: SavedObjectsType = {
         create: schema.object(sloGlobalSettingsAttributesSchema),
         update: schema.object(sloGlobalSettingsAttributesSchema),
         forwardCompatibility: schema.object(sloGlobalSettingsAttributesSchema, {
+          unknowns: 'ignore',
+        }),
+      },
+    },
+    2: {
+      changes: [],
+      schemas: {
+        create: schema.object(sloGlobalSettingsAttributesSchemaV2),
+        update: schema.object(sloGlobalSettingsAttributesSchemaV2),
+        forwardCompatibility: schema.object(sloGlobalSettingsAttributesSchemaV2, {
           unknowns: 'ignore',
         }),
       },
