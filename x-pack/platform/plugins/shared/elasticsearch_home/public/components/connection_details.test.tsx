@@ -44,7 +44,7 @@ describe('ConnectionDetails', () => {
     renderWithHomeContext(<ConnectionDetails />);
 
     expect(screen.getByTestId('elasticsearchHomeEndpointUrlField')).toHaveValue(ES_URL);
-    expect(screen.getByTestId('elasticsearchHomeEndpointUrlCopyButton')).toBeInTheDocument();
+    expect(screen.getByTestId('elasticsearchHomeEndpointUrlCopyButton')).toBeEnabled();
     expect(
       screen.getByTestId('elasticsearchHomeEndpointUrlGenerateApiKeyButton')
     ).toBeInTheDocument();
@@ -54,6 +54,14 @@ describe('ConnectionDetails', () => {
     );
 
     expect(mockOpenConnectionDetails).toHaveBeenCalledWith();
+  });
+
+  it('disables copy until the endpoint url is available', () => {
+    mockUseElasticsearchUrl.mockReturnValue({ url: null, isLoading: true });
+
+    renderWithHomeContext(<ConnectionDetails />);
+
+    expect(screen.getByTestId('elasticsearchHomeEndpointUrlCopyButton')).toBeDisabled();
   });
 
   // self-managed deployments have no cloud endpoint, but can still create API keys
