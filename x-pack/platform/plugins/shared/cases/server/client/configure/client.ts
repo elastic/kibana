@@ -52,6 +52,8 @@ import { ConfigurationSchema, ConfigurationsSchema } from '../../../common/types
 import {
   validateDuplicatedKeysInRequest,
   validateDuplicatedObservableTypesInRequest,
+  validateObservableTypeSettingsInRequest,
+  pruneObservableTypeSettings,
 } from '../validators';
 import {
   validateCustomFieldTypesInRequest,
@@ -328,6 +330,39 @@ function isConnectorSupported(
   );
 }
 
+/**
+ * Validates the settings of a patch request against the observable types that the configuration has
+ * after the request. Returns the stored settings without the ones of the custom types that the
+ * request deletes, or `undefined` when the stored settings stay as they are. Pruning that removes
+ * nothing returns `undefined`, so a request does not write a settings attribute that did not change.
+ */
+const validateAndPruneObservableTypeSettings = ({
+  request,
+  stored,
+}: {
+  request: Pick<ConfigurationPatchRequest, 'observableTypes' | 'observableTypeSettings'>;
+  stored: Pick<ConfigurationAttributes, 'observableTypes' | 'observableTypeSettings'>;
+}) => {
+  const observableTypes = request.observableTypes ?? stored.observableTypes;
+
+  validateObservableTypeSettingsInRequest({
+    observableTypes,
+    observableTypeSettings: request.observableTypeSettings,
+  });
+
+  if (request.observableTypes === undefined || request.observableTypeSettings !== undefined) {
+    return undefined;
+  }
+
+  const storedSettings = stored.observableTypeSettings ?? [];
+  const prunedSettings = pruneObservableTypeSettings({
+    observableTypes,
+    observableTypeSettings: storedSettings,
+  });
+
+  return prunedSettings.length === storedSettings.length ? undefined : prunedSettings;
+};
+
 export async function update(
   configurationId: string,
   req: ConfigurationPatchRequest,
@@ -361,6 +396,18 @@ export async function update(
       configurationId,
     });
 
+    // Authorize before any check that reads the stored configuration, so that an error does not
+    // reveal data of an owner the caller cannot access.
+    await authorization.ensureAuthorized({
+      operation: Operations.updateConfiguration,
+      entities: [{ owner: configuration.attributes.owner, id: configuration.id }],
+    });
+
+    const prunedObservableTypeSettings = validateAndPruneObservableTypeSettings({
+      request,
+      stored: configuration.attributes,
+    });
+
     validateCustomFieldTypesInRequest({
       requestCustomFields: request.customFields,
       originalCustomFields: configuration.attributes.customFields,
@@ -380,11 +427,6 @@ export async function update(
       templates: updatedTemplates,
       clientArgs,
       customFields: request.customFields,
-    });
-
-    await authorization.ensureAuthorized({
-      operation: Operations.updateConfiguration,
-      entities: [{ owner: configuration.attributes.owner, id: configuration.id }],
     });
 
     if (version !== configuration.version) {
@@ -461,6 +503,9 @@ export async function update(
       configurationId: configuration.id,
       updatedAttributes: {
         ...queryWithoutVersionAndConnector,
+        ...(prunedObservableTypeSettings && {
+          observableTypeSettings: prunedObservableTypeSettings,
+        }),
         ...(updatedTemplates && { templates: updatedTemplates }),
         ...(connector != null && { connector }),
         updated_at: updateDate,
@@ -525,6 +570,11 @@ export async function create(
 
     validateDuplicatedObservableTypesInRequest({
       requestFields: validatedConfigurationRequest.observableTypes,
+    });
+
+    validateObservableTypeSettingsInRequest({
+      observableTypes: validatedConfigurationRequest.observableTypes,
+      observableTypeSettings: validatedConfigurationRequest.observableTypeSettings,
     });
 
     let error = null;
