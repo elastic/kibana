@@ -218,6 +218,24 @@ describe('Public feature settings API', () => {
       });
     });
 
+    it('rejects a duplicate endpoint within a feature and saves nothing', async () => {
+      mockSOClient.get.mockResolvedValue({ attributes: savedSettings, version: 'saved-version' });
+      const mockRouter = registerRoutes('put', APIRoutes.PUT_FEATURE_SETTINGS);
+
+      await mockRouter.callRoute({
+        body: {
+          features: [{ feature_id: 'agent_builder', endpoints: [{ id: '.x' }, { id: '.x' }] }],
+        },
+      });
+
+      expect(mockSOClient.create).not.toHaveBeenCalled();
+      expect(mockRouter.response.badRequest).toHaveBeenCalledWith({
+        body: expect.objectContaining({
+          attributes: { errors: ['Duplicate endpoints in feature "agent_builder": .x'] },
+        }),
+      });
+    });
+
     it('rejects a feature id that is not registered and not saved', async () => {
       mockSOClient.get.mockRejectedValue(
         SavedObjectsErrorHelpers.createGenericNotFoundError(
@@ -312,6 +330,23 @@ describe('Public feature settings API', () => {
       expect(mockRouter.response.badRequest).toHaveBeenCalledWith({
         body: expect.objectContaining({
           attributes: { errors: [expect.stringContaining('.low-endpoint')] },
+        }),
+      });
+    });
+
+    it('rejects a duplicate endpoint and saves nothing', async () => {
+      mockSOClient.get.mockResolvedValue({ attributes: savedSettings, version: 'saved-version' });
+      const mockRouter = registerRoutes('put', APIRoutes.PUT_SINGLE_FEATURE_SETTING);
+
+      await mockRouter.callRoute({
+        params: { feature_id: 'agent_builder' },
+        body: { endpoints: [{ id: '.x' }, { id: '.x' }] },
+      });
+
+      expect(mockSOClient.create).not.toHaveBeenCalled();
+      expect(mockRouter.response.badRequest).toHaveBeenCalledWith({
+        body: expect.objectContaining({
+          attributes: { errors: ['Duplicate endpoints in feature "agent_builder": .x'] },
         }),
       });
     });
