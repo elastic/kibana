@@ -21,12 +21,14 @@ import { isResponseActionStepTimestamp, waitTimeoutErrorMessage } from './schema
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_TIME_WITHOUT_ZONE = /^\d{4}-\d{2}-\d{2}T[\d:.]+$/;
+const DATE_TIME_COMPACT_OFFSET = /^(\d{4}-\d{2}-\d{2}T[\d:.]+)([+-]\d{2})(\d{2})$/;
 
 /**
  * The stored response timestamp in a form the output schema accepts, or `undefined` when there is none.
  * A schema-valid value is kept verbatim, so its precision and offset are not changed. A value without a
  * zone is read as UTC, as Elasticsearch does: `2026-11-30` becomes `2026-11-30T00:00:00Z` and
- * `2026-11-30T10:00:00` becomes `2026-11-30T10:00:00Z`. Anything else is left out.
+ * `2026-11-30T10:00:00` becomes `2026-11-30T10:00:00Z`. A compact offset such as `+0100` becomes `+01:00`.
+ * Anything else is left out.
  */
 const toIsoTimestamp = (value: string | undefined): string | undefined => {
   if (!value) {
@@ -40,6 +42,8 @@ const toIsoTimestamp = (value: string | undefined): string | undefined => {
     candidate = `${value}T00:00:00Z`;
   } else if (DATE_TIME_WITHOUT_ZONE.test(value)) {
     candidate = `${value}Z`;
+  } else if (DATE_TIME_COMPACT_OFFSET.test(value)) {
+    candidate = value.replace(DATE_TIME_COMPACT_OFFSET, '$1$2:$3');
   }
   return candidate && isResponseActionStepTimestamp(candidate) ? candidate : undefined;
 };
@@ -104,6 +108,11 @@ export const toEndpointResults = (
  * have failed, been canceled, been dropped, or still been `pending` when the deadline passed: `partial`
  * carries no `error_code`, so a workflow that must tell a timeout apart reads `results[*].status`.
  * `timed_out` is used only when no host succeeded and at least one was still pending.
+ *
+ * This differs on purpose from the osquery steps, where `[failed, pending]` at the deadline is `failed`. A
+ * pending response action keeps running on the host after the step stops waiting (a host can still be
+ * isolated later), so reporting the step as `failed` would be wrong. An osquery query that has not
+ * answered by the deadline has no lasting effect.
  */
 export const deriveStepStatus = (
   results: ReadonlyArray<{ status: ResponseActionStepEndpointStatus }>,

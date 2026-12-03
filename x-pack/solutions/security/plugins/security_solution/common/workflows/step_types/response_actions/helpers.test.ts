@@ -102,6 +102,8 @@ describe('response action step helpers', () => {
       ['9999-12-31T23:30:00-01:00', '9999-12-31T23:30:00-01:00'],
       ['2026-11-30', '2026-11-30T00:00:00Z'],
       ['2026-11-30T10:00:00', '2026-11-30T10:00:00Z'],
+      ['2026-11-30T11:00:00+0100', '2026-11-30T11:00:00+01:00'],
+      ['2026-11-30T11:00:00.5-0530', '2026-11-30T11:00:00.5-05:30'],
     ])('should report the completed timestamp %s as %s', (stored, expected) => {
       const [a] = toEndpointResults(
         buildDetails({
