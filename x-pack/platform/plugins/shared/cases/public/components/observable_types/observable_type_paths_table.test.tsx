@@ -48,8 +48,8 @@ describe('ObservableTypePathsTable', () => {
   it('labels each switch with the state of extraction', () => {
     renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
 
-    expect(screen.getByText('On')).toBeInTheDocument();
-    expect(screen.getByText('Off')).toBeInTheDocument();
+    expect(screen.getByText('Yes')).toBeInTheDocument();
+    expect(screen.getByText('No')).toBeInTheDocument();
   });
 
   it('turns a field off and keeps the other fields as they are', async () => {
@@ -86,10 +86,11 @@ describe('ObservableTypePathsTable', () => {
     ).toBeDisabled();
   });
 
-  it('shows a message when the type has no fields', () => {
+  it('shows only the add a field input when the type has no fields', () => {
     renderWithTestingProviders(<ObservableTypePathsTable {...props} paths={[]} />);
 
-    expect(screen.getByText('No fields')).toBeInTheDocument();
+    expect(screen.queryByTestId('observable-type-paths-observable-type-ipv4')).toBeNull();
+    expect(screen.getByTestId('observable-type-path-input-observable-type-ipv4')).toBeVisible();
   });
 
   describe('add a field', () => {

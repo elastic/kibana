@@ -14,10 +14,13 @@ import {
   EuiButtonIcon,
   EuiComboBox,
   EuiFieldText,
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiFormRow,
   EuiSpacer,
   EuiSwitch,
   EuiToolTip,
+  useEuiTheme,
 } from '@elastic/eui';
 import {
   MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES,
@@ -75,6 +78,17 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
         })
       ),
     [onChange, paths]
+  );
+
+  const { euiTheme } = useEuiTheme();
+  const cellProps = useMemo(
+    () => ({
+      css: css`
+        border-block: none;
+        padding-block: ${euiTheme.size.xs};
+      `,
+    }),
+    [euiTheme.size.xs]
   );
 
   const columns: Array<EuiBasicTableColumn<ObservableTypePath>> = useMemo(
@@ -163,16 +177,20 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
 
   return (
     <div css={fullWidthCss}>
-      <EuiBasicTable
-        tableCaption={i18n.FIELDS_TABLE_CAPTION}
-        items={[...paths]}
-        itemId="path"
-        columns={columns}
-        noItemsMessage={i18n.NO_FIELDS}
-        compressed
-        data-test-subj={`observable-type-paths-${typeKey}`}
-      />
-      <EuiSpacer size="s" />
+      {paths.length > 0 ? (
+        <>
+          <EuiBasicTable
+            tableCaption={i18n.FIELDS_TABLE_CAPTION}
+            items={[...paths]}
+            itemId="path"
+            columns={columns}
+            cellProps={cellProps}
+            compressed
+            data-test-subj={`observable-type-paths-${typeKey}`}
+          />
+          <EuiSpacer size="s" />
+        </>
+      ) : null}
       <EuiFormRow
         fullWidth
         label={i18n.ADD_FIELD_LABEL}
@@ -182,25 +200,30 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
           isLimitReached ? i18n.MAX_FIELDS_LIMIT(MAX_OBSERVABLE_TYPE_PATHS) : i18n.ADD_FIELD_HELP
         }
       >
-        <EuiFieldText
-          fullWidth
-          value={newPath}
-          placeholder={i18n.FIELD_NAME_PLACEHOLDER}
-          aria-label={i18n.ADD_FIELD_LABEL}
-          maxLength={MAX_OBSERVABLE_TYPE_PATH_LENGTH}
-          disabled={disabled || isLimitReached}
-          isInvalid={isDuplicate && trimmedNewPath.length > 0}
-          compressed
-          onChange={(event) => setNewPath(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') {
-              event.preventDefault();
-              addPath();
-            }
-          }}
-          append={
+        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+          <EuiFlexItem>
+            <EuiFieldText
+              fullWidth
+              value={newPath}
+              placeholder={i18n.FIELD_NAME_PLACEHOLDER}
+              aria-label={i18n.ADD_FIELD_LABEL}
+              maxLength={MAX_OBSERVABLE_TYPE_PATH_LENGTH}
+              disabled={disabled || isLimitReached}
+              isInvalid={isDuplicate && trimmedNewPath.length > 0}
+              onChange={(event) => setNewPath(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  addPath();
+                }
+              }}
+              data-test-subj={`observable-type-path-input-${typeKey}`}
+            />
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
             <EuiButton
-              size="s"
+              fill
+              color="primary"
               iconType="plusCircle"
               isDisabled={disabled || !canAddPath}
               onClick={addPath}
@@ -208,9 +231,8 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
             >
               {i18n.ADD_FIELD}
             </EuiButton>
-          }
-          data-test-subj={`observable-type-path-input-${typeKey}`}
-        />
+          </EuiFlexItem>
+        </EuiFlexGroup>
       </EuiFormRow>
     </div>
   );

@@ -77,11 +77,7 @@ export const FIELDS_COLUMN = i18n.translate('xpack.cases.observableTypes.fieldsC
 });
 
 export const EXTRACT_COLUMN = i18n.translate('xpack.cases.observableTypes.extractColumn', {
-  defaultMessage: 'Extraction',
-});
-
-export const NO_FIELDS = i18n.translate('xpack.cases.observableTypes.noFields', {
-  defaultMessage: 'No fields',
+  defaultMessage: 'Extracted',
 });
 
 export const FIELD_NAME_ARIA_LABEL = i18n.translate(
@@ -98,11 +94,11 @@ export const EXTRACT_FROM_FIELD = (fieldName: string) =>
   });
 
 export const EXTRACTION_ON = i18n.translate('xpack.cases.observableTypes.extractionOn', {
-  defaultMessage: 'On',
+  defaultMessage: 'Yes',
 });
 
 export const EXTRACTION_OFF = i18n.translate('xpack.cases.observableTypes.extractionOff', {
-  defaultMessage: 'Off',
+  defaultMessage: 'No',
 });
 
 export const EXTRACTION_STATUS = (enabled: number, total: number): string => {
@@ -127,12 +123,6 @@ export const EXTRACTION_STATUS = (enabled: number, total: number): string => {
     defaultMessage: 'Extracting from {enabled} of {total} fields',
   });
 };
-
-export const FIELDS_OF_TYPE = (typeLabel: string) =>
-  i18n.translate('xpack.cases.observableTypes.fieldsOfType', {
-    values: { typeLabel },
-    defaultMessage: 'Fields of {typeLabel}',
-  });
 
 export const ADD_FIELD_LABEL = i18n.translate('xpack.cases.observableTypes.addFieldLabel', {
   defaultMessage: 'Add a field',
@@ -210,6 +200,17 @@ export const CANCEL = i18n.translate('xpack.cases.observableTypes.cancel', {
 
 export const VALUE_PATTERN_LABEL = i18n.translate('xpack.cases.observableTypes.valuePatternLabel', {
   defaultMessage: 'Value pattern (optional)',
+});
+
+export const VALUE_PATTERN_COLUMN = i18n.translate(
+  'xpack.cases.observableTypes.valuePatternColumn',
+  {
+    defaultMessage: 'Value pattern',
+  }
+);
+
+export const NO_VALUE_PATTERN = i18n.translate('xpack.cases.observableTypes.noValuePattern', {
+  defaultMessage: 'None',
 });
 
 export const VALUE_PATTERN_HELP = i18n.translate('xpack.cases.observableTypes.valuePatternHelp', {
