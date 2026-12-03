@@ -13,6 +13,7 @@ import type {
   IacRenderedTemplate,
   IacTemplateLaunchedFor,
 } from '../../../../../../../components/cloud_connector/components/iac_key_check';
+import type { NewIdentityLaunch } from '../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
 import type {
   CloudProvider,
   NewPackagePolicy,
@@ -97,10 +98,15 @@ export const useIdentityFederationSaveGate = ({
   // True while the setup waits on a launched stack: its template covers the inputs enabled at
   // Launch, so the host keeps the input and stream switches locked until the wait ends.
   const [isCallbackWaiting, onCallbackWaitingChange] = useState(false);
+  // The last New Identity launch that has not made an identity. The setup remounts when the
+  // inputs change, so it is held here; while the inputs differ from it, the setup asks for the
+  // stack to be launched again.
+  const [newIdentityLaunch, onNewIdentityLaunchChange] = useState<NewIdentityLaunch>();
   useEffect(() => {
     if (!identityFederationProvider) {
       onIdentityFederationReadyChange(false);
       onCallbackWaitingChange(false);
+      onNewIdentityLaunchChange(undefined);
     }
   }, [identityFederationProvider]);
   const isInputToggleLocked = !!identityFederationProvider && isCallbackWaiting;
@@ -136,8 +142,16 @@ export const useIdentityFederationSaveGate = ({
         onCallbackWaitingChange,
         packagePolicyId,
         hasNoEnabledInputs,
+        newIdentityLaunch,
+        onNewIdentityLaunchChange,
       },
-    [identityFederationProvider, onIacTemplateRecorded, packagePolicyId, hasNoEnabledInputs]
+    [
+      identityFederationProvider,
+      onIacTemplateRecorded,
+      packagePolicyId,
+      hasNoEnabledInputs,
+      newIdentityLaunch,
+    ]
   );
 
   return {
@@ -152,5 +166,7 @@ export const useIdentityFederationSaveGate = ({
     onCallbackWaitingChange,
     isInputToggleLocked,
     hasNoEnabledInputs,
+    newIdentityLaunch,
+    onNewIdentityLaunchChange,
   };
 };

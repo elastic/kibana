@@ -139,6 +139,8 @@ describe('useIdentityFederationSaveGate', () => {
         onCallbackWaitingChange: result.current.onCallbackWaitingChange,
         packagePolicyId: 'policy-1',
         hasNoEnabledInputs: false,
+        newIdentityLaunch: undefined,
+        onNewIdentityLaunchChange: expect.any(Function),
       });
     });
 
@@ -226,6 +228,40 @@ describe('useIdentityFederationSaveGate', () => {
       rerender({ ...baseParams, isAgentless: false });
 
       expect(result.current.isInputToggleLocked).toBe(false);
+    });
+  });
+
+  describe('new identity launch', () => {
+    const launch = {
+      integrationsKey: JSON.stringify(guardDutyIntegrations),
+      iac: { iac_key: 'sha256:launched' },
+      connectorName: 'my-identity',
+    };
+
+    it('holds the last launch for the setup, across input changes, until the setup clears it', () => {
+      const { result, rerender } = renderHook((params) => useIdentityFederationSaveGate(params), {
+        initialProps: baseParams,
+      });
+      expect(result.current.identityFederation?.newIdentityLaunch).toBeUndefined();
+
+      act(() => result.current.identityFederation?.onNewIdentityLaunchChange?.(launch));
+      rerender({ ...baseParams, packagePolicy: { ...packagePolicy('connector-1'), inputs: [] } });
+      expect(result.current.identityFederation?.newIdentityLaunch).toEqual(launch);
+
+      act(() => result.current.identityFederation?.onNewIdentityLaunchChange?.(undefined));
+      expect(result.current.identityFederation?.newIdentityLaunch).toBeUndefined();
+    });
+
+    it('drops the launch when the identity federation setup goes away', () => {
+      const { result, rerender } = renderHook((params) => useIdentityFederationSaveGate(params), {
+        initialProps: baseParams,
+      });
+      act(() => result.current.identityFederation?.onNewIdentityLaunchChange?.(launch));
+
+      rerender({ ...baseParams, isAgentless: false });
+      rerender(baseParams);
+
+      expect(result.current.identityFederation?.newIdentityLaunch).toBeUndefined();
     });
   });
 

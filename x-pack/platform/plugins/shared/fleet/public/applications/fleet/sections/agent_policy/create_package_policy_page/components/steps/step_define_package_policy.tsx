@@ -102,6 +102,8 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
     isCallbackWaiting?: boolean;
     /** True when no input is enabled: Save is blocked and a callout says why. */
     hasNoEnabledInputs?: boolean;
+    newIdentityLaunch?: AwsIdentityFederationSetupProps['newIdentityLaunch'];
+    onNewIdentityLaunchChange?: AwsIdentityFederationSetupProps['onNewIdentityLaunchChange'];
   };
 }> = memo(
   ({
@@ -923,6 +925,10 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                               isEditPage={isEditPage}
                               packagePolicyId={identityFederation.packagePolicyId}
                               onCallbackWaitingChange={identityFederation.onCallbackWaitingChange}
+                              newIdentityLaunch={identityFederation.newIdentityLaunch}
+                              onNewIdentityLaunchChange={
+                                identityFederation.onNewIdentityLaunchChange
+                              }
                             />
                           ) : (
                             <CloudConnectorSetup

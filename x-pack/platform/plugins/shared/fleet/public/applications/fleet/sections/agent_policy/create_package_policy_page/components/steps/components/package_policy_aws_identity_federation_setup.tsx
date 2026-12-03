@@ -37,6 +37,8 @@ type Props = Pick<
   | 'isEditPage'
   | 'packagePolicyId'
   | 'onCallbackWaitingChange'
+  | 'newIdentityLaunch'
+  | 'onNewIdentityLaunchChange'
 > & {
   packageInfo: PackageInfo;
   packagePolicy: NewPackagePolicy;

@@ -555,6 +555,8 @@ export function useOnSubmit({
     onCallbackWaitingChange: onIdentityFederationCallbackWaitingChange,
     isInputToggleLocked,
     hasNoEnabledInputs: identityFederationHasNoEnabledInputs,
+    newIdentityLaunch,
+    onNewIdentityLaunchChange,
   } = useIdentityFederationSaveGate({
     packageInfo,
     packagePolicy,
@@ -995,6 +997,8 @@ export function useOnSubmit({
     onIdentityFederationCallbackWaitingChange,
     isInputToggleLocked,
     identityFederationHasNoEnabledInputs,
+    newIdentityLaunch,
+    onNewIdentityLaunchChange,
     isIdentityFederationSaveBlocked,
     submitAttempted,
     createDatasetTemplates,

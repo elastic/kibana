@@ -18,14 +18,20 @@ export interface IacKeyCheckCalloutProps {
   result: VerifyCloudConnectorIacKeyResponse;
   /** How many integrations the check covers; pluralises the copy. */
   integrationCount?: number;
-  onUpdateStack: () => void;
-  isUpdating: boolean;
+  /** Required unless `isNewIdentity`. */
+  onUpdateStack?: () => void;
+  isUpdating?: boolean;
   /**
    * The user has launched the stack update for this verdict (`key_mismatch` or `no_key`, both
    * blocking). The callout switches to a "launched" state that tells them to finish in the AWS
    * console and continue; Update stays available to relaunch.
    */
   updateLaunched?: boolean;
+  /**
+   * Shown on New Identity for a launch whose inputs changed before it made an identity: there
+   * is no identity or stack to update yet, so the action is Launch (below the callout).
+   */
+  isNewIdentity?: boolean;
 }
 
 /** Renders null when the IAC key matches or there is no actionable reason. */
@@ -33,8 +39,9 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
   result,
   integrationCount = 1,
   onUpdateStack,
-  isUpdating,
+  isUpdating = false,
   updateLaunched = false,
+  isNewIdentity = false,
 }) => {
   if (result.matches || !result.reason) {
     return null;
@@ -83,12 +90,12 @@ export const IacKeyCheckCallout: React.FC<IacKeyCheckCalloutProps> = ({
   // build is quick-create, which makes a new stack and a new role the identity does not use. The
   // flyout on the identity's details captures the ARN (or launches a stack and records it), so
   // send the user there instead of offering an Update that cannot apply.
-  const canUpdate = Boolean(result.deploymentId);
+  const canUpdate = !isNewIdentity && Boolean(result.deploymentId);
 
   const text = (
     <>
       <p>{bodyText}</p>
-      {!canUpdate && (
+      {!canUpdate && !isNewIdentity && (
         <p>
           <EuiTextColor color="subdued">
             <FormattedMessage

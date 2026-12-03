@@ -776,6 +776,64 @@ test.describe(
       );
     });
 
+    test('asks for the stack again when inputs change after a cancelled launch, and blocks Create until they match', async ({
+      apiServices,
+      page,
+    }) => {
+      await apiServices.core.settings({
+        'feature_flags.overrides': {
+          [AWS_IDENTITY_FEDERATION_ENABLED_FLAG]: true,
+          [ENABLE_IAC_PROVISIONER_FLAG]: true,
+        },
+      });
+      // Another identity exists, so the setup would first open on Existing Identity.
+      const store = await mockIdentityStore(page, [storedIdentity('connector-other', 'Other')]);
+      await mockCallbackAvailable(page);
+      await mockRenderedTemplate(page);
+      await stubAwsConsole(page);
+      await mockCallbackRecord(page, store);
+      await openAgentlessAwsWithIdentityFederation(page);
+      await keepOnlyInputs(page, ['Collect billing metrics']);
+      const ebs = page.getByRole('switch', { name: 'Collect EBS metrics' });
+      const updateCallout = page.getByTestId('cloudConnectorIacCheckCallout');
+      const createButton = page.getByTestId('awsIdentityFederationSetup-createButton');
+
+      await page.getByRole('tab', { name: 'New Identity' }).click();
+      await page.getByTestId('awsIdentityFederationSetup-connectorName').fill('Callback identity');
+      const popupPromise = page.waitForEvent('popup');
+      await page.getByTestId(launchButton).click();
+      await (await popupPromise).close();
+      await expect(page.getByTestId('awsIdentityFederationSetup-callbackPending')).toContainText(
+        'Creating stack',
+        { timeout: CALLBACK_STAGES_TIMEOUT_MS }
+      );
+      await page.getByTestId('awsIdentityFederationSetup-cancelCallback').click();
+      await expect(ebs).toBeEnabled();
+      await expect(updateCallout).toHaveCount(0);
+
+      // The launched stack grants billing only.
+      await ebs.click();
+      await expect(page.getByRole('tab', { name: 'New Identity' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
+      await expect(updateCallout).toContainText('CloudFormation stack update required');
+      await expect(page.getByTestId('awsIdentityFederationSetup-connectorName')).toHaveValue(
+        'Callback identity'
+      );
+      await page.getByTestId('awsIdentityFederationSetup-manualEntryToggle').click();
+      await page.getByTestId('awsIdentityFederationSetup-roleArn').fill(roleArn);
+      await expect(createButton).toBeDisabled();
+      await expect(page.getByTestId(launchButton)).toBeEnabled();
+
+      // Back to the launched inputs: the stack fits again.
+      await ebs.click();
+      await expect(updateCallout).toHaveCount(0);
+      await page.getByTestId('awsIdentityFederationSetup-manualEntryToggle').click();
+      await page.getByTestId('awsIdentityFederationSetup-roleArn').fill(roleArn);
+      await expect(createButton).toBeEnabled();
+    });
+
     test('asks for a stack update when inputs widen after the stack created the identity', async ({
       apiServices,
       page,

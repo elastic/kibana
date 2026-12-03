@@ -85,7 +85,10 @@ const Host = ({
   initialPolicy: NewPackagePolicy;
   onUpdate: UpdatePolicy;
   onPolicy: (policy: NewPackagePolicy) => void;
-} & Pick<AwsIdentityFederationSetupProps, 'isEditPage' | 'packagePolicyId'>) => {
+} & Pick<
+  AwsIdentityFederationSetupProps,
+  'isEditPage' | 'packagePolicyId' | 'newIdentityLaunch' | 'onNewIdentityLaunchChange'
+>) => {
   const [policy, setPolicy] = useState(initialPolicy);
   const appliedUpdates = useRef(0);
   onPolicy(policy);
@@ -460,6 +463,29 @@ describe('PackagePolicyAwsIdentityFederationSetup props', () => {
 
     expect(mockSetupProps).toHaveBeenLastCalledWith(
       expect.objectContaining({ telemetrySurface: 'package_policy_editor' })
+    );
+  });
+
+  it('hands the launch the page holds, and its setter, to the setup', () => {
+    const newIdentityLaunch = {
+      integrationsKey: '[]',
+      iac: { iac_key: 'sha256:launched' },
+      connectorName: 'my-identity',
+    };
+    const onNewIdentityLaunchChange = jest.fn();
+    render(
+      <Host
+        packageInfo={packageWithRoleArnVar('role_arn')}
+        initialPolicy={policyWithRoleArnVar('role_arn')}
+        onUpdate={jest.fn()}
+        onPolicy={() => {}}
+        newIdentityLaunch={newIdentityLaunch}
+        onNewIdentityLaunchChange={onNewIdentityLaunchChange}
+      />
+    );
+
+    expect(mockSetupProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ newIdentityLaunch, onNewIdentityLaunchChange })
     );
   });
 });

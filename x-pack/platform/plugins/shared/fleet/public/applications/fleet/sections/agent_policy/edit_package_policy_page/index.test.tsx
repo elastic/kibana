@@ -676,6 +676,8 @@ describe('edit package policy page', () => {
       hasNoEnabledInputs: false,
       onCallbackWaitingChange: jest.fn(),
       isInputToggleLocked: false,
+      newIdentityLaunch: undefined,
+      onNewIdentityLaunchChange: jest.fn(),
       ...overrides,
     });
 
