@@ -63,7 +63,7 @@ export default function bulkMuteUnmuteSpaceIsolationTests({ getService }: FtrPro
       await esTestIndexTool.destroy();
     });
 
-    const createSpace2ActiveAlert = async () => {
+    const createActiveAlert = async (spaceId: string) => {
       await es.index({
         index: ES_TEST_INDEX_NAME,
         document: { date: new Date().toISOString() },
@@ -71,7 +71,7 @@ export default function bulkMuteUnmuteSpaceIsolationTests({ getService }: FtrPro
       });
 
       const { body: rule } = await supertest
-        .post(`${getUrlPrefix('space2')}/api/alerting/rule`)
+        .post(`${getUrlPrefix(spaceId)}/api/alerting/rule`)
         .set('kbn-xsrf', 'foo')
         .send({
           name: 'bulk-mute-space-isolation',
@@ -96,12 +96,12 @@ export default function bulkMuteUnmuteSpaceIsolationTests({ getService }: FtrPro
         })
         .expect(200);
 
-      objectRemover.add('space2', rule.id, 'rule', 'alerting');
+      objectRemover.add(spaceId, rule.id, 'rule', 'alerting');
 
       await retry.try(async () => {
         return await getEventLog({
           getService,
-          spaceId: 'space2',
+          spaceId,
           type: 'alert',
           id: rule.id,
           provider: 'alerting',
@@ -130,7 +130,7 @@ export default function bulkMuteUnmuteSpaceIsolationTests({ getService }: FtrPro
       return { ruleId: rule.id as string, alertInstanceId };
     };
 
-    const setSpace2AlertMuted = async (ruleId: string, muted: boolean) => {
+    const setAlertMuted = async (ruleId: string, muted: boolean) => {
       await es.updateByQuery({
         index: STACK_ALERTS_INDEX,
         query: { term: { 'kibana.alert.rule.uuid': ruleId } },
@@ -160,7 +160,7 @@ export default function bulkMuteUnmuteSpaceIsolationTests({ getService }: FtrPro
       });
     };
 
-    const getSpace2AlertSource = async (ruleId: string) => {
+    const getAlertSource = async (ruleId: string) => {
       const { hits } = (
         await es.search({
           index: STACK_ALERTS_INDEX,
@@ -176,32 +176,44 @@ export default function bulkMuteUnmuteSpaceIsolationTests({ getService }: FtrPro
       const operation = mute ? 'mute' : 'unmute';
 
       it(`alert in another space must keep its muted state when bulk ${operation} is called from own space`, async () => {
-        const { ruleId, alertInstanceId } = await createSpace2ActiveAlert();
+        const foreignRule = await createActiveAlert('space2');
+        const ownRule = await createActiveAlert('space1');
         // Start from the opposite state so any change is observable.
-        await setSpace2AlertMuted(ruleId, !mute);
+        await setAlertMuted(foreignRule.ruleId, !mute);
+        await setAlertMuted(ownRule.ruleId, !mute);
+
+        const toRequestRule = ({ ruleId, alertInstanceId }: typeof foreignRule) => ({
+          rule_id: ruleId,
+          alert_instance_ids: [alertInstanceId],
+        });
 
         // Step 1 - direct call: user without space2 access calls the space2 route.
-        // Also validates the premises of the test.
         const directResponse = await supertestWithoutAuth
           .post(`${getUrlPrefix('space2')}/internal/alerting/alerts/_bulk_${operation}`)
           .set('kbn-xsrf', 'foo')
           .auth(SPACE1_ONLY_USER, SPACE1_ONLY_PASS)
-          .send({ rules: [{ rule_id: ruleId, alert_instance_ids: [alertInstanceId] }] });
+          .send({ rules: [toRequestRule(foreignRule)] });
         expect(directResponse.statusCode).to.eql(403);
 
-        // Step 2 - own-space call referencing the space2 rule and alert instance.
-        // The status code is intentionally not asserted.
+        // Step 2 - own-space call mixing an authorized space1 rule with the unauthorized space2
         await supertestWithoutAuth
           .post(`${getUrlPrefix('space1')}/internal/alerting/alerts/_bulk_${operation}`)
           .set('kbn-xsrf', 'foo')
           .auth(SPACE1_ONLY_USER, SPACE1_ONLY_PASS)
-          .send({ rules: [{ rule_id: ruleId, alert_instance_ids: [alertInstanceId] }] });
+          .send({ rules: [toRequestRule(ownRule), toRequestRule(foreignRule)] })
+          .expect(204);
+
+        // Step 3 - the space1 alert is updated, which proves the bulk operation works for authorized rules.
+        await retry.try(async () => {
+          const ownSource = await getAlertSource(ownRule.ruleId);
+          expect(ownSource[SPACE_IDS]).to.eql(['space1']);
+          expect(ownSource[ALERT_MUTED]).to.eql(mute);
+        });
 
         await waitForUpdateByQueryTasks();
 
-        // Step 3 - space isolation invariant.
-        const source = await getSpace2AlertSource(ruleId);
-        expect(source[ALERT_UUID]).to.be.a('string');
+        // Step 4 - space isolation invariant.
+        const source = await getAlertSource(foreignRule.ruleId);
         expect(source[SPACE_IDS]).to.eql(['space2']);
         expect(source[ALERT_STATUS]).to.eql('active');
         expect(source[ALERT_MUTED]).to.eql(!mute);
