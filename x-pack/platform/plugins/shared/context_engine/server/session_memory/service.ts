@@ -8,10 +8,12 @@
 import { randomUUID } from 'crypto';
 import type { ErrorCause, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
-import { MAX_SESSION_MEMORY_FORGET_IDS } from '../../common/constants';
+import { MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
+import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import type {
   ForgetResult,
+  SearchSessionMemoriesInput,
   SessionMemory,
   SessionMemoryScope,
   SessionMemoryService,
@@ -19,6 +21,8 @@ import type {
   StoredSessionMemory,
   StoredTombstone,
 } from './types';
+
+const SEARCH_OVERFETCH_FACTOR = 2;
 
 const assertScope = ({ space, userId }: SessionMemoryScope): void => {
   if (space.trim() === '') {
@@ -76,6 +80,25 @@ const toForgetResult = (
     return { id, outcome: 'not_found' };
   }
   return { id, outcome: isTombstone(latest) ? 'already_forgotten' : 'forgotten' };
+};
+
+const validateSearchInput = ({ query, sessionIds, size }: SearchSessionMemoriesInput): string[] => {
+  if (query.trim() === '') {
+    throw new Error('Session memory search requires a non-empty query');
+  }
+  if (!Number.isInteger(size) || size < 0 || size > MAX_SESSION_MEMORY_SEARCH_SIZE) {
+    throw new Error(
+      `Session memory search size must be an integer from 0 to ${MAX_SESSION_MEMORY_SEARCH_SIZE}`
+    );
+  }
+  const uniqueSessionIds = [...new Set(sessionIds ?? [])];
+  if (uniqueSessionIds.some((sessionId) => sessionId.trim() === '')) {
+    throw new Error('Session memory search requires non-empty session ids');
+  }
+  if (uniqueSessionIds.length > MAX_RECALL_SESSION_IDS) {
+    throw new Error(`Cannot search more than ${MAX_RECALL_SESSION_IDS} sessions at once`);
+  }
+  return uniqueSessionIds;
 };
 
 /**
@@ -174,6 +197,108 @@ export const createSessionMemoryService = (
     return uniqueIds.map((id) => toForgetResult(id, latestById.get(id), errorsById.get(id)));
   },
 
+  // Temporarily uses Query DSL until Elasticsearch ES|QL fixes dense semantic_text pre-filtering
+  // after INLINE STATS (elastic/elasticsearch#167719) and the hardcoded k = 10 limit
+  // (elastic/elasticsearch#137538).
+  search: async (scope, input) => {
+    assertScope(scope);
+    const uniqueSessionIds = validateSearchInput(input);
+    const { query, size } = input;
+    if (size === 0) {
+      return [];
+    }
+
+    const fetchSize = Math.min(size * SEARCH_OVERFETCH_FACTOR, MAX_SESSION_MEMORY_SEARCH_SIZE);
+    const filter: QueryDslQueryContainer[] = [
+      ...scopeFilter(scope),
+      ...(uniqueSessionIds.length > 0 ? [{ terms: { session_id: uniqueSessionIds } }] : []),
+    ];
+
+    const ranked = await esClient.search<StoredSessionMemory>({
+      index: SESSION_MEMORY_DATA_STREAM,
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
+      size: fetchSize,
+      _source: ['id'],
+      retriever: {
+        rrf: {
+          retrievers: [
+            { standard: { query: { match: { content: query } } } },
+            { standard: { query: { match: { 'content.semantic_text': query } } } },
+          ],
+          filter,
+          rank_window_size: fetchSize,
+        },
+      },
+    });
+    const rankedHits = ranked.hits.hits.flatMap(({ _id: docId, _source }) =>
+      docId && typeof _source?.id === 'string' && _source.id !== ''
+        ? [{ docId, id: _source.id }]
+        : []
+    );
+    const candidateIds = [...new Set(rankedHits.map(({ id }) => id))];
+    if (candidateIds.length === 0) {
+      return [];
+    }
+
+    // Intentionally omit session_id so a newer revision or tombstone written under another session
+    // still supersedes an older revision from the requested session.
+    const latest = await esClient.search<StoredSessionMemory>({
+      index: SESSION_MEMORY_DATA_STREAM,
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
+      size: candidateIds.length,
+      query: {
+        bool: { filter: [...scopeFilter(scope), { terms: { id: candidateIds } }] },
+      },
+      collapse: { field: 'id' },
+      sort: [{ '@timestamp': 'desc' }],
+    });
+    const latestById = new Map(
+      latest.hits.hits.flatMap(({ _id: docId, _source: revision }) =>
+        docId && revision ? [[revision.id, { docId, revision }] as const] : []
+      )
+    );
+    const sessionIdSet = uniqueSessionIds.length > 0 ? new Set(uniqueSessionIds) : undefined;
+    const seenIds = new Set<string>();
+    return rankedHits
+      .flatMap(({ docId, id }) => {
+        if (seenIds.has(id)) {
+          return [];
+        }
+        const entry = latestById.get(id);
+        if (
+          !entry ||
+          entry.docId !== docId ||
+          isTombstone(entry.revision) ||
+          (sessionIdSet !== undefined && !sessionIdSet.has(entry.revision.session_id))
+        ) {
+          return [];
+        }
+        seenIds.add(id);
+        return [toSessionMemory(entry.revision)];
+      })
+      .slice(0, size);
+  },
+
+  hasAny: async (scope, aiIndexId) => {
+    assertScope(scope);
+    const response = await esClient.search<StoredSessionMemory>({
+      index: SESSION_MEMORY_DATA_STREAM,
+      // The data stream does not exist before the first write.
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
+      size: 0,
+      terminate_after: 1,
+      track_total_hits: 1,
+      query: {
+        bool: { filter: [...scopeFilter(scope), { term: { ai_index_id: aiIndexId } }] },
+      },
+    });
+    const { total = 0 } = response.hits;
+    return (typeof total === 'number' ? total : total.value) > 0;
+  },
+
   readRevised: async ({ space, aiIndexId, since, after, size }) => {
     if (space.trim() === '') {
       throw new Error('Reading session memories requires a non-empty space');
@@ -223,12 +348,48 @@ export const createSessionMemoryService = (
     });
     const revisions = latest.hits.hits.flatMap(({ _source }) => _source ?? []);
     const byId = new Map(revisions.map((revision) => [revision.id, revision]));
+    // A memory revised again past this read's cursor is left for the read that reaches that
+    // revision, so that one read does not return it a second time.
+    const revisedPastCursor = ({ '@timestamp': revisedAt, id }: StoredSessionMemory): boolean =>
+      next !== undefined &&
+      (revisedAt > next.revisedAt || (revisedAt === next.revisedAt && id > next.id));
     const memories = candidates.flatMap(({ id }) => {
+      const revision = byId.get(id);
+      return revision &&
+        !isTombstone(revision) &&
+        revision.ai_index_id.includes(aiIndexId) &&
+        !revisedPastCursor(revision)
+        ? [toSessionMemory(revision)]
+        : [];
+    });
+    return { memories, ...(next && { next }) };
+  },
+
+  readByIds: async ({ space, aiIndexId, ids }) => {
+    if (space.trim() === '') {
+      throw new Error('Reading session memories requires a non-empty space');
+    }
+    const uniqueIds = [...new Set(ids)];
+    if (uniqueIds.length === 0) {
+      return [];
+    }
+    const latest = await esClient.search<StoredSessionMemory>({
+      index: SESSION_MEMORY_DATA_STREAM,
+      ignore_unavailable: true,
+      allow_partial_search_results: false,
+      size: uniqueIds.length,
+      query: { bool: { filter: [{ term: { space } }, { terms: { id: uniqueIds } }] } },
+      collapse: { field: 'id' },
+      sort: [{ '@timestamp': 'desc' }],
+    });
+    const byId = new Map(
+      latest.hits.hits.flatMap(({ _source }) => (_source ? [[_source.id, _source] as const] : []))
+    );
+    return uniqueIds.flatMap((id) => {
       const revision = byId.get(id);
       return revision && !isTombstone(revision) && revision.ai_index_id.includes(aiIndexId)
         ? [toSessionMemory(revision)]
         : [];
     });
-    return { memories, ...(next && { next }) };
   },
 });
