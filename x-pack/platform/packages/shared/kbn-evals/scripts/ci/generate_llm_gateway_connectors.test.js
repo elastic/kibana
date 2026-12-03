@@ -248,6 +248,74 @@ describe('the supported model list', () => {
     ]);
   });
 
+  it('fails with the supported list when none of the requested models is supported', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const request = {
+      baseUrl: BASE_URL,
+      token: TOKEN,
+      allowedModels: ['gemini-3.7-flash', 'gemini-3.8-flash'],
+      modelsRaw: 'llm-gateway/gemini-3.7-flsh,llm-gateway/gpt-5.4',
+      httpJsonFn: lists('gemini-3.7-flash', 'gemini-3.8-flash', 'gpt-5.4'),
+    };
+
+    await expect(generateLlmGatewayConnectors(request)).rejects.toThrow(
+      /None of the requested LLM Gateway models is supported/
+    );
+    await expect(generateLlmGatewayConnectors(request)).rejects.toThrow(
+      /llm-gateway\/gemini-3\.7-flsh[\s\S]*llm-gateway\/gpt-5\.4[\s\S]*Supported: gemini-3\.7-flash, gemini-3\.8-flash/
+    );
+    warn.mockRestore();
+  });
+
+  it('fails when the judge is the only requested model and it is not supported', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await expect(
+      generateLlmGatewayConnectors({
+        baseUrl: BASE_URL,
+        token: TOKEN,
+        allowedModels: ['gemini-3.7-flash'],
+        modelsRaw: 'eis/openai-gpt-5.4',
+        evaluationConnectorId: 'llm-gateway-gpt-5-4',
+        httpJsonFn: lists('gemini-3.7-flash', 'gpt-5.4'),
+      })
+    ).rejects.toThrow(/llm-gateway-gpt-5-4/);
+    warn.mockRestore();
+  });
+
+  it('collects the models it skips for the caller', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const skipped = [];
+
+    await generateLlmGatewayConnectors({
+      baseUrl: BASE_URL,
+      token: TOKEN,
+      allowedModels: ['gemini-3.7-flash'],
+      modelsRaw: 'llm-gateway/gemini-3.7-flash,llm-gateway/gpt-5.4,gpt-10',
+      evaluationConnectorId: 'llm-gateway-whisper',
+      skipped,
+      httpJsonFn: lists('gemini-3.7-flash', 'gpt-5.4', 'whisper'),
+    });
+
+    expect(skipped).toEqual(['llm-gateway/gpt-5.4', 'gpt-10', 'llm-gateway-whisper']);
+    warn.mockRestore();
+  });
+
+  it('leaves the skipped list empty when every requested model is supported', async () => {
+    const skipped = [];
+
+    await generateLlmGatewayConnectors({
+      baseUrl: BASE_URL,
+      token: TOKEN,
+      allowedModels: ['gemini-3.7-flash'],
+      modelsRaw: 'llm-gateway/gemini-3.7-flash',
+      skipped,
+      httpJsonFn: lists('gemini-3.7-flash'),
+    });
+
+    expect(skipped).toEqual([]);
+  });
+
   it('warns about a judge that is not supported and leaves it out', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 

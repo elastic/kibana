@@ -22,9 +22,11 @@
  * Auth: LLM Gateway token via Authorization Bearer.
  */
 
+const { writeFileSync } = require('fs');
 const { slugifyId } = require('./slugify_id');
 
-function warnUnsupported(requested, allowedModels) {
+function warnUnsupported(requested, allowedModels, skipped) {
+  skipped.push(requested);
   console.warn(
     `Skipping "${requested}": it is not in the supported models (llmGateway.models). Supported: ${allowedModels.join(', ')}`
   );
@@ -167,8 +169,10 @@ function resolveModelId(requested, { byId, byConnectorId }) {
  *   allowedModels: string[],
  *   modelsRaw?: string,
  *   evaluationConnectorId?: string,
+ *   skipped?: string[],
  *   httpJsonFn?: (url: string, token: string) => Promise<object>,
  * }} options
+ * `skipped` collects the requested models that were left out because they are not supported.
  * @returns {Promise<Record<string, object>>}
  */
 async function generateLlmGatewayConnectors({
@@ -177,6 +181,7 @@ async function generateLlmGatewayConnectors({
   allowedModels,
   modelsRaw = '',
   evaluationConnectorId = '',
+  skipped = [],
   httpJsonFn = httpJson,
 }) {
   if (!Array.isArray(allowedModels) || allowedModels.length === 0) {
@@ -212,7 +217,7 @@ async function generateLlmGatewayConnectors({
 
     if (evalConnectorId.startsWith('llm-gateway-')) {
       if (!isSupported(evalConnectorId)) {
-        warnUnsupported(evalConnectorId, allowedModels);
+        warnUnsupported(evalConnectorId, allowedModels, skipped);
       } else {
         const judgeModelId = resolveModelId(evalConnectorId, available);
         if (!judgeModelId) {
@@ -225,7 +230,7 @@ async function generateLlmGatewayConnectors({
   } else {
     for (const requestedModel of requested) {
       if (!isSupported(requestedModel)) {
-        warnUnsupported(requestedModel, allowedModels);
+        warnUnsupported(requestedModel, allowedModels, skipped);
         continue;
       }
       const modelId = resolveModelId(requestedModel, available);
@@ -241,6 +246,14 @@ async function generateLlmGatewayConnectors({
     throw new Error(
       `LLM Gateway model(s) not found via GET ${baseUrl}/models:\n` +
         missing.map((m) => `  - ${m}`).join('\n')
+    );
+  }
+
+  if (requested.length > 0 && resolved.length === 0 && skipped.length > 0) {
+    throw new Error(
+      'None of the requested LLM Gateway models is supported (llmGateway.models):\n' +
+        skipped.map((m) => `  - ${m}`).join('\n') +
+        `\nSupported: ${allowedModels.join(', ')}`
     );
   }
 
@@ -290,6 +303,7 @@ async function main() {
 
   const modelsRaw = getArg(argv, 'models') || process.env.EVAL_MODEL_GROUPS || '';
 
+  const skipped = [];
   let connectors;
   try {
     connectors = await generateLlmGatewayConnectors({
@@ -298,9 +312,16 @@ async function main() {
       allowedModels,
       modelsRaw,
       evaluationConnectorId: process.env.EVAL_CONNECTOR_ID,
+      skipped,
     });
   } catch (e) {
     die(e && e.message ? e.message : String(e));
+  }
+
+  // The skipped models are also in the log as warnings. This lets the caller show them on the build.
+  const skippedOut = getArg(argv, 'skipped-out');
+  if (skippedOut) {
+    writeFileSync(skippedOut, JSON.stringify(skipped));
   }
 
   const format = String(argv.format || 'base64').toLowerCase();
