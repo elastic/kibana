@@ -21,7 +21,7 @@ import type {
 import type { ConnectorSpec } from '../../../connector_spec';
 import type { ContractContext } from '../create_contract_context';
 import { createContractContext } from '../create_contract_context';
-import type { VendorApiFixtures } from '../record/fixtures';
+import type { ActionFixture, VendorApiFixtures } from '../record/fixtures';
 import { toResponseFixtures } from '../record/fixtures';
 import { authTypeIdsOf, generateFixtureInputs, sampleConfig } from '../record/record_actions';
 import type { MatchedOperation } from '../matched_operation';
@@ -306,6 +306,358 @@ export const checkResponseHandling = (
   options: CheckResponseHandlingOptions
 ): Promise<ResponseHandlingFinding[]> => withScaledTimers(() => runChecks(options));
 
+type OptOutMode = 'pagination' | 'errors';
+
+/**
+ * Which operations and statuses an action's scoped opt-outs cover, and the ones they list that no
+ * check reached, which are reported so stale entries get removed. A scoped opt-out without
+ * operations covers every operation, and one without statuses every status.
+ */
+const createOptOuts = (action: string, fixture: ActionFixture) => {
+  const reached = {
+    pagination: { operations: new Set<number>(), statuses: new Set<number>() },
+    errors: { operations: new Set<number>(), statuses: new Set<number>() },
+  };
+  const covers = (mode: OptOutMode, operation: MatchedOperation, status?: number): boolean => {
+    const optOut = fixture.responseChecks?.[mode];
+    if (typeof optOut !== 'object') {
+      return false;
+    }
+    const { operations } = optOut;
+    const statuses = 'statuses' in optOut ? optOut.statuses : undefined;
+    const matching = (operations ?? []).flatMap((ref, index) =>
+      sameOperation(ref, operation) ? [index] : []
+    );
+    if (operations !== undefined && matching.length === 0) {
+      return false;
+    }
+    matching.forEach((index) => reached[mode].operations.add(index));
+    if (status !== undefined && statuses?.includes(status)) {
+      reached[mode].statuses.add(status);
+    }
+    return statuses === undefined || status === undefined || statuses.includes(status);
+  };
+  const unused = (mode: OptOutMode): ResponseHandlingFinding[] => {
+    const optOut = fixture.responseChecks?.[mode];
+    if (typeof optOut !== 'object') {
+      return [];
+    }
+    const statuses = 'statuses' in optOut ? optOut.statuses : undefined;
+    return [
+      ...(optOut.operations ?? [])
+        .filter((_, index) => !reached[mode].operations.has(index))
+        .map((ref) => operationLabel({ ...ref, method: ref.method.toLowerCase() })),
+      ...(statuses ?? [])
+        .filter((status) => !reached[mode].statuses.has(status))
+        .map((status) => `HTTP ${status}`),
+    ].map((entry) => ({ kind: 'unused-opt-out', action, check: mode, entry }));
+  };
+  return { covers, unused };
+};
+
+type OptOuts = ReturnType<typeof createOptOuts>;
+
+interface OpenOptions {
+  readonly respond?: Responder;
+  readonly sampling?: 'boundary';
+  readonly collectionSize?: number;
+  /** Whether the fixture's `responses` are served. */
+  readonly overrides?: boolean;
+}
+
+type OpenedContext = ContractContext & { readonly exceeded: () => boolean };
+
+/** How an input ran with typical responses. */
+interface Baseline {
+  /** Whether it needed the fixture's `responses` to run. */
+  readonly overrides: boolean;
+  /** The operations those responses answered, when it needed them. */
+  readonly overridden: ReadonlySet<string>;
+  /** Whether they answered every call, which leaves no response to vary. */
+  readonly allOverridden: boolean;
+}
+
+/** An action, its inputs, and the auth type its checks run under. */
+interface ActionUnderCheck {
+  readonly action: string;
+  readonly inputs: readonly unknown[];
+  readonly open: (options?: OpenOptions) => Promise<OpenedContext>;
+  /**
+   * How an input runs with typical responses: without the fixture's `responses` when it can,
+   * otherwise with them; `undefined` when it fails either way, a problem of its own (its input,
+   * its config or the transport) that the recorder reports.
+   */
+  readonly baselineOf: (input: unknown) => Promise<Baseline | undefined>;
+}
+
+// An auth type may refuse the action before it sends a request, as Gmail's `ears` does with
+// every write action, so the first one the action sends a request under is the one to run.
+const selectAuthType = async (
+  open: (authType: string) => Promise<ContractContext>,
+  action: string,
+  input: unknown,
+  authTypes: readonly string[]
+): Promise<string> => {
+  let fallback: string | undefined;
+  let creationError: unknown;
+  for (const candidate of authTypes) {
+    let probe: ContractContext;
+    try {
+      probe = await open(candidate);
+    } catch (error) {
+      creationError ??= error;
+      continue;
+    }
+    fallback ??= candidate;
+    await probe.runAction(action, input).catch(() => undefined);
+    if (probe.mock.calls.some(({ token }) => !token)) {
+      return candidate;
+    }
+  }
+  if (fallback === undefined) {
+    throw creationError instanceof Error ? creationError : new Error(String(creationError));
+  }
+  return fallback;
+};
+
+const checkBoundary = async ({
+  action,
+  inputs,
+  open,
+  baselineOf,
+}: ActionUnderCheck): Promise<ResponseHandlingFinding[]> => {
+  const messages = new Set<string>();
+  let skipped = false;
+  for (const input of inputs) {
+    const baseline = await baselineOf(input);
+    if (baseline === undefined) {
+      continue;
+    }
+    // An action that needs its fixture's `responses` keeps them, and only the responses they
+    // don't cover are at the bounds; with none left, there's nothing to vary.
+    if (baseline.allOverridden) {
+      skipped = true;
+      continue;
+    }
+    const { runAction, exceeded, mock } = await open({
+      sampling: 'boundary',
+      overrides: baseline.overrides,
+    });
+    let failure: unknown;
+    let failed = false;
+    try {
+      await runAction(action, input);
+    } catch (error) {
+      failed = true;
+      failure = error;
+    }
+    if (exceeded()) {
+      messages.add(`Sent more than ${MAX_REQUESTS} requests`);
+    } else if (
+      failed &&
+      // The mock refused a request the handler built from the response: the recorder's
+      // domain, as the mock can't tell a handler's bug from its own limits.
+      !mock.calls.some(({ token, status }) => !token && status >= 400)
+    ) {
+      messages.add(errorMessage(failure));
+    }
+  }
+  return [
+    ...[...messages].map((message): ResponseHandlingFinding => ({
+      kind: 'boundary-failure',
+      action,
+      message,
+    })),
+    ...(skipped ? [{ kind: 'check-skipped' as const, action, check: 'boundary' as const }] : []),
+  ];
+};
+
+interface DiscoveredOperation {
+  readonly operation: MatchedOperation;
+  /** The first input that reaches it. */
+  readonly input: unknown;
+  /** The requests it got from that input. */
+  readonly requests: readonly ContractRequest[];
+}
+
+// The operations the action calls, found with every input and typical responses. A handler that
+// throws on them still counts for the requests it made first.
+const discoverOperations = async ({
+  action,
+  inputs,
+  open,
+}: ActionUnderCheck): Promise<DiscoveredOperation[]> => {
+  const discovered = new Map<string, DiscoveredOperation>();
+  for (const input of inputs) {
+    const seen: Array<{ operation: ContractOperation; request: ContractRequest }> = [];
+    const probe = await open({
+      respond: (operation, request, context) => {
+        seen.push({ operation, request });
+        return context.next();
+      },
+    });
+    await probe.runAction(action, input).catch(() => undefined);
+    for (const call of probe.mock.calls.filter(({ token }) => !token)) {
+      const operation = httpOperationOf(call);
+      const key = operation && operationLabel(operation);
+      if (operation && key !== undefined && !discovered.has(key)) {
+        discovered.set(key, {
+          operation,
+          input,
+          requests: seen
+            .filter((entry) => isOperation(entry.operation, operation))
+            .map(({ request }) => request),
+        });
+      }
+    }
+  }
+  return [...discovered.values()];
+};
+
+const checkPagination = async (
+  { action, open, baselineOf }: ActionUnderCheck,
+  discovered: readonly DiscoveredOperation[],
+  pagination: readonly PaginatedOperation[],
+  optOuts: OptOuts
+): Promise<ResponseHandlingFinding[]> => {
+  const findings: ResponseHandlingFinding[] = [];
+  for (const { operation, input, requests: asked } of discovered) {
+    const paginated = pagination.find((entry) => sameOperation(entry.operation, operation));
+    if (!paginated || optOuts.covers('pagination', operation)) {
+      continue;
+    }
+    const label = operationLabel(operation);
+    const pageSize = pageSizeOf(paginated, asked);
+    // Two and a half pages, or one and a bit where pages are too large for that.
+    const several = pageSize * 2 + 1 <= MAX_COLLECTION_SIZE ? pageSize * 2 + 1 : pageSize + 1;
+    const sizes = [...new Set([0, 1, pageSize, several])].filter(
+      (size) => size <= MAX_COLLECTION_SIZE
+    );
+    // A handler that fails with typical responses too has a problem other than paging, so its
+    // failures aren't reported. Fixture `responses` that answer the paginated operation itself
+    // leave it nothing to page.
+    const baseline = await baselineOf(input);
+    if (baseline?.overridden.has(label)) {
+      findings.push({ kind: 'check-skipped', action, check: 'pagination', operation: label });
+      continue;
+    }
+    const { itemsPath } = paginated.pagination.response;
+    for (const collectionSize of sizes) {
+      const bound = Math.ceil(collectionSize / pageSize) + EXTRA_REQUESTS;
+      let requests = 0;
+      let exceeded = false;
+      const served: unknown[] = [];
+      const respond: Responder = async (target, _request, context) => {
+        if (!isOperation(target, operation)) {
+          return context.next();
+        }
+        requests++;
+        if (requests > bound) {
+          exceeded = true;
+          return {
+            statusCode: 500,
+            headers: JSON_HEADERS,
+            body: { error: 'The handler requested more pages than the collection has' },
+          };
+        }
+        const response = await context.next();
+        // An empty path means the body is the collection.
+        const items = itemsPath === '' ? response.body : get(response.body, itemsPath);
+        served.push(...(Array.isArray(items) ? items : []));
+        return response;
+      };
+      const { runAction } = await open({
+        respond,
+        collectionSize,
+        overrides: baseline?.overrides ?? false,
+      });
+      const base = { action, operation: label, collectionSize };
+      let result: unknown;
+      let failure: string | undefined;
+      try {
+        result = await runAction(action, input);
+      } catch (error) {
+        failure = errorMessage(error);
+      }
+      if (exceeded) {
+        findings.push({ kind: 'pagination-unbounded', ...base, requests });
+        continue;
+      }
+      if (failure !== undefined) {
+        if (baseline !== undefined) {
+          findings.push({ kind: 'pagination-failure', ...base, message: failure });
+        }
+        continue;
+      }
+      // A single request leaves paging to the caller, so the first page is all there is.
+      if (requests > 1 && served.length < collectionSize) {
+        findings.push({ kind: 'pagination-incomplete', ...base, served: served.length });
+      }
+      // Only a result that has some of the items but not all counts, as a handler may
+      // transform items until none of their values are left to find. Whole values are
+      // compared, as `item-1` isn't in a result that has only `item-10`.
+      const present = scalarsOf(result);
+      const found = identifiersOf(served)
+        .filter((identifiers) => identifiers.length > 0)
+        .map((identifiers) => identifiers.some((identifier) => present.has(identifier)));
+      const missing = found.some(Boolean) ? found.filter((here) => !here).length : 0;
+      if (missing > 0) {
+        findings.push({ kind: 'pagination-dropped-items', ...base, missing });
+      }
+    }
+  }
+  return findings;
+};
+
+const checkErrors = async (
+  { action, open }: ActionUnderCheck,
+  discovered: readonly DiscoveredOperation[],
+  scope: ConnectorSpec['actions'][string]['scope'],
+  optOuts: OptOuts
+): Promise<ResponseHandlingFinding[]> => {
+  const findings: ResponseHandlingFinding[] = [];
+  const { mock } = await open();
+  for (const { operation, input } of discovered) {
+    const target = mock.operations.find(
+      (candidate) => candidate.protocol === 'openapi' && sameOperation(candidate, operation)
+    );
+    const described =
+      target?.protocol === 'openapi'
+        ? mock.describeOperation(target.id, { source: target.source })
+        : undefined;
+    const declared = declaredErrorStatuses(
+      (described?.responses ?? []).map(({ status }) => status)
+    );
+    // Other declared statuses count too, and a 404 only for actions that change something.
+    const statuses = [
+      ...new Set([
+        ...FAILURE_STATUSES,
+        ...declared.filter((status) => status !== NOT_FOUND || scope !== 'read'),
+      ]),
+    ]
+      .filter((status) => !optOuts.covers('errors', operation, status))
+      .sort((a, b) => a - b);
+    for (const status of statuses) {
+      const body = { message: `contract-mock: ${status} from the vendor` };
+      const respond: Responder = async (candidate, _request, context) =>
+        isOperation(candidate, operation)
+          ? { statusCode: status, headers: JSON_HEADERS, body }
+          : context.next();
+      const { runAction } = await open({ respond });
+      const base = { action, operation: operationLabel(operation), status };
+      try {
+        await runAction(action, input);
+        findings.push({ kind: 'error-swallowed', ...base });
+      } catch (error) {
+        if (isCrash(error)) {
+          findings.push({ kind: 'error-crash', ...base, message: errorMessage(error) });
+        }
+      }
+    }
+  }
+  return findings;
+};
+
 const runChecks = async ({
   connector,
   specs,
@@ -325,53 +677,6 @@ const runChecks = async ({
     // A reason opts the action out of the check; `{ reason, operations }` only those operations.
     const enabled = (mode: ResponseCheckMode) =>
       modes.includes(mode) && typeof fixture.responseChecks?.[mode] !== 'string';
-    // The listed operations and statuses each scoped opt-out matched, so the ones the checks no
-    // longer reach are reported.
-    const reached = {
-      pagination: { operations: new Set<number>(), statuses: new Set<number>() },
-      errors: { operations: new Set<number>(), statuses: new Set<number>() },
-    };
-    // A scoped opt-out without operations covers every operation, and one without statuses every
-    // status.
-    const isOptedOut = (
-      mode: 'pagination' | 'errors',
-      operation: MatchedOperation,
-      status?: number
-    ) => {
-      const optOut = fixture.responseChecks?.[mode];
-      if (typeof optOut !== 'object') {
-        return false;
-      }
-      const { operations } = optOut;
-      const statuses = 'statuses' in optOut ? optOut.statuses : undefined;
-      const matching = (operations ?? []).flatMap((ref, index) =>
-        sameOperation(ref, operation) ? [index] : []
-      );
-      if (operations !== undefined && matching.length === 0) {
-        return false;
-      }
-      matching.forEach((index) => reached[mode].operations.add(index));
-      if (status !== undefined && statuses?.includes(status)) {
-        reached[mode].statuses.add(status);
-      }
-      return statuses === undefined || status === undefined || statuses.includes(status);
-    };
-    const unusedOptOuts = (mode: 'pagination' | 'errors'): ResponseHandlingFinding[] => {
-      const optOut = fixture.responseChecks?.[mode];
-      if (typeof optOut !== 'object') {
-        return [];
-      }
-      const statuses = 'statuses' in optOut ? optOut.statuses : undefined;
-      return [
-        ...(optOut.operations ?? [])
-          .filter((_, index) => !reached[mode].operations.has(index))
-          .map((ref) => operationLabel({ ...ref, method: ref.method.toLowerCase() })),
-        ...(statuses ?? [])
-          .filter((status) => !reached[mode].statuses.has(status))
-          .map((status) => `HTTP ${status}`),
-      ].map((entry) => ({ kind: 'unused-opt-out', action, check: mode, entry }));
-    };
-    const hasOverrides = (fixture.responses?.length ?? 0) > 0;
     if (!ALL_MODES.some(enabled)) {
       continue;
     }
@@ -379,21 +684,10 @@ const runChecks = async ({
     if (inputs.length === 0) {
       continue;
     }
-    const open = async (
+    const openUnder = async (
       selectedAuthType: string,
-      {
-        respond: inner,
-        sampling,
-        collectionSize,
-        overrides = true,
-      }: {
-        readonly respond?: Responder;
-        readonly sampling?: 'boundary';
-        readonly collectionSize?: number;
-        /** Whether the fixture's `responses` are served. */
-        readonly overrides?: boolean;
-      } = {}
-    ): Promise<ContractContext & { readonly exceeded: () => boolean }> => {
+      { respond: inner, sampling, collectionSize, overrides = true }: OpenOptions = {}
+    ): Promise<OpenedContext> => {
       const { respond, exceeded } = capRequests(inner);
       const context = await createContractContext({
         connector,
@@ -411,299 +705,64 @@ const runChecks = async ({
       });
       return { ...context, exceeded };
     };
-
-    // An auth type may refuse the action before it sends a request, as Gmail's `ears` does with
-    // every write action, so the first one the action sends a request under is the one to run.
-    let selected: string | undefined;
-    let fallback: string | undefined;
-    let creationError: unknown;
-    for (const candidate of authTypes) {
-      let probe: ContractContext;
-      try {
-        probe = await open(candidate);
-      } catch (error) {
-        creationError ??= error;
-        continue;
+    const selected = await selectAuthType(openUnder, action, inputs[0], authTypes);
+    const open = (options?: OpenOptions) => openUnder(selected, options);
+    const hasOverrides = (fixture.responses?.length ?? 0) > 0;
+    const baselineOf = async (input: unknown): Promise<Baseline | undefined> => {
+      const runs = async (overrides: boolean) =>
+        (await open({ overrides })).runAction(action, input).then(
+          () => true,
+          () => false
+        );
+      if (await runs(false)) {
+        return { overrides: false, overridden: new Set(), allOverridden: false };
       }
-      fallback ??= candidate;
-      await probe.runAction(action, inputs[0]).catch(() => undefined);
-      if (probe.mock.calls.some(({ token }) => !token)) {
-        selected = candidate;
-        break;
+      if (!hasOverrides) {
+        return undefined;
       }
-    }
-    selected ??= fallback;
-    if (selected === undefined) {
-      throw creationError instanceof Error ? creationError : new Error(String(creationError));
-    }
-    const authTypeToRun = selected;
-    const runsWith = async (selectedAuthType: string, input: unknown, overrides: boolean) =>
-      (await open(selectedAuthType, { overrides })).runAction(action, input).then(
-        () => true,
-        () => false
-      );
-    // Whether the action runs with its fixture's `responses`, and which operations they answered.
-    const runWithOverrides = async (selectedAuthType: string, input: unknown) => {
-      const { runAction, mock } = await open(selectedAuthType);
+      const { runAction, mock } = await open();
       const works = await runAction(action, input).then(
         () => true,
         () => false
       );
+      if (!works) {
+        return undefined;
+      }
       const vendorCalls = mock.calls.filter(
         ({ token, protocolMessage }) => !token && !protocolMessage
       );
-      const overridden = new Set(
-        vendorCalls
-          .filter(({ responseSource }) => responseSource === 'fixture')
-          .map(httpOperationOf)
-          .filter((operation): operation is MatchedOperation => operation !== undefined)
-          .map(operationLabel)
-      );
       return {
-        works,
+        overrides: true,
+        overridden: new Set(
+          vendorCalls
+            .filter(({ responseSource }) => responseSource === 'fixture')
+            .map(httpOperationOf)
+            .filter((operation): operation is MatchedOperation => operation !== undefined)
+            .map(operationLabel)
+        ),
         allOverridden:
           vendorCalls.length > 0 &&
           vendorCalls.every(({ responseSource }) => responseSource === 'fixture'),
-        overridden,
       };
     };
+    const underCheck: ActionUnderCheck = { action, inputs, open, baselineOf };
 
     if (enabled('boundary')) {
-      const messages = new Set<string>();
-      let boundarySkipped = false;
-      for (const input of inputs) {
-        // A run that fails with typical responses has a problem of its own: its input, its
-        // config or the transport, which the recorder reports.
-        const works = await runsWith(authTypeToRun, input, false);
-        let overrides = false;
-        if (!works) {
-          // An action that needs its fixture's `responses` to run keeps them, and only the
-          // responses they don't cover are at the bounds; with none left, there's nothing to vary.
-          const withOverrides = hasOverrides
-            ? await runWithOverrides(authTypeToRun, input)
-            : undefined;
-          if (!withOverrides?.works) {
-            continue;
-          }
-          if (withOverrides.allOverridden) {
-            boundarySkipped = true;
-            continue;
-          }
-          overrides = true;
-        }
-        const { runAction, exceeded, mock } = await open(authTypeToRun, {
-          sampling: 'boundary',
-          overrides,
-        });
-        let failure: unknown;
-        let failed = false;
-        try {
-          await runAction(action, input);
-        } catch (error) {
-          failed = true;
-          failure = error;
-        }
-        if (exceeded()) {
-          messages.add(`Sent more than ${MAX_REQUESTS} requests`);
-        } else if (
-          failed &&
-          // The mock refused a request the handler built from the response: the recorder's
-          // domain, as the mock can't tell a handler's bug from its own limits.
-          !mock.calls.some(({ token, status }) => !token && status >= 400)
-        ) {
-          messages.add(errorMessage(failure));
-        }
-      }
-      for (const message of messages) {
-        findings.push({ kind: 'boundary-failure', action, message });
-      }
-      if (boundarySkipped) {
-        findings.push({ kind: 'check-skipped', action, check: 'boundary' });
-      }
+      findings.push(...(await checkBoundary(underCheck)));
     }
-
     if (!enabled('pagination') && !enabled('errors')) {
       continue;
     }
-    // The operations the action calls, found with every input and typical responses, each with
-    // the first input that reaches it and the requests it got. A handler that throws on them
-    // still counts for the requests it made first.
-    const discovered = new Map<
-      string,
-      { operation: MatchedOperation; input: unknown; requests: ContractRequest[] }
-    >();
-    for (const input of inputs) {
-      const seen: Array<{ operation: ContractOperation; request: ContractRequest }> = [];
-      const probe = await open(authTypeToRun, {
-        respond: (operation, request, context) => {
-          seen.push({ operation, request });
-          return context.next();
-        },
-      });
-      await probe.runAction(action, input).catch(() => undefined);
-      for (const call of probe.mock.calls.filter(({ token }) => !token)) {
-        const operation = httpOperationOf(call);
-        const key = operation && operationLabel(operation);
-        if (operation && key !== undefined && !discovered.has(key)) {
-          discovered.set(key, {
-            operation,
-            input,
-            requests: seen
-              .filter((entry) => isOperation(entry.operation, operation))
-              .map(({ request }) => request),
-          });
-        }
-      }
-    }
-
+    const discovered = await discoverOperations(underCheck);
+    const optOuts = createOptOuts(action, fixture);
     if (enabled('pagination')) {
-      for (const { operation, input, requests: asked } of discovered.values()) {
-        const paginated = pagination.find((entry) => sameOperation(entry.operation, operation));
-        if (!paginated || isOptedOut('pagination', operation)) {
-          continue;
-        }
-        const pageSize = pageSizeOf(paginated, asked);
-        // Two and a half pages, or one and a bit where pages are too large for that.
-        const several = pageSize * 2 + 1 <= MAX_COLLECTION_SIZE ? pageSize * 2 + 1 : pageSize + 1;
-        const sizes = [...new Set([0, 1, pageSize, several])].filter(
-          (size) => size <= MAX_COLLECTION_SIZE
-        );
-        // A handler that fails with typical responses too has a problem other than paging.
-        let baselineFailed = !(await runsWith(authTypeToRun, input, false));
-        let overrides = false;
-        if (baselineFailed && hasOverrides) {
-          // An action that needs its fixture's `responses` to run keeps them, unless one answers
-          // the paginated operation itself, which then can't be paged.
-          const withOverrides = await runWithOverrides(authTypeToRun, input);
-          if (withOverrides.works) {
-            if (withOverrides.overridden.has(operationLabel(operation))) {
-              findings.push({
-                kind: 'check-skipped',
-                action,
-                check: 'pagination',
-                operation: operationLabel(operation),
-              });
-              continue;
-            }
-            overrides = true;
-            baselineFailed = false;
-          }
-        }
-        const { itemsPath } = paginated.pagination.response;
-        for (const collectionSize of sizes) {
-          const bound = Math.ceil(collectionSize / pageSize) + EXTRA_REQUESTS;
-          let requests = 0;
-          let exceeded = false;
-          const served: unknown[] = [];
-          const respond: Responder = async (target, _request, context) => {
-            if (!isOperation(target, operation)) {
-              return context.next();
-            }
-            requests++;
-            if (requests > bound) {
-              exceeded = true;
-              return {
-                statusCode: 500,
-                headers: JSON_HEADERS,
-                body: { error: 'The handler requested more pages than the collection has' },
-              };
-            }
-            const response = await context.next();
-            // An empty path means the body is the collection.
-            const items = itemsPath === '' ? response.body : get(response.body, itemsPath);
-            served.push(...(Array.isArray(items) ? items : []));
-            return response;
-          };
-          const { runAction } = await open(authTypeToRun, {
-            respond,
-            collectionSize,
-            overrides,
-          });
-          const base = { action, operation: operationLabel(operation), collectionSize };
-          let result: unknown;
-          let failure: string | undefined;
-          try {
-            result = await runAction(action, input);
-          } catch (error) {
-            failure = errorMessage(error);
-          }
-          if (exceeded) {
-            findings.push({ kind: 'pagination-unbounded', ...base, requests });
-            continue;
-          }
-          if (failure !== undefined) {
-            if (!baselineFailed) {
-              findings.push({ kind: 'pagination-failure', ...base, message: failure });
-            }
-            continue;
-          }
-          // A single request leaves paging to the caller, so the first page is all there is.
-          if (requests > 1 && served.length < collectionSize) {
-            findings.push({ kind: 'pagination-incomplete', ...base, served: served.length });
-          }
-          // Only a result that has some of the items but not all counts, as a handler may
-          // transform items until none of their values are left to find. Whole values are
-          // compared, as `item-1` isn't in a result that has only `item-10`.
-          const present = scalarsOf(result);
-          const found = identifiersOf(served)
-            .filter((identifiers) => identifiers.length > 0)
-            .map((identifiers) => identifiers.some((identifier) => present.has(identifier)));
-          const missing = found.some(Boolean) ? found.filter((here) => !here).length : 0;
-          if (missing > 0) {
-            findings.push({ kind: 'pagination-dropped-items', ...base, missing });
-          }
-        }
-      }
+      findings.push(...(await checkPagination(underCheck, discovered, pagination, optOuts)));
+      findings.push(...optOuts.unused('pagination'));
     }
-
     if (enabled('errors')) {
-      const { mock } = await open(authTypeToRun);
-      for (const { operation, input } of discovered.values()) {
-        const target = mock.operations.find(
-          (candidate) => candidate.protocol === 'openapi' && sameOperation(candidate, operation)
-        );
-        const described =
-          target?.protocol === 'openapi'
-            ? mock.describeOperation(target.id, { source: target.source })
-            : undefined;
-        const declared = declaredErrorStatuses(
-          (described?.responses ?? []).map(({ status }) => status)
-        );
-        // Other declared statuses count too, and a 404 only for actions that change something.
-        const statuses = [
-          ...new Set([
-            ...FAILURE_STATUSES,
-            ...declared.filter(
-              (status) => status !== NOT_FOUND || connector.actions[action].scope !== 'read'
-            ),
-          ]),
-        ]
-          .filter((status) => !isOptedOut('errors', operation, status))
-          .sort((a, b) => a - b);
-        for (const status of statuses) {
-          const body = { message: `contract-mock: ${status} from the vendor` };
-          const respond: Responder = async (candidate, _request, context) =>
-            isOperation(candidate, operation)
-              ? { statusCode: status, headers: JSON_HEADERS, body }
-              : context.next();
-          const { runAction } = await open(authTypeToRun, { respond });
-          const base = { action, operation: operationLabel(operation), status };
-          try {
-            await runAction(action, input);
-            findings.push({ kind: 'error-swallowed', ...base });
-          } catch (error) {
-            if (isCrash(error)) {
-              findings.push({ kind: 'error-crash', ...base, message: errorMessage(error) });
-            }
-          }
-        }
-      }
-    }
-
-    for (const mode of ['pagination', 'errors'] as const) {
-      if (enabled(mode)) {
-        findings.push(...unusedOptOuts(mode));
-      }
+      const { scope } = connector.actions[action];
+      findings.push(...(await checkErrors(underCheck, discovered, scope, optOuts)));
+      findings.push(...optOuts.unused('errors'));
     }
   }
   return findings;
