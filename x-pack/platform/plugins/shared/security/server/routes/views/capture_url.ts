@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { urlString, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 
@@ -17,7 +17,9 @@ export function defineCaptureURLRoutes({ httpResources }: RouteDefinitionParams)
     {
       path: '/internal/security/capture-url',
       validate: {
-        query: schema.object({ next: schema.maybe(schema.string()) }, { unknowns: 'ignore' }),
+        query: z
+          .object({ next: urlString.warn({ label: 'security.capture_url.next' }).optional() })
+          .default({}),
       },
       options: { excludeFromOAS: true },
       security: {
