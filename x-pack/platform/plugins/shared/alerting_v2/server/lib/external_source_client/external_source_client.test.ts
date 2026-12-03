@@ -463,13 +463,48 @@ describe('ExternalSourceClient', () => {
   });
 
   describe('deleteExternalSource', () => {
-    it('deletes the external source', async () => {
+    it('reads and then deletes the external source', async () => {
+      savedObjectService.get.mockResolvedValue(storedDoc());
+
       await client.deleteExternalSource({ id: 'import-1' });
 
+      expect(savedObjectService.get).toHaveBeenCalledWith('import-1');
       expect(savedObjectService.delete).toHaveBeenCalledWith({ id: 'import-1' });
     });
 
-    it('throws EXTERNAL_SOURCE_NOT_FOUND when the external source does not exist', async () => {
+    it('throws EXTERNAL_SOURCE_NOT_FOUND without deleting when the external source does not exist', async () => {
+      savedObjectService.get.mockRejectedValue(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,
+          'missing'
+        )
+      );
+
+      const error = await client.deleteExternalSource({ id: 'missing' }).catch((e) => e);
+
+      expect(getBoomData(error)).toEqual({
+        code: ALERTING_ERROR_CODES.EXTERNAL_SOURCE_NOT_FOUND,
+        details: { external_source_id: 'missing' },
+      });
+      expect(savedObjectService.delete).not.toHaveBeenCalled();
+    });
+
+    it('throws EXTERNAL_SOURCE_NOT_FOUND without deleting a source of an unsupported type', async () => {
+      savedObjectService.get.mockResolvedValue(
+        storedDoc({ attributes: storedAttributes({ type: 'unsupported' }) })
+      );
+
+      const error = await client.deleteExternalSource({ id: 'import-1' }).catch((e) => e);
+
+      expect(getBoomData(error)).toEqual({
+        code: ALERTING_ERROR_CODES.EXTERNAL_SOURCE_NOT_FOUND,
+        details: { external_source_id: 'import-1' },
+      });
+      expect(savedObjectService.delete).not.toHaveBeenCalled();
+    });
+
+    it('throws EXTERNAL_SOURCE_NOT_FOUND when the source is deleted between the read and the delete', async () => {
+      savedObjectService.get.mockResolvedValue(storedDoc());
       savedObjectService.delete.mockRejectedValue(
         SavedObjectsErrorHelpers.createGenericNotFoundError(
           EXTERNAL_SOURCE_SAVED_OBJECT_TYPE,

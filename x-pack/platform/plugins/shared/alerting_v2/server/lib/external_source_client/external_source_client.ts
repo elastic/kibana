@@ -196,6 +196,9 @@ export class ExternalSourceClient {
 
   @withApm
   public async deleteExternalSource({ id }: { id: string }): Promise<void> {
+    // Read first so a source of an unsupported type is a 404 here too, matching get, update and find.
+    await this.getExistingExternalSource(id);
+
     try {
       await this.externalSourceSavedObjectService.delete({ id });
     } catch (e) {
