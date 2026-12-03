@@ -766,7 +766,6 @@
     "@kbn/event-log-fixture-plugin": "workspace:*",
     "@kbn/event-log-plugin": "workspace:*",
     "@kbn/event-stacktrace": "workspace:*",
-    "@kbn/expandable-flyout": "workspace:*",
     "@kbn/exploratory-view-example-plugin": "workspace:*",
     "@kbn/exploratory-view-plugin": "workspace:*",
     "@kbn/expression-gauge-plugin": "workspace:*",

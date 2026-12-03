@@ -106,8 +106,7 @@ const FIRST_RECORD_PAGINATION = {
 /**
  * Standalone host details flyout content (for use with the entity flyout API).
  *
- * Runs the same data hooks as the v1 `HostPanel`, but without the expandable-flyout
- * navigation or preview-mode handling. Detail panels (risk inputs, graph view, etc.)
+ * Detail panels (risk inputs, graph view, etc.)
  * open as separate system flyouts via `useFlyoutApi`.
  */
 export const Host: FC<HostProps> = memo(function Host({
