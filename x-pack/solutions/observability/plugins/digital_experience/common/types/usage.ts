@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type { FrustrationCounts } from '../frustration';
 
 /** A page and the page loads of it. */
@@ -109,6 +110,11 @@ export interface ApplicationUsage {
 /** The usage of one application, with its environments. */
 export interface ApplicationUsageResponse extends ApplicationUsage {
   serviceName: string;
+  /**
+   * The query of the session summaries that the breakdowns, their segments and `hasCountryVitals`
+   * read, which the country map reads too; `null` when they come from the events.
+   */
+  summariesQuery: estypes.QueryDslQueryContainer | null;
   /** The environments with browser data, whatever the `environment` filter, for the picker. */
   environments: string[];
 }

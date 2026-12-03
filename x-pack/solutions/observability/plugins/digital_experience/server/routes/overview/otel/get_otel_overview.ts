@@ -12,9 +12,9 @@ import type { ApplicationOverviewResponse } from '../../../../common/types/overv
 import { sortEnvironments } from '../../../lib/helpers/environment';
 import { pickerEnvironments } from '../../../lib/otel/environments';
 import { toFilterOptions } from '../../../lib/otel/overview_filters';
+import { summariesCoverPeriod } from '../../../services/sessions/summaries_cover';
 import type { SummariesReach } from '../../../services/sessions/summaries_reach';
 import { OVERVIEW_SEARCH_SPAN_NAME } from '../constants';
-import { summariesCoverPeriod } from './get_otel_overview_kpis';
 import type { OverviewSearchParams } from './search_requests';
 import { logsSearch } from './search_requests';
 import type { OverviewLogsAggregations } from './search_responses';

@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
@@ -68,12 +69,14 @@ const renderPanel = ({
   isUsageLoading = false,
   usageError,
   lastReloadRequestTime,
+  summariesQuery = null,
 }: {
   hasCountryData?: boolean;
   countries?: Breakdowns['countries'];
   isUsageLoading?: boolean;
   usageError?: Error;
   lastReloadRequestTime?: number;
+  summariesQuery?: estypes.QueryDslQueryContainer | null;
 } = {}) =>
   render(
     <EuiProvider>
@@ -88,6 +91,7 @@ const renderPanel = ({
         sessionsHref={sessionsHref}
         onSelectFilter={onSelectFilter}
         lastReloadRequestTime={lastReloadRequestTime}
+        summariesQuery={summariesQuery}
       />
     </EuiProvider>
   );
@@ -124,6 +128,30 @@ describe('AudienceMapPanel', () => {
     expect(stateOf(props)).toContain('== \\"lcp\\"');
     expect(stateOf(props)).toContain('production');
     expect(stateOf(props)).toContain('filter_browser IN (\\"Chrome\\")');
+  });
+
+  it('maps the p75 of the session summaries the usage read, merging their histograms', () => {
+    const summariesQuery = { bool: { filter: [{ term: { 'service.name': 'shop' } }] } };
+    renderPanel({ hasCountryData: true, summariesQuery });
+
+    const { attributes } = lastProps();
+    const state = stateOf(lastProps());
+    expect(attributes.visualizationType).toBe('lnsChoropleth');
+    expect(state).toContain('"sourceField":"web_vital_histograms.lcp"');
+    expect(state).toContain('"operationType":"percentile"');
+    expect(state).toContain('"sourceField":"geo.country_iso"');
+    expect(state).not.toContain('esql');
+    expect(JSON.stringify(attributes.state.filters)).toContain('"service.name":"shop"');
+    expect(JSON.stringify(attributes.state.adHocDataViews)).toContain(
+      'digital-experience-sessions-browser-*'
+    );
+  });
+
+  it('waits for the usage, which tells whether the map reads the summaries or the events', () => {
+    renderPanel({ hasCountryData: true, isUsageLoading: true });
+
+    expect(screen.getByTestId('digitalExperienceOverviewAudienceMapLoading')).toBeInTheDocument();
+    expect(EmbeddableComponent).not.toHaveBeenCalled();
   });
 
   it('is a region map of the world countries', () => {

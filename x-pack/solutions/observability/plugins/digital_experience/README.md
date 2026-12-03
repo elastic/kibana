@@ -792,28 +792,59 @@ new events. Until then the API exposes it as `hasReplay: null`, which is not the
 KPIs, their first reader, expect every summary to have them. A summaries index built before them
 has to be deleted, and the task rebuilds it with them.
 
-The Overview KPIs read the summaries only when they cover both periods (`summariesCover`, with the
+The Overview reads the summaries only for a time range they cover (`summaries_cover.ts`, with the
 task's checkpoint and lag threshold from `getSummariesReach`):
 
-- The previous period must start within the 30 days the summaries are kept, so the last 15 days
-  is the longest range they answer.
-- A range the summaries reach the end of reads them, however short.
+- The range must be at least a day long (`MIN_SUMMARIES_RANGE_MS`), past or up to now. A session
+  counts with all its events, also those outside the range, which a day hides and an hour doesn't.
+- It must start within the 30 days the summaries are kept. The KPIs compare it with the period
+  before (`summariesCover`), which must start within them too, so the last 15 days is the longest
+  range they answer; the panels below have no previous period (`summariesCoverPeriod`), so up to
+  the last 30 days.
 - A range they don't reach the end of, such as one up to now, reads them only when 1% of it is at
   least the lag threshold (`sessionsLagThresholdSeconds`, five minutes with the default schedule),
-  and only while they reach within that 1% of its end. A shorter range always reads the events, so
-  that refreshing it doesn't switch it between the two sources, which count differently. With the
-  default schedule, that is any range up to now shorter than about 8 hours 20 minutes.
+  and only while they reach within that 1% of its end, so that refreshing it doesn't switch it
+  between the two sources. With the default schedule a day is enough; a slower schedule needs a
+  longer range.
 
-Summaries being rebuilt for another version read the events too. The scorecard always reads the
-events: its baseline reaches back further than the summaries are kept, and its periods compare
-only on the same source.
+Summaries being rebuilt for another version, a page filter or a KQL query read the events too. The
+scorecard always reads the events: its baseline reaches back further than the summaries are kept,
+and its periods compare only on the same source.
 
-The Overview's Core Web Vitals panel reads the summaries by the same rules, for the time range
-alone (`summariesCoverPeriod`), so up to the last 30 days: the p75 of each vital merges the
-sessions' `web_vital_histograms`, and the ratings add up their `web_vital_samples`, of the sessions
-that overlap the range. The summaries are searched first, and the logs search then leaves the vitals
-out (`withWebVitals`). A page filter or a KQL query, or a range without sessions, reads the vitals
-from the events, like the load time trend and the filter options always do.
+Read from the summaries by those rules, of the sessions that overlap the range:
+
+- The KPI row.
+- The Core Web Vitals panel: the p75 of each vital merges the sessions' `web_vital_histograms`, and
+  the ratings add up their `web_vital_samples`. The logs search then leaves the vitals out
+  (`withWebVitals`).
+- The breakdowns and their segments (`sessions_breakdowns.ts`): the page loads, LCP and INP p75 and
+  JS errors of each browser, system, device and country. The usage search then leaves them out
+  (`withBreakdowns`), and the usage response carries the summaries' query (`summariesQuery`).
+- The country map, which takes that query: a Lens region map on a data view of the summaries, with
+  the p75 of `web_vital_histograms`. ES|QL can't take a percentile of a `histogram` field, and the
+  p75 of the sessions' own p75s was 3% to 6% off at the median and up to 88% for a country. The map
+  waits for the usage to know which source to draw.
+
+Checked against the events on 48 hours of synthtrace data (typical and long sessions), two apps:
+
+| Range | Page loads (worst row) | LCP / INP p75 (worst row) | JS errors (worst row) |
+| --- | --- | --- | --- |
+| 1 hour up to now | +15 to +26% | up to 10% | up to 60% |
+| past 2 hours | +13 to +30% | up to 11% | up to 51% |
+| 8 to 12 hours | +2 to +11% | within 2.5% | up to 42% |
+| 24 hours | within 1.9% | within 1.6% | within 6% |
+| 46 hours | within 0.8% | within 1% | within 1.7% |
+
+The country map's p75 from the histograms was within 0.5% of the events at the median and 3.2% for
+any country over 24 hours and more.
+
+The sessions trend stays on the events. It counts a session in each bucket it has an event in, and
+the summaries know only when a session starts and ends: counting the sessions that overlap each
+bucket matched the events exactly with buckets of 30 minutes or more, but was 4% to 70% higher at
+the median with shorter ones, where a session's idle gaps cover whole buckets. Lens can't count
+overlaps either, as neither ES|QL nor a data view can spread a session over the buckets it spans.
+The page loads, load time and vitals trends, the top pages, clicks and frustration, and the JS
+errors need single events.
 
 **Sampling.** A summary keeps the share of sessions EDOT Browser records (`session.sampling_rate`,
 1 when the SDK reports none), the lowest rate of the session's events: the replay records carry no

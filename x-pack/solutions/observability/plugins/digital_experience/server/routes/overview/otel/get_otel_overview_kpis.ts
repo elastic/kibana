@@ -10,7 +10,6 @@ import { termQuery } from '@kbn/es-query';
 import { TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import { getPreviousPeriod, toComparedValue } from '../../../../common/mobile/kpis';
 import { BROWSER_SDK_LANGUAGE } from '../../../../common/otel_data';
-import { isWithinSessionsRetention, SESSIONS_LOOKBACK_DAYS } from '../../../../common/sessions';
 import {
   DEFAULT_OVERVIEW_PERCENTILE,
   type OverviewFilters,
@@ -20,6 +19,7 @@ import type { ApplicationOverviewKpisResponse } from '../../../../common/types/o
 import { runEsql, timeFilter } from '../../../lib/esql';
 import { serviceDocuments } from '../../../lib/otel/queries';
 import type { SummariesReach } from '../../../services/sessions/summaries_reach';
+import { summariesCover } from '../../../services/sessions/summaries_cover';
 import type { ApplicationSearch } from '../../application_tab_route';
 import { extrapolatedCount } from '../../../../common/session_sampling';
 import { overviewDiscoverQueries } from './discover_queries';
@@ -33,48 +33,6 @@ import { getSessionsKpis, type SessionsKpisRow } from './sessions_kpis';
 import { canReadSummaries } from './summary_filters';
 
 const NANOSECONDS_PER_MILLISECOND = 1_000_000;
-
-/**
- * The largest share of the time range, at its end, that the summaries may leave out. They stop a
- * minute or two before now, which a day hides but an hour doesn't, and the events of a range that
- * short are cheap to read.
- */
-export const MAX_UNSUMMARIZED_SHARE = 0.01;
-
-/**
- * Whether the summaries can give `start`-`end`. They must be kept from its start. A range they
- * don't reach the end of, such as one up to now, takes them only when its share they may leave out
- * is at least as long as their lag threshold: then their usual lag never switches a refreshed range
- * between them and the events, which count differently.
- */
-export const summariesCoverPeriod = (
-  start: number,
-  end: number,
-  summaries: SummariesReach | null,
-  now: number = Date.now()
-): boolean => {
-  if (!summaries || !isWithinSessionsRetention(start, SESSIONS_LOOKBACK_DAYS, now)) {
-    return false;
-  }
-  if (end <= summaries.until) {
-    return true;
-  }
-  const allowance = MAX_UNSUMMARIZED_SHARE * (end - start);
-  return allowance >= summaries.lagThresholdMs && end - summaries.until <= allowance;
-};
-
-/**
- * Whether the summaries can give the KPIs of `start`-`end` and of the period before it: they cover
- * the range (`summariesCoverPeriod`) and are kept for the whole previous period too.
- */
-export const summariesCover = (
-  start: number,
-  end: number,
-  summaries: SummariesReach | null,
-  now: number = Date.now()
-): boolean =>
-  summariesCoverPeriod(start, end, summaries, now) &&
-  isWithinSessionsRetention(getPreviousPeriod(start, end).start, SESSIONS_LOOKBACK_DAYS, now);
 
 /** A ratio, `null` without anything to divide by. */
 const ratioOf = (count: number, total: number): number | null => (total > 0 ? count / total : null);

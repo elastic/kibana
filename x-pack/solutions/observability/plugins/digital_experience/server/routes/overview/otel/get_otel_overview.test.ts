@@ -333,9 +333,10 @@ describe('getOtelOverview', () => {
   describe('with the session summaries', () => {
     const MINUTE = 60_000;
     const HOUR = 60 * MINUTE;
+    const DAY = 24 * HOUR;
     const NOW = Date.UTC(2026, 10, 20, 12);
-    // An hour that ended before the summaries' checkpoint.
-    const PERIOD = { ...PARAMS, start: NOW - 2 * HOUR, end: NOW - HOUR };
+    // A day, the shortest range the summaries give, that ended before their checkpoint.
+    const PERIOD = { ...PARAMS, start: NOW - 2 * DAY, end: NOW - DAY };
     const summaries = { until: NOW - 2 * MINUTE, lagThresholdMs: 5 * MINUTE };
 
     // A summed vital whose `good` samples are good and the rest poor.
@@ -434,7 +435,11 @@ describe('getOtelOverview', () => {
     it.each([
       ['a KQL query', { kuery: { term: { 'user.id': 'u-1' } } }],
       ['a page filter', { filters: { pageUrl: [{ value: '/cart', exclude: false }] } }],
-      ['summaries that lag more than 1% of a range up to now', { start: NOW - HOUR, end: NOW }],
+      ['a range shorter than a day', { start: NOW - 2 * DAY, end: NOW - DAY - HOUR }],
+      [
+        'summaries that lag more than 1% of a range up to now',
+        { start: NOW - DAY, end: NOW, summaries: { ...summaries, until: NOW - 20 * MINUTE } },
+      ],
       ['summaries that are not there or are rebuilt', { summaries: null }],
     ])('reads the web vitals from the logs alone with %s', async (_name, narrowing) => {
       const esClient = setup({ logs: logsAggregations({ vitals: { lcp: vital(3000, 5) } }) });
