@@ -1,5 +1,5 @@
 {
-  "sha1": "001a016a63bd81d22b7f2977d157a67ed5a39c79",
+  "sha1": "5794da48291e58b5a7b73905f54c549de44f9a06",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -42,8 +42,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/agent_tamper_protection_tier_access.spec.ts",
-        "line": 67,
-        "column": 27
+        "line": 55,
+        "column": 42
       }
     },
     {
@@ -56,8 +56,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/agent_tamper_protection_tier_access.spec.ts",
-        "line": 84,
-        "column": 19
+        "line": 71,
+        "column": 38
       }
     },
     {

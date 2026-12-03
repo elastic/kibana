@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KiJsonValue } from '@kbn/context-engine-common';
 import type { KiStatus } from '../ki_lifecycle_status';
 import type { KiTypeCount } from './ai_indices';
 import type { KiReferenceRelation } from '../step_types/ki';
@@ -58,9 +59,6 @@ export interface KiHistogramResponse {
   /** One bucket per day, oldest first, days without KIs included. */
   buckets: KiHistogramBucket[];
 }
-
-export type KiJsonPrimitive = string | number | boolean | null;
-export type KiJsonValue = KiJsonPrimitive | KiJsonValue[] | { [key: string]: KiJsonValue };
 
 export interface KiDocumentProvenanceWriter {
   uri?: string;
