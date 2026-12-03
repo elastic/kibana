@@ -17,6 +17,7 @@ export { CAUSAL_STRATEGY_IDS } from './src/shared/recovery_due_diligence/causal_
 export { keepHeadAndTail } from './src/utils/keep_head_and_tail';
 export { ALLOWED_SCORE_TAGS } from './src/utils/score_tags';
 export { MAX_EXPLANATION_LENGTH } from './src/utils/run_judge';
+export { createToolCallHealthJudge } from './src/online/tool_call_health';
 export { createDecisionTreeInfluenceJudge } from './src/online/decision_tree_influence';
 export { createMemoryInfluenceJudge } from './src/online/memory/influence';
 export { createWikiPageInfluenceJudge } from './src/online/wiki/page_influence';

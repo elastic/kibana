@@ -25,7 +25,7 @@ On round registrations, `subject` identifies what the judge grades. Use `'round'
 
 `await getOfflineDatasetJudges(invoke, { reference: 'golden' })` loads the goal-pass and cause-completeness judges and creates fresh per-experiment caches. `getInvestigationRoundJudges(readers, { subject: 'round', reference: 'none' })` selects judges for an ordinary round. Registering runtime judges leaves the offline implementations unloaded.
 
-Register both runners on the same entry when they cover the same metric. Tool-call health has [offline](src/offline/tool_call_health) and [online](src/online/tool_call_health) implementations with distinct prompts and transcript formats. Both use one model call for the failed and empty counts. Offline explanations give the reason for each flagged step. Online explanations summarize the flagged calls.
+Register both runners on the same entry when they cover the same metric. Tool-call health has [offline](src/offline/tool_call_health) and [online](src/online/tool_call_health) implementations with distinct prompts and transcript formats. Both use one model call for the failed and empty counts. Offline explanations give the reason for each flagged step. The online judge also tags failures by cause and uses the investigation agent’s instructions and connector guides to explain when its own guidance contributed.
 
 The recovery judges share prompts, validation and grading. The offline recovery suite excludes chat and incident records from its allowed evidence families and reports root-cause evidence as one aggregate score. Each offline recovery registration declares its score kind and direction. Each runner handles its own model attribution, retries and reporting.
 

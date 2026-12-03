@@ -8,6 +8,7 @@
 import {
   MAX_ATTRIBUTE_NAME_LENGTH,
   MAX_ATTRIBUTES_PER_SOURCE,
+  MAX_DEFAULT_COLUMNS,
   MAX_DISPLAY_LABEL_LENGTH,
   MAX_DISPLAY_LABELS,
   MAX_FIELD_PATH_LENGTH,
@@ -291,6 +292,78 @@ describe('dynamicBlockSchema', () => {
         ['displayLabels', 1, 'name'],
         ['suggestedFilters', 1],
       ]);
+    });
+  });
+
+  describe('defaultColumns', () => {
+    const withNames = (names: unknown) =>
+      dynamicBlockSchema.safeParse({ sources: [source()], defaultColumns: names });
+    const names = (count: number) => Array.from({ length: count }, (_, index) => `a${index}`);
+
+    it('is optional', () => {
+      expect(
+        dynamicBlockSchema.safeParse({ sources: [source()] }).data?.defaultColumns
+      ).toBeUndefined();
+    });
+
+    it('accepts an empty list', () => {
+      expect(withNames([]).success).toBe(true);
+    });
+
+    it('keeps the names in the order given, so the first column leads the row', () => {
+      expect(withNames(['host.name', 'host.hostname', 'host.id']).data?.defaultColumns).toEqual([
+        'host.name',
+        'host.hostname',
+        'host.id',
+      ]);
+    });
+
+    it('rejects a name listed twice, with a path to the duplicate', () => {
+      const result = withNames(['host.name', 'host.id', 'host.name']);
+
+      expect(result.success).toBe(false);
+      expect(issuePaths(result)).toEqual([['defaultColumns', 2]]);
+      expect(result.error?.issues[0].message).toMatch(/listed more than once/);
+    });
+
+    it('rejects a name that is not a field path', () => {
+      expect(withNames(['host name']).success).toBe(false);
+    });
+
+    it(`accepts a name of ${MAX_FIELD_PATH_LENGTH} characters and rejects one more`, () => {
+      expect(withNames(['a'.repeat(MAX_FIELD_PATH_LENGTH)]).success).toBe(true);
+      expect(withNames(['a'.repeat(MAX_FIELD_PATH_LENGTH + 1)]).success).toBe(false);
+    });
+
+    it(`accepts ${MAX_DEFAULT_COLUMNS} names and rejects one more`, () => {
+      expect(withNames(names(MAX_DEFAULT_COLUMNS)).success).toBe(true);
+      expect(withNames(names(MAX_DEFAULT_COLUMNS + 1)).success).toBe(false);
+    });
+  });
+
+  describe('suggestedFilters and defaultColumns together', () => {
+    it('reports a duplicate in each list under its own path, and a name may appear in both lists', () => {
+      const result = dynamicBlockSchema.safeParse({
+        sources: [source({ attributes: [attribute()] })],
+        suggestedFilters: ['os_name', 'os_name'],
+        defaultColumns: ['os_name', 'last_seen', 'os_name'],
+      });
+
+      expect(result.success).toBe(false);
+      expect(issuePaths(result)).toEqual([
+        ['suggestedFilters', 1],
+        ['defaultColumns', 2],
+      ]);
+    });
+
+    it('accepts the same name in both lists', () => {
+      const result = dynamicBlockSchema.safeParse({
+        sources: [source({ attributes: [attribute()] })],
+        suggestedFilters: ['os_name'],
+        defaultColumns: ['os_name', 'last_seen'],
+      });
+
+      expect(result.success).toBe(true);
     });
   });
 

@@ -17,7 +17,7 @@ import { memoryReadJudge } from './online/memory/read';
 import { memoryWriteJudge } from './online/memory/write';
 import { missingDataJudge } from './online/missing_data';
 import { rcaRewardJudge } from './online/rca_reward';
-import { toolCallHealthJudge } from './online/tool_call_health';
+import { createToolCallHealthJudge } from './online/tool_call_health';
 import { createWikiPageInfluenceJudge } from './online/wiki/page_influence';
 import { createWikiPagesReadJudge } from './online/wiki/pages_read';
 import { recoveryJudges } from './shared/recovery_due_diligence';
@@ -86,7 +86,7 @@ const investigationJudgeRegistry: readonly JudgeRegistration[] = [
   {
     subject: 'round',
     reference: 'none',
-    round: toolCallHealthJudge,
+    round: ({ agentText }) => createToolCallHealthJudge(agentText),
     dataset: async (invoke) =>
       (await import('./offline/tool_call_health')).createToolCallHealthEvaluators(invoke),
   },

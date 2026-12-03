@@ -10,6 +10,7 @@ import { getInvestigationRoundJudges } from '..';
 
 it('registers online judges without loading offline judge modules', () => {
   const readers = {
+    agentText: [],
     collectKnowledgeReads: jest.fn(),
     isEvidenceToolCall: jest.fn(),
   };
@@ -22,6 +23,7 @@ it('registers online judges without loading offline judge modules', () => {
 
 it('selects the observed memory activity without an independent reference', () => {
   const readers = {
+    agentText: [],
     collectKnowledgeReads: jest.fn(),
     isEvidenceToolCall: jest.fn(),
   };

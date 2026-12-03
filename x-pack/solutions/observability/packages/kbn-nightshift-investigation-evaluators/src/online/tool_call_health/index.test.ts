@@ -7,7 +7,14 @@
 
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { BoundInferenceClient } from '@kbn/inference-common';
-import { toolCallHealthJudge } from '.';
+import { createToolCallHealthJudge } from '.';
+
+const toolCallHealthJudge = createToolCallHealthJudge([
+  {
+    source: 'connector guide',
+    text: 'Read `/workspace/.connector-docs/elastic.md`. Use `$CONNECTOR_HEADER_AUTHORIZATION`.',
+  },
+]);
 
 const judgeReturning = (args: Record<string, unknown>) =>
   jest.fn().mockResolvedValue({ toolCalls: [{ function: { arguments: args } }] });
@@ -53,6 +60,7 @@ describe('nightshift_tool_call_health', () => {
         score: 1,
         label: '1/2',
         explanation: 'The query was rejected.',
+        metadata: { tags: ['failure:other_error:agent'] },
       },
       {
         name: 'tool_calls_empty',
@@ -61,6 +69,152 @@ describe('nightshift_tool_call_health', () => {
         explanation: 'No hits came back.',
       },
     ]);
+  });
+
+  it("uses the model's cause for a failed call the rules can't explain", async () => {
+    const prompt = judgeReturning({
+      failed_calls: [1, 2],
+      failure_causes: [
+        { call: 1, cause: 'query_error', subject: 'made_up_field' },
+        { call: 2, cause: 'not_a_cause' },
+        { call: 3, cause: 'auth' },
+      ],
+      empty_calls: [],
+    });
+
+    const { scores } = await evaluate(prompt, [
+      {
+        tool_id: 'platform.core.search',
+        arguments: { query: 'checkout errors' },
+        result: [{ type: 'other', data: { text: 'The query did what it could.' } }],
+      },
+      { tool_id: 'platform.core.search', arguments: { query: 'x' }, result: [] },
+    ]);
+
+    // The subject isn't in call 1's arguments, call 2's cause is unknown and call 3 didn't fail.
+    expect(scores[0].metadata).toEqual({ tags: ['failure:query_error:agent'] });
+    expect(scores[0].explanation).toBe('calls 1, 2');
+  });
+
+  it('prefers the model over a generic error, and skips one in a call it did not count', async () => {
+    const prompt = judgeReturning({
+      failed_calls: [1],
+      failure_causes: [{ call: 1, cause: 'rate_limited' }],
+      empty_calls: [2],
+    });
+
+    const { scores } = await evaluate(prompt, [
+      {
+        tool_id: 'platform.core.search',
+        arguments: { query: 'checkout' },
+        result: [{ type: 'error', data: { message: 'The service is busy.' } }],
+      },
+      {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: { command: 'grep -r checkout /workspace/wiki' },
+        result: [{ type: 'error', data: { message: 'Command exited with code 1.' } }],
+      },
+    ]);
+
+    expect(scores[0].metadata).toEqual({ tags: ['failure:rate_limited:environment'] });
+  });
+
+  it('drops a malformed cause without losing the counts', async () => {
+    const prompt = judgeReturning({
+      failed_calls: [1],
+      failure_causes: [{ call: '1' }, { call: 1, cause: 'auth', subject: 7 }],
+      empty_calls: [],
+    });
+
+    const { scores } = await evaluate(prompt, [{ tool_id: 'platform.core.search', result: [] }]);
+
+    expect(prompt).toHaveBeenCalledTimes(1);
+    expect(scores.map(({ name, label }) => ({ name, label }))).toEqual([
+      { name: 'tool_calls_failed', label: '1/1' },
+      { name: 'tool_calls_empty', label: '0/1' },
+    ]);
+    expect(scores[0].metadata).toBeUndefined();
+  });
+
+  it("only keeps a model subject the call's arguments name whole", async () => {
+    const guide = '/workspace/.connector-docs/elastic.md';
+    const header = 'CONNECTOR_HEADER_AUTHORIZATION';
+    const prompt = judgeReturning({
+      failed_calls: [1, 2, 3, 4],
+      failure_causes: [
+        { call: 1, cause: 'missing_path', subject: guide },
+        { call: 2, cause: 'missing_path', subject: guide },
+        { call: 3, cause: 'unresolved_reference', subject: header },
+        { call: 4, cause: 'unresolved_reference', subject: header },
+      ],
+      empty_calls: [],
+    });
+
+    const { scores } = await evaluate(prompt, [
+      {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: { command: `cat ${guide}.bak` },
+        result: [],
+      },
+      {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: { command: `cat \\\n${guide}` },
+        result: [],
+      },
+      {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: { command: `cat /tmp/${header}-backup "${header}"`, connector_id: 'es' },
+        result: [],
+      },
+      {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: {
+          command: `python -c 'import os; print(os.getenv("${header}"))'`,
+          connector_id: 'es',
+        },
+        result: [],
+      },
+    ]);
+
+    // Calls 1 and 3 name something else, so their failures are the agent's.
+    expect(scores[0].metadata).toEqual({
+      tags: [
+        'failure:missing_path:agent',
+        'failure:missing_path:our_text',
+        'failure:unresolved_reference:agent',
+        'failure:unresolved_reference:our_text',
+      ],
+    });
+    expect(scores[0].explanation).toContain(`call 2 used \`${guide}\``);
+    expect(scores[0].explanation).toContain(`call 4 used \`${header}\``);
+  });
+
+  it('keeps a model subject a printenv lookup names in quotes', async () => {
+    const header = 'CONNECTOR_HEADER_AUTHORIZATION';
+    const prompt = judgeReturning({
+      failed_calls: [1],
+      failure_causes: [{ call: 1, cause: 'unresolved_reference', subject: header }],
+      empty_calls: [],
+    });
+
+    const { scores } = await evaluate(prompt, [
+      {
+        tool_id: 'nightshift_sandbox_bash',
+        arguments: { command: `printenv '${header}' >/dev/null`, connector_id: 'es' },
+        result: [],
+      },
+    ]);
+
+    expect(scores[0].metadata).toEqual({ tags: ['failure:unresolved_reference:our_text'] });
+  });
+
+  it('adds no tags when no call failed', async () => {
+    const prompt = judgeReturning({ failed_calls: [], failure_causes: [], empty_calls: [] });
+    const result = [{ type: 'other', data: { stdout: 'ok', stderr: '', exit_code: 0 } }];
+
+    const { scores } = await evaluate(prompt, [{ tool_id: 'nightshift_sandbox_bash', result }]);
+
+    expect(scores[0].metadata).toBeUndefined();
   });
 
   it('scores zero out of the number of calls when the judge finds nothing', async () => {

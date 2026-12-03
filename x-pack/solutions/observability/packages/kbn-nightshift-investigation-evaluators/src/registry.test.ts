@@ -9,6 +9,7 @@ import { getInvestigationRoundJudges, getOfflineDatasetJudges } from './registry
 
 it('selects judges for the reference a caller has', async () => {
   const readers = {
+    agentText: [],
     collectKnowledgeReads: jest.fn(),
     isEvidenceToolCall: jest.fn(),
   };

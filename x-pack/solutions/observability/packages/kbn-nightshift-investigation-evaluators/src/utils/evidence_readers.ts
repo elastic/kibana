@@ -6,6 +6,7 @@
  */
 
 import type { EvidenceRound } from '@kbn/evals-plugin/server';
+import type { AgentText } from '../online/tool_call_health/agent_text';
 
 export type KnowledgeKind = 'wiki' | 'memory' | 'decision_tree';
 
@@ -16,6 +17,7 @@ export interface KnowledgeEvidenceReader {
 }
 
 export interface InvestigationEvidenceReaders extends KnowledgeEvidenceReader {
+  agentText: readonly AgentText[];
   isEvidenceToolCall: (
     toolId: string | undefined,
     args: Record<string, unknown> | undefined

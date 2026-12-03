@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { FAILURE_TAGS } from '../online/tool_call_health/attribute_failures';
 import { STRATEGY_STATUSES } from '../shared/recovery_due_diligence/causal_checklist/prompt';
 import { EVIDENCE_FAMILY_IDS } from '../shared/recovery_due_diligence/evidence_families/families';
 import { CAUSAL_STRATEGY_IDS } from '../shared/recovery_due_diligence/causal_checklist/strategies';
@@ -26,4 +27,5 @@ export const ALLOWED_SCORE_TAGS: ReadonlySet<string> = new Set([
   'unsupported_claim:true',
   'unsupported_claim:false',
   ...EVIDENCE_FAMILY_IDS.map((id) => `family:${id}`),
+  ...FAILURE_TAGS,
 ]);

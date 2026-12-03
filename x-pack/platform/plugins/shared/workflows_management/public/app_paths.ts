@@ -5,5 +5,8 @@
  * 2.0.
  */
 
-export const SECRETS_PATH = '/internal/workflows/secrets';
-export const SECRET_PATH = `${SECRETS_PATH}/{name}`;
+/** Paths of the pages of the app, shared by its routes and the links to them. */
+export const APP_PATHS = {
+  /** Two segments, so that no workflow id, served at `/:id`, can be shadowed by it. */
+  secrets: '/manage/secrets',
+} as const;
