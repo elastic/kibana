@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClientMock } from '@kbn/core/server/mocks';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { MockedLogger } from '@kbn/logging-mocks';
@@ -25,7 +26,14 @@ describe('runSliEmptyIndexCleanup', () => {
 
   const mockDocsCounts = (
     docsCounts: Record<string, number | undefined>,
-    { failedShards = 0, redIndices = [] }: { failedShards?: number; redIndices?: string[] } = {}
+    {
+      failedShards = 0,
+      health = 'green',
+    }: {
+      failedShards?: number;
+      // null leaves the health field out of the response.
+      health?: estypes.HealthStatus | null;
+    } = {}
   ) => {
     esClient.indices.stats.mockResolvedValue({
       _shards: { total: 0, successful: 0, failed: failedShards },
@@ -34,7 +42,7 @@ describe('runSliEmptyIndexCleanup', () => {
         Object.entries(docsCounts).map(([index, count]) => [
           index,
           {
-            ...(redIndices.includes(index) ? { health: 'red' as const } : {}),
+            ...(health === null ? {} : { health }),
             ...(count === undefined
               ? {}
               : { primaries: { docs: { count, total_size_in_bytes: 0 } } }),
@@ -74,13 +82,25 @@ describe('runSliEmptyIndexCleanup', () => {
     await run();
 
     expect(logger.warn).toHaveBeenCalledWith(
-      'Skipping the empty SLI index cleanup: the stats of 1 shards could not be read'
+      'Skipping the empty SLI index cleanup: the shard stats could not all be read (failed shards: 1)'
     );
     expect(esClient.indices.delete).not.toHaveBeenCalled();
   });
 
-  it('keeps a red index', async () => {
-    mockDocsCounts({ [OLD_DATED_INDEX]: 0 }, { redIndices: [OLD_DATED_INDEX] });
+  it.each(['green', 'yellow'] as const)('deletes an empty %s index', async (health) => {
+    mockDocsCounts({ [OLD_DATED_INDEX]: 0 }, { health });
+
+    await run();
+
+    expect(deletedIndices()).toEqual([OLD_DATED_INDEX]);
+  });
+
+  it.each([
+    ['red', 'red'],
+    ['unknown', 'unknown'],
+    ['missing', null],
+  ] as const)('keeps an index whose health is %s', async (_label, health) => {
+    mockDocsCounts({ [OLD_DATED_INDEX]: 0 }, { health });
 
     await run();
 
@@ -117,7 +137,7 @@ describe('runSliEmptyIndexCleanup', () => {
     await run();
 
     expect(deletedIndices()).toEqual([OLD_DATED_INDEX]);
-    expect(logger.info).toHaveBeenCalledWith('Deleting 1 empty dated SLI indices');
+    expect(logger.info).toHaveBeenCalledWith('Deleting empty dated SLI indices (count: 1)');
   });
 
   it('deletes an empty dated index only once its period ends before the 91-day lookback', async () => {

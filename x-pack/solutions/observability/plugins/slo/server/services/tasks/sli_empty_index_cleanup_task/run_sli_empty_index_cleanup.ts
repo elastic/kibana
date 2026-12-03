@@ -41,7 +41,7 @@ export const runSliEmptyIndexCleanup = async ({
   // The stats request succeeds when shards fail, leaving their documents out of the counts.
   if (shards?.failed) {
     logger.warn(
-      `Skipping the empty SLI index cleanup: the stats of ${shards.failed} shards could not be read`
+      `Skipping the empty SLI index cleanup: the shard stats could not all be read (failed shards: ${shards.failed})`
     );
     return;
   }
@@ -49,8 +49,9 @@ export const runSliEmptyIndexCleanup = async ({
   const toDelete = Object.entries(indices)
     .filter(
       ([index, { primaries, health }]) =>
-        // A red index leaves the documents of its unassigned primary shards out of its count.
-        health !== 'red' &&
+        // Only green and yellow guarantee every primary shard is assigned: a red index leaves the
+        // documents of its unassigned primaries out of its count.
+        (health === 'green' || health === 'yellow') &&
         primaries?.docs?.count === 0 &&
         isDatedSliIndexEndedBefore(index, now, SLI_MAX_LOOKBACK_DAYS)
     )
@@ -60,7 +61,7 @@ export const runSliEmptyIndexCleanup = async ({
     return;
   }
 
-  logger.info(`Deleting ${toDelete.length} empty dated SLI indices`);
+  logger.info(`Deleting empty dated SLI indices (count: ${toDelete.length})`);
 
   await deleteSliIndices({ esClient, logger, signal, indices: toDelete });
 };
