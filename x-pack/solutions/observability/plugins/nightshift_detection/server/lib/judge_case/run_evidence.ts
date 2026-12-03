@@ -130,7 +130,7 @@ const toResult = (table: EsqlTable): EvidenceResult => {
 /**
  * Runs a signal's evidence query and returns a bounded result: it holds the first
  * {@link EVIDENCE_MAX_ROWS} rows, with cells cut at {@link EVIDENCE_MAX_CELL_LENGTH}. It never
- * throws: a failure, a timeout and an abort are results. The query runs as stored, not parsed here,
+ * throws: a failure, a timeout and an abort are results. The query is parsed and reprinted
  * with one `LIMIT` of one row more than it holds appended, so `rows_truncated` says there were
  * more; a shard failure or a partial response fails it, so a result with fewer rows than the query
  * matched never passes for the whole.

@@ -276,6 +276,22 @@ describe('buildCase', () => {
       expect(view).not.toHaveProperty('data');
     });
 
+    it('leaves the Alerting v2 fields a stored signal can carry out of the view', async () => {
+      const withAlertFields = {
+        ...signal,
+        alert: { id: 'episode-1', status: 'active', status_count: 3 },
+        routing: { tags: ['nightshift'] },
+        reason: 'the rate stayed above normal',
+      } as unknown as CaseSignal;
+
+      const { signal: view } = await build(withAlertFields);
+
+      expect(view.status).toBe('breached');
+      expect(view).not.toHaveProperty('alert');
+      expect(view).not.toHaveProperty('routing');
+      expect(view).not.toHaveProperty('reason');
+    });
+
     it('has a measure without value or meaning when the signal has none', async () => {
       const { value: _value, ...noValue } = signal.data;
       const { value_is: _is, ...details } = signal.data.details;

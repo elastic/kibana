@@ -154,8 +154,8 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
     scheduled_timestamp: _scheduledTimestamp,
     '@timestamp': _timestamp,
     severity,
+    status,
     data,
-    ...rest
   } = signal;
   const {
     value,
@@ -178,14 +178,14 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
     details,
   } = data;
   const { value_is: valueIs, source_title: sourceTitle, ki_id: _kiId, ...otherDetails } = details;
-  const titleNamesEntity =
+  const isEntityNamedBySourceId =
     entity.type === 'source' && entity.name === sourceId && typeof sourceTitle === 'string';
   return {
     title,
     description,
     importance,
-    entity: { ...entity, name: titleNamesEntity ? sourceTitle : entity.name },
-    ...rest,
+    entity: { ...entity, name: isEntityNamedBySourceId ? sourceTitle : entity.name },
+    status,
     ...(severity ? { severity } : {}),
     window: { from: new Date(bucketStart).toISOString(), to: new Date(bucketEnd).toISOString() },
     measure: {
@@ -196,7 +196,9 @@ const toSignalView = (signal: CaseSignal): CaseSignalView => {
     strategy,
     details: {
       ...otherDetails,
-      ...(sourceTitle !== undefined && !titleNamesEntity ? { source_title: sourceTitle } : {}),
+      ...(sourceTitle !== undefined && !isEntityNamedBySourceId
+        ? { source_title: sourceTitle }
+        : {}),
     },
   };
 };

@@ -171,7 +171,7 @@ describe('toRiseReading', () => {
         value: 11,
         // An hour of the level before, so the rise shows against it; counts, not every line.
         evidence_esql:
-          'FROM logs\n| WHERE message : "timeout"\n| WHERE @timestamp >= "2026-11-20T08:50:00.000Z" AND @timestamp < "2026-11-20T10:31:00.000Z"\n| STATS matches = COUNT(*) BY period = BUCKET(@timestamp, 1 minutes, "2026-11-20T08:50:00.000Z", "2026-11-20T10:31:00.000Z", {"include_empty_buckets": true})\n| SORT period',
+          'FROM logs\n| WHERE message : "timeout"\n| WHERE @timestamp >= "2026-11-20T08:50:00.000Z" AND @timestamp < "2026-11-20T10:31:00.000Z"\n| STATS matches = COUNT(*) BY period = BUCKET(@timestamp, 1 minutes, "2026-11-20T08:50:00.000Z", "2026-11-20T10:31:00.000Z", {"include_empty_buckets": true})\n| SORT period DESC',
         details: expect.objectContaining({
           check: 'lasting_rise',
           value_is: 'median matches per minute over the last 15 minutes',

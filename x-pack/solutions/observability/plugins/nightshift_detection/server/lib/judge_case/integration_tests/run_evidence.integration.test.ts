@@ -22,8 +22,8 @@ const DOCUMENT_COUNT = 7;
 /** A knowledge indicator that keeps `service.name`, which is mapped but never set. */
 const KI_QUERY = `FROM ${INDEX} | WHERE log.level == "error" | KEEP message, log.level, service.name`;
 
-// Proves against a real Elasticsearch that Known failures' evidence queries run as stored, with
-// one limit appended, and are read as rows.
+// Proves against a real Elasticsearch that Known failures' evidence queries run once parsed and
+// reprinted, with one limit appended, and are read as rows.
 describe('runEvidence against Elasticsearch', () => {
   jest.setTimeout(10 * 60 * 1000);
 

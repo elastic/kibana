@@ -21,7 +21,10 @@ type DroppedSignalField =
   | 'space_id'
   | 'scheduled_timestamp'
   | '@timestamp'
-  | 'severity';
+  | 'severity'
+  | 'alert'
+  | 'routing'
+  | 'reason';
 
 /**
  * What a signal measured, as the case shows it: `data.value` and `data.unit`, and `details.value_is`
