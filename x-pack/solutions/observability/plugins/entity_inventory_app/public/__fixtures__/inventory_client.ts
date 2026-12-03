@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { ListResponse } from '@kbn/entity-inventory-plugin/common';
 import type { EntityInventoryApiClient } from '../inventory_api/client';
 import {
   buildAlertCountsFixture,
@@ -24,21 +25,28 @@ export const throwIfAborted = (signal?: AbortSignal) => {
   }
 };
 
+/** The response with fixture alert counts when the request asks for them, as the route does. */
+export const withRequestedAlertCounts = (
+  response: ListResponse,
+  { includeAlertCounts }: { includeAlertCounts?: boolean }
+): ListResponse =>
+  includeAlertCounts
+    ? { ...response, alertCounts: buildAlertCountsFixture(response.rows) }
+    : response;
+
 /** Client over static fixtures, for tests only; the app reads the routes through the HTTP client. */
 export const createFixtureEntityInventoryApiClient = (): EntityInventoryApiClient => ({
   getTypes: async ({ signal }) => {
     throwIfAborted(signal);
     return TYPES_RESPONSE_FIXTURE;
   },
-  getEntities: async (type, { includeAlertCounts }, { signal }) => {
+  getEntities: async (type, request, { signal }) => {
     throwIfAborted(signal);
     const response = buildListResponseFixture(type);
     if (!response) {
       throw new Error(`Entity type "${type}" not found`);
     }
-    return includeAlertCounts
-      ? { ...response, alertCounts: buildAlertCountsFixture(response.rows) }
-      : response;
+    return withRequestedAlertCounts(response, request);
   },
   getFilterValues: async (_body, { signal }) => {
     throwIfAborted(signal);
