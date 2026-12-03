@@ -20,6 +20,7 @@ import { logActionResponse, logStateTransition } from './common/utils/logs';
 import { type Model, type Next, stateActionMachine } from './state_action_machine';
 import type { OutdatedDocumentsTransform, TransformedDocumentsBulkIndex, State } from './state';
 import { redactBulkOperationBatches } from './common/redact_state';
+import { collectV2MigrationStats, type MigrationRunStats } from './metrics';
 
 /**
  * A specialized migrations-specific state-action machine that:
@@ -36,12 +37,15 @@ export async function migrationStateActionMachine({
   next,
   model,
   abort,
+  stats,
 }: {
   initialState: State;
   logger: Logger;
   next: Next<State>;
   model: Model<State>;
   abort: (state?: State) => Promise<void>;
+  /** Collects what the migrator did, to be recorded as metrics */
+  stats?: MigrationRunStats;
 }): Promise<MigrationResult> {
   const startTime = Date.now();
   // Since saved object index names usually start with a `.` and can be
@@ -58,6 +62,9 @@ export async function migrationStateActionMachine({
         lastState = state;
         logActionResponse(logger, logMessagePrefix, state, res);
         const newState = model(state, res);
+        if (stats) {
+          collectV2MigrationStats({ stats, state, res });
+        }
         // Redact the state to reduce the memory consumption and so that we
         // don't log sensitive information inside documents by only keeping
         // the _id's of documents

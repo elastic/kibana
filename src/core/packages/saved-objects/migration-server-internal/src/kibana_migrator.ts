@@ -13,7 +13,6 @@
  */
 
 import { BehaviorSubject } from 'rxjs';
-import { metrics, ValueType } from '@opentelemetry/api';
 import type { NodeRoles } from '@kbn/core-node-server';
 import type { Logger } from '@kbn/logging';
 import type { DocLinksServiceStart } from '@kbn/core-doc-links-server';
@@ -39,6 +38,7 @@ import { DocumentMigrator } from './document_migrator';
 import { runZeroDowntimeMigration } from './zdt';
 import { ALLOWED_CONVERT_VERSION } from './kibana_migrator_constants';
 import { runV2Migration } from './run_v2_migration';
+import { MigrationMetrics } from './metrics';
 
 export interface KibanaMigratorOptions {
   client: ElasticsearchClient;
@@ -72,14 +72,7 @@ export class KibanaMigrator implements IKibanaMigrator {
   private readonly status$ = new BehaviorSubject<KibanaMigratorStatus>({
     status: 'waiting_to_start',
   });
-  private readonly soMigrationMeter = metrics
-    .getMeter('kibana.saved_objects.migrations')
-    .createHistogram('kibana.saved_objects.migrations.time', {
-      description:
-        'Time to run the migration for each index (refer to attribute "kibana.saved_objects.migrations.migrator")',
-      unit: 'ms',
-      valueType: ValueType.DOUBLE,
-    });
+  private readonly migrationMetrics: MigrationMetrics;
   private readonly activeMappings: IndexMapping;
   private readonly soMigrationsConfig: SavedObjectsMigrationConfigType;
   private readonly docLinks: DocLinksServiceStart;
@@ -125,6 +118,7 @@ export class KibanaMigrator implements IKibanaMigrator {
     });
     this.waitForMigrationCompletion = waitForMigrationCompletion;
     this.nodeRoles = nodeRoles;
+    this.migrationMetrics = new MigrationMetrics({ migratorNode: nodeRoles.migrator });
     // we are no longer adding _meta information to the mappings at this level
     // consumers of the exposed mappings are only accessing the 'properties' field
     this.activeMappings = buildActiveMappings(this.mappingProperties);
@@ -196,7 +190,7 @@ export class KibanaMigrator implements IKibanaMigrator {
           elasticsearchClient: this.client,
           nodeRoles: this.nodeRoles,
           esCapabilities: this.esCapabilities,
-          meter: this.soMigrationMeter,
+          metrics: this.migrationMetrics,
         });
       } else {
         return await runV2Migration({
@@ -214,7 +208,7 @@ export class KibanaMigrator implements IKibanaMigrator {
           waitForMigrationCompletion: this.waitForMigrationCompletion,
           esCapabilities: this.esCapabilities,
           kibanaVersionCheck: skipVersionCheck ? undefined : this.kibanaVersionCheck,
-          meter: this.soMigrationMeter,
+          metrics: this.migrationMetrics,
         });
       }
     } catch (error) {
