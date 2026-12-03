@@ -248,7 +248,6 @@ export const gradeSubmissions = ({
     problems.push(
       ...causalPathProblems({
         submissions,
-        primary,
         treeId,
         submitted,
         response,
@@ -300,22 +299,19 @@ const traversalProblems = (submission: SubmitArguments, treeId: string): string[
     if ((traversal.visited_path ?? []).length === 0) {
       problems.push(`visited_path for ${treeId} is empty.`);
     }
-    problems.push(
-      ...walkEdges(traversal.visited_path, 'visited_path', treeId).problems,
-      ...walkEdges(traversal.causal_path, 'causal_path', treeId).problems
-    );
+    problems.push(...walkEdges(traversal.visited_path, 'visited_path', treeId).problems);
   }
   return problems;
 };
 
 /**
  * The tree is reinforced only when the response confirmed a cause, and with `requireCausalPath` a
- * confirmed cause must reinforce it. A causal path from another submit than the graded one must
- * resolve and carry ✅ on the submitted tree.
+ * confirmed cause must reinforce it. Causal paths are checked here rather than with the graded
+ * submit's visited path, since that submit may be a rejected retry: the causal path must resolve
+ * and carry ✅ on the submitted tree.
  */
 const causalPathProblems = ({
   submissions,
-  primary,
   treeId,
   submitted,
   response,
@@ -323,7 +319,6 @@ const causalPathProblems = ({
   reinforced,
 }: {
   submissions: SubmitArguments[];
-  primary: SubmitArguments;
   treeId: string;
   submitted: DecisionTreeView;
   response: string;
@@ -344,10 +339,9 @@ const causalPathProblems = ({
       ? [`The response confirms a cause, but causal_path for ${treeId} is empty.`]
       : [`The response confirms a cause, but the run did not reinforce ${treeId}.`];
   }
-  // The graded submit's own causal path is already checked with its other paths.
   const results = submissions
     .filter((submission) => carriesCausalPath(submission, treeId))
-    .map((source) => (source === primary ? [] : causalPathOnSubmitted(source, treeId, submitted)));
+    .map((source) => causalPathOnSubmitted(source, treeId, submitted));
   // A reinforced tree passes when any submitted causal path holds, since a rejected retry's path
   // never took effect. Without the counts, only the last causal path is trusted.
   if (reinforced === true && results.some((problems) => problems.length === 0)) return [];
@@ -426,14 +420,7 @@ const pathProblems = (submission: SubmitArguments, submitted: DecisionTreeView):
       );
     }
     const visited = walkEdges(traversal.visited_path, 'visited_path', submitted.tree_id);
-    const causal = walkEdges(traversal.causal_path, 'causal_path', submitted.tree_id);
-    problems.push(
-      ...visited.problems,
-      ...causal.problems,
-      ...unresolved(submitted, visited.refs, 'visited_path'),
-      ...unresolved(submitted, causal.refs, 'causal_path'),
-      ...unmarkedCausal(submitted, causal.refs)
-    );
+    problems.push(...visited.problems, ...unresolved(submitted, visited.refs, 'visited_path'));
   }
   return problems;
 };

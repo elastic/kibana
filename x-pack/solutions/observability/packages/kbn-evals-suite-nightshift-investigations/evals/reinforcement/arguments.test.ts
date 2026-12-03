@@ -460,6 +460,29 @@ describe('grading every submit for a tree', () => {
     expect(grade(undefined).score).toBe(0);
   });
 
+  it('passes a reinforced tree when the graded submit is a rejected retry with a bad causal path', () => {
+    // The retry walks a valid path but its causal path is unmarked; a final submit names no traversal.
+    const badRetry: SubmitArguments = {
+      traversals: [
+        {
+          tree_id: TREE_ID,
+          visited_path: ['S1', 'E1', 'D1'],
+          causal_path: ['E1', 'D1'],
+        },
+      ],
+    };
+    const submissions = [
+      reinforcing,
+      badRetry,
+      { summary: 'Done.', symptom_trees: [], traversals: [] },
+    ];
+    const grade = (reinforced?: boolean) =>
+      gradeSubmissions({ submissions, prior, submitted, response: CONFIRMED, reinforced });
+
+    expect(grade(true).score).toBe(1);
+    expect(grade(undefined).explanation).toContain('causal_path edges must carry ✅');
+  });
+
   it('fails a tree the run reinforced when the response confirms no cause', () => {
     const { score, explanation } = gradeSubmissions({
       submissions: [noChange],
