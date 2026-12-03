@@ -6,8 +6,9 @@ attachment and the AlertZero Alert Triage workflow build the same link, so they 
 
 A selection is a list of alert ids, a list of alert tags (`kibana.alert.workflow_tags`), or both. The
 link applies it as a single filter, and `buildAlertsSelectionQuery` returns the same query, so a count
-of the selection can use the filter and time range the link uses. The Alerts page can still show fewer
-alerts than such a count, as it hides building-block alerts by default. Each id makes the URL longer,
+of the selection can use the filter and time range the link uses. The page hides building-block alerts
+by default, so the link also carries `showBuildingBlockAlerts=!t`, which the page reads to show them;
+without it a selected building-block alert would be missing. Each id makes the URL longer,
 so a link should not pass `MAX_ALERTS_PAGE_PATH_LENGTH`, about 100 alert ids; reference a larger set by
 tag. Pass the page's
 data view as `dataViewId` when it is known: the filter bar only treats a custom filter as its own when

@@ -55,7 +55,7 @@ describe('buildAlertsPagePath', () => {
     const path = buildAlertsPagePath(['a&b', 'c#d', 'e+f'], '2026-09-01T00:00:00.000Z');
 
     const params = new URLSearchParams(path);
-    expect([...params.keys()]).toHaveLength(3);
+    expect([...params.keys()]).toHaveLength(4);
     expect(path).not.toMatch(/#/);
     expect(JSON.stringify(decode(params.get('filters') ?? ''))).toContain('e+f');
   });
@@ -79,6 +79,12 @@ describe('buildAlertsPagePath', () => {
     expect(
       buildAlertsPagePath(alertIds(120), '2026-09-01T00:00:00.000Z', options).length
     ).toBeGreaterThan(MAX_ALERTS_PAGE_PATH_LENGTH);
+  });
+
+  it('asks the page to show building-block alerts, which it hides by default, so a selected one is not missing', () => {
+    const path = buildAlertsPagePath(['a'], '2026-09-01T00:00:00.000Z');
+
+    expect(decode(new URLSearchParams(path).get('showBuildingBlockAlerts') ?? '')).toBe(true);
   });
 
   it('round-trips the ids', () => {
@@ -161,6 +167,12 @@ describe('buildAlertsPageTagPath', () => {
       query: { match_phrase: Record<string, string> };
     }>;
     expect(filter.query.match_phrase).toEqual({ 'kibana.alert.workflow_tags': 'az:proposal:abc' });
+  });
+
+  it('asks the page to show building-block alerts, as the ids link does', () => {
+    const path = buildAlertsPageTagPath('az:proposal:abc', createdAt);
+
+    expect(decode(new URLSearchParams(path).get('showBuildingBlockAlerts') ?? '')).toBe(true);
   });
 
   it('is the same size for any number of alerts and keeps the page params of the ids link', () => {
