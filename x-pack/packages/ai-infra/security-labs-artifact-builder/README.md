@@ -203,7 +203,7 @@ Each publish typically produces six CDN objects (when both ELSER and Jina are bu
 |--------|---------|----------------------|
 | `security-labs-encrypted-{YYYY.MM.DD-HHMMSS}.zip` | ELSER installs on Kibana releases that read encrypted artifacts (9.6+ and serverless) | Long-term artifact |
 | `security-labs-encrypted-{YYYY.MM.DD-HHMMSS}--.jina-embeddings-v5-text-small.zip` | Jina installs on the same releases | Long-term artifact |
-| `security-labs-{YYYY.MM.DD-HHMMSS}.zip` | ELSER installs on timestamp-aware releases without encrypted support: 9.6 patches from before [#309002](https://github.com/elastic/kibana/pull/309002) was backported (including 9.6.0) | 9.6 is out of support |
+| `security-labs-{YYYY.MM.DD-HHMMSS}.zip` | ELSER installs on timestamp-aware releases without encrypted support: 9.6.0, since [#309002](https://github.com/elastic/kibana/pull/309002) ships in 9.6.1 | 9.6.1 is released (9.6.0 then stops getting content updates) |
 | `security-labs-{YYYY.MM.DD-HHMMSS}--.jina-embeddings-v5-text-small.zip` | Jina installs on the same releases | Same as above |
 | `security-labs-{YYYY.MM.DD}.zip` | 9.3, and 9.4/9.5 patches without encrypted support. Same bytes as the timestamped plaintext ELSER artifact | 9.3–9.5 are out of support |
 | `security-labs-encrypted-{YYYY.MM.DD}.zip` | 9.4/9.5 patches with encrypted support, which still only parse date-only names. Same bytes as the timestamped encrypted ELSER artifact | 9.4 and 9.5 are out of support |
