@@ -12,6 +12,7 @@ import type { ViewPlanDiagnostic } from '../../plan/view_plan';
 import type { SavedObjectEnvelope } from '../ndjson';
 import { SavedObjectEnvelopeSchema } from '../schema';
 
+import type { HistogramSettings } from './auto_interval';
 import { createDiagnosticBag } from './diagnostics';
 import { synthesizeQuery } from './esql_synthesis';
 import type { LensColumnFormat } from './format_resolver';
@@ -78,6 +79,8 @@ export interface FromLensSavedObjectOptions {
    * duration. Leave unset to query the full index.
    */
   timeRange?: { from: string; to: string };
+  /** `histogram:barTarget` and `histogram:maxBars`, which size date histograms as Kibana's `TimeBuckets` do. */
+  histogram?: HistogramSettings;
 }
 
 export interface FromLensSavedObjectResult {
@@ -152,12 +155,20 @@ export const fromLensSavedObject = (
     options
   );
 
+  const layerDataViews = Object.fromEntries(
+    (envelope.references ?? []).flatMap(({ name, id }) => {
+      const layerId = /^indexpattern-datasource-layer-(.+)$/.exec(name)?.[1];
+      return layerId ? [[layerId, id]] : [];
+    })
+  );
   const query = synthesizeQuery({
     state,
     diagnostics: bag,
+    layerDataViews,
     ...(indexPatternTitle ? { indexPatternTitle } : {}),
     ...(timeFieldName ? { timeFieldName } : {}),
     ...(options.timeRange ? { timeRange: options.timeRange } : {}),
+    ...(options.histogram ? { histogram: options.histogram } : {}),
   });
   if (!query) {
     return { lens: undefined, diagnostics: bag.list };
@@ -196,6 +207,7 @@ export const fromLensSavedObject = (
       ...(indexPatternTitle ? { indexPatternTitle } : {}),
       ...(timeFieldName ? { timeFieldName } : {}),
       ...(options.timeRange ? { timeRange: options.timeRange } : {}),
+      ...(options.histogram ? { histogram: options.histogram } : {}),
     })?.query;
 
   switch (visualizationType) {

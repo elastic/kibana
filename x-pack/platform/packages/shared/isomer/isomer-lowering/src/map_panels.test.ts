@@ -9,7 +9,15 @@ import { mapsPack } from '@kbn/isomer-primitives-maps';
 
 import { corpusObjects } from './corpus.test_helpers';
 import type { EsqlRequestOptions } from './esql_response';
-import { basemapId, fitView, lowerMap, type LowerMapOptions, viewExtent } from './map_panels';
+import {
+  basemapId,
+  fitView,
+  globeExtent,
+  globeView,
+  lowerMap,
+  type LowerMapOptions,
+  viewExtent,
+} from './map_panels';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Json = Record<string, any>;
@@ -115,7 +123,9 @@ const options = (map: Json, overrides: Partial<LowerMapOptions> = {}): LowerMapO
   };
 };
 
-const mapOf = (layers: Json[], mapState: Json = { center: { lat: 0, lon: 0 }, zoom: 2 }): Json => ({
+// Mercator unless a test says otherwise: a map with no saved projection draws on Kibana's globe.
+const MERCATOR = { center: { lat: 0, lon: 0 }, zoom: 2, settings: { projection: 'mercator' } };
+const mapOf = (layers: Json[], mapState: Json = MERCATOR): Json => ({
   type: 'map',
   id: 'm',
   attributes: { layerListJSON: JSON.stringify(layers), mapStateJSON: JSON.stringify(mapState) },
@@ -128,14 +138,15 @@ describe('fitView', () => {
   const view = { lat: 42.16, lon: -88.92, zoom: 3.64 };
   const shown = { width: 1100, height: 450 };
 
-  it('contains the area Kibana showed in a smaller box', () => {
+  it('draws within the area Kibana showed and queried, at its scale, in a narrower box', () => {
     const size = { width: 662, height: 450 };
     const live = viewExtent(view, shown);
     const drawn = viewExtent(fitView(view, shown, size), size);
-    expect(drawn.minLon).toBeCloseTo(live.minLon, 6);
-    expect(drawn.maxLon).toBeCloseTo(live.maxLon, 6);
-    expect(drawn.maxLat).toBeGreaterThanOrEqual(live.maxLat);
-    expect(drawn.minLat).toBeLessThanOrEqual(live.minLat);
+    expect(fitView(view, shown, size)).toEqual(view);
+    expect(drawn.minLon).toBeGreaterThan(live.minLon);
+    expect(drawn.maxLon).toBeLessThan(live.maxLon);
+    expect(drawn.maxLat).toBeCloseTo(live.maxLat, 6);
+    expect(drawn.minLat).toBeCloseTo(live.minLat, 6);
   });
 
   it('keeps the view when the boxes match', () => {
@@ -143,7 +154,100 @@ describe('fitView', () => {
   });
 });
 
+describe('globeExtent', () => {
+  it('matches the Web Mercator extent where the globe is flat at the panel’s scale', () => {
+    const view = { lat: 48.7, lon: -115.2, zoom: 8 };
+    const size = { width: 636, height: 584 };
+    const globe = globeExtent(view, size);
+    const flat = viewExtent(view, size);
+    for (const key of ['minLon', 'maxLon', 'minLat', 'maxLat'] as const) {
+      expect(Math.abs(globe[key] - flat[key])).toBeLessThan(0.05);
+    }
+  });
+
+  it('reaches further than Web Mercator at a low zoom, symmetric about the center', () => {
+    const view = { lat: 45.9, lon: -15.1, zoom: 2.11 };
+    const size = { width: 636, height: 360 };
+    const globe = globeExtent(view, size);
+    const flat = viewExtent(view, size);
+    expect(globe.maxLon - globe.minLon).toBeGreaterThan(1.5 * (flat.maxLon - flat.minLon));
+    expect(globe.maxLon - view.lon).toBeCloseTo(view.lon - globe.minLon, 6);
+  });
+
+  it('spans every longitude when a pole is on screen', () => {
+    const globe = globeExtent({ lat: 60, lon: 10, zoom: 0.5 }, { width: 800, height: 800 });
+    expect(globe).toMatchObject({ minLon: -180, maxLon: 180, maxLat: 90 });
+  });
+});
+
+describe('globeView', () => {
+  it('contains what MapLibre draws at each edge’s middle under `globeInterpolate`', () => {
+    // eCommerce's Orders by Country at 1280 px: Kibana shows Cuba and the Gulf at the sides, Iceland and Libya at
+    // the top and bottom, where a grid search of the blended projection puts each edge's middle.
+    const size = { width: 636, height: 360 };
+    const view = { lat: 45.88578, lon: -15.07605, zoom: 2.11 };
+    const drawn = viewExtent(globeView(view, size, size), size);
+    expect(drawn.minLon).toBeLessThanOrEqual(-83.5);
+    expect(drawn.maxLon).toBeGreaterThanOrEqual(53.4);
+    expect(drawn.maxLat).toBeGreaterThanOrEqual(66);
+    expect(drawn.minLat).toBeLessThanOrEqual(23.2);
+    expect(drawn.maxLon - drawn.minLon).toBeLessThan(140);
+  });
+
+  it('keeps about the saved zoom where the globe is mostly flat', () => {
+    const view = { lat: 48.72307, lon: -115.18171, zoom: 4.28 };
+    const size = { width: 636, height: 584 };
+    expect(globeView(view, size, size).zoom).toBeCloseTo(4.28, 1);
+  });
+});
+
 describe('lowerMap', () => {
+  it('draws the area Kibana showed on a globe in Web Mercator, querying all it draws', async () => {
+    const requests: Json[] = [];
+    const view = { lat: 45.9, lon: -15.1, zoom: 2.11 };
+    const size = { width: 636, height: 360 };
+    const lowered = await lowerMap(
+      options(
+        mapOf(
+          [
+            {
+              id: 'grid',
+              type: 'GEOJSON_VECTOR',
+              sourceDescriptor: {
+                type: 'ES_GEO_GRID',
+                geoField: 'geo',
+                requestType: 'point',
+                indexPatternRefName: 'dv',
+              },
+            },
+          ],
+          { settings: { projection: 'globeInterpolate' } }
+        ),
+        { search: fakeSearch(requests), view, size }
+      )
+    );
+    const box = requests[0].query.bool.filter.find((clause: Json) => clause.geo_bounding_box)
+      .geo_bounding_box.geo;
+    const drawn = viewExtent(lowered.node!.view as never, size);
+    // The geotile request grows the extent to whole tiles.
+    for (const queried of [globeExtent(view, size), drawn]) {
+      expect(box.top_left.lon).toBeLessThanOrEqual(queried.minLon);
+      expect(box.bottom_right.lon).toBeGreaterThanOrEqual(queried.maxLon);
+      expect(box.top_left.lat).toBeGreaterThanOrEqual(queried.maxLat);
+      expect(box.bottom_right.lat).toBeLessThanOrEqual(queried.minLat);
+    }
+    expect((lowered.node!.view as { zoom: number }).zoom).toBeLessThan(view.zoom);
+    expect(lowered.notes).toContain(
+      'Kibana draws this zoom on a globe; the map draws it in Web Mercator, fitted to the globe’s edges'
+    );
+    const unsaved = await lowerMap(
+      options(mapOf([], { center: { lat: 0, lon: 0 }, zoom: 2 }), { view, size })
+    );
+    expect(unsaved.notes).toContain(
+      'Kibana draws this zoom on a globe; the map draws it in Web Mercator, fitted to the globe’s edges'
+    );
+  });
+
   it('draws the area Kibana showed, querying its extent', async () => {
     const requests: Json[] = [];
     const map = mapOf([
@@ -166,7 +270,7 @@ describe('lowerMap', () => {
         shownSize: { width: 1200, height: 400 },
       })
     );
-    expect(lowered.node?.view).toEqual({ lat: 0, lon: 0, zoom: 2 });
+    expect(lowered.node?.view).toEqual({ lat: 0, lon: 0, zoom: 3 });
     const box = requests[0].query.bool.filter.find((clause: Json) => clause.geo_bounding_box)
       .geo_bounding_box.geo;
     const live = viewExtent({ lat: 0, lon: 0, zoom: 3 }, { width: 1200, height: 400 });
@@ -251,7 +355,7 @@ describe('lowerMap', () => {
     const lowered = await lowerMap(
       options(
         mapOf([layer('heatmap', 'FINE'), layer('grid', 'MOST_FINE'), layer('point', 'COARSE')], {
-          center: { lat: 0, lon: 0 },
+          ...MERCATOR,
           zoom: 2.3,
         }),
         { search: fakeSearch(requests) }
@@ -302,7 +406,8 @@ describe('lowerMap', () => {
       const [layer] = node?.layers ?? [];
       return layer?.kind === 'markers' ? layer.markers[0].label : undefined;
     };
-    expect(await labelOf('sum_of_price')).toBe('$7.00');
+    // `$0,0.[00]`: the decimals are optional.
+    expect(await labelOf('sum_of_price')).toBe('$7');
     expect(await labelOf('doc_count')).toBe('3');
   });
 
@@ -453,7 +558,11 @@ describe('lowerMap over the repository’s saved maps', () => {
       const layers = JSON.parse(String(map.attributes.layerListJSON ?? '[]')) as Json[];
       for (const layer of layers) {
         const zoom = Math.min(Math.max(2, layer.minZoom ?? 0), layer.maxZoom ?? 24);
-        const single = mapOf([{ ...layer, visible: true }], { center: { lat: 20, lon: 0 }, zoom });
+        const single = mapOf([{ ...layer, visible: true }], {
+          ...MERCATOR,
+          center: { lat: 20, lon: 0 },
+          zoom,
+        });
         const lowered = await lowerMap(options(single));
         const kind = `${layer.type}/${layer.sourceDescriptor?.type}`;
         if (lowered.node) {

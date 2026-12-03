@@ -10,7 +10,7 @@
 // `officialNode` writes the node with its Lens presentation. Nodes are plain JSON; the runtime that holds the pack
 // validates them. A panel the binding cannot carry faithfully is refused, never drawn wrong.
 
-import { type EsqlResponse, type ExecuteEsql, formatDate, tableCell } from './esql_response';
+import { type EsqlResponse, type ExecuteEsql, tableCell } from './esql_response';
 import type { Dimension, PlannedDashboard, PlannedPanel, TimeRange } from './dashboard';
 import type {
   AdaptiveChart,
@@ -25,7 +25,7 @@ import type { ValueFormatter } from './kibana/model/formatter';
 import { bindAnnotations } from './lens_annotations';
 import { lensCellColors } from './lens_palette';
 import { bindNestedTreemap, isNestedTreemap } from './nested_treemap';
-import { applyLensState, presentationHints } from './lens_presentation';
+import { applyLensState, presentationHints, stampTimeZone } from './lens_presentation';
 import { officialNode } from './official_nodes';
 
 /** A predicate in the charts pack's selection contract. */
@@ -557,10 +557,11 @@ const NUMERIC_TYPES = new Set([
 
 type CellType = 'number' | 'date' | 'boolean' | 'string';
 
-/** The pack's column type for an ES|QL column whose cells are all single values of it; anything else is text. */
+/** The pack's column type for an ES|QL column whose cells, or their values, are all of it; anything else is text. */
 const cellType = (type: string | undefined, cells: readonly unknown[]): CellType => {
+  const values = cells.flatMap((cell) => (Array.isArray(cell) ? cell : [cell]));
   const all = (test: (cell: unknown) => boolean) =>
-    cells.every((cell) => cell === null || cell === undefined || test(cell));
+    values.every((cell) => cell === null || cell === undefined || test(cell));
   if (NUMERIC_TYPES.has(type ?? '') && all((cell) => Number.isFinite(cell))) {
     return 'number';
   }
@@ -570,67 +571,164 @@ const cellType = (type: string | undefined, cells: readonly unknown[]): CellType
   return type === 'boolean' && all((cell) => typeof cell === 'boolean') ? 'boolean' : 'string';
 };
 
+// Kibana's default `dateFormat:scaled`, by the shortest bucket interval each pattern takes.
+const SCALED_DATE_FORMATS: Array<[number, string]> = [
+  [31_536_000_000, 'YYYY'],
+  [86_400_000, 'YYYY-MM-DD'],
+  [3_600_000, 'YYYY-MM-DD HH:mm'],
+  [60_000, 'HH:mm'],
+  [1_000, 'HH:mm:ss'],
+  [0, 'HH:mm:ss.SSS'],
+];
+
+// Kibana's default `dateFormat`.
+const DATE_FORMAT = 'MMM D, YYYY @ HH:mm:ss.SSS';
+
+/** An instant in `timeZone` by a moment.js pattern of the tokens Kibana's default date formats use. */
+const formatDatePattern = (iso: string, pattern: string, timeZone = 'UTC'): string => {
+  const at = new Date(iso);
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hourCycle: 'h23',
+      timeZone,
+    })
+      .formatToParts(at)
+      .map(({ type, value }) => [type, value])
+  );
+  const monthNumber = new Intl.DateTimeFormat('en-US', { month: '2-digit', timeZone }).format(at);
+  const tokens: Record<string, string> = {
+    YYYY: parts.year,
+    MMM: parts.month,
+    MM: monthNumber,
+    DD: parts.day.padStart(2, '0'),
+    D: parts.day,
+    HH: parts.hour,
+    mm: parts.minute,
+    ss: parts.second,
+    SSS: String(at.getUTCMilliseconds()).padStart(3, '0'),
+  };
+  return pattern.replace(/YYYY|MMM|MM|DD|D|HH|mm|ss|SSS/g, (token) => tokens[token]);
+};
+
+// Kibana's `convertDurationToNormalizedEsInterval` units; a week only as a whole one.
+const INTERVAL_DESCRIPTIONS: Array<[number, string]> = [
+  [86_400_000, 'day'],
+  [3_600_000, 'hour'],
+  [60_000, 'minute'],
+  [1_000, 'second'],
+  [1, 'millisecond'],
+];
+
+/** A date histogram's header as Lens names it, the bucket's `makeLabel`: `order_date per day`. */
+const perBucket = (label: string, intervalMs: number) => {
+  const [size, unit] =
+    intervalMs === 604_800_000
+      ? [intervalMs, 'week']
+      : INTERVAL_DESCRIPTIONS.find(([ms]) => intervalMs % ms === 0)!;
+  const value = intervalMs / size;
+  return `${label} per ${value === 1 ? unit : `${value} ${unit}s`}`;
+};
+
 /**
- * A Lens data table or saved search as the charts pack's `dataTable`: typed cells in Lens's sort, with dates and
- * Lens-formatted numbers as `display` strings, as Lens shows them.
+ * A Lens data table or saved search as the charts pack's `dataTable`: typed cells in the query's order, with dates
+ * and formatted numbers as `display` strings, as Kibana shows them.
  */
-const bindDatatable = (chart: AdaptiveDatatableChart, response: EsqlResponse): ChartNode => {
+const bindDatatable = (
+  panel: PlannedPanel,
+  chart: AdaptiveDatatableChart,
+  response: EsqlResponse,
+  timeZone?: string
+): ChartNode => {
   const columns = tableColumns(chart, response).slice(0, TABLE_MAX_COLUMNS);
   const indices = columns.map(({ id }) => columnIndex(response, id));
-  // Documents read newest first, as Discover lists them.
-  const timeIndex = chart.sort
-    ? -1
-    : indices.findIndex((at) => response.columns[at]?.type === 'date');
-  const values =
-    timeIndex < 0
-      ? response.values
-      : [...response.values].sort((a, b) =>
-          String(b[indices[timeIndex]!] ?? '').localeCompare(String(a[indices[timeIndex]!] ?? ''))
-        );
   const cap = Math.min(TABLE_MAX_ROWS, Math.floor(TABLE_MAX_CELLS / Math.max(1, columns.length)));
-  const shown = values.slice(0, cap);
+  const shown = response.values.slice(0, cap);
   const cellsOf = (index: number) => shown.map((row) => row[indices[index]!]);
   const types = columns.map((_, index) =>
     cellType(response.columns[indices[index]!]?.type, cellsOf(index))
   );
+  const multivalue = columns.map((_, index) => cellsOf(index).some(Array.isArray));
+  const buckets = columns.map(({ id }) => {
+    const dimension = panel.dimensions[id];
+    return dimension?.kind === 'date_histogram' ? dimension.intervalMs : undefined;
+  });
   const ids = columns.map((_, index) => `c${index}`);
+  // A date histogram prints by its interval, as `dateFormat:scaled` says; any other date by `dateFormat`.
+  const datePattern = (index: number) => {
+    const intervalMs = buckets[index];
+    return intervalMs === undefined
+      ? DATE_FORMAT
+      : SCALED_DATE_FORMATS.find(([ms]) => intervalMs >= ms)![1];
+  };
+  const shownValue = (index: number, value: unknown): string => {
+    if (value === null || value === undefined) {
+      return '';
+    }
+    if (types[index] === 'date') {
+      return formatDatePattern(String(value), datePattern(index), timeZone);
+    }
+    return String(types[index] === 'number' ? tableCell(value, columns[index]!.format) : value);
+  };
+  // Discover's `formatReactArray`: `[a, b]`, a lone value bare.
+  const shownCell = (index: number, cell: unknown) =>
+    Array.isArray(cell)
+      ? cell.length === 1
+        ? shownValue(index, cell[0])
+        : cell.length === 0
+        ? ''
+        : `[${cell.map((value) => shownValue(index, value)).join(', ')}]`
+      : shownValue(index, cell);
   const display = Object.fromEntries(
     columns.flatMap(({ format }, index) =>
-      types[index] === 'date'
-        ? [[ids[index], cellsOf(index).map((cell) => (cell ? formatDate(String(cell)) : ''))]]
-        : types[index] === 'number' && format
-        ? [[ids[index], cellsOf(index).map((cell) => String(tableCell(cell, format)))]]
+      types[index] === 'date' || multivalue[index] || (types[index] === 'number' && format)
+        ? [[ids[index], cellsOf(index).map((cell) => shownCell(index, cell))]]
         : []
     )
   );
+  const cellValue = (index: number, value: unknown) => {
+    if (value === null || value === undefined) {
+      return null;
+    }
+    if (types[index] === 'date') {
+      return new Date(String(value)).toISOString();
+    }
+    return types[index] === 'string' ? String(value).slice(0, TABLE_MAX_CELL) || null : value;
+  };
   const sortColumn = chart.sort ? columns.findIndex(({ id }) => id === chart.sort!.column) : -1;
   return {
     type: 'dataTable',
     data: {
       columns: columns.map(({ label }, index) => ({
         id: ids[index],
-        label: label.slice(0, 100),
+        label: (buckets[index] === undefined ? label : perBucket(label, buckets[index]!)).slice(
+          0,
+          100
+        ),
         type: types[index],
         role: types[index] === 'number' ? 'metric' : 'dimension',
         // Lens rounds an unformatted number to two places.
         ...(types[index] === 'number'
           ? { format: { kind: 'number', maximumFractionDigits: 2 } }
           : {}),
+        ...(multivalue[index] ? { multivalue: true } : {}),
       })),
       rows: shown.map((row) =>
         columns.map((_, index) => {
           const cell = row[indices[index]!];
-          if (cell === null || cell === undefined) {
-            return null;
-          }
-          if (types[index] === 'date') {
-            return new Date(String(cell)).toISOString();
-          }
-          return types[index] === 'string' ? String(cell).slice(0, TABLE_MAX_CELL) || null : cell;
+          return Array.isArray(cell)
+            ? cell.map((value) => cellValue(index, value))
+            : cellValue(index, cell);
         })
       ),
       ...(Object.keys(display).length > 0 ? { display } : {}),
     },
+    ...(chart.pageSize ? { pageSize: chart.pageSize } : {}),
     columns: columns.map(({ align, width, valueColor, summary }, index) => {
       const cells = cellsOf(index);
       const colors = valueColor ? lensCellColors(valueColor.palette, cells) : undefined;
@@ -792,7 +890,7 @@ export const bindChartsDashboard = async (
               node = bindGauge(panel, chart, response, title, binding);
               break;
             case 'datatable':
-              node = bindDatatable(chart, response);
+              node = bindDatatable(panel, chart, response, planned.timeZone);
               break;
             default:
               return {
@@ -813,7 +911,10 @@ export const bindChartsDashboard = async (
               node: { id: panel.panelId, ...node },
             };
           }
-          const reasons = [...binding.refuse, ...applyLensState(panel.lens, node)];
+          const reasons = [
+            ...binding.refuse,
+            ...applyLensState(panel.lens, node, planned.timeZone),
+          ];
           const window = panel.timeRange ?? planned.timeRange;
           const {
             annotations,
@@ -851,12 +952,12 @@ export const bindChartsDashboard = async (
       }
     )
   );
+  const body = panels.flatMap(({ node }) => (node ? [node] : []));
+  if (planned.timeZone) {
+    stampTimeZone(body, planned.timeZone);
+  }
   return {
-    composition: {
-      type: 'view',
-      title: planned.title,
-      body: panels.flatMap(({ node }) => (node ? [node] : [])),
-    },
+    composition: { type: 'view', title: planned.title, body },
     panels: panels.map(({ report }) => report),
   };
 };

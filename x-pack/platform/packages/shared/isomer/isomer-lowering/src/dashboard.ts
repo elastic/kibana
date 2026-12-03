@@ -9,6 +9,8 @@ import { fromKibanaDashboardSavedObject } from './kibana/from-saved-object/dashb
 import { findPanelReference } from './kibana/from-saved-object/dashboard/panel_reference';
 import { parseSavedObjectNdjson } from './kibana/from-saved-object/ndjson';
 import { planAdaptiveDashboard } from './kibana/plan/plan_adaptive_dashboard';
+import type { HistogramSettings } from './kibana/from-saved-object/lens/auto_interval';
+import type { DiscoverSettings } from './kibana/from-saved-object/dashboard/panels/types';
 import { resolveInstantMs } from './kibana/from-saved-object/lens/time';
 import { dimensionsFromEsql, splitTopLevel } from './esql_dimensions';
 import { type VegaSource, vegaSources } from './vega';
@@ -73,6 +75,8 @@ export interface PlannedDashboard {
   /** ES|QL of queries no panel binds directly, such as a metric's trend, by query id. */
   auxiliaryEsql: Record<string, string>;
   diagnostics: unknown[];
+  /** The IANA zone the plan's date math rounded in, which its queries bucket and its dates print in. */
+  timeZone?: string;
 }
 
 interface DashboardPanelJson {
@@ -263,8 +267,11 @@ export interface TimeRange {
   to: string;
 }
 
-const absoluteRange = ({ from, to }: TimeRange, now: number): TimeRange => {
-  const [fromMs, toMs] = [resolveInstantMs(from, now), resolveInstantMs(to, now)];
+const absoluteRange = ({ from, to }: TimeRange, now: number, timeZone?: string): TimeRange => {
+  const [fromMs, toMs] = [
+    resolveInstantMs(from, now, timeZone),
+    resolveInstantMs(to, now, timeZone),
+  ];
   return fromMs === undefined || toMs === undefined
     ? { from, to }
     : { from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString() };
@@ -279,6 +286,9 @@ export const planDashboard = (
     now,
     panelTimeRanges = true,
     dashboardContext = 'esql',
+    timeZone,
+    histogram,
+    discover,
   }: {
     timeRange?: TimeRange;
     /** Pins every relative range, the dashboard's and each panel's, to absolute times at this instant. */
@@ -289,6 +299,11 @@ export const planDashboard = (
      * `dsl` leaves them out, for a host that sends them as the request's DSL `filter`, as Kibana does.
      */
     dashboardContext?: 'esql' | 'dsl';
+    /** The IANA zone date math rounds in; absent, UTC. */
+    timeZone?: string;
+    /** `histogram:barTarget` and `histogram:maxBars`; absent, Kibana's defaults. */
+    histogram?: HistogramSettings;
+    discover?: DiscoverSettings;
   } = {}
 ): PlannedDashboard => {
   const envelopes = parseSavedObjectNdjson(ndjson);
@@ -297,7 +312,7 @@ export const planDashboard = (
     throw new Error(`dashboard ${dashboardId} is not in the export`);
   }
   const pin = (range: TimeRange): TimeRange =>
-    now === undefined ? range : absoluteRange(range, now);
+    now === undefined ? range : absoluteRange(range, now, timeZone);
   const savedAttributes = saved.attributes as {
     timeRestore?: boolean;
     timeFrom?: string;
@@ -329,6 +344,8 @@ export const planDashboard = (
       | undefined;
   const { dashboard: lowered, diagnostics } = fromKibanaDashboardSavedObject(dashboard, {
     resolvePanelEnvelope: ({ type, id }) => index.get(`${type}:${id}`),
+    ...(histogram ? { histogram } : {}),
+    ...(discover ? { discover } : {}),
     resolveReferenceTitle: (_name, id, type) => titleOf(id, type),
     resolveDataViewTimeField: (_name, id, type) => dataView(id, type)?.timeFieldName,
     // A field's custom label, as the data view's field list names it.
@@ -428,6 +445,9 @@ export const planDashboard = (
         timeRange: own,
         panelTimeRanges: false,
         dashboardContext,
+        ...(timeZone ? { timeZone } : {}),
+        ...(histogram ? { histogram } : {}),
+        ...(discover ? { discover } : {}),
       });
       const resolved = !replanned.diagnostics.some(
         (diagnostic) =>
@@ -472,6 +492,7 @@ export const planDashboard = (
     vegaPanels,
     ...(lowered.timeRange ? { timeRange: lowered.timeRange } : {}),
     unresolvedPanelTimeRanges,
+    ...(timeZone ? { timeZone } : {}),
     auxiliaryEsql: Object.fromEntries(
       plan.queries
         .filter(({ id }) => !plan.bindings.some(({ queryId }) => queryId === id))

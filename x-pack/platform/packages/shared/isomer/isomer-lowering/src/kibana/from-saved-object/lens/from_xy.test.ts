@@ -328,3 +328,162 @@ describe('fromKibanaSavedObject (XY)', () => {
     }
   });
 });
+
+/** eCommerce's Promotion Tracking: one filtered sum per layer, every layer on the same 12-hour x. */
+const promotionTracking = () => {
+  const products = ['trouser', 'watch', 'bag', 'cocktail dress'];
+  const ids = products.map((_, index) => ({
+    layer: `layer-${index}`,
+    x: `x-${index}`,
+    y: `y-${index}`,
+  }));
+  return {
+    id: 'promotion-tracking',
+    type: 'lens',
+    attributes: {
+      title: 'Promotion Tracking',
+      visualizationType: 'lnsXY',
+      state: {
+        datasourceStates: {
+          formBased: {
+            layers: Object.fromEntries(
+              ids.map(({ layer, x, y }, index) => [
+                layer,
+                {
+                  columns: {
+                    [x]: {
+                      label: 'order_date',
+                      operationType: 'date_histogram',
+                      sourceField: 'order_date',
+                      isBucketed: true,
+                      dataType: 'date',
+                      params: { interval: '12h', includeEmptyRows: true, dropPartials: false },
+                    },
+                    [y]: {
+                      label: `Revenue ${products[index]}`,
+                      customLabel: true,
+                      operationType: 'sum',
+                      sourceField: 'taxful_total_price',
+                      isBucketed: false,
+                      dataType: 'number',
+                      filter: {
+                        query: `products.product_name:*${products[index]}*`,
+                        language: 'lucene',
+                      },
+                      params: { emptyAsNull: true },
+                    },
+                  },
+                  columnOrder: [x, y],
+                },
+              ])
+            ),
+          },
+        },
+        visualization: {
+          preferredSeriesType: 'bar_stacked',
+          layers: [
+            ...ids.map(({ layer, x, y }, index) => ({
+              layerId: layer,
+              layerType: 'data',
+              seriesType: index === 3 ? 'bar' : 'line',
+              xAccessor: x,
+              accessors: [y],
+              yConfig: [{ forAccessor: y, axisMode: 'left' }],
+            })),
+            { layerId: 'events', layerType: 'annotations', annotations: [] },
+          ],
+        },
+        filters: [],
+        query: { query: '', language: 'kuery' },
+      },
+    },
+    references: ids.map(({ layer }) => ({
+      id: 'ecommerce',
+      name: `indexpattern-datasource-layer-${layer}`,
+      type: 'index-pattern',
+    })),
+  };
+};
+
+const ecommerce = {
+  resolveReferenceTitle: () => 'kibana_sample_data_ecommerce',
+  timeRange: { from: 'now-7d', to: 'now' },
+};
+
+describe('fromKibanaSavedObject (XY with several data layers)', () => {
+  it('queries every layer once on the shared x, each sum narrowed by its own filter', () => {
+    const { lens, diagnostics } = fromKibanaSavedObject(promotionTracking(), ecommerce);
+
+    const esql = lens?.query.esql ?? '';
+    expect(esql.match(/BUCKET\(/g)).toHaveLength(1);
+    expect(esql).toContain('BY `x-0` = BUCKET(order_date, ');
+    expect(esql).toContain(
+      '`y-0` = SUM(taxful_total_price) WHERE QSTR("products.product_name:*trouser*")'
+    );
+    expect(esql).toContain(
+      '`y-3` = SUM(taxful_total_price) WHERE QSTR("products.product_name:*cocktail dress*")'
+    );
+    expect(esql).toContain('`y-0` = CASE(`y-0` == 0, NULL, `y-0`)');
+    expect(diagnostics.find((d) => d.code.startsWith('lens.xy.annotations'))).toBeUndefined();
+
+    expect(lens?.chart.kind).toBe('xy');
+    if (lens?.chart.kind === 'xy') {
+      expect(lens.chart.mode).toBe('line');
+      expect(lens.chart.series.map(({ id, label, kind }) => ({ id, label, kind }))).toEqual([
+        { id: 'y-0', label: 'Revenue trouser', kind: undefined },
+        { id: 'y-1', label: 'Revenue watch', kind: undefined },
+        { id: 'y-2', label: 'Revenue bag', kind: undefined },
+        { id: 'y-3', label: 'Revenue cocktail dress', kind: 'bar' },
+      ]);
+    }
+  });
+
+  it.each([
+    [
+      'layers bucket x differently',
+      (saved: ReturnType<typeof promotionTracking>) => {
+        saved.attributes.state.datasourceStates.formBased.layers['layer-1'].columns[
+          'x-1'
+        ].params.interval = '1d';
+      },
+    ],
+    [
+      'a layer breaks its series down',
+      (saved: ReturnType<typeof promotionTracking>) => {
+        Object.assign(saved.attributes.state.visualization.layers[2], { splitAccessor: 'y-2' });
+      },
+    ],
+    [
+      'layers read different data views',
+      (saved: ReturnType<typeof promotionTracking>) => {
+        saved.references[1].id = 'another-data-view';
+      },
+    ],
+    [
+      'some layers ignore global filters and others do not',
+      (saved: ReturnType<typeof promotionTracking>) => {
+        Object.assign(saved.attributes.state.datasourceStates.formBased.layers['layer-0'], {
+          ignoreGlobalFilters: true,
+        });
+      },
+    ],
+  ])('refuses layers one query cannot share: %s', (reason, change) => {
+    const saved = promotionTracking();
+    change(saved);
+    const { lens, diagnostics } = fromKibanaSavedObject(saved, ecommerce);
+
+    expect(lens).toBeUndefined();
+    expect(diagnostics.find((d) => d.code === 'lens.xy.layers-not-mergeable')?.message).toContain(
+      reason
+    );
+  });
+
+  it('refuses layers whose bars stack differently', () => {
+    const saved = promotionTracking();
+    Object.assign(saved.attributes.state.visualization.layers[0], { seriesType: 'bar_stacked' });
+    const { lens, diagnostics } = fromKibanaSavedObject(saved, ecommerce);
+
+    expect(lens).toBeUndefined();
+    expect(diagnostics.find((d) => d.code === 'lens.xy.layers-not-mergeable')).toBeDefined();
+  });
+});

@@ -209,4 +209,108 @@ describe('officialNode', () => {
       legend: { position: 'right' },
     });
   });
+
+  it('lays a Lens metric out as Lens resolves it: default density, an icon on the left', () => {
+    const plain = officialNode(
+      { type: 'metricTrend', title: 'Visits', value: 12 },
+      { lensType: 'lnsMetric' }
+    );
+    expect(issues(metricSchema, plain.node)).toEqual([]);
+    expect(plain.node.layout).toEqual({ density: 'default' });
+
+    const styled = officialNode(
+      { type: 'metricTrend', title: 'Visits', value: 12 },
+      {
+        lensType: 'lnsMetric',
+        density: 'compact',
+        titlesTextAlign: 'center',
+        primaryAlign: 'center',
+        secondaryAlign: 'left',
+        primaryPosition: 'top',
+        valueFontMode: 'fit',
+        icon: 'mapMarker',
+      }
+    );
+    expect(issues(metricSchema, styled.node)).toEqual([]);
+    expect(styled.node.layout).toEqual({
+      density: 'compact',
+      labelsAlignment: 'center',
+      valueAlignment: 'center',
+      secondaryAlignment: 'left',
+      valuePosition: 'top',
+      valueSizing: 'fill',
+      icon: { name: 'marker', alignment: 'left' },
+    });
+
+    const legacy = officialNode(
+      { type: 'metricTrend', title: 'Visits', value: 12 },
+      { lensType: 'lnsMetric', valuesTextAlign: 'left', icon: 'empty', iconAlign: 'right' }
+    );
+    expect(legacy.node.layout).toEqual({ density: 'default', valueAlignment: 'left' });
+  });
+
+  it('draws annotations with Lens’s text, line, icon and range fill, and notes what it prints plainly', () => {
+    const { node, unmatched } = officialNode(
+      {
+        type: 'xyChart',
+        x: { type: 'time', interval: { value: 1, unit: 'hour' } },
+        series: [
+          { label: 'Count', kind: 'line', points: [{ x: '2026-11-03T00:00:00.000Z', y: 1 }] },
+        ],
+        annotations: [
+          {
+            key: 'deploy',
+            label: 'Deploy',
+            text: 'Deploy',
+            at: '2026-11-03T00:30:00.000Z',
+          },
+          {
+            key: 'orders:0',
+            label: 'Event (taxful_total_price: 310)',
+            at: '2026-11-03T00:40:00.000Z',
+          },
+          {
+            key: 'outage',
+            label: 'Outage',
+            at: '2026-11-03T00:10:00.000Z',
+            until: '2026-11-03T00:20:00.000Z',
+          },
+        ],
+      },
+      {
+        annotations: {
+          byAnnotation: {
+            deploy: { icon: 'editorComment', lineStyle: 'dashed', lineWidth: 3 },
+            orders: { icon: 'triangle', extraFields: ['taxful_total_price'] },
+            outage: { outside: true },
+          },
+        },
+      }
+    );
+    expect(issues(xyChartSchema, node)).toEqual([]);
+    expect((node.layers as Array<{ events?: unknown }>)[1]?.events).toEqual([
+      {
+        kind: 'point',
+        at: '2026-11-03T00:30:00.000Z',
+        label: 'Deploy',
+        text: 'Deploy',
+        icon: 'comment',
+        line: { width: 3, dash: 'dashed' },
+      },
+      {
+        kind: 'point',
+        at: '2026-11-03T00:40:00.000Z',
+        label: 'Event (taxful_total_price: 310)',
+        icon: 'triangle',
+      },
+      {
+        kind: 'range',
+        from: '2026-11-03T00:10:00.000Z',
+        to: '2026-11-03T00:20:00.000Z',
+        label: 'Outage',
+        fill: 'outside',
+      },
+    ]);
+    expect(unmatched).toEqual(['annotation extra fields printed without their field formats']);
+  });
 });

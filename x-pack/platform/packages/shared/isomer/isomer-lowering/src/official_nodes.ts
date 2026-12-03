@@ -163,39 +163,110 @@ const CURVES: Record<string, string> = {
   CURVE_STEP_AFTER: 'stepped',
 };
 
-/** The pack's glyphs a Lens annotation icon names as it is. */
-const GLYPHS = ['alert', 'asterisk', 'bell', 'bolt', 'bug', 'circle', 'flag', 'heart', 'tag'];
+/** The pack's glyph for each EUI icon a Lens annotation or metric can name. */
+const GLYPHS: Record<string, string> = {
+  alert: 'alert',
+  asterisk: 'asterisk',
+  bell: 'bell',
+  bolt: 'bolt',
+  bug: 'bug',
+  circle: 'circle',
+  compute: 'processor',
+  editorComment: 'comment',
+  flag: 'flag',
+  globe: 'globe',
+  heart: 'heart',
+  mapMarker: 'marker',
+  pin: 'pin',
+  pinFilled: 'pinFilled',
+  sortDown: 'sortDown',
+  sortUp: 'sortUp',
+  starEmpty: 'star',
+  starFilled: 'starFilled',
+  tag: 'tag',
+  temperature: 'temperature',
+  triangle: 'triangle',
+};
 
-const annotationLayer = (bound: ChartNode, hint: Json): Json[] => {
+/** A Lens icon as a glyph, or the note that none draws it; `empty` is Lens's "no icon". */
+const glyphOf = (icon: string | undefined, what: string): { glyph?: string; note?: string } =>
+  !icon || icon === 'empty'
+    ? {}
+    : GLYPHS[icon]
+    ? { glyph: GLYPHS[icon] }
+    : { note: `${what} icon ${icon}` };
+
+const DASHES = ['solid', 'dashed', 'dotted'];
+
+interface AnnotationStyle {
+  color?: string;
+  icon?: string;
+  lineStyle?: string;
+  lineWidth?: number;
+  outside?: boolean;
+  extraFields?: string[];
+}
+
+const annotationLayer = (bound: ChartNode, hint: Json, unmatched: string[]): Json[] => {
   const annotations =
     (bound.annotations as
-      | Array<{ key: string; label: string; at: string; until?: string }>
+      | Array<{ key: string; label: string; at: string; until?: string; text?: string }>
       | undefined) ?? [];
   if (annotations.length === 0) {
     return [];
   }
   const styles = ((hint.annotations as Json | undefined)?.byAnnotation ?? {}) as Record<
     string,
-    { color?: string; icon?: string }
+    AnnotationStyle
   >;
-  return [
-    {
-      kind: 'annotations',
-      events: annotations.map(({ key, label, at, until }) => {
-        // A key starts with its Lens annotation's id, which keys the color and icon.
-        const { color, icon } = styles[key.split(':')[0]] ?? {};
-        const styled = present({ label, color: colorOf(color) });
-        return until
-          ? { kind: 'range', from: at, to: until, ...styled }
-          : {
-              kind: 'point',
-              at,
-              ...styled,
-              ...(icon && GLYPHS.includes(icon) ? { icon } : {}),
-            };
-      }),
-    },
-  ];
+  const notes = new Set<string>();
+  const layer = {
+    kind: 'annotations',
+    events: annotations.map(({ key, label, at, until, text }) => {
+      // A key starts with its Lens annotation's id, which keys its style.
+      const { color, icon, lineStyle, lineWidth, outside, extraFields } =
+        styles[key.split(':')[0]] ?? {};
+      const styled = present({ label, color: colorOf(color) });
+      if (extraFields?.length) {
+        notes.add('annotation extra fields printed without their field formats');
+      }
+      if (until) {
+        return {
+          kind: 'range',
+          from: at,
+          to: until,
+          ...styled,
+          ...(outside ? { fill: 'outside' } : {}),
+        };
+      }
+      if (icon === 'empty') {
+        notes.add('annotation with no icon, which draws the default marker');
+      }
+      const { glyph, note } = glyphOf(icon, 'annotation');
+      if (note) {
+        notes.add(note);
+      }
+      if (lineWidth !== undefined && (lineWidth < 1 || lineWidth > 10)) {
+        notes.add(`annotation line ${lineWidth} px wide`);
+      }
+      return {
+        kind: 'point',
+        at,
+        ...styled,
+        ...present({ text, icon: glyph }),
+        ...(lineStyle || lineWidth
+          ? {
+              line: {
+                width: Math.min(10, Math.max(1, lineWidth ?? 1)),
+                dash: DASHES.includes(lineStyle ?? '') ? lineStyle : 'solid',
+              },
+            }
+          : {}),
+      };
+    }),
+  };
+  unmatched.push(...notes);
+  return [layer];
 };
 
 /** One row per x value and one y column per series, so series and x values keep the binding's order. */
@@ -237,7 +308,7 @@ const xyChart = (bound: ChartNode, hint: Json, unmatched: string[]): ChartNode =
           kind === mark ? [{ column: ids[index], ...(axis === 'y2' ? { axis } : {}) }] : []
         ),
       })),
-      ...annotationLayer(bound, hint),
+      ...annotationLayer(bound, hint, unmatched),
     ],
     axes: present({
       x: {
@@ -349,6 +420,36 @@ const bandsOf = (bands: Band[], exact: Json | undefined, start: number | undefin
       : [];
   });
 
+const ALIGNMENTS = ['left', 'center', 'right'];
+const VALUE_POSITIONS = ['top', 'middle', 'bottom'];
+
+/**
+ * A Lens metric's layout as `metricVis` gets it (`lens/public/visualizations/metric/to_expression.ts`). Lens's
+ * defaults are the pack's, but for an icon, which Lens puts on the left (`getEffectiveIconAlign`).
+ */
+const metricLayout = (hint: Json, unmatched: string[]): Json => {
+  if (hint.lensType !== 'lnsMetric') {
+    return {};
+  }
+  const pick = (value: unknown, allowed: string[]) =>
+    allowed.includes(value as string) ? value : undefined;
+  const { glyph, note } = glyphOf(hint.icon as string | undefined, 'metric');
+  if (note) {
+    unmatched.push(note);
+  }
+  return whenFilled('layout', {
+    density: hint.density === 'compact' ? 'compact' : 'default',
+    labelsAlignment: pick(hint.titlesTextAlign, ALIGNMENTS),
+    valueAlignment: pick(hint.primaryAlign ?? hint.valuesTextAlign, ALIGNMENTS),
+    secondaryAlignment: pick(hint.secondaryAlign, ALIGNMENTS),
+    valuePosition: pick(hint.primaryPosition, VALUE_POSITIONS),
+    valueSizing: hint.valueFontMode === 'fit' ? 'fill' : undefined,
+    icon: glyph
+      ? { name: glyph, alignment: hint.iconAlign === 'right' ? 'right' : 'left' }
+      : undefined,
+  });
+};
+
 /** A Lens metric: its value, its progress bar to a max, its trend line and its color by value. */
 const metric = (bound: ChartNode, hint: Json, unmatched: string[]): ChartNode => {
   const format = formatOf(bound.format as BoundFormat, unmatched);
@@ -389,6 +490,7 @@ const metric = (bound: ChartNode, hint: Json, unmatched: string[]): ChartNode =>
           },
         }
       : {}),
+    ...metricLayout(hint, unmatched),
   };
 };
 

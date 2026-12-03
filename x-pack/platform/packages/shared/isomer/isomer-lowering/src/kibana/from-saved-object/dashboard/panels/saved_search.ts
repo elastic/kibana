@@ -5,8 +5,13 @@
  * 2.0.
  */
 
-import type { AdaptivePanel } from '../../../model/adaptive_dashboard';
+import type {
+  AdaptivePanel,
+  AdaptiveSavedSearchColumn,
+} from '../../../model/adaptive_dashboard';
+import type { ValueFormatter } from '../../../model/formatter';
 import { formatFromLensColumn, type LensColumnFormat } from '../../lens/format_resolver';
+import { resolveTimeWindow } from '../../lens/time';
 
 import { type LowerPanelArgs, unsupportedPanel } from './types';
 
@@ -16,6 +21,7 @@ interface SavedSearchAttributes {
   columns?: string[];
   sort?: Array<[string, string] | Record<string, string>>;
   sampleSize?: number;
+  rowsPerPage?: number;
   kibanaSavedObjectMeta?: {
     searchSourceJSON?: string;
   };
@@ -23,8 +29,20 @@ interface SavedSearchAttributes {
   tabs?: Array<{ id?: string; label?: string; attributes?: SavedSearchAttributes }>;
 }
 
-// The saved search embeddable's default rows when the session sets no sample size.
-const DEFAULT_SAMPLE_SIZE = 100;
+// Kibana's defaults for `discover:sampleSize` and `discover:sampleRowsPerPage`, and a session's own sample size bounds.
+const DEFAULT_SAMPLE_SIZE = 500;
+const DEFAULT_ROWS_PER_PAGE = 100;
+const MIN_SAMPLE_SIZE = 1;
+const MAX_SAMPLE_SIZE = 10_000;
+
+/** Discover's `getAllowedSampleSize`: the session's own size within bounds, else the setting. */
+const allowedSampleSize = (custom: number | undefined, setting: number): number =>
+  !custom || custom < 0
+    ? setting
+    : Math.max(Math.min(custom, Math.min(setting, MAX_SAMPLE_SIZE)), MIN_SAMPLE_SIZE);
+
+/** Kibana's `format:number:defaultPattern`, `0,0.[000]`, for a number field the data view leaves unformatted. */
+const DEFAULT_NUMBER_FORMAT: ValueFormatter = { kind: 'number', precision: 3, optionalDecimals: true };
 
 /**
  * The attributes a dashboard panel shows: a Discover session's selected tab (the panel's `selectedTabId`, else its
@@ -47,17 +65,21 @@ export const selectedAttributes = (
 
 const escapeEsqlField = (field: string) => `\`${field.replace(/`/g, '``')}\``;
 
-/** The session's sort as ES|QL, in Discover's order; each entry is `[field, direction]` or `{ field: direction }`. */
-const sortClause = (sort: SavedSearchAttributes['sort']): string | undefined => {
-  const keys = (sort ?? []).flatMap((entry) =>
+/**
+ * The session's sort as ES|QL, in Discover's order; each entry is `[field, direction]` or `{ field: direction }`.
+ * Without one, Discover's `getDefaultSort`: the time field, newest first, unless the time column is hidden.
+ */
+const sortClause = (
+  sort: SavedSearchAttributes['sort'],
+  defaultSort: Array<[string, string]>
+): string | undefined => {
+  const saved = (sort ?? []).flatMap((entry) =>
     Array.isArray(entry) ? [entry] : (Object.entries(entry) as Array<[string, string]>)
   );
+  const keys = saved.length > 0 ? saved : defaultSort;
   return keys.length > 0
     ? `SORT ${keys
-        .map(
-          ([field, direction]) =>
-            `${escapeEsqlField(field)} ${direction === 'asc' ? 'ASC' : 'DESC'}`
-        )
+        .map(([field, direction]) => `${escapeEsqlField(field)} ${direction === 'asc' ? 'ASC' : 'DESC'}`)
         .join(', ')}`
     : undefined;
 };
@@ -97,6 +119,9 @@ export const lowerSavedSearchPanel = ({
   diagnostics,
   resolveReferenceTitle,
   resolveDataViewFieldFormats,
+  resolveDataViewTimeField,
+  timeRange,
+  discover = {},
   ...rest
 }: LowerPanelArgs): AdaptivePanel => {
   const stored = panelEnvelope?.attributes as SavedSearchAttributes | undefined;
@@ -117,6 +142,9 @@ export const lowerSavedSearchPanel = ({
       diagnostics,
       resolveReferenceTitle,
       resolveDataViewFieldFormats,
+      resolveDataViewTimeField,
+      timeRange,
+      discover,
       ...rest,
       refType: 'search',
       reason: 'saved search envelope not resolved',
@@ -140,15 +168,15 @@ export const lowerSavedSearchPanel = ({
     }
     return undefined;
   })();
-  const fieldFormats = ((): Record<string, LensColumnFormat> | undefined => {
-    if (searchSource?.indexRefName && resolveDataViewFieldFormats) {
-      const ref = panelEnvelope?.references?.find((r) => r.name === searchSource.indexRefName);
-      if (ref) {
-        return resolveDataViewFieldFormats(ref.name, ref.id, ref.type);
-      }
-    }
-    return undefined;
-  })();
+  const dataViewRef = searchSource?.indexRefName
+    ? panelEnvelope?.references?.find((r) => r.name === searchSource.indexRefName)
+    : undefined;
+  const fieldFormats: Record<string, LensColumnFormat> | undefined =
+    dataViewRef && resolveDataViewFieldFormats?.(dataViewRef.name, dataViewRef.id, dataViewRef.type);
+  const timeField =
+    dataViewRef && resolveDataViewTimeField?.(dataViewRef.name, dataViewRef.id, dataViewRef.type);
+  const { hideTimeColumn = false, sampleSize = DEFAULT_SAMPLE_SIZE } = discover;
+  const rowsPerPage = attributes.rowsPerPage ?? discover.rowsPerPage ?? DEFAULT_ROWS_PER_PAGE;
 
   let esql: string;
   let searchSourceContext:
@@ -158,15 +186,27 @@ export const lowerSavedSearchPanel = ({
     esql = searchSource.query.query;
   } else {
     const index = resolvedIndexTitle ?? 'logs-*';
-    // As Discover runs it: the data view, the session's sort, its sample size. Its query and filters go with the
-    // request as DSL (`searchSource`), so KQL, Lucene and every filter type apply as they do in Kibana.
+    // As the Discover session embeddable runs it: the data view within the dashboard's time range, the session's
+    // sort, its sample size. Its query and filters go with the request as DSL (`searchSource`), so KQL, Lucene and
+    // every filter type apply as they do in Kibana.
+    const window = timeField ? resolveTimeWindow(timeRange, diagnostics) : undefined;
+    const timeFieldEsql = timeField && escapeEsqlField(timeField);
     esql = [
       `FROM ${index}`,
-      sortClause(attributes.sort),
-      `LIMIT ${attributes.sampleSize ?? DEFAULT_SAMPLE_SIZE}`,
+      window &&
+        `WHERE ${timeFieldEsql} >= ${window.fromEsql} AND ${timeFieldEsql} <= ${window.toEsql}`,
+      sortClause(attributes.sort, timeField && !hideTimeColumn ? [[timeField, 'desc']] : []),
+      `LIMIT ${allowedSampleSize(attributes.sampleSize, sampleSize)}`,
     ]
       .filter(Boolean)
       .join(' | ');
+    if (timeRange && !timeField) {
+      diagnostics.push({
+        level: 'warn',
+        code: 'dashboard.saved-search-no-time-field',
+        message: `saved search "${refId ?? '<inline>'}" has no resolvable time field; the time range is not applied`,
+      });
+    }
     if (!resolvedIndexTitle) {
       diagnostics.push({
         level: 'warn',
@@ -186,21 +226,23 @@ export const lowerSavedSearchPanel = ({
     }
   }
 
-  const columns = (attributes.columns ?? []).map((id) => {
-    const format = formatFromLensColumn(
-      {
-        operationType: 'raw',
-        sourceField: id,
-        dataType: 'number',
-        label: id,
-      },
-      fieldFormats
-    );
-    return {
-      id,
-      label: id,
-      ...(format ? { format } : {}),
-    };
+  // Discover's `getVisibleColumns`: the time field first unless hidden or already chosen.
+  const chosen = attributes.columns ?? [];
+  const shown =
+    timeField &&
+    !hideTimeColumn &&
+    searchSource?.query?.language !== 'esql' &&
+    chosen.length > 0 &&
+    !chosen.includes(timeField)
+      ? [timeField, ...chosen]
+      : chosen;
+  const columns: AdaptiveSavedSearchColumn[] = shown.map((id) => {
+    const format =
+      formatFromLensColumn(
+        { operationType: 'raw', sourceField: id, dataType: 'number', label: id },
+        fieldFormats
+      ) ?? DEFAULT_NUMBER_FORMAT;
+    return { id, label: id, format };
   });
   if (columns.length === 0) {
     diagnostics.push({
@@ -216,5 +258,6 @@ export const lowerSavedSearchPanel = ({
     title,
     query: { esql, ...(searchSourceContext ? { searchSource: searchSourceContext } : {}) },
     columns,
+    pageSize: rowsPerPage,
   };
 };

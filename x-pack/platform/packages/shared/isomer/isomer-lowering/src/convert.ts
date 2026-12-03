@@ -22,7 +22,9 @@ import {
   withCurrentControls,
 } from './dashboard_context';
 import { type GridData, planDashboard, type TimeRange } from './dashboard';
-import type { ExecuteEsql, ExecuteSearch } from './esql_response';
+import { type ExecuteEsql, type ExecuteSearch, inTimeZone } from './esql_response';
+import type { HistogramSettings } from './kibana/from-saved-object/lens/auto_interval';
+import type { DiscoverSettings } from './kibana/from-saved-object/dashboard/panels/types';
 import { findPanelReference } from './kibana/from-saved-object/dashboard/panel_reference';
 import { isVisualizationPanelType } from './kibana/from-saved-object/dashboard/panel_types';
 import { parseSavedObjectNdjson } from './kibana/from-saved-object/ndjson';
@@ -80,6 +82,12 @@ export interface ConvertDashboardOptions {
   panelSize?: (grid: GridData, layout: { titled: boolean }) => { width: number; height: number };
   /** The box Kibana showed a panel's content in on screen; a map draws the area Kibana showed there. */
   liveSize?: (grid: GridData, layout: { titled: boolean }) => { width: number; height: number };
+  /** The IANA zone Kibana showed the dashboard in: date math rounds, queries bucket and dates print in it. */
+  timeZone?: string;
+  /** `histogram:barTarget` and `histogram:maxBars`, which size `auto` date histograms. */
+  histogram?: HistogramSettings;
+  /** Discover's settings that shape Discover session panels. */
+  discover?: DiscoverSettings;
 }
 
 interface PanelJson {
@@ -129,7 +137,7 @@ export const convertDashboard = async ({
   dashboardId,
   timeRange,
   now = Date.now(),
-  executeEsql,
+  executeEsql: transport,
   search,
   controls,
   resolveField,
@@ -137,7 +145,11 @@ export const convertDashboard = async ({
   mapServices,
   panelSize,
   liveSize,
+  timeZone,
+  histogram,
+  discover,
 }: ConvertDashboardOptions): Promise<ConvertedDashboard> => {
+  const executeEsql = timeZone ? inTimeZone(transport, timeZone) : transport;
   const objects = parseSavedObjectNdjson(ndjson) as unknown as Array<Record<string, any>>; // eslint-disable-line @typescript-eslint/no-explicit-any
   const saved = objects.find(({ type, id }) => type === 'dashboard' && id === dashboardId);
   if (!saved) {
@@ -150,6 +162,9 @@ export const convertDashboard = async ({
       now,
       dashboardContext: 'dsl',
       ...(range ? { timeRange: range } : {}),
+      ...(timeZone ? { timeZone } : {}),
+      ...(histogram ? { histogram } : {}),
+      ...(discover ? { discover } : {}),
     });
   let planned = plan(timeRange);
   const context = await buildDashboardContext({

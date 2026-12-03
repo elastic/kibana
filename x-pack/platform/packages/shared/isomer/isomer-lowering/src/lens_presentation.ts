@@ -10,6 +10,7 @@
 
 import palettes from './kibana_palettes_borealis_light.json';
 import type { ChartNode } from './bind_charts';
+import { zonedBucketStarts } from './kibana/from-saved-object/lens/time';
 
 type Json = Record<string, unknown>;
 
@@ -235,14 +236,29 @@ const metricHints = (visualization: Json, node: ChartNode): Json => {
   };
 };
 
+const METRIC_LAYOUT_KEYS = [
+  'density',
+  'titlesTextAlign',
+  'primaryAlign',
+  'valuesTextAlign',
+  'secondaryAlign',
+  'primaryPosition',
+  'valueFontMode',
+  'icon',
+  'iconAlign',
+];
+
 const metricStyle = (visualization: Json): Json => ({
   ...(typeof visualization.color === 'string' ? { color: visualization.color } : {}),
   ...(visualization.showBar !== undefined ? { showBar: visualization.showBar } : {}),
   ...(visualization.progressDirection
     ? { progressDirection: visualization.progressDirection }
     : {}),
-  ...(visualization.titlesTextAlign ? { titlesTextAlign: visualization.titlesTextAlign } : {}),
-  ...(visualization.valuesTextAlign ? { valuesTextAlign: visualization.valuesTextAlign } : {}),
+  ...Object.fromEntries(
+    METRIC_LAYOUT_KEYS.flatMap((key) =>
+      typeof visualization[key] === 'string' ? [[key, visualization[key]]] : []
+    )
+  ),
 });
 
 /** Presentation the spec leaves to the engine, for `node` bound from `lens`. Never part of the composition. */
@@ -508,7 +524,7 @@ interface LensColumn {
   operationType?: string;
   label?: string;
   customLabel?: boolean;
-  params?: { includeEmptyRows?: boolean };
+  params?: { includeEmptyRows?: boolean; emptyAsNull?: boolean };
 }
 
 const columnsOf = (lens: Json | undefined): Record<string, LensColumn> => {
@@ -533,10 +549,14 @@ const perInterval = (label: string, { value, unit }: { value: number; unit: stri
   `${label} per ${value === 1 ? unit : `${value} ${unit}s`}`;
 
 /**
- * Lens's date histograms keep empty buckets, so a count or sum there is 0; ES|QL drops them. Fills each series
- * across the window at the interval, for intervals ES|QL aligns to the epoch.
+ * Lens's date histograms keep empty buckets, where a count or sum is 0 and any other metric is null; ES|QL drops
+ * them. Fills each series across the window at the interval, aligned in `timeZone` as ES|QL aligns them.
  */
-const fillEmptyBuckets = (node: ChartNode, zeroFilled: (series: XySeries) => boolean) => {
+const fillEmptyBuckets = (
+  node: ChartNode,
+  emptyValue: (series: XySeries) => 0 | null,
+  timeZone: string
+) => {
   const x = node.x as {
     interval?: { value: number; unit: string };
     domain?: { from: string; to: string };
@@ -545,17 +565,18 @@ const fillEmptyBuckets = (node: ChartNode, zeroFilled: (series: XySeries) => boo
   if (!x.domain || !unitMs) {
     return;
   }
-  const step = x.interval!.value * unitMs;
-  const from = Math.floor(Date.parse(x.domain.from) / step) * step;
-  const to = Date.parse(x.domain.to);
+  const starts = zonedBucketStarts(
+    Date.parse(x.domain.from),
+    Date.parse(x.domain.to),
+    x.interval!.value * unitMs,
+    timeZone
+  );
   for (const series of (node.series as XySeries[] | undefined) ?? []) {
-    if (!zeroFilled(series)) {
-      continue;
-    }
+    const y = emptyValue(series);
     const present = new Set(series.points.map(({ x: at }) => Date.parse(String(at))));
-    for (let at = from; at < to; at += step) {
+    for (const at of starts) {
       if (!present.has(at)) {
-        series.points.push({ x: new Date(at).toISOString(), y: 0 });
+        series.points.push({ x: new Date(at).toISOString(), y });
       }
     }
     series.points.sort((a, b) => Date.parse(String(a.x)) - Date.parse(String(b.x)));
@@ -563,6 +584,22 @@ const fillEmptyBuckets = (node: ChartNode, zeroFilled: (series: XySeries) => boo
 };
 
 const ZERO_WHEN_EMPTY = new Set(['count', 'sum']);
+
+/** Puts `timeZone` on every date column's format, so the pack prints and ticks those dates in it. */
+export const stampTimeZone = (value: unknown, timeZone: string): void => {
+  if (Array.isArray(value)) {
+    value.forEach((item) => stampTimeZone(item, timeZone));
+    return;
+  }
+  if (typeof value !== 'object' || value === null) {
+    return;
+  }
+  const column = value as Json;
+  if (column.type === 'date' && typeof column.id === 'string' && typeof column.role === 'string') {
+    column.format = { kind: 'date', ...(column.format as Json | undefined), timeZone };
+  }
+  Object.values(column).forEach((item) => stampTimeZone(item, timeZone));
+};
 
 interface Extent {
   mode?: string;
@@ -604,7 +641,11 @@ const domainOf = (
  * Applies the y extents and scales the spec carries to an `xyChart`, and returns what the panel's Lens state holds
  * that no node can carry faithfully yet.
  */
-export const applyLensState = (lens: Json | undefined, node: ChartNode): string[] => {
+export const applyLensState = (
+  lens: Json | undefined,
+  node: ChartNode,
+  timeZone = 'UTC'
+): string[] => {
   const refusals: string[] = [];
   const refuse = (reason: string) => refusals.push(reason);
   const visualization = visualizationOf(lens);
@@ -642,9 +683,17 @@ export const applyLensState = (lens: Json | undefined, node: ChartNode): string[
           ({ accessors: ids }) => (ids as string[] | undefined) ?? []
         );
         const split = dataLayers.some(({ splitAccessor }) => splitAccessor);
-        const operationOf = ({ key, label }: XySeries) =>
-          columns[split ? accessors[0]! : key ?? label]?.operationType;
-        fillEmptyBuckets(node, (series) => ZERO_WHEN_EMPTY.has(operationOf(series) ?? ''));
+        const columnOf = ({ key, label }: XySeries) =>
+          columns[split ? accessors[0]! : key ?? label];
+        fillEmptyBuckets(
+          node,
+          (series) =>
+            ZERO_WHEN_EMPTY.has(columnOf(series)?.operationType ?? '') &&
+            columnOf(series)?.params?.emptyAsNull !== true
+              ? 0
+              : null,
+          timeZone
+        );
       }
     }
     for (const layer of (visualization.layers as Json[] | undefined) ?? []) {

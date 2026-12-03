@@ -270,6 +270,7 @@ export interface AdaptiveDatatableChart {
   density?: 'compact' | 'comfortable';
   columns: ColumnRef[];
   sort?: SortRef;
+  pageSize?: number;
 }
 
 export interface AdaptiveHeatmapChart {

@@ -6,11 +6,12 @@
  */
 
 import type { DiagnosticBag } from './diagnostics';
-import { escapeField, esqlSource, mergeAggWhere } from './esql';
+import { escapeField, esqlSource, esqlStringLiteral, mergeAggWhere } from './esql';
 import { buildFiltersBucket } from './filters_bucket';
 import { type LoweredFormula, lowerFormulaToStatsEval, type StatsAggregation } from './formula';
 import { collectLensStatePredicates } from './lens_filters';
 import type { SynthesisInput, SynthesisOutput } from './query_types';
+import { dateHistogramSpan } from './auto_interval';
 import { parseShiftToEsqlInterval, resolveTimeWindow, timeRangeDurationMs } from './time';
 import type { FormBasedColumn, FormBasedLayer, LensState } from './types';
 
@@ -43,6 +44,36 @@ const formBasedOpToEsql = (column: FormBasedColumn): string | undefined => {
   return fn === 'COUNT(*)' ? fn : `${fn}(${escapeField(column.sourceField)})`;
 };
 
+/** A column's own "Filter by" as an aggregation `WHERE`, searched as Lens searches it. */
+const columnFilterWhere = ({ filter }: FormBasedColumn): string | undefined => {
+  const query = filter?.query?.trim();
+  if (!query) {
+    return undefined;
+  }
+  return filter?.language === 'lucene'
+    ? `QSTR(${esqlStringLiteral(query)})`
+    : `KQL(${esqlStringLiteral(query)})`;
+};
+
+const withColumnFilter = (expression: string, where: string | undefined): string =>
+  where ? mergeAggWhere(expression, where) : expression;
+
+/**
+ * Lens's value for a bucket a metric finds empty (`metric_agg_type.ts`, `count.ts`): with `emptyAsNull`, 0 is
+ * null; without, an empty sum is 0, where ES|QL's is null.
+ */
+const emptyBucketEval = (alias: string, column: FormBasedColumn): string | undefined => {
+  const { operationType, params } = column;
+  if ((params as { emptyAsNull?: unknown } | undefined)?.emptyAsNull === true) {
+    return ['count', 'sum', 'unique_count', 'cardinality'].includes(operationType)
+      ? `${alias} = CASE(${alias} == 0, NULL, ${alias})`
+      : undefined;
+  }
+  return operationType === 'sum' && columnFilterWhere(column)
+    ? `${alias} = COALESCE(${alias}, 0)`
+    : undefined;
+};
+
 const staticValueLiteral = (column: FormBasedColumn): string | undefined => {
   const raw = (column.params as { value?: unknown } | undefined)?.value;
   const value =
@@ -62,13 +93,16 @@ const isTimeBucket = (column: FormBasedColumn): boolean =>
 
 const bucketField = (column: FormBasedColumn): string => column.sourceField ?? '@timestamp';
 
-const bucketInterval = (column: FormBasedColumn): string => {
-  const params = column.params ?? {};
-  const interval = (params as { interval?: unknown }).interval;
-  if (typeof interval === 'string' && interval !== 'auto') {
-    return interval;
-  }
-  return '1h';
+const bucketInterval = (
+  column: FormBasedColumn,
+  { timeRange, histogram }: SynthesisInput
+): string => {
+  const { interval } = (column.params ?? {}) as { interval?: unknown };
+  return dateHistogramSpan(
+    typeof interval === 'string' ? interval : undefined,
+    timeRangeDurationMs(timeRange),
+    histogram
+  );
 };
 
 interface BuildShiftedStatsInput {
@@ -245,13 +279,18 @@ export const synthesizeFromFormBased = (
     }
 
     for (const { entry, lowered } of loweredFormulas) {
+      // A formula's own filter narrows every aggregation in it.
+      const where = columnFilterWhere(entry.column);
       for (const agg of lowered.aggregations) {
-        statsAggs.push(`${agg.alias} = ${agg.expression}`);
+        statsAggs.push(`${agg.alias} = ${withColumnFilter(agg.expression, where)}`);
       }
       evalsAfterStats.push(`${escapeField(entry.id)} = ${lowered.evalExpression}`);
-      if (lowered.shiftedAggregations.length > 0) {
-        shiftedAggs.push(...lowered.shiftedAggregations);
-      }
+      shiftedAggs.push(
+        ...lowered.shiftedAggregations.map((agg) => ({
+          ...agg,
+          expression: withColumnFilter(agg.expression, where),
+        }))
+      );
     }
   }
 
@@ -274,14 +313,19 @@ export const synthesizeFromFormBased = (
       evalsAfterStats.push(`${escapeField(entry.id)} = ${literal}`);
       continue;
     }
-    const agg = formBasedOpToEsql(entry.column);
-    if (!agg) {
+    const op = formBasedOpToEsql(entry.column);
+    if (!op) {
       diagnostics.push({
         level: 'error',
         code: 'lens.formBased.unsupported-operation',
         message: `unsupported metric operation "${entry.column.operationType}"; cannot synthesize ES|QL`,
       });
       return undefined;
+    }
+    const agg = withColumnFilter(op, columnFilterWhere(entry.column));
+    const emptyEval = emptyBucketEval(escapeField(entry.id), entry.column);
+    if (emptyEval) {
+      evalsAfterStats.push(emptyEval);
     }
     const shift = typeof entry.column.timeShift === 'string' ? entry.column.timeShift.trim() : '';
     if (shift) {
@@ -330,7 +374,7 @@ export const synthesizeFromFormBased = (
             timeBucket: {
               id: timeBucketEntry.id,
               field: bucketField(timeBucketEntry.column),
-              interval: bucketInterval(timeBucketEntry.column),
+              interval: bucketInterval(timeBucketEntry.column, input),
             },
           }
         : {}),
@@ -352,7 +396,7 @@ export const synthesizeFromFormBased = (
         byTerms.push(shiftResult.timeBucketTerm);
       } else {
         const field = escapeField(bucketField(entry.column));
-        const interval = bucketInterval(entry.column);
+        const interval = bucketInterval(entry.column, input);
         byTerms.push(`${escapeField(entry.id)} = BUCKET(${field}, ${interval})`);
       }
     } else if (entry.column.operationType === 'terms' && entry.column.sourceField) {
@@ -424,24 +468,44 @@ export const synthesizeFromFormBased = (
   if (evals.length > 0) {
     parts.push(`EVAL ${evals.join(', ')}`);
   }
-  const statsClause = `STATS ${statsAggs.join(', ')}${
-    byTerms.length > 0 ? ` BY ${byTerms.join(', ')}` : ''
-  }`;
+  const ranking = byTerms.length > 0 ? termsMetricRanking(buckets, metrics) : undefined;
+  if (ranking && 'unsupported' in ranking) {
+    diagnostics.push({
+      level: 'error',
+      code: 'lens.formBased.terms-order-unsupported',
+      message: `terms ranked by ${ranking.unsupported} have no ES|QL equivalent; cannot synthesize ES|QL`,
+    });
+    return undefined;
+  }
+  const orderAgg =
+    !timeBucketEntry && ranking?.orderAgg
+      ? { alias: escapeField(ranking.sortColumn), expression: ranking.orderAgg }
+      : undefined;
+  const statsClause = `STATS ${[
+    ...statsAggs,
+    ...(orderAgg ? [`${orderAgg.alias} = ${orderAgg.expression}`] : []),
+  ].join(', ')}${byTerms.length > 0 ? ` BY ${byTerms.join(', ')}` : ''}`;
   parts.push(statsClause);
   if (evalsAfterStats.length > 0) {
     parts.push(`EVAL ${evalsAfterStats.join(', ')}`);
   }
   if (byTerms.length > 0) {
-    const ranking = termsMetricRanking(buckets, metrics);
     if (timeBucketEntry) {
       const firstBy = byTerms[0]!;
       const assignmentIndex = firstBy.indexOf('=');
       const sortKey = assignmentIndex >= 0 ? firstBy.slice(0, assignmentIndex).trim() : firstBy;
       parts.push(`SORT ${sortKey}`);
     } else if (ranking) {
-      parts.push(`SORT ${escapeField(ranking.sortColumn)} ${ranking.direction}`);
+      parts.push(
+        `SORT ${escapeField(ranking.sortColumn)} ${ranking.direction}${
+          ranking.nullsLast ? ' NULLS LAST' : ''
+        }`
+      );
       if (ranking.size !== undefined) {
         parts.push(`LIMIT ${ranking.size}`);
+      }
+      if (orderAgg) {
+        parts.push(`DROP ${orderAgg.alias}`);
       }
     } else {
       const firstBy = byTerms[0]!;
@@ -465,12 +529,21 @@ interface TermsMetricRanking {
   sortColumn: string;
   direction: 'ASC' | 'DESC';
   size?: number;
+  /** A terms key sorts its missing group last, as a terms aggregation leaves it out. */
+  nullsLast?: boolean;
+  /** Lens's custom ranking metric, computed beside the columns and dropped after the sort. */
+  orderAgg?: string;
 }
 
+/**
+ * The order Lens's terms aggregation ranks its buckets in (`operations/definitions/terms/index.tsx`): by a metric
+ * column, by the key (`alphabetical`, and a `column` order whose column is gone), or by a custom metric. Rare and
+ * significant terms are other aggregations, which have no ES|QL equivalent.
+ */
 const termsMetricRanking = (
   buckets: Array<{ id: string; column: FormBasedColumn }>,
   metrics: Array<{ id: string; column: FormBasedColumn }>
-): TermsMetricRanking | undefined => {
+): TermsMetricRanking | { unsupported: string } | undefined => {
   const terms = buckets.find((entry) => entry.column.operationType === 'terms');
   if (!terms) {
     return undefined;
@@ -481,26 +554,29 @@ const termsMetricRanking = (
       ? Math.max(1, Math.floor(params.size))
       : undefined;
   const direction = params.orderDirection === 'asc' ? 'ASC' : 'DESC';
-  const orderBy = params.orderBy;
-  const orderByColumnId =
-    orderBy &&
-    typeof orderBy === 'object' &&
-    'columnId' in orderBy &&
-    typeof (orderBy as { columnId?: unknown }).columnId === 'string'
-      ? (orderBy as { columnId: string }).columnId
-      : undefined;
-  const sortColumn =
-    orderByColumnId &&
-    (metrics.some((entry) => entry.id === orderByColumnId) ||
-      buckets.some((entry) => entry.id === orderByColumnId))
-      ? orderByColumnId
-      : metrics[0]?.id;
-  if (!sortColumn) {
-    return undefined;
+  const sized = { direction, ...(size !== undefined ? { size } : {}) } as const;
+  const byKey = { sortColumn: terms.id, nullsLast: true, ...sized };
+  const { type, columnId } = (params.orderBy ?? {}) as { type?: unknown; columnId?: unknown };
+  if (type === 'rare' || type === 'significant') {
+    return { unsupported: `${type} terms` };
   }
-  return {
-    sortColumn,
-    direction,
-    ...(size !== undefined ? { size } : {}),
-  };
+  if (type === 'alphabetical') {
+    return byKey;
+  }
+  const orderAgg = params.orderAgg as FormBasedColumn | undefined;
+  if (type === 'custom' || orderAgg) {
+    const expression = orderAgg && formBasedOpToEsql(orderAgg);
+    return expression
+      ? { sortColumn: `${terms.id}-orderAgg`, orderAgg: expression, ...sized }
+      : { unsupported: `custom ranking by ${orderAgg?.operationType ?? 'an unknown metric'}` };
+  }
+  if (type === 'column') {
+    return typeof columnId === 'string' &&
+      (metrics.some((entry) => entry.id === columnId) ||
+        buckets.some((entry) => entry.id === columnId))
+      ? { sortColumn: columnId, ...sized }
+      : byKey;
+  }
+  const sortColumn = metrics[0]?.id;
+  return sortColumn ? { sortColumn, ...sized } : undefined;
 };

@@ -26,6 +26,7 @@ import { SavedObjectEnvelopeSchema } from '../schema';
 import { lowerLongTailPanel } from './from_panel';
 import { findPanelReference } from './panel_reference';
 import { isLensPanelType } from './panel_types';
+import type { DiscoverSettings } from './panels/types';
 import type { DashboardAttributes, DashboardPanel, DashboardSearchSource } from './types';
 
 export interface FromKibanaDashboardSavedObjectOptions extends FromLensSavedObjectOptions {
@@ -57,6 +58,7 @@ export interface FromKibanaDashboardSavedObjectOptions extends FromLensSavedObje
     ref: { name: string; type: string; id: string };
     panelEnvelope?: SavedObjectEnvelope;
   }) => import('../../model/adaptive_dashboard').AdaptivePanel | undefined;
+  discover?: DiscoverSettings;
 }
 
 export interface FromKibanaDashboardSavedObjectResult {
@@ -342,6 +344,11 @@ export const fromKibanaDashboardSavedObject = (
         ...(options.resolveDataViewFieldFormats
           ? { resolveDataViewFieldFormats: options.resolveDataViewFieldFormats }
           : {}),
+        ...(options.resolveDataViewTimeField
+          ? { resolveDataViewTimeField: options.resolveDataViewTimeField }
+          : {}),
+        ...(timeRange ? { timeRange } : {}),
+        ...(options.discover ? { discover: options.discover } : {}),
       });
     }
 
@@ -414,6 +421,11 @@ export const fromKibanaDashboardSavedObject = (
       ...(options.resolveDataViewFieldFormats
         ? { resolveDataViewFieldFormats: options.resolveDataViewFieldFormats }
         : {}),
+      ...(options.resolveDataViewTimeField
+        ? { resolveDataViewTimeField: options.resolveDataViewTimeField }
+        : {}),
+      ...(timeRange ? { timeRange } : {}),
+      ...(options.discover ? { discover: options.discover } : {}),
       diagnostics: bag,
     });
   });

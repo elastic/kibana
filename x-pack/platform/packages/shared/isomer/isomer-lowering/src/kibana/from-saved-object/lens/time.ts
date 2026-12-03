@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import moment from 'moment-timezone';
+
 import type { DiagnosticBag } from './diagnostics';
 import type { ResolvedTimeWindow } from './query_types';
 
@@ -76,42 +78,51 @@ const relativeDurationToEsql = (value: string): string | undefined => {
   return fullUnit ? `${match[1]} ${fullUnit}` : undefined;
 };
 
-const roundInstantMs = (value: number, unit: string): number | undefined => {
-  const date = new Date(value);
-  switch (unit) {
-    case 's':
-      date.setUTCMilliseconds(0);
-      return date.getTime();
-    case 'm':
-      date.setUTCSeconds(0, 0);
-      return date.getTime();
-    case 'h':
-      date.setUTCMinutes(0, 0, 0);
-      return date.getTime();
-    case 'd':
-      date.setUTCHours(0, 0, 0, 0);
-      return date.getTime();
-    case 'w': {
-      date.setUTCHours(0, 0, 0, 0);
-      const day = date.getUTCDay();
-      const daysSinceMonday = day === 0 ? 6 : day - 1;
-      date.setUTCDate(date.getUTCDate() - daysSinceMonday);
-      return date.getTime();
-    }
-    case 'M':
-      date.setUTCDate(1);
-      date.setUTCHours(0, 0, 0, 0);
-      return date.getTime();
-    case 'y':
-      date.setUTCMonth(0, 1);
-      date.setUTCHours(0, 0, 0, 0);
-      return date.getTime();
-    default:
-      return undefined;
-  }
+const MOMENT_UNITS: Record<string, moment.unitOfTime.StartOf> = {
+  s: 'second',
+  m: 'minute',
+  h: 'hour',
+  d: 'day',
+  w: 'isoWeek',
+  M: 'month',
+  y: 'year',
 };
 
-export const resolveInstantMs = (value: string, nowMs: number): number | undefined => {
+/** Date math's `/unit` rounding, on the zone's calendar. */
+const roundInstantMs = (value: number, unit: string, timeZone: string): number | undefined => {
+  const startOf = MOMENT_UNITS[unit];
+  return startOf ? moment.tz(value, timeZone).startOf(startOf).valueOf() : undefined;
+};
+
+/**
+ * The starts of the `stepMs` buckets from the one holding `fromMs` up to `toMs`, aligned on the zone's wall clock
+ * as a date histogram in that zone aligns them.
+ */
+export const zonedBucketStarts = (
+  fromMs: number,
+  toMs: number,
+  stepMs: number,
+  timeZone: string
+): number[] => {
+  const wall = (ms: number) => ms + moment.tz(ms, timeZone).utcOffset() * 60_000;
+  const instant = (wallMs: number) =>
+    moment.tz(moment.utc(wallMs).format('YYYY-MM-DDTHH:mm:ss.SSS'), timeZone).valueOf();
+  const starts: number[] = [];
+  for (
+    let at = Math.floor(wall(fromMs) / stepMs) * stepMs;
+    instant(at) < toMs;
+    at += stepMs
+  ) {
+    starts.push(instant(at));
+  }
+  return starts;
+};
+
+export const resolveInstantMs = (
+  value: string,
+  nowMs: number,
+  timeZone = 'UTC'
+): number | undefined => {
   const trimmed = value.trim();
   const datemath =
     /^now(?:\s*([+-])\s*(\d+(?:\.\d+)?)\s*([smhdwMy]))?(?:\s*\/\s*([smhdwMy]))?$/.exec(trimmed);
@@ -126,7 +137,7 @@ export const resolveInstantMs = (value: string, nowMs: number): number | undefin
       const offsetMs = Number(amount) * unitMs;
       resolved = sign === '-' ? resolved - offsetMs : resolved + offsetMs;
     }
-    return roundUnit ? roundInstantMs(resolved, roundUnit) : resolved;
+    return roundUnit ? roundInstantMs(resolved, roundUnit, timeZone) : resolved;
   }
   const absolute = Date.parse(trimmed);
   return Number.isNaN(absolute) ? undefined : absolute;

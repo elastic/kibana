@@ -58,7 +58,7 @@ export interface MapLoweringOptions {
   search: ExecuteSearch;
   /** Each panel's body box; without it, Kibana's grid at a 1600-pixel viewport. */
   panelSize?: PanelSize;
-  /** The box Kibana showed each panel in on screen; without it, Kibana's grid at a 1600-pixel viewport. */
+  /** The box Kibana showed each panel in on screen; without it, the box the panel draws in. */
   liveSize?: PanelSize;
   /** Runs an ES|QL layer's statement; without it, ES|QL layers refuse. */
   executeEsql?: ExecuteEsql;
@@ -133,15 +133,213 @@ export const viewExtent = (
   };
 };
 
-/** The view that draws everything `view` shows in a `shown` box inside a `size` box: same center, zoomed to contain. */
+/**
+ * The view that draws what `view` shows in a `shown` box at Kibana's scale in a `size` box: same center, zoomed to
+ * cover, so nothing is drawn outside the extent Kibana queried.
+ */
 export const fitView = (
   view: { lat: number; lon: number; zoom: number },
   shown: { width: number; height: number },
   size: { width: number; height: number }
 ): { lat: number; lon: number; zoom: number } => ({
   ...view,
-  zoom: view.zoom + Math.log2(Math.min(size.width / shown.width, size.height / shown.height)),
+  zoom: view.zoom + Math.log2(Math.max(size.width / shown.width, size.height / shown.height)),
 });
+
+type View = { lat: number; lon: number; zoom: number };
+type Size = { width: number; height: number };
+
+/** The Web Mercator view centered on `extent` that contains it in a `size` box. */
+const containExtent = (
+  { minLon, maxLon, minLat, maxLat }: Extent,
+  { width, height }: Size
+): View => {
+  const spanX = Math.max(lonToX(maxLon) - lonToX(minLon), 1e-9);
+  const spanY = Math.max(latToY(minLat) - latToY(maxLat), 1e-9);
+  return {
+    lat: yToLat((latToY(minLat) + latToY(maxLat)) / 2),
+    lon: (minLon + maxLon) / 2,
+    zoom: Math.log2(Math.min(width / spanX, height / spanY) / 512),
+  };
+};
+
+const unionExtent = (a: Extent, b: Extent): Extent => ({
+  minLon: Math.min(a.minLon, b.minLon),
+  maxLon: Math.max(a.maxLon, b.maxLon),
+  minLat: Math.min(a.minLat, b.minLat),
+  maxLat: Math.max(a.maxLat, b.maxLat),
+});
+
+/** Kibana's `globeInterpolate` projection draws a globe at zoom 0, blending linearly into Web Mercator by this zoom. */
+const GLOBE_MAX_ZOOM = 9;
+/** MapLibre's camera distance, in panel heights, at its default 36.87° vertical field of view. */
+const CAMERA_DISTANCE = 0.5 / Math.tan((36.87 / 2) * (Math.PI / 180));
+const RAD = Math.PI / 180;
+const wrapLon = (degrees: number) => ((((degrees + 180) % 360) + 360) % 360) - 180;
+
+/**
+ * MapLibre's globe at a view in a panel `height` tall (`VerticalPerspectiveTransform`): the camera on the axis through
+ * the view's center, which is the unit sphere's (0, 0, 1), `camera` radii from its center, with a focal length of
+ * `focal` pixels.
+ */
+const globeCamera = ({ lat, lon, zoom }: View, height: number) => {
+  const radius = (512 * 2 ** zoom) / (2 * Math.PI) / Math.cos(lat * RAD);
+  const focal = CAMERA_DISTANCE * height;
+  const [sinLat, cosLat, sinLon, cosLon] = [
+    Math.sin(lat * RAD),
+    Math.cos(lat * RAD),
+    Math.sin(lon * RAD),
+    Math.cos(lon * RAD),
+  ];
+  return {
+    radius,
+    focal,
+    camera: focal / radius + 1,
+    toLonLat: ([x, y, z]: [number, number, number]) => {
+      const worldX = x * cosLon - y * sinLon * sinLat + z * sinLon * cosLat;
+      const worldY = y * cosLat + z * sinLat;
+      const worldZ = -x * sinLon - y * cosLon * sinLat + z * cosLon * cosLat;
+      return {
+        lon: Math.atan2(worldX, worldZ) / RAD,
+        lat: Math.asin(Math.max(-1, Math.min(1, worldY))) / RAD,
+      };
+    },
+    toLocal: (pointLon: number, pointLat: number): [number, number, number] => {
+      const [worldX, worldY, worldZ] = [
+        Math.sin(pointLon * RAD) * Math.cos(pointLat * RAD),
+        Math.sin(pointLat * RAD),
+        Math.cos(pointLon * RAD) * Math.cos(pointLat * RAD),
+      ];
+      return [
+        worldX * cosLon - worldZ * sinLon,
+        -worldX * sinLon * sinLat + worldY * cosLat - worldZ * cosLon * sinLat,
+        worldX * sinLon * cosLat + worldY * sinLat + worldZ * cosLon * cosLat,
+      ];
+    },
+  };
+};
+
+/**
+ * What Kibana queries for a map on a globe: MapLibre's `VerticalPerspectiveTransform.getBounds`, which casts a ray
+ * through the panel's corners and edge midpoints onto the sphere, snapping a ray that misses to the horizon.
+ */
+export const globeExtent = (view: View, { width, height }: Size): Extent => {
+  const { focal, camera, toLonLat } = globeCamera(view, height);
+  const unproject = (px: number, py: number) => {
+    const [dx, dy, dz] = [px - width / 2, height / 2 - py, -focal];
+    const length = Math.hypot(dx, dy, dz);
+    const [ux, uy, uz] = [dx / length, dy / length, dz / length];
+    const b = camera * uz;
+    const discriminant = b * b - (camera * camera - 1);
+    if (discriminant >= 0) {
+      const t = -b - Math.sqrt(discriminant);
+      return toLonLat([t * ux, t * uy, camera + t * uz]);
+    }
+    const ring = Math.sqrt(1 - 1 / camera ** 2);
+    const across = Math.hypot(ux, uy);
+    return toLonLat([(ring * ux) / across, (ring * uy) / across, 1 / camera]);
+  };
+  const deltas = [
+    [0, 0],
+    [width / 2, 0],
+    [width, 0],
+    [width, height / 2],
+    [width, height],
+    [width / 2, height],
+    [0, height],
+    [0, height / 2],
+  ].map(([px, py]) => {
+    const point = unproject(px, py);
+    return { lon: wrapLon(point.lon - view.lon), lat: point.lat - view.lat };
+  });
+  const [sinLat, cosLat] = [Math.sin(view.lat * RAD), Math.cos(view.lat * RAD)];
+  const onScreen = (y: number, z: number) =>
+    z > 1 / camera && Math.abs((focal * y) / (camera - z)) <= height / 2;
+  const northPole = onScreen(cosLat, sinLat);
+  const southPole = onScreen(-cosLat, -sinLat);
+  const wholeWorld = northPole || southPole;
+  return {
+    minLon: wholeWorld ? -180 : Math.max(-180, view.lon + Math.min(0, ...deltas.map((d) => d.lon))),
+    maxLon: wholeWorld ? 180 : Math.min(180, view.lon + Math.max(0, ...deltas.map((d) => d.lon))),
+    minLat: southPole ? -90 : view.lat + Math.min(0, ...deltas.map((d) => d.lat)),
+    maxLat: northPole ? 90 : view.lat + Math.max(0, ...deltas.map((d) => d.lat)),
+  };
+};
+
+/**
+ * Where MapLibre draws a point at `view` under `globeInterpolate`, in pixels from the panel's center: the globe and
+ * Web Mercator positions mixed in clip space by how far the zoom is below {@link GLOBE_MAX_ZOOM}, as its
+ * `interpolateProjection` shader does. Undefined behind the horizon.
+ */
+const globeProjector = (view: View, height: number) => {
+  const { radius, focal, camera, toLocal } = globeCamera(view, height);
+  const globeness = Math.max(0, Math.min(1, 1 - view.zoom / GLOBE_MAX_ZOOM));
+  const world = 512 * 2 ** view.zoom;
+  const centerY = latToY(view.lat);
+  return (lon: number, lat: number): { x: number; y: number } | undefined => {
+    const [x, y, z] = toLocal(lon, lat);
+    if (z <= 1 / camera) return undefined;
+    const depth = (camera - z) * radius;
+    const flatX = (wrapLon(lon - view.lon) / 360) * world;
+    const flatY = (latToY(lat) - centerY) * world;
+    const w = (1 - globeness) * focal + globeness * depth;
+    return {
+      x: ((1 - globeness) * flatX * focal + globeness * ((focal * x) / (camera - z)) * depth) / w,
+      y: ((1 - globeness) * flatY * focal + globeness * ((-focal * y) / (camera - z)) * depth) / w,
+    };
+  };
+};
+
+/** The point `project` draws at a panel offset, by Newton's method from Web Mercator's; undefined off the map. */
+const unprojectGlobe = (
+  project: ReturnType<typeof globeProjector>,
+  view: View,
+  target: { x: number; y: number }
+): { lon: number; lat: number } | undefined => {
+  const world = 512 * 2 ** view.zoom;
+  let lon = view.lon + (target.x / world) * 360;
+  let lat = yToLat(latToY(view.lat) + target.y / world);
+  const step = 1e-4;
+  for (let iteration = 0; iteration < 50; iteration++) {
+    const at = project(lon, lat);
+    const alongLon = project(lon + step, lat);
+    const alongLat = project(lon, lat + step);
+    if (!at || !alongLon || !alongLat) return undefined;
+    const [ex, ey] = [at.x - target.x, at.y - target.y];
+    if (Math.hypot(ex, ey) < 0.01) return { lon, lat };
+    const [a, b, c, d] = [
+      (alongLon.x - at.x) / step,
+      (alongLat.x - at.x) / step,
+      (alongLon.y - at.y) / step,
+      (alongLat.y - at.y) / step,
+    ];
+    const determinant = a * d - b * c;
+    if (!determinant) return undefined;
+    lon -= (d * ex - b * ey) / determinant;
+    lat = Math.max(-85, Math.min(85, lat - (a * ey - c * ex) / determinant));
+  }
+  return undefined;
+};
+
+/**
+ * The Web Mercator view that draws what Kibana shows on a globe: one that contains the points MapLibre draws at the
+ * middle of each edge of the `shown` box, else Kibana's queried extent.
+ */
+export const globeView = (view: View, shown: Size, size: Size): View => {
+  const project = globeProjector(view, shown.height);
+  const [left, right, top, bottom] = [
+    { x: -shown.width / 2, y: 0 },
+    { x: shown.width / 2, y: 0 },
+    { x: 0, y: -shown.height / 2 },
+    { x: 0, y: shown.height / 2 },
+  ].map((target) => unprojectGlobe(project, view, target));
+  return left && right && top && bottom
+    ? containExtent(
+        { minLon: left.lon, maxLon: right.lon, minLat: bottom.lat, maxLat: top.lat },
+        size
+      )
+    : containExtent(globeExtent(view, shown), size);
+};
 
 /** Kibana's `expandToTileBoundaries`: the extent grown to whole geotiles at `precision`. */
 const expandToTiles = (extent: Extent, precision: number): Extent => {
@@ -238,7 +436,7 @@ export interface MapPanelState {
   view: { lat: number; lon: number; zoom: number };
   /** The box the map draws in. */
   size: { width: number; height: number };
-  /** The box Kibana showed the map in, whose extent the queries cover and the drawing contains; without it, `size`. */
+  /** The box Kibana showed the map in, whose extent the queries cover; without it, `size`. */
   shownSize?: { width: number; height: number };
   hiddenLayers?: readonly string[];
 }
@@ -269,14 +467,23 @@ export const lowerMap = async ({
   esQueryConfig,
 }: LowerMapOptions): Promise<LoweredMap> => {
   const mapState = JSON.parse(map.attributes.mapStateJSON ?? '{}');
-  const extent = viewExtent(view, shownSize);
-  const drawView = fitView(view, shownSize, size);
+  // Kibana's `getDefaultMapSettings`: a map with no saved projection draws on the globe.
+  const onGlobe =
+    (mapState.settings?.projection ?? 'globeInterpolate') === 'globeInterpolate' &&
+    view.zoom < GLOBE_MAX_ZOOM;
+  const drawView = onGlobe ? globeView(view, shownSize, size) : fitView(view, shownSize, size);
+  // On a globe the drawn rectangle reaches past some of the globe's bounds, so both are queried.
+  const extent = onGlobe
+    ? unionExtent(globeExtent(view, shownSize), viewExtent(drawView, size))
+    : viewExtent(view, shownSize);
   const hidden = new Set(hiddenLayers);
   const out: Lowering = { drawn: [], refused: [], notes: [], layers: [] };
   let basemap: MapBasemap | undefined;
 
-  if (mapState.settings?.projection === 'globeInterpolate' && view.zoom < 6) {
-    out.notes.push('Kibana draws this zoom on a globe; the map draws it in Web Mercator');
+  if (onGlobe) {
+    out.notes.push(
+      'Kibana draws this zoom on a globe; the map draws it in Web Mercator, fitted to the globe’s edges'
+    );
   }
 
   const sourceQuery = (query: Query | undefined) =>
@@ -877,6 +1084,9 @@ export const lowerMap = async ({
     what: string
   ) {
     const ramp = rampOf(label, style.fillColor);
+    if (style.iconSize?.type === 'DYNAMIC' && style.iconSize.options?.invert) {
+      out.notes.push(`${label}: inverted marker sizes draw largest for the largest value`);
+    }
     out.layers.push({
       kind: 'markers',
       markers,
@@ -1048,12 +1258,13 @@ export const bindMapPanels = async (
       const mapState = JSON.parse(map.attributes.mapStateJSON ?? '{}');
       // On a dashboard the panel's own view wins over the saved map's.
       const view = panel.embeddableConfig?.mapCenter ?? { ...mapState.center, zoom: mapState.zoom };
+      const size = options.panelSize?.(panelId) ?? mapChartArea(panel.gridData);
       const lowered = await lowerMap({
         ...options,
         map,
         view,
-        size: options.panelSize?.(panelId) ?? mapChartArea(panel.gridData),
-        shownSize: options.liveSize?.(panelId) ?? mapChartArea(panel.gridData),
+        size,
+        shownSize: options.liveSize?.(panelId) ?? size,
         hiddenLayers: panel.embeddableConfig?.hiddenLayers ?? [],
         ...(timeRange ? { timeRange } : {}),
         context,

@@ -24,6 +24,22 @@ export interface LowerPanelArgs {
   resolveDataViewFieldFormats?:
     | ((name: string, id: string, type: string) => Record<string, LensColumnFormat> | undefined)
     | undefined;
+  resolveDataViewTimeField?:
+    | ((name: string, id: string, type: string) => string | undefined)
+    | undefined;
+  /** The dashboard's time range; a Discover session queries only inside it. */
+  timeRange?: { from: string; to: string } | undefined;
+  discover?: DiscoverSettings | undefined;
+}
+
+/** Discover's advanced settings that shape a Discover session panel; an absent one takes Kibana's default. */
+export interface DiscoverSettings {
+  /** `doc_table:hideTimeColumn`. */
+  hideTimeColumn?: boolean;
+  /** `discover:sampleSize`. */
+  sampleSize?: number;
+  /** `discover:sampleRowsPerPage`. */
+  rowsPerPage?: number;
 }
 
 export type PanelLowerer = (args: LowerPanelArgs) => AdaptivePanel;

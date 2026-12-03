@@ -40,6 +40,8 @@ export type AdaptivePanel =
       title: string;
       query: AdaptiveQuery;
       columns: AdaptiveSavedSearchColumn[];
+      /** Rows per page, as `discover:sampleRowsPerPage` or the session sets it. */
+      pageSize?: number;
     }
   | {
       type: 'maps';

@@ -23,6 +23,10 @@ interface LensAnnotation {
   lineStyle?: string;
   lineWidth?: number;
   textVisibility?: boolean;
+  /** A query annotation's field whose value is its text, in place of `label`. */
+  textField?: string;
+  /** A range drawn beside the x axis rather than over the plot. */
+  outside?: boolean;
   isHidden?: boolean;
   key?: { type?: 'point_in_time' | 'range'; timestamp?: string; endTimestamp?: string };
   timeField?: string;
@@ -35,6 +39,8 @@ export interface Annotation {
   label: string;
   at: string;
   until?: string;
+  /** Drawn beside the marker, as Lens does with `textVisibility`. */
+  text?: string;
 }
 
 /** ES|QL keeps at most 10,000 rows; a layer that reaches it is refused rather than cut. */
@@ -49,6 +55,14 @@ const searchOf = ({ query = '', language }: NonNullable<LensAnnotation['filter']
     : language === 'lucene'
     ? `QSTR(${quote(query)})`
     : `KQL(${quote(query)})`;
+
+/** A field value as Kibana's default number format (`0,0.[000]`) prints it; no field formatter applies here. */
+const printed = (value: unknown): string =>
+  Array.isArray(value)
+    ? value.map(printed).join(', ')
+    : typeof value === 'number'
+    ? value.toLocaleString('en-US', { maximumFractionDigits: 3 })
+    : String(value ?? '-');
 
 /** The index the panel's own query reads, which the sample annotation layers share. */
 const indexOf = (esql: string) => /^\s*FROM\s+([^\s|]+)/i.exec(esql)?.[1];
@@ -82,6 +96,7 @@ export const bindAnnotations = async (
 
   for (const annotation of lensAnnotations) {
     const label = annotation.label ?? 'Event';
+    const text = annotation.textVisibility ? label : undefined;
     styles[annotation.id] = {
       ...(annotation.color ? { color: annotation.color } : {}),
       ...(annotation.icon ? { icon: annotation.icon } : {}),
@@ -90,6 +105,7 @@ export const bindAnnotations = async (
       ...(annotation.textVisibility !== undefined
         ? { textVisibility: annotation.textVisibility }
         : {}),
+      ...(annotation.outside ? { outside: true } : {}),
     };
     if (annotation.type !== 'query') {
       const { type, timestamp, endTimestamp } = annotation.key ?? {};
@@ -100,6 +116,7 @@ export const bindAnnotations = async (
       annotations.push({
         key: annotation.id,
         label,
+        ...(text ? { text } : {}),
         at: new Date(timestamp).toISOString(),
         ...(type === 'range' && endTimestamp
           ? { until: new Date(endTimestamp).toISOString() }
@@ -110,27 +127,39 @@ export const bindAnnotations = async (
 
     const index = indexOf(esql);
     const search = annotation.filter && searchOf(annotation.filter);
-    if (!index || !annotation.timeField || !window) {
+    const { timeField: timeFieldName } = annotation;
+    if (!index || !timeFieldName || !window) {
       refusals.push(`query annotation ${annotation.id} without an index, time field, or window`);
       continue;
     }
-    const timeField = field(annotation.timeField);
+    const timeField = field(timeFieldName);
     const where = [
       `${timeField} >= ${quote(window.from)}::DATETIME`,
       `${timeField} < ${quote(window.to)}::DATETIME`,
       ...(search ? [search] : []),
     ].join(' AND ');
-    const query = `FROM ${index} | WHERE ${where} | KEEP ${timeField} | SORT ${timeField} | LIMIT ${ESQL_ROW_LIMIT}`;
+    const extraFields = annotation.extraFields ?? [];
+    const textField = annotation.textVisibility ? annotation.textField : undefined;
+    const kept = [...new Set([timeFieldName, ...extraFields, ...(textField ? [textField] : [])])];
+    const query = `FROM ${index} | WHERE ${where} | KEEP ${kept
+      .map(field)
+      .join(', ')} | SORT ${timeField} | LIMIT ${ESQL_ROW_LIMIT}`;
     const response = await executeEsql(query);
     if (response.values.length >= ESQL_ROW_LIMIT) {
       refusals.push(`query annotation ${annotation.id} matches ${ESQL_ROW_LIMIT} or more events`);
       continue;
     }
-    response.values.forEach(([at], row) => {
+    const cell = (row: unknown[], name: string) =>
+      row[response.columns.findIndex((column) => column.name === name)];
+    response.values.forEach((row, n) => {
+      // Lens's tooltip lists each extra field under the label.
+      const details = extraFields.map((name) => `${name}: ${printed(cell(row, name))}`);
+      const rowText = textField ? printed(cell(row, textField)) : text;
       annotations.push({
-        key: `${annotation.id}:${row}`,
-        label,
-        at: new Date(String(at)).toISOString(),
+        key: `${annotation.id}:${n}`,
+        label: details.length > 0 ? `${label} (${details.join(', ')})` : label,
+        ...(rowText ? { text: rowText } : {}),
+        at: new Date(String(cell(row, timeFieldName))).toISOString(),
       });
     });
     styles[annotation.id] = {

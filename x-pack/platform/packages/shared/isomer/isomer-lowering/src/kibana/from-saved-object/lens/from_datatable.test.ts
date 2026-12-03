@@ -88,7 +88,7 @@ describe('fromKibanaSavedObject (Datatable)', () => {
     }
   });
 
-  it('lowers a textBased (ES|QL) datatable, mapping columns and sort to fieldName', () => {
+  it('lowers a textBased (ES|QL) datatable, mapping columns and sort to fieldName in Lens’s column order', () => {
     const textBasedDatatable = {
       id: 'lens-dt-textbased',
       type: 'lens',
@@ -105,10 +105,12 @@ describe('fromKibanaSavedObject (Datatable)', () => {
                     esql: 'FROM logs | STATS Unique = COUNT_DISTINCT(clientip), c5 = COUNT(*) BY `url.keyword` | RENAME c5 as `HTTP 5xx`',
                   },
                   columns: [
-                    { columnId: 'col-unique', fieldName: 'Unique' },
+                    { columnId: 'col-unique', fieldName: 'Unique', inMetricDimension: true },
+                    { columnId: 'col-visits', fieldName: 'Visits' },
                     {
                       columnId: 'col-5xx',
                       fieldName: 'HTTP 5xx',
+                      inMetricDimension: true,
                       params: {
                         format: { id: 'percent', params: { decimals: 1 } },
                       },
@@ -123,7 +125,12 @@ describe('fromKibanaSavedObject (Datatable)', () => {
           visualization: {
             layerId: 'layer-1',
             layerType: 'data',
-            columns: [{ columnId: 'col-unique' }, { columnId: 'col-5xx' }, { columnId: 'col-url' }],
+            columns: [
+              { columnId: 'col-unique' },
+              { columnId: 'col-5xx' },
+              { columnId: 'col-url', isMetric: false },
+              { columnId: 'col-visits', isMetric: true },
+            ],
             sorting: { columnId: 'col-5xx', direction: 'desc' },
           },
         },
@@ -133,7 +140,13 @@ describe('fromKibanaSavedObject (Datatable)', () => {
     const { lens } = fromKibanaSavedObject(textBasedDatatable);
     expect(lens?.chart.kind).toBe('datatable');
     if (lens?.chart.kind === 'datatable') {
-      expect(lens.chart.columns.map((c) => c.id)).toEqual(['Unique', 'HTTP 5xx', 'url.keyword']);
+      // Rows, then metrics, each in the layer's order, as Lens paints a by-value panel after its API round trip.
+      expect(lens.chart.columns.map((c) => c.id)).toEqual([
+        'url.keyword',
+        'Unique',
+        'Visits',
+        'HTTP 5xx',
+      ]);
       const percentCol = lens.chart.columns.find((c) => c.id === 'HTTP 5xx');
       expect(percentCol?.format).toEqual({ kind: 'percent', precision: 1 });
       expect(lens.chart.sort).toEqual({
@@ -383,5 +396,94 @@ describe('fromKibanaSavedObject (Datatable)', () => {
         'col-count',
       ]);
     }
+  });
+});
+
+describe('fromKibanaSavedObject (Datatable terms ranking)', () => {
+  const ranked = (params: Record<string, unknown>, withoutSorting = true) => {
+    const saved = JSON.parse(JSON.stringify(lensDatatable));
+    Object.assign(
+      saved.attributes.state.datasourceStates.formBased.layers['layer-1'].columns['col-path']
+        .params,
+      params
+    );
+    if (withoutSorting) {
+      delete saved.attributes.state.visualization.sorting;
+    }
+    return fromKibanaSavedObject(saved, { resolveReferenceTitle: () => 'web-*' });
+  };
+
+  it.each([
+    ['asc', 'ASC'],
+    ['desc', 'DESC'],
+  ])(
+    'ranks alphabetical terms by the key, %s, leaving the missing group out of the top',
+    (direction, esql) => {
+      const { lens } = ranked({
+        orderBy: { type: 'alphabetical', fallback: true },
+        orderDirection: direction,
+      });
+
+      expect(lens?.query.esql).toContain(`SORT \`col-path\` ${esql} NULLS LAST | LIMIT 20`);
+      if (lens?.chart.kind === 'datatable') {
+        expect(lens.chart.sort).toEqual({ column: 'col-path', direction });
+      }
+    }
+  );
+
+  it('ranks by the key when the ranking column is gone, as Lens does', () => {
+    const { lens } = ranked({
+      orderBy: { type: 'column', columnId: 'gone' },
+      orderDirection: 'desc',
+    });
+
+    expect(lens?.query.esql).toContain('SORT `col-path` DESC NULLS LAST | LIMIT 20');
+  });
+
+  it('ranks by a custom metric it computes, sorts by and drops', () => {
+    const { lens } = ranked({
+      orderBy: { type: 'custom' },
+      orderDirection: 'desc',
+      orderAgg: {
+        operationType: 'max',
+        sourceField: 'bytes',
+        isBucketed: false,
+        dataType: 'number',
+      },
+    });
+
+    expect(lens?.query.esql).toContain('`col-path-orderAgg` = MAX(bytes) BY `col-path`');
+    expect(lens?.query.esql).toContain(
+      'SORT `col-path-orderAgg` DESC | LIMIT 20 | DROP `col-path-orderAgg`'
+    );
+  });
+
+  it.each(['rare', 'significant'])(
+    'refuses %s terms, which ES|QL has no aggregation for',
+    (type) => {
+      const { lens, diagnostics } = ranked({ orderBy: { type, maxDocCount: 1 } });
+
+      expect(lens).toBeUndefined();
+      expect(
+        diagnostics.find((d) => d.code === 'lens.formBased.terms-order-unsupported')
+      ).toBeDefined();
+    }
+  );
+
+  it('narrows a metric by its own filter, as Lens filters the column', () => {
+    const saved = JSON.parse(JSON.stringify(lensDatatable));
+    const { columns } = saved.attributes.state.datasourceStates.formBased.layers['layer-1'];
+    columns['col-count'].filter = { query: 'response : 404', language: 'kuery' };
+    columns['col-count'].params = { emptyAsNull: true };
+    columns['col-p95'].filter = { query: 'tags:"slow"', language: 'lucene' };
+    const { lens } = fromKibanaSavedObject(saved, { resolveReferenceTitle: () => 'web-*' });
+
+    expect(lens?.query.esql).toContain('`col-count` = COUNT(*) WHERE KQL("response : 404")');
+    expect(lens?.query.esql).toContain(
+      '`col-p95` = PERCENTILE(`transaction.duration.us`, 95) WHERE QSTR("tags:\\"slow\\"")'
+    );
+    expect(lens?.query.esql).toContain(
+      'EVAL `col-count` = CASE(`col-count` == 0, NULL, `col-count`)'
+    );
   });
 });

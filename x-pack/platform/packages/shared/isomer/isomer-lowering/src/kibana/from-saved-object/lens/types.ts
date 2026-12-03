@@ -88,6 +88,7 @@ export interface TextBasedColumn {
   meta?: unknown;
   /** Author's number format, same shape as a form-based column's. */
   params?: { format?: { id?: string; params?: Record<string, unknown> } };
+  inMetricDimension?: boolean;
 }
 
 export interface TextBasedLayer {
@@ -232,6 +233,7 @@ export interface DatatableColumnConfig {
   /** The column's width in pixels, as the data grid sizes it. */
   width?: number;
   isTransposed?: boolean;
+  isMetric?: boolean;
   alignment?: 'left' | 'right' | 'center';
   hidden?: boolean;
   customLabel?: string;

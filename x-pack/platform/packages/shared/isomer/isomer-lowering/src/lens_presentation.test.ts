@@ -120,7 +120,7 @@ describe('presentationHints', () => {
 });
 
 describe('date histograms', () => {
-  const lens = (operationType: string, customLabel = false) => ({
+  const lens = (operationType: string, customLabel = false, emptyAsNull?: boolean) => ({
     visualizationType: 'lnsXY',
     state: {
       visualization: { layers: [{ layerType: 'data', accessors: ['m'], xAccessor: 't' }] },
@@ -135,7 +135,7 @@ describe('date histograms', () => {
                   customLabel,
                   params: { includeEmptyRows: true },
                 },
-                m: { operationType },
+                m: { operationType, ...(emptyAsNull ? { params: { emptyAsNull } } : {}) },
               },
             },
           },
@@ -166,11 +166,21 @@ describe('date histograms', () => {
     expect(counted.x.title).toBe('timestamp per hour');
   });
 
-  it('leaves an average and a custom label alone', () => {
+  it('leaves an empty bucket of an average, and of a count or sum Lens makes null, a gap', () => {
+    const gaps = [
+      { x: '2026-10-14T00:00:00.000Z', y: null },
+      { x: '2026-10-14T01:00:00.000Z', y: 4 },
+      { x: '2026-10-14T02:00:00.000Z', y: null },
+    ];
     const averaged = node();
     applyLensState(lens('average', true), averaged);
-    expect(averaged.series[0]!.points).toHaveLength(1);
+    expect(averaged.series[0]!.points).toEqual(gaps);
     expect(averaged.x.title).toBe('timestamp');
+    for (const operationType of ['count', 'sum']) {
+      const nulled = node();
+      applyLensState(lens(operationType, false, true), nulled);
+      expect(nulled.series[0]!.points).toEqual(gaps);
+    }
   });
 });
 

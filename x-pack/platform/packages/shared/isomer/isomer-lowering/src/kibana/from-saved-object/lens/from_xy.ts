@@ -168,11 +168,12 @@ export const buildXyLens = ({
   fieldFormats,
   provenance,
 }: BuildXyArgs): AdaptiveLens | undefined => {
-  const dataLayer = visualization.layers.find(
-    (layer): layer is XyLayer & { layerType?: 'data' } =>
-      !layer.layerType || layer.layerType === 'data'
+  const dataLayers = visualization.layers.filter(
+    (layer): layer is XyLayer & { accessors: string[] } =>
+      (!layer.layerType || layer.layerType === 'data') && Array.isArray(layer.accessors)
   );
-  if (!dataLayer || !dataLayer.accessors) {
+  const [dataLayer] = dataLayers;
+  if (!dataLayer) {
     diagnostics.push({
       level: 'error',
       code: 'lens.xy.no-data-layer',
@@ -217,18 +218,23 @@ export const buildXyLens = ({
     });
   }
 
-  const annotations = visualization.layers.filter((layer) => layer.layerType === 'annotations');
-  if (annotations.length > 0) {
-    diagnostics.push({
-      level: 'info',
-      code: 'lens.xy.annotations-dropped',
-      message: `${annotations.length} annotation layer(s) dropped (no Adaptive UI equivalent)`,
-    });
-  }
-
-  const { mode, stacked, stack, orientation } = seriesTypeToMode(
-    dataLayer.seriesType ?? visualization.preferredSeriesType
+  const layerModes = dataLayers.map((layer) =>
+    seriesTypeToMode(layer.seriesType ?? visualization.preferredSeriesType)
   );
+  // The chart stacks and orients its bars and areas once, for every layer.
+  const filled = layerModes.filter((layerMode) => layerMode.mode !== 'line');
+  const mixed = (key: 'stack' | 'orientation') =>
+    new Set(filled.map((layerMode) => layerMode[key] ?? 'none')).size > 1;
+  if (mixed('stack') || mixed('orientation')) {
+    diagnostics.push({
+      level: 'error',
+      code: 'lens.xy.layers-not-mergeable',
+      message: "XY data layers stack or orient their bars and areas differently; the chart can't",
+    });
+    return undefined;
+  }
+  const { mode } = layerModes[0];
+  const { stacked, stack, orientation } = filled[0] ?? layerModes[0];
   const curve = curveTypeToCurve(dataLayer.curveType ?? visualization.curveType);
   const missingValues = fittingFunctionToMissingValues(
     dataLayer.fittingFunction ?? visualization.fittingFunction
@@ -278,10 +284,13 @@ export const buildXyLens = ({
     }
   }
 
-  const ySeries: SeriesRef[] = dataLayer.accessors.map((accessor) => {
-    const yResolved = resolveLensColumn(state, dataLayer.layerId, accessor, fieldFormats);
+  const accessors = dataLayers.flatMap((layer, index) =>
+    layer.accessors.map((accessor) => ({ layer, accessor, kind: layerModes[index].mode }))
+  );
+  const ySeries: SeriesRef[] = accessors.map(({ layer, accessor, kind }) => {
+    const yResolved = resolveLensColumn(state, layer.layerId, accessor, fieldFormats);
     const yDataName = yResolved?.dataName ?? accessor;
-    const yConfig = dataLayer.yConfig?.find((entry) => entry.forAccessor === accessor);
+    const yConfig = layer.yConfig?.find((entry) => entry.forAccessor === accessor);
     if (yConfig?.axisMode === 'right') {
       diagnostics.push({
         level: 'info',
@@ -292,6 +301,7 @@ export const buildXyLens = ({
     return {
       id: yDataName,
       label: yResolved?.label ?? yDataName,
+      ...(kind !== mode ? { kind } : {}),
       ...(yConfig?.axisMode === 'right' ? { axis: 'right' as const } : {}),
       // Lens lets authors override a series' color from the panel chrome;
       // forward the raw CSS string so the primitive can paint the exact
@@ -352,8 +362,8 @@ export const buildXyLens = ({
   // render as percentages on both axis ticks and tooltips. When series
   // format hints disagree (e.g. one percent + one number) we keep the
   // first and emit a diagnostic so the host knows.
-  const seriesFormats = dataLayer.accessors.map(
-    (accessor) => resolveLensColumn(state, dataLayer.layerId, accessor, fieldFormats)?.format
+  const seriesFormats = accessors.map(
+    ({ layer, accessor }) => resolveLensColumn(state, layer.layerId, accessor, fieldFormats)?.format
   );
   const firstFormat = seriesFormats.find((entry) => entry !== undefined);
   if (

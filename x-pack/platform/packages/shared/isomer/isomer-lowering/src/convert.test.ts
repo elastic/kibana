@@ -153,11 +153,88 @@ describe('convertDashboard with controls', () => {
   });
 });
 
+describe('convertDashboard in a time zone', () => {
+  it('rounds, buckets and prints dates in the zone, with its instants in UTC', async () => {
+    const zones: Array<string | undefined> = [];
+    const queries: string[] = [];
+    const converted = await convertDashboard({
+      ndjson,
+      dashboardId: LOGS,
+      now: Date.parse('2026-10-20T03:00:00Z'),
+      timeRange: { from: 'now-7d/d', to: 'now' },
+      timeZone: 'America/New_York',
+      executeEsql: async (esql, options) => {
+        zones.push(options?.timeZone);
+        queries.push(esql);
+        // An annotation query keeps its time field first, then the fields its tooltip lists.
+        const kept = /\| KEEP ([^|]+)/
+          .exec(esql)?.[1]
+          ?.split(',')
+          .map((name) => name.trim().replace(/`/g, ''));
+        if (kept) {
+          return {
+            columns: kept.map((name, index) => ({ name, type: index === 0 ? 'date' : 'keyword' })),
+            values: [
+              kept.map((_, index) => (index === 0 ? '2026-10-19T08:30:00.000-04:00' : 'a')),
+            ],
+          };
+        }
+        const assigned = /(?:^|[,|]\s*|BY\s+|STATS\s+|EVAL\s+)`?([^`\s=,|()]+)`?\s*=[^=]/gm;
+        const names = [...new Set([...esql.matchAll(assigned)].map(([, name]) => name))];
+        const buckets = new Set(
+          [...esql.matchAll(/`?([^`\s=,|()]+)`?\s*=\s*BUCKET\(/g)].map(([, name]) => name)
+        );
+        // ES|QL prints a bucket key at the zone's offset.
+        return {
+          columns: names.map((name) => ({ name, type: buckets.has(name) ? 'date' : 'long' })),
+          values: [
+            names.map((name) => (buckets.has(name) ? '2026-10-19T00:00:00.000-04:00' : 1)),
+          ],
+        };
+      },
+      search: async () => ({ hits: { hits: [] }, aggregations: {} }),
+    });
+    expect(zones.length).toBeGreaterThan(0);
+    expect(new Set(zones)).toEqual(new Set(['America/New_York']));
+    // 23:00 on Oct 19 in New York, rounded to its start of day.
+    expect(converted.timeRange).toEqual({
+      from: '2026-10-12T04:00:00.000Z',
+      to: '2026-10-20T03:00:00.000Z',
+    });
+    // Lens's `auto` over the 7 days and 23 hours.
+    expect(queries.some((esql) => /BUCKET\([^)]*, 3h\)/.test(esql))).toBe(true);
+    const timeCharts = converted.panels.flatMap(({ node }) =>
+      node?.type === 'xyChart' &&
+      (node.data as { columns: Array<{ type: string }> }).columns[0]?.type === 'date'
+        ? [
+            node as {
+              data: { columns: Array<{ format?: unknown }>; rows: unknown[][] };
+              layers?: Array<{ events?: Array<{ kind: string; at?: string }> }>;
+            },
+          ]
+        : []
+    );
+    expect(timeCharts.length).toBeGreaterThan(0);
+    for (const { data } of timeCharts) {
+      expect(data.columns[0]!.format).toEqual({ kind: 'date', timeZone: 'America/New_York' });
+      const xs = data.rows.map(([x]) => String(x));
+      expect(xs).toContain('2026-10-19T04:00:00.000Z');
+      // Empty buckets fill in on New York's 3-hour wall clock, which is UTC-4 until November.
+      expect(xs.filter((x) => (Date.parse(x) - 4 * 3_600_000) % (3 * 3_600_000) !== 0)).toEqual([]);
+      expect(xs.length).toBeGreaterThan(1);
+    }
+    const events = timeCharts.flatMap(
+      ({ layers }) => layers?.flatMap(({ events: list }) => list ?? []) ?? []
+    );
+    expect(events.map(({ at }) => at)).toEqual(['2026-10-19T12:30:00.000Z']);
+  });
+});
+
 describe('Discover sessions', () => {
   const flights = readFileSync(join(__dirname, '../fixtures/flights_sample.ndjson'), 'utf8');
   const FLIGHTS = '7adfa750-4c81-11e8-b3d7-01146121b73d';
 
-  it('runs the selected tab as Discover does: its data view, sort and sample size', async () => {
+  it('runs the selected tab as Discover does: in the time range, by its sort and sample size, time first', async () => {
     const queries: string[] = [];
     const converted = await convertDashboard({
       ndjson: flights,
@@ -169,19 +246,48 @@ describe('Discover sessions', () => {
           columns: [
             { name: 'timestamp', type: 'date' },
             { name: 'Carrier', type: 'keyword' },
-            { name: 'OriginCityName', type: 'keyword' },
+            { name: 'DestCountry', type: 'keyword' },
+            { name: 'FlightTimeMin', type: 'double' },
+            { name: 'AvgTicketPrice', type: 'double' },
           ],
-          values: [['2026-10-19T10:00:00.000Z', 'JetBeats', 'Chicago']],
+          values: [
+            ['2026-10-19T10:00:00.000Z', 'JetBeats', ['US', 'CA'], 770.3175659, 224],
+            ['2026-10-19T09:00:00.120Z', 'Kibana Airlines', 'GB', 5, 952.4522705],
+          ],
         };
       },
       search: async () => ({ hits: { hits: [] }, aggregations: {} }),
     });
     expect(queries).toContain(
-      'FROM kibana_sample_data_flights | SORT `timestamp` DESC | LIMIT 100'
+      'FROM kibana_sample_data_flights | WHERE `timestamp` >= "2026-10-13T00:00:00.000Z"::DATETIME AND `timestamp` <= "2026-10-20T00:00:00.000Z"::DATETIME | SORT `timestamp` DESC | LIMIT 500'
     );
     const log = converted.panels.find(({ title }) => title === '[Flights] Flight Log');
     expect(log).toMatchObject({ outcome: { status: 'converted', nodeType: 'dataTable' } });
-    expect(converted.panels.map(({ title }) => title)).toContain('[Flights] Flight Log');
+    const { data, pageSize } = log!.node as {
+      data: {
+        columns: Array<{ label: string; multivalue?: boolean }>;
+        rows: unknown[][];
+        display: Record<string, string[]>;
+      };
+      pageSize: number;
+    };
+    expect(pageSize).toBe(100);
+    expect(data.columns.map(({ label }) => label)).toEqual([
+      'timestamp',
+      'Carrier',
+      'DestCountry',
+      'FlightTimeMin',
+      'AvgTicketPrice',
+    ]);
+    expect(data.columns[2]!.multivalue).toBe(true);
+    expect(data.rows.map((row) => row[2])).toEqual([['US', 'CA'], 'GB']);
+    // Discover's `dateFormat`, `format:number:defaultPattern` and the data view's `$0,0.[00]`.
+    expect(data.display).toEqual({
+      c0: ['Oct 19, 2026 @ 10:00:00.000', 'Oct 19, 2026 @ 09:00:00.120'],
+      c2: ['[US, CA]', 'GB'],
+      c3: ['770.318', '5'],
+      c4: ['$224', '$952.45'],
+    });
   });
 
   it('finds a search source for every saved search and Discover session in the corpus', () => {
@@ -192,6 +298,114 @@ describe('Discover sessions', () => {
         !selectedAttributes(attributes as never, {}).kibanaSavedObjectMeta?.searchSourceJSON
     );
     expect(missing.map(({ file, id }) => `${file} ${id}`)).toEqual([]);
+  });
+});
+
+describe('Lens data tables', () => {
+  const lensTable = [
+    {
+      id: 'orders-view',
+      type: 'index-pattern',
+      attributes: { title: 'orders', timeFieldName: 'order_date' },
+    },
+    {
+      id: 'daily',
+      type: 'dashboard',
+      attributes: {
+        title: 'Daily',
+        timeRestore: true,
+        timeFrom: 'now-7d',
+        timeTo: 'now',
+        kibanaSavedObjectMeta: { searchSourceJSON: '{}' },
+        panelsJSON: JSON.stringify([
+          {
+            type: 'lens',
+            panelIndex: 'p1',
+            gridData: { x: 0, y: 0, w: 24, h: 15, i: 'p1' },
+            embeddableConfig: {
+              attributes: {
+                title: 'Daily comparison',
+                visualizationType: 'lnsDatatable',
+                references: [
+                  {
+                    type: 'index-pattern',
+                    id: 'orders-view',
+                    name: 'indexpattern-datasource-layer-l1',
+                  },
+                ],
+                state: {
+                  query: { query: '', language: 'kuery' },
+                  filters: [],
+                  datasourceStates: {
+                    formBased: {
+                      layers: {
+                        l1: {
+                          columnOrder: ['day', 'total'],
+                          columns: {
+                            day: {
+                              label: 'order_date',
+                              dataType: 'date',
+                              operationType: 'date_histogram',
+                              sourceField: 'order_date',
+                              isBucketed: true,
+                              params: { interval: 'd' },
+                            },
+                            total: {
+                              label: 'Sum of price',
+                              dataType: 'number',
+                              operationType: 'sum',
+                              sourceField: 'price',
+                              isBucketed: false,
+                            },
+                          },
+                        },
+                      },
+                    },
+                  },
+                  visualization: {
+                    layerId: 'l1',
+                    layerType: 'data',
+                    columns: [{ columnId: 'day' }, { columnId: 'total' }],
+                  },
+                },
+              },
+            },
+          },
+        ]),
+      },
+      references: [],
+    },
+  ]
+    .map((object) => JSON.stringify(object))
+    .join('\n');
+
+  it('keeps the query’s order and prints a date histogram as Lens does, by its interval', async () => {
+    const converted = await convertDashboard({
+      ndjson: lensTable,
+      dashboardId: 'daily',
+      now: Date.parse('2026-10-20T00:00:00Z'),
+      executeEsql: async () => ({
+        columns: [
+          { name: 'day', type: 'date' },
+          { name: 'total', type: 'double' },
+        ],
+        values: [
+          ['2026-10-18T00:00:00.000Z', 1],
+          ['2026-10-19T00:00:00.000Z', 2],
+        ],
+      }),
+      search: async () => ({ hits: { hits: [] }, aggregations: {} }),
+    });
+    const { data } = converted.panels[0]!.node as {
+      data: { columns: Array<{ label: string }>; rows: unknown[][]; display: Record<string, string[]> };
+    };
+    expect(data.columns[0]!.label).toBe('order_date per day');
+    expect(data.rows.map(([day]) => day)).toEqual([
+      '2026-10-18T00:00:00.000Z',
+      '2026-10-19T00:00:00.000Z',
+    ]);
+    // `dateFormat:scaled` for a day.
+    expect(data.display.c0).toEqual(['2026-10-18', '2026-10-19']);
   });
 });
 

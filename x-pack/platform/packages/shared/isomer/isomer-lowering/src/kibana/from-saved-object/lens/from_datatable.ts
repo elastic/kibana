@@ -22,6 +22,7 @@ import type {
   FormBasedColumn,
   FormBasedLayer,
   LensState,
+  TextBasedLayer,
 } from './types';
 
 interface BuildDatatableArgs {
@@ -83,6 +84,27 @@ const toColumnSummary = (
   return config?.summaryLabel ? { function: 'count', label: config.summaryLabel } : undefined;
 };
 
+/**
+ * The order Lens paints an ES|QL table in, after a dashboard's by-value panel round-trips through the Lens API
+ * format (`transform_out.ts`): split columns, then rows, then metrics, each in the layer's order. A column is a
+ * metric as the config builder's `isMetricColumnESQL` decides.
+ */
+const esqlTableOrder = (layer: TextBasedLayer, config: DatatableColumnConfig[]): string[] => {
+  const configs = new Map(config.map((column) => [column.columnId, column]));
+  const listed = layer.columns.filter(({ columnId }) => configs.has(columnId));
+  const isMetric = ({ columnId, inMetricDimension }: TextBasedLayer['columns'][number]) => {
+    const { isMetric: metric, isTransposed } = configs.get(columnId)!;
+    return metric || (!isTransposed && Boolean(inMetricDimension));
+  };
+  const transposed = (column: TextBasedLayer['columns'][number]) =>
+    !isMetric(column) && Boolean(configs.get(column.columnId)!.isTransposed);
+  return [
+    ...listed.filter(transposed),
+    ...listed.filter((column) => !isMetric(column) && !transposed(column)),
+    ...listed.filter(isMetric),
+  ].map(({ columnId }) => columnId);
+};
+
 export const buildDatatableLens = ({
   panelId,
   title,
@@ -124,6 +146,8 @@ export const buildDatatableLens = ({
       ? visualization.columnOrder.filter(keepVisible)
       : formBasedLayer?.columnOrder && formBasedLayer.columnOrder.length > 0
       ? formBasedLayer.columnOrder.filter(keepVisible)
+      : textBasedLayer && columnConfig.length > 0
+      ? esqlTableOrder(textBasedLayer, columnConfig).filter(keepVisible)
       : visualization.columns && visualization.columns.length > 0
       ? visualization.columns.filter((column) => !column.hidden).map((column) => column.columnId)
       : textBasedLayer?.columns.map((column) => column.columnId) ?? [];
@@ -344,24 +368,32 @@ const termsSortFromLayer = (
   if (!layer) {
     return undefined;
   }
-  const terms = Object.values(layer.columns).find((column) => column.operationType === 'terms');
-  if (!terms) {
+  const termsId = layer.columnOrder.find((id) => layer.columns[id]?.operationType === 'terms');
+  if (!termsId) {
     return undefined;
   }
-  const params = terms.params ?? {};
+  const params = layer.columns[termsId]!.params ?? {};
   const direction = params.orderDirection === 'asc' ? 'asc' : 'desc';
-  const orderBy = params.orderBy;
-  const orderByColumnId =
-    orderBy &&
-    typeof orderBy === 'object' &&
-    'columnId' in orderBy &&
-    typeof (orderBy as { columnId?: unknown }).columnId === 'string'
-      ? (orderBy as { columnId: string }).columnId
-      : undefined;
+  const { type, columnId: orderByColumnId } = (params.orderBy ?? {}) as {
+    type?: unknown;
+    columnId?: unknown;
+  };
+  // Lens ranks by the key alphabetically, and by it too when the ranking column is gone.
+  if (type === 'alphabetical') {
+    return { columnId: termsId, direction };
+  }
+  if (type === 'column') {
+    return typeof orderByColumnId === 'string' && layer.columns[orderByColumnId]
+      ? { columnId: orderByColumnId, direction }
+      : { columnId: termsId, direction };
+  }
+  // A custom ranking metric is not a table column.
+  if (type !== undefined) {
+    return undefined;
+  }
   const metric = layer.columnOrder.find((id) => {
     const column = layer.columns[id];
     return column && !column.isBucketed;
   });
-  const columnId = orderByColumnId ?? metric;
-  return columnId ? { columnId, direction } : undefined;
+  return metric ? { columnId: metric, direction } : undefined;
 };

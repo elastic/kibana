@@ -13,12 +13,6 @@
       "panelId": "edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b:panel:15",
     },
     {
-      "code": "lens.xy.annotations-dropped",
-      "level": "info",
-      "message": "1 annotation layer(s) dropped (no Adaptive UI equivalent)",
-      "panelId": "edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b:panel:15",
-    },
-    {
       "code": "lens.textBased.time-range-injected",
       "level": "info",
       "message": "injected dashboard time range on "@timestamp" into the ES|QL query",
@@ -45,13 +39,13 @@
     {
       "code": "lens.datatable.color-palette-preserved",
       "level": "info",
-      "message": "column "Unique Visits (Last hour)" Lens palette colors preserved (5 stop(s))",
+      "message": "column "Unique Visits (Total)" Lens palette colors preserved (5 stop(s))",
       "panelId": "edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b:panel:21bb0939-ee09-4021-8848-6552b3a6a788",
     },
     {
       "code": "lens.datatable.color-palette-preserved",
       "level": "info",
-      "message": "column "Unique Visits (Total)" Lens palette colors preserved (5 stop(s))",
+      "message": "column "Unique Visits (Last hour)" Lens palette colors preserved (5 stop(s))",
       "panelId": "edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b:panel:21bb0939-ee09-4021-8848-6552b3a6a788",
     },
     {
@@ -157,7 +151,7 @@
       "dimensions": {
         "8986e393-d24f-49b0-96ca-118fd66d75e5": {
           "field": "timestamp",
-          "intervalMs": 3600000,
+          "intervalMs": 10800000,
           "kind": "date_histogram",
         },
       },
@@ -188,7 +182,7 @@
         "id": "edf84fe0-e1a0-11e7-b6d5-4dc382ef7f5b:panel:15",
         "label": "[Logs] Response Codes Over Time + Annotations",
         "query": {
-          "esql": "FROM kibana_sample_data_logs | WHERE timestamp >= DATE_TRUNC(1 day, NOW() - 7 day) AND timestamp < NOW() AND ((TO_DOUBLE(`response.keyword`) >= 200 AND TO_DOUBLE(`response.keyword`) < 400) OR (TO_DOUBLE(`response.keyword`) >= 400 AND TO_DOUBLE(`response.keyword`) < 500) OR TO_DOUBLE(`response.keyword`) >= 500) | EVAL `43f5bb0f-c6da-43a0-8a0a-50e9838ed34b` = CASE((TO_DOUBLE(`response.keyword`) >= 200 AND TO_DOUBLE(`response.keyword`) < 400), "HTTP 2xx and 3xx", (TO_DOUBLE(`response.keyword`) >= 400 AND TO_DOUBLE(`response.keyword`) < 500), "HTTP 4xx", TO_DOUBLE(`response.keyword`) >= 500, "HTTP 5xx") | STATS `896c5eb2-81c5-44f1-a4a1-57344161ea62` = COUNT(*) BY `8986e393-d24f-49b0-96ca-118fd66d75e5` = BUCKET(timestamp, 1h), `43f5bb0f-c6da-43a0-8a0a-50e9838ed34b` | SORT `8986e393-d24f-49b0-96ca-118fd66d75e5`",
+          "esql": "FROM kibana_sample_data_logs | WHERE timestamp >= DATE_TRUNC(1 day, NOW() - 7 day) AND timestamp < NOW() AND ((TO_DOUBLE(`response.keyword`) >= 200 AND TO_DOUBLE(`response.keyword`) < 400) OR (TO_DOUBLE(`response.keyword`) >= 400 AND TO_DOUBLE(`response.keyword`) < 500) OR TO_DOUBLE(`response.keyword`) >= 500) | EVAL `43f5bb0f-c6da-43a0-8a0a-50e9838ed34b` = CASE((TO_DOUBLE(`response.keyword`) >= 200 AND TO_DOUBLE(`response.keyword`) < 400), "HTTP 2xx and 3xx", (TO_DOUBLE(`response.keyword`) >= 400 AND TO_DOUBLE(`response.keyword`) < 500), "HTTP 4xx", TO_DOUBLE(`response.keyword`) >= 500, "HTTP 5xx") | STATS `896c5eb2-81c5-44f1-a4a1-57344161ea62` = COUNT(*) BY `8986e393-d24f-49b0-96ca-118fd66d75e5` = BUCKET(timestamp, 3h), `43f5bb0f-c6da-43a0-8a0a-50e9838ed34b` | EVAL `896c5eb2-81c5-44f1-a4a1-57344161ea62` = CASE(`896c5eb2-81c5-44f1-a4a1-57344161ea62` == 0, NULL, `896c5eb2-81c5-44f1-a4a1-57344161ea62`) | SORT `8986e393-d24f-49b0-96ca-118fd66d75e5`",
           "indexPattern": "kibana_sample_data_logs",
           "params": {
             "_tend": "now",
@@ -348,74 +342,24 @@
         "chart": {
           "columns": [
             {
-              "colorScale": {
-                "mode": "text",
-                "stops": [
-                  {
-                    "at": 0,
-                    "color": "#24c292",
-                    "tone": "neutral",
-                  },
-                  {
-                    "at": 1,
-                    "color": "#aee8d2",
-                    "tone": "primary",
-                  },
-                  {
-                    "at": 1,
-                    "color": "#fcd883",
-                    "tone": "warning",
-                  },
-                  {
-                    "at": 1,
-                    "color": "#ffc9c2",
-                    "tone": "risk",
-                  },
-                  {
-                    "at": 1,
-                    "color": "#f6726a",
-                    "tone": "danger",
-                  },
-                ],
+              "id": "Type",
+              "label": "Type",
+            },
+            {
+              "format": {
+                "kind": "bytes",
+                "precision": 2,
               },
-              "id": "Unique Visits (Last hour)",
-              "label": "Unique Visits (Last hour)",
-              "valueColor": {
-                "mode": "text",
-                "palette": {
-                  "name": "status",
-                  "params": {
-                    "continuity": "above",
-                    "name": "status",
-                    "rangeMax": null,
-                    "rangeMin": 0,
-                    "reverse": false,
-                    "stops": [
-                      {
-                        "color": "#24c292",
-                        "stop": 0,
-                      },
-                      {
-                        "color": "#aee8d2",
-                        "stop": 20,
-                      },
-                      {
-                        "color": "#fcd883",
-                        "stop": 40,
-                      },
-                      {
-                        "color": "#ffc9c2",
-                        "stop": 60,
-                      },
-                      {
-                        "color": "#f6726a",
-                        "stop": 80,
-                      },
-                    ],
-                  },
-                  "type": "palette",
-                },
+              "id": "Bytes(Total)",
+              "label": "Bytes(Total)",
+            },
+            {
+              "format": {
+                "kind": "bytes",
+                "precision": 2,
               },
+              "id": "Bytes(Last hour)",
+              "label": "Bytes(Last hour)",
             },
             {
               "colorScale": {
@@ -488,24 +432,74 @@
               },
             },
             {
-              "format": {
-                "kind": "bytes",
-                "precision": 2,
+              "colorScale": {
+                "mode": "text",
+                "stops": [
+                  {
+                    "at": 0,
+                    "color": "#24c292",
+                    "tone": "neutral",
+                  },
+                  {
+                    "at": 1,
+                    "color": "#aee8d2",
+                    "tone": "primary",
+                  },
+                  {
+                    "at": 1,
+                    "color": "#fcd883",
+                    "tone": "warning",
+                  },
+                  {
+                    "at": 1,
+                    "color": "#ffc9c2",
+                    "tone": "risk",
+                  },
+                  {
+                    "at": 1,
+                    "color": "#f6726a",
+                    "tone": "danger",
+                  },
+                ],
               },
-              "id": "Bytes(Total)",
-              "label": "Bytes(Total)",
-            },
-            {
-              "format": {
-                "kind": "bytes",
-                "precision": 2,
+              "id": "Unique Visits (Last hour)",
+              "label": "Unique Visits (Last hour)",
+              "valueColor": {
+                "mode": "text",
+                "palette": {
+                  "name": "status",
+                  "params": {
+                    "continuity": "above",
+                    "name": "status",
+                    "rangeMax": null,
+                    "rangeMin": 0,
+                    "reverse": false,
+                    "stops": [
+                      {
+                        "color": "#24c292",
+                        "stop": 0,
+                      },
+                      {
+                        "color": "#aee8d2",
+                        "stop": 20,
+                      },
+                      {
+                        "color": "#fcd883",
+                        "stop": 40,
+                      },
+                      {
+                        "color": "#ffc9c2",
+                        "stop": 60,
+                      },
+                      {
+                        "color": "#f6726a",
+                        "stop": 80,
+                      },
+                    ],
+                  },
+                  "type": "palette",
+                },
               },
-              "id": "Bytes(Last hour)",
-              "label": "Bytes(Last hour)",
-            },
-            {
-              "id": "Type",
-              "label": "Type",
             },
           ],
           "kind": "datatable",
@@ -525,74 +519,24 @@
         "chart": {
           "columns": [
             {
-              "colorScale": {
-                "mode": "text",
-                "stops": [
-                  {
-                    "at": 0,
-                    "color": "#24c292",
-                    "tone": "neutral",
-                  },
-                  {
-                    "at": 1,
-                    "color": "#aee8d2",
-                    "tone": "primary",
-                  },
-                  {
-                    "at": 1,
-                    "color": "#fcd883",
-                    "tone": "warning",
-                  },
-                  {
-                    "at": 1,
-                    "color": "#ffc9c2",
-                    "tone": "risk",
-                  },
-                  {
-                    "at": 1,
-                    "color": "#f6726a",
-                    "tone": "danger",
-                  },
-                ],
+              "id": "Type",
+              "label": "Type",
+            },
+            {
+              "format": {
+                "kind": "bytes",
+                "precision": 2,
               },
-              "id": "Unique Visits (Last hour)",
-              "label": "Unique Visits (Last hour)",
-              "valueColor": {
-                "mode": "text",
-                "palette": {
-                  "name": "status",
-                  "params": {
-                    "continuity": "above",
-                    "name": "status",
-                    "rangeMax": null,
-                    "rangeMin": 0,
-                    "reverse": false,
-                    "stops": [
-                      {
-                        "color": "#24c292",
-                        "stop": 0,
-                      },
-                      {
-                        "color": "#aee8d2",
-                        "stop": 20,
-                      },
-                      {
-                        "color": "#fcd883",
-                        "stop": 40,
-                      },
-                      {
-                        "color": "#ffc9c2",
-                        "stop": 60,
-                      },
-                      {
-                        "color": "#f6726a",
-                        "stop": 80,
-                      },
-                    ],
-                  },
-                  "type": "palette",
-                },
+              "id": "Bytes(Total)",
+              "label": "Bytes(Total)",
+            },
+            {
+              "format": {
+                "kind": "bytes",
+                "precision": 2,
               },
+              "id": "Bytes(Last hour)",
+              "label": "Bytes(Last hour)",
             },
             {
               "colorScale": {
@@ -665,24 +609,74 @@
               },
             },
             {
-              "format": {
-                "kind": "bytes",
-                "precision": 2,
+              "colorScale": {
+                "mode": "text",
+                "stops": [
+                  {
+                    "at": 0,
+                    "color": "#24c292",
+                    "tone": "neutral",
+                  },
+                  {
+                    "at": 1,
+                    "color": "#aee8d2",
+                    "tone": "primary",
+                  },
+                  {
+                    "at": 1,
+                    "color": "#fcd883",
+                    "tone": "warning",
+                  },
+                  {
+                    "at": 1,
+                    "color": "#ffc9c2",
+                    "tone": "risk",
+                  },
+                  {
+                    "at": 1,
+                    "color": "#f6726a",
+                    "tone": "danger",
+                  },
+                ],
               },
-              "id": "Bytes(Total)",
-              "label": "Bytes(Total)",
-            },
-            {
-              "format": {
-                "kind": "bytes",
-                "precision": 2,
+              "id": "Unique Visits (Last hour)",
+              "label": "Unique Visits (Last hour)",
+              "valueColor": {
+                "mode": "text",
+                "palette": {
+                  "name": "status",
+                  "params": {
+                    "continuity": "above",
+                    "name": "status",
+                    "rangeMax": null,
+                    "rangeMin": 0,
+                    "reverse": false,
+                    "stops": [
+                      {
+                        "color": "#24c292",
+                        "stop": 0,
+                      },
+                      {
+                        "color": "#aee8d2",
+                        "stop": 20,
+                      },
+                      {
+                        "color": "#fcd883",
+                        "stop": 40,
+                      },
+                      {
+                        "color": "#ffc9c2",
+                        "stop": 60,
+                      },
+                      {
+                        "color": "#f6726a",
+                        "stop": 80,
+                      },
+                    ],
+                  },
+                  "type": "palette",
+                },
               },
-              "id": "Bytes(Last hour)",
-              "label": "Bytes(Last hour)",
-            },
-            {
-              "id": "Type",
-              "label": "Type",
             },
           ],
           "kind": "datatable",
@@ -798,9 +792,18 @@
         "chart": {
           "columns": [
             {
+              "id": "url.keyword",
+              "label": "url.keyword",
+            },
+            {
               "id": "Unique",
               "label": "Unique",
               "width": 140,
+            },
+            {
+              "id": "Visits",
+              "label": "Visits",
+              "width": 159,
             },
             {
               "format": {
@@ -969,15 +972,6 @@
                 },
               },
               "width": 277,
-            },
-            {
-              "id": "url.keyword",
-              "label": "url.keyword",
-            },
-            {
-              "id": "Visits",
-              "label": "Visits",
-              "width": 159,
             },
           ],
           "kind": "datatable",
@@ -1001,9 +995,18 @@
         "chart": {
           "columns": [
             {
+              "id": "url.keyword",
+              "label": "url.keyword",
+            },
+            {
               "id": "Unique",
               "label": "Unique",
               "width": 140,
+            },
+            {
+              "id": "Visits",
+              "label": "Visits",
+              "width": 159,
             },
             {
               "format": {
@@ -1172,15 +1175,6 @@
                 },
               },
               "width": 277,
-            },
-            {
-              "id": "url.keyword",
-              "label": "url.keyword",
-            },
-            {
-              "id": "Visits",
-              "label": "Visits",
-              "width": 159,
             },
           ],
           "kind": "datatable",

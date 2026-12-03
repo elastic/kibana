@@ -285,6 +285,7 @@ const planNonLensPanel = (
       const datatableChart = {
         kind: 'datatable' as const,
         columns: panel.columns,
+        ...(panel.pageSize ? { pageSize: panel.pageSize } : {}),
       };
       const id = `savedSearch:${panel.title}`;
       const reductions = reductionsForChart(
