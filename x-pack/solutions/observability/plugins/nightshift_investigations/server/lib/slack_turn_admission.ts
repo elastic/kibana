@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { tooManyRequests } from '@hapi/boom';
+import { tooManyRequests, type Boom } from '@hapi/boom';
 import type { Logger } from '@kbn/core/server';
 import { ConversationOriginType, createInternalError } from '@kbn/agent-builder-common';
 import type { OnBeforeNewConversationHook } from '@kbn/agent-builder-server';
@@ -40,6 +40,16 @@ export const getLimitReachedMessage = (
     : `${reached}. An admin can raise it in the nightshift settings.`;
 };
 
+export const createQuotaRefusal = (
+  deniedBy: InvestigationQuotaLimit,
+  settingsUrl?: string,
+  limit?: number
+): Boom => {
+  const refusal = tooManyRequests(getLimitReachedMessage(deniedBy, settingsUrl, limit));
+  refusal.output.headers[USER_FACING_ERROR_HEADER] = 'true';
+  return refusal;
+};
+
 /**
  * Charges the daily manual investigation quota for a Slack mention of a Nightshift agent that
  * opens a new conversation, and gives the slot back when the turn writes no conversation. A
@@ -72,11 +82,7 @@ export const createSlackTurnAdmissionCheck =
         : error;
     });
     if (!allowed) {
-      const refusal = tooManyRequests(
-        getLimitReachedMessage(deniedBy ?? 'manual', getSettingsUrl(spaceId), limit)
-      );
-      refusal.output.headers[USER_FACING_ERROR_HEADER] = 'true';
-      throw refusal;
+      throw createQuotaRefusal(deniedBy ?? 'manual', getSettingsUrl(spaceId), limit);
     }
     return release;
   };
