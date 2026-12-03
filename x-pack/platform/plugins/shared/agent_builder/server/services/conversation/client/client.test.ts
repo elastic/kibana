@@ -2590,6 +2590,20 @@ describe('ConversationClient', () => {
       mockEsClient.index.mockResolvedValue({});
     });
 
+    it('refuses a thread, whose template follows its parent', async () => {
+      getTemplateMock.mockReturnValue(makeTemplate('tmpl-a', {}));
+      mockGetDocumentResponse(
+        createConversationDocument({
+          parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+        })
+      );
+
+      await expect(
+        client.applyTemplate('conversation-1', 'tmpl-a', { source: 'http_api' })
+      ).rejects.toThrow(/is a thread/);
+      expect(mockEsClient.index).not.toHaveBeenCalled();
+    });
+
     it('throws a bad-request error when the template id is unknown', async () => {
       getTemplateMock.mockReturnValue(undefined);
       mockGetDocumentResponse(createConversationDocumentWithTemplate());
@@ -2790,6 +2804,19 @@ describe('ConversationClient', () => {
     beforeEach(() => {
       jest.clearAllMocks();
       mockEsClient.index.mockResolvedValue({ _seq_no: 2, _primary_term: 1 });
+    });
+
+    it('refuses a thread, whose metadata follows its parent', async () => {
+      mockGetDocumentResponse(
+        createConversationDocument({
+          parentConversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+        })
+      );
+
+      await expect(
+        client.patchMetadata('conversation-1', { severity: 'high' }, { source: 'http_api' })
+      ).rejects.toThrow(/is a thread/);
+      expect(mockEsClient.index).not.toHaveBeenCalled();
     });
 
     it('throws when the conversation has no template', async () => {

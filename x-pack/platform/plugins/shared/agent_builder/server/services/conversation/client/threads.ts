@@ -56,6 +56,12 @@ export const threadAccessControlError = (conversationId: string) =>
     `Conversation ${conversationId} is a thread: its access control follows its parent`
   );
 
+/** Threads store no template or metadata of their own: their parent's apply. */
+export const threadMetadataError = (conversationId: string) =>
+  createBadRequestError(
+    `Conversation ${conversationId} is a thread: its template and metadata follow its parent`
+  );
+
 export interface ThreadCopy {
   events: ConversationEvent[];
   rounds: ConversationRound[];
