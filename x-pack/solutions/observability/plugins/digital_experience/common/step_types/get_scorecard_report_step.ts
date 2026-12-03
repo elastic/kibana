@@ -13,6 +13,7 @@ import { VITAL_RATINGS } from '../core_web_vitals';
 import { CHANGE_UNITS } from '../negligible_change';
 import { OVERVIEW_KUERY_MAX_LENGTH } from '../overview_filters';
 import { OVERVIEW_FILTERS_PARAM_MAX_LENGTH } from '../overview_filters_param';
+import { MAX_ENVIRONMENT_LENGTH, MAX_SERVICE_NAME_LENGTH } from '../filter_lengths';
 import { environmentParam, serviceNameParam } from '../param_schemas';
 import {
   ASSESSED_CORE_WEB_VITALS,
@@ -28,6 +29,9 @@ export const GetScorecardReportStepTypeId = 'digital-experience.getScorecardRepo
 export const MAX_LOOKBACK_DAYS = 90;
 export const DEFAULT_LOOKBACK_DAYS = 7;
 const MAX_TIME_ZONE_LENGTH = 64;
+/** Bounds for a report passed in by a workflow, which is not validated by the runner. */
+const MAX_SECTIONS = 10;
+const MAX_SECTION_MEASURES = 50;
 
 export const InputSchema = lazySchema(() =>
   z.object({
@@ -98,28 +102,35 @@ const MeasureSchema = lazySchema(() =>
   })
 );
 
-export const OutputSchema = lazySchema(() =>
+/** The scorecard as data; the PDF step takes it as its input. */
+export const ScorecardReportSchema = lazySchema(() =>
   z.object({
-    report: z.object({
-      serviceName: z.string(),
-      environment: z.string().optional(),
-      environments: z.array(z.string()),
-      period: PeriodSchema,
-      previousPeriod: PeriodSchema,
-      baselinePeriod: PeriodSchema,
-      coreWebVitals: z.object({
-        current: CoreWebVitalsAssessmentSchema,
-        previous: CoreWebVitalsAssessmentSchema,
-      }),
-      generatedAt: z.number(),
-      sections: z.array(
+    serviceName: z.string().max(MAX_SERVICE_NAME_LENGTH),
+    environment: z.string().max(MAX_ENVIRONMENT_LENGTH).optional(),
+    environments: z.array(z.string()),
+    period: PeriodSchema,
+    previousPeriod: PeriodSchema,
+    baselinePeriod: PeriodSchema,
+    coreWebVitals: z.object({
+      current: CoreWebVitalsAssessmentSchema,
+      previous: CoreWebVitalsAssessmentSchema,
+    }),
+    generatedAt: z.number(),
+    sections: z
+      .array(
         z.object({
           id: z.enum(SCORECARD_SECTION_IDS),
           title: z.string(),
-          measures: z.array(MeasureSchema),
+          measures: z.array(MeasureSchema).max(MAX_SECTION_MEASURES),
         })
-      ),
-    }),
+      )
+      .max(MAX_SECTIONS),
+  })
+);
+
+export const OutputSchema = lazySchema(() =>
+  z.object({
+    report: ScorecardReportSchema,
     summary: z.string().describe('The key numbers and their change, as email Markdown.'),
   })
 );
