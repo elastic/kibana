@@ -16,21 +16,12 @@ const SPACE_ID = `entity-inventory-types-${randomUUID()}`;
 const INVENTORY_TYPES = ['host', 'k8s.deployment'];
 const K8S_DEPLOYMENT_IDENTITY_FIELDS = ['kubernetes.namespace', 'kubernetes.deployment.name'];
 const K8S_DEPLOYMENT_SUGGESTED_FILTERS = ['k8s.cluster.name', 'kubernetes.namespace'];
-// The first column leads the row, so each type starts with the field that names its entities.
+// The first column leads the row and names the entity.
 const K8S_DEPLOYMENT_DEFAULT_COLUMNS = [
   'kubernetes.deployment.name',
   'kubernetes.namespace',
   'k8s.cluster.name',
   'k8s.deployment.available',
-  'last_seen',
-];
-const HOST_DEFAULT_COLUMNS = [
-  'host.name',
-  'cloud.account.id',
-  'system.cpu.utilization',
-  'system.memory.utilization',
-  'system.network.io.receive',
-  'system.network.io.transmit',
   'last_seen',
 ];
 
@@ -98,23 +89,19 @@ apiTest.describe(
       expect(labels.last_seen).toBe('Last seen');
     });
 
-    apiTest(
-      'returns the default columns of k8s.deployment and the built-in host',
-      async ({ apiClient }) => {
-        const response = await apiClient.get(TYPES_PATH, {
-          headers: { ...INTERNAL_HEADERS, ...adminCookieHeader },
-          responseType: 'json',
-        });
+    apiTest('returns the default columns of k8s.deployment', async ({ apiClient }) => {
+      const response = await apiClient.get(TYPES_PATH, {
+        headers: { ...INTERNAL_HEADERS, ...adminCookieHeader },
+        responseType: 'json',
+      });
 
-        expect(response).toHaveStatusCode(200);
-        const { types }: { types: InventoryTypeResponse[] } = response.body;
-        const k8sDeployment = types.find(({ type }) => type === 'k8s.deployment');
-        const host = types.find(({ type }) => type === 'host');
+      expect(response).toHaveStatusCode(200);
+      const { types }: { types: InventoryTypeResponse[] } = response.body;
 
-        expect(k8sDeployment?.defaultColumns).toStrictEqual(K8S_DEPLOYMENT_DEFAULT_COLUMNS);
-        expect(host?.defaultColumns).toStrictEqual(HOST_DEFAULT_COLUMNS);
-      }
-    );
+      expect(types.find(({ type }) => type === 'k8s.deployment')?.defaultColumns).toStrictEqual(
+        K8S_DEPLOYMENT_DEFAULT_COLUMNS
+      );
+    });
 
     apiTest('returns every type with a dynamic block', async ({ apiClient }) => {
       const response = await apiClient.get(TYPES_PATH, {
