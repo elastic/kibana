@@ -271,6 +271,48 @@ describe('useCustomContentHtml', () => {
       await waitFor(() => expect(result.current.error).toBe('index not found'));
       expect(result.current.isLoading).toBe(false);
     });
+
+    it("fetches in the host's search session, against the session's now", async () => {
+      const sessionStart = new Date('2024-03-10T12:00:00.000Z');
+      const services = { ...mockServices, getNow: () => sessionStart };
+      const { result } = renderHook(() =>
+        useCustomContentHtml({ ...esqlParams, services, searchSessionId: 'session-1' })
+      );
+
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(mockFetchEsqlData).toHaveBeenCalledWith(
+        mockSearch,
+        mockHttp,
+        esqlParams.esqlQueries[0],
+        undefined,
+        expect.any(AbortSignal),
+        expect.objectContaining({ searchSessionId: 'session-1', now: sessionStart })
+      );
+    });
+
+    it('refetches in a new search session, and not again for the same one', async () => {
+      const { result, rerender } = renderHook(
+        ({ searchSessionId }) => useCustomContentHtml({ ...esqlParams, searchSessionId }),
+        { initialProps: { searchSessionId: 'session-1' } }
+      );
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      expect(mockFetchEsqlData).toHaveBeenCalledTimes(1);
+
+      rerender({ searchSessionId: 'session-1' });
+      expect(mockFetchEsqlData).toHaveBeenCalledTimes(1);
+
+      rerender({ searchSessionId: 'session-2' });
+      await waitFor(() => expect(mockFetchEsqlData).toHaveBeenCalledTimes(2));
+      expect(mockFetchEsqlData).toHaveBeenLastCalledWith(
+        mockSearch,
+        mockHttp,
+        esqlParams.esqlQueries[0],
+        undefined,
+        expect.any(AbortSignal),
+        expect.objectContaining({ searchSessionId: 'session-2' })
+      );
+    });
   });
 
   describe('abort on unmount', () => {

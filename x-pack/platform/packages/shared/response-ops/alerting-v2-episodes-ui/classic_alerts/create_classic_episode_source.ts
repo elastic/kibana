@@ -75,7 +75,15 @@ export const createClassicEpisodeSource = ({
 
   severityExtensions: CLASSIC_SEVERITY_EXTENSIONS,
 
-  fetchEpisodes: ({ services, pageSize, filterState, sortState, timeRange, abortSignal }) =>
+  fetchEpisodes: ({
+    services,
+    pageSize,
+    filterState,
+    sortState,
+    timeRange,
+    extraSourceFields,
+    abortSignal,
+  }) =>
     fetchClassicAlertsAsEpisodes({
       ruleTypeIds,
       services,
@@ -84,6 +92,7 @@ export const createClassicEpisodeSource = ({
       sortState,
       severityExtensions: CLASSIC_SEVERITY_EXTENSIONS,
       timeRange,
+      extraSourceFields,
       abortSignal,
     }),
 

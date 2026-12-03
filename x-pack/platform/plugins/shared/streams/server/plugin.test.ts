@@ -44,11 +44,25 @@ jest.mock('./lib/unit_config/seal_credentials', () => {
   return { ...actual, createCredentialPreparer: jest.fn(actual.createCredentialPreparer) };
 });
 
+// A stub: the real client reads the certificate files as soon as it has a URL.
+jest.mock('./lib/unit_preview/preview_service_client', () => ({
+  createPreviewServiceClient: jest.fn(() => ({ sample: jest.fn(), simulate: jest.fn() })),
+}));
+
+jest.mock('@kbn/server-route-repository', () => {
+  const actual = jest.requireActual('@kbn/server-route-repository');
+  return { ...actual, registerRoutes: jest.fn(actual.registerRoutes) };
+});
+
 const { registerStreamsAgentBuilder } = jest.requireMock('./agent_builder/register');
 const { createCredentialPreparer } = jest.requireMock('./lib/unit_config/seal_credentials');
 const { createConfigDistributorClient } = jest.requireMock(
   './lib/unit_config/config_distributor_client'
 );
+const { createPreviewServiceClient } = jest.requireMock(
+  './lib/unit_preview/preview_service_client'
+);
+const { registerRoutes } = jest.requireMock('@kbn/server-route-repository');
 
 const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -56,6 +70,7 @@ function getConfig(overrides: Partial<StreamsConfig> = {}): StreamsConfig {
   return {
     canvas: { enabled: false },
     distributor: { ssl: {} },
+    preview: {},
     encryptionKey: {},
     preconfigured: { enabled: false, stream_definitions: [] },
     workers: {
@@ -298,6 +313,42 @@ describe('StreamsPlugin credential sealing wiring', () => {
   it('registers no preparer when encryptionKey.path is unset', () => {
     expect(registeredPrepareCredentials(getConfig())).toBeUndefined();
     expect(createCredentialPreparer).not.toHaveBeenCalled();
+  });
+});
+
+describe('StreamsPlugin pipeline preview wiring', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  const setupPlugin = (config: StreamsConfig) =>
+    new StreamsPlugin(coreMock.createPluginInitializerContext(config)).setup(
+      coreMock.createSetup(),
+      createPluginsSetup()
+    );
+
+  it('builds the preview client from the preview URL and the distributor certificate', () => {
+    const ssl = {
+      certificate: '/certs/tls.crt',
+      key: '/certs/tls.key',
+      certificateAuthorities: '/certs/ca.crt',
+    };
+    setupPlugin(getConfig({ distributor: { ssl }, preview: { url: 'https://preview.example' } }));
+
+    expect(createPreviewServiceClient).toHaveBeenCalledTimes(1);
+    expect(createPreviewServiceClient).toHaveBeenCalledWith(
+      expect.objectContaining({ config: { url: 'https://preview.example', ssl } })
+    );
+  });
+
+  it('hands the preview client to the routes, also when the preview URL is unset', () => {
+    setupPlugin(getConfig());
+
+    expect(createPreviewServiceClient).toHaveBeenCalledWith(
+      expect.objectContaining({ config: { url: undefined, ssl: {} } })
+    );
+    const [{ dependencies }] = registerRoutes.mock.calls[0];
+    expect(dependencies.unitPreview).toBe(createPreviewServiceClient.mock.results[0].value);
   });
 });
 

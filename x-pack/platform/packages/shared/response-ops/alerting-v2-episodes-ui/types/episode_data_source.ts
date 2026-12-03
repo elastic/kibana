@@ -51,6 +51,7 @@ export interface FetchSourceEpisodesParams extends EpisodeDataSourceBaseParams {
   filterState?: EpisodesFilterState;
   sortState?: EpisodesSortState;
   timeRange?: TimeRange | null;
+  extraSourceFields?: readonly string[];
 }
 
 export interface FetchSourceKpisParams extends EpisodeDataSourceBaseParams {
