@@ -129,6 +129,8 @@ export const createMockEndpointAppContextService = (
       savedObjects: { createInternalScopedSoClient: () => savedObjectsClientMock.create() },
       createLogger: () => loggingSystemMock.create().get(),
       isCcsEnabled: jest.fn().mockResolvedValue(false),
+      resetCcsCache: jest.fn(),
+      requestMetadataTransformsCheck: jest.fn().mockResolvedValue(undefined),
     } as unknown as EndpointAppContextService,
     DEFAULT_SPACE_ID
   );
@@ -192,6 +194,8 @@ export const createMockEndpointAppContextService = (
     savedObjects: createSavedObjectsClientFactoryMock({ savedObjectsServiceStart }).service,
     isServerless: jest.fn().mockReturnValue(false),
     isCcsEnabled: jest.fn().mockResolvedValue(false),
+    resetCcsCache: jest.fn(),
+    requestMetadataTransformsCheck: jest.fn().mockResolvedValue(undefined),
     isCpsActive,
     // Mirrors production: a read with no request identity cannot fan out, whatever the flag says
     isCpsRead: jest.fn((request?: KibanaRequest) =>

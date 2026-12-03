@@ -87,6 +87,20 @@ const isApiPassThroughError = (error: unknown): boolean =>
   'apiPassThrough' in error &&
   Boolean(error.apiPassThrough);
 
+/**
+ * Invalidates the cached CCS state and requests a metadata transforms check, so that endpoint
+ * reads and the united transform source follow the current remote output usage of Defend policies.
+ */
+const refreshRemoteSearchState = (
+  endpointServices: EndpointAppContextService,
+  logger: Logger
+): void => {
+  endpointServices.resetCcsCache();
+  endpointServices.requestMetadataTransformsCheck().catch((error) => {
+    logger.error(`Failed to request a metadata transforms check: ${error}`, { error });
+  });
+};
+
 const getEndpointPolicyForAgentPolicy = async (
   fleetServices: EndpointInternalFleetServicesInterface,
   agentPolicy: AgentPolicy
@@ -463,6 +477,9 @@ export const getPackagePolicyPostUpdateCallback = (
 
     logger.debug(`Processing endpoint integration policy (post update): ${packagePolicy.id}`);
 
+    // Artifact manifest bulk updates fire this callback per policy, so it must not schedule the task
+    endpointServices.resetCcsCache();
+
     // The check below will run in the background - we don't need to wait for it
     createPolicyDataStreamsIfNeeded({
       endpointServices,
@@ -486,7 +503,13 @@ export const getPackagePolicyPostCreateCallback = (
 
   return async (packagePolicy: PackagePolicy): Promise<PackagePolicy> => {
     // We only care about Endpoint package policies
-    if (!exceptionsClient || !isEndpointPackagePolicy(packagePolicy)) {
+    if (!isEndpointPackagePolicy(packagePolicy)) {
+      return packagePolicy;
+    }
+
+    refreshRemoteSearchState(endpointServices, logger);
+
+    if (!exceptionsClient) {
       return packagePolicy;
     }
 
@@ -581,6 +604,8 @@ export const getAgentPolicyPostUpdateCallback = (
 
     logger.debug(`Processing post-update to Fleet agent policy: [${agentPolicy.id}]`);
 
+    refreshRemoteSearchState(endpointServices, logger);
+
     // We don't need to `await` for this function to execute. It can be done in the background
     createPolicyDataStreamsIfNeeded({
       endpointServices,
@@ -604,14 +629,20 @@ export const getPackagePolicyDeleteCallback = (
 
   return async (deletePackagePolicy): Promise<void> => {
     const policiesToRemove: Array<Promise<void>> = [];
+    let hasDeletedEndpointPolicy = false;
 
     for (const policy of deletePackagePolicy) {
       if (isEndpointPackagePolicy(policy)) {
         logger.debug(`Processing deleted endpoint policy [${policy.id}]`);
+        hasDeletedEndpointPolicy = true;
 
         policiesToRemove.push(removePolicyFromArtifacts(exceptionsClient, policy, logger));
         policiesToRemove.push(removeProtectionUpdatesNote(endpointServices, policy));
       }
+    }
+
+    if (hasDeletedEndpointPolicy) {
+      refreshRemoteSearchState(endpointServices, logger);
     }
 
     // Add processing of setting response actions to orphan for integrations (ex. Crowdstrike,

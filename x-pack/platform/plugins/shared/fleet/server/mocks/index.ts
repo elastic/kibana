@@ -321,6 +321,7 @@ export const createMockAgentPolicyService = (): jest.Mocked<AgentPolicyServiceIn
     getSpacesForPoliciesUsingOutput: jest.fn(),
     getSpacesForPoliciesUsingFleetServerHost: jest.fn(),
     getSpacesForPoliciesUsingDownloadSource: jest.fn(),
+    isPackageUsingRemoteElasticsearchOutput: jest.fn(),
   };
 };
 

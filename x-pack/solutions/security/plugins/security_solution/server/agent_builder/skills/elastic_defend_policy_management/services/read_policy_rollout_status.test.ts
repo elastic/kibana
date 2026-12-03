@@ -11,10 +11,7 @@ import { httpServerMock } from '@kbn/core/server/mocks';
 import { FleetAgentPolicyGenerator } from '../../../../../common/endpoint/data_generators/fleet_agent_policy_generator';
 import { FleetPackagePolicyGenerator } from '../../../../../common/endpoint/data_generators/fleet_package_policy_generator';
 import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
-import {
-  METADATA_UNITED_INDEX,
-  policyIndexPattern,
-} from '../../../../../common/endpoint/constants';
+import { policyIndexPattern } from '../../../../../common/endpoint/constants';
 import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';
 import { INITIAL_POLICY_ID } from '../../../../endpoint/routes/policy';
 import { ENDPOINT_METADATA_LIST_REQUIRED_AUTHZ } from '../../../../../common/endpoint/service/authz';
@@ -623,7 +620,7 @@ describe('readPolicyRolloutStatus', () => {
     expect(result.currentRevisionResponses.responseCoverageIncomplete).toBe(false);
   });
 
-  it('propagates request, CCS, and CPS pairing to both Defend reads', async () => {
+  it('keeps the united read local and pairs CCS only on the policy-response read', async () => {
     const harness = await createEndpointUsageAccess();
     harness.endpointAppContextService.isCcsEnabled.mockResolvedValue(true);
     harness.endpointAppContextService.isCpsActive.mockResolvedValue(false);
@@ -650,7 +647,7 @@ describe('readPolicyRolloutStatus', () => {
       harness.endpointAppContextService.getReadEsClient.mock.calls.every(([value]) => value)
     ).toBe(true);
     expect(harness.endpointAppContextService.isCpsRead).toHaveBeenCalledWith(harness.request);
-    expect(unitedRequest.index).toBe(`${METADATA_UNITED_INDEX},*:${METADATA_UNITED_INDEX}`);
+    expect(unitedRequest.index).toBe('.metrics-endpoint.metadata_united_default');
     expect(indexName(responseRequest)).toBe(`${policyIndexPattern},*:${policyIndexPattern}`);
     expect(responseRequest.allow_no_indices).toBe(true);
     expect(responseRequest.ignore_unavailable).toBe(true);
@@ -680,7 +677,7 @@ describe('readPolicyRolloutStatus', () => {
     const responseRequest = searchCall(harness.esClient, 1);
 
     expect(harness.endpointAppContextService.isCpsRead).toHaveBeenCalledWith(harness.request);
-    expect(unitedRequest.index).toBe(METADATA_UNITED_INDEX);
+    expect(unitedRequest.index).toBe('.metrics-endpoint.metadata_united_default');
     expect(indexName(responseRequest)).toBe(policyIndexPattern);
     expect(JSON.stringify(unitedRequest.query)).not.toContain('united.agent.namespaces');
     expect(JSON.stringify(unitedRequest.query)).not.toContain(SPACE_ID);

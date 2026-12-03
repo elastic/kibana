@@ -123,6 +123,9 @@ export {
   removeVersionSuffixFromPolicyId,
   buildPolicyIdOrVariantsKuery,
   buildPolicyIdsOrVariantsKuery,
+  // Transform remote-cluster source helpers
+  isRemoteIndexExpression,
+  TRANSFORM_REMOVED_REMOTE_SOURCE_INDICES_META_KEY,
 } from './services';
 
 export type {

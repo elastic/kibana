@@ -13,14 +13,26 @@ import {
   getAllowedOutputTypesForPackagePolicy,
 } from '../../../common/services/output_helpers';
 
-import type { AgentPolicySOAttributes, AgentPolicy, PackagePolicy } from '../../types';
+import type {
+  AgentPolicySOAttributes,
+  AgentPolicy,
+  OutputSOAttributes,
+  PackagePolicy,
+  PackagePolicySOAttributes,
+} from '../../types';
 import {
   LICENCE_FOR_PER_POLICY_OUTPUT,
   AGENTLESS_MANAGED_BULK_OUTPUT_IDS,
+  OUTPUT_SAVED_OBJECT_TYPE,
+  SO_SEARCH_LIMIT,
+  outputType,
 } from '../../../common/constants';
 import { policyHasFleetServer, policyHasSyntheticsIntegration } from '../../../common/services';
 import { appContextService } from '..';
 import { outputService } from '../output';
+import { getAgentPolicySavedObjectType } from '../agent_policy';
+import { buildCurrentRevisionFilter, getPackagePolicySavedObjectType } from '../package_policy';
+import { escapeSearchQueryPhrase } from '../saved_object';
 import { OutputInvalidError, OutputLicenceError, OutputNotFoundError } from '../../errors';
 
 /**
@@ -175,4 +187,105 @@ export async function validateAgentPolicyOutputForIntegration(
       );
     }
   }
+}
+
+/**
+ * Return true if any package policy of the given package, in any space, sends its data to a remote Elasticsearch output.
+ */
+export async function isPackageUsingRemoteElasticsearchOutput(
+  packageName: string
+): Promise<boolean> {
+  const soClient = appContextService.getInternalUserSOClientWithoutSpaceExtension();
+
+  // Id-only lookup without decryption; preconfigured outputs expose `output_id` as their public id
+  const remoteOutputIds = new Set<string>();
+  const outputFinder = soClient.createPointInTimeFinder<OutputSOAttributes>({
+    type: OUTPUT_SAVED_OBJECT_TYPE,
+    filter: `${OUTPUT_SAVED_OBJECT_TYPE}.attributes.type:${outputType.RemoteElasticsearch}`,
+    fields: ['output_id'],
+    perPage: SO_SEARCH_LIMIT,
+  });
+  try {
+    for await (const { saved_objects: outputs } of outputFinder.find()) {
+      for (const { id, attributes } of outputs) {
+        remoteOutputIds.add(attributes.output_id ?? id);
+      }
+    }
+  } finally {
+    await outputFinder.close();
+  }
+  if (remoteOutputIds.size === 0) {
+    return false;
+  }
+
+  // Agent policies of the package policies that inherit their data output from the agent policy
+  const inheritingAgentPolicyIds = new Set<string>();
+  const packagePolicySOType = await getPackagePolicySavedObjectType();
+  const packagePolicyFinder = soClient.createPointInTimeFinder<PackagePolicySOAttributes>({
+    type: packagePolicySOType,
+    filter: buildCurrentRevisionFilter(
+      packagePolicySOType,
+      `${packagePolicySOType}.attributes.package.name:${escapeSearchQueryPhrase(packageName)}`
+    ),
+    fields: ['output_id', 'policy_ids'],
+    perPage: SO_SEARCH_LIMIT,
+    namespaces: ['*'],
+  });
+  try {
+    for await (const { saved_objects: packagePolicies } of packagePolicyFinder.find()) {
+      for (const { attributes } of packagePolicies) {
+        if (attributes.output_id) {
+          if (remoteOutputIds.has(attributes.output_id)) {
+            return true;
+          }
+        } else {
+          for (const agentPolicyId of attributes.policy_ids ?? []) {
+            inheritingAgentPolicyIds.add(agentPolicyId);
+          }
+        }
+      }
+    }
+  } finally {
+    await packagePolicyFinder.close();
+  }
+
+  if (inheritingAgentPolicyIds.size === 0) {
+    return false;
+  }
+
+  const defaultDataOutputId = await outputService.getDefaultDataOutputId();
+  const isDefaultDataOutputRemote =
+    !!defaultDataOutputId && remoteOutputIds.has(defaultDataOutputId);
+  const agentPolicySOType = await getAgentPolicySavedObjectType();
+  // Unless the default data output is remote, only agent policies with an explicit remote data output qualify
+  const filter = isDefaultDataOutputRemote
+    ? undefined
+    : `${agentPolicySOType}.attributes.data_output_id:(${[...remoteOutputIds]
+        .map(escapeSearchQueryPhrase)
+        .join(' or ')})`;
+  const agentPolicyFinder = soClient.createPointInTimeFinder<AgentPolicySOAttributes>({
+    type: agentPolicySOType,
+    filter,
+    fields: ['data_output_id'],
+    perPage: SO_SEARCH_LIMIT,
+    namespaces: ['*'],
+  });
+  try {
+    for await (const { saved_objects: agentPolicies } of agentPolicyFinder.find()) {
+      for (const { id, attributes } of agentPolicies) {
+        const dataOutputId = attributes.data_output_id || defaultDataOutputId;
+        if (
+          inheritingAgentPolicyIds.has(id) &&
+          !!dataOutputId &&
+          remoteOutputIds.has(dataOutputId)
+        ) {
+          return true;
+        }
+      }
+    }
+  } finally {
+    await agentPolicyFinder.close();
+  }
+
+  return false;
 }

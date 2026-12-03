@@ -1061,6 +1061,57 @@ describe('when calling the Suggestions route handler', () => {
         );
         expect(mockResponse.ok).toHaveBeenCalled();
       });
+
+      it('should query the united metadata index without a CCS prefix for endpoints suggestions', async () => {
+        const mockFleetServices = {
+          packagePolicy: {
+            fetchAllItems: jest.fn().mockResolvedValue({
+              async *[Symbol.asyncIterator]() {
+                yield [{ policy_ids: ['policy-1'] }];
+              },
+            }),
+          },
+        };
+        applyActionsEsSearchMock(mockScopedEsClient.asInternalUser);
+
+        const mockContext = requestContextMock.convertContext(
+          createRouteHandlerContext(mockScopedEsClient, mockSavedObjectClient)
+        );
+        mockContext.securitySolution = {
+          getInternalFleetServices: jest.fn().mockReturnValue(mockFleetServices),
+          getSpaceId: jest.fn().mockReturnValue('default'),
+          getEndpointAuthz: jest.fn().mockResolvedValue(getEndpointAuthzInitialStateMock()),
+        } as unknown as typeof mockContext.securitySolution;
+
+        const mockRequest = httpServerMock.createKibanaRequest<
+          TypeOf<typeof EndpointSuggestionsSchema.params>,
+          never,
+          never
+        >({
+          params: { suggestion_type: 'endpoints' },
+          body: {
+            field: 'united.agent.policy_id',
+            query: 'test-query',
+            filters: [],
+            fieldMeta: 'test-field-meta',
+          },
+        });
+
+        await suggestionsRouteHandler(mockContext, mockRequest, mockResponse);
+
+        expect(termsAggSuggestionsMock).toHaveBeenCalledWith(
+          expect.any(Object),
+          expect.any(Object),
+          expect.any(Object),
+          METADATA_UNITED_INDEX,
+          'united.agent.policy_id',
+          'test-query',
+          expect.any(Array),
+          'test-field-meta',
+          expect.any(Object)
+        );
+        expect(mockResponse.ok).toHaveBeenCalled();
+      });
     });
 
     describe('without having right privileges', () => {

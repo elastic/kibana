@@ -329,8 +329,6 @@ export const readPolicyRolloutStatus = async (
     const unitedResult = await esClient.search(
       buildUnitedRolloutStatusSearch({
         agentPolicyIds: [...agentPolicyIds],
-        ccsEnabled,
-        ...(isCpsRead ? { cpsSpaceId: spaceId } : {}),
       })
     );
     unitedAggregations = unitedResult.aggregations;

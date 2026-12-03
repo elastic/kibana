@@ -75,7 +75,7 @@ describe('EndpointMetadataService', () => {
       );
     });
 
-    it('should query the CCS-prefixed index when CCS is enabled', async () => {
+    it('should never query remote clusters for the united index, even when CCS is enabled', async () => {
       testMockedContext.endpointAppContextService.isCcsEnabled.mockResolvedValue(true);
       await metadataService.findHostMetadataForFleetAgents(fleetAgentIds);
       expect(esClient.search).toHaveBeenCalledWith(
@@ -147,7 +147,7 @@ describe('EndpointMetadataService', () => {
       });
     });
 
-    it('should query the CCS-prefixed index when CCS is enabled', async () => {
+    it('should never query remote clusters for the united index, even when CCS is enabled', async () => {
       esClient.search.mockRejectedValue({
         meta: { body: { error: { type: 'index_not_found_exception' } } },
       });
@@ -156,10 +156,10 @@ describe('EndpointMetadataService', () => {
       const queryOptions = { page: 0, pageSize: 10, kuery: '', hostStatuses: [] };
       await metadataService.getHostMetadataList(queryOptions);
 
-      const expectedQuery = await buildUnitedIndexQuery(soClient, queryOptions, [], true);
       expect(esClient.search).toHaveBeenCalledWith(
-        expect.objectContaining({ index: expectedQuery.index })
+        expect.objectContaining({ index: METADATA_UNITED_INDEX })
       );
+      expect(JSON.stringify(esClient.search.mock.calls)).not.toContain('*:');
     });
 
     it('should correctly list HostMetadata', async () => {
@@ -379,7 +379,7 @@ describe('EndpointMetadataService', () => {
       });
     });
 
-    it('should query the CCS-prefixed index when CCS is enabled', async () => {
+    it('should never query remote clusters for the united index, even when CCS is enabled', async () => {
       const endpointMetadataDoc = endpointDocGenerator.generateHostMetadata();
       esClient.search.mockResponse(legacyMetadataSearchResponseMock(endpointMetadataDoc));
       testMockedContext.endpointAppContextService.isCcsEnabled.mockResolvedValue(true);

@@ -10,7 +10,6 @@ import { HostPolicyResponseActionStatus } from '../../../../../../common/endpoin
 import type { HostInfo, HostMetadata } from '../../../../../../common/endpoint/types';
 import { isPolicyOutOfDate } from '../../../../../../common/endpoint/service/policy/rollout_status';
 import { METADATA_UNITED_INDEX } from '../../../../../../common/endpoint/constants';
-import { prefixIndexPatternsWithCcs } from '../../../../../endpoint/utils/ccs_utils';
 import {
   buildUnitedRolloutStatusFilter,
   UNITED_ROLLOUT_STATUS_ASSIGNMENT_FIELD,
@@ -162,17 +161,13 @@ export const POLICY_ROLLOUT_UNITED_RUNTIME_MAPPINGS: estypes.MappingRuntimeField
 
 export interface UnitedRolloutStatusSearchArgs {
   agentPolicyIds: string[];
-  ccsEnabled: boolean;
-  cpsSpaceId?: string;
 }
 
 export function buildUnitedRolloutStatusSearch({
   agentPolicyIds,
-  ccsEnabled,
-  cpsSpaceId,
 }: UnitedRolloutStatusSearchArgs): estypes.SearchRequest {
   return {
-    index: prefixIndexPatternsWithCcs(METADATA_UNITED_INDEX, ccsEnabled && !cpsSpaceId),
+    index: METADATA_UNITED_INDEX,
     from: 0,
     size: 0,
     track_total_hits: false,

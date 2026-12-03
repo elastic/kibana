@@ -266,7 +266,7 @@ describe('Endpoint fields', () => {
         buildIndexNameWithNamespaceMock.mockReturnValue(null);
       });
 
-      it('should pass the local and remote metadata patterns as separate entries when remotes are connected', async () => {
+      it('should pass only the local united metadata index (no remote entry)', async () => {
         const indices = [METADATA_UNITED_INDEX];
         const request = {
           indices,
@@ -281,17 +281,12 @@ describe('Endpoint fields', () => {
           IndexPatterns
         );
 
-        // The combined `local,*:local` pattern must be split so the existence check can
-        // resolve the remote entry independently (the local entry is empty under remote
-        // output, where `allow_no_indices: false` would otherwise fail the whole call).
+        // The united index is built on the managing cluster; remote copies are never queried.
         expect(getFieldsForWildcardMock).toHaveBeenCalledWith({ pattern: METADATA_UNITED_INDEX });
-        expect(getFieldsForWildcardMock).toHaveBeenCalledWith({
+        expect(getFieldsForWildcardMock).not.toHaveBeenCalledWith({
           pattern: `*:${METADATA_UNITED_INDEX}`,
         });
-        expect(response.indicesExist).toEqual([
-          METADATA_UNITED_INDEX,
-          `*:${METADATA_UNITED_INDEX}`,
-        ]);
+        expect(response.indicesExist).toEqual([METADATA_UNITED_INDEX]);
       });
 
       it('should pass the local and remote events patterns as separate entries when remotes are connected', async () => {

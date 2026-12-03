@@ -24,7 +24,13 @@ import { createArchiveIteratorFromMap } from '../../archive/archive_iterator';
 import { createAppContextStartContractMock } from '../../../../mocks';
 import type { PackageInstallContext } from '../../../../../common/types';
 
+import { isPackageUsingRemoteElasticsearchOutput } from '../../../agent_policies/outputs_helpers';
+
 import { installTransforms } from './install';
+
+jest.mock('../../../agent_policies/outputs_helpers', () => ({
+  isPackageUsingRemoteElasticsearchOutput: jest.fn().mockResolvedValue(false),
+}));
 
 jest.mock('../../packages/get', () => {
   return { getInstallation: jest.fn(), getInstallationObject: jest.fn() };
@@ -1634,8 +1640,13 @@ describe('installTransforms - cross-cluster source indices', () => {
     );
   });
 
-  it('keeps the `*:` source in putTransform on stateful (legacy json path)', async () => {
+  it('keeps the `*:` source on stateful when a Defend policy uses a remote ES output (legacy json path)', async () => {
     appContextService.start(createAppContextStartContractMock());
+    (
+      isPackageUsingRemoteElasticsearchOutput as jest.MockedFunction<
+        typeof isPackageUsingRemoteElasticsearchOutput
+      >
+    ).mockResolvedValueOnce(true);
 
     await installLegacyEndpointTransform();
 
@@ -1643,6 +1654,30 @@ describe('installTransforms - cross-cluster source indices', () => {
     expect(esClient.transform.putTransform).toHaveBeenCalledWith(
       expect.objectContaining({
         source: expect.objectContaining({ index: sourceWithRemote }),
+      }),
+      expect.anything()
+    );
+  });
+
+  it('strips the `*:` source on stateful when no Defend policy uses a remote ES output (legacy json path)', async () => {
+    appContextService.start(createAppContextStartContractMock());
+    (
+      isPackageUsingRemoteElasticsearchOutput as jest.MockedFunction<
+        typeof isPackageUsingRemoteElasticsearchOutput
+      >
+    ).mockResolvedValueOnce(false);
+
+    await installLegacyEndpointTransform();
+
+    expect(esClient.transform.putTransform).toHaveBeenCalledTimes(1);
+    expect(esClient.transform.putTransform).toHaveBeenCalledWith(
+      expect.objectContaining({
+        source: expect.objectContaining({
+          index: ['metrics-endpoint.metadata_current_default*', '.fleet-agents*'],
+        }),
+        _meta: expect.objectContaining({
+          fleet_removed_remote_source_indices: ['*:metrics-endpoint.metadata_current_default*'],
+        }),
       }),
       expect.anything()
     );

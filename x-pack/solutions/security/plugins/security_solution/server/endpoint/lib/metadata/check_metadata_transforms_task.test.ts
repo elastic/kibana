@@ -5,10 +5,15 @@
  * 2.0.
  */
 
-import type { TransportResult } from '@elastic/elasticsearch';
-import type { TransformGetTransformStatsResponse } from '@elastic/elasticsearch/lib/api/types';
+import { errors } from '@elastic/elasticsearch';
+import type { DiagnosticResult, TransportResult } from '@elastic/elasticsearch';
+import type {
+  TransformGetTransformResponse,
+  TransformGetTransformStatsResponse,
+} from '@elastic/elasticsearch/lib/api/types';
 import {
   CheckMetadataTransformsTask,
+  CHECK_METADATA_TRANSFORMS_TASK_ID,
   TYPE,
   VERSION,
   BASE_NEXT_ATTEMPT_DELAY,
@@ -25,7 +30,10 @@ import { TRANSFORM_STATES } from '../../../../common/constants';
 import { METADATA_TRANSFORMS_PATTERN } from '../../../../common/endpoint/constants';
 import type { RunResult } from '@kbn/task-manager-plugin/server/task';
 import type { EsAssetReference, Installation } from '@kbn/fleet-plugin/common';
-import { ElasticsearchAssetType } from '@kbn/fleet-plugin/common';
+import {
+  ElasticsearchAssetType,
+  TRANSFORM_REMOVED_REMOTE_SOURCE_INDICES_META_KEY,
+} from '@kbn/fleet-plugin/common';
 
 import type { EndpointAppContext } from '../../types';
 import type { PackagePolicy } from '@kbn/fleet-plugin/common/types/models/package_policy';
@@ -52,6 +60,26 @@ const orphanedTransformId = 'endpoint.metadata_united-default-8.10.0';
 const installedTransformAssets: EsAssetReference[] = [goodTransformId, failedTransformId].map(
   (id) => ({ id, type: ElasticsearchAssetType.transform })
 );
+const localMetadataCurrentIndex = 'metrics-endpoint.metadata_current_default*';
+const remoteMetadataCurrentIndex = `*:${localMetadataCurrentIndex}`;
+const buildUnitedTransformResponse = ({
+  index,
+  meta,
+}: {
+  index: string[];
+  meta?: Record<string, unknown>;
+}): TransformGetTransformResponse =>
+  ({
+    count: 1,
+    transforms: [
+      {
+        id: failedTransformId,
+        source: { index: [...index, '.fleet-agents*'] },
+        dest: { index: '.metrics-endpoint.metadata_united_default' },
+        ...(meta ? { _meta: meta } : {}),
+      },
+    ],
+  } as unknown as TransformGetTransformResponse);
 
 describe('check metadata transforms task', () => {
   const { createSetup: coreSetupMock } = coreMock;
@@ -62,6 +90,7 @@ describe('check metadata transforms task', () => {
   let mockTaskManagerSetup: jest.Mocked<TaskManagerSetupContract>;
   let mockEndpointAppContext: EndpointAppContext;
   let getInstallationSpy: jest.SpyInstance;
+  let isPackageUsingRemoteOutputMock: jest.Mock;
   beforeEach(() => {
     mockCore = coreSetupMock();
     mockTaskManagerSetup = tmSetupMock();
@@ -77,6 +106,9 @@ describe('check metadata transforms task', () => {
         installed_es: installedTransformAssets,
         version: PACKAGE_VERSION,
       } as Installation);
+    isPackageUsingRemoteOutputMock = jest.fn().mockResolvedValue(false);
+    mockEndpointAppContext.service.getInternalFleetServices().agentPolicy.isPackageUsingRemoteElasticsearchOutput =
+      isPackageUsingRemoteOutputMock;
   });
 
   afterEach(() => {
@@ -97,6 +129,26 @@ describe('check metadata transforms task', () => {
       await mockTask.start({ taskManager: mockTaskManagerStart });
       expect(mockTaskManagerStart.ensureScheduled).toHaveBeenCalled();
     });
+
+    it('should request an immediate run after scheduling the task', async () => {
+      const mockTaskManagerStart = tmStartMock();
+      await mockTask.start({ taskManager: mockTaskManagerStart });
+      expect(mockTaskManagerStart.runSoon).toHaveBeenCalledWith(CHECK_METADATA_TRANSFORMS_TASK_ID);
+    });
+
+    it('should not throw when the immediate run cannot be requested', async () => {
+      const mockTaskManagerStart = tmStartMock();
+      mockTaskManagerStart.runSoon.mockRejectedValue(new Error('task is already running'));
+      await expect(mockTask.start({ taskManager: mockTaskManagerStart })).resolves.toBeUndefined();
+      expect(mockTaskManagerStart.runSoon).toHaveBeenCalledTimes(1);
+    });
+
+    it('should not request an immediate run when scheduling fails', async () => {
+      const mockTaskManagerStart = tmStartMock();
+      mockTaskManagerStart.ensureScheduled.mockRejectedValue(new Error('scheduling failed'));
+      await mockTask.start({ taskManager: mockTaskManagerStart });
+      expect(mockTaskManagerStart.runSoon).not.toHaveBeenCalled();
+    });
   });
 
   describe('task logic', () => {
@@ -104,6 +156,9 @@ describe('check metadata transforms task', () => {
     beforeEach(async () => {
       const [{ elasticsearch }] = await mockCore.getStartServices();
       esClient = elasticsearch.client.asInternalUser as ElasticsearchClientMock;
+      esClient.transform.getTransform.mockResponse(
+        buildUnitedTransformResponse({ index: [localMetadataCurrentIndex] })
+      );
     });
 
     const runTask = async (taskInstance = MOCK_TASK_INSTANCE) => {
@@ -567,6 +622,283 @@ describe('check metadata transforms task', () => {
         })) as RunResult;
         expect(taskResponse?.state.reinstallAttempts).toEqual(0);
         expect(taskResponse?.runAt).toBeUndefined();
+      });
+    });
+
+    describe('united transform source drift', () => {
+      const transformPaths = [
+        `endpoint-${PACKAGE_VERSION}/elasticsearch/transform/metadata_current/default.json`,
+        `endpoint-${PACKAGE_VERSION}/elasticsearch/transform/metadata_united/default.json`,
+      ];
+      const packageInfo = { name: 'endpoint' };
+      let reinstallEsAssetsSpy: jest.SpyInstance;
+
+      beforeEach(() => {
+        const mockPackageClient = mockEndpointAppContext.service.getInternalFleetServices()
+          .packages as jest.Mocked<PackageClient>;
+        const getPackageSpy: jest.SpyInstance = jest.spyOn(mockPackageClient, 'getPackage');
+        getPackageSpy.mockResolvedValue({
+          packageInfo,
+          paths: [
+            ...transformPaths,
+            `endpoint-${PACKAGE_VERSION}/elasticsearch/ingest_pipeline/default.json`,
+          ],
+        });
+        reinstallEsAssetsSpy = jest.spyOn(mockPackageClient, 'reinstallEsAssets');
+        reinstallEsAssetsSpy.mockResolvedValue([{}, {}]);
+        esClient.transform.getTransformStats.mockResponse(buildFailedStatsResponse().body);
+      });
+
+      const expectRestartAttempted = () => {
+        expect(esClient.transform.stopTransform).toHaveBeenCalledWith(
+          expect.objectContaining({ transform_id: failedTransformId })
+        );
+        expect(esClient.transform.startTransform).toHaveBeenCalledWith({
+          transform_id: failedTransformId,
+        });
+      };
+
+      it('should reinstall all transforms when the source reads remote clusters no policy needs', async () => {
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
+          })
+        );
+
+        const taskResponse = (await runTask()) as RunResult;
+
+        expect(esClient.transform.getTransform).toHaveBeenCalledWith({
+          transform_id: failedTransformId,
+        });
+        expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
+        expect(reinstallEsAssetsSpy).toHaveBeenCalledWith(packageInfo, transformPaths);
+        expect(esClient.transform.getTransformStats).not.toHaveBeenCalled();
+        expect(esClient.transform.stopTransform).not.toHaveBeenCalled();
+        expect(esClient.transform.startTransform).not.toHaveBeenCalled();
+        expect(taskResponse?.state.reinstallAttempts).toEqual(0);
+        expect(taskResponse?.runAt).toBeUndefined();
+        expect(loggingSystemMock.collect(mockEndpointAppContext.logFactory).info).toContainEqual([
+          expect.stringContaining('reads remote clusters but no Elastic Defend policy'),
+        ]);
+      });
+
+      it('should reinstall all transforms when removed remote sources are needed again', async () => {
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex],
+            meta: {
+              [TRANSFORM_REMOVED_REMOTE_SOURCE_INDICES_META_KEY]: [remoteMetadataCurrentIndex],
+            },
+          })
+        );
+        isPackageUsingRemoteOutputMock.mockResolvedValue(true);
+
+        await runTask();
+
+        expect(reinstallEsAssetsSpy).toHaveBeenCalledWith(packageInfo, transformPaths);
+        expect(esClient.transform.stopTransform).not.toHaveBeenCalled();
+        expect(loggingSystemMock.collect(mockEndpointAppContext.logFactory).info).toContainEqual([
+          expect.stringContaining('does not read remote clusters but an Elastic Defend policy'),
+        ]);
+      });
+
+      it('should reinstall without any endpoint package policy', async () => {
+        jest
+          .spyOn(
+            mockEndpointAppContext.service.getEndpointMetadataService(),
+            'getAllEndpointPackagePolicies'
+          )
+          .mockResolvedValue([]);
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
+          })
+        );
+
+        await runTask();
+
+        expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it('should not reinstall a local only source without removed remote sources', async () => {
+        isPackageUsingRemoteOutputMock.mockResolvedValue(true);
+
+        await runTask();
+
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expect(isPackageUsingRemoteOutputMock).not.toHaveBeenCalled();
+        expectRestartAttempted();
+      });
+
+      it('should not reinstall a local only source when an empty list of sources was removed', async () => {
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex],
+            meta: { [TRANSFORM_REMOVED_REMOTE_SOURCE_INDICES_META_KEY]: [] },
+          })
+        );
+        isPackageUsingRemoteOutputMock.mockResolvedValue(true);
+
+        await runTask();
+
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+      });
+
+      it('should not reinstall a remote source when a policy uses a remote Elasticsearch output', async () => {
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
+          })
+        );
+        isPackageUsingRemoteOutputMock.mockResolvedValue(true);
+
+        await runTask();
+
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expectRestartAttempted();
+      });
+
+      it('should not reinstall a local only source when no policy uses a remote Elasticsearch output', async () => {
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex],
+            meta: {
+              [TRANSFORM_REMOVED_REMOTE_SOURCE_INDICES_META_KEY]: [remoteMetadataCurrentIndex],
+            },
+          })
+        );
+
+        await runTask();
+
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+      });
+
+      it('should not reinstall on serverless', async () => {
+        jest.mocked(mockEndpointAppContext.service.isServerless).mockReturnValue(true);
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
+          })
+        );
+        isPackageUsingRemoteOutputMock.mockResolvedValue(true);
+
+        await runTask();
+
+        expect(esClient.transform.getTransform).not.toHaveBeenCalled();
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expectRestartAttempted();
+      });
+
+      it('should skip the source check when the installation has no united transform', async () => {
+        getInstallationSpy.mockResolvedValue({
+          installed_es: [{ id: goodTransformId, type: ElasticsearchAssetType.transform }],
+          version: PACKAGE_VERSION,
+        } as Installation);
+
+        await runTask();
+
+        expect(esClient.transform.getTransform).not.toHaveBeenCalled();
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+      });
+
+      it('should not reinstall nor log an error when the united transform is not found', async () => {
+        esClient.transform.getTransform.mockRejectedValue(
+          new errors.ResponseError({ statusCode: 404, body: {} } as DiagnosticResult)
+        );
+
+        await runTask();
+
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expect(loggingSystemMock.collect(mockEndpointAppContext.logFactory).error).toEqual([]);
+        expectRestartAttempted();
+      });
+
+      it('should log an error and run the health checks when the united transform cannot be fetched', async () => {
+        esClient.transform.getTransform.mockRejectedValue(
+          new errors.ResponseError({ statusCode: 500, body: {} } as DiagnosticResult)
+        );
+
+        await runTask();
+
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expect(loggingSystemMock.collect(mockEndpointAppContext.logFactory).error).toContainEqual([
+          expect.stringContaining(`failed to check the source of transform [${failedTransformId}]`),
+        ]);
+        expectRestartAttempted();
+      });
+
+      it('should log an error and run the health checks when the output check fails', async () => {
+        esClient.transform.getTransform.mockResponse(
+          buildUnitedTransformResponse({
+            index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
+          })
+        );
+        isPackageUsingRemoteOutputMock.mockRejectedValue(new Error('outputs unavailable'));
+
+        await runTask();
+
+        expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+        expect(loggingSystemMock.collect(mockEndpointAppContext.logFactory).error).toContainEqual([
+          expect.stringContaining('outputs unavailable'),
+        ]);
+        expectRestartAttempted();
+      });
+
+      describe('when the reinstall fails', () => {
+        beforeEach(() => {
+          esClient.transform.getTransform.mockResponse(
+            buildUnitedTransformResponse({
+              index: [localMetadataCurrentIndex, remoteMetadataCurrentIndex],
+            })
+          );
+          reinstallEsAssetsSpy.mockRejectedValue(new Error('reinstall failed'));
+        });
+
+        it('should track attempts and back off', async () => {
+          const taskStartedAt = new Date();
+          let taskResponse = (await runTask()) as RunResult;
+
+          expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(1);
+          expect(taskResponse?.state.reinstallAttempts).toEqual(1);
+          const expectedRunAt = taskStartedAt.getTime() + BASE_NEXT_ATTEMPT_DELAY * 60000;
+          expect(taskResponse?.runAt?.getTime()).toBeGreaterThanOrEqual(expectedRunAt);
+          // we don't have the exact timestamp it uses so give a buffer
+          expect(taskResponse?.runAt?.getTime()).toBeLessThanOrEqual(expectedRunAt + 1000);
+          expect(esClient.transform.stopTransform).not.toHaveBeenCalled();
+
+          taskResponse = (await runTask({
+            ...MOCK_TASK_INSTANCE,
+            state: taskResponse.state,
+          })) as RunResult;
+
+          expect(reinstallEsAssetsSpy).toHaveBeenCalledTimes(2);
+          expect(taskResponse?.state.reinstallAttempts).toEqual(2);
+        });
+
+        it('should stop reinstalling once the attempts are exhausted and run the health checks', async () => {
+          const exhaustedState = { reinstallAttempts: 6, restartAttempts: {} };
+
+          let taskResponse = (await runTask({
+            ...MOCK_TASK_INSTANCE,
+            state: exhaustedState,
+          })) as RunResult;
+
+          expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+          expectRestartAttempted();
+          // the count is kept, so the drift is not retried on the next run either
+          expect(taskResponse?.state.reinstallAttempts).toEqual(6);
+          expect(loggingSystemMock.collect(mockEndpointAppContext.logFactory).warn).toContainEqual([
+            expect.stringContaining('stopping auto reinstall attempts'),
+          ]);
+
+          taskResponse = (await runTask({
+            ...MOCK_TASK_INSTANCE,
+            state: taskResponse.state,
+          })) as RunResult;
+
+          expect(reinstallEsAssetsSpy).not.toHaveBeenCalled();
+          expect(taskResponse?.state.reinstallAttempts).toEqual(6);
+        });
       });
     });
   });

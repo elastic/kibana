@@ -8,6 +8,8 @@
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { asSpaceId } from '@kbn/core-spaces-common';
+import { FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
+import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { EndpointAppContextService } from './endpoint_app_context_services';
 import {
   EndpointAppContentServicesNotSetUpError,
@@ -17,6 +19,7 @@ import {
   createMockEndpointAppContextServiceSetupContract,
   createMockEndpointAppContextServiceStartContract,
 } from './mocks';
+import { CHECK_METADATA_TRANSFORMS_TASK_ID } from './lib/metadata/check_metadata_transforms_task';
 import type { ResponseActionsClient } from './services';
 
 // Keep the real `./services` module, but replace the response actions client factory so tests can
@@ -37,13 +40,22 @@ describe('test endpoint app context services', () => {
   describe('isCcsEnabled', () => {
     let service: EndpointAppContextService;
     let startContract: ReturnType<typeof createMockEndpointAppContextServiceStartContract>;
+    let isUsingRemoteOutputMock: jest.Mock;
 
     const remoteInfoMock = () => startContract.esClient.cluster.remoteInfo as unknown as jest.Mock;
 
     const startService = (defendRemoteOutputCcs: boolean) => {
       const base = createMockEndpointAppContextServiceStartContract();
+      isUsingRemoteOutputMock = jest.fn().mockResolvedValue(true);
       startContract = {
         ...base,
+        fleetStartServices: {
+          ...base.fleetStartServices,
+          agentPolicyService: {
+            ...base.fleetStartServices.agentPolicyService,
+            isPackageUsingRemoteElasticsearchOutput: isUsingRemoteOutputMock,
+          },
+        },
         experimentalFeatures: { ...base.experimentalFeatures, defendRemoteOutputCcs },
       };
       service.setup(createMockEndpointAppContextServiceSetupContract());
@@ -58,35 +70,78 @@ describe('test endpoint app context services', () => {
       service.stop();
     });
 
-    it('returns false without calling remoteInfo when the feature flag is disabled', async () => {
+    it('returns false without calling Fleet or remoteInfo when the feature flag is disabled', async () => {
       startService(false);
 
       expect(await service.isCcsEnabled()).toBe(false);
+      expect(isUsingRemoteOutputMock).not.toHaveBeenCalled();
       expect(remoteInfoMock()).not.toHaveBeenCalled();
     });
 
-    it('returns true when the flag is on and a remote cluster is connected', async () => {
+    it('returns false without calling remoteInfo when no Defend policy uses a remote Elasticsearch output', async () => {
+      startService(true);
+      isUsingRemoteOutputMock.mockResolvedValue(false);
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
+
+      expect(await service.isCcsEnabled()).toBe(false);
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledWith(FLEET_ENDPOINT_PACKAGE);
+      expect(remoteInfoMock()).not.toHaveBeenCalled();
+    });
+
+    it('returns true when a Defend policy uses a remote output and a remote cluster is connected', async () => {
       startService(true);
       remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
 
       expect(await service.isCcsEnabled()).toBe(true);
     });
 
-    it('returns false when the flag is on but no remote cluster is connected', async () => {
+    it('returns false when a Defend policy uses a remote output but no remote cluster is connected', async () => {
       startService(true);
       remoteInfoMock().mockResolvedValue({ remote_a: { connected: false } });
 
       expect(await service.isCcsEnabled()).toBe(false);
     });
 
-    it('caches the remote-cluster check within the TTL', async () => {
+    it('caches the combined result within the TTL', async () => {
       startService(true);
       remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
 
       await service.isCcsEnabled();
       await service.isCcsEnabled();
 
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(1);
       expect(remoteInfoMock()).toHaveBeenCalledTimes(1);
+    });
+
+    it('caches a negative remote output result within the TTL', async () => {
+      startService(true);
+      isUsingRemoteOutputMock.mockResolvedValue(false);
+
+      expect(await service.isCcsEnabled()).toBe(false);
+      expect(await service.isCcsEnabled()).toBe(false);
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('recomputes the result after resetCcsCache()', async () => {
+      startService(true);
+      isUsingRemoteOutputMock.mockResolvedValueOnce(false).mockResolvedValue(true);
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
+
+      expect(await service.isCcsEnabled()).toBe(false);
+      service.resetCcsCache();
+      expect(await service.isCcsEnabled()).toBe(true);
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not cache a remote output check failure and retries on the next call', async () => {
+      startService(true);
+      isUsingRemoteOutputMock.mockRejectedValueOnce(new Error('transient')).mockResolvedValue(true);
+      remoteInfoMock().mockResolvedValue({ remote_a: { connected: true } });
+
+      expect(await service.isCcsEnabled()).toBe(false);
+      expect(remoteInfoMock()).not.toHaveBeenCalled();
+      expect(await service.isCcsEnabled()).toBe(true);
+      expect(isUsingRemoteOutputMock).toHaveBeenCalledTimes(2);
     });
 
     it('does not cache a transient remoteInfo failure and retries on the next call', async () => {
@@ -100,6 +155,46 @@ describe('test endpoint app context services', () => {
       // next call retries instead of serving the stale false, and sees the recovered remote
       expect(await service.isCcsEnabled()).toBe(true);
       expect(remoteInfoMock()).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('requestMetadataTransformsCheck', () => {
+    let service: EndpointAppContextService;
+
+    const startService = (taskManager?: ReturnType<typeof taskManagerMock.createStart>) => {
+      service.setup(createMockEndpointAppContextServiceSetupContract());
+      service.start({ ...createMockEndpointAppContextServiceStartContract(), taskManager });
+    };
+
+    beforeEach(() => {
+      service = new EndpointAppContextService();
+    });
+
+    afterEach(() => {
+      service.stop();
+    });
+
+    it('requests an immediate run of the metadata transforms check task', async () => {
+      const taskManager = taskManagerMock.createStart();
+      startService(taskManager);
+
+      await service.requestMetadataTransformsCheck();
+
+      expect(taskManager.runSoon).toHaveBeenCalledWith(CHECK_METADATA_TRANSFORMS_TASK_ID);
+    });
+
+    it('swallows a runSoon rejection', async () => {
+      const taskManager = taskManagerMock.createStart();
+      taskManager.runSoon.mockRejectedValue(new Error('task is already running'));
+      startService(taskManager);
+
+      await expect(service.requestMetadataTransformsCheck()).resolves.toBeUndefined();
+    });
+
+    it('is a no-op when task manager is not available', async () => {
+      startService();
+
+      await expect(service.requestMetadataTransformsCheck()).resolves.toBeUndefined();
     });
   });
 
