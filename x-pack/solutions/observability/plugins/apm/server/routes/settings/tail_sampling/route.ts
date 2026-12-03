@@ -19,6 +19,8 @@ import {
   getTailSamplingStore,
   TailSamplingVersionConflictError,
   type StoredTailSampling,
+  type TailSamplingPolicyState,
+  type TailSamplingStore,
 } from './tail_sampling_store';
 
 async function throwNotFoundIfUnavailable({
@@ -65,9 +67,35 @@ const getTailSamplingRoute = createApmServerRoute({
   security: { authz: { requiredPrivileges: ['apm'] } },
   handler: async (resources): Promise<TailSamplingResponse> => {
     await throwNotFoundIfUnavailable(resources);
-    return toResponse(await getTailSamplingStore().get());
+    return toResponse(await (await getTailSamplingStore(resources)).get());
   },
 });
+
+/**
+ * Records the outcome of a control API call. If the document was written since, a newer
+ * write owns the state, so the conflict is ignored and the newer document is returned.
+ */
+async function recordPolicyState({
+  store,
+  stored,
+  policyState,
+  resources,
+}: {
+  store: TailSamplingStore;
+  stored: StoredTailSampling;
+  policyState: TailSamplingPolicyState;
+  resources: APMRouteHandlerResources;
+}): Promise<StoredTailSampling> {
+  try {
+    return await store.updatePolicyState(policyState, stored.version);
+  } catch (error) {
+    if (error instanceof TailSamplingVersionConflictError) {
+      resources.logger.debug('Tail sampling: a newer save replaced this one, state not updated');
+      return (await store.get()) ?? stored;
+    }
+    throw error;
+  }
+}
 
 const validateTailSamplingRoute = createApmServerRoute({
   endpoint: routeDefinitions.tailSampling.validate.endpoint,
@@ -99,14 +127,16 @@ const saveTailSamplingRoute = createApmServerRoute({
       throw Boom.badRequest('The config did not pass validation.');
     }
 
+    const store = await getTailSamplingStore(resources);
     let stored: StoredTailSampling;
     try {
-      stored = await getTailSamplingStore().save(
+      stored = await store.save(
         {
           enabled: true,
           processor,
           config,
           configHash: validation.hash,
+          policyState: 'pending',
           updatedBy: await getCurrentUsername(resources),
         },
         version
@@ -119,13 +149,15 @@ const saveTailSamplingRoute = createApmServerRoute({
     }
 
     // The stored config is authoritative, so a failed control API call does not fail the save.
+    let policyState: TailSamplingPolicyState = 'synced';
     try {
       await controlApi.apply(config, validation.hash);
     } catch (error) {
+      policyState = 'failed';
       resources.logger.warn(`Tail sampling: apply failed: ${error.message}`);
     }
 
-    return toResponse(stored);
+    return toResponse(await recordPolicyState({ store, stored, policyState, resources }));
   },
 });
 
@@ -134,27 +166,44 @@ const disableTailSamplingRoute = createApmServerRoute({
   security: { authz: { requiredPrivileges: ['apm', 'apm_settings_write'] } },
   handler: async (resources): Promise<TailSamplingResponse> => {
     await throwNotFoundIfUnavailable(resources);
-    const store = getTailSamplingStore();
+    const store = await getTailSamplingStore(resources);
     const stored = await store.get();
     if (!stored?.enabled) {
       return toResponse(stored);
     }
 
-    const disabled = await store.save({
-      enabled: false,
-      processor: stored.processor,
-      config: stored.config,
-      configHash: stored.configHash,
-      updatedBy: await getCurrentUsername(resources),
-    });
+    // Disable goes through 'pending' like a save, so a failed call can be retried.
+    let disabled: StoredTailSampling;
+    try {
+      disabled = await store.save(
+        {
+          enabled: false,
+          processor: stored.processor,
+          config: stored.config,
+          configHash: stored.configHash,
+          policyState: 'pending',
+          updatedBy: await getCurrentUsername(resources),
+        },
+        stored.version
+      );
+    } catch (error) {
+      if (error instanceof TailSamplingVersionConflictError) {
+        throw Boom.conflict('The config was changed by someone else. Reload and try again.');
+      }
+      throw error;
+    }
 
+    let policyState: TailSamplingPolicyState = 'synced';
     try {
       await getTailSamplingControlApi(resources.logger).deactivate();
     } catch (error) {
+      policyState = 'failed';
       resources.logger.warn(`Tail sampling: deactivate failed: ${error.message}`);
     }
 
-    return toResponse(disabled);
+    return toResponse(
+      await recordPolicyState({ store, stored: disabled, policyState, resources })
+    );
   },
 });
 

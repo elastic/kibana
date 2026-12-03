@@ -4,76 +4,140 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import {
-  InMemoryTailSamplingStore,
+  SavedObjectTailSamplingStore,
   TailSamplingVersionConflictError,
   type TailSamplingToStore,
 } from './tail_sampling_store';
 
+const TYPE = 'tail_sampling_config';
+const ID = 'tail_sampling_config';
+
+const config = { policies: [{ name: 'all', type: 'always_sample' }] };
+
 const doc: TailSamplingToStore = {
   enabled: true,
   processor: 'tail_sampling',
-  config: { policies: [{ name: 'all', type: 'always_sample' }] },
+  config,
   configHash: 'hash-1',
+  policyState: 'pending',
   updatedBy: 'elastic',
 };
 
-describe('InMemoryTailSamplingStore', () => {
-  let store: InMemoryTailSamplingStore;
+const attributes = {
+  enabled: true,
+  processor: 'tail_sampling',
+  configJson: JSON.stringify(config),
+  configHash: 'hash-1',
+  policyState: 'pending',
+  updatedBy: 'elastic',
+};
+
+const savedObject = (overrides: Record<string, unknown> = {}) => ({
+  id: ID,
+  type: TYPE,
+  references: [],
+  attributes,
+  version: 'WzEsMV0=',
+  updated_at: '2026-12-03T10:00:00.000Z',
+  ...overrides,
+});
+
+describe('SavedObjectTailSamplingStore', () => {
+  let client: ReturnType<typeof savedObjectsClientMock.create>;
+  let store: SavedObjectTailSamplingStore;
 
   beforeEach(() => {
-    store = new InMemoryTailSamplingStore();
+    client = savedObjectsClientMock.create();
+    store = new SavedObjectTailSamplingStore(client);
   });
 
-  it('returns undefined before anything is saved', async () => {
-    expect(await store.get()).toBeUndefined();
-  });
-
-  it('saves a document and returns it with a version and timestamp', async () => {
-    const saved = await store.save(doc);
-    expect(saved).toEqual({ ...doc, version: expect.any(String), updatedAt: expect.any(String) });
-    expect(new Date(saved.updatedAt).toISOString()).toBe(saved.updatedAt);
-  });
-
-  it('returns the saved document from get', async () => {
-    const saved = await store.save(doc);
-    expect(await store.get()).toEqual(saved);
-  });
-
-  it('changes the version on every save', async () => {
-    const first = await store.save(doc);
-    const second = await store.save(doc);
-    expect(second.version).not.toBe(first.version);
-  });
-
-  it('replaces the document instead of merging', async () => {
-    await store.save(doc);
-    await store.save({ ...doc, enabled: false, updatedBy: undefined });
-    const stored = await store.get();
-    expect(stored?.enabled).toBe(false);
-    expect(stored?.updatedBy).toBeUndefined();
-  });
-
-  describe('with a version', () => {
-    it('saves when the version matches', async () => {
-      const first = await store.save(doc);
-      const second = await store.save({ ...doc, configHash: 'hash-2' }, first.version);
-      expect(second.configHash).toBe('hash-2');
-    });
-
-    it('throws a conflict when the version is stale, and writes nothing', async () => {
-      const first = await store.save(doc);
-      const second = await store.save({ ...doc, configHash: 'hash-2' });
-
-      await expect(
-        store.save({ ...doc, configHash: 'hash-3' }, first.version)
-      ).rejects.toBeInstanceOf(TailSamplingVersionConflictError);
-      expect(await store.get()).toEqual(second);
-    });
-
-    it('throws a conflict when nothing is saved yet', async () => {
-      await expect(store.save(doc, '1')).rejects.toBeInstanceOf(TailSamplingVersionConflictError);
+  describe('get', () => {
+    it('returns undefined when nothing is saved', async () => {
+      client.get.mockRejectedValue(SavedObjectsErrorHelpers.createGenericNotFoundError(TYPE, ID));
       expect(await store.get()).toBeUndefined();
+    });
+
+    it('returns the document with the config parsed and the saved object version', async () => {
+      client.get.mockResolvedValue(savedObject());
+      expect(await store.get()).toEqual({
+        enabled: true,
+        processor: 'tail_sampling',
+        config,
+        configHash: 'hash-1',
+        policyState: 'pending',
+        updatedBy: 'elastic',
+        version: 'WzEsMV0=',
+        updatedAt: '2026-12-03T10:00:00.000Z',
+      });
+      expect(client.get).toHaveBeenCalledWith(TYPE, ID);
+    });
+
+    it('rethrows other errors', async () => {
+      client.get.mockRejectedValue(new Error('boom'));
+      await expect(store.get()).rejects.toThrow('boom');
+    });
+  });
+
+  describe('save', () => {
+    it('writes the one document with the config as JSON and returns it', async () => {
+      client.create.mockResolvedValue(savedObject({ version: 'WzIsMV0=' }));
+      const saved = await store.save(doc);
+      expect(client.create).toHaveBeenCalledWith(TYPE, attributes, {
+        id: ID,
+        overwrite: true,
+        version: undefined,
+      });
+      expect(saved).toEqual({ ...doc, version: 'WzIsMV0=', updatedAt: '2026-12-03T10:00:00.000Z' });
+    });
+
+    it('passes the version so a stale write is rejected', async () => {
+      client.create.mockResolvedValue(savedObject());
+      await store.save(doc, 'WzEsMV0=');
+      expect(client.create).toHaveBeenCalledWith(
+        TYPE,
+        attributes,
+        expect.objectContaining({ version: 'WzEsMV0=' })
+      );
+    });
+
+    it('throws a conflict error on a version conflict', async () => {
+      client.create.mockRejectedValue(SavedObjectsErrorHelpers.createConflictError(TYPE, ID));
+      await expect(store.save(doc, 'stale')).rejects.toBeInstanceOf(
+        TailSamplingVersionConflictError
+      );
+    });
+
+    it('rethrows other errors', async () => {
+      client.create.mockRejectedValue(new Error('boom'));
+      await expect(store.save(doc)).rejects.toThrow('boom');
+    });
+  });
+
+  describe('updatePolicyState', () => {
+    it('updates only policyState, with the version, and returns the document', async () => {
+      client.update.mockResolvedValue({ id: ID, type: TYPE, references: [], attributes: {} });
+      client.get.mockResolvedValue(
+        savedObject({ attributes: { ...attributes, policyState: 'synced' }, version: 'WzMsMV0=' })
+      );
+      const updated = await store.updatePolicyState('synced', 'WzEsMV0=');
+      expect(client.update).toHaveBeenCalledWith(
+        TYPE,
+        ID,
+        { policyState: 'synced' },
+        { version: 'WzEsMV0=' }
+      );
+      expect(updated).toMatchObject({ policyState: 'synced', version: 'WzMsMV0=' });
+    });
+
+    it('throws a conflict error when the document changed since', async () => {
+      client.update.mockRejectedValue(SavedObjectsErrorHelpers.createConflictError(TYPE, ID));
+      await expect(store.updatePolicyState('synced', 'stale')).rejects.toBeInstanceOf(
+        TailSamplingVersionConflictError
+      );
+      expect(client.get).not.toHaveBeenCalled();
     });
   });
 });

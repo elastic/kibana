@@ -10,8 +10,10 @@ import { LocalTailSamplingControlApi, getTailSamplingControlApi } from './contro
 import { getPoliciesHash } from './get_policies_hash';
 import { tailSamplingRouteRepository } from './route';
 import {
-  InMemoryTailSamplingStore,
+  TailSamplingVersionConflictError,
   getTailSamplingStore,
+  type StoredTailSampling,
+  type TailSamplingStore,
   type TailSamplingToStore,
 } from './tail_sampling_store';
 
@@ -19,6 +21,35 @@ jest.mock('./tail_sampling_store', () => ({
   ...jest.requireActual('./tail_sampling_store'),
   getTailSamplingStore: jest.fn(),
 }));
+
+/**
+ * A mock of the store interface. It keeps one document so the handlers can read back what
+ * they wrote, and it applies the same version rule as the saved object store.
+ */
+function createStoreMock() {
+  let doc: StoredTailSampling | undefined;
+  let counter = 0;
+  const write = (next: Omit<StoredTailSampling, 'version' | 'updatedAt'>) => {
+    counter += 1;
+    doc = { ...next, version: String(counter), updatedAt: new Date().toISOString() };
+    return doc;
+  };
+  return {
+    get: jest.fn(async () => doc),
+    save: jest.fn(async (toStore: TailSamplingToStore, version?: string) => {
+      if (version !== undefined && version !== doc?.version) {
+        throw new TailSamplingVersionConflictError();
+      }
+      return write(toStore);
+    }),
+    updatePolicyState: jest.fn(async (policyState, version: string) => {
+      if (!doc || version !== doc.version) {
+        throw new TailSamplingVersionConflictError();
+      }
+      return write({ ...doc, policyState });
+    }),
+  } satisfies TailSamplingStore;
+}
 jest.mock('./control_api', () => ({
   ...jest.requireActual('./control_api'),
   getTailSamplingControlApi: jest.fn(),
@@ -34,6 +65,7 @@ const stored: TailSamplingToStore = {
   processor: 'tail_sampling',
   config: { policies },
   configHash: 'hash-1',
+  policyState: 'synced',
   updatedBy: 'elastic',
 };
 
@@ -55,11 +87,11 @@ function getResources(
 }
 
 describe('tail sampling routes', () => {
-  let store: InMemoryTailSamplingStore;
+  let store: ReturnType<typeof createStoreMock>;
 
   beforeEach(() => {
-    store = new InMemoryTailSamplingStore();
-    (getTailSamplingStore as jest.Mock).mockReturnValue(store);
+    store = createStoreMock();
+    (getTailSamplingStore as jest.Mock).mockResolvedValue(store);
     (getTailSamplingControlApi as jest.Mock).mockReturnValue(
       new LocalTailSamplingControlApi(loggingSystemMock.createLogger())
     );
@@ -175,7 +207,40 @@ describe('tail sampling routes', () => {
         hash: validHash,
         updatedBy: 'elastic',
       });
-      expect(await store.get()).toMatchObject({ enabled: true, configHash: validHash });
+      expect(await store.get()).toMatchObject({
+        enabled: true,
+        configHash: validHash,
+        policyState: 'synced',
+      });
+    });
+
+    it('writes pending before the control API call and synced after it', async () => {
+      const calls: string[] = [];
+      store.save.mockImplementationOnce(async (toStore) => {
+        calls.push(`save:${toStore.policyState}`);
+        return { ...toStore, version: '1', updatedAt: new Date().toISOString() };
+      });
+      store.updatePolicyState.mockImplementationOnce(async (policyState) => {
+        calls.push(`state:${policyState}`);
+        return { ...stored, policyState, version: '2', updatedAt: new Date().toISOString() };
+      });
+      jest.spyOn(getControlApi(), 'apply').mockImplementation(async () => {
+        calls.push('apply');
+      });
+
+      await route.handler(getSaveResources({ body: saveBody() }));
+
+      expect(calls).toEqual(['save:pending', 'apply', 'state:synced']);
+      expect(store.updatePolicyState).toHaveBeenCalledWith('synced', '1');
+    });
+
+    it('keeps the newer document when another save happened during the control API call', async () => {
+      jest.spyOn(getControlApi(), 'apply').mockImplementation(async () => {
+        await store.save({ ...stored, configHash: 'hash-newer', policyState: 'pending' });
+      });
+      const result = await route.handler(getSaveResources({ body: saveBody() }));
+      expect(result).toMatchObject({ hash: 'hash-newer' });
+      expect(await store.get()).toMatchObject({ configHash: 'hash-newer', policyState: 'pending' });
     });
 
     it('applies the config through the control API', async () => {
@@ -215,12 +280,12 @@ describe('tail sampling routes', () => {
       expect(await store.get()).toEqual(second);
     });
 
-    it('still saves when the control API call fails, and logs a warning', async () => {
+    it('still saves when the control API call fails, marks it failed and logs a warning', async () => {
       jest.spyOn(getControlApi(), 'apply').mockRejectedValue(new Error('unreachable'));
       const resources = getSaveResources({ body: saveBody() });
       const result = await route.handler(resources);
       expect(result).toMatchObject({ saved: true, enabled: true });
-      expect(await store.get()).toMatchObject({ configHash: validHash });
+      expect(await store.get()).toMatchObject({ configHash: validHash, policyState: 'failed' });
       expect(resources.logger.warn).toHaveBeenCalledWith(expect.stringContaining('unreachable'));
     });
   });
@@ -261,15 +326,29 @@ describe('tail sampling routes', () => {
         config: { policies },
         hash: 'hash-1',
       });
-      expect(await store.get()).toMatchObject({ enabled: false, config: { policies } });
+      expect(await store.get()).toMatchObject({
+        enabled: false,
+        config: { policies },
+        policyState: 'synced',
+      });
       expect(deactivate).toHaveBeenCalledTimes(1);
     });
 
-    it('still disables when the control API call fails, and logs a warning', async () => {
+    it('writes pending before the control API call', async () => {
+      await store.save(stored);
+      jest.spyOn(getControlApi(), 'deactivate').mockImplementation(async () => {
+        expect(await store.get()).toMatchObject({ enabled: false, policyState: 'pending' });
+      });
+      await route.handler(getResources());
+      expect(store.updatePolicyState).toHaveBeenCalledWith('synced', expect.any(String));
+    });
+
+    it('still disables when the control API call fails, marks it failed and logs a warning', async () => {
       await store.save(stored);
       jest.spyOn(getControlApi(), 'deactivate').mockRejectedValue(new Error('unreachable'));
       const resources = getResources();
       expect(await route.handler(resources)).toMatchObject({ enabled: false });
+      expect(await store.get()).toMatchObject({ enabled: false, policyState: 'failed' });
       expect(resources.logger.warn).toHaveBeenCalledWith(expect.stringContaining('unreachable'));
     });
   });

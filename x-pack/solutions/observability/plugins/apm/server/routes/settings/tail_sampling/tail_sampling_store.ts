@@ -4,17 +4,29 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
+import type { SavedObjectsClientContract } from '@kbn/core/server';
 import type { TailSamplingConfig, TailSamplingProcessor } from '@kbn/apm-api-shared';
+import {
+  TAIL_SAMPLING_CONFIG_SAVED_OBJECT_ID,
+  TAIL_SAMPLING_CONFIG_SAVED_OBJECT_TYPE,
+} from '../../../../common/apm_saved_object_constants';
+import type { APMRouteHandlerResources } from '../../apm_routes/register_apm_server_routes';
+import { getInternalSavedObjectsClient } from '../../../lib/helpers/get_internal_saved_objects_client';
+import type { TailSamplingPolicyState } from '../../../saved_objects/tail_sampling';
 import { TailSamplingVersionConflictError } from './tail_sampling_version_conflict_error';
 
 export { TailSamplingVersionConflictError };
+export type { TailSamplingPolicyState };
 
 export interface StoredTailSampling {
   enabled: boolean;
   processor: TailSamplingProcessor;
   config: TailSamplingConfig;
   configHash: string;
-  // Changes on every save. Sent back on save to detect a concurrent edit.
+  // 'pending' until the control API call succeeds, then 'synced' or 'failed'.
+  policyState: TailSamplingPolicyState;
+  // Changes on every write. Sent back on save to detect a concurrent edit.
   version: string;
   updatedAt: string;
   updatedBy?: string;
@@ -22,7 +34,7 @@ export interface StoredTailSampling {
 
 export type TailSamplingToStore = Pick<
   StoredTailSampling,
-  'enabled' | 'processor' | 'config' | 'configHash' | 'updatedBy'
+  'enabled' | 'processor' | 'config' | 'configHash' | 'policyState' | 'updatedBy'
 >;
 
 export interface TailSamplingStore {
@@ -32,34 +44,106 @@ export interface TailSamplingStore {
    * document's version, throws `TailSamplingVersionConflictError` and writes nothing.
    */
   save(doc: TailSamplingToStore, version?: string): Promise<StoredTailSampling>;
+  /**
+   * Changes only `policyState`. `version` is the one returned by the `save` that this
+   * state belongs to. If the document was written since, throws
+   * `TailSamplingVersionConflictError` and writes nothing: the newer write owns the state.
+   */
+  updatePolicyState(
+    policyState: TailSamplingPolicyState,
+    version: string
+  ): Promise<StoredTailSampling>;
 }
 
-/**
- * Keeps the document in this Kibana process. It is lost on restart and not shared
- * between Kibana instances, so it is only for local development and tests.
- * The saved object store replaces it.
- */
-export class InMemoryTailSamplingStore implements TailSamplingStore {
-  private doc?: StoredTailSampling;
-  private counter = 0;
+interface StoredAttributes {
+  enabled: boolean;
+  processor: TailSamplingProcessor;
+  configJson: string;
+  configHash: string;
+  policyState: TailSamplingPolicyState;
+  updatedBy?: string;
+}
+
+export class SavedObjectTailSamplingStore implements TailSamplingStore {
+  constructor(private readonly client: SavedObjectsClientContract) {}
 
   async get() {
-    return this.doc;
+    try {
+      const so = await this.client.get<StoredAttributes>(
+        TAIL_SAMPLING_CONFIG_SAVED_OBJECT_TYPE,
+        TAIL_SAMPLING_CONFIG_SAVED_OBJECT_ID
+      );
+      return toStored(so);
+    } catch (error) {
+      if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+        return undefined;
+      }
+      throw error;
+    }
   }
 
   async save(doc: TailSamplingToStore, version?: string) {
-    if (version !== undefined && version !== this.doc?.version) {
+    const { config, ...rest } = doc;
+    const attributes: StoredAttributes = { ...rest, configJson: JSON.stringify(config) };
+    try {
+      const so = await this.client.create<StoredAttributes>(
+        TAIL_SAMPLING_CONFIG_SAVED_OBJECT_TYPE,
+        attributes,
+        { id: TAIL_SAMPLING_CONFIG_SAVED_OBJECT_ID, overwrite: true, version }
+      );
+      return toStored({ ...so, attributes });
+    } catch (error) {
+      throw toVersionConflict(error);
+    }
+  }
+
+  async updatePolicyState(policyState: TailSamplingPolicyState, version: string) {
+    try {
+      await this.client.update<StoredAttributes>(
+        TAIL_SAMPLING_CONFIG_SAVED_OBJECT_TYPE,
+        TAIL_SAMPLING_CONFIG_SAVED_OBJECT_ID,
+        { policyState },
+        { version }
+      );
+    } catch (error) {
+      throw toVersionConflict(error);
+    }
+    // The update response has only the changed attributes, so read the document back.
+    const stored = await this.get();
+    if (!stored) {
       throw new TailSamplingVersionConflictError();
     }
-    this.counter += 1;
-    this.doc = { ...doc, version: String(this.counter), updatedAt: new Date().toISOString() };
-    return this.doc;
+    return stored;
   }
 }
 
-let store: TailSamplingStore | undefined;
+function toVersionConflict(error: unknown) {
+  return SavedObjectsErrorHelpers.isConflictError(error as Error)
+    ? new TailSamplingVersionConflictError()
+    : error;
+}
 
-export function getTailSamplingStore(): TailSamplingStore {
-  store ??= new InMemoryTailSamplingStore();
-  return store;
+function toStored(so: {
+  attributes: StoredAttributes;
+  version?: string;
+  updated_at?: string;
+}): StoredTailSampling {
+  const { configJson, ...rest } = so.attributes;
+  return {
+    ...rest,
+    config: JSON.parse(configJson) as TailSamplingConfig,
+    version: so.version ?? '',
+    updatedAt: so.updated_at ?? new Date().toISOString(),
+  };
+}
+
+/**
+ * The store works on one document for the whole project. It uses the internal client, so
+ * the routes check the user's privileges themselves.
+ */
+export async function getTailSamplingStore({
+  core,
+}: Pick<APMRouteHandlerResources, 'core'>): Promise<TailSamplingStore> {
+  const coreStart = await core.start();
+  return new SavedObjectTailSamplingStore(await getInternalSavedObjectsClient(coreStart));
 }
