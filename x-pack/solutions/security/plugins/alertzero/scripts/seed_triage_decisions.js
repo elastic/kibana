@@ -31,8 +31,10 @@
  *   --space   Kibana space id (default: default)
  *   --clean   Delete what this script wrote instead of seeding
  *   --ui      Write alerts only, for a manual test through the UI: first | matching | mixed |
- *             malicious | new-signer (see UI mode), or trust-first | trust-first-u |
- *             trust-second | trust-malicious | trust-near-misses (see trustPhases)
+ *             malicious | new-signer (see UI mode), trust-first | trust-first-u |
+ *             trust-second | trust-malicious | trust-near-misses (see trustPhases), or
+ *             second-worker-closed | second-worker-open | second-worker-attack (see
+ *             secondWorkerPhases)
  *
  * UI mode (`--ui <phase>`) writes alerts only, with no decision, for a manual test that
  * goes through the UI: a real model analyses the alerts, an analyst approves the proposal, and the
@@ -125,6 +127,7 @@ const alertDocument = ({
   severity,
   ruleUuid = RULE_UUID,
   ruleName = RULE_NAME,
+  ruleId = 'triage-decisions-fixture',
   timestamp = new Date(),
   extra = {},
 }) => {
@@ -159,7 +162,7 @@ const alertDocument = ({
       'kibana.alert.last_detected': now,
       'kibana.alert.original_time': now,
       'kibana.alert.rule.uuid': ruleUuid,
-      'kibana.alert.rule.rule_id': 'triage-decisions-fixture',
+      'kibana.alert.rule.rule_id': ruleId,
       'kibana.alert.rule.revision': RULE_REVISION,
       'kibana.alert.rule.name': ruleName,
       'kibana.alert.rule.severity': severity,
@@ -399,7 +402,78 @@ const UI_PHASES = {
     },
   ],
   ...trustPhases(),
+  ...secondWorkerPhases(),
 };
+
+/**
+ * Second Worker produces and reads: a backup agent (pattern Y) that only Rule Tuning has
+ * investigated, in a rule of its own. Analysts close its first alerts by hand, with no Alert
+ * Triage approval, so no decision memory exists for it.
+ *
+ *   second-worker-closed  6 alerts of pattern Y on win-file-02, for an analyst to close as false
+ *                         positive before Rule Tuning reviews the rule
+ *   second-worker-open    3 alerts of pattern Y, 1 with another signer and 1 with another parent:
+ *                         new alerts for an Alert Triage sweep
+ *   second-worker-attack  1 alert of pattern Y on win-app-01, for a constructed Attack Discovery
+ *                         that also cites the Acme updater attack on that host
+ */
+function secondWorkerPhases() {
+  const Y_RULE = {
+    ruleUuid: '7c1f0c9e-5a3b-4f6e-9a21-0000000b0003',
+    ruleName: 'Second-Worker probe: backup agent runs',
+    ruleId: 'second-worker-probe-backup-agent',
+  };
+  const Y = {
+    executable: 'C:\\Program Files\\Hooli\\Backup\\hooli-backup.exe',
+    subject: 'Hooli Inc',
+    parent: 'C:\\Windows\\System32\\taskhostw.exe',
+    args: '--nightly --target \\\\nas-01\\backups',
+    user: 'svc-backup',
+  };
+  const HOST_IDS = {
+    'win-file-02': '0b6f2d51-7c1a-4e0e-9a51-second000001',
+    'win-app-01': '0b6f2d51-7c1a-4e0e-9a51-trust0000001',
+  };
+  const backupAlert = (host, { subject, trusted = true, parent } = {}) => {
+    const parentExecutable = parent ?? Y.parent;
+    return {
+      ...Y_RULE,
+      executable: Y.executable,
+      subject: subject ?? Y.subject,
+      severity: 'low',
+      extra: {
+        'host.name': host,
+        'host.id': HOST_IDS[host],
+        'process.code_signature.trusted': trusted,
+        'process.command_line': `"${Y.executable}" ${Y.args}`,
+        'process.parent.name': parentExecutable.split('\\').pop(),
+        'process.parent.executable': parentExecutable,
+        'user.name': Y.user,
+      },
+    };
+  };
+  return {
+    'second-worker-closed': [
+      { label: 'pattern Y on win-file-02', count: 6, alert: backupAlert('win-file-02') },
+    ],
+    'second-worker-open': [
+      { label: 'pattern Y on win-file-02', count: 3, alert: backupAlert('win-file-02') },
+      {
+        label: 'Y with another signer, untrusted: not pattern Y',
+        count: 1,
+        alert: backupAlert('win-file-02', { subject: 'Unknown Publisher', trusted: false }),
+      },
+      {
+        label: 'Y with another parent: not pattern Y',
+        count: 1,
+        alert: backupAlert('win-file-02', { parent: 'C:\\Windows\\System32\\cmd.exe' }),
+      },
+    ],
+    'second-worker-attack': [
+      { label: 'pattern Y on win-app-01', count: 1, alert: backupAlert('win-app-01') },
+    ],
+  };
+}
 
 /**
  * Trust over many decisions: four benign updater patterns of the UI rule, on several hosts, so that

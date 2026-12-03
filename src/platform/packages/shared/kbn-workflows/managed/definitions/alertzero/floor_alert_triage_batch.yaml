@@ -83,6 +83,12 @@ consts:
     - security-shared-memory-trust-1
     - security-shared-memory-trust-2
     - security-shared-memory-trust-3
+  # POC, shared-memory second-Worker probe: the AI indices read before the model call. One holds
+  # what dreaming learned from Rule Tuning's agent transcripts, one what it learned from Alert
+  # Triage's own decisions.
+  shared_knowledge_ai_indices:
+    - security-shared-memory-tuning
+    - security-shared-memory-trust-1
 
 steps:
   # ---------------------------------------------------------------------------
@@ -211,6 +217,33 @@ steps:
       failure_conversation_count: 0
 
   # ---------------------------------------------------------------------------
+  # 3b. POC, shared-memory second-Worker probe. Knowledge read before the model call, as the run's
+  #     identity, so only AI indices the Worker's service account may read come back. It goes to
+  #     the model as evidence; it closes and tags nothing. Knowledge only informs, so a failed read
+  #     must not stop triage.
+  # ---------------------------------------------------------------------------
+  - name: recall_shared_knowledge
+    type: alertzero.poc.recallLearnedKnowledge
+    on-failure:
+      continue: true
+    with:
+      query: >-
+        Alerts of detection rule "{{ inputs.rule_name }}" (rule id {{ inputs.rule_id }}): the
+        programs, signers, parent processes, hosts and users they are about, what other Workers
+        observed and judged about them, and whether they are expected
+      ai_index_ids: "${{ consts.shared_knowledge_ai_indices }}"
+
+  - name: build_worker_context
+    type: data.set
+    with:
+      worker_context: |-
+        {%- if steps.recall_shared_knowledge.error -%}
+        The shared knowledge could not be read: {{ steps.recall_shared_knowledge.error.message }}. Do not assume there is none.
+        {%- elsif steps.recall_shared_knowledge.output.text != blank -%}
+        {{ steps.recall_shared_knowledge.output.text }}
+        {%- endif -%}
+
+  # ---------------------------------------------------------------------------
   # 4. Run the Security Alert Analysis sub-workflow.
   #
   #    autoCloseEnabled: false — the Worker owns the close decision (R11: every
@@ -321,6 +354,7 @@ steps:
         autoCloseConfidenceScoreMinThreshold: "${{ inputs.confidence_floor }}"
         connectorIdByFeature: alertzero_efficient
         calledByWorker: true
+        workerContext: "{{ steps.build_worker_context.output.worker_context | truncate: 29000 }}"
 
   # ---------------------------------------------------------------------------
   # 5. Compute the FP candidate list: verdicts classified as false_positive
