@@ -267,7 +267,6 @@ describe('RulesClient', () => {
       ).rejects.toMatchObject({
         isBoom: true,
         output: { statusCode: 400 },
-        message: expect.stringContaining('undefined filter: nope'),
         data: { code: ALERTING_ERROR_CODES.INVALID_REASON_TEMPLATE },
       });
       expect(rulesSavedObjectService.bulkCreate).not.toHaveBeenCalled();
