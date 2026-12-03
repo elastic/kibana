@@ -14,25 +14,25 @@ The Active Directory connector connects to your on-premises Active Directory Dom
 You can use this connector in **Agent Builder** and **Workflows**.
 
 ::::{note}
-`resetPassword`, `unlockAccount`, `forcePasswordChange`, `modifyEntry`, `moveEntry`, `addEntry` and `deleteEntry` change accounts or entries in ways the connector can't undo, so they aren't available to agents. You can run them from Workflows or through the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
+`resetPassword`, `unlockAccount`, `forcePasswordChange`, `modifyEntry`, `moveEntry`, `addEntry` and `deleteEntry` aren't available to agents. You can run them from **Workflows** or through the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 ::::
 
 ## Requirements [active-directory-requirements]
 
-Every connection is encrypted with TLS, and certificate and host name verification are always on. The domain controllers must be reachable from your {{kib}} instance.
+Every connection is encrypted with TLS, and certificate and host name verification are always on.
 
-The connector doesn't create the service account, grant it any permissions, issue the CA certificate, or set up LDAPS on your domain controllers. Before you create the connector, make sure you have:
+Before you create the connector, make sure you have:
 
-1. One or more domain controllers that accept LDAPS (port 636) or StartTLS on LDAP (port 389).
-2. The certificate of the CA that issued the domain controller certificates, when it is an internal CA.
-3. A service account with the access your actions need (see [Service account permissions](#active-directory-security)).
-4. Network access from {{kib}} to the domain controllers (see [Connector networking configuration](#active-directory-connector-networking-configuration)).
+- One or more domain controllers that accept LDAPS (port 636) or StartTLS on LDAP (port 389).
+- The certificate of the CA that issued the domain controller certificates, when it is an internal CA.
+- A service account with the access your actions need (see [Service account permissions](#active-directory-security)).
+- Network access from {{kib}} to the domain controllers (see [Connector networking configuration](#active-directory-connector-networking-configuration)).
 
 ## Create connectors in {{kib}} [define-active-directory-ui]
 
 You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
-### Get API credentials [active-directory-api-credentials]
+### Prepare the service account and connection details [active-directory-api-credentials]
 
 1. List the domain controllers to use, in the order they should be tried, for example `ldaps://dc1.example.com:636`.
 2. Note the base DN of the domain, for example `DC=example,DC=com`.
@@ -50,7 +50,7 @@ Base DN
 :   The default search root, for example `DC=example,DC=com`.
 
 CA certificate
-:   (Optional) The PEM certificate of the internal CA that issued the domain controller certificates. When you set it, the domain controller certificates must be issued by this CA or by a CA set in `xpack.actions.ssl`. The public CAs are no longer trusted.
+:   (Optional) The PEM certificate of the internal CA that issued the domain controller certificates. When you set it, the domain controller certificates must be issued by this CA or by a CA set in `xpack.actions.ssl`, and public CAs aren't trusted.
 
 Global Catalog URLs
 :   (Optional) Global Catalog servers for forest-wide searches, for example `ldaps://gc1.example.com:3269`. They are used only by `searchEntries` when **useGlobalCatalog** is set.
@@ -77,7 +77,9 @@ The connector verifies the server certificate and the host name, and you can't t
 
 LDAP connections can't go through the proxy set in `xpack.actions.proxyUrl`. If a proxy is set, add the domain controller and Global Catalog hosts to `xpack.actions.proxyBypassHosts`.
 
-The connector opens the connection from the {{kib}} server to the domain controller URLs, on the LDAPS port 636, port 389 with StartTLS, or the Global Catalog ports 3269 and 3268. With self-managed {{kib}}, the {{kib}} host must be able to reach the domain controllers. With {{ech}} and {{serverless-full}}, the domain controllers must be reachable from the internet on those ports, and their firewall must allow the outbound IP addresses of your deployment or project. The connector doesn't provide a VPN, network peering, a relay or an agent. A domain controller that is reachable only on a private network isn't supported from {{ech}} or {{serverless-full}} unless you provide the network connection yourself. Adding a host name to `xpack.actions.allowedHosts` and trusting its CA don't create a network route to it.
+The connector connects from the {{kib}} server to the domain controllers on port 636 (LDAPS) or port 389 (StartTLS), and to the Global Catalog on port 3269 or 3268. With self-managed {{kib}}, the {{kib}} host must be able to reach them on those ports.
+
+With {{ech}} and {{serverless-full}}, the domain controllers must be reachable from the internet on those ports. On {{ech}}, you can allow the [{{ecloud}} egress static IPs](docs-content://deploy-manage/security/elastic-cloud-static-ips.md) in their firewall. {{serverless-full}} doesn't publish static IPs. The connector doesn't provide a VPN, network peering, a relay, or an agent. A domain controller that is reachable only on a private network needs a network connection that you set up yourself. Adding its host name to `xpack.actions.allowedHosts` or trusting its CA doesn't create that connection.
 
 ### Test connectors [active-directory-action-configuration]
 
@@ -85,25 +87,15 @@ You can test connectors when you create or edit the connector in {{kib}}. The te
 
 A failed test names its cause: no domain controller could be reached, TLS or certificate trust failed, the bind was rejected, or the service account can't read the base DN.
 
-If the test fails because the bind was rejected, correct the username or password before you test again. Active Directory counts every rejected bind toward the account lockout threshold, so repeated tests with a wrong password can lock the service account. The connector doesn't retry a rejected bind, but every later action binds again, so update the connector as soon as the service account password changes.
+If the test fails because the bind was rejected, correct the username or password before you test again. Active Directory counts every rejected bind toward the account lockout threshold, so repeated tests with a wrong password can lock the service account.
+
+The connector doesn't retry a rejected bind. Every action binds again, though. When the service account password changes, update the connector right away.
 
 If the test fails because the service account can't read the base DN, check that the DN exists and that the account has read permission on it.
 
 ## Active Directory connector actions [active-directory-connector-actions]
 
-The Active Directory connector has the following actions. Every action takes distinguished names (DNs).
-
-Changes are refused before anything is written when a target DN is on the exclusion list, or when adminCount protection is on (the default) and the target has `adminCount=1`.
-
-Attributes that hold passwords or other secrets are never requested or returned, even when the service account can read them: `ms-Mcs-AdmPwd`, `msLAPS-Password`, `msLAPS-EncryptedPassword`, `msLAPS-EncryptedPasswordHistory`, `msFVE-RecoveryPassword`, `msFVE-KeyPackage`, `unicodePwd`, `dBCSPwd`, `lmPwdHistory`, `ntPwdHistory`, `supplementalCredentials`, `userPassword`, `userPKCS12` and `msDS-ManagedPassword`.
-
-`searchEntries` and `getEntry` list the secret attributes they left out in `redactedAttributes`.
-
-Name attributes by their LDAP display name. An OID is refused.
-
-A misspelled attribute name isn't an error. It returns no value, and in a filter it matches nothing.
-
-A result larger than the {{kib}} response limit (`xpack.actions.maxResponseContentLength`, 1 MB by default) fails with a message to request fewer attributes or a smaller page. A search also stops at the first page it reads that is larger than the limit, including the pages it reads to reach the cursor.
+The Active Directory connector has the following actions. Every action takes distinguished names (DNs). For the rules that apply to every action, such as protected accounts, secret attributes and size limits, see [Usage notes](#active-directory-usage-notes).
 
 `searchEntries`
 :   Search with an LDAP filter and return one page of entries with their attributes. For paging, see [Usage notes](#active-directory-usage-notes).
@@ -122,7 +114,7 @@ A result larger than the {{kib}} response limit (`xpack.actions.maxResponseConte
     - **attributes** (optional): Up to 100 attribute names to return. The default is all attributes.
 
 `getUserGroups`
-:   List the groups of a user or computer, including nested groups and the primary group. Each group has `dn`, `name`, `direct` and `primary`. `direct` is read from the full `memberOf`, also when Active Directory returns it in ranges for a user with many groups. Groups are searched under the connector's base DN. The primary group is looked up in the user's own domain.
+:   List the groups of a user or computer, including nested groups and the primary group. Each group has `dn`, `name`, `direct` and `primary`. `direct` is `true` when the account is a member of the group itself rather than through a nested group, even for users with many groups. Groups are searched under the connector's base DN. The primary group is looked up in the user's own domain.
     - **userDn** (required): The DN of the user or computer.
     - **pageSize** (optional): Groups per page, 1-1000 (default: 1000). The primary group comes first on the first page and counts toward the page size.
     - **cursor** (optional): The cursor from the previous page.
@@ -164,12 +156,12 @@ A result larger than the {{kib}} response limit (`xpack.actions.maxResponseConte
     - **changes** (required): A list of changes, each with **operation** (`add`, `replace`, or `delete`), **attribute**, and **values** (up to 100). A `replace` with no values removes the attribute.
 
 `moveEntry`
-:   Move an entry under a new parent in the same domain, keeping its name. Returns the new DN, and `changed: false` when the entry is already under that parent. A new parent on the exclusion list is refused.
+:   Move an entry under a new parent in the same domain, keeping its name. Returns the new DN, and `changed: false` when the entry is already under that parent. A new parent in **Excluded DNs** is refused.
     - **dn** (required): The DN of the entry.
     - **newParentDn** (required): The DN of the new parent container or OU.
 
 `addEntry`
-:   Create an entry. The attributes that `modifyEntry` refuses are refused here too: `unicodePwd`, `userPassword`, `member`, `pwdLastSet`, `lockoutTime`, `adminCount` and `primaryGroupID`. A new user or computer is created disabled and without the password-not-required flag. Set the password with `resetPassword`, then use `enableUser`. An initial `userAccountControl` is accepted only when it keeps the account disabled and password-required. Add members to a new group with `addToGroup`.
+:   Create an entry. A new user or computer is created disabled, and it requires a password. To activate it, set the password with `resetPassword`, then run `enableUser`. To add members to a new group, use `addToGroup`. Most attributes that `modifyEntry` refuses are refused here too: `unicodePwd`, `userPassword`, `member`, `pwdLastSet`, `lockoutTime`, `adminCount` and `primaryGroupID`. You can set an initial `userAccountControl` only if it keeps the account disabled and requires a password.
     - **dn** (required): The DN of the new entry. The connector doesn't create its parent, so the parent container or OU must already exist.
     - **objectClass** (required): Up to 10 object classes, for example `top`, `person`, `organizationalPerson`, `user`.
     - **attributes** (optional): Up to 100 attribute names, each with a value or a list of up to 100 values.
@@ -184,6 +176,10 @@ A result larger than the {{kib}} response limit (`xpack.actions.maxResponseConte
 * **Shifting pages.** Entries added or removed between calls can shift the pages.
 * **Paging limit.** Paging stops after the first 10,000 entries. Narrow the filter or the base DN to reach the rest.
 * **Referrals.** The connector doesn't follow referrals to other domains. Search those domains through their own domain controllers or the Global Catalog.
+* **Protected targets.** Changes are refused before anything is written when a target DN is in **Excluded DNs**, or when **Protect adminCount accounts** is on (the default) and the target has `adminCount=1`.
+* **Secret attributes.** Attributes that hold passwords or other secrets are never requested or returned, even when the service account can read them: `ms-Mcs-AdmPwd`, `msLAPS-Password`, `msLAPS-EncryptedPassword`, `msLAPS-EncryptedPasswordHistory`, `msFVE-RecoveryPassword`, `msFVE-KeyPackage`, `unicodePwd`, `dBCSPwd`, `lmPwdHistory`, `ntPwdHistory`, `supplementalCredentials`, `userPassword`, `userPKCS12` and `msDS-ManagedPassword`. `searchEntries` and `getEntry` list the ones they left out in `redactedAttributes`.
+* **Attribute names.** Name attributes by their LDAP display name. An OID is refused. A misspelled attribute name isn't an error. It returns no value, and in a filter it matches nothing.
+* **Response size.** A result larger than the {{kib}} response limit (`xpack.actions.maxResponseContentLength`, 1 MB by default) fails with a message to request fewer attributes or a smaller page. A search also stops at the first page it reads that is larger than the limit, including the pages it reads to reach the cursor.
 
 ## Service account permissions [active-directory-security]
 
