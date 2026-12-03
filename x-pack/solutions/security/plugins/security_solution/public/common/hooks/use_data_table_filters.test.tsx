@@ -23,6 +23,12 @@ const replaceUrlParams = jest.fn();
 
 const renderFilters = (tableId: TableId, initialUrl = '/alerts') => {
   const history = createMemoryHistory({ initialEntries: [initialUrl] });
+  // Like the real one, it removes a param whose value is null from the URL.
+  replaceUrlParams.mockImplementation((params: Record<string, null>) => {
+    const search = new URLSearchParams(history.location.search);
+    Object.keys(params).forEach((key) => search.delete(key));
+    history.replace({ search: search.toString() });
+  });
   const view = renderHook(() => useDataTableFilters(tableId), {
     wrapper: ({ children }) => (
       <TestProviders store={createMockStore()}>
@@ -69,7 +75,7 @@ describe('useDataTableFilters', () => {
     });
 
     it('lets the user turn it off, which replaces the link’s choice', () => {
-      const { result } = renderFilters(
+      const { result, history } = renderFilters(
         TableId.alertsOnAlertsPage,
         '/alerts?showBuildingBlockAlerts=!t'
       );
@@ -77,6 +83,8 @@ describe('useDataTableFilters', () => {
       act(() => result.current.setShowBuildingBlockAlerts(false));
 
       expect(replaceUrlParams).toHaveBeenCalledWith({ showBuildingBlockAlerts: null });
+      expect(history.location.search).not.toContain('showBuildingBlockAlerts');
+      expect(result.current.showBuildingBlockAlerts).toBe(false);
     });
 
     it('leaves the URL alone when the user changes it and no link param is present', () => {
