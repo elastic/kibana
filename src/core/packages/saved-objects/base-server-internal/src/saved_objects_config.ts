@@ -8,6 +8,7 @@
  */
 
 import { valid } from 'semver';
+import type { ConfigDeprecationProvider } from '@kbn/config';
 import type { TypeOf } from '@kbn/config-schema';
 import { schema } from '@kbn/config-schema';
 import type { ServiceConfigDescriptor } from '@kbn/core-base-server-internal';
@@ -101,9 +102,14 @@ const soSchema = schema.object({
 
 export type SavedObjectsConfigType = TypeOf<typeof soSchema>;
 
+const deprecations: ConfigDeprecationProvider = ({ unused }) => [
+  unused('enableAccessControl', { level: 'warning' }),
+];
+
 export const savedObjectsConfig: ServiceConfigDescriptor<SavedObjectsConfigType> = {
   path: 'savedObjects',
   schema: soSchema,
+  deprecations,
 };
 
 export class SavedObjectConfig {

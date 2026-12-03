@@ -7,8 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { CoreSetup } from '@kbn/core/server';
-import { httpServerMock, httpServiceMock } from '@kbn/core-http-server-mocks';
+import { coreMock, httpServerMock, httpServiceMock } from '@kbn/core/server/mocks';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 
 import { registerAccessControl } from './register_access_control';
@@ -16,11 +15,10 @@ import { registerAccessControl } from './register_access_control';
 const getIsEnabledHandler = async (
   getStartServices: () => Promise<{ security?: SecurityPluginStart }>
 ) => {
+  const { http } = coreMock.createSetup();
   const router = httpServiceMock.createRouter();
-  await registerAccessControl({
-    http: { createRouter: () => router } as unknown as CoreSetup['http'],
-    getStartServices,
-  });
+  http.createRouter.mockReturnValue(router);
+  await registerAccessControl({ http, getStartServices });
 
   const call = router.get.mock.calls.find(
     ([route]) => route.path === '/internal/access_control/is_enabled'
@@ -36,7 +34,7 @@ const runIsEnabled = async (security: SecurityPluginStart | undefined) => {
   const request = httpServerMock.createKibanaRequest();
   const response = httpServerMock.createResponseFactory();
   await handler({} as never, request, response);
-  return { request, response, security };
+  return { request, response };
 };
 
 describe('/internal/access_control/is_enabled', () => {
