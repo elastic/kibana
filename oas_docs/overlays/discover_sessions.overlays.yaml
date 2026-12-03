@@ -21,7 +21,7 @@ actions:
 
         Before you begin:
 
-        - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/doc/kibana#authentication) in the Kibana API documentation.
+        - **Authentication**: Refer to [Authentication](https://www.elastic.co/docs/api/kibana/authentication) in the Kibana API documentation.
         - **CSRF protection**: Write operations (`POST`, `PUT`, `DELETE`) require the `kbn-xsrf: true` header.
         - **Spaces**: If you use non-default [Kibana spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces), prepend `s/{space_id}/` to the path.
 

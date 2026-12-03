@@ -17,7 +17,11 @@ import type {
   TermsIndexPatternColumn,
 } from '../datasources/operations';
 import type { FormBasedLayer, GenericIndexPatternColumn } from '../datasources/types';
-import { isColumnFormatted, isColumnOfType } from '../datasources/form_based/helpers';
+import {
+  getSamplingValue,
+  isColumnFormatted,
+  isColumnOfType,
+} from '../datasources/form_based/helpers';
 import { DEFAULT_STATIC_VALUE } from './constants';
 import { convertToAbsoluteDateRange } from './date_range';
 import type { EsqlConversionFailureReason } from './to_esql_failure_reasons';
@@ -197,6 +201,10 @@ export function generateEsqlQuery(
     if ('sourceField' in col && indexPattern.getFieldByName(col.sourceField)?.runtime) {
       return getEsqlQueryFailedResult('runtime_field_not_supported');
     }
+  }
+
+  if (getSamplingValue(layer) !== 1) {
+    return getEsqlQueryFailedResult('sampling_not_supported');
   }
 
   // indexPattern.title is the actual ES pattern

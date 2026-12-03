@@ -9,7 +9,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { i18n } from '@kbn/i18n';
-import { MAX_KI_CONTENT_LENGTH } from '../constants';
+import { MAX_KI_CONTENT_LENGTH } from '@kbn/context-engine-common';
 import {
   MAX_ACCESS_PATTERN_ESQL_LENGTH,
   MAX_ACCESS_PATTERN_LABEL_LENGTH,

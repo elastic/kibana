@@ -48,6 +48,7 @@
     ".jira-cloud",
     ".jira-service-management",
     ".kubernetes",
+    ".mattermost",
     ".mcp",
     ".microsoft-teams",
     ".misp",
@@ -684,6 +685,28 @@
     "kubernetes.scaleWorkload",
     "loop.break",
     "loop.continue",
+    "mattermost.addUserToChannel",
+    "mattermost.createChannel",
+    "mattermost.createDirectChannel",
+    "mattermost.createEphemeralPost",
+    "mattermost.createPost",
+    "mattermost.createReaction",
+    "mattermost.deactivateUser",
+    "mattermost.deleteChannel",
+    "mattermost.deletePost",
+    "mattermost.deleteReaction",
+    "mattermost.findUserByEmail",
+    "mattermost.getChannelStats",
+    "mattermost.getThread",
+    "mattermost.getUserById",
+    "mattermost.listChannelMembers",
+    "mattermost.listChannels",
+    "mattermost.listPosts",
+    "mattermost.listReactions",
+    "mattermost.listTeams",
+    "mattermost.restoreChannel",
+    "mattermost.searchChannels",
+    "mattermost.searchPosts",
     "mcp.callTool",
     "mcp.listTools",
     "mcp.test",
@@ -1220,11 +1243,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "db6335ee540c7dbb881d92e84141bdd0cb751dc7f98ad300b298b16e2b3fb218"
+      "sha256": "7bd7e77ff8b872c60d9966cf5307cfea7075aa0aeadf33f3b02bd056e0c0a517"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "8d1ea1496ae277593d5cdda7e4c23ce86d624aca2b7c49bad619355c82c61a92"
+      "sha256": "aea0559439e07f67fde26c17380644bf38a349d05e61a447d9fc67ad8b7ba63e"
     }
   }
 }
