@@ -10,15 +10,7 @@ import { isEqual } from 'lodash';
 import { FormattedMessage, FormattedTime } from '@kbn/i18n-react';
 import { css } from '@emotion/react';
 import type { IconType } from '@elastic/eui';
-import {
-  EuiIcon,
-  EuiIconTip,
-  EuiLink,
-  EuiPanel,
-  EuiText,
-  euiTextTruncate,
-  useEuiTheme,
-} from '@elastic/eui';
+import { EuiIcon, EuiIconTip, EuiPanel, EuiText, euiTextTruncate, useEuiTheme } from '@elastic/eui';
 import type {
   InvestigationSubject,
   InvestigationSubjectType,
@@ -29,6 +21,9 @@ import { getSubjectDisplayType, getSubjectTitle, type SubjectRowData } from './s
 import { useAlertsListLink, useSubjectLink, useViaLink } from './subject_link';
 import { useSubjectFlyout } from './use_subject_flyout';
 import {
+  AUTOMATION_LABEL,
+  COLLAPSE_LABEL,
+  EXPAND_LABEL,
   OPEN_IN_FLYOUT,
   OPEN_NEW_TAB,
   OPENS_IN_NEW_TAB,
@@ -102,11 +97,22 @@ interface CompactRowProps {
   /** Opens `href` inside Kibana instead of loading the page again, or opens the flyout. */
   onLinkClick?: (event: React.MouseEvent) => void;
   opensFlyout?: boolean;
+  /**
+   * Expands the truncated title in place (questions). Same maximize glyph as the flyout
+   * affordance; toggles wrap instead of opening another surface.
+   */
+  onExpandTitle?: () => void;
+  isTitleExpanded?: boolean;
   /** Makes the row a button that shows or hides more rows. */
   onToggle?: () => void;
   isExpanded?: boolean;
   /** Indents a row shown under a summary row, so its icon lines up with the summary's title. */
   isNested?: boolean;
+  /**
+   * Draws the hairline above this row. Owned here (not by the list) because
+   * `border: none` on the row would wipe a parent `* + *` rule.
+   */
+  hasTopBorder?: boolean;
   'data-test-subj': string;
 }
 
@@ -123,22 +129,28 @@ const CompactRow = ({
   isExternal = false,
   onLinkClick,
   opensFlyout = false,
+  onExpandTitle,
+  isTitleExpanded = false,
   onToggle,
   isExpanded,
   isNested = false,
+  hasTopBorder = false,
   'data-test-subj': dataTestSubj,
 }: CompactRowProps) => {
   const { euiTheme } = useEuiTheme();
-  const isInteractive = href !== undefined || onToggle !== undefined || opensFlyout;
-  const hasTrailingIcon = onToggle !== undefined || opensFlyout || isExternal;
+  const canExpandTitle = onExpandTitle !== undefined;
+  const isInteractive =
+    href !== undefined || onToggle !== undefined || opensFlyout || canExpandTitle;
+  const hasTrailingIcon = onToggle !== undefined || opensFlyout || isExternal || canExpandTitle;
   const isTrailingHoverOnly = onToggle === undefined;
   const toggleIcon = isExpanded ? 'chevronSingleUp' : 'chevronSingleDown';
+  const expandLabel = isTitleExpanded ? COLLAPSE_LABEL : EXPAND_LABEL;
 
   const rowStyles = css`
     display: grid;
     grid-template-columns: ${euiTheme.size.xl} minmax(0, 1fr) ${hasTrailingIcon ? 'auto' : ''};
     column-gap: ${euiTheme.size.m};
-    align-items: center;
+    align-items: ${isTitleExpanded ? 'start' : 'center'};
     box-sizing: border-box;
     inline-size: 100%;
     margin: 0;
@@ -148,6 +160,8 @@ const CompactRow = ({
       `padding-inline-start: calc(${euiTheme.size.base} + ${euiTheme.size.xl} + ${euiTheme.size.m});`
     }
     border: none;
+    /* Longhand after \`border: none\` so the hairline is not wiped. */
+    border-block-start: ${hasTopBorder ? euiTheme.border.thin : 'none'};
     background: transparent;
     color: inherit;
     font: inherit;
@@ -171,10 +185,19 @@ const CompactRow = ({
       `
     }
   `;
+  // Nudge side icons down so they sit with the first title line, not flush to the row top.
+  // Trailing maximize is smaller than the type circle, so it needs a larger offset to match.
+  const expandedLeadingOffset = css`
+    padding-block-start: 2px;
+  `;
+  const expandedTrailingOffset = css`
+    padding-block-start: calc(2px + (${euiTheme.size.xl} - ${euiTheme.size.base}) / 2);
+  `;
   const trailingStyles = css`
     display: inline-flex;
     opacity: var(--subject-trailing-opacity, 1);
     transition: opacity ${euiTheme.animation.fast} ease-in;
+    ${isTitleExpanded && expandedTrailingOffset}
   `;
   const textStyles = css`
     display: flex;
@@ -182,18 +205,20 @@ const CompactRow = ({
     min-inline-size: 0;
   `;
   const titleStyles = css`
-    ${euiTextTruncate()}
+    ${isTitleExpanded ? 'white-space: normal; overflow-wrap: anywhere;' : euiTextTruncate()}
     font-weight: ${euiTheme.font.weight.medium};
   `;
 
   const content = (
     <>
-      <SubjectIcon iconType={iconType} tone={tone} />
+      <span css={isTitleExpanded ? expandedLeadingOffset : undefined}>
+        <SubjectIcon iconType={iconType} tone={tone} />
+      </span>
       <span css={textStyles}>
         <EuiText
           size="s"
           component="span"
-          title={title}
+          title={isTitleExpanded ? undefined : title}
           css={titleStyles}
           data-test-subj="investigationSubjectTitle"
         >
@@ -222,7 +247,19 @@ const CompactRow = ({
           />
         </span>
       )}
-      {onToggle === undefined && !opensFlyout && isExternal && (
+      {onToggle === undefined && !opensFlyout && canExpandTitle && (
+        <span css={trailingStyles}>
+          <EuiIconTip
+            type={isTitleExpanded ? 'minimize' : 'maximize'}
+            size="m"
+            color="subdued"
+            content={expandLabel}
+            aria-label={expandLabel}
+            iconProps={{ tabIndex: -1, 'data-test-subj': 'investigationSubjectExpand' }}
+          />
+        </span>
+      )}
+      {onToggle === undefined && !opensFlyout && !canExpandTitle && isExternal && (
         <span css={trailingStyles}>
           <EuiIconTip
             type="external"
@@ -270,6 +307,19 @@ const CompactRow = ({
       </button>
     );
   }
+  if (canExpandTitle) {
+    return (
+      <button
+        type="button"
+        css={rowStyles}
+        onClick={onExpandTitle}
+        aria-expanded={isTitleExpanded}
+        data-test-subj={dataTestSubj}
+      >
+        {content}
+      </button>
+    );
+  }
   return (
     <div css={rowStyles} data-test-subj={dataTestSubj}>
       {content}
@@ -278,49 +328,30 @@ const CompactRow = ({
 };
 
 /**
- * What a trigger came through, as a line under the trigger's row: "via <label>", the label
- * linking to the page its locator resolves to. It sits outside the row, which is a link itself.
+ * What a trigger came through, as a peer cell under the trigger: same CompactRow chrome
+ * (icon, title, kind line, separator), linking to the page its locator resolves to.
  */
-const ViaLine: React.FC<{ via: SubjectVia; isNested?: boolean }> = ({
+const ViaRow: React.FC<{ via: SubjectVia; isNested?: boolean }> = ({
   via: { label, locator },
   isNested = false,
 }) => {
-  const { euiTheme } = useEuiTheme();
   const { href, onClick } = useViaLink(locator);
-  // Lines up with the row's title: past the icon, and past the nesting indent too.
-  const textInset = `${euiTheme.size.xl} + ${euiTheme.size.m}`;
+  const isLinked = href !== undefined;
 
   return (
-    <EuiText
-      size="xs"
-      color="subdued"
+    <CompactRow
+      iconType="workflow"
+      tone="neutral"
+      title={label}
+      description={AUTOMATION_LABEL}
+      href={href}
+      onLinkClick={onClick}
+      // Same maximize hint as trigger cells that open a detail surface.
+      opensFlyout={isLinked}
+      isNested={isNested}
+      hasTopBorder
       data-test-subj="investigationSubjectVia"
-      data-subject-via
-      css={css`
-        margin-block-start: -${euiTheme.size.xs};
-        padding-block-end: ${euiTheme.size.m};
-        padding-inline: calc(
-            ${euiTheme.size.base} + ${textInset} ${isNested ? `+ ${textInset}` : ''}
-          )
-          ${euiTheme.size.base};
-        ${euiTextTruncate()}
-      `}
-    >
-      <FormattedMessage
-        id="xpack.agenticInvestigations.subjects.via"
-        defaultMessage="via {label}"
-        values={{
-          label:
-            href === undefined ? (
-              label
-            ) : (
-              <EuiLink href={href} onClick={onClick} data-test-subj="investigationSubjectViaLink">
-                {label}
-              </EuiLink>
-            ),
-        }}
-      />
-    </EuiText>
+    />
   );
 };
 
@@ -375,6 +406,9 @@ export const SubjectRow: React.FC<{
   } = useSubjectFlyout(subject, href, { onLinkClick });
   const displayType = getSubjectDisplayType(subject);
   const { via } = subject;
+  const [isTitleExpanded, setIsTitleExpanded] = useState(false);
+  // Questions have no flyout or link — expand the truncated title in place instead.
+  const canExpandTitle = subject.type === 'manual' && !canOpenFlyout && href === undefined;
 
   return (
     <>
@@ -387,10 +421,14 @@ export const SubjectRow: React.FC<{
         isExternal={isExternal}
         onLinkClick={onRowClick}
         opensFlyout={canOpenFlyout}
+        onExpandTitle={
+          canExpandTitle ? () => setIsTitleExpanded((expanded) => !expanded) : undefined
+        }
+        isTitleExpanded={canExpandTitle ? isTitleExpanded : undefined}
         isNested={isNested}
         data-test-subj={`investigationSubject-${subject.type}`}
       />
-      {via && showVia && <ViaLine via={via} isNested={isNested} />}
+      {via && showVia && <ViaRow via={via} isNested={isNested} />}
       {flyout}
     </>
   );
@@ -425,7 +463,7 @@ const AlertsSubjectRows: React.FC<{ alerts: SubjectRowData[] }> = ({ alerts }) =
         isExpanded={href === undefined ? isExpanded : undefined}
         data-test-subj="investigationSubject-alerts"
       />
-      {sharedVia && <ViaLine via={sharedVia} />}
+      {sharedVia && <ViaRow via={sharedVia} />}
       {href === undefined &&
         isExpanded &&
         alerts.map((alert) => (
@@ -443,7 +481,7 @@ const AlertsSubjectRows: React.FC<{ alerts: SubjectRowData[] }> = ({ alerts }) =
 /**
  * An investigation's subjects in one bordered list. Several alerts collapse into one "N alerts"
  * row, which opens the alerts list filtered to them. A subject that came through something (for
- * example an automation) says so in a "via <label>" line under its row.
+ * example an automation) stacks a second CompactRow under its trigger, separated by a hairline.
  */
 export const SubjectList: React.FC<{ subjects: SubjectRowData[] }> = ({
   subjects: allSubjects,
@@ -478,7 +516,7 @@ export const SubjectList: React.FC<{ subjects: SubjectRowData[] }> = ({
       paddingSize="none"
       css={css`
         overflow: hidden;
-        & > * + *:not([data-subject-via]) {
+        & > * + * {
           border-block-start: ${euiTheme.border.thin};
         }
       `}

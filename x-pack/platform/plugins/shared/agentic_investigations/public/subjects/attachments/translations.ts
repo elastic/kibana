@@ -64,6 +64,15 @@ export const OPEN_NEW_TAB = i18n.translate('xpack.agenticInvestigations.subjects
   defaultMessage: 'Open new tab',
 });
 
+/** Expand a truncated question title in place (no flyout). */
+export const EXPAND_LABEL = i18n.translate('xpack.agenticInvestigations.subjects.expand', {
+  defaultMessage: 'Expand',
+});
+
+export const COLLAPSE_LABEL = i18n.translate('xpack.agenticInvestigations.subjects.collapse', {
+  defaultMessage: 'Collapse',
+});
+
 /** The summary row of several alerts. */
 export const alertsCountLabel = (count: number): string =>
   i18n.translate('xpack.agenticInvestigations.subjects.alertsCount', {
@@ -73,6 +82,11 @@ export const alertsCountLabel = (count: number): string =>
 
 export const TRIGGER_LABEL = i18n.translate('xpack.agenticInvestigations.subjects.trigger', {
   defaultMessage: 'Trigger',
+});
+
+/** The subdued line under a "via" automation row's title. */
+export const AUTOMATION_LABEL = i18n.translate('xpack.agenticInvestigations.subjects.automation', {
+  defaultMessage: 'Automation',
 });
 
 export const ALERT_FLYOUT_TITLE = i18n.translate(

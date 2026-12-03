@@ -105,7 +105,7 @@ describe('InvestigationOverview', () => {
     );
   });
 
-  it('shows what a subject came through as a "via" line under the trigger', () => {
+  it('shows what a subject came through as a stacked automation cell under the trigger', () => {
     mockUseInvestigation.mockReturnValue({
       data: {
         ...investigation,
@@ -125,11 +125,13 @@ describe('InvestigationOverview', () => {
     expect(screen.getByTestId('investigationSubjectList')).toContainElement(
       screen.getByTestId('investigationSubjectVia')
     );
-    expect(screen.getByTestId('investigationSubjectVia')).toHaveTextContent('via Payments alerts');
+    const via = screen.getByTestId('investigationSubjectVia');
+    expect(via).toHaveTextContent('Payments alerts');
+    expect(via).toHaveTextContent('Automation');
     expect(screen.queryByText('Started by')).not.toBeInTheDocument();
   });
 
-  it('shows no "via" line for subjects without one', () => {
+  it('shows no automation cell for subjects without one', () => {
     mockUseInvestigation.mockReturnValue({ data: investigation });
 
     renderOverview();
