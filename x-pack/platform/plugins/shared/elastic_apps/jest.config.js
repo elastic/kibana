@@ -8,5 +8,11 @@
 module.exports = {
   preset: '@kbn/jest/jest_node',
   rootDir: '../../../../..',
-  roots: ['<rootDir>/x-pack/platform/packages/shared/kbn-slack-app-common'],
+  roots: ['<rootDir>/x-pack/platform/plugins/shared/elastic_apps'],
+  coverageDirectory:
+    '<rootDir>/target/kibana-coverage/jest/x-pack/platform/plugins/shared/elastic_apps',
+  coverageReporters: ['text', 'html'],
+  collectCoverageFrom: [
+    '<rootDir>/x-pack/platform/plugins/shared/elastic_apps/server/**/*.{js,ts}',
+  ],
 };

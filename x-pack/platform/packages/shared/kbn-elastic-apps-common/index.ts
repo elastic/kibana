@@ -5,11 +5,7 @@
  * 2.0.
  */
 
-export {
-  ELASTIC_APPS_SLACK_CONNECTOR_ID,
-  RELAY_APP_CONNECTION_SO_TYPE,
-  SLACK_APP_API_PRIVILEGES,
-} from './src/constants';
+export { ELASTIC_APPS_SLACK_CONNECTOR_ID, RELAY_APP_CONNECTION_SO_TYPE } from './src/constants';
 export { RELAY_APP_CONNECTION_STATUS } from './src/types';
 export type {
   RelayAppConnectionStatus,

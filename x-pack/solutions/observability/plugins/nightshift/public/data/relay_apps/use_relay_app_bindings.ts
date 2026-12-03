@@ -14,15 +14,15 @@ import type {
   SlackAppUnbindChannelResponse,
   SlackAvailableChannel,
   SlackChannelBinding,
-} from '@kbn/slack-app-common';
+} from '@kbn/elastic-apps-common';
 import { buildPath, type HttpStart } from '@kbn/core-http-browser';
 import { useKibana } from '../../hooks/use_kibana';
 import { getFormattedError } from '../../common/errors';
 
-const BINDINGS_ROUTE = '/internal/slack_app/bindings';
-const AVAILABLE_CHANNELS_ROUTE = '/internal/slack_app/available_channels';
-const BIND_CHANNEL_ROUTE = `/internal/slack_app/bindings/{channelId}/bind`;
-const UNBIND_CHANNEL_ROUTE = `/internal/slack_app/bindings/{channelId}/unbind`;
+const BINDINGS_ROUTE = '/internal/elastic_apps/slack/bindings';
+const AVAILABLE_CHANNELS_ROUTE = '/internal/elastic_apps/slack/available_channels';
+const BIND_CHANNEL_ROUTE = `/internal/elastic_apps/slack/bindings/{channelId}/bind`;
+const UNBIND_CHANNEL_ROUTE = `/internal/elastic_apps/slack/bindings/{channelId}/unbind`;
 
 export const RELAY_APP_BINDINGS_QUERY_KEY = ['relayAppConnectionBindings'] as const;
 export const RELAY_APP_AVAILABLE_CHANNELS_QUERY_KEY = ['relayAppAvailableChannels'] as const;

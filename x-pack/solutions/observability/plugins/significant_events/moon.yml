@@ -17,8 +17,8 @@ project:
   owner: '@elastic/nightshift'
   sourceRoot: x-pack/solutions/observability/plugins/significant_events
 dependsOn:
-  - '@kbn/slack-app-common'
-  - '@kbn/slack-app-plugin'
+  - '@kbn/elastic-apps-common'
+  - '@kbn/elastic-apps-plugin'
   - '@kbn/agent-builder-elastic-ai-index-ki-types'
   - '@kbn/nightshift-shared'
   - '@kbn/nightshift-sources-plugin'

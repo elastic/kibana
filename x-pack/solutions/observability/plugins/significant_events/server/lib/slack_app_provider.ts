@@ -6,20 +6,22 @@
  */
 
 import type { FeatureFlagsStart } from '@kbn/core/server';
+import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import {
   NIGHTSHIFT_ASSISTANT_AGENT_ID,
   NIGHTSHIFT_INVESTIGATION_AGENT_ID,
 } from '@kbn/nightshift-investigations-plugin/server';
-import type { SlackAppProvider } from '@kbn/slack-app-plugin/server';
+import type { ElasticAppsProvider } from '@kbn/elastic-apps-plugin/server';
 import { isSignificantEventsFeatureFlagEnabled } from './feature_flags/is_significant_events_feature_flag_enabled';
 
-export const createSlackAppProvider = ({
+export const createElasticAppsProvider = ({
   getFeatureFlags,
   isAssistantEnabled,
 }: {
   getFeatureFlags: () => Promise<FeatureFlagsStart>;
   isAssistantEnabled: () => boolean;
-}): SlackAppProvider => ({
+}): ElasticAppsProvider => ({
+  privileges: NIGHTSHIFT_API_PRIVILEGES,
   isEnabled: async () => isSignificantEventsFeatureFlagEnabled(await getFeatureFlags()),
   // A persisted assistant outlives its disabled type, and Agent Builder's `get` accepts it without a
   // gate, so it is listed only while enabled.

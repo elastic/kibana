@@ -15,32 +15,32 @@ import type {
 import { SavedObjectsClient } from '@kbn/core/server';
 import { registerRoutes } from '@kbn/server-route-repository';
 import { catchError, exhaustMap, from, of, timer, type Subscription } from 'rxjs';
-import { RELAY_APP_CONNECTION_SO_TYPE } from '@kbn/slack-app-common';
-import { getRelayAppConnectionSavedObjectType } from './lib/saved_object';
-import { SlackAppService } from './lib/service';
-import { slackAppRouteRepository } from './routes/route';
+import { RELAY_APP_CONNECTION_SO_TYPE } from '@kbn/elastic-apps-common';
+import { getRelayAppConnectionSavedObjectType } from './slack/saved_object';
+import { SlackAppService } from './slack/service';
+import { createSlackRoutes } from './slack/routes';
 import type {
-  SlackAppPluginSetup,
-  SlackAppPluginSetupDependencies,
-  SlackAppPluginStart,
-  SlackAppPluginStartDependencies,
-  SlackAppServer,
+  ElasticAppsPluginSetup,
+  ElasticAppsPluginSetupDependencies,
+  ElasticAppsPluginStart,
+  ElasticAppsPluginStartDependencies,
+  ElasticAppsServer,
 } from './types';
 
 const SLACK_CONNECTOR_RECONCILE_INTERVAL_MS = 60_000;
 
-export class SlackAppPlugin implements Plugin<
-  SlackAppPluginSetup,
-  SlackAppPluginStart,
-  SlackAppPluginSetupDependencies,
-  SlackAppPluginStartDependencies
+export class ElasticAppsPlugin implements Plugin<
+  ElasticAppsPluginSetup,
+  ElasticAppsPluginStart,
+  ElasticAppsPluginSetupDependencies,
+  ElasticAppsPluginStartDependencies
 > {
   private readonly logger: Logger;
   private readonly kibanaVersion: string;
   private readonly isDev: boolean;
   private readonly subscriptions: Subscription[] = [];
   // Filled in at start; routes and the provider only run after that.
-  private readonly server = {} as SlackAppServer;
+  private readonly server = {} as ElasticAppsServer;
 
   constructor(context: PluginInitializerContext) {
     this.logger = context.logger.get();
@@ -48,16 +48,11 @@ export class SlackAppPlugin implements Plugin<
     this.isDev = context.env.mode.dev;
   }
 
-  public setup(core: CoreSetup, plugins: SlackAppPluginSetupDependencies): SlackAppPluginSetup {
+  public setup(
+    core: CoreSetup,
+    plugins: ElasticAppsPluginSetupDependencies
+  ): ElasticAppsPluginSetup {
     core.savedObjects.registerType(getRelayAppConnectionSavedObjectType());
-
-    registerRoutes({
-      repository: slackAppRouteRepository,
-      dependencies: { server: this.server },
-      core,
-      logger: this.logger,
-      runDevModeChecks: this.isDev,
-    });
 
     Object.assign(this.server, {
       logger: this.logger,
@@ -69,14 +64,24 @@ export class SlackAppPlugin implements Plugin<
     return {
       registerProvider: (provider) => {
         if (this.server.provider) {
-          throw new Error('A Slack app provider is already registered');
+          throw new Error('An Elastic apps provider is already registered');
         }
         this.server.provider = provider;
+        registerRoutes({
+          repository: createSlackRoutes(provider.privileges),
+          dependencies: { server: this.server },
+          core,
+          logger: this.logger,
+          runDevModeChecks: this.isDev,
+        });
       },
     };
   }
 
-  public start(core: CoreStart, plugins: SlackAppPluginStartDependencies): SlackAppPluginStart {
+  public start(
+    core: CoreStart,
+    plugins: ElasticAppsPluginStartDependencies
+  ): ElasticAppsPluginStart {
     Object.assign(this.server, {
       core,
       security: plugins.security,
@@ -120,9 +125,11 @@ export class SlackAppPlugin implements Plugin<
     }
 
     return {
-      getStatus: (request, options) => service.getStatus(request, options),
-      listBindings: (request, options) => service.listBindings(request, options),
-      isChannelBound: (request, channelId) => service.isChannelBound(request, channelId),
+      slack: {
+        getStatus: (request, options) => service.getStatus(request, options),
+        listBindings: (request, options) => service.listBindings(request, options),
+        isChannelBound: (request, channelId) => service.isChannelBound(request, channelId),
+      },
     };
   }
 

@@ -28,7 +28,10 @@ import type { InferenceServerStart } from '@kbn/inference-plugin/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
-import type { SlackAppPluginSetup, SlackAppPluginStart } from '@kbn/slack-app-plugin/server';
+import type {
+  ElasticAppsPluginSetup,
+  ElasticAppsPluginStart,
+} from '@kbn/elastic-apps-plugin/server';
 import type { CPSServerSetup, CPSServerStart } from '@kbn/cps/server';
 import type {
   FieldsMetadataServerSetup,
@@ -81,7 +84,7 @@ export interface SignificantEventsPluginSetupDependencies {
   workflowsManagement?: WorkflowsServerPluginSetup;
   nightshiftSources: NightshiftSourcesServerSetup;
   nightshiftInvestigations?: NightshiftInvestigationsServerSetup;
-  slackApp: SlackAppPluginSetup;
+  elasticApps: ElasticAppsPluginSetup;
 }
 
 export interface SignificantEventsPluginStartDependencies {
@@ -101,7 +104,7 @@ export interface SignificantEventsPluginStartDependencies {
   nightshiftInvestigations?: NightshiftInvestigationsServerStart;
   agenticInvestigations?: AgenticInvestigationsPluginStart;
   cps?: CPSServerStart;
-  slackApp: SlackAppPluginStart;
+  elasticApps: ElasticAppsPluginStart;
 }
 
 export interface SignificantEventsServer {

@@ -8,8 +8,8 @@
 import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import type { DetectionSnapshotKnowledgeCounts } from '@kbn/nightshift-investigations-plugin/server';
-import type { SlackAppPluginStart } from '@kbn/slack-app-plugin/server';
-import { RELAY_APP_CONNECTION_STATUS } from '@kbn/slack-app-common';
+import type { ElasticAppsPluginStart } from '@kbn/elastic-apps-plugin/server';
+import { RELAY_APP_CONNECTION_STATUS } from '@kbn/elastic-apps-common';
 import { KI_TYPE_FEATURE, KI_TYPE_QUERY } from '../knowledge_indicators';
 import { IndicatorReader } from '../knowledge_indicators/knowledge_indicator_client/indicator_reader';
 import { RevisionReader } from '../knowledge_indicators/knowledge_indicator_client/revision_reader';
@@ -73,7 +73,7 @@ export const getDetectionSnapshotKnowledgeCounts = async ({
 
 /** Slack connection state and bound channel count, both per deployment. */
 export const getSlackSnapshotCounts = async (
-  slack: Pick<SlackAppPluginStart, 'getStatus' | 'listBindings'>,
+  slack: Pick<ElasticAppsPluginStart['slack'], 'getStatus' | 'listBindings'>,
   request: KibanaRequest,
   signal: AbortSignal
 ): Promise<Pick<DetectionSnapshotKnowledgeCounts, 'slack_connected' | 'slack_channels_bound'>> => {

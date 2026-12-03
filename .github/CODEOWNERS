@@ -1134,6 +1134,7 @@ x-pack/platform/packages/shared/kbn-data-forge @elastic/nightshift-sre-agent-tea
 x-pack/platform/packages/shared/kbn-data-lifecycle-phases @elastic/kibana-management
 x-pack/platform/packages/shared/kbn-dissect-heuristics @elastic/streams-ui
 x-pack/platform/packages/shared/kbn-elastic-agent-condition-language @elastic/streams-ui
+x-pack/platform/packages/shared/kbn-elastic-apps-common @elastic/nightshift
 x-pack/platform/packages/shared/kbn-elastic-assistant @elastic/security-investigations
 x-pack/platform/packages/shared/kbn-elastic-assistant-common @elastic/security-investigations
 x-pack/platform/packages/shared/kbn-elastic-assistant-shared-state @elastic/security-investigations
@@ -1173,7 +1174,6 @@ x-pack/platform/packages/shared/kbn-sample-parser @elastic/streams-ui @elastic/n
 x-pack/platform/packages/shared/kbn-search-index-documents @elastic/search-ml-ux
 x-pack/platform/packages/shared/kbn-shared-components @elastic/search-ml-ux
 x-pack/platform/packages/shared/kbn-significant-events-schema @elastic/nightshift
-x-pack/platform/packages/shared/kbn-slack-app-common @elastic/nightshift
 x-pack/platform/packages/shared/kbn-slo-constants @elastic/nightshift-sre-agent-team
 x-pack/platform/packages/shared/kbn-slo-schema @elastic/nightshift-sre-agent-team
 x-pack/platform/packages/shared/kbn-streamlang @elastic/streams-ui
@@ -1307,6 +1307,7 @@ x-pack/platform/plugins/shared/context_engine_agent_builder @elastic/context-eng
 x-pack/platform/plugins/shared/custom_content @elastic/kibana-dashboards
 x-pack/platform/plugins/shared/data_quality @elastic/kibana-management
 x-pack/platform/plugins/shared/dataset_quality @elastic/kibana-management
+x-pack/platform/plugins/shared/elastic_apps @elastic/nightshift
 x-pack/platform/plugins/shared/elastic_console @elastic/nightshift-context-and-research-team
 x-pack/platform/plugins/shared/elasticsearch_home @elastic/search-ml-ux
 x-pack/platform/plugins/shared/embeddable_alerts_table @elastic/response-ops
@@ -1351,7 +1352,6 @@ x-pack/platform/plugins/shared/search_inference_endpoints @elastic/search-ml-ux
 x-pack/platform/plugins/shared/searchprofiler @elastic/kibana-management
 x-pack/platform/plugins/shared/security @elastic/kibana-security
 x-pack/platform/plugins/shared/serverless @elastic/appex-sharedux
-x-pack/platform/plugins/shared/slack_app @elastic/nightshift
 x-pack/platform/plugins/shared/slo_shared @elastic/nightshift-sre-agent-team
 x-pack/platform/plugins/shared/spaces @elastic/kibana-security
 x-pack/platform/plugins/shared/stack_alerts @elastic/response-ops

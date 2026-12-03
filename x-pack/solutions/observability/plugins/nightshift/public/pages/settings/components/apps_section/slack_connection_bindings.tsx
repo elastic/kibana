@@ -27,7 +27,7 @@ import {
 import { i18n } from '@kbn/i18n';
 import { getEbtProps } from '@kbn/ebt-click';
 import { KbnDangerCallout } from '@kbn/ui-callout';
-import type { SlackChannelBinding } from '@kbn/slack-app-common';
+import type { SlackChannelBinding } from '@kbn/elastic-apps-common';
 import {
   formatChannelLabel,
   useAllRelayAppBindings,

@@ -11,23 +11,23 @@ import type { DefaultRouteHandlerResources } from '@kbn/server-route-repository'
 import { badRequest, conflict, forbidden, internal, isBoom, notFound } from '@hapi/boom';
 import { errors } from '@elastic/elasticsearch';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
-import type { SlackAppServer } from '../types';
+import type { ElasticAppsServer } from '../types';
 import { StatusError } from '../lib/status_error';
 
-export type SlackAppRouteHandlerResources = {
-  server: SlackAppServer;
+export type ElasticAppsRouteHandlerResources = {
+  server: ElasticAppsServer;
 } & DefaultRouteHandlerResources;
 
 /**
  * Relay doesn't know about spaces yet, so every turn runs in the default space. A connection or
  * binding made from another space would answer from the wrong one.
  */
-const UNSUPPORTED_SPACE_MESSAGE = `The Elastic Slack app can only be changed in the "${DEFAULT_SPACE_ID}" space.`;
+const UNSUPPORTED_SPACE_MESSAGE = `Elastic apps can only be changed in the "${DEFAULT_SPACE_ID}" space.`;
 
-const createPlainServerRoute = createServerRouteFactory<SlackAppRouteHandlerResources>();
+const createPlainServerRoute = createServerRouteFactory<ElasticAppsRouteHandlerResources>();
 
 export const createServerRoute: CreateServerRouteFactory<
-  SlackAppRouteHandlerResources,
+  ElasticAppsRouteHandlerResources,
   undefined
 > = ({ handler, ...config }) => {
   const [method] = config.endpoint.split(' ');

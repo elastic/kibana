@@ -9,7 +9,7 @@ import React from 'react';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { I18nProvider } from '@kbn/i18n-react';
-import type { SlackChannelBinding } from '@kbn/slack-app-common';
+import type { SlackChannelBinding } from '@kbn/elastic-apps-common';
 import {
   useAvailableChannels,
   useBindChannels,

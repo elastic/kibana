@@ -17,7 +17,6 @@ import {
   NIGHTSHIFT_SOURCE_SO_TYPE,
   NIGHTSHIFT_UI_PRIVILEGES,
 } from '@kbn/nightshift-shared';
-import { RELAY_APP_CONNECTION_SO_TYPE, SLACK_APP_API_PRIVILEGES } from '@kbn/slack-app-common';
 
 // Nightshift investigations live in the shared `agenticInvestigations` and `proposals` plugins,
 // whose routes require these API privileges. Cross-plugin server imports are forbidden, so the
@@ -29,6 +28,7 @@ const PROPOSALS_API_PRIVILEGE_MANAGE = 'manage_proposals';
 // Significant Events manages the Alerting v2 rules behind query knowledge indicators with the
 // current user's saved objects client.
 const ALERTING_V2_RULE_SAVED_OBJECT_TYPE = 'alerting_rule';
+const RELAY_APP_CONNECTION_SAVED_OBJECT_TYPE = 'relay-app-connection';
 
 export function registerNightshiftFeature(features: FeaturesPluginSetup): void {
   features.registerKibanaFeature({
@@ -50,8 +50,6 @@ export function registerNightshiftFeature(features: FeaturesPluginSetup): void {
           AGENTIC_INVESTIGATIONS_API_PRIVILEGE_MANAGE,
           PROPOSALS_API_PRIVILEGE_READ,
           PROPOSALS_API_PRIVILEGE_MANAGE,
-          SLACK_APP_API_PRIVILEGES.read,
-          SLACK_APP_API_PRIVILEGES.manage,
         ],
         ui: [NIGHTSHIFT_UI_PRIVILEGES.show, NIGHTSHIFT_UI_PRIVILEGES.manage],
         // Grants implicit read on `.rule-events*` / `.alert-actions*` (Alerting v2), which
@@ -62,7 +60,7 @@ export function registerNightshiftFeature(features: FeaturesPluginSetup): void {
           all: [
             NIGHTSHIFT_SOURCE_SO_TYPE,
             ALERTING_V2_RULE_SAVED_OBJECT_TYPE,
-            RELAY_APP_CONNECTION_SO_TYPE,
+            RELAY_APP_CONNECTION_SAVED_OBJECT_TYPE,
           ],
           read: [],
         },
@@ -74,7 +72,6 @@ export function registerNightshiftFeature(features: FeaturesPluginSetup): void {
           NIGHTSHIFT_API_PRIVILEGES.read,
           AGENTIC_INVESTIGATIONS_API_PRIVILEGE_READ,
           PROPOSALS_API_PRIVILEGE_READ,
-          SLACK_APP_API_PRIVILEGES.read,
         ],
         ui: [NIGHTSHIFT_UI_PRIVILEGES.show],
         alerts: { read: true },
@@ -84,7 +81,7 @@ export function registerNightshiftFeature(features: FeaturesPluginSetup): void {
           read: [
             NIGHTSHIFT_SOURCE_SO_TYPE,
             ALERTING_V2_RULE_SAVED_OBJECT_TYPE,
-            RELAY_APP_CONNECTION_SO_TYPE,
+            RELAY_APP_CONNECTION_SAVED_OBJECT_TYPE,
           ],
         },
       },
@@ -111,7 +108,7 @@ export function registerNightshiftFeature(features: FeaturesPluginSetup): void {
                   defaultMessage: 'Manage engines',
                 }),
                 includeIn: 'none',
-                api: [NIGHTSHIFT_API_PRIVILEGES.configure, SLACK_APP_API_PRIVILEGES.configure],
+                api: [NIGHTSHIFT_API_PRIVILEGES.configure],
                 ui: [NIGHTSHIFT_UI_PRIVILEGES.configure],
                 savedObject: { all: [], read: [] },
               },

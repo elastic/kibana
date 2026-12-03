@@ -16,15 +16,15 @@ import {
   type SlackAppDisconnectResponse,
   type SlackAppStatusResponse,
   type SlackAppWorkspace,
-} from '@kbn/slack-app-common';
+} from '@kbn/elastic-apps-common';
 import { useKibana } from '../../../../hooks/use_kibana';
 import { getFormattedError } from '../../../../common/errors';
 import { RELAY_APP_BINDINGS_QUERY_KEY } from '../../../../data/relay_apps/use_relay_app_bindings';
 
-const STATUS_ROUTE = '/internal/slack_app/status';
-const CONNECT_ROUTE = '/internal/slack_app/connect';
-const CONFIRM_ROUTE = '/internal/slack_app/confirm';
-const DISCONNECT_ROUTE = '/internal/slack_app/disconnect';
+const STATUS_ROUTE = '/internal/elastic_apps/slack/status';
+const CONNECT_ROUTE = '/internal/elastic_apps/slack/connect';
+const CONFIRM_ROUTE = '/internal/elastic_apps/slack/confirm';
+const DISCONNECT_ROUTE = '/internal/elastic_apps/slack/disconnect';
 const POLL_INTERVAL_MS = 3_000;
 const POLL_TIMEOUT_MS = 2 * 60 * 1_000;
 

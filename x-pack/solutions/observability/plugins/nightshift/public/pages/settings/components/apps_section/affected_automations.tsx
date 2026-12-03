@@ -9,7 +9,7 @@ import React from 'react';
 import { EuiFlexGroup, EuiFlexItem, EuiLoadingSpinner, EuiSpacer, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnWarningCallout } from '@kbn/ui-callout';
-import type { SlackChannelBinding } from '@kbn/slack-app-common';
+import type { SlackChannelBinding } from '@kbn/elastic-apps-common';
 import { useFetchAutomations } from '../../../../data/automations/use_automations';
 import { useAllRelayAppBindings } from '../../../../data/relay_apps/use_relay_app_bindings';
 

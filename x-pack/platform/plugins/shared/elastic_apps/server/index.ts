@@ -7,9 +7,9 @@
 
 import type { PluginInitializerContext } from '@kbn/core/server';
 
-export type { SlackAppPluginSetup, SlackAppPluginStart, SlackAppProvider } from './types';
+export type { ElasticAppsPluginSetup, ElasticAppsPluginStart, ElasticAppsProvider } from './types';
 
 export const plugin = async (context: PluginInitializerContext) => {
-  const { SlackAppPlugin } = await import('./plugin');
-  return new SlackAppPlugin(context);
+  const { ElasticAppsPlugin } = await import('./plugin');
+  return new ElasticAppsPlugin(context);
 };

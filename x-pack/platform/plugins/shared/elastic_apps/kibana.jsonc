@@ -1,14 +1,14 @@
 {
   "type": "plugin",
-  "id": "@kbn/slack-app-plugin",
+  "id": "@kbn/elastic-apps-plugin",
   "owner": [
     "@elastic/nightshift"
   ],
   "group": "platform",
   "visibility": "shared",
-  "description": "Connects a deployment to the Elastic app for Slack through the Relay service.",
+  "description": "Connects a deployment to the Elastic apps (Slack today) through the Relay service.",
   "plugin": {
-    "id": "slackApp",
+    "id": "elasticApps",
     "browser": false,
     "server": true,
     "requiredPlugins": [

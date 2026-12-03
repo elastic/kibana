@@ -8,18 +8,18 @@
 import { of } from 'rxjs';
 import type { FeatureFlagsStart } from '@kbn/core/server';
 import { NIGHTSHIFT_ENABLED_FLAG } from '@kbn/nightshift-shared';
-import { createSlackAppProvider } from './slack_app_provider';
+import { createElasticAppsProvider } from './slack_app_provider';
 
 const createProvider = ({ flag = true, assistant = false } = {}) => {
   const getBooleanValue$ = jest.fn().mockReturnValue(of(flag));
-  const provider = createSlackAppProvider({
+  const provider = createElasticAppsProvider({
     getFeatureFlags: async () => ({ getBooleanValue$ }) as unknown as FeatureFlagsStart,
     isAssistantEnabled: () => assistant,
   });
   return { provider, getBooleanValue$ };
 };
 
-describe('createSlackAppProvider', () => {
+describe('createElasticAppsProvider', () => {
   it.each([true, false])('isEnabled follows the Nightshift flag (%p)', async (flag) => {
     const { provider, getBooleanValue$ } = createProvider({ flag });
     await expect(provider.isEnabled()).resolves.toBe(flag);

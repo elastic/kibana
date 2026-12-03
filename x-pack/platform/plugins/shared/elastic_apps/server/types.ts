@@ -17,16 +17,21 @@ import type {
   CreateRestAPIKeyWithKibanaPrivilegesParams,
   SecurityPluginStart,
 } from '@kbn/security-plugin/server';
-import type { SlackAppStatusResponse, SlackAppBindingsResponse } from '@kbn/slack-app-common';
-import type { ListBindingsOptions } from './lib/service';
+import type { SlackAppStatusResponse, SlackAppBindingsResponse } from '@kbn/elastic-apps-common';
+import type { ListBindingsOptions } from './slack/service';
 
 /**
- * What the solution that owns the Slack app supplies. Until one registers, the app is unavailable.
+ * What the solution that owns the Elastic apps supplies. Until one registers, no app routes exist.
  */
-export interface SlackAppProvider {
+export interface ElasticAppsProvider {
+  /**
+   * The solution's own API privileges the app routes require: `read` to view a connection, and
+   * both `manage` and `configure` to change it.
+   */
+  privileges: { read: string; manage: string; configure: string };
   /** Checked on every request and reconcile, so turning it off withdraws the connector. */
   isEnabled(): Promise<boolean>;
-  /** Agents that answer Slack turns, in order of preference. The first available one is declared. */
+  /** Agents that answer turns, in order of preference. The first available one is declared. */
   getAgentIds(): string[];
   /** The UIAM service account Relay presents. Every role must exist, or connect is refused. */
   serviceAccount: { namePrefix: string; roles: string[] };
@@ -37,7 +42,7 @@ export interface SlackAppProvider {
   >;
 }
 
-export interface SlackAppServer {
+export interface ElasticAppsServer {
   core: CoreStart;
   logger: Logger;
   security: SecurityPluginStart;
@@ -50,33 +55,35 @@ export interface SlackAppServer {
   kibanaVersion: string;
   /** Singleton client for the Relay service, owned by the Actions plugin. */
   relayClient?: RelayClientContract;
-  provider?: SlackAppProvider;
+  provider?: ElasticAppsProvider;
 }
 
-export interface SlackAppPluginSetupDependencies {
+export interface ElasticAppsPluginSetupDependencies {
   cloud?: CloudSetup;
 }
 
-export interface SlackAppPluginStartDependencies {
+export interface ElasticAppsPluginStartDependencies {
   actions: ActionsPluginStart;
   security: SecurityPluginStart;
   licensing: LicensingPluginStart;
   agentBuilder?: AgentBuilderPluginStart;
 }
 
-export interface SlackAppPluginSetup {
+export interface ElasticAppsPluginSetup {
   /** Only one provider can register. */
-  registerProvider(provider: SlackAppProvider): void;
+  registerProvider(provider: ElasticAppsProvider): void;
 }
 
-export interface SlackAppPluginStart {
-  getStatus(
-    request: KibanaRequest,
-    options: { canAdvanceInstall: boolean }
-  ): Promise<SlackAppStatusResponse>;
-  listBindings(
-    request: KibanaRequest,
-    options?: ListBindingsOptions
-  ): Promise<SlackAppBindingsResponse>;
-  isChannelBound(request: KibanaRequest, channelId: string): Promise<boolean>;
+export interface ElasticAppsPluginStart {
+  slack: {
+    getStatus(
+      request: KibanaRequest,
+      options: { canAdvanceInstall: boolean }
+    ): Promise<SlackAppStatusResponse>;
+    listBindings(
+      request: KibanaRequest,
+      options?: ListBindingsOptions
+    ): Promise<SlackAppBindingsResponse>;
+    isChannelBound(request: KibanaRequest, channelId: string): Promise<boolean>;
+  };
 }

@@ -8,7 +8,7 @@
 import { stringify } from 'yaml';
 import { IF_CONDITION_MAX_LENGTH } from '@kbn/workflows';
 import { SLACK_MESSAGE_EVENT_ID } from '@kbn/connector-specs';
-import { ELASTIC_APPS_SLACK_CONNECTOR_ID } from '@kbn/slack-app-common';
+import { ELASTIC_APPS_SLACK_CONNECTOR_ID } from '@kbn/elastic-apps-common';
 import {
   CLASSIC_ALERT_SOURCE,
   EXTERNAL_ALERT_SOURCE,

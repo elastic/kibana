@@ -14,10 +14,10 @@ import {
   ELASTIC_APPS_SLACK_CONNECTOR_ID,
   RELAY_APP_CONNECTION_SO_TYPE,
   RELAY_APP_CONNECTION_STATUS,
-} from '@kbn/slack-app-common';
-import type { SlackAppProvider, SlackAppServer } from '../types';
+} from '@kbn/elastic-apps-common';
+import type { ElasticAppsProvider, ElasticAppsServer } from '../types';
 import { SlackAppService } from './service';
-import { SlackAppUnavailableError } from './errors';
+import { AppUnavailableError } from '../lib/errors';
 import { RELAY_APP_CONNECTION_SO_ID } from './saved_object';
 
 const request = {} as unknown as KibanaRequest;
@@ -33,7 +33,7 @@ jest.mock('@kbn/core-http-server-utils', () => ({
   kibanaRequestFactory: jest.fn((rawRequest) => rawRequest),
 }));
 
-const providerApiKey: SlackAppProvider['apiKey'] = {
+const providerApiKey: ElasticAppsProvider['apiKey'] = {
   name: 'nightshift-relay-agent-builder',
   metadata: { managed: true, managed_by: 'nightshift-relay', type: 'agent_builder_converse' },
   kibana_role_descriptors: { nightshift_relay_agent_builder: { elasticsearch: {}, kibana: [] } },
@@ -75,7 +75,8 @@ function createHarness({
   const grantAsInternalUser = jest.fn();
   const invalidateAsInternalUser = jest.fn().mockResolvedValue({});
   const isEnabled = jest.fn().mockResolvedValue(providerEnabled);
-  const provider: SlackAppProvider = {
+  const provider: ElasticAppsProvider = {
+    privileges: { read: 'read', manage: 'manage', configure: 'configure' },
     isEnabled,
     getAgentIds: () =>
       assistantEnabled
@@ -159,7 +160,7 @@ function createHarness({
         getCurrentUser: jest.fn().mockReturnValue({ username: 'admin' }),
       },
     },
-  } as unknown as SlackAppServer;
+  } as unknown as ElasticAppsServer;
 
   return {
     server,
@@ -191,14 +192,14 @@ describe('SlackAppService', () => {
     ])('throws when %s', async (_, options) => {
       const { server } = createHarness(options);
       await expect(new SlackAppService(server).connect(request)).rejects.toBeInstanceOf(
-        SlackAppUnavailableError
+        AppUnavailableError
       );
     });
 
     it('throws when the relay client is not configured', async () => {
       const { server } = createHarness({ hasRelayClient: false });
       await expect(new SlackAppService(server).connect(request)).rejects.toBeInstanceOf(
-        SlackAppUnavailableError
+        AppUnavailableError
       );
     });
 
@@ -609,7 +610,7 @@ describe('SlackAppService', () => {
       });
 
       await expect(new SlackAppService(server).connect(request)).rejects.toThrow(
-        new SlackAppUnavailableError(
+        new AppUnavailableError(
           'The role [_nightshift_agent] required by the Elastic Slack app does not exist on this deployment.'
         )
       );
@@ -1188,7 +1189,7 @@ describe('SlackAppService', () => {
       }
 
       await expect(new SlackAppService(server).confirm(request, 'T0123ABC')).rejects.toBeInstanceOf(
-        SlackAppUnavailableError
+        AppUnavailableError
       );
       expect(soClient.create).not.toHaveBeenCalled();
     });
@@ -1196,7 +1197,7 @@ describe('SlackAppService', () => {
     it('throws when the relay client is not available', async () => {
       const { server } = createHarness({ hasRelayClient: false });
       await expect(new SlackAppService(server).confirm(request, 'T0123ABC')).rejects.toBeInstanceOf(
-        SlackAppUnavailableError
+        AppUnavailableError
       );
     });
   });
@@ -1700,7 +1701,7 @@ describe('SlackAppService', () => {
     it('bindChannel throws when the relay client is not available', async () => {
       const { server } = createHarness({ hasRelayClient: false });
       await expect(new SlackAppService(server).bindChannel(request, 'C123')).rejects.toBeInstanceOf(
-        SlackAppUnavailableError
+        AppUnavailableError
       );
     });
 

@@ -30,7 +30,7 @@ import {
   SOURCE_KNOWLEDGE_STATE_TYPE,
   SOURCE_WRITE_LEASE_WAIT_MS,
 } from './lib/knowledge_indicators/source_knowledge_state';
-import { createSlackAppProvider } from './lib/slack_app_provider';
+import { createElasticAppsProvider } from './lib/slack_app_provider';
 import {
   createSeveritySync,
   registerAfterInvestigationHook,
@@ -179,14 +179,14 @@ export class SignificantEventsPlugin implements Plugin<
     core.savedObjects.registerType(runQuotaSettingsSavedObjectType);
     core.savedObjects.registerType(runQuotaLedgerSavedObjectType);
 
-    plugins.slackApp.registerProvider(
-      createSlackAppProvider({
+    plugins.elasticApps.registerProvider(
+      createElasticAppsProvider({
         getFeatureFlags: async () => (await core.getStartServices())[0].featureFlags,
         isAssistantEnabled: () =>
           this.server?.nightshiftInvestigations?.isAssistantEnabled() ?? false,
       })
     );
-    const getSlackApp = async () => (await core.getStartServices())[1].slackApp;
+    const getSlackApp = async () => (await core.getStartServices())[1].elasticApps.slack;
     plugins.nightshiftInvestigations?.registerSlackChannelBindingChecker(
       async (request, channelId) => (await getSlackApp()).isChannelBound(request, channelId)
     );

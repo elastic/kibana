@@ -1,6 +1,6 @@
 {
   "type": "shared-common",
-  "id": "@kbn/slack-app-common",
+  "id": "@kbn/elastic-apps-common",
   "owner": "@elastic/nightshift",
   "group": "platform",
   "visibility": "shared"
