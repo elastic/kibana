@@ -13,7 +13,7 @@ const unitWith = (...types: string[]): StreamsUnit.Configuration =>
     sources: [],
     destinations: types.map((type, index) => ({ id: `destination-${index}`, type })),
     pipelines: [],
-  } as unknown as StreamsUnit.Configuration);
+  }) as unknown as StreamsUnit.Configuration;
 
 describe('canUnitReport', () => {
   it('is true for a local Elasticsearch destination', () => {
@@ -37,7 +37,7 @@ describe('canUnitReport', () => {
 
   it('is false, without throwing, for a malformed unit', () => {
     const malformed = (destinations: unknown) =>
-      ({ destinations } as unknown as StreamsUnit.Configuration);
+      ({ destinations }) as unknown as StreamsUnit.Configuration;
 
     expect(canUnitReport(undefined)).toBe(false);
     expect(canUnitReport(malformed('elasticsearch'))).toBe(false);
