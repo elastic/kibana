@@ -188,6 +188,8 @@ export const isClaudeCode = (agentName: string): boolean => agentName === 'claud
 export interface AccountLookup {
   readonly hasRow: boolean;
   readonly person?: InventoryPerson;
+  /** The person's group risk, 0 to 100, from the alerts on every account linked to them. */
+  readonly personRisk?: number;
 }
 
 /**
@@ -236,3 +238,9 @@ export const normaliseToolCommand = (command: string | undefined): string | unde
     ?.trim()
     .replace(/^cd\s+(?:'[^']*'|"[^"]*"|\S+)\s*&&\s*/, '')
     .trim();
+
+/** The user ID of the account an agent ID names: `ai_agent:{email}@{tool}` is the person's tool, run by `user:{email}@{tool}`. */
+export const getRequesterAccountId = (agentId: string): string | undefined => {
+  const identity = getAgentIdentity(agentId);
+  return identity?.isAccountRow ? `user:${agentId.slice(AI_AGENT_ID_PREFIX.length)}` : undefined;
+};

@@ -190,6 +190,8 @@ export interface AiAgentsTableProps {
    * to show, so they are left out rather than shown empty.
    */
   readonly storeInstalled?: boolean;
+  /** The store holds agent rows. Without them there is no agent risk or watchlist to show. */
+  readonly storeHasAgents?: boolean;
   /** The approved lists, once set up. They give the Not approved and Personal account badges, and replace the watchlist's. */
   readonly approvedLists?: ApprovedLists;
   readonly onOpenAgent: (row: AgentInventoryRow) => void;
@@ -207,6 +209,7 @@ export const AiAgentsTable = memo(
     alertsUnavailable,
     unsanctionedWatchlistId,
     storeInstalled = true,
+    storeHasAgents = true,
     approvedLists,
     onOpenAgent,
     initialPageSize = 25,
@@ -437,7 +440,7 @@ export const AiAgentsTable = memo(
         },
       ];
       // The watchlists and the agent's risk are Entity Store's. Without the store they would be empty columns.
-      return storeInstalled
+      return storeHasAgents
         ? allColumns
         : allColumns.filter(
             (column) =>
@@ -451,6 +454,7 @@ export const AiAgentsTable = memo(
       approvedLists,
       onOpenAgent,
       sessionsState,
+      storeHasAgents,
       storeInstalled,
       topDetections,
       unsanctionedWatchlistId,
@@ -464,7 +468,7 @@ export const AiAgentsTable = memo(
         items={items}
         columns={columns}
         loading={loading}
-        sorting={{ sort: { field: storeInstalled ? 'riskScore' : 'lastSeen', direction: 'desc' } }}
+        sorting={{ sort: { field: storeHasAgents ? 'riskScore' : 'lastSeen', direction: 'desc' } }}
         pagination={{ initialPageSize, pageSizeOptions: [10, 25, 50, 100] }}
         rowProps={(row) => ({
           onClick: () => onOpenAgent(row),

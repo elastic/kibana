@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { useMemo } from 'react';
 import { useQuery } from '@kbn/react-query';
 import { get } from 'lodash';
 import { lastValueFrom } from 'rxjs';
@@ -34,6 +35,7 @@ import type { AgentContext, AgentIdentity, AgentRow, SignedInAccount } from '../
 import {
   firstString,
   getAgentIdentity,
+  getRequesterAccountId,
   getSignedInAccounts,
   toStringArray,
   type AccountLookup,
@@ -104,19 +106,16 @@ export interface StoreAgents {
 }
 
 /**
- * The agents, the user row of each agent's account, and the person that row is linked to. The agent
- * names the account's user ID, the row's `resolution.resolved_to` names the person, and that is the
- * only way a person is found. A failed read of either leaves the accounts without a person.
+ * The user rows of some accounts and the people they are linked to. An account row's
+ * `resolution.resolved_to` names the person, and that is the only way a person is found. A failed
+ * read of either leaves the accounts without a person.
  */
-const readAgentsAndAccounts = async (
+export const readAccounts = async (
   search: SearchService,
   space: string,
+  accountIds: readonly string[],
   signal?: AbortSignal
-): Promise<{ agents: AgentRow[]; accountsById: Map<string, AccountLookup> }> => {
-  const agents = (await esqlRecords(search, buildAgentInventoryQuery(space), 'inventory', signal))
-    .map(toAgentRow)
-    .filter(isDefined);
-  const accountIds = Array.from(new Set(agents.flatMap((agent) => agent.accountIds)));
+): Promise<Map<string, AccountLookup>> => {
   const accountRecords = accountIds.length
     ? (
         await optionalRecords(
@@ -147,16 +146,35 @@ const readAgentsAndAccounts = async (
       record,
     ])
   );
-  const accountsById = new Map<string, AccountLookup>(
+  return new Map<string, AccountLookup>(
     accountIds.map((id) => {
       const row = accountRows.find((candidate) => candidate.entityId === id);
       // A row other rows resolve to is the person's target itself, and carries the group's risk.
       const personId = row?.resolvedTo[0] ?? (row?.groupRiskScore !== undefined ? id : undefined);
       const record = personId ? recordsById.get(personId) : undefined;
-      return [id, { hasRow: !!row, person: record ? toInventoryPerson(record) : undefined }];
+      return [
+        id,
+        {
+          hasRow: !!row,
+          person: record ? toInventoryPerson(record) : undefined,
+          personRisk: record ? toRelatedEntity(record)?.groupRiskScore : undefined,
+        },
+      ];
     })
   );
-  return { agents, accountsById };
+};
+
+/** The agents, the user row of each agent's account, and the person that row is linked to. */
+const readAgentsAndAccounts = async (
+  search: SearchService,
+  space: string,
+  signal?: AbortSignal
+): Promise<{ agents: AgentRow[]; accountsById: Map<string, AccountLookup> }> => {
+  const agents = (await esqlRecords(search, buildAgentInventoryQuery(space), 'inventory', signal))
+    .map(toAgentRow)
+    .filter(isDefined);
+  const accountIds = Array.from(new Set(agents.flatMap((agent) => agent.accountIds)));
+  return { agents, accountsById: await readAccounts(search, space, accountIds, signal) };
 };
 
 /**
@@ -314,4 +332,51 @@ export const fetchOrderedArgs = async (
       return entityId ? [[entityId, toStringArray(get(hit._source, 'process.args'))] as const] : [];
     })
   );
+};
+
+/**
+ * The person for each requester, from the requester's own user row, with no agent row needed. This
+ * is the route that works when Entity Store is installed without the agent type: the summary names
+ * the requester and the tool, which make the account's user ID, and the row says who it resolves to.
+ * `installed` is false when the space has no Entity Store index.
+ */
+export const useRequesterAccounts = (agentIds: readonly string[]) => {
+  const { data } = useKibana().services;
+  const spaceId = useSpaceId();
+  const accountIds = useMemo(
+    () => Array.from(new Set(agentIds.flatMap((id) => getRequesterAccountId(id) ?? []))).sort(),
+    [agentIds]
+  );
+  return useQuery({
+    queryKey: [AI_AGENTS_QUERY_KEYS.requesterAccounts, spaceId, accountIds],
+    enabled: !!spaceId && accountIds.length > 0,
+    queryFn: async ({
+      signal,
+    }): Promise<{ installed: boolean; byAgentId: Map<string, AccountLookup> }> => {
+      const space = spaceId ?? 'default';
+      try {
+        // Reading the index first tells a space with no store from a store with no matching rows.
+        await esqlRecords(
+          data.search,
+          buildEntitiesByIdQuery(space, accountIds.slice(0, 1), 1),
+          'requester_probe',
+          signal
+        );
+      } catch (error) {
+        if (!signal?.aborted && isMissingIndexError(error))
+          return { installed: false, byAgentId: new Map() };
+        throw error;
+      }
+      const byAccountId = await readAccounts(data.search, space, accountIds, signal);
+      return {
+        installed: true,
+        byAgentId: new Map(
+          agentIds.flatMap((agentId): Array<[string, AccountLookup]> => {
+            const lookup = byAccountId.get(getRequesterAccountId(agentId) ?? '');
+            return lookup ? [[agentId, lookup]] : [];
+          })
+        ),
+      };
+    },
+  });
 };

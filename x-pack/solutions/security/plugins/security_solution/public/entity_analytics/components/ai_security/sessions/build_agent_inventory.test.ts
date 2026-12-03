@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { buildAgentInventory, type StoreAgentRow } from './build_agent_inventory';
+import {
+  buildAgentInventory,
+  withRequesterAccounts,
+  type StoreAgentRow,
+} from './build_agent_inventory';
+import { getRequesterAccountId } from '../utils';
 import type { AgentSessionStats } from '../types';
 
 const stats = (overrides: Partial<AgentSessionStats> = {}): AgentSessionStats => ({
@@ -87,5 +92,58 @@ describe('buildAgentInventory', () => {
     });
     expect(rows.map(({ entityId }) => entityId)).toEqual([install, avery]);
     expect(rows[0]).toMatchObject({ agentName: 'cursor', hostId: 'host-1', userName: 'ec2-user' });
+  });
+});
+
+describe('withRequesterAccounts', () => {
+  const avery = 'ai_agent:avery@example.org@claude_code';
+  const person = {
+    entityId: 'user:avery@example.org@okta',
+    name: 'Avery Quinn',
+    emails: [],
+    watchlistIds: [],
+  };
+
+  it("finds the person from the requester's user row for an agent the store has no row for", () => {
+    const { rows } = buildAgentInventory({
+      stats: new Map([[avery, stats()]]),
+      storeRows: [],
+      alertCounts: new Map(),
+    });
+    const [row] = withRequesterAccounts(
+      rows,
+      new Map([[avery, { hasRow: true, person, personRisk: 57 }]]),
+      getRequesterAccountId
+    );
+    expect(row.accountIds).toEqual(['user:avery@example.org@claude_code']);
+    expect(row.accounts).toEqual([{ person, emails: ['avery@example.org'], hasAccountRow: true }]);
+  });
+
+  it('leaves an agent with a store row, and one with no account row, as they are', () => {
+    const { rows } = buildAgentInventory({
+      stats: new Map([[avery, stats()]]),
+      storeRows: [storeRow(avery)],
+      alertCounts: new Map(),
+    });
+    expect(
+      withRequesterAccounts(
+        rows,
+        new Map([[avery, { hasRow: true, person }]]),
+        getRequesterAccountId
+      )
+    ).toEqual(rows);
+    const { rows: summaryRows } = buildAgentInventory({
+      stats: new Map([[avery, stats()]]),
+      storeRows: [],
+      alertCounts: new Map(),
+    });
+    expect(withRequesterAccounts(summaryRows, new Map(), getRequesterAccountId)).toEqual(
+      summaryRows
+    );
+  });
+
+  it('makes the account ID from an account agent ID, and none from an install', () => {
+    expect(getRequesterAccountId(avery)).toBe('user:avery@example.org@claude_code');
+    expect(getRequesterAccountId('ai_agent:claude_code@host-1@ec2-user@local')).toBeUndefined();
   });
 });

@@ -10,7 +10,10 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { TestProviders } from '../../../../common/mock';
 import { useFlyoutApi } from '../../../use_flyout_api';
 import { createFlyoutApiMock } from '../../../use_flyout_api.mock';
-import { useAiAgentContext } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agents';
+import {
+  useAiAgentContext,
+  useRequesterAccounts,
+} from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agents';
 import { useAiAgentSessions } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
 import { mockAgentContext, mockAgentIdentity, mockAgentRow } from './mocks';
 import { AiAgent } from '.';
@@ -137,6 +140,9 @@ describe('AiAgent', () => {
 
   it('opens an agent Entity Store has no row for from its sessions alone, with no graph, risk or related agents', () => {
     const entityId = 'ai_agent:avery.quinn@example.com@claude_code';
+    jest.mocked(useRequesterAccounts).mockReturnValue({
+      data: { installed: false, byAgentId: new Map() },
+    } as unknown as ReturnType<typeof useRequesterAccounts>);
     jest.mocked(useAiAgentContext).mockReturnValue({
       data: {
         people: [],
@@ -176,6 +182,62 @@ describe('AiAgent', () => {
     expect(screen.queryByTestId(AI_AGENT_TEST_IDS.relatedAgents)).not.toBeInTheDocument();
     expect(screen.queryByTestId(`${AI_AGENT_TEST_IDS.tabs}-graph`)).not.toBeInTheDocument();
     expect(screen.getByTestId(`${AI_AGENT_TEST_IDS.tabs}-activity`)).toBeInTheDocument();
+  });
+
+  it("finds the person from the requester's user row when the store holds users and no agents, and does not say the store is off", () => {
+    const entityId = 'ai_agent:avery.quinn@example.com@claude_code';
+    jest.mocked(useAiAgentContext).mockReturnValue({
+      data: {
+        people: [],
+        otherAgentsOnHost: [],
+        otherInstallsOnAccount: [],
+        identity: {
+          entityId,
+          agentName: 'claude_code',
+          hostId: '',
+          userName: '',
+          isAccountRow: true,
+        },
+      },
+      isLoading: false,
+      isError: false,
+    } as unknown as ReturnType<typeof useAiAgentContext>);
+    jest.mocked(useRequesterAccounts).mockReturnValue({
+      data: {
+        installed: true,
+        byAgentId: new Map([
+          [
+            entityId,
+            {
+              hasRow: true,
+              person: {
+                entityId: 'user:avery.quinn@example.com@okta',
+                name: 'Avery Quinn',
+                emails: ['avery.quinn@example.com'],
+                watchlistIds: [],
+              },
+              personRisk: 57.05,
+            },
+          ],
+        ]),
+      },
+    } as unknown as ReturnType<typeof useRequesterAccounts>);
+    jest.mocked(useAiAgentSessions).mockReturnValue({
+      data: { sessions: [{ id: 's1', summary: { sources: ['claude_code'] } }], truncated: false },
+      state: 'ready',
+    } as unknown as ReturnType<typeof useAiAgentSessions>);
+    render(
+      <TestProviders>
+        <AiAgent entityId={entityId} scopeId="scope" />
+      </TestProviders>
+    );
+    const person = screen.getByTestId(AI_AGENT_TEST_IDS.requesterPerson);
+    expect(person).toHaveTextContent('Avery Quinn');
+    expect(person).toHaveTextContent("Person's risk 57");
+    expect(screen.getByTestId(AI_AGENT_TEST_IDS.summaryWithoutRow)).not.toHaveTextContent(
+      'Not linked to a person'
+    );
+    expect(screen.queryByTestId(AI_AGENT_TEST_IDS.storeAdds)).not.toBeInTheDocument();
   });
 
   it("opens the full flyout for a person's tool, named for the person with their email under it", () => {

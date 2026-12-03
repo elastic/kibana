@@ -49,6 +49,7 @@ export const AGENT_ALERTS_MAX_ROWS = 100;
 export const AI_AGENTS_QUERY_KEYS = {
   inventory: 'ai-agents-inventory',
   context: 'ai-agent-context',
+  requesterAccounts: 'ai-agents-requester-accounts',
   alerts: 'ai-agent-alerts',
   sessions: 'ai-agent-sessions',
   sessionDetail: 'ai-agent-session-detail',

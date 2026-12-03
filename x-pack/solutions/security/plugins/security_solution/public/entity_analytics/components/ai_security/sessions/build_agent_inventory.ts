@@ -6,7 +6,12 @@
  */
 
 import type { AgentRow, AgentInventoryRow, AgentSessionStats, SignedInAccount } from '../types';
-import { getAccountEmail, getAgentIdentity } from '../utils';
+import {
+  getAccountEmail,
+  getAgentIdentity,
+  getSignedInAccounts,
+  type AccountLookup,
+} from '../utils';
 import type { AgentAlertCounts } from './agent_alerts';
 
 export type StoreAgentRow = AgentRow & { readonly accounts: readonly SignedInAccount[] };
@@ -81,3 +86,28 @@ export const buildAgentInventory = ({
     );
   return { rows, storeOnlyCount: storeRows.filter(({ entityId }) => !stats.has(entityId)).length };
 };
+
+/**
+ * Gives each agent the store has no row for the person its requester's user row resolves to. The
+ * requester's user ID is `user:{email}@{tool}`, so no agent row is needed. An agent with a store row
+ * keeps the people its row names.
+ */
+export const withRequesterAccounts = (
+  rows: readonly AgentInventoryRow[],
+  lookups: ReadonlyMap<string, AccountLookup>,
+  getAccountId: (agentId: string) => string | undefined
+): readonly AgentInventoryRow[] =>
+  rows.map((row) => {
+    const accountId = row.hasStoreRow ? undefined : getAccountId(row.entityId);
+    const lookup = lookups.get(row.entityId);
+    return accountId && lookup
+      ? {
+          ...row,
+          accountIds: [accountId],
+          accounts: getSignedInAccounts(
+            { accountIds: [accountId], accountEmails: row.accountEmails },
+            new Map([[accountId, lookup]])
+          ),
+        }
+      : row;
+  });

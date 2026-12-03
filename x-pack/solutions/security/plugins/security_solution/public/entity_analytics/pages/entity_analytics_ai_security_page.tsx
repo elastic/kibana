@@ -109,7 +109,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
   const spaceId = useSpaceId();
   const inventory = useAgentInventory();
   const approved = useApprovedLists();
-  const { rows, isLoading, isError, storeInstalled, storeOnlyCount } = inventory;
+  const { rows, isLoading, isError, storeInstalled, storeHasAgents, storeOnlyCount } = inventory;
   const { openAiAgentFlyout } = useFlyoutApi();
   const watchlistLookup = useWatchlistLookup();
   const sourceData = useSourceData();
@@ -344,7 +344,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
           <EuiSpacer size="s" />
           <AiAgentTiles
             tileIds={
-              storeInstalled
+              storeHasAgents
                 ? undefined
                 : approved.lists
                 ? [...STORE_FREE_TILES, 'unsanctioned']
@@ -395,7 +395,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
             }
           />
           <EuiSpacer size="m" />
-          {storeInstalled && !approved.lists && !isLoading && (
+          {storeHasAgents && !approved.lists && !isLoading && (
             <UnsanctionedSetupCallout
               watchlistId={unsanctionedWatchlistId}
               hasMemberRows={hasUnsanctionedRows}
@@ -434,6 +434,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
               alertsUnavailable={inventory.alertsUnavailable}
               sessionsState={statsState}
               storeInstalled={storeInstalled}
+              storeHasAgents={storeHasAgents}
               approvedLists={approved.lists}
               unsanctionedWatchlistId={unsanctionedWatchlistId}
               onOpenAgent={onOpenAgent}

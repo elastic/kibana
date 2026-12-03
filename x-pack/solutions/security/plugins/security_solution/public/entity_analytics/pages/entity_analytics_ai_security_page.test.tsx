@@ -168,6 +168,7 @@ const mockInventory = (overrides: Record<string, unknown>) =>
     storeOnlyCount: 0,
     detectionCounts: [],
     storeInstalled: true,
+    storeHasAgents: true,
     sessionsState: 'ready',
     isLoading: false,
     isError: false,
@@ -369,6 +370,7 @@ describe('EntityAnalyticsAiSecurityPage', () => {
   it('badges the agents outside the approved lists, and the Unsanctioned tile counts them, with no store', () => {
     mockInventory({
       storeInstalled: false,
+      storeHasAgents: false,
       rows: [
         row({ entityId: 'a1', agentName: 'claude_code', accountEmails: ['avery@example.org'] }),
         row({ entityId: 'a2', agentName: 'cursor', accountEmails: ['kim@example.org'] }),
@@ -413,7 +415,7 @@ describe('EntityAnalyticsAiSecurityPage', () => {
   });
 
   describe('where Entity Store is not installed', () => {
-    beforeEach(() => mockInventory({ storeInstalled: false }));
+    beforeEach(() => mockInventory({ storeInstalled: false, storeHasAgents: false }));
 
     it('shows the agents, with one line on what the store adds and no tile or column that needs it', () => {
       renderPage();
@@ -431,6 +433,7 @@ describe('EntityAnalyticsAiSecurityPage', () => {
     it('does not say the account was reported by Elastic Defend, which only means the store has no row', () => {
       mockInventory({
         storeInstalled: false,
+        storeHasAgents: false,
         rows: [
           row({
             entityId: 'no-row',
@@ -440,6 +443,53 @@ describe('EntityAnalyticsAiSecurityPage', () => {
       });
       renderPage();
       expect(screen.queryByTestId('aiAgentsTableReportedByDefend')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('where Entity Store holds users and no agents', () => {
+    beforeEach(() => mockInventory({ storeInstalled: true, storeHasAgents: false }));
+
+    it('shows no watchlist or risk column and no tile that needs agent rows, and does not tell the customer to turn the store on', () => {
+      renderPage();
+      expect(shownRowIds()).toHaveLength(2);
+      expect(screen.queryByTestId('aiSecurityStoreAdds')).not.toBeInTheDocument();
+      expect(screen.getByTestId('eaFaceliftSignalCard-suspiciousActivity')).toBeInTheDocument();
+      expect(screen.queryByTestId('eaFaceliftSignalCard-unsanctioned')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('eaFaceliftSignalCard-personWatchlists')).not.toBeInTheDocument();
+      expect(screen.queryByText('Watchlists')).not.toBeInTheDocument();
+      expect(screen.queryByText('Agent risk')).not.toBeInTheDocument();
+    });
+
+    it("shows the person found from the requester's user row", () => {
+      mockInventory({
+        storeInstalled: true,
+        storeHasAgents: false,
+        rows: [
+          row({
+            entityId: 'with-person',
+            accounts: [
+              {
+                emails: ['kim@example.org'],
+                hasAccountRow: true,
+                person: {
+                  entityId: 'user:kim@okta',
+                  name: 'Kim Lee',
+                  emails: [],
+                  watchlistIds: [],
+                },
+              },
+            ],
+          }),
+        ],
+      });
+      renderPage();
+      expect(screen.getByTestId('aiAgentsTableSignedInAs')).toHaveTextContent('Kim Lee');
+    });
+
+    it('shows the unsanctioned tile once the approved lists are set up, since it needs no agent row', () => {
+      mockApproved({ tools: new Set(['claude_code']), domains: new Set(['example.org']) });
+      renderPage();
+      expect(screen.getByTestId('eaFaceliftSignalCard-unsanctioned')).toBeInTheDocument();
     });
   });
 

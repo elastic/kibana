@@ -7,11 +7,12 @@
 
 import { useMemo } from 'react';
 import { getAgentAlertStats } from '../sessions/agent_alerts';
-import { buildAgentInventory } from '../sessions/build_agent_inventory';
+import { buildAgentInventory, withRequesterAccounts } from '../sessions/build_agent_inventory';
 import { getSessionsState, type SessionsState } from '../sessions/sessions_state';
 import { useSessionAlerts } from '../sessions/use_session_alerts';
 import type { AgentSessionStats } from '../types';
-import { useStoreAgents } from './use_ai_agents';
+import { useRequesterAccounts, useStoreAgents } from './use_ai_agents';
+import { getRequesterAccountId } from '../utils';
 import {
   useAgentSessionStats,
   useSessionRecords,
@@ -42,6 +43,10 @@ export const useAgentInventory = () => {
     () => getAgentAlertStats(sessions.data?.data ?? [], alerts.data ?? [], Date.now()),
     [sessions.data, alerts.data]
   );
+  // The requester's own user row, for agents the store has no row for. It is how a person is found
+  // when the store holds users and no agents.
+  const summaryAgentIds = useMemo(() => [...(stats.data?.data.keys() ?? [])], [stats.data]);
+  const requesters = useRequesterAccounts(summaryAgentIds);
   const inventory = useMemo(() => {
     const storeRows = store.data?.rows ?? [];
     if (!enabled) {
@@ -55,18 +60,26 @@ export const useAgentInventory = () => {
         storeOnlyCount: 0,
       };
     }
-    return buildAgentInventory({
+    const built = buildAgentInventory({
       stats: stats.data?.data ?? NO_STATS,
       storeRows,
       alertCounts: alertStats.counts,
     });
-  }, [enabled, store.data, stats.data, alertStats.counts]);
+    const lookups = requesters.data?.byAgentId;
+    if (!lookups?.size) return built;
+    return { ...built, rows: withRequesterAccounts(built.rows, lookups, getRequesterAccountId) };
+  }, [enabled, store.data, stats.data, alertStats.counts, requesters.data]);
   return {
     rows: inventory.rows,
     storeOnlyCount: inventory.storeOnlyCount,
     detectionCounts: alertStats.detections,
-    /** Entity Store is installed in the space. Risk, watchlists and the person need it. */
+    /** The space has an Entity Store index. */
     storeInstalled: store.data?.installed ?? false,
+    /**
+     * The store holds agent rows. Agent risk and watchlists exist only then, so a store with users
+     * and no agents shows neither.
+     */
+    storeHasAgents: (store.data?.rows.length ?? 0) > 0,
     sessionsState: state,
     isLoading: store.isLoading || (enabled && (stats.isLoading || sessions.isLoading)),
     isError: store.isError,
