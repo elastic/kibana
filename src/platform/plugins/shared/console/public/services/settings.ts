@@ -27,6 +27,11 @@ export const DEFAULT_SETTINGS = Object.freeze({
   selectedHost: null as string | null,
 });
 
+const LINE_HEIGHT_RATIO = 1.5;
+
+/** Derives the editor line height from the font size so text scales without clipping or gaps. */
+export const getLineHeight = (fontSize: number): number => Math.round(fontSize * LINE_HEIGHT_RATIO);
+
 export interface DevToolsSettings {
   fontSize: number;
   wrapMode: boolean;

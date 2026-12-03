@@ -34,6 +34,7 @@ import {
 } from '../../contexts';
 import { ContextMenu } from './components';
 import { useSetInputEditor } from '../../hooks';
+import { getLineHeight } from '../../../services';
 import { useActionStyles, useHighlightedLinesClassName } from './styles';
 
 const useStyles = () => {
@@ -299,6 +300,7 @@ export const MonacoEditor = ({
         links={true}
         options={{
           fontSize: settings.fontSize,
+          lineHeight: getLineHeight(settings.fontSize),
           wordWrap: settings.wrapMode === true ? 'on' : 'off',
           // Only let Enter accept an auto-triggered suggestion when accepting it would actually
           // change the text. Without this, a fully typed term (e.g. `?pretty`) keeps the widget
