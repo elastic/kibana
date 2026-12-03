@@ -36,7 +36,9 @@ describe('createVegaFilterActionHandler', () => {
     dataViews.find.mockImplementation(async (title: string) =>
       title === 'logs-*' ? [{ id: 'logs-id' } as DataView] : []
     );
-    dataViews.getDefault = jest.fn().mockResolvedValue({ id: 'default-id' } as DataView);
+    // no configured default: the fallback from getDefaultDataView must be used
+    dataViews.getDefault = jest.fn().mockResolvedValue(null);
+    dataViews.getDefaultDataView = jest.fn().mockResolvedValue({ id: 'default-id' } as DataView);
   });
 
   describe('kibanaAddFilter', () => {

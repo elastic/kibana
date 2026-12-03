@@ -53,17 +53,51 @@ export class ServerlessSearchPlugin implements Plugin<
       undefined,
       true
     );
-    const dataViewExists = await dataViewsService.get('default_all_data_id').catch(() => false);
-    if (!dataViewExists) {
-      const defaultDataViewExists = await dataViewsService.defaultDataViewExists();
-      if (!defaultDataViewExists) {
-        await dataViewsService.createAndSave({
-          allowNoIndex: false,
-          name: 'default:all-data',
-          title: '*,-.*',
-          id: 'default_all_data_id',
-        });
+    const dataViewExists = await dataViewsService.get('default_all_data_id').then(
+      () => true,
+      () => false
+    );
+    if (dataViewExists || (await dataViewsService.defaultDataViewExists())) return;
+    // Data views no longer become the default on creation, so set it explicitly, and before creating
+    // the view: if the write fails, nothing is created and the next startup retries both, while a
+    // completed bootstrap never touches the setting again (an admin may clear it on purpose).
+    // getDefault is null for an unset or stale setting only, so a valid default is kept, and a
+    // setting already pointing at the view (e.g. a pinned override) is left alone.
+    const previousDefaultId = await dataViewsService.getDefaultId();
+    const shouldSetDefault =
+      previousDefaultId !== 'default_all_data_id' && !(await dataViewsService.getDefault(false));
+    if (shouldSetDefault) {
+      await dataViewsService.setDefault('default_all_data_id', true);
+    }
+    try {
+      await dataViewsService.createAndSave({
+        allowNoIndex: false,
+        name: 'default:all-data',
+        title: '*,-.*',
+        id: 'default_all_data_id',
+      });
+    } catch (e) {
+      // another instance may have created the view meanwhile: that's the outcome we wanted
+      const createdElsewhere = await dataViewsService.get('default_all_data_id').then(
+        () => true,
+        () => false
+      );
+      if (createdElsewhere) return;
+      // don't leave the setting pointing at a view that was never created, unless it changed since
+      // (e.g. an admin picked a default meanwhile)
+      if (shouldSetDefault) {
+        try {
+          if ((await dataViewsService.getDefaultId()) === 'default_all_data_id') {
+            await dataViewsService.setDefault(previousDefaultId, true);
+          }
+        } catch (rollbackError) {
+          // without a successful check, overwriting could clobber a newer setting, so only report it
+          this.logger.warn(
+            `Could not verify or restore defaultIndex after failing to create the default data view; it may point to the missing "default_all_data_id": ${rollbackError.message}`
+          );
+        }
       }
+      throw e;
     }
     return;
   }
@@ -97,7 +131,9 @@ export class ServerlessSearchPlugin implements Plugin<
   }
 
   public start(core: CoreStart, { dataViews }: StartDependencies) {
-    this.createDefaultDataView(core, dataViews).catch(() => {});
+    this.createDefaultDataView(core, dataViews).catch((e) =>
+      this.logger.warn(`Failed to create the default data view: ${e.message}`)
+    );
     return {};
   }
 

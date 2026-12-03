@@ -13,6 +13,10 @@ export const DISCOVER_KBN_ARCHIVES = [
   'src/platform/test/functional/fixtures/kbn_archiver/discover/session_with_control.json',
 ];
 
+// `my-example-*` from `context_awareness.json`: the archives hold several data views, so pin the one
+// classic Discover opens instead of relying on the by-name fallback (which would pick `logstash-*`)
+export const DISCOVER_DEFAULT_DATA_VIEW_ID = '47fbfd7b-a51d-442b-86ff-b1529cf5b935';
+
 export const ES_ARCHIVES = [
   'src/platform/test/functional/fixtures/es_archiver/logstash_functional',
   'src/platform/test/functional/fixtures/es_archiver/discover/context_awareness',

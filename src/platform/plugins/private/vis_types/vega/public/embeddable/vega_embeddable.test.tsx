@@ -190,7 +190,7 @@ describe('vegaEmbeddableFactory', () => {
     coreStart = coreMock.createStart();
     mockOpenVegaLibraryEditor.mockReset();
     const dataViews = dataViewPluginMocks.createStartContract();
-    dataViews.getDefault = jest.fn(async (): Promise<DataView | null> => null);
+    dataViews.getDefaultDataView = jest.fn(async (): Promise<DataView | null> => null);
     setDataViews(dataViews);
     mockExtractIndexPatterns.mockReset();
     mockExtractIndexPatterns.mockResolvedValue([]);
@@ -205,7 +205,7 @@ describe('vegaEmbeddableFactory', () => {
 
   it('does not publish the default data view when the spec has none', async () => {
     const dataViews = dataViewPluginMocks.createStartContract();
-    dataViews.getDefault = jest.fn(async () => ({ id: 'default-view' }) as DataView);
+    dataViews.getDefaultDataView = jest.fn(async () => ({ id: 'default-view' }) as DataView);
     setDataViews(dataViews);
 
     const { api } = await buildEmbeddable({
@@ -213,14 +213,14 @@ describe('vegaEmbeddableFactory', () => {
     });
 
     await waitFor(() => expect(api.dataSources$.getValue()).toEqual([]));
-    expect(dataViews.getDefault).not.toHaveBeenCalled();
+    expect(dataViews.getDefaultDataView).not.toHaveBeenCalled();
   });
 
   it('keeps data views named by the spec', async () => {
     const fromSpec = [{ id: 'spec-view' }] as DataView[];
     mockExtractIndexPatterns.mockResolvedValue(fromSpec);
     const dataViews = dataViewPluginMocks.createStartContract();
-    dataViews.getDefault = jest.fn(async () => ({ id: 'default-view' }) as DataView);
+    dataViews.getDefaultDataView = jest.fn(async () => ({ id: 'default-view' }) as DataView);
     setDataViews(dataViews);
 
     const { api } = await buildEmbeddable({
@@ -228,7 +228,7 @@ describe('vegaEmbeddableFactory', () => {
     });
 
     await waitFor(() => expect(api.dataSources$.getValue()).toEqual(fromSpec));
-    expect(dataViews.getDefault).not.toHaveBeenCalled();
+    expect(dataViews.getDefaultDataView).not.toHaveBeenCalled();
   });
 
   it('serializes and applies its state', async () => {
@@ -568,7 +568,7 @@ describe('vegaEmbeddableFactory', () => {
   it('gives the editor the default data view', async () => {
     const defaultDataView = { id: 'default-view' } as DataView;
     const dataViews = dataViewPluginMocks.createStartContract();
-    dataViews.getDefault = jest.fn(async () => defaultDataView);
+    dataViews.getDefaultDataView = jest.fn(async () => defaultDataView);
     setDataViews(dataViews);
 
     const { api } = await buildEmbeddable();

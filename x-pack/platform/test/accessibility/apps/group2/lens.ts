@@ -43,9 +43,12 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
       await kibanaServer.importExport.load(
         'x-pack/platform/test/functional/fixtures/kbn_archives/lens/lens_basic.json'
       );
+      // the archive has several data views, so pin the one a new Lens chart opens
+      await kibanaServer.uiSettings.update({ defaultIndex: 'logstash-*' });
     });
 
     after(async () => {
+      await kibanaServer.uiSettings.unset('defaultIndex');
       await esArchiver.unload('x-pack/platform/test/fixtures/es_archives/logstash_functional');
       await kibanaServer.importExport.unload(
         'x-pack/platform/test/functional/fixtures/kbn_archives/lens/lens_basic.json'

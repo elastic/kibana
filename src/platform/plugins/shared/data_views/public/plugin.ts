@@ -105,8 +105,6 @@ export class DataViewsPublicPlugin implements Plugin<
       },
       getCanSave: () => Promise.resolve(application.capabilities.indexPatterns.save === true),
       getCanSaveSync: () => application.capabilities.indexPatterns.save === true,
-      getCanSaveAdvancedSettings: () =>
-        Promise.resolve(application.capabilities.advancedSettings.save === true),
       getIndices: (props) =>
         getIndices({
           ...props,

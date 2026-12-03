@@ -31,9 +31,12 @@ spaceTest.describe(
       // so the matrix only asserts visibility — see the comment on
       // `SAVED_QUERY_UI_MATRIX` for why that's intentional.
       await scoutSpace.savedObjects.load(testData.KBN_ARCHIVES.SAVED_QUERY_BUNDLE);
+      // the bundle has several data views, so pin the one Discover opens
+      await scoutSpace.uiSettings.setDefaultIndex('logstash-*');
     });
 
     spaceTest.afterAll(async ({ scoutSpace }) => {
+      await scoutSpace.uiSettings.unset('defaultIndex');
       await scoutSpace.savedObjects.cleanStandardList();
     });
 

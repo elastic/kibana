@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
 import { set } from '@kbn/safer-lodash-set';
 import { defaults } from 'lodash';
 import { DataViewsService, DataView, DataViewLazy } from '.';
@@ -116,7 +117,6 @@ describe('IndexPatterns', () => {
       onError: () => {},
       onRedirectNoIndexPattern: () => {},
       getCanSave: () => Promise.resolve(true),
-      getCanSaveAdvancedSettings: () => Promise.resolve(true),
       scriptedFieldsEnabled: true,
     });
 
@@ -129,7 +129,6 @@ describe('IndexPatterns', () => {
       onError: () => {},
       onRedirectNoIndexPattern: () => {},
       getCanSave: () => Promise.resolve(false),
-      getCanSaveAdvancedSettings: () => Promise.resolve(false),
       scriptedFieldsEnabled: true,
     });
   });
@@ -580,7 +579,8 @@ describe('IndexPatterns', () => {
     indexPatterns.setDefault = jest.fn();
     await indexPatterns.createAndSave({ title });
     expect(indexPatterns.createSavedObject).toHaveBeenCalled();
-    expect(indexPatterns.setDefault).toHaveBeenCalled();
+    expect(indexPatterns.setDefault).not.toHaveBeenCalled();
+    expect(uiSettings.set).not.toHaveBeenCalled();
   });
 
   test('createAndSave DataViewLazy', async () => {
@@ -591,7 +591,8 @@ describe('IndexPatterns', () => {
     indexPatterns.setDefault = jest.fn();
     await indexPatterns.createAndSaveDataViewLazy({ title });
     expect(indexPatterns.createSavedObject).toHaveBeenCalled();
-    expect(indexPatterns.setDefault).toHaveBeenCalled();
+    expect(indexPatterns.setDefault).not.toHaveBeenCalled();
+    expect(uiSettings.set).not.toHaveBeenCalled();
   });
 
   test('createAndSave will throw if insufficient access', async () => {
@@ -764,7 +765,8 @@ describe('IndexPatterns', () => {
       expect(indexPatterns.refreshFields).not.toHaveBeenCalled();
       // make sure we're not pulling from cache
       expect(savedObjectsClient.get).toHaveBeenCalledTimes(1);
-      expect(savedObjectsClient.find).toHaveBeenCalledTimes(1);
+      // a configured default is a single get, no listing
+      expect(savedObjectsClient.find).not.toHaveBeenCalled();
     });
 
     test('gets default data view lazy', async () => {
@@ -793,6 +795,7 @@ describe('IndexPatterns', () => {
         await indexPatterns.getDefaultDataView({ refreshFields, displayErrors })
       ).toBeInstanceOf(DataView);
       expect(savedObjectsClient.get).toHaveBeenCalledTimes(1);
+      // the instance is already cached, so the list confirms it still exists
       expect(savedObjectsClient.find).toHaveBeenCalledTimes(1);
 
       expect(indexPatterns.get).toHaveBeenCalledWith(
@@ -814,6 +817,7 @@ describe('IndexPatterns', () => {
 
       expect(await indexPatterns.getDefaultDataView()).toBeInstanceOf(DataView);
       expect(savedObjectsClient.get).toHaveBeenCalledTimes(1);
+      // the instance is already cached, so the list confirms it still exists
       expect(savedObjectsClient.find).toHaveBeenCalledTimes(1);
 
       expect(indexPatterns.get).toHaveBeenCalledWith(indexPatternObj.id, true, undefined);
@@ -823,6 +827,9 @@ describe('IndexPatterns', () => {
     test('returns undefined if no data views exist', async () => {
       uiSettings.get = jest.fn().mockResolvedValue('foo');
       savedObjectsClient.find = jest.fn().mockResolvedValue([]);
+      savedObjectsClient.get = jest
+        .fn()
+        .mockRejectedValue(Object.assign(new Error('Not found'), { statusCode: 404 }));
 
       expect(await indexPatterns.getDefaultDataView()).toBeNull();
     });
@@ -836,30 +843,100 @@ describe('IndexPatterns', () => {
 
     test("default doesn't exist, grabs another data view", async () => {
       uiSettings.get = jest.fn().mockResolvedValue('foo');
-      savedObjectsClient.find = jest.fn().mockResolvedValue([indexPatternObj]);
-
-      savedObjectsClient.get = jest.fn().mockResolvedValue({
-        id: 'bar',
-        version: 'foo',
-        attributes: {
-          title: 'something',
+      savedObjectsClient.find = jest.fn().mockResolvedValue([
+        {
+          id: 'bar',
+          version: 'a',
+          attributes: { title: 'something' },
         },
+      ]);
+
+      savedObjectsClient.get = jest.fn().mockImplementation(async (id: string) => {
+        if (id === 'foo') throw Object.assign(new Error('Not found'), { statusCode: 404 });
+        return { id: 'bar', version: 'foo', attributes: { title: 'something' } };
       });
 
-      expect(await indexPatterns.getDefaultDataView()).toBeInstanceOf(DataView);
-      // make sure we're not pulling from cache
-      expect(savedObjectsClient.get).toHaveBeenCalledTimes(1);
+      const dataViewResult = await indexPatterns.getDefaultDataView();
+      expect(dataViewResult).toBeInstanceOf(DataView);
+      expect(dataViewResult?.id).toBe('bar');
+      // make sure we're not pulling from cache; 'foo' is probed once as a possible alias
+      expect(savedObjectsClient.get).toHaveBeenCalledTimes(2);
       expect(savedObjectsClient.find).toHaveBeenCalledTimes(1);
-      expect(uiSettings.remove).toHaveBeenCalledTimes(1);
-      expect(uiSettings.set).toHaveBeenCalledTimes(1);
+      expect(uiSettings.remove).toHaveBeenCalledTimes(0);
+      expect(uiSettings.set).toHaveBeenCalledTimes(0);
+    });
+
+    test('falls back to another view when a listed default returns not found', async () => {
+      uiSettings.get = jest.fn().mockResolvedValue('deleted');
+      // stale list: 'deleted' is still listed, and is listed first
+      savedObjectsClient.find = jest.fn().mockResolvedValue([
+        {
+          id: 'deleted',
+          version: 'a',
+          attributes: { title: 'deleted' },
+        },
+        {
+          id: 'other',
+          version: 'a',
+          attributes: { title: 'other' },
+        },
+      ]);
+      savedObjectsClient.get = jest.fn().mockImplementation(async (id: string) => {
+        if (id === 'other') return { id: 'other', version: 'a', attributes: { title: 'other' } };
+        throw Object.assign(new Error('Not found'), { statusCode: 404 });
+      });
+      await indexPatterns.getCache();
+
+      expect((await indexPatterns.getDefaultDataView())?.id).toBe('other');
+    });
+
+    test('does not return a cached default deleted elsewhere after clearCache', async () => {
+      uiSettings.get = jest.fn().mockResolvedValue('gone');
+      savedObjectsClient.get = jest
+        .fn()
+        .mockResolvedValue({ id: 'gone', version: 'a', attributes: { title: 'gone' } });
+      expect((await indexPatterns.getDefaultDataView())?.id).toBe('gone');
+
+      // deleted in another tab: the list refreshes empty, the instance cache still holds it
+      savedObjectsClient.find = jest.fn().mockResolvedValue([]);
+      indexPatterns.clearCache();
+
+      expect(await indexPatterns.getDefaultDataView()).toBeNull();
+    });
+
+    test('skips the configured default when the loaded list lacks it', async () => {
+      uiSettings.get = jest.fn().mockResolvedValue('stale');
+      savedObjectsClient.find = jest.fn().mockResolvedValue([
+        {
+          id: 'other',
+          version: 'a',
+          attributes: { title: 'other' },
+        },
+      ]);
+      savedObjectsClient.get = jest
+        .fn()
+        .mockResolvedValue({ id: 'other', version: 'a', attributes: { title: 'other' } });
+      await indexPatterns.getCache();
+
+      expect((await indexPatterns.getDefaultDataView())?.id).toBe('other');
+      expect(savedObjectsClient.get).toHaveBeenCalledTimes(1);
+      expect(savedObjectsClient.get).toHaveBeenCalledWith('other');
     });
 
     test("when default exists, it isn't overridden with first data view", async () => {
       uiSettings.get = jest.fn().mockResolvedValue('id2');
 
       savedObjectsClient.find = jest.fn().mockResolvedValue([
-        { id: 'id1', version: 'a', attributes: { title: 'title' } },
-        { id: 'id2', version: 'a', attributes: { title: 'title' } },
+        {
+          id: 'id1',
+          version: 'a',
+          attributes: { title: 'title' },
+        },
+        {
+          id: 'id2',
+          version: 'a',
+          attributes: { title: 'title' },
+        },
       ]);
 
       savedObjectsClient.get = jest
@@ -874,8 +951,39 @@ describe('IndexPatterns', () => {
 
       // make sure we're not pulling from cache
       expect(savedObjectsClient.get).toHaveBeenCalledTimes(1);
-      expect(savedObjectsClient.find).toHaveBeenCalledTimes(1);
+      // a configured default is a single get, no listing
+      expect(savedObjectsClient.find).not.toHaveBeenCalled();
       expect(uiSettings.remove).toHaveBeenCalledTimes(0);
+      expect(uiSettings.set).toHaveBeenCalledTimes(0);
+    });
+
+    test.each([
+      ['name', ['b', 'a', 'c'], 'a'],
+      ['title when the name is empty', ['t-b', 't-a', 't-c'], 't-a'],
+      ['id when names tie', ['z', 'y', 'x'], 'x'],
+    ])('falls back to the first data view sorted by %s', async (_, ids, expectedId) => {
+      uiSettings.get = jest.fn().mockResolvedValue(null);
+      const attributesById: Record<string, { title: string; name?: string }> = {
+        b: { title: 'zzz', name: 'Beta' },
+        a: { title: 'yyy', name: 'Alpha' },
+        c: { title: 'xxx', name: 'Gamma' },
+        't-b': { title: 'beta-*', name: '' },
+        't-a': { title: 'alpha-*' },
+        't-c': { title: 'gamma-*' },
+        z: { title: 'same' },
+        y: { title: 'same' },
+        x: { title: 'same' },
+      };
+      savedObjectsClient.find = jest
+        .fn()
+        .mockResolvedValue(ids.map((id) => ({ id, version: 'a', attributes: attributesById[id] })));
+      savedObjectsClient.get = jest
+        .fn()
+        .mockImplementation((id: string) =>
+          Promise.resolve({ id, version: 'a', attributes: attributesById[id] })
+        );
+
+      expect((await indexPatterns.getDefaultDataView())?.id).toBe(expectedId);
       expect(uiSettings.set).toHaveBeenCalledTimes(0);
     });
 
@@ -904,6 +1012,45 @@ describe('IndexPatterns', () => {
       expect(defaultDataViewResult).toBeInstanceOf(DataView);
       expect(defaultDataViewResult?.id).toBe('id1');
       expect(uiSettings.set).toHaveBeenCalledTimes(0);
+    });
+  });
+
+  describe('getDefault', () => {
+    beforeEach(() => {
+      indexPatterns.clearCache();
+      jest.clearAllMocks();
+    });
+
+    test('returns null when the configured default no longer exists', async () => {
+      uiSettings.get = jest.fn().mockResolvedValue('deleted-id');
+      savedObjectsClient.get = jest
+        .fn()
+        .mockRejectedValue(Object.assign(new Error('Not Found'), { statusCode: 404 }));
+
+      expect(await indexPatterns.getDefault()).toBeNull();
+    });
+
+    test('returns null when the browser wrapper throws SavedObjectNotFound', async () => {
+      uiSettings.get = jest.fn().mockResolvedValue('deleted-id');
+      savedObjectsClient.get = jest
+        .fn()
+        .mockRejectedValue(new SavedObjectNotFound({ type: 'data view', id: 'deleted-id' }));
+
+      expect(await indexPatterns.getDefault()).toBeNull();
+    });
+
+    test('rethrows errors other than not found', async () => {
+      uiSettings.get = jest.fn().mockResolvedValue('some-id');
+      savedObjectsClient.get = jest.fn().mockRejectedValue(new Error('network down'));
+
+      await expect(indexPatterns.getDefault()).rejects.toThrow('network down');
+    });
+
+    test('returns null when no default is configured', async () => {
+      uiSettings.get = jest.fn().mockResolvedValue(null);
+
+      expect(await indexPatterns.getDefault()).toBeNull();
+      expect(savedObjectsClient.get).toHaveBeenCalledTimes(0);
     });
   });
 
