@@ -6,7 +6,7 @@
  */
 
 import { RE2JS } from 're2js';
-import { compileValuePattern } from './value_pattern';
+import { compileValuePattern, MAX_VALUE_PATTERN_PROGRAM_SIZE } from './value_pattern';
 
 describe('compileValuePattern', () => {
   it('compiles a pattern with RE2', () => {
@@ -27,4 +27,11 @@ describe('compileValuePattern', () => {
       expect(compileValuePattern(pattern)).toBeNull();
     }
   );
+
+  it('returns null for a pattern that RE2 compiles but whose program exceeds the size limit', () => {
+    const oversized = '[a-z]{1,1000}[0-9]{1,1000}';
+
+    expect(RE2JS.compile(oversized).programSize()).toBeGreaterThan(MAX_VALUE_PATTERN_PROGRAM_SIZE);
+    expect(compileValuePattern(oversized)).toBeNull();
+  });
 });
