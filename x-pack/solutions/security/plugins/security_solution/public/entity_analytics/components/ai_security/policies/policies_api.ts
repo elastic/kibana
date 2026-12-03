@@ -150,11 +150,12 @@ export const previewPolicyChange = (
 
 export const readPolicyFindingsApi = (
   http: HttpSetup,
+  since: Readonly<Record<string, string>>,
   signal?: AbortSignal
 ): Promise<PolicyFindingsResponse> =>
   http.post(AI_POLICIES_FINDINGS_URL, {
     version: API_VERSIONS.internal.v1,
-    body: JSON.stringify({}),
+    body: JSON.stringify({ since }),
     signal,
   });
 

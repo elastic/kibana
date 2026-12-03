@@ -86,4 +86,14 @@ describe('readPolicyFindings', () => {
       term: { space_id: 'demo' },
     });
   });
+
+  it('reads only what a rule found since it was created', async () => {
+    const search = jest.fn().mockResolvedValue({ aggregations: { actions: { buckets: [] } } });
+    await readPolicyFindings({
+      esClient: { search } as never,
+      spaceId: 'demo',
+      since: { 'ai-security-demo-claude-code-outside-domain': '2026-12-03T10:00:00.000Z' },
+    });
+    expect(JSON.stringify(search.mock.calls[0][0].query)).toContain('2026-12-03T10:00:00.000Z');
+  });
 });
