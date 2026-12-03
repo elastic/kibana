@@ -724,4 +724,3 @@ export const operationDefinitionMap: Record<string, GenericOperationDefinition> 
     (definitionMap, definition) => ({ ...definitionMap, [definition.type]: definition }),
     {}
   );
-
