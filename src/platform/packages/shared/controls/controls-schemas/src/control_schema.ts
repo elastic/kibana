@@ -27,8 +27,8 @@ export const pinnedDataControlProps = {
       .meta({
         openapi: { availability: { stability: 'stable', since: '9.7.0' } },
         description:
-          'When `true`, dashboard panels do not render until a selection is made in the control. ' +
-          'If the dashboard does not auto-apply filters, the selection must also be applied before panels render.',
+          'When `true`, dashboard panels do not render while the control has no selection. ' +
+          "If the dashboard's `auto_apply_filters` option is `false`, the selection must also be applied before panels render.",
       })
   ),
 };
