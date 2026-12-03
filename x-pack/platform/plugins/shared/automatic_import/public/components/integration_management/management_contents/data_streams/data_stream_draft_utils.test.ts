@@ -64,15 +64,9 @@ describe('isFixableInTable', () => {
     expect(isFixableInTable(failure('bytes'), fieldMappings)).toBe(true);
   });
 
-  it('is false for a field the Table does not list yet', () => {
+  it('is false for an unlisted field, an ECS field, an approved data stream or an approved type', () => {
     expect(isFixableInTable(failure('new.field'), fieldMappings)).toBe(false);
-  });
-
-  it('is false for an ECS field', () => {
     expect(isFixableInTable(failure('@timestamp'), fieldMappings)).toBe(false);
-  });
-
-  it('is false for an approved data stream or an error about an approved type', () => {
     expect(isFixableInTable(failure('bytes'), fieldMappings, true)).toBe(false);
     expect(
       isFixableInTable(

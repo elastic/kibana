@@ -86,29 +86,23 @@ describe('collectConversionErrors', () => {
     ).toEqual([convertFailed('bytes')]);
   });
 
-  it('blames the first generated processor that left its value unconverted when the failing processor is unknown', () => {
-    expect(
-      collectConversionErrors({
-        overrides,
-        baseDocuments,
-        finalResponse: taglessFailure,
-        finalPipeline,
-        failingTags: new Map([[1, undefined]]),
-      })
-    ).toEqual([convertFailed('bytes')]);
-  });
-
-  it('treats a non-generated failing processor as unknown', () => {
-    expect(
-      collectConversionErrors({
-        overrides,
-        baseDocuments,
-        finalResponse: taglessFailure,
-        finalPipeline,
-        failingTags: new Map([[1, 'user_script']]),
-      })
-    ).toEqual([convertFailed('bytes')]);
-  });
+  it.each([
+    ['unknown', undefined],
+    ['not generated', 'user_script'],
+  ])(
+    'blames the first generated processor that left its value unconverted when the failing processor is %s',
+    (_, failingTag) => {
+      expect(
+        collectConversionErrors({
+          overrides,
+          baseDocuments,
+          finalResponse: taglessFailure,
+          finalPipeline,
+          failingTags: new Map([[1, failingTag]]),
+        })
+      ).toEqual([convertFailed('bytes')]);
+    }
+  );
 
   it('blames every edited field with a value when the failed document is not returned', () => {
     expect(

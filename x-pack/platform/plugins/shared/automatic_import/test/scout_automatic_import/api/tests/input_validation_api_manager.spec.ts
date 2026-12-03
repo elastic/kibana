@@ -21,7 +21,7 @@
  *
  * Payload size / abuse guards (see OpenAPI + Zod in `common/model/`): e.g. upload `samples` max
  * 1000 lines; create `dataStreams` max 50; approve `categories` required, min 1 / max 50;
- * PUT .../edits pipeline string max 10MB, object `processors` max 10000, and `changes` max 1000.
+ * PUT .../edits pipeline string max 4MiB, object `processors` max 10000, and `changes` max 1000.
  */
 
 import { tags } from '@kbn/scout';
@@ -344,23 +344,6 @@ apiTest.describe(
       expect(response).toHaveStatusCode(400);
       expect(scoutApiErrorText(response.body)).toContain('changes');
     });
-
-    apiTest(
-      'PUT .../edits: rejects a non-boolean acknowledge_breaking_changes',
-      async ({ apiClient }) => {
-        const response = await apiClient.put(`${dsBasePath}/${VALIDATION_DS_ID}/edits`, {
-          headers: { ...COMMON_API_HEADERS, ...cookieHeader },
-          body: {
-            ingest_pipeline: { processors: [] },
-            version: 'WzEsMV0=',
-            acknowledge_breaking_changes: 'yes',
-          },
-          responseType: 'json',
-        });
-        expect(response).toHaveStatusCode(400);
-        expect(scoutApiErrorText(response.body)).toContain('acknowledge_breaking_changes');
-      }
-    );
 
     apiTest('PUT /integrations: rejects more than 50 data streams', async ({ apiClient }) => {
       const integrationId = 'scout_oversized_ds_list';

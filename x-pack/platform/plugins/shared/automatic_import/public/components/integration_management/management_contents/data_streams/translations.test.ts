@@ -8,13 +8,10 @@
 import { EDIT_PIPELINE_FLYOUT } from './translations';
 
 describe('EDIT_PIPELINE_FLYOUT field lists', () => {
-  it('describes a single dropped field type change', () => {
+  it('lists one or several dropped field type changes', () => {
     expect(EDIT_PIPELINE_FLYOUT.droppedFieldTypesDescription(['a'])).toBe(
       'The ingest pipeline no longer produces a.'
     );
-  });
-
-  it('lists several dropped field type changes', () => {
     expect(EDIT_PIPELINE_FLYOUT.droppedFieldTypesDescription(['a', 'b', 'c'])).toBe(
       'The ingest pipeline no longer produces a, b, and c.'
     );

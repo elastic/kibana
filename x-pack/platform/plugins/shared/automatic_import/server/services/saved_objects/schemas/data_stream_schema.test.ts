@@ -31,26 +31,13 @@ const attributes = {
 };
 
 describe('data stream saved object schemas', () => {
-  it('keeps create schemas strict across model versions', () => {
+  it('keeps create schemas strict across model versions, accepting override types no longer supported', () => {
+    const removedType = [{ name: 'field', type: 'a_removed_type', original_type: 'keyword' }];
+
     expect(() => dataStreamSchemaV1.validate(attributes)).toThrow(/field_type_overrides/);
     expect(dataStreamSchemaV2.validate(attributes).field_type_overrides).toEqual(
       attributes.field_type_overrides
     );
-  });
-
-  it('strips the newer top-level field for older model versions', () => {
-    const v1ForwardCompatibility = dataStreamSchemaV1.extends({}, { unknowns: 'ignore' });
-    const v2ForwardCompatibility = dataStreamSchemaV2.extends({}, { unknowns: 'ignore' });
-
-    expect(v1ForwardCompatibility.validate(attributes)).not.toHaveProperty('field_type_overrides');
-    expect(v2ForwardCompatibility.validate(attributes).field_type_overrides).toEqual(
-      attributes.field_type_overrides
-    );
-  });
-
-  it('accepts stored override types that are no longer supported', () => {
-    const removedType = [{ name: 'field', type: 'a_removed_type', original_type: 'keyword' }];
-
     expect(
       dataStreamSchemaV2.validate({ ...attributes, field_type_overrides: removedType })
         .field_type_overrides

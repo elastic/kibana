@@ -187,25 +187,6 @@ describe('syncFieldTypeProcessors', () => {
     ]);
   });
 
-  it('rejects a generated convert retyped to integer, which the editor does not offer', () => {
-    expect(
-      readBackFieldTypeProcessors(
-        {
-          processors: [
-            {
-              convert: {
-                tag: 'automatic_import_field_type:source.bytes',
-                field: 'source.bytes',
-                type: 'integer',
-              },
-            },
-          ],
-        },
-        [{ name: 'source.bytes', type: 'long', original_type: 'keyword' }]
-      )
-    ).toEqual({ changes: [], errors: [{ name: 'source.bytes', issue: 'invalid_convert_type' }] });
-  });
-
   it('converts arrays of plain values without foreach', () => {
     const pipeline = syncFieldTypeProcessors(
       { processors: [] },
@@ -253,30 +234,7 @@ describe('syncFieldTypeProcessors', () => {
     ]);
   });
 
-  it('rewrites a generated description for the current type and replaces the old text', () => {
-    const generated = (description: string) => ({
-      processors: [
-        {
-          convert: {
-            tag: 'automatic_import_field_type:source.bytes',
-            field: 'source.bytes',
-            type: 'long',
-            description,
-          },
-        },
-      ],
-    });
-    const fieldTypes = [{ name: 'source.bytes', type: 'double', original_type: 'keyword' }];
-    const expected = 'Converts source.bytes to match its double field type.';
-
-    for (const description of ['Converts source.bytes to match its long field type.']) {
-      const [processor] = syncFieldTypeProcessors(generated(description), fieldTypes, [])
-        .processors as Array<{ convert: { description: string } }>;
-      expect(processor.convert.description).toBe(expected);
-    }
-  });
-
-  it('rewrites a generated description for a field name with spaces', () => {
+  it('rewrites a generated description for the current type, including field names with spaces', () => {
     const [processor] = syncFieldTypeProcessors(
       {
         processors: [
@@ -421,17 +379,20 @@ describe('readBackFieldTypeProcessors', () => {
   });
 
   it('rejects convert types that do not map to a field type', () => {
-    expect(readBackFieldTypeProcessors({ processors: [convert('auto')] }, fieldTypes)).toEqual({
+    const invalid = {
       changes: [],
       errors: [{ name: 'source.bytes', issue: 'invalid_convert_type' }],
-    });
-  });
+    };
 
-  it('reports invalid generated processors even for fields that are not read back', () => {
-    expect(readBackFieldTypeProcessors({ processors: [convert('auto')] }, [])).toEqual({
-      changes: [],
-      errors: [{ name: 'source.bytes', issue: 'invalid_convert_type' }],
-    });
+    expect(readBackFieldTypeProcessors({ processors: [convert('auto')] }, fieldTypes)).toEqual(
+      invalid
+    );
+    // `integer` isn't offered by the editor, so a convert retyped to it can't be read back.
+    expect(readBackFieldTypeProcessors({ processors: [convert('integer')] }, fieldTypes)).toEqual(
+      invalid
+    );
+    // Reported even for fields that aren't read back.
+    expect(readBackFieldTypeProcessors({ processors: [convert('auto')] }, [])).toEqual(invalid);
   });
 
   it('rejects duplicate generated processors for one field', () => {

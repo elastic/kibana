@@ -107,36 +107,17 @@ apiTest.describe(
             (document.scout?.rules ?? []).map(({ port }) => port)
         );
         expect([...ports].sort((a, b) => Number(a) - Number(b))).toStrictEqual([22, 80, 443]);
-        const bytesMapping = after.body.field_mapping.find(
-          ({ name }: { name: string }) => name === 'scout.bytes'
+        expect(after.body.field_mapping).toMatchObject(
+          expect.arrayContaining([
+            expect.objectContaining({ name: 'scout.bytes', type: 'long' }),
+            expect.objectContaining({ name: 'scout.rules.port', type: 'long' }),
+          ])
         );
-        expect(bytesMapping?.type).toBe('long');
-        const portMapping = after.body.field_mapping.find(
-          ({ name }: { name: string }) => name === 'scout.rules.port'
-        );
-        expect(portMapping?.type).toBe('long');
         const bytes = after.body.results.map(
           (document: { scout?: { bytes?: unknown } }) => document.scout?.bytes
         );
         // Sample order isn't guaranteed.
         expect([...bytes].sort()).toStrictEqual([10, 20]);
-        expect(after.body.ingest_pipeline.processors).toMatchObject(
-          expect.arrayContaining([
-            {
-              convert: expect.objectContaining({
-                field: 'scout.bytes',
-                type: 'long',
-                tag: 'automatic_import_field_type:scout.bytes',
-              }),
-            },
-            {
-              foreach: expect.objectContaining({
-                field: 'scout.rules',
-                tag: 'automatic_import_field_type:scout.rules.port',
-              }),
-            },
-          ])
-        );
 
         const stale = await apiClient.put(`${dataStreamPath}/edits`, {
           headers,

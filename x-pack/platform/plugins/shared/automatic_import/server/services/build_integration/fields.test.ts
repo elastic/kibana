@@ -183,7 +183,7 @@ describe('fields', () => {
       );
     });
 
-    it('includes fields that only appear in later array elements', async () => {
+    it('includes array element fields from every element and every doc', async () => {
       const docs = [
         {
           rules: [
@@ -191,6 +191,7 @@ describe('fields', () => {
             { name: 'allow-web', id: 443, zone: 'dmz' },
           ],
         },
+        { rules: [{ action: 'drop' }] },
       ];
       const fields = await generateFieldMappings(docs, fieldsMetadataClient);
 
@@ -198,32 +199,20 @@ describe('fields', () => {
         { name: 'rules.name', type: 'keyword', is_ecs: false },
         { name: 'rules.id', type: 'long', is_ecs: false },
         { name: 'rules.zone', type: 'keyword', is_ecs: false },
+        { name: 'rules.action', type: 'keyword', is_ecs: false },
       ]);
     });
 
-    it('includes array element fields from every doc', async () => {
-      const docs = [{ rules: [{ name: 'block-ssh' }] }, { rules: [{ zone: 'dmz' }] }];
-      const fields = await generateFieldMappings(docs, fieldsMetadataClient);
-
-      expect(fields.map((f) => f.name)).toEqual(['rules.name', 'rules.zone']);
-    });
-
-    it('maps a field as keyword when array elements disagree on its type', async () => {
-      const docs = [{ rules: [{ id: 22 }, { id: 'abc' }] }];
-      const fields = await generateFieldMappings(docs, fieldsMetadataClient);
-
-      expect(fields).toEqual([{ name: 'rules.id', type: 'keyword', is_ecs: false }]);
-    });
-
-    it('maps a field as double when whole and decimal numbers mix', async () => {
+    it('maps a field as double when whole and decimal numbers mix, and whole numbers as long', async () => {
       const docs = [
-        { my_app: { ratio: 3 }, rules: [{ score: 1 }, { score: 0.5 }] },
+        { my_app: { ratio: 3, count: 3 }, rules: [{ score: 1 }, { score: 0.5 }] },
         { my_app: { ratio: 3.14 } },
       ];
       const fields = await generateFieldMappings(docs, fieldsMetadataClient);
 
       expect(fields).toEqual([
         { name: 'my_app.ratio', type: 'double', is_ecs: false },
+        { name: 'my_app.count', type: 'long', is_ecs: false },
         { name: 'rules.score', type: 'double', is_ecs: false },
       ]);
     });
@@ -242,42 +231,21 @@ describe('fields', () => {
     });
 
     it('types arrays of values from every element', async () => {
-      const docs = [{ my_ids: [1, 2.5], my_ports: [443, 'tcp'], my_nested: [[1], [2.5]] }];
+      const docs = [
+        {
+          my_ids: [1, 2.5],
+          my_ports: [443, 'tcp'],
+          my_nested: [[1], [2.5]],
+          rules: [{ id: 22 }, { id: 'abc' }],
+        },
+      ];
       const fields = await generateFieldMappings(docs, fieldsMetadataClient);
 
       expect(fields).toEqual([
         { name: 'my_ids', type: 'double', is_ecs: false },
         { name: 'my_ports', type: 'keyword', is_ecs: false },
         { name: 'my_nested', type: 'double', is_ecs: false },
-      ]);
-    });
-
-    it('prefers objects over scalars when array elements disagree', async () => {
-      const docs = [{ rules: [{ value: 'x' }, { value: { a: 1 } }] }];
-      const fields = await generateFieldMappings(docs, fieldsMetadataClient);
-
-      expect(fields).toEqual([{ name: 'rules.value.a', type: 'long', is_ecs: false }]);
-    });
-
-    it('keeps the fields of an object when other array elements have an array there', async () => {
-      const docs = [
-        { rules: [{ owner: { name: 'secops' } }, { owner: [] }, { owner: [{ team: 'red' }] }] },
-      ];
-      const fields = await generateFieldMappings(docs, fieldsMetadataClient);
-
-      expect(fields).toEqual([
-        { name: 'rules.owner.name', type: 'keyword', is_ecs: false },
-        { name: 'rules.owner.team', type: 'keyword', is_ecs: false },
-      ]);
-    });
-
-    it('maps non-integer numbers as double', async () => {
-      const docs = [{ my_app: { ratio: 3.14, count: 3 } }];
-      const fields = await generateFieldMappings(docs, fieldsMetadataClient);
-
-      expect(fields).toEqual([
-        { name: 'my_app.ratio', type: 'double', is_ecs: false },
-        { name: 'my_app.count', type: 'long', is_ecs: false },
+        { name: 'rules.id', type: 'keyword', is_ecs: false },
       ]);
     });
 

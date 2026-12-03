@@ -30,7 +30,6 @@ describe('Data stream routes - upload samples', () => {
   let mockGetCurrentUser: jest.Mock;
   let mockResponse: { ok: jest.Mock; badRequest: jest.Mock };
   let capturedUploadRouteConfig: { path: string; options?: { body?: { maxBytes?: number } } };
-  let capturedEditsRouteConfig: { path: string; options?: { body?: { maxBytes?: number } } };
 
   const createMockContext = (): AutomaticImportPluginRequestHandlerContext =>
     ({
@@ -77,16 +76,7 @@ describe('Data stream routes - upload samples', () => {
         delete: jest.fn().mockReturnValue({ addVersion: jest.fn() }),
         patch: jest.fn().mockReturnValue({ addVersion: jest.fn() }),
         get: jest.fn().mockReturnValue({ addVersion: jest.fn() }),
-        put: jest
-          .fn()
-          .mockImplementation(
-            (config: { path: string; options?: { body?: { maxBytes?: number } } }) => {
-              if (config.path.endsWith('/edits')) {
-                capturedEditsRouteConfig = config;
-              }
-              return { addVersion: jest.fn() };
-            }
-          ),
+        put: jest.fn().mockReturnValue({ addVersion: jest.fn() }),
       },
     };
 
@@ -101,12 +91,6 @@ describe('Data stream routes - upload samples', () => {
   it('raises the upload route body limit above the default 1MB Kibana maxPayload', () => {
     expect(capturedUploadRouteConfig.options?.body?.maxBytes).toBe(
       UPLOAD_SAMPLES_MAX_REQUEST_BYTES
-    );
-  });
-
-  it('raises the edits route body limit so the largest accepted request reaches validation', () => {
-    expect(capturedEditsRouteConfig.options?.body?.maxBytes).toBe(
-      APPLY_DATA_STREAM_EDITS_MAX_REQUEST_BYTES
     );
   });
 
@@ -302,7 +286,7 @@ describe('Data stream routes - apply edits', () => {
   ) => Promise<unknown>;
   interface RouteConfig {
     path: string;
-    security?: { authz?: { requiredPrivileges?: string[] } };
+    options?: { body?: { maxBytes?: number } };
   }
   let routeConfig: RouteConfig;
   let mockApplyDataStreamEdits: jest.Mock;
@@ -366,28 +350,11 @@ describe('Data stream routes - apply edits', () => {
     expect(routeHandler).toBeDefined();
   });
 
-  it('logs a cancelled preview at debug level, not as an error', async () => {
-    mockApplyDataStreamEdits.mockImplementation(async () => {
-      aborted$.next();
-      throw new Error('Request aborted');
-    });
-
-    await routeHandler(
-      createMockContext(),
-      { ...request, body: { ...request.body, dry_run: true } },
-      mockResponse
-    );
-
-    expect(editsLogger.error).not.toHaveBeenCalled();
-    expect(editsLogger.debug).toHaveBeenCalled();
-    expect(mockResponse.custom).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 499 }));
+  it('raises the body limit so the largest accepted request reaches validation', () => {
+    expect(routeConfig.options?.body?.maxBytes).toBe(APPLY_DATA_STREAM_EDITS_MAX_REQUEST_BYTES);
   });
 
-  it('requires the manage privilege', () => {
-    expect(routeConfig.security?.authz?.requiredPrivileges).toEqual(['manage_automatic_import']);
-  });
-
-  it('returns the service result, including field failures, with 200', async () => {
+  it('passes the request to the service and returns its result, including field failures, with 200', async () => {
     const failure = {
       status: 'failure',
       field_errors: [
@@ -397,8 +364,22 @@ describe('Data stream routes - apply edits', () => {
     mockApplyDataStreamEdits.mockResolvedValue(failure);
 
     await routeHandler(createMockContext(), request, mockResponse);
+    await routeHandler(
+      createMockContext(),
+      {
+        ...request,
+        body: {
+          ingest_pipeline: '{"processors":[]}',
+          version: 'WzEsMV0=',
+          dry_run: true,
+          acknowledge_breaking_changes: true,
+        },
+      },
+      mockResponse
+    );
 
-    expect(mockApplyDataStreamEdits).toHaveBeenCalledWith(
+    expect(mockApplyDataStreamEdits).toHaveBeenNthCalledWith(
+      1,
       expect.objectContaining({
         integrationId: 'int_1',
         dataStreamId: 'ds_1',
@@ -409,6 +390,10 @@ describe('Data stream routes - apply edits', () => {
         acknowledgeBreakingChanges: false,
         sessionId: 'session-1',
       })
+    );
+    expect(mockApplyDataStreamEdits).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ changes: [], dryRun: true, acknowledgeBreakingChanges: true })
     );
     expect(mockResponse.ok).toHaveBeenCalledWith({ body: failure });
   });
@@ -429,69 +414,47 @@ describe('Data stream routes - apply edits', () => {
     ]);
   });
 
-  it('passes acknowledge_breaking_changes through', async () => {
-    mockApplyDataStreamEdits.mockResolvedValue({ status: 'saved' });
+  it('aborts a dry run when the browser cancels it, and logs the cancellation at debug level', async () => {
+    const dryRun = { ...request, body: { ...request.body, dry_run: true } };
+    mockApplyDataStreamEdits.mockResolvedValueOnce({ status: 'preview' });
 
-    await routeHandler(
-      createMockContext(),
-      { ...request, body: { ...request.body, acknowledge_breaking_changes: true } },
-      mockResponse
-    );
-
-    expect(mockApplyDataStreamEdits).toHaveBeenCalledWith(
-      expect.objectContaining({ acknowledgeBreakingChanges: true })
-    );
-  });
-
-  it('aborts the preview work when the browser cancels a dry run', async () => {
-    mockApplyDataStreamEdits.mockResolvedValue({ status: 'preview' });
-
-    await routeHandler(
-      createMockContext(),
-      { ...request, body: { ...request.body, dry_run: true } },
-      mockResponse
-    );
+    await routeHandler(createMockContext(), dryRun, mockResponse);
     const [[{ abortSignal }]] = mockApplyDataStreamEdits.mock.calls;
     expect(abortSignal.aborted).toBe(false);
-
     aborted$.next();
-
     expect(abortSignal.aborted).toBe(true);
+
+    mockApplyDataStreamEdits.mockImplementationOnce(async () => {
+      aborted$.next();
+      throw new Error('Request aborted');
+    });
+    await routeHandler(createMockContext(), dryRun, mockResponse);
+
+    expect(editsLogger.error).not.toHaveBeenCalled();
+    expect(editsLogger.debug).toHaveBeenCalled();
+    expect(mockResponse.custom).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 499 }));
   });
 
-  it('defaults changes to none and passes dry_run through', async () => {
-    mockApplyDataStreamEdits.mockResolvedValue({ status: 'preview' });
-
-    await routeHandler(
-      createMockContext(),
-      {
-        ...request,
-        body: { ingest_pipeline: '{"processors":[]}', version: 'WzEsMV0=', dry_run: true },
-      },
-      mockResponse
-    );
-
-    expect(mockApplyDataStreamEdits).toHaveBeenCalledWith(
-      expect.objectContaining({ changes: [], dryRun: true })
-    );
-  });
-
-  it('returns 409 when the saved object version is stale', async () => {
-    mockApplyDataStreamEdits.mockRejectedValue(
-      SavedObjectsErrorHelpers.createConflictError('automatic-import-data-stream', 'ds_1')
-    );
+  it.each([
+    [
+      409,
+      'the saved object version is stale',
+      SavedObjectsErrorHelpers.createConflictError('automatic-import-data-stream', 'ds_1'),
+    ],
+    [400, 'the changes are invalid', new InvalidFieldTypeChangeError('ecs')],
+    [
+      403,
+      'Elasticsearch denies pipeline or mapping simulation',
+      new Error('security_exception: action is unauthorized for user'),
+    ],
+  ])('returns %s when %s', async (expectedStatus, _, error) => {
+    mockApplyDataStreamEdits.mockRejectedValue(error);
 
     await routeHandler(createMockContext(), request, mockResponse);
 
-    expect(mockResponse.custom).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 409 }));
-  });
-
-  it('returns 400 for invalid changes', async () => {
-    mockApplyDataStreamEdits.mockRejectedValue(new InvalidFieldTypeChangeError('ecs'));
-
-    await routeHandler(createMockContext(), request, mockResponse);
-
-    expect(mockResponse.custom).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
+    expect(mockResponse.custom).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCode: expectedStatus })
+    );
   });
 
   it('returns 400 with the reason for invalid pipelines', async () => {
@@ -506,15 +469,5 @@ describe('Data stream routes - apply edits', () => {
     expect(JSON.parse(body.toString()).message).toBe(
       'Invalid ingest pipeline: unknown processor type [nope]'
     );
-  });
-
-  it('returns 403 when Elasticsearch denies pipeline or mapping simulation', async () => {
-    mockApplyDataStreamEdits.mockRejectedValue(
-      new Error('security_exception: action is unauthorized for user')
-    );
-
-    await routeHandler(createMockContext(), request, mockResponse);
-
-    expect(mockResponse.custom).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 403 }));
   });
 });

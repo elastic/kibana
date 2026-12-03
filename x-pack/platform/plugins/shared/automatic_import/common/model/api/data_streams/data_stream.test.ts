@@ -603,34 +603,6 @@ describe('data stream schemas', () => {
       expect(stringifyZodError(result.error)).toMatch(/unrecognized|Unrecognized/i);
     });
 
-    it('accepts field type changes and dry_run', () => {
-      const result = ApplyDataStreamEditsRequestBody.safeParse({
-        ingest_pipeline: '{"processors":[]}',
-        changes: [{ name: 'source.bytes', type: 'long' }],
-        version: 'WzEsMV0=',
-        dry_run: true,
-      });
-      expectParseSuccess(result);
-    });
-
-    it('rejects more than 1000 field type changes', () => {
-      const result = ApplyDataStreamEditsRequestBody.safeParse({
-        ingest_pipeline: '{"processors":[]}',
-        changes: Array.from({ length: 1001 }, (_, index) => ({ name: `f${index}`, type: 'long' })),
-        version: 'WzEsMV0=',
-      });
-      expectParseError(result);
-    });
-
-    it('accepts acknowledge_breaking_changes', () => {
-      const result = ApplyDataStreamEditsRequestBody.safeParse({
-        ingest_pipeline: '{"processors":[]}',
-        version: 'WzEsMV0=',
-        acknowledge_breaking_changes: true,
-      });
-      expectParseSuccess(result);
-    });
-
     it('rejects a non-boolean acknowledge_breaking_changes', () => {
       const result = ApplyDataStreamEditsRequestBody.safeParse({
         ingest_pipeline: '{"processors":[]}',

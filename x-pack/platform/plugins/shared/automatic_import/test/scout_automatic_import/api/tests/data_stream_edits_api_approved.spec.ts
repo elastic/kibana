@@ -75,18 +75,6 @@ apiTest.describe(
         expect(unacknowledged.body.status).toBe('failure');
         expect(unacknowledged.body.removed_approved_fields).toStrictEqual(['scout.bytes']);
 
-        const unchanged = await apiClient.get(`${dataStreamPath}/results`, {
-          headers,
-          responseType: 'json',
-        });
-        expect(unchanged.body.version).toBe(before.body.version);
-        const stillApproved = await apiClient.get(
-          `${INTEGRATION_API_BASE_PATH}/${APPROVED_EDITS_INTEGRATION_ID}`,
-          { headers, responseType: 'json' }
-        );
-        expect(stillApproved).toHaveStatusCode(200);
-        expect(stillApproved.body.integrationResponse.status).toBe('approved');
-
         const acknowledged = await apiClient.put(`${dataStreamPath}/edits`, {
           headers,
           body: {

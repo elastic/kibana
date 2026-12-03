@@ -170,22 +170,14 @@ describe('field type overrides', () => {
       });
     });
 
-    it('rejects integer, which Fleet installs as long', () => {
-      expect(() =>
-        mergeFieldTypeChanges(mappings, [], [{ name: 'port', type: 'integer' }])
-      ).toThrow(InvalidFieldTypeChangeError);
-    });
-
-    it('rejects an unsupported type that is not the original', () => {
-      expect(() =>
-        mergeFieldTypeChanges(mappings, [], [{ name: 'port', type: 'geo_point' }])
-      ).toThrow(InvalidFieldTypeChangeError);
-    });
-
-    it('rejects ECS fields', () => {
-      expect(() =>
-        mergeFieldTypeChanges(mappings, [], [{ name: '@timestamp', type: 'keyword' }])
-      ).toThrow(InvalidFieldTypeChangeError);
+    it.each([
+      ['integer, which Fleet installs as long', 'port', 'integer'],
+      ['an unsupported type that is not the original', 'port', 'geo_point'],
+      ['ECS fields', '@timestamp', 'keyword'],
+    ])('rejects %s', (_, name, type) => {
+      expect(() => mergeFieldTypeChanges(mappings, [], [{ name, type }])).toThrow(
+        InvalidFieldTypeChangeError
+      );
     });
 
     it('rejects duplicate changes for the same field', () => {

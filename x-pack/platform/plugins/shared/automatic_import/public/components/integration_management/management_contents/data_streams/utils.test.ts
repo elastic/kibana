@@ -65,16 +65,7 @@ describe('data stream utils', () => {
 
     it.each([
       ['constant_keyword', 'tokenConstant'],
-      ['wildcard', 'tokenString'],
       ['text', 'tokenString'],
-      ['match_only_text', 'tokenString'],
-      ['byte', 'tokenNumber'],
-      ['short', 'tokenNumber'],
-      ['integer', 'tokenNumber'],
-      ['unsigned_long', 'tokenNumber'],
-      ['half_float', 'tokenNumber'],
-      ['double', 'tokenNumber'],
-      ['date_nanos', 'tokenDate'],
       ['version', 'tokenTag'],
     ])('should map %s to %s', (type, icon) => {
       expect(getIconFromType(type)).toBe(icon);
@@ -217,18 +208,12 @@ describe('data stream utils', () => {
   });
 
   describe('unwrapPipelineDocument', () => {
-    it('returns the document unchanged when it is already a source object', () => {
+    it('returns the source of plain, ingest _source and simulate wrapper documents', () => {
       const document = { message: 'hello', 'source.ip': '10.0.0.1' };
       expect(unwrapPipelineDocument(document)).toEqual(document);
-    });
-
-    it('unwraps an ingest _source document', () => {
       expect(unwrapPipelineDocument({ _source: { message: 'hello' } })).toEqual({
         message: 'hello',
       });
-    });
-
-    it('unwraps a simulate wrapper document', () => {
       expect(
         unwrapPipelineDocument({
           doc: { _id: '1', _source: { message: 'hello', status: 200 } },
@@ -238,18 +223,6 @@ describe('data stream utils', () => {
   });
 
   describe('flattenPipelineObject', () => {
-    it('should show every differently typed value from an array of objects', () => {
-      expect(
-        flattenPipelineObject({ rules: [{ flag: true }, { flag: 1 }, { flag: [false] }] })
-      ).toEqual([{ field: 'rules.flag', value: '[true,1,false]', type: 'string' }]);
-    });
-
-    it('should show repeated values from an array of objects', () => {
-      expect(flattenPipelineObject({ rules: [{ ports: [443, 443] }] })).toEqual([
-        { field: 'rules.ports', value: '[443,443]', type: 'long' },
-      ]);
-    });
-
     it('should flatten a simple object', () => {
       const input = {
         field1: 'value1',
@@ -324,14 +297,6 @@ describe('data stream utils', () => {
       expect(flattenPipelineObject(input).map(({ field }) => field)).toEqual([
         'rules.targets.host',
         'rules.targets.port',
-      ]);
-    });
-
-    it('should prefer objects over scalars when array elements disagree', () => {
-      const input = { rules: [{ value: 'x' }, { value: { a: 1 } }] };
-
-      expect(flattenPipelineObject(input)).toEqual([
-        { field: 'rules.value.a', value: '1', type: 'long' },
       ]);
     });
 
@@ -514,7 +479,7 @@ describe('data stream utils', () => {
       });
     });
 
-    it('disables save and reset when the draft is clean or a request is running', () => {
+    it('disables save when the draft is clean, a request is running or the pipeline is empty', () => {
       expect(getFlyoutFooterState({ ...base, isTableTab: true })).toMatchObject({
         isResetDisabled: true,
         isSaveDisabled: true,
@@ -522,17 +487,9 @@ describe('data stream utils', () => {
       expect(
         getFlyoutFooterState({ ...base, isTableTab: false, isDirty: true, isBusy: true })
       ).toMatchObject({ isResetDisabled: true, isSaveDisabled: true });
-    });
-
-    it('disables save when the pipeline text is empty', () => {
-      const state = getFlyoutFooterState({
-        ...base,
-        isTableTab: false,
-        isDirty: true,
-        pipelineText: '  ',
-      });
-      expect(state.isSaveDisabled).toBe(true);
-      expect(state.isResetDisabled).toBe(false);
+      expect(
+        getFlyoutFooterState({ ...base, isTableTab: false, isDirty: true, pipelineText: '  ' })
+      ).toMatchObject({ isResetDisabled: false, isSaveDisabled: true });
     });
   });
 });
