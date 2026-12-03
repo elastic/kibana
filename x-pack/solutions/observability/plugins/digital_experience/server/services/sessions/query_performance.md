@@ -279,8 +279,14 @@ Both wrote the same 19,855 summaries, identical by id and source.
   about twice this at worst.
 - The transport never retries a streamed body. A connection error fails the window, and the next
   run summarizes it again. A mapping error halfway through the body fails it the same way.
-- The Task Manager cost tiers still budget about 50 MB per summary query in flight
-  (`MB_PER_SUMMARY_QUERY`). They are left as they are, and could be revisited.
+- **Session ids.** A window held every changed session id while it summarized them: 320,000 ids,
+  the most a window takes, held 19.5 MB, and 2.5 MB more once split into batches. A window now
+  queries an id range of `IDS_PER_QUERY` only once fewer than a round of batches is left, so it
+  holds about one range (100,000 ids, 6 MB) and a round. A batch takes the ids left of a range
+  with the first of the next, so rounds stay full: the same queries, in a different order.
+- **Task Manager cost.** It was 50 MB per summary query in flight, which made the default of two
+  `Large` and four `ExtraLarge`. It is now 10 MB for the ids and 20 MB per query, the most a
+  10,000-row batch holds, so one or two are `Normal` and three or four `Large`.
 - **Arrow responses** (`helpers.esql().toArrowReader()`), on the same data, with identical
   documents. Each cell decoded to what the JSON format has, so the summaries are built the same:
 

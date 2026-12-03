@@ -1005,13 +1005,13 @@ xpack.digital_experience.sessions:
   after a restart, from the task's next run once it has caught up.
 - **`concurrency`**: a run rebuilds the changed sessions in queries of 5,000, this many at a time.
   At 75× the scale of the load tests each query took about 2 seconds, so one at a time needed more
-  than the minute; each one more in flight costs Elasticsearch CPU and about 50 MB of Kibana memory
-  while a run is busy. On two 32 vCPU Elasticsearch nodes at about 300,000 changed sessions a
-  minute, 4 took runs from about 106 to 77 seconds. It applies after a restart, which is also when
-  the task's Task Manager cost is set from it, so a node budgets for the memory the queries
-  actually hold: `Normal` for one, `Large` for the default two and `ExtraLarge` for three or four,
-  which Task Manager budgets about 50, 100 and 250 MB for. Four is the most that covers, so it is
-  the maximum.
+  than the minute; each one more in flight costs Elasticsearch CPU and up to about 20 MB of Kibana
+  memory while a run is busy (8 MB for 5,000 browser sessions), besides about 10 MB for the
+  session ids of the window. On two 32 vCPU Elasticsearch nodes at about 300,000 changed sessions
+  a minute, 4 took runs from about 106 to 77 seconds. It applies after a restart, which is also
+  when the task's Task Manager cost is set from it, so a node budgets for the memory the run
+  actually holds: `Normal` for one or the default two and `Large` for three or four, which Task
+  Manager budgets about 50 and 100 MB for. Four is the maximum.
 
 Status reports the summaries as lagging when their checkpoint is more than three runs plus the sync
 delay behind, and at least 5 minutes, once they have caught up; the task logs when a run starts

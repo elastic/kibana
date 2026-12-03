@@ -571,18 +571,16 @@ describe('registerSessionsTask', () => {
   it('registers a task that a stuck query cannot hold for long', () => {
     const { definition } = setup();
 
-    // Registered with a concurrency of 3, about 150 MB of queries, so it claims an extra large share.
-    expect(definition).toEqual(
-      expect.objectContaining({ timeout: '5m', cost: TaskCost.ExtraLarge })
-    );
+    // Registered with a concurrency of 3, about 70 MB of ids and queries, so it claims a large share.
+    expect(definition).toEqual(expect.objectContaining({ timeout: '5m', cost: TaskCost.Large }));
     expect(Object.keys(definition.stateSchemaByVersion ?? {})).toEqual(['1']);
   });
 
   it.each([
     [1, TaskCost.Normal],
-    [2, TaskCost.Large],
-    [3, TaskCost.ExtraLarge],
-    [4, TaskCost.ExtraLarge],
+    [2, TaskCost.Normal],
+    [3, TaskCost.Large],
+    [4, TaskCost.Large],
   ])('costs Task Manager more as the summary queries run %s at a time', (concurrency, cost) => {
     expect(taskCostOf(concurrency)).toBe(cost);
   });

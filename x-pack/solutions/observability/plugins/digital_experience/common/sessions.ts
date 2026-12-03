@@ -56,8 +56,8 @@ export const MOBILE_MAX_CRASH_DELAY_HOURS = 24;
 /** How often the summaries task runs by default. */
 export const SESSIONS_DEFAULT_FREQUENCY = '1m';
 /**
- * Summary queries the task runs at once by default, and at most: each holds about 50 MB of Kibana
- * memory, and four is the most Task Manager's largest task cost budgets for.
+ * Summary queries the task runs at once by default, and at most: each holds up to about 20 MB of
+ * Kibana memory, so two keep the task an ordinary Task Manager task, and four a large one.
  */
 export const SESSIONS_DEFAULT_CONCURRENCY = 2;
 export const SESSIONS_MAX_CONCURRENCY = 4;
