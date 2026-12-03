@@ -458,7 +458,11 @@ describe('SessionReplayPlayer', () => {
 
       fireEvent.click(stage());
 
-      expect(session().calls.filter((call) => call.startsWith('play:')).pop()).toBe('play:0');
+      expect(
+        session()
+          .calls.filter((call) => call.startsWith('play:'))
+          .pop()
+      ).toBe('play:0');
       expect(feedback()).toHaveAttribute('data-kind', 'play');
     });
 

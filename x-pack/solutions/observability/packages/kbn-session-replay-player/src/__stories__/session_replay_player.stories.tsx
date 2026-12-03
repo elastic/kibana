@@ -48,7 +48,8 @@ const meta: Meta<typeof ReplayStory> = {
     borderRadius: { control: 'inline-radio', options: ['none', 'm'] },
     togglePlaybackOnClick: {
       control: 'boolean',
-      description: 'Clicking the recording plays or pauses it, with a translucent icon as feedback.',
+      description:
+        'Clicking the recording plays or pauses it, with a translucent icon as feedback.',
     },
   },
   parameters: {
