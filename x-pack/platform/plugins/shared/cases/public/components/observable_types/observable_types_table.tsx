@@ -6,20 +6,22 @@
  */
 
 import type { ReactNode } from 'react';
+import { css } from '@emotion/react';
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import type { EuiBasicTableColumn } from '@elastic/eui';
 import {
   EuiBasicTable,
   EuiButtonEmpty,
   EuiButtonIcon,
+  EuiCode,
   EuiConfirmModal,
   EuiFlexGroup,
   EuiFlexItem,
   EuiScreenReaderOnly,
   EuiSpacer,
-  EuiTitle,
   useGeneratedHtmlId,
   EuiToolTip,
+  useEuiTheme,
 } from '@elastic/eui';
 import type { ObservableTypePath } from '../../../common/observables/default_observable_types';
 import { DEFAULT_OBSERVABLE_TYPES } from '../../../common/observables/default_observable_types';
@@ -57,6 +59,27 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
 }) => {
   const [expandedKeys, setExpandedKeys] = useState<ReadonlySet<string>>(new Set());
   const [typeToReset, setTypeToReset] = useState<ObservableTypeRow | null>(null);
+  const { euiTheme } = useEuiTheme();
+  const expandedContentCss = useMemo(
+    () => css`
+      padding-block: ${euiTheme.size.s};
+    `,
+    [euiTheme.size.s]
+  );
+  // The expanded row follows its parent row and gets no hover color, no background, and no border.
+  const rowCss = css`
+    &[aria-owns] + tr {
+      background-color: transparent;
+
+      &:hover {
+        background-color: transparent;
+      }
+
+      > td {
+        border-block: none;
+      }
+    }
+  `;
   const resetTitleId = useGeneratedHtmlId();
   const [typeToDelete, setTypeToDelete] = useState<ObservableTypeRow | null>(null);
 
@@ -127,6 +150,14 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
         name: i18n.NAME_COLUMN,
       },
       {
+        name: i18n.VALUE_PATTERN_COLUMN,
+        render: (row: ObservableTypeRow) => (
+          <span data-test-subj={`observable-type-value-pattern-${row.key}`}>
+            {row.valuePattern ? <EuiCode>{row.valuePattern}</EuiCode> : i18n.NO_VALUE_PATTERN}
+          </span>
+        ),
+      },
+      {
         name: i18n.FIELDS_COLUMN,
         render: (row: ObservableTypeRow) => (
           <span data-test-subj={`observable-type-fields-count-${row.key}`}>
@@ -195,33 +226,25 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
           .filter((row) => showFields && expandedKeys.has(row.key))
           .map((row) => [
             row.key,
-            <div>
-              <EuiFlexGroup
-                alignItems="center"
-                justifyContent="spaceBetween"
-                gutterSize="s"
-                responsive={false}
-              >
-                <EuiFlexItem grow={false}>
-                  <EuiTitle size="xxs">
-                    <h3>{i18n.FIELDS_OF_TYPE(row.label)}</h3>
-                  </EuiTitle>
-                </EuiFlexItem>
-                {row.isBuiltin && toObservableTypeSettings([row]).length > 0 ? (
-                  <EuiFlexItem grow={false}>
-                    <EuiButtonEmpty
-                      size="s"
-                      iconType="refresh"
-                      isDisabled={disabled}
-                      onClick={() => setTypeToReset(row)}
-                      data-test-subj={`observable-type-reset-${row.key}`}
-                    >
-                      {i18n.RESET_TO_DEFAULTS}
-                    </EuiButtonEmpty>
-                  </EuiFlexItem>
-                ) : null}
-              </EuiFlexGroup>
-              <EuiSpacer size="xs" />
+            <div css={expandedContentCss}>
+              {row.isBuiltin && toObservableTypeSettings([row]).length > 0 ? (
+                <>
+                  <EuiFlexGroup justifyContent="flexEnd" gutterSize="s" responsive={false}>
+                    <EuiFlexItem grow={false}>
+                      <EuiButtonEmpty
+                        size="s"
+                        iconType="refresh"
+                        isDisabled={disabled}
+                        onClick={() => setTypeToReset(row)}
+                        data-test-subj={`observable-type-reset-${row.key}`}
+                      >
+                        {i18n.RESET_TO_DEFAULTS}
+                      </EuiButtonEmpty>
+                    </EuiFlexItem>
+                  </EuiFlexGroup>
+                  <EuiSpacer size="s" />
+                </>
+              ) : null}
               <ObservableTypePathsTable
                 typeKey={row.key}
                 paths={row.paths}
@@ -232,7 +255,7 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
             </div>,
           ])
       ),
-    [disabled, expandedKeys, onChangePaths, rows, showFields]
+    [disabled, expandedContentCss, expandedKeys, onChangePaths, rows, showFields]
   );
 
   return (
@@ -242,8 +265,12 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
         items={[...rows]}
         itemId="key"
         columns={columns}
+        hasBackground={false}
         itemIdToExpandedRowMap={itemIdToExpandedRowMap}
-        rowProps={(row: ObservableTypeRow) => ({ 'data-test-subj': `observable-type-${row.key}` })}
+        rowProps={(row: ObservableTypeRow) => ({
+          'data-test-subj': `observable-type-${row.key}`,
+          css: rowCss,
+        })}
       />
       {typeToReset ? (
         <EuiConfirmModal

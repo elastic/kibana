@@ -54,6 +54,25 @@ describe('ObservableTypesTable', () => {
     ).toHaveTextContent('Extracting from 1 field');
   });
 
+  it('shows the value pattern of a type, or None', () => {
+    renderWithTestingProviders(
+      <ObservableTypesTable
+        {...props}
+        rows={toObservableTypeRows({
+          observableTypes: [customType],
+          observableTypeSettings: [{ key: 'employee-id', valuePattern: '^EMP-\\d+$' }],
+        })}
+      />
+    );
+
+    expect(screen.getByTestId('observable-type-value-pattern-employee-id')).toHaveTextContent(
+      '^EMP-\\d+$'
+    );
+    expect(
+      screen.getByTestId('observable-type-value-pattern-observable-type-url')
+    ).toHaveTextContent('None');
+  });
+
   it('says that a type has no fields to extract from', () => {
     renderWithTestingProviders(<ObservableTypesTable {...props} />);
 
