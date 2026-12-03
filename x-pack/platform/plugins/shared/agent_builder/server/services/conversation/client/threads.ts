@@ -25,6 +25,37 @@ import {
 } from '@kbn/agent-builder-common';
 import { eventsToRounds } from './events_to_rounds';
 
+/** When and by whom a thread event was written. */
+export interface ThreadEventEnvelope {
+  created_at: string;
+  actor: EventActor;
+}
+
+/** The event that starts a thread's own history, after the events copied from its parent. */
+export const threadStartedEvent = (envelope: ThreadEventEnvelope): ThreadStartedEvent => ({
+  id: uuidv4(),
+  type: TimelineEventType.threadStarted,
+  data: {},
+  ...envelope,
+});
+
+/** The event that records a thread on its parent, one per thread. */
+export const threadCreatedEvent = (
+  data: ThreadCreatedEventData,
+  envelope: ThreadEventEnvelope
+): ThreadCreatedEvent => ({
+  id: `thread_created-${data.conversation_id}`,
+  type: TimelineEventType.threadCreated,
+  data,
+  ...envelope,
+});
+
+/** Threads store no access control of their own: their parent's decides. */
+export const threadAccessControlError = (conversationId: string) =>
+  createBadRequestError(
+    `Conversation ${conversationId} is a thread: its access control follows its parent`
+  );
+
 export interface ThreadCopy {
   events: ConversationEvent[];
   rounds: ConversationRound[];
@@ -112,34 +143,3 @@ export const threadWithoutParentHistory = (
     ...(thread.state ? { state } : {}),
   };
 };
-
-/** When and by whom a thread event was written. */
-export interface ThreadEventEnvelope {
-  created_at: string;
-  actor: EventActor;
-}
-
-/** The event that starts a thread's own history, after the events copied from its parent. */
-export const threadStartedEvent = (envelope: ThreadEventEnvelope): ThreadStartedEvent => ({
-  id: uuidv4(),
-  type: TimelineEventType.threadStarted,
-  data: {},
-  ...envelope,
-});
-
-/** The event that records a thread on its parent, one per thread. */
-export const threadCreatedEvent = (
-  data: ThreadCreatedEventData,
-  envelope: ThreadEventEnvelope
-): ThreadCreatedEvent => ({
-  id: `thread_created-${data.conversation_id}`,
-  type: TimelineEventType.threadCreated,
-  data,
-  ...envelope,
-});
-
-/** Threads store no access control of their own: their parent's decides. */
-export const threadAccessControlError = (conversationId: string) =>
-  createBadRequestError(
-    `Conversation ${conversationId} is a thread: its access control follows its parent`
-  );
