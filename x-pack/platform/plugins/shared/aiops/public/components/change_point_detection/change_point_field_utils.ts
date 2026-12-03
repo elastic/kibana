@@ -16,10 +16,10 @@ export const isChangePointMetricField = (field: DataViewField): boolean =>
 export const isChangePointSplitField = (field: DataViewField): boolean =>
   Boolean(
     field.aggregatable &&
-      field.esTypes?.some((esType) =>
-        [ES_FIELD_TYPES.KEYWORD, ES_FIELD_TYPES.IP].includes(esType as ES_FIELD_TYPES)
-      ) &&
-      !['_id', '_index'].includes(field.displayName)
+    field.esTypes?.some((esType) =>
+      [ES_FIELD_TYPES.KEYWORD, ES_FIELD_TYPES.IP].includes(esType as ES_FIELD_TYPES)
+    ) &&
+    !['_id', '_index'].includes(field.displayName)
   );
 
 /** Excludes scripted and Kibana data-view runtime fields, which ES|QL cannot query. */

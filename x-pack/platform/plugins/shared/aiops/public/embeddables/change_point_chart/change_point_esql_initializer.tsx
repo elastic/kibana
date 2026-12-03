@@ -293,10 +293,10 @@ export const ChangePointEsqlInitializer: FC<ChangePointEsqlInitializerProps> = (
 
   const canConfirm = Boolean(
     submission &&
-      !structuralError &&
-      currentPreviewKey &&
-      previewState.key === currentPreviewKey &&
-      previewState.status === 'ready'
+    !structuralError &&
+    currentPreviewKey &&
+    previewState.key === currentPreviewKey &&
+    previewState.status === 'ready'
   );
 
   const handleChangeInputMode = useCallback(

@@ -9,11 +9,13 @@ import { createHash } from 'crypto';
 import type { KibanaRequest } from '@kbn/core/server';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import {
+  CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
   CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID,
+  CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
   CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
-  CONTEXT_ENGINE_TRACE_DREAMING_BATCH_WORKFLOW_ID,
-  CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID,
+  CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
+  CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import { ExecutionStatus } from '@kbn/workflows';
 import type { PluginScopedManagedWorkflowsApi } from '@kbn/workflows/server/types';
@@ -29,8 +31,10 @@ import {
   relationshipsWorkflowIdFor,
   shouldDream,
   shouldMaintain,
-  traceDreamingBatchWorkflowIdFor,
-  traceDreamingWorkflowIdFor,
+  transcriptDreamingBatchWorkflowIdFor,
+  transcriptDreamingWorkflowIdFor,
+  dreamingBatchWorkflowIdFor,
+  relationshipsBatchWorkflowIdFor,
 } from './schedule';
 
 const SPACE = 'marketing';
@@ -70,7 +74,14 @@ describe('shouldDream', () => {
 
 describe('createDreamingScheduleService', () => {
   let client: jest.Mocked<
-    Pick<PluginScopedManagedWorkflowsApi, 'install' | 'uninstall' | 'execute'>
+    Pick<
+      PluginScopedManagedWorkflowsApi,
+      | 'install'
+      | 'uninstall'
+      | 'execute'
+      | 'listInstalledWorkflowStates'
+      | 'getInstalledWorkflowState'
+    >
   >;
   let workflowsManagement: {
     updateWorkflow: jest.Mock;
@@ -94,6 +105,8 @@ describe('createDreamingScheduleService', () => {
       install: jest.fn().mockResolvedValue(undefined),
       uninstall: jest.fn().mockResolvedValue(undefined),
       execute: jest.fn(),
+      listInstalledWorkflowStates: jest.fn().mockResolvedValue([]),
+      getInstalledWorkflowState: jest.fn().mockResolvedValue(null),
     };
     workflowsManagement = {
       updateWorkflow: jest.fn().mockResolvedValue(undefined),
@@ -215,8 +228,8 @@ describe('createDreamingScheduleService', () => {
     });
   });
 
-  describe('trace dreaming', () => {
-    const traceWorkflowId = `${CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID}-${suffix}`;
+  describe('transcript dreaming', () => {
+    const traceWorkflowId = `${CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID}-${suffix}`;
 
     it('installs, enables and attaches its workflow with dreaming, on the same config', async () => {
       await createService(workflowsManagement).reconcile({
@@ -225,13 +238,13 @@ describe('createDreamingScheduleService', () => {
         request,
       });
 
-      expect(traceDreamingWorkflowIdFor('support', SPACE)).toBe(traceWorkflowId);
-      const [[dreamingId, dreamingInstall], [batchId, batchInstall], [traceId, traceInstall]] =
+      expect(transcriptDreamingWorkflowIdFor('support', SPACE)).toBe(traceWorkflowId);
+      const [, [dreamingId, dreamingInstall], [batchId, batchInstall], [traceId, traceInstall]] =
         client.install.mock.calls;
       expect([dreamingId, batchId, traceId]).toEqual([
         CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
-        CONTEXT_ENGINE_TRACE_DREAMING_BATCH_WORKFLOW_ID,
-        CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID,
+        CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
+        CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
       ]);
       expect(batchInstall).toEqual(dreamingInstall);
       expect(traceInstall).toEqual(dreamingInstall);
@@ -254,8 +267,10 @@ describe('createDreamingScheduleService', () => {
         request,
       });
 
-      const batchWorkflowId = traceDreamingBatchWorkflowIdFor('support', SPACE);
-      expect(batchWorkflowId).toBe(`${CONTEXT_ENGINE_TRACE_DREAMING_BATCH_WORKFLOW_ID}-${suffix}`);
+      const batchWorkflowId = transcriptDreamingBatchWorkflowIdFor('support', SPACE);
+      expect(batchWorkflowId).toBe(
+        `${CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID}-${suffix}`
+      );
       expect(workflowsManagement.updateWorkflow).toHaveBeenCalledWith(
         batchWorkflowId,
         { enabled: true },
@@ -268,6 +283,34 @@ describe('createDreamingScheduleService', () => {
       });
     });
 
+    it('enables the batch workflows of dreaming and relationships without making them automations', async () => {
+      await createService(workflowsManagement).reconcile({
+        aiIndex: aiIndex(),
+        spaceId: SPACE,
+        request,
+      });
+
+      for (const [batchDefinitionId, batchWorkflowId] of [
+        [CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID, dreamingBatchWorkflowIdFor('support', SPACE)],
+        [
+          CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
+          relationshipsBatchWorkflowIdFor('support', SPACE),
+        ],
+      ]) {
+        expect(batchWorkflowId).toBe(`${batchDefinitionId}-${suffix}`);
+        expect(workflowsManagement.updateWorkflow).toHaveBeenCalledWith(
+          batchWorkflowId,
+          { enabled: true },
+          SPACE,
+          request
+        );
+        expect(aiIndexService.addAutomation).not.toHaveBeenCalledWith('support', SPACE, {
+          type: 'workflow',
+          value: batchWorkflowId,
+        });
+      }
+    });
+
     it('installs and attaches the relationships workflow last, to link what dreaming wrote', async () => {
       await createService(workflowsManagement).reconcile({
         aiIndex: aiIndex(),
@@ -278,9 +321,11 @@ describe('createDreamingScheduleService', () => {
       const relationshipsWorkflowId = relationshipsWorkflowIdFor('support', SPACE);
       expect(relationshipsWorkflowId).toBe(`${CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID}-${suffix}`);
       expect(client.install.mock.calls.map(([definitionId]) => definitionId)).toEqual([
+        CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID,
         CONTEXT_ENGINE_DREAMING_WORKFLOW_ID,
-        CONTEXT_ENGINE_TRACE_DREAMING_BATCH_WORKFLOW_ID,
-        CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID,
+        CONTEXT_ENGINE_TRANSCRIPT_DREAMING_BATCH_WORKFLOW_ID,
+        CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
+        CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID,
         CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID,
       ]);
       expect(aiIndexService.addAutomation.mock.calls.map(([, , { value }]) => value)).toEqual([
@@ -298,7 +343,7 @@ describe('createDreamingScheduleService', () => {
       });
 
       expect(client.install).toHaveBeenCalledWith(
-        CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID,
+        CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
         expect.anything()
       );
     });
@@ -310,10 +355,13 @@ describe('createDreamingScheduleService', () => {
         spaceId: SPACE,
         request,
       });
-      expect(client.uninstall).toHaveBeenCalledWith(CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID, {
-        spaceId: SPACE,
-        workflowIdSuffix: suffix,
-      });
+      expect(client.uninstall).toHaveBeenCalledWith(
+        CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
+        {
+          spaceId: SPACE,
+          workflowIdSuffix: suffix,
+        }
+      );
       expect(aiIndexService.removeAutomation).toHaveBeenCalledWith('support', SPACE, {
         type: 'workflow',
         value: traceWorkflowId,
@@ -321,10 +369,13 @@ describe('createDreamingScheduleService', () => {
 
       client.uninstall.mockClear();
       await service.remove({ aiIndexId: 'support', spaceId: SPACE, request });
-      expect(client.uninstall).toHaveBeenCalledWith(CONTEXT_ENGINE_TRACE_DREAMING_WORKFLOW_ID, {
-        spaceId: SPACE,
-        workflowIdSuffix: suffix,
-      });
+      expect(client.uninstall).toHaveBeenCalledWith(
+        CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID,
+        {
+          spaceId: SPACE,
+          workflowIdSuffix: suffix,
+        }
+      );
     });
   });
 
@@ -352,7 +403,7 @@ describe('createDreamingScheduleService', () => {
       });
 
       expect(maintenanceWorkflowIdFor('support', SPACE)).toBe(maintenanceWorkflowId);
-      const [definitionId, install] = client.install.mock.calls[4];
+      const [definitionId, install] = client.install.mock.calls[6];
       expect(definitionId).toBe(CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID);
       expect(install.values).toEqual(
         expect.objectContaining({ maintenanceIntervalMinutes: 720, maintenanceMode: 'apply' })
@@ -434,11 +485,11 @@ describe('createDreamingScheduleService', () => {
     });
 
     expect(workflowsManagement.cancelAllActiveWorkflowExecutions).toHaveBeenCalledWith(
-      WORKFLOW_ID,
+      dreamingBatchWorkflowIdFor('support', SPACE),
       SPACE,
       request
     );
-    expect(client.uninstall).toHaveBeenCalledTimes(7);
+    expect(client.uninstall).toHaveBeenCalledTimes(9);
   });
 
   it('does not cancel runs when the uninstall fails for another reason', async () => {
@@ -475,7 +526,7 @@ describe('createDreamingScheduleService', () => {
 
       expect(ids).toEqual([
         dreamingWorkflowIdFor('support', SPACE),
-        traceDreamingWorkflowIdFor('support', SPACE),
+        transcriptDreamingWorkflowIdFor('support', SPACE),
         relationshipsWorkflowIdFor('support', SPACE),
       ]);
     });
@@ -504,7 +555,7 @@ describe('createDreamingScheduleService', () => {
 
     it('starts all three workflows and returns partial failures', async () => {
       const dreamingId = dreamingWorkflowIdFor('support', SPACE);
-      const traceId = traceDreamingWorkflowIdFor('support', SPACE);
+      const traceId = transcriptDreamingWorkflowIdFor('support', SPACE);
       const relationshipsId = relationshipsWorkflowIdFor('support', SPACE);
       client.execute
         .mockResolvedValueOnce('exec-dreaming')
@@ -530,7 +581,7 @@ describe('createDreamingScheduleService', () => {
 
     it('puts concurrency-skipped runs in skipped instead of executions', async () => {
       const dreamingId = dreamingWorkflowIdFor('support', SPACE);
-      const traceId = traceDreamingWorkflowIdFor('support', SPACE);
+      const traceId = transcriptDreamingWorkflowIdFor('support', SPACE);
       const relationshipsId = relationshipsWorkflowIdFor('support', SPACE);
       client.execute
         .mockResolvedValueOnce('exec-dreaming')
@@ -565,7 +616,7 @@ describe('createDreamingScheduleService', () => {
 
     it('returns only skipped workflows when every workflow already has an active run', async () => {
       const dreamingId = dreamingWorkflowIdFor('support', SPACE);
-      const traceId = traceDreamingWorkflowIdFor('support', SPACE);
+      const traceId = transcriptDreamingWorkflowIdFor('support', SPACE);
       const relationshipsId = relationshipsWorkflowIdFor('support', SPACE);
       workflowsManagement.getWorkflowExecutions.mockResolvedValue({
         results: [{ id: 'active-exec', status: ExecutionStatus.RUNNING }],
@@ -590,7 +641,7 @@ describe('createDreamingScheduleService', () => {
 
     it('skips a workflow with an active run without calling execute', async () => {
       const dreamingId = dreamingWorkflowIdFor('support', SPACE);
-      const traceId = traceDreamingWorkflowIdFor('support', SPACE);
+      const traceId = transcriptDreamingWorkflowIdFor('support', SPACE);
       const relationshipsId = relationshipsWorkflowIdFor('support', SPACE);
       workflowsManagement.getWorkflowExecutions.mockImplementation(
         async (params: { workflowId: string }) =>
@@ -679,7 +730,7 @@ describe('createDreamingScheduleService', () => {
 
     it('treats an execution as started when its status lookup fails', async () => {
       const dreamingId = dreamingWorkflowIdFor('support', SPACE);
-      const traceId = traceDreamingWorkflowIdFor('support', SPACE);
+      const traceId = transcriptDreamingWorkflowIdFor('support', SPACE);
       const relationshipsId = relationshipsWorkflowIdFor('support', SPACE);
       client.execute
         .mockResolvedValueOnce('exec-dreaming')
@@ -702,6 +753,105 @@ describe('createDreamingScheduleService', () => {
         failed: [],
         skipped: [],
       });
+    });
+  });
+
+  describe('installMissingBatchWorkflows', () => {
+    const state = (definitionId: string, templateValues: Record<string, unknown> | null) => ({
+      workflowId: `${definitionId}-${suffix}`,
+      spaceId: SPACE,
+      definitionId,
+      templateValues,
+      documentVersion: 10,
+    });
+    const values = { aiIndexId: 'support', instanceKey: suffix };
+
+    it('installs the batch workflow of each installed dreaming and relationships workflow', async () => {
+      client.listInstalledWorkflowStates.mockResolvedValue([
+        state(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, values),
+        state(CONTEXT_ENGINE_TRANSCRIPT_DREAMING_WORKFLOW_ID, values),
+        state(CONTEXT_ENGINE_RELATIONSHIPS_WORKFLOW_ID, values),
+        state(CONTEXT_ENGINE_MAINTENANCE_WORKFLOW_ID, values),
+        state(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, null),
+      ]);
+      client.getInstalledWorkflowState.mockImplementation(async (workflowId: string) =>
+        client.install.mock.calls.some(
+          ([definitionId]) => `${definitionId}-${suffix}` === workflowId
+        )
+          ? state(workflowId, values)
+          : null
+      );
+
+      await createService(workflowsManagement).installMissingBatchWorkflows();
+
+      const options = { spaceId: SPACE, workflowIdSuffix: suffix, values };
+      expect(client.install.mock.calls).toEqual([
+        [CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID, options],
+        [CONTEXT_ENGINE_RELATIONSHIPS_BATCH_WORKFLOW_ID, options],
+      ]);
+    });
+
+    it('leaves a batch workflow that is already installed as it is', async () => {
+      client.listInstalledWorkflowStates.mockResolvedValue([
+        state(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, { instanceKey: suffix }),
+      ]);
+      client.getInstalledWorkflowState.mockResolvedValue(
+        state(CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID, { instanceKey: suffix })
+      );
+
+      await createService(workflowsManagement).installMissingBatchWorkflows();
+
+      expect(client.getInstalledWorkflowState).toHaveBeenCalledWith(
+        `${CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW_ID}-${suffix}`,
+        SPACE
+      );
+      expect(client.install).not.toHaveBeenCalled();
+    });
+
+    it('retries the listing of installed workflows', async () => {
+      client.listInstalledWorkflowStates
+        .mockRejectedValueOnce(new Error('es down'))
+        .mockResolvedValue([]);
+
+      await createService(workflowsManagement).installMissingBatchWorkflows();
+
+      expect(client.listInstalledWorkflowStates).toHaveBeenCalledTimes(2);
+    });
+
+    it('does nothing, without retrying, when Workflows is not available', async () => {
+      client.listInstalledWorkflowStates.mockRejectedValue(
+        new Error('Workflows is not available in this environment')
+      );
+
+      await expect(createService(workflowsManagement).installMissingBatchWorkflows()).resolves.toBe(
+        'skipped'
+      );
+
+      expect(client.listInstalledWorkflowStates).toHaveBeenCalledTimes(1);
+      expect(client.install).not.toHaveBeenCalled();
+    });
+
+    it('rejects when a batch install fails', async () => {
+      client.listInstalledWorkflowStates.mockResolvedValue([
+        state(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, { instanceKey: suffix }),
+      ]);
+      client.install.mockRejectedValue(new Error('boom'));
+
+      await expect(
+        createService(workflowsManagement).installMissingBatchWorkflows()
+      ).rejects.toThrow('boom');
+    });
+
+    it('rejects when an install resolves without storing the batch workflow', async () => {
+      client.listInstalledWorkflowStates.mockResolvedValue([
+        state(CONTEXT_ENGINE_DREAMING_WORKFLOW_ID, { instanceKey: suffix }),
+      ]);
+      client.getInstalledWorkflowState.mockResolvedValue(null);
+
+      await expect(
+        createService(workflowsManagement).installMissingBatchWorkflows()
+      ).rejects.toThrow('was not stored');
+      expect(client.install).toHaveBeenCalledTimes(1);
     });
   });
 });

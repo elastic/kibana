@@ -5,12 +5,14 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
-import { EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText, useEuiTheme } from '@elastic/eui';
+import React, { useMemo, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
+import { EuiFlexGroup, EuiFlexItem, EuiSpacer, useEuiTheme } from '@elastic/eui';
+import { omit } from 'lodash';
 import { i18n } from '@kbn/i18n';
 import { APPLICATION_SOURCE } from '../../../../common/application_source';
 import { NO_WEB_VITALS } from '../../../../common/core_web_vitals';
-import { toggleFilterValue } from '../../../../common/filter_values';
+import { singleIncludedValue, toggleFilterValue } from '../../../../common/filter_values';
 import type {
   OverviewFilterName,
   OverviewFilters,
@@ -19,10 +21,13 @@ import type {
   OverviewSearchParams,
 } from '../../../../common/overview_filters';
 import { PAGE_FILTER_NAMES } from '../../../../common/overview_filters';
+import { encodeOverviewFilters } from '../../../../common/overview_filters_param';
 import type {
+  ApplicationEntryPagesResponse,
   ApplicationOverview,
   ApplicationOverviewKpisResponse,
   ApplicationOverviewResponse,
+  OverviewDiscoverQueries,
 } from '../../../../common/types/overview';
 import type { HistogramBuckets } from '../../../../common/types/applications';
 import type { ApplicationUsageResponse } from '../../../../common/types/usage';
@@ -37,28 +42,36 @@ import { useOverviewPercentile, useOverviewSearchParams } from '../../../hooks/u
 import { useQueryParam } from '../../../hooks/use_query_param';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import type { TimeRangeSelect } from '../../../utils/brush_time_range';
+import { SHARED_FILTER_NAMES } from '../../../utils/overview_filters_query';
 import { withOverviewFilters } from '../../../utils/with_overview_filters';
 import { JsErrorsPanel } from '../../errors/components/js_errors_panel';
 import { ERRORS_FETCH_ERROR_TITLE } from '../../errors/errors_tab';
 import type { ApplicationErrors } from '../../errors/hooks/use_application_errors';
 import { useApplicationErrors } from '../../errors/hooks/use_application_errors';
 import { AllFiltersFlyout } from './components/all_filters_flyout';
+import { AudienceMapPanel } from './components/audience_map_panel';
 import { BreakdownsPanel } from './components/breakdowns_panel';
+import { EntryPagesPanel } from './components/entry_pages_panel';
 import { CoreWebVitalsPanel } from './components/core_web_vitals_panel';
 import { FrustrationPanel } from './components/frustration_panel';
 import { OverviewFilterPills } from './components/overview_filters';
 import { OverviewKpis } from './components/overview_kpis';
 import { OverviewToolbar } from './components/overview_toolbar';
+import { SegmentsPanel } from './components/segments_panel';
+import { SessionsTrend } from './components/sessions_trend_chart';
 import { OverviewTrends } from './components/overview_trends';
 import { TopClicksPanel } from './components/top_clicks_panel';
 import { TopPagesPanel } from './components/top_pages_panel';
+import {
+  useOverviewDiscoverHrefs,
+  type OverviewDiscoverHrefs,
+} from './hooks/use_overview_discover_hrefs';
+import { VitalsTrendPanel } from './components/vitals_trend_panel';
 import { usePickerOptions } from './hooks/use_picker_options';
 import { EMPTY_USAGE, usageRequestOf } from './utils/usage_request';
 
-const PAGE_FILTER_NOTE = i18n.translate('xpack.digitalExperience.overview.filters.pageNote', {
-  defaultMessage:
-    'The page filters apply to page loads, with their load time, trend, pages and breakdowns, and to frustration signals only: web vitals, JS errors, other clicks and HTTP requests carry no page URL yet.',
-});
+/** The filters the Sessions tab has no filter for. */
+const DEVICE_AND_VERSION_FILTER_NAMES = ['device', 'appVersion'] as const;
 
 const FETCH_ERROR_TITLE = i18n.translate('xpack.digitalExperience.overview.fetchErrorTitle', {
   defaultMessage: 'Could not load the Overview',
@@ -69,10 +82,22 @@ const KPIS_FETCH_ERROR_TITLE = i18n.translate(
   { defaultMessage: 'Could not load the KPIs' }
 );
 
+const ENTRY_PAGES_FETCH_ERROR_TITLE = i18n.translate(
+  'xpack.digitalExperience.overview.entryPagesFetchErrorTitle',
+  { defaultMessage: 'Could not load the entry pages' }
+);
+
 const USAGE_FETCH_ERROR_TITLE = i18n.translate(
   'xpack.digitalExperience.overview.usageFetchErrorTitle',
   { defaultMessage: 'Could not load the pages, browsers and clicks' }
 );
+
+/**
+ * The least width of the panels that share a row, which then stack: measured in the page, not in
+ * the window, so a flyout beside the page does not leave them overflowing.
+ */
+const SIDE_PANEL_CSS = { minInlineSize: 320 };
+const WIDE_PANEL_CSS = { minInlineSize: 400 };
 
 /** The most frequent error groups on the Overview; the Errors tab lists the rest. */
 const TOP_ERRORS_ROWS = 5;
@@ -104,6 +129,18 @@ const kpisRequestOf = (
   };
 };
 
+/** The request for the pages sessions started on, narrowed by `searchParams`. */
+const entryPagesRequestOf = (
+  searchParams: OverviewSearchParams
+): ApplicationRequest<ApplicationEntryPagesResponse> => {
+  return (apiClient, options) => {
+    return apiClient.fetch(
+      'GET /internal/digital_experience/applications/{serviceName}/overview/entry-pages',
+      withOverviewFilters(options, searchParams)
+    );
+  };
+};
+
 /** Shown while loading: no metric is a measured zero. */
 const emptyOverview = (
   serviceName: string,
@@ -123,8 +160,10 @@ function OverviewPanels({
   trendHistogram,
   percentile,
   onPercentileChange,
+  discoverHrefs,
   isLoading,
   onTimeRangeSelect,
+  sessionsTrend,
 }: {
   overview: Omit<ApplicationOverview, 'trendHistogram'>;
   /** `undefined` until the first response. */
@@ -132,16 +171,21 @@ function OverviewPanels({
   /** The percentile asked for, which the panels name before its response arrives. */
   percentile: OverviewPercentile;
   onPercentileChange: (percentile: OverviewPercentile) => void;
+  /** Where the trends open their events in Discover. */
+  discoverHrefs: OverviewDiscoverHrefs;
   isLoading: boolean;
   onTimeRangeSelect: TimeRangeSelect;
+  /** A row under the trends, with a query of its own. */
+  sessionsTrend: ReactNode;
 }) {
   return (
     <>
-      <EuiFlexGroup gutterSize="m" alignItems="stretch">
-        <EuiFlexItem grow={2}>
+      {/* Side by side while the page is wide enough, whatever the window: a flyout beside it narrows it. */}
+      <EuiFlexGroup gutterSize="m" alignItems="stretch" wrap>
+        <EuiFlexItem grow={2} css={SIDE_PANEL_CSS}>
           <CoreWebVitalsPanel webVitals={overview.webVitals} isLoading={isLoading} />
         </EuiFlexItem>
-        <EuiFlexItem grow={5}>
+        <EuiFlexItem grow={5} css={WIDE_PANEL_CSS}>
           <OverviewTrends
             points={overview.trend}
             histogram={trendHistogram}
@@ -149,9 +193,12 @@ function OverviewPanels({
             loadTimePercentileMs={overview.loadTime.percentileMs}
             percentile={percentile}
             onPercentileChange={onPercentileChange}
+            discoverHrefs={discoverHrefs}
             isLoading={isLoading}
             onTimeRangeSelect={onTimeRangeSelect}
-          />
+          >
+            {sessionsTrend}
+          </OverviewTrends>
         </EuiFlexItem>
       </EuiFlexGroup>
     </>
@@ -162,19 +209,30 @@ function OverviewPanels({
 function UsageAndErrorsPanels({
   serviceName,
   usage: { response, isLoading, error, refresh },
+  entryPages,
   topErrors,
   filters,
+  hasUnappliedFilters,
+  isDrilldownBroader,
   onSelectFilter,
 }: {
   serviceName: string;
   usage: ApplicationData<ApplicationUsageResponse>;
+  entryPages: ApplicationData<ApplicationEntryPagesResponse>;
   topErrors: ApplicationErrors;
   /** The Overview's filters, to show which rows are selected. */
   filters: OverviewFilters;
+  /** Whether a filter or query is set that the entry pages, from the session summaries, can't use. */
+  hasUnappliedFilters: boolean;
+  /** Whether a filter is set that the Sessions tab can't take, which a page's link leaves out. */
+  isDrilldownBroader: boolean;
   /** Includes the value in a filter, or takes it off when it is included already. */
   onSelectFilter: (name: OverviewFilterName, value: string) => void;
 }) {
-  const { errorsHref, sessionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
+  const { errorsHref, frustrationHref, sessionsHref } = useApplicationLinks(
+    serviceName,
+    APPLICATION_SOURCE.otel
+  );
   const {
     topPages,
     breakdowns,
@@ -197,31 +255,56 @@ function UsageAndErrorsPanels({
           onRetry={refresh}
         />
       ) : (
-        <EuiFlexGroup gutterSize="m" alignItems="stretch">
-          <EuiFlexItem grow={3}>
-            <TopPagesPanel
-              pages={topPages}
-              isLoading={isLoading}
-              selectedUrls={(filters.pageUrl ?? [])
-                .filter(({ exclude }) => !exclude)
-                .map(({ value }) => value)}
-              onSelectPage={(url) => onSelectFilter('pageUrl', url)}
-            />
-          </EuiFlexItem>
-          <EuiFlexItem grow={2}>
-            <BreakdownsPanel
-              breakdowns={breakdowns}
-              isLoading={isLoading}
-              sessionsHref={sessionsHref}
-              filters={filters}
-              onSelectFilter={onSelectFilter}
-            />
-          </EuiFlexItem>
-        </EuiFlexGroup>
+        // Full width each: the pages have a column per metric, and the breakdowns one per list.
+        <>
+          <TopPagesPanel
+            pages={topPages}
+            isLoading={isLoading}
+            selectedUrls={(filters.pageUrl ?? [])
+              .filter(({ exclude }) => !exclude)
+              .map(({ value }) => value)}
+            onSelectPage={(url) => onSelectFilter('pageUrl', url)}
+          />
+          <EuiSpacer size="m" />
+          <BreakdownsPanel
+            breakdowns={breakdowns}
+            isLoading={isLoading}
+            sessionsHref={sessionsHref}
+            filters={filters}
+            onSelectFilter={onSelectFilter}
+          />
+          <EuiSpacer size="m" />
+          <SegmentsPanel
+            breakdowns={breakdowns}
+            isLoading={isLoading}
+            filters={filters}
+            onSelectFilter={onSelectFilter}
+          />
+        </>
       )}
       <EuiSpacer size="m" />
-      <EuiFlexGroup gutterSize="m" alignItems="stretch">
-        <EuiFlexItem grow={3}>
+      {/* Its own request, from the session summaries: a failure replaces only this panel. */}
+      {entryPages.error ? (
+        <LoadErrorPrompt
+          data-test-subj="digitalExperienceOverviewEntryPagesError"
+          retryDataTestSubj="digitalExperienceOverviewEntryPagesRetry"
+          retryEbtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.ENTRIES_RETRY}
+          title={ENTRY_PAGES_FETCH_ERROR_TITLE}
+          error={entryPages.error}
+          onRetry={entryPages.refresh}
+        />
+      ) : (
+        <EntryPagesPanel
+          entryPages={entryPages.response?.entryPages ?? []}
+          isLoading={entryPages.isLoading}
+          sessionsHref={sessionsHref}
+          hasUnappliedFilters={hasUnappliedFilters}
+          isDrilldownBroader={isDrilldownBroader}
+        />
+      )}
+      <EuiSpacer size="m" />
+      <EuiFlexGroup gutterSize="m" alignItems="stretch" wrap>
+        <EuiFlexItem grow={3} css={WIDE_PANEL_CSS}>
           {topErrors.error ? (
             <LoadErrorPrompt
               data-test-subj="digitalExperienceOverviewTopErrorsError"
@@ -241,7 +324,7 @@ function UsageAndErrorsPanels({
           )}
         </EuiFlexItem>
         {!error && (
-          <EuiFlexItem grow={2}>
+          <EuiFlexItem grow={2} css={SIDE_PANEL_CSS}>
             <TopClicksPanel clicks={topClicks} totalClicks={totalClicks} isLoading={isLoading} />
           </EuiFlexItem>
         )}
@@ -250,13 +333,14 @@ function UsageAndErrorsPanels({
         <>
           <EuiSpacer size="m" />
           <EuiFlexGroup gutterSize="m" alignItems="stretch">
-            <EuiFlexItem>
+            <EuiFlexItem css={{ minInlineSize: 0 }}>
               <FrustrationPanel
                 frustration={frustration}
                 frustratedElements={frustratedElements}
                 frustratedPages={frustratedPages}
                 isLoading={isLoading}
                 sessionsHref={sessionsHref}
+                dashboardHref={frustrationHref}
               />
             </EuiFlexItem>
           </EuiFlexGroup>
@@ -278,6 +362,9 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const searchParams = useOverviewSearchParams();
   const formatters = useFormatters();
   const [isFlyoutOpen, setIsFlyoutOpen] = useState(false);
+  const { sessionsHref } = useApplicationLinks(serviceName, APPLICATION_SOURCE.otel);
+  // Refresh reloads the Lens chart through this, as its range doesn't change for a relative one.
+  const [lastReloadRequestTime, setLastReloadRequestTime] = useState<number>();
   // In the URL, so a reload or Share keeps it; the application page's header toggles it.
   const { value: compare } = useQueryParam('compare');
   // Separate requests, so the KPIs never wait on the panels below and a failure replaces only its own.
@@ -289,10 +376,28 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
     () => kpisRequestOf(searchParams, percentileParam),
     [searchParams, percentileParam]
   );
-  const usageRequest = useMemo(() => usageRequestOf(searchParams), [searchParams]);
+  const usageRequest = useMemo(
+    () => usageRequestOf(searchParams, { withSegments: true }),
+    [searchParams]
+  );
   const overview = useApplicationData(serviceName, overviewRequest);
   const kpis = useApplicationData(serviceName, kpisRequest);
   const usage = useApplicationData(serviceName, usageRequest);
+  // Only the filters the session summaries have, so a change of the query or a page filter, which
+  // cannot change the table, leaves it in place instead of loading it again.
+  const summaryFilters = encodeOverviewFilters(omit(filters, PAGE_FILTER_NAMES));
+  const entryPagesRequest = useMemo(
+    () => entryPagesRequestOf(summaryFilters ? { filters: summaryFilters } : {}),
+    [summaryFilters]
+  );
+  const entryPages = useApplicationData(serviceName, entryPagesRequest);
+  // The queries are the KPI request's, so they are as current as the tiles they open. The last
+  // ones stay while the next load runs, so the buttons don't unmount on every reload.
+  const latestDiscover = useRef<OverviewDiscoverQueries>();
+  if (!kpis.isLoading && kpis.response) {
+    latestDiscover.current = kpis.response.discover;
+  }
+  const discoverHrefs = useOverviewDiscoverHrefs(latestDiscover.current);
   const topErrors = useApplicationErrors(serviceName);
   // The pickers swap their lists for a spinner while loading, so they only load until they have one.
   const pickerOptions = usePickerOptions(serviceName, overview.response);
@@ -300,10 +405,19 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
   const selectFilterValue = (name: OverviewFilterName, value: string) =>
     setFilter(name, toggleFilterValue(filters[name] ?? [], value, false));
 
+  // The Sessions tab takes one included browser, OS and country, and no device or app version.
+  const isDrilldownBroader =
+    DEVICE_AND_VERSION_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0) ||
+    SHARED_FILTER_NAMES.some(
+      (name) => (filters[name] ?? []).length > 0 && singleIncludedValue(filters[name]) === undefined
+    );
+
   const refreshAll = () => {
+    setLastReloadRequestTime(Date.now());
     overview.refresh();
     kpis.refresh();
     usage.refresh();
+    entryPages.refresh();
     topErrors.refresh();
   };
 
@@ -321,8 +435,8 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         onRefresh={refreshAll}
         formatters={formatters}
       />
-      {/* As tall as a row of pills even with none, so picking the first value moves nothing below. */}
-      <div css={{ marginBlockStart: euiTheme.size.s, minBlockSize: euiTheme.size.l }}>
+      {/* With no pills it leaves as much room below the toolbar as there is above it. */}
+      <div css={{ marginBlockStart: euiTheme.size.s, minBlockSize: euiTheme.size.s }}>
         <OverviewFilterPills filters={filters} setFilter={setFilter} onClear={clearFilters} />
       </div>
       {isFlyoutOpen && (
@@ -333,18 +447,6 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           onApply={setFilters}
           onClose={() => setIsFlyoutOpen(false)}
         />
-      )}
-      {PAGE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0) && (
-        <>
-          <EuiSpacer size="s" />
-          <EuiText
-            size="xs"
-            color="subdued"
-            data-test-subj="digitalExperienceOverviewPageFilterNote"
-          >
-            {PAGE_FILTER_NOTE}
-          </EuiText>
-        </>
       )}
       <EuiSpacer size="m" />
       {/* Its own request, so a failure replaces only the row and the panels below keep loading. */}
@@ -361,6 +463,7 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
         <OverviewKpis
           kpis={kpis.isLoading ? undefined : kpis.response}
           percentile={percentile}
+          discoverHrefs={discoverHrefs}
           isComparing={compare === 'true'}
           isLoading={kpis.isLoading}
         />
@@ -381,16 +484,50 @@ export function OtelOverview({ serviceName }: { serviceName: string }) {
           trendHistogram={overview.response?.overview.trendHistogram}
           percentile={percentile}
           onPercentileChange={setPercentile}
+          discoverHrefs={discoverHrefs}
           isLoading={overview.isLoading}
           onTimeRangeSelect={setTimeRange}
+          // A row of the Trends panel, so it goes with the panel when the Overview request fails; its own
+          // Lens query loads and refreshes apart from that request.
+          sessionsTrend={
+            <SessionsTrend
+              serviceName={serviceName}
+              lastReloadRequestTime={lastReloadRequestTime}
+            />
+          }
         />
       )}
+      {/* Its own Lens query, so it loads, fails and refreshes apart from the Overview's request. */}
+      <VitalsTrendPanel serviceName={serviceName} lastReloadRequestTime={lastReloadRequestTime} />
+      <EuiSpacer size="m" />
+      {/* Its own Lens query, so it loads, fails and refreshes apart from the rest; the list is the usage's. */}
+      <AudienceMapPanel
+        serviceName={serviceName}
+        // Drawn while the usage loads or fails: it says there is no country once it knows.
+        hasCountryData={
+          usage.isLoading || usage.error ? undefined : usage.response?.hasCountryVitals === true
+        }
+        countries={usage.response?.breakdowns.countries ?? EMPTY_USAGE.breakdowns.countries}
+        totalPageLoads={usage.response?.breakdowns.pageLoads ?? 0}
+        isUsageLoading={usage.isLoading}
+        usageError={usage.error}
+        onRetryUsage={usage.refresh}
+        sessionsHref={sessionsHref}
+        onSelectFilter={selectFilterValue}
+        lastReloadRequestTime={lastReloadRequestTime}
+      />
       <EuiSpacer size="m" />
       <UsageAndErrorsPanels
         serviceName={serviceName}
         usage={usage}
+        entryPages={entryPages}
         topErrors={topErrors}
         filters={filters}
+        hasUnappliedFilters={
+          PAGE_FILTER_NAMES.some((name) => (filters[name] ?? []).length > 0) ||
+          Boolean(searchParams.kuery)
+        }
+        isDrilldownBroader={isDrilldownBroader}
         onSelectFilter={selectFilterValue}
       />
     </>

@@ -21,7 +21,7 @@ const createField = (overrides: Partial<DataViewField> & { name: string }): Data
     searchable: true,
     scripted: false,
     ...overrides,
-  } as DataViewField);
+  }) as DataViewField;
 
 describe('change_point_field_utils', () => {
   it('filters out scripted and runtime fields while keeping mapped fields in isEsqlCompatibleField', () => {

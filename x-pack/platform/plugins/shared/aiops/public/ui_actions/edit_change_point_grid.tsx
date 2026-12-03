@@ -117,9 +117,8 @@ const resolveEditModeState = async ({
     };
   }
 
-  const { buildChangePointEsql } = await import(
-    '../embeddables/change_point_chart/build_change_point_esql'
-  );
+  const { buildChangePointEsql } =
+    await import('../embeddables/change_point_chart/build_change_point_esql');
 
   try {
     const dataView = await dataViews.get(configuration.data_view_id);
