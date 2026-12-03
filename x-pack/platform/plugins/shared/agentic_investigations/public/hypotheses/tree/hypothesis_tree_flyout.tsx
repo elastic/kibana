@@ -705,7 +705,7 @@ export const HypothesisTreeFlyout = ({
         session="start"
         historyKey={CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY}
         flyoutMenuProps={{ title: HYPOTHESIS_TREE_TITLE, hideTitle: true }}
-        type="push"
+        type="overlay"
         size="m"
         resizable
       >
