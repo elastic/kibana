@@ -1279,7 +1279,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                   logger,
                   context: { workflowId, spaceId, triggeredBy: 'scheduled' },
                 });
-                if (startRefusal) {
+                if (startRefusal && workflowExecution.status !== ExecutionStatus.FAILED) {
                   markExecutionSkippedByGuard(workflowExecution, startRefusal.reason);
                   await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
                     refresh: 'wait_for',
@@ -1744,7 +1744,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       });
       ensureWorkflowCallerAvailable(originalRequest, workflowExecution);
 
-      if (guardRefusal) {
+      if (guardRefusal && workflowExecution.status !== ExecutionStatus.FAILED) {
         markExecutionSkippedByGuard(workflowExecution, guardRefusal.reason);
         await workflowExecutionRepository.createWorkflowExecution(workflowExecution, {
           refresh: options.refresh,

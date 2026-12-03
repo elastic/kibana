@@ -85,6 +85,7 @@ jest.mock('./topics/publish_finished_workflow_execution', () => ({
 }));
 
 import type { ExecutionGuard, GuardResult } from './execution_guards/types';
+import { getAuthenticatedUser } from './lib/get_user';
 import { WorkflowsExecutionEnginePlugin } from './plugin';
 import { publishFinishedWorkflowExecution } from './topics/publish_finished_workflow_execution';
 
@@ -287,20 +288,21 @@ describe('execution guard: run start', () => {
       expect(mockCreateWorkflowExecution).toHaveBeenCalledTimes(1);
     });
 
-    it('bulkScheduleWorkflow does not call the guard for a test run', async () => {
-      mockGetWorkflowExecutionStates.mockResolvedValue(new Map());
-      await pluginStart.bulkScheduleWorkflow(
-        [
-          {
-            workflow: createWorkflow('wf', { isEphemeral: true }),
-            context: { spaceId: 'default' },
-          },
-        ],
-        request
-      );
+    it.each(['isTestRun', 'isEphemeral'] as const)(
+      'bulkScheduleWorkflow does not call the guard for a run with %s',
+      async (flag) => {
+        mockGetWorkflowExecutionStates.mockResolvedValue(
+          new Map([['default:wf', { enabled: true }]])
+        );
+        await pluginStart.bulkScheduleWorkflow(
+          [{ workflow: createWorkflow('wf', { [flag]: true }), context: { spaceId: 'default' } }],
+          request
+        );
 
-      expect(onRunStart).not.toHaveBeenCalled();
-    });
+        expect(onRunStart).not.toHaveBeenCalled();
+        expect(mockBulkCreateWorkflowExecutions).toHaveBeenCalledTimes(1);
+      }
+    );
 
     it('executeWorkflowStep does not call the guard', async () => {
       await pluginStart.executeWorkflowStep(createWorkflow('wf'), 'step-1', undefined, {}, request);
@@ -409,6 +411,21 @@ describe('execution guard: run start', () => {
 
       const execution = expectSkippedExecution();
       expect(result).toEqual({ workflowExecutionId: execution.id, skippedReason: REASON });
+    });
+  });
+
+  describe('a run already built as FAILED', () => {
+    it('keeps its failure instead of being recorded as SKIPPED', async () => {
+      onRunStart.mockResolvedValue(refuse);
+      jest.mocked(getAuthenticatedUser).mockResolvedValueOnce(undefined);
+
+      await pluginStart.scheduleWorkflow(createWorkflow('wf'), { spaceId: 'default' }, request);
+
+      const [execution] = mockCreateWorkflowExecution.mock.calls[0];
+      expect(execution.status).toBe(ExecutionStatus.FAILED);
+      expect(execution.error).toBeDefined();
+      expect(execution.cancellationReason).toBeUndefined();
+      expect(taskManager.schedule).not.toHaveBeenCalled();
     });
   });
 
