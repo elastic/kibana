@@ -405,14 +405,15 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
       }),
       render: (schedule: ScheduledReport['schedule'], report: ScheduledReport) =>
         report.onlyOnRegression ? (
-          <>
-            {describeSchedule(schedule)}
+          // One block, as the cell lays its children out in a row.
+          <div>
+            <div>{describeSchedule(schedule)}</div>
             <EuiText size="xs" color="subdued" data-test-subj="scheduledReportOnlyOnRegression">
               {i18n.translate('xpack.digitalExperience.reports.scheduled.onlyOnRegression', {
                 defaultMessage: 'Only when something got worse',
               })}
             </EuiText>
-          </>
+          </div>
         ) : (
           describeSchedule(schedule)
         ),
