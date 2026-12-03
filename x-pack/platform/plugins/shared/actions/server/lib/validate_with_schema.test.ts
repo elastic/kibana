@@ -734,6 +734,33 @@ describe('resolveSchema', () => {
     expect(customValidator).toHaveBeenCalledWith({ from: 'schema', a: 1 }, services);
   });
 
+  test.each(keys)('does not read the schema getter for %s when resolveSchema is present', (key) => {
+    const resolvedParse = jest.fn((value: Record<string, unknown>) => ({
+      from: 'resolved',
+      ...value,
+    }));
+    const actionType = getConnectorType({
+      id: 'foo',
+      name: 'bar',
+      validate: {
+        config: { schema: z.object({}).passthrough() },
+        secrets: { schema: z.object({}).passthrough() },
+        params: { schema: z.object({}).passthrough() },
+        [key]: {
+          get schema() {
+            throw new Error('default schema read');
+          },
+          resolveSchema: () => ({ parse: resolvedParse }),
+        },
+      },
+    });
+
+    const result = validators[key](actionType, { a: 1 }, { configurationUtilities });
+
+    expect(result).toEqual({ from: 'resolved', a: 1 });
+    expect(resolvedParse).toHaveBeenCalledWith({ a: 1 });
+  });
+
   test('wraps an error thrown by resolveSchema in a bad request', () => {
     const actionType = getConnectorType({
       id: 'foo',
