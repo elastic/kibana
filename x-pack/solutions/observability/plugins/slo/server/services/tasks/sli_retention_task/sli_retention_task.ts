@@ -9,7 +9,6 @@ import type { CoreSetup, CoreStart, Logger, LoggerFactory } from '@kbn/core/serv
 import { SavedObjectsClient } from '@kbn/core/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import { SLI_RETENTION_MAX_PERIOD_DAYS, SLI_RETENTION_MIN_PERIOD_DAYS } from '@kbn/slo-constants';
-import { firstValueFrom, fromEvent, takeUntil } from 'rxjs';
 import type {
   ConcreteTaskInstance,
   TaskManagerSetupContract,
@@ -25,6 +24,7 @@ import {
   DefaultSLOGlobalSettingsRepository,
   getEffectiveSliRetention,
 } from '../../global_settings';
+import { checkTaskLicense } from '../utils/check_task_license';
 import { runSliRetention } from './run_sli_retention';
 
 export const TYPE = 'slo:sli-retention-task';
@@ -121,15 +121,12 @@ export class SliRetentionTask {
       return getDeleteTaskRunResult();
     }
 
-    const license = await firstValueFrom(
-      this.licensing.license$.pipe(takeUntil(fromEvent(signal, 'abort'))),
-      { defaultValue: undefined }
-    );
-    if (!license) {
-      if (signal.aborted) {
-        this.logger.debug('SLI retention run was cancelled while waiting for the license');
-        return { state: {} };
-      }
+    const licenseStatus = await checkTaskLicense({ licensing: this.licensing, signal });
+    if (licenseStatus === 'cancelled') {
+      this.logger.debug('SLI retention run was cancelled while waiting for the license');
+      return { state: {} };
+    }
+    if (licenseStatus === 'unavailable') {
       return {
         state: {},
         error: new Error(
@@ -137,7 +134,7 @@ export class SliRetentionTask {
         ),
       };
     }
-    if (!license.hasAtLeast('platinum')) {
+    if (licenseStatus === 'invalid') {
       this.logger.debug('Skipping SLI retention run: a platinum license is required');
       return { state: {} };
     }
