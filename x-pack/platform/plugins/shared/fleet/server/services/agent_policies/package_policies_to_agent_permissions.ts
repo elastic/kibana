@@ -43,6 +43,7 @@ import { PackagePolicyRequestError, PackagePolicyValidationError } from '../../e
 import type { FullAgentPolicyInput, PackagePolicy, TemplateAgentPolicyInput } from '../../types';
 import { pkgToPkgKey } from '../epm/registry';
 import {
+  dataStreamDeclaresTypeVar,
   packagePolicyInputAllowsUndefinedDataStreamType,
   VALID_DATA_STREAM_TYPES,
 } from '../../../common/services';
@@ -93,14 +94,6 @@ function isConcreteDataset(value: unknown): boolean {
 // part of the index name, so a leading `.` (valid in a namespace) is literal.
 function isConcreteNamespace(value: string | undefined): boolean {
   return !!value && !INDEX_PATTERN_CHARACTERS.test(value);
-}
-
-function dataStreamDeclaresTypeVar(dataStream: {
-  streams?: Array<{ vars?: Array<{ name: string }> }>;
-}) {
-  return !!dataStream.streams?.some((s) =>
-    s.vars?.some((v) => v.name === DATA_STREAM_TYPE_VAR_NAME)
-  );
 }
 
 export const UNIVERSAL_PROFILING_PERMISSIONS = [
