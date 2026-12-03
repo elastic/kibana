@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { connectorSpecHasEvents, connectorsSpecs } from '@kbn/connector-specs';
+import { connectorEventSpecs, connectorSpecHasEvents } from '@kbn/connector-specs';
 import type { ConnectorSpec } from '@kbn/connector-specs';
 import { slack2HitlAction } from '@kbn/connector-topics';
 import type { ServerTriggerDefinition } from '@kbn/workflows-extensions/server';
@@ -118,7 +118,7 @@ describe('registerConnectorEventTriggers', () => {
     expect(registered).toContain('inboundWebhook.received');
     expect(registered).not.toContain(slack2HitlAction.name);
     expect(registered).toHaveLength(
-      Object.values(connectorsSpecs).reduce((count, spec) => {
+      connectorEventSpecs.reduce((count, spec) => {
         if (!connectorSpecHasEvents(spec) || spec.events === undefined) {
           return count;
         }

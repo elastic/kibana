@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+export { anyEventSchema } from './src/events/any_event';
 export { connectorEventSchema } from './src/events/connector_event_schema';
 export type { ConnectorEventHubFields } from './src/events/connector_event_schema';
 export type {

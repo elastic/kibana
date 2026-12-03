@@ -19,6 +19,7 @@ type SlackMessagePublishData = ConnectorEventHubFields & { channel: string };
 
 const slackMessageTopic =
   defineTopic<Topic<SlackMessagePublishData, 'slack2.message'>>('slack2.message');
+const slackAnyTopic = defineTopic<Topic<SlackMessagePublishData, 'slack2.any'>>('slack2.any');
 
 const message = {
   channel: 'C123',
@@ -51,7 +52,7 @@ describe('publishConnectorEvent', () => {
     expect(logger.warn).not.toHaveBeenCalled();
   });
 
-  it('scopes a correlation key to the receiving space and connector', async () => {
+  it('scopes a correlation key to the space, connector, and event id', async () => {
     const pubsub = coreMock.createStart().pubsub;
     setConnectorEventPublisher({
       pubsub,
@@ -67,14 +68,41 @@ describe('publishConnectorEvent', () => {
     });
 
     expect(pubsub.publish).toHaveBeenNthCalledWith(1, slackMessageTopic, {
-      id: JSON.stringify(['default', 'connector-1', 'vendor-event-1']),
+      id: JSON.stringify(['default', 'connector-1', 'slack2.message', 'vendor-event-1']),
       data,
     });
     expect(pubsub.publish).toHaveBeenNthCalledWith(2, slackMessageTopic, {
-      id: JSON.stringify(['default', 'connector-2', 'vendor-event-1']),
+      id: JSON.stringify(['default', 'connector-2', 'slack2.message', 'vendor-event-1']),
       data: { ...data, connectorId: 'connector-2' },
     });
     expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('keeps one correlation key distinct for two event ids', async () => {
+    const pubsub = coreMock.createStart().pubsub;
+    setConnectorEventPublisher({
+      pubsub,
+      logger,
+      topics: new Map<string, Topic<SlackMessagePublishData>>([
+        [slackMessageTopic.name, slackMessageTopic],
+        [slackAnyTopic.name, slackAnyTopic],
+      ]),
+    });
+
+    const data = { ...message, correlationKey: 'vendor-event-1' };
+    await publishConnectorEvent(slackMessageTopic.name, data);
+    await publishConnectorEvent(slackAnyTopic.name, data);
+
+    const messageId = JSON.stringify([
+      'default',
+      'connector-1',
+      'slack2.message',
+      'vendor-event-1',
+    ]);
+    const anyId = JSON.stringify(['default', 'connector-1', 'slack2.any', 'vendor-event-1']);
+    expect(pubsub.publish).toHaveBeenNthCalledWith(1, slackMessageTopic, { id: messageId, data });
+    expect(pubsub.publish).toHaveBeenNthCalledWith(2, slackAnyTopic, { id: anyId, data });
+    expect(messageId).not.toBe(anyId);
   });
 
   it('publishes a lone surrogate in the correlation key', async () => {
@@ -89,7 +117,7 @@ describe('publishConnectorEvent', () => {
     await expect(publishConnectorEvent(slackMessageTopic.name, data)).resolves.toBeUndefined();
 
     expect(pubsub.publish).toHaveBeenCalledWith(slackMessageTopic, {
-      id: JSON.stringify(['default', 'connector-1', '\uD800']),
+      id: JSON.stringify(['default', 'connector-1', 'slack2.message', '\uD800']),
       data,
     });
     expect(logger.warn).not.toHaveBeenCalled();
@@ -114,7 +142,9 @@ describe('publishConnectorEvent', () => {
 
     const firstId = pubsub.publish.mock.calls[0][1].id;
     expect(correlationKey).toHaveLength(128);
-    expect(JSON.stringify(['default', 'connector-1', correlationKey]).length).toBeGreaterThan(256);
+    expect(
+      JSON.stringify(['default', 'connector-1', 'slack2.message', correlationKey]).length
+    ).toBeGreaterThan(256);
     expect(firstId).toHaveLength(64);
     expect(pubsub.publish.mock.calls[1][1].id).toBe(firstId);
     expect(pubsub.publish.mock.calls[2][1].id).not.toBe(firstId);

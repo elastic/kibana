@@ -284,7 +284,12 @@ describe('Inbound events HTTP API', () => {
       correlationKey: expect.any(String),
     });
     expect(published.id).toBe(
-      JSON.stringify([published.data.spaceId, created.id, published.data.correlationKey])
+      JSON.stringify([
+        published.data.spaceId,
+        created.id,
+        'inboundWebhook.received',
+        published.data.correlationKey,
+      ])
     );
   });
 

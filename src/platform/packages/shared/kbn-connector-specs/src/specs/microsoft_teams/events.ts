@@ -301,6 +301,9 @@ const handleMicrosoftTeamsEvents = async (
   }
   const changeItems = items.filter((item) => !isLifecycleItem(item));
   if (changeItems.length === 0) {
+    if (items.length > 0 && items.every(isLifecycleItem)) {
+      return { type: 'http', httpResponse: { status: 202 } };
+    }
     return { type: 'emit', events: [] };
   }
 

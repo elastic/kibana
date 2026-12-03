@@ -13,8 +13,10 @@ import type {
 } from '@kbn/core/server';
 import type { SpaceId } from '@kbn/core-spaces-common';
 import {
+  appendDualAnyEvent,
   connectorTypeIsDual,
   getConnectorSpec,
+  isDualConnectorSpec,
   type HandleEventsHttpResponse,
   MAX_CONNECTOR_TYPE_ID_LENGTH,
   normalizeConnectorTypeId,
@@ -378,8 +380,15 @@ export async function ingestInboundEvent({
       };
     }
 
-    const validation = validateEmittedEvents(spec.events.definitions, result.events);
-    if (!validation.ok) {
+    const validation = validateEmittedEvents(spec.events?.definitions ?? {}, result.events);
+    const validationErrors = validation.ok ? [] : validation.errors;
+    const droppedNamedEvents =
+      isDualConnectorSpec(spec) &&
+      validationErrors.length > 0 &&
+      validationErrors.every(
+        (error) => error.type === 'invalid_payload' || error.type === 'unknown_event_id'
+      );
+    if (!validation.ok && !droppedNamedEvents) {
       logInboundIngressOutcome(logger, {
         ...baseLog,
         outcome: 'validate_fail',
@@ -392,7 +401,18 @@ export async function ingestInboundEvent({
       };
     }
 
-    if (result.events.length === 0) {
+    const droppedIndexes = new Set(validationErrors.map((error) => error.index));
+    if (droppedNamedEvents) {
+      logger.warn(
+        `Dropped connector events that failed validation (eventIds=${validationErrors
+          .map((error) => error.eventId)
+          .join(',')})`
+      );
+    }
+    const spokeEvents = result.events.filter((_, index) => !droppedIndexes.has(index));
+    const publishableEvents = appendDualAnyEvent({ spec, events: spokeEvents, rawBody: body });
+
+    if (publishableEvents.length === 0) {
       logInboundIngressOutcome(logger, {
         ...baseLog,
         outcome: 'accepted',
@@ -400,7 +420,7 @@ export async function ingestInboundEvent({
       return finishEmit();
     }
 
-    for (const event of result.events) {
+    for (const event of publishableEvents) {
       await publishConnectorEvent(event.eventId, {
         ...event.payload,
         connectorId,
@@ -436,7 +456,7 @@ export async function ingestInboundEvent({
 
     let emitFailures = 0;
     const emitFailureDetails: string[] = [];
-    for (const event of result.events) {
+    for (const event of publishableEvents) {
       try {
         const emitResult = await emitConnectorEvents({
           eventId: event.eventId,
@@ -465,15 +485,15 @@ export async function ingestInboundEvent({
       logInboundIngressOutcome(logger, {
         ...baseLog,
         outcome: 'emit_partial',
-        detail: `emit_failures=${emitFailures}_of=${result.events.length} ${emitFailureDetails.join(
-          '; '
-        )}`,
+        detail: `emit_failures=${emitFailures}_of=${
+          publishableEvents.length
+        } ${emitFailureDetails.join('; ')}`,
       });
     } else {
       logInboundIngressOutcome(logger, {
         ...baseLog,
         outcome: 'accepted',
-        detail: result.events.map((event) => event.eventId).join(','),
+        detail: publishableEvents.map((event) => event.eventId).join(','),
       });
     }
 
