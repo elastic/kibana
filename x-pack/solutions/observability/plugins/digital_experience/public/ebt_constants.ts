@@ -130,6 +130,7 @@ export const MOBILE_CRASHES_EBT_ELEMENTS = {
   RETRY: 'mobileCrashesRetry',
   CRASH_GROUP: 'mobileCrashGroup',
   OPEN_SESSION: 'mobileCrashOpenSession',
+  KIND_TOGGLE: 'mobileCrashKindToggle',
 } as const;
 
 export const APPLICATIONS_LIST_EBT_ELEMENTS = {
