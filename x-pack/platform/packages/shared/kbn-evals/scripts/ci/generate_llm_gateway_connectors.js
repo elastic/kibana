@@ -137,6 +137,16 @@ async function fetchAvailableModels(baseUrl, token, httpJsonFn = httpJson) {
   return { byId, byConnectorId };
 }
 
+// A model id, its connector id (`llm-gateway-<slug>`) and its model group (`llm-gateway/<model>`) all give the same key.
+function modelKey(name) {
+  const value = String(name).trim();
+  const bare =
+    value.startsWith('llm-gateway/') || value.startsWith('llm-gateway-')
+      ? value.slice('llm-gateway/'.length)
+      : value;
+  return slugifyId(bare);
+}
+
 function resolveModelId(requested, { byId, byConnectorId }) {
   if (byId.has(requested)) {
     return requested;
@@ -174,7 +184,8 @@ async function generateLlmGatewayConnectors({
       'The supported model list is empty: set llmGateway.models in the config to the gateway model ids these evals support.'
     );
   }
-  const allowed = new Set(allowedModels);
+  const allowedKeys = new Set(allowedModels.map(modelKey));
+  const isSupported = (name) => allowedKeys.has(modelKey(name));
 
   const rawList = parseModelList(modelsRaw);
   const evalConnectorId = String(evaluationConnectorId).trim();
@@ -194,30 +205,32 @@ async function generateLlmGatewayConnectors({
 
   if (requested.length === 0) {
     for (const modelId of available.byId) {
-      if (allowed.has(modelId)) {
+      if (isSupported(modelId)) {
         resolved.push(modelId);
       }
     }
 
     if (evalConnectorId.startsWith('llm-gateway-')) {
-      const judgeModelId = resolveModelId(evalConnectorId, available);
-      if (!judgeModelId) {
-        missing.push(evalConnectorId);
-      } else if (!allowed.has(judgeModelId)) {
+      if (!isSupported(evalConnectorId)) {
         warnUnsupported(evalConnectorId, allowedModels);
-      } else if (!resolved.includes(judgeModelId)) {
-        resolved.push(judgeModelId);
+      } else {
+        const judgeModelId = resolveModelId(evalConnectorId, available);
+        if (!judgeModelId) {
+          missing.push(evalConnectorId);
+        } else if (!resolved.includes(judgeModelId)) {
+          resolved.push(judgeModelId);
+        }
       }
     }
   } else {
     for (const requestedModel of requested) {
+      if (!isSupported(requestedModel)) {
+        warnUnsupported(requestedModel, allowedModels);
+        continue;
+      }
       const modelId = resolveModelId(requestedModel, available);
       if (!modelId) {
         missing.push(requestedModel);
-        continue;
-      }
-      if (!allowed.has(modelId)) {
-        warnUnsupported(requestedModel, allowedModels);
         continue;
       }
       resolved.push(modelId);

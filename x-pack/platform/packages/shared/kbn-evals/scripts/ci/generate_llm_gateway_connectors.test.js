@@ -97,7 +97,7 @@ describe('generateLlmGatewayConnectors', () => {
       generateLlmGatewayConnectors({
         baseUrl: BASE_URL,
         token: TOKEN,
-        allowedModels: ALLOWED,
+        allowedModels: [...ALLOWED, 'openai/does-not-exist'],
         modelsRaw: 'openai/gpt-5.4,openai/does-not-exist',
         httpJsonFn: httpJsonFor([{ id: 'openai/gpt-5.4' }]),
       })
@@ -189,6 +189,63 @@ describe('the supported model list', () => {
     expect(warn.mock.calls[0][0]).toContain('Skipping "llm-gateway/gpt-5.4"');
     expect(warn.mock.calls[0][0]).toContain('Supported: gemini-3.7-flash, gemini-3.8-flash');
     warn.mockRestore();
+  });
+
+  it('skips a requested model that is not supported even when the gateway does not list it', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    const connectors = await generateLlmGatewayConnectors({
+      baseUrl: BASE_URL,
+      token: TOKEN,
+      allowedModels: ['gemini-3.7-flash'],
+      modelsRaw: 'llm-gateway/gemini-3.7-flash,llm-gateway/gpt-9,gpt-10',
+      httpJsonFn: lists('gemini-3.7-flash'),
+    });
+
+    expect(Object.keys(connectors)).toEqual(['llm-gateway-gemini-3-7-flash']);
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn.mock.calls[0][0]).toContain('Skipping "llm-gateway/gpt-9"');
+    expect(warn.mock.calls[1][0]).toContain('Skipping "gpt-10"');
+    warn.mockRestore();
+  });
+
+  it('fails only for the supported models the gateway does not list', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await expect(
+      generateLlmGatewayConnectors({
+        baseUrl: BASE_URL,
+        token: TOKEN,
+        allowedModels: ['gemini-3.7-flash', 'gemini-4-argon'],
+        modelsRaw: 'gemini-3.7-flash,gemini-4-argon,gpt-9',
+        httpJsonFn: lists('gemini-3.7-flash'),
+      })
+    ).rejects.toThrow(/gemini-4-argon/);
+    await expect(
+      generateLlmGatewayConnectors({
+        baseUrl: BASE_URL,
+        token: TOKEN,
+        allowedModels: ['gemini-3.7-flash', 'gemini-4-argon'],
+        modelsRaw: 'gemini-3.7-flash,gemini-4-argon,gpt-9',
+        httpJsonFn: lists('gemini-3.7-flash'),
+      })
+    ).rejects.not.toThrow(/gpt-9/);
+    warn.mockRestore();
+  });
+
+  it('matches a supported model by id, group or connector id', async () => {
+    const connectors = await generateLlmGatewayConnectors({
+      baseUrl: BASE_URL,
+      token: TOKEN,
+      allowedModels: ['gemini-3.7-flash', 'openai/gpt-5.4'],
+      modelsRaw: 'gemini-3.7-flash,llm-gateway/openai-gpt-5.4',
+      httpJsonFn: lists('gemini-3.7-flash', 'openai/gpt-5.4'),
+    });
+
+    expect(Object.keys(connectors).sort()).toEqual([
+      'llm-gateway-gemini-3-7-flash',
+      'llm-gateway-openai-gpt-5-4',
+    ]);
   });
 
   it('warns about a judge that is not supported and leaves it out', async () => {
