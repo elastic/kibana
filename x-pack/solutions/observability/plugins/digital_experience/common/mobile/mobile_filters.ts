@@ -53,18 +53,21 @@ export const withLegacyMobileFilters = (
   raw: string | undefined,
   { osName, release }: { osName?: unknown; release?: unknown }
 ): string | undefined => {
-  const filters = mobileFiltersParam.read(raw);
-  const legacy: MobileFilters = {};
-  if (typeof osName === 'string' && osName !== '' && !filters.os) {
-    legacy.os = [{ value: osName, exclude: false }];
-  }
-  if (typeof release === 'string' && release !== '' && !filters.release) {
-    legacy.release = [{ value: release, exclude: false }];
-  }
-  const merged = mobileFiltersParam.encode({ ...filters, ...legacy });
-  return merged !== undefined && mobileFiltersParam.issue(merged) === undefined
-    ? merged
-    : mobileFiltersParam.encode(filters);
+  const legacy: ReadonlyArray<readonly [MobileFilterName, unknown]> = [
+    ['os', osName],
+    ['release', release],
+  ];
+  const filters = legacy.reduce<MobileFilters>((kept, [name, value]) => {
+    if (typeof value !== 'string' || value === '' || kept[name]) {
+      return kept;
+    }
+    const withValue = { ...kept, [name]: [{ value, exclude: false }] };
+    const encoded = mobileFiltersParam.encode(withValue);
+    return encoded !== undefined && mobileFiltersParam.issue(encoded) === undefined
+      ? withValue
+      : kept;
+  }, mobileFiltersParam.read(raw));
+  return mobileFiltersParam.encode(filters);
 };
 
 /** The filters of `filters` but `names`. */

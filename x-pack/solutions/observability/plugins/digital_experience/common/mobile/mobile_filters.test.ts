@@ -90,6 +90,11 @@ describe('withLegacyMobileFilters', () => {
     const raw = mobileFiltersParam.encode({ network: include('wifi') });
 
     expect(withLegacyMobileFilters(raw, { release: 'x'.repeat(1025) })).toBe(raw);
+    expect(
+      mobileFiltersParam.read(
+        withLegacyMobileFilters(raw, { osName: 'iOS', release: 'x'.repeat(1025) })
+      )
+    ).toEqual({ os: include('iOS'), network: include('wifi') });
   });
 
   it('ignores values that are not text, as a stored link can hold any', () => {

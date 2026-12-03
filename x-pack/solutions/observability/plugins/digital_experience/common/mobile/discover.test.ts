@@ -36,7 +36,42 @@ describe('mobilePanelDiscoverEsql', () => {
       '`attributes.network.connection.type` IS NULL OR NOT (`attributes.network.connection.type` IN ("cell"))'
     );
     expect(query).toContain('`service.environment` == "production"');
-    expect(query).not.toMatch(/\?(?!_tstart|_tend)/);
+    // A `?` in a string literal, as in a crash report's regex, is no param
+    expect(query.replace(/"(?:[^"\\]|\\.)*"/g, '""')).not.toMatch(/\?(?!_tstart|_tend)/);
+  });
+
+  it('filters a crash on the release and OS version that crashed, as the KPIs count it, and shows the documents as sent', () => {
+    const query = mobilePanelDiscoverEsql(
+      {
+        serviceName: 'ride-ios',
+        filters: {
+          osVersion: [{ value: 'iOS 17', exclude: false }],
+          release: [{ value: '8.4.0', exclude: false }],
+        },
+      },
+      {}
+    );
+
+    // An EDOT iOS report is sent with the next launch's resource, which may run an update
+    expect(query).toContain(
+      '(`service.version` IN ("8.4.0")) OR (event_name IN ("app.crash", "crash"))'
+    );
+    expect(query).toContain(
+      'crash_os_version = COALESCE(CASE(crash_os_version != "", crash_os_version, NULL), `resource.attributes.os.version`)'
+    );
+    expect(query).toContain('MV_FIRST(SPLIT(crash_os_version, ".")))) IN ("iOS 17")');
+    expect(query).toContain('WHERE crash_release IN ("8.4.0")');
+    expect(query).toContain('DROP is_crash, crash_release, crash_os_version');
+    expect(query).not.toContain('MV_FIRST(SPLIT(`resource.attributes.os.version`');
+  });
+
+  it('reads the documents as they are without a release or OS version filter', () => {
+    const query = mobilePanelDiscoverEsql(
+      { serviceName: 'ride-ios', filters: { os: [{ value: 'iOS', exclude: false }] } },
+      {}
+    );
+
+    expect(query).not.toContain('crash_release');
   });
 
   it("keeps Discover's time range without the event at its end, as the panel does", () => {

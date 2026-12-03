@@ -105,7 +105,8 @@ on serverless and stateful.
   header, as the Session page does: the title, a badge per platform the application reported on,
   Share, the Overview tab, and **Open in Discover**, which opens the application's
   mobile events with the URL's filters, newest first, built in the browser from the URL
-  (`use_mobile_discover_href.ts`, `common/mobile/discover.ts`). It fetches the KPIs
+  (`use_mobile_discover_href.ts`, `common/mobile/discover.ts`); a crash is on the release and OS
+  version filters by the ones in its EDOT iOS report, as the KPIs count it. It fetches the KPIs
   (`use_mobile_kpis.ts`) for the header's badges and the Overview, and remounts per application, so
   none shows another's badges, options or KPIs while loading. Any other tab's URL is replaced by
   the Overview's.

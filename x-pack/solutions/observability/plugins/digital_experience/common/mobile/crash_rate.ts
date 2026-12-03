@@ -7,6 +7,7 @@
 
 import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLSingleAstItem } from '@elastic/esql/types';
+import { pick } from 'lodash';
 import { partitionFilterValues } from '../filter_values';
 import { CRASH_EVENTS } from '../otel_data';
 import type { HistogramInterval } from '../types/applications';
@@ -26,7 +27,13 @@ import {
   resultColumn,
   sessionsStat,
 } from './fields';
-import { mobilePanelQuery, withMobileFilters, type MobilePanelFilters } from './filters';
+import {
+  MOBILE_FILTER_VALUES,
+  mobilePanelQuery,
+  osMajorVersion,
+  withMobileFilters,
+  type MobilePanelFilters,
+} from './filters';
 import { omitMobileFilters, type MobileFilterName, type MobileFilters } from './mobile_filters';
 import { MAX_SERIES_ROWS, shareOf, toEsqlDuration } from './series';
 
@@ -71,6 +78,58 @@ const crashReportRelease = (isCrash: ESQLAstExpression): ESQLAstExpression =>
 const crashReportOsVersion = (isCrash: ESQLAstExpression): ESQLAstExpression =>
   esql.exp`CASE(${isCrash}, ${reportOsVersion()}, NULL)`;
 
+/**
+ * `query`'s documents on an included release, and every crash: on the indexed fields, so Lucene can
+ * filter the release, while an EDOT iOS report can come from a later release than the one that
+ * crashed, so the attribution after it decides.
+ */
+const withIncludedReleasesOrCrashes = (
+  query: ComposerQuery,
+  release: MobileFilters['release'] = []
+): ComposerQuery => {
+  const { include } = partitionFilterValues(release);
+  return include.length > 0
+    ? query.pipe`WHERE ${inValues('serviceVersion', include)}
+      OR ${inValues('eventName', CRASH_EVENTS)}`
+    : query;
+};
+
+/**
+ * The panel documents of `filters`, as sent, with the release and OS version filters on what
+ * crashed, as `mobilePanelRangeQuery` applies them: a crash by the release and OS version in its
+ * EDOT iOS report, any other document by its own. For Discover, which shows the documents' own
+ * fields and dates them at their `@timestamp`.
+ */
+export const mobilePanelCrashedQuery = ({
+  serviceName,
+  filters = {},
+}: MobilePanelFilters): ComposerQuery => {
+  const crashedFilters = pick(filters, CRASHED_FILTER_NAMES);
+  const documents = mobilePanelQuery({
+    serviceName,
+    filters: omitMobileFilters(filters, CRASHED_FILTER_NAMES),
+  });
+  if (Object.keys(crashedFilters).length === 0) {
+    return documents;
+  }
+  const crashRelease = resultColumn('crashRelease');
+  const crashOsVersion = resultColumn('crashOsVersion');
+  const isCrash = resultColumn('isCrash');
+  const attributed = withIncludedReleasesOrCrashes(documents, crashedFilters.release)
+    .pipe`EVAL ${isCrash} = ${isCrashEventName()}`
+    .pipe`EVAL ${crashRelease} = ${crashReportRelease(isCrash)},
+      ${crashOsVersion} = ${crashReportOsVersion(isCrash)}`.pipe`EVAL
+      ${crashRelease} = COALESCE(${nonEmpty(crashRelease)}, TO_STRING(${mobileColumn(
+        'serviceVersion'
+      )})),
+      ${crashOsVersion} = COALESCE(${nonEmpty(crashOsVersion)}, ${mobileColumn('osVersion')})`;
+  return withMobileFilters(attributed, crashedFilters, {
+    ...MOBILE_FILTER_VALUES,
+    release: () => crashRelease,
+    osVersion: () => osMajorVersion(crashOsVersion),
+  }).pipe`DROP ${isCrash}, ${crashRelease}, ${crashOsVersion}`;
+};
+
 export interface CrashEventsInRangeOptions {
   /** For which releases ran: an EDOT iOS report without a `Version:` line counts on no release. */
   releaseSightings?: boolean;
@@ -96,15 +155,8 @@ export const withCrashEventsInRange = (
   const ranRelease = releaseSightings
     ? sightedRelease(crashRelease, esql.exp`TO_STRING(${serviceVersion})`)
     : esql.exp`COALESCE(${nonEmpty(crashRelease)}, TO_STRING(${serviceVersion}))`;
-  // On the indexed fields, so Lucene can filter the release. Every crash passes: an EDOT iOS report
-  // can come from a later release than the one that crashed, so the attribution below decides.
-  const { include } = partitionFilterValues(release);
-  const documents =
-    include.length > 0
-      ? query.pipe`WHERE ${inValues('serviceVersion', include)}
-        OR ${inValues('eventName', CRASH_EVENTS)}`
-      : query;
-  const inRange = documents.pipe`EVAL ${isCrash} = ${isCrashEventName()}`
+  const inRange = withIncludedReleasesOrCrashes(query, release)
+    .pipe`EVAL ${isCrash} = ${isCrashEventName()}`
     .pipe`WHERE NOT COALESCE(${isCrash} AND ${esql.exp(SENT_LATE)}, false)`
     .pipe`EVAL @timestamp = CASE(${isCrash}, ${esql.exp(CRASH_TIME)}, TO_DATETIME(@timestamp))`
     .pipe`WHERE @timestamp >= TO_DATETIME(${{ range_start: new Date(start).toISOString() }})
