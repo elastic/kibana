@@ -35,12 +35,16 @@ const InputSchema = z.object({
   perPage: z.number().int().positive().max(MAX_CASES_PER_PAGE).optional().default(20),
 });
 
-const OutputSchema = z.object({
-  cases: z.array(SimilarCaseSchema).max(MAX_CASES_PER_PAGE),
-  page: z.number().int(),
-  per_page: z.number().int(),
-  total: z.number().int(),
-});
+const OutputSchema = lazySchema(() =>
+  z.object({
+    cases: z.array(SimilarCaseSchema).max(MAX_CASES_PER_PAGE),
+    page: z.number().int(),
+    per_page: z.number().int(),
+    total: z.number().int(),
+    /** `gte` when more cases are similar than the search kept, so `total` is a minimum. */
+    total_relation: z.enum(['eq', 'gte']).optional(),
+  })
+);
 
 type FindSimilarCasesStepInputSchema = typeof InputSchema;
 type FindSimilarCasesStepOutputSchema = typeof OutputSchema;

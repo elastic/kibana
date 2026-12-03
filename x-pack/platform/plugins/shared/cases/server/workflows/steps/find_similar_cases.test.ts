@@ -46,7 +46,7 @@ describe('findSimilarCasesStepDefinition', () => {
     expect(result.output).toBeDefined();
   });
 
-  it('outputs how many observables each case shares, but not the search limits', async () => {
+  it('outputs how many observables each case shares and whether the total is a minimum', async () => {
     const similar = jest.fn().mockResolvedValue({
       cases: [
         {
@@ -74,8 +74,8 @@ describe('findSimilarCasesStepDefinition', () => {
     expect(result.output).toMatchObject({
       cases: [{ similarities: { total_observables: 61 } }],
       total: 10_000,
+      total_relation: 'gte',
     });
-    expect(result.output).not.toHaveProperty('total_relation');
     expect(result.output).not.toHaveProperty('skipped_common_observables');
   });
 });
