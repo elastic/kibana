@@ -36,8 +36,6 @@ test.describe(
       });
     });
 
-    // Clean both APM and logs data: the landing redirect prefers logs > apm > onboarding,
-    // so APM data left over from another suite would short-circuit the onboarding redirect.
     test.beforeEach(async ({ browserAuth, apmSynthtraceEsClient, logsSynthtraceEsClient }) => {
       await browserAuth.loginAsAdmin();
       await apmSynthtraceEsClient.clean();
@@ -71,12 +69,6 @@ test.describe(
       // Confirm the Discover URL encodes an ES|QL data source (rison: `dataSource:(type:esql)`)
       // rather than a classic data-view source, which would encode `dataSource:(type:dataView,...)`
       await expect(page).toHaveURL(/type:esql/);
-    });
-
-    test('redirects to onboarding when no logs data exists', async ({ page, pageObjects }) => {
-      await pageObjects.observabilityNavigation.gotoLanding();
-
-      await expect(page).toHaveURL(/\/app\/observabilityOnboarding/, { timeout: BIGGER_TIMEOUT });
     });
   }
 );

@@ -1,5 +1,5 @@
 {
-  "sha1": "3ec42fded9f2299ae5d153f4710fa29b9fad624b",
+  "sha1": "4c03a9fe0ab9da055b05cb07764be5504113803d",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -130,7 +130,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/osquery/test/scout/api/tests/packs_policy_validation.spec.ts",
-        "line": 91,
+        "line": 94,
         "column": 12
       }
     },
@@ -145,7 +145,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/osquery/test/scout/api/tests/packs_policy_validation.spec.ts",
-        "line": 112,
+        "line": 115,
         "column": 12
       }
     },
@@ -160,7 +160,7 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/osquery/test/scout/api/tests/packs_policy_validation.spec.ts",
-        "line": 124,
+        "line": 127,
         "column": 12
       }
     },
