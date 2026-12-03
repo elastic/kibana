@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+export const AUTO_SETUP_RULES_QUERY_KEY = ['nightshift.autoSetup.existingRules'] as const;
 export const AUTOMATIONS_QUERY_KEY = ['nightshift.automations'] as const;
 export const automationDetailQueryKey = (id: string) =>
   [...AUTOMATIONS_QUERY_KEY, id, 'detail'] as const;

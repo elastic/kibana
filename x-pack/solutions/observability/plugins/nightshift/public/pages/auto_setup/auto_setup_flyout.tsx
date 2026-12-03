@@ -10,6 +10,7 @@ import {
   EuiAvatar,
   EuiBadge,
   EuiButton,
+  EuiButtonEmpty,
   EuiCallOut,
   EuiCheckbox,
   EuiFlexGroup,
@@ -43,7 +44,7 @@ import { useInvestigationQuotas } from '../../data/run_quotas/use_investigation_
 const labels = {
   title: i18n.translate('xpack.nightshift.autoSetup.title', { defaultMessage: 'Auto-setup' }),
   analyzing: i18n.translate('xpack.nightshift.autoSetup.analyzing', {
-    defaultMessage: 'Analyzing your cluster. This can take up to two minutes.',
+    defaultMessage: 'Analyzing your project. This can take up to two minutes.',
   }),
   errorTitle: i18n.translate('xpack.nightshift.autoSetup.errorTitle', {
     defaultMessage: 'Auto-setup failed',
@@ -143,6 +144,9 @@ const labels = {
   changes: i18n.translate('xpack.nightshift.autoSetup.changes', {
     defaultMessage: 'Changes to your setup',
   }),
+  actionCreate: i18n.translate('xpack.nightshift.autoSetup.actionCreate', {
+    defaultMessage: 'Create',
+  }),
   actionUpdate: i18n.translate('xpack.nightshift.autoSetup.actionUpdate', {
     defaultMessage: 'Update',
   }),
@@ -192,6 +196,14 @@ const labels = {
       values: { automatic, manual, total },
     }),
   apply: i18n.translate('xpack.nightshift.autoSetup.apply', { defaultMessage: 'Apply' }),
+  kindRule: i18n.translate('xpack.nightshift.autoSetup.kindRule', {
+    defaultMessage: 'Alert rule',
+  }),
+  kindAutomation: i18n.translate('xpack.nightshift.autoSetup.kindAutomation', {
+    defaultMessage: 'Automation',
+  }),
+  open: i18n.translate('xpack.nightshift.autoSetup.open', { defaultMessage: 'Open' }),
+  close: i18n.translate('xpack.nightshift.autoSetup.close', { defaultMessage: 'Close' }),
   created: i18n.translate('xpack.nightshift.autoSetup.created', { defaultMessage: 'Created' }),
   failed: (message: string) =>
     i18n.translate('xpack.nightshift.autoSetup.failed', {
@@ -221,7 +233,28 @@ const ResultBadge = ({
   successLabel?: string;
 }) => {
   if (!result) return null;
-  if (result.status === 'success') return <EuiBadge color="success">{successLabel}</EuiBadge>;
+  if (result.status === 'success') {
+    return (
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiBadge color="success">{successLabel}</EuiBadge>
+        </EuiFlexItem>
+        {result.href && (
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty
+              size="xs"
+              iconType="external"
+              href={result.href}
+              target="_blank"
+              data-test-subj="nightshiftAutoSetupOpen"
+            >
+              {labels.open}
+            </EuiButtonEmpty>
+          </EuiFlexItem>
+        )}
+      </EuiFlexGroup>
+    );
+  }
   if (result.status === 'skipped') {
     return <EuiBadge color="warning">{labels.skipped(result.message)}</EuiBadge>;
   }
@@ -235,7 +268,7 @@ const Detail = ({ icon, label, children }: { icon: string; label: string; childr
     </EuiFlexItem>
     <EuiFlexItem>
       <EuiText size="s">
-        <strong>{label}</strong> {children}
+        <strong>{label}:</strong> {children}
       </EuiText>
     </EuiFlexItem>
   </EuiFlexGroup>
@@ -282,9 +315,9 @@ const SuggestionCard = ({
           onChange={(event) => onChange(event.target.checked)}
         />
       </EuiFlexItem>
-      {tag && (
+      {tag && !result && (
         <EuiFlexItem grow={false}>
-          <EuiBadge color="warning">{tag}</EuiBadge>
+          <EuiBadge color="primary">{tag}</EuiBadge>
         </EuiFlexItem>
       )}
       <EuiFlexItem grow={false}>
@@ -439,7 +472,9 @@ const Summary = ({
     ? `${[
         ...parts.flatMap(([count, format]) => (count > 0 ? [format(count)] : [])),
         labels.limitsChange(change, currentText, suggested),
-      ].join(', ')}.`
+      ]
+        .map((part, index) => (index === 0 ? part : part.charAt(0).toLowerCase() + part.slice(1)))
+        .join(', ')}.`
     : labels.summary({
         automations: suggestions.automations.length,
         rules: suggestions.rules.length,
@@ -480,10 +515,12 @@ const Suggestions = ({
   suggestions,
   isReview,
   existing,
+  onClose,
 }: {
   suggestions: AutoSetupOutput;
   isReview: boolean;
   existing: { rules: ExistingRule[]; automations: AutomationSummary[] };
+  onClose: () => void;
 }) => {
   const { apply, results, isApplying } = useApplyAutoSetup();
   const { data: quotaData } = useInvestigationQuotas();
@@ -500,6 +537,13 @@ const Suggestions = ({
   const { quotas } = suggestions;
 
   const isPending = (key: string) => results[key]?.status !== 'success';
+  const isDone =
+    Object.keys(results).length > 0 &&
+    !isApplying &&
+    rules.every(({ checked }, i) => !checked || !isPending(`rule:${i}`)) &&
+    automations.every(({ checked }, i) => !checked || !isPending(`automation:${i}`)) &&
+    changes.every(({ checked }, i) => !checked || !isPending(`change:${i}`)) &&
+    (!quotasChecked || !isPending('quotas'));
 
   const onApply = () => {
     if (isApplying) return;
@@ -540,7 +584,9 @@ const Suggestions = ({
                 key={`change:${i}`}
                 id={`change-${i}`}
                 icon={ACTION_VIEW[value.action].icon}
-                title={value.name}
+                title={`${
+                  value.kind === 'rule' ? labels.kindRule : labels.kindAutomation
+                }: ${value.name}`}
                 tag={ACTION_VIEW[value.action].tag()}
                 successLabel={ACTION_VIEW[value.action].done()}
                 checked={checked}
@@ -564,6 +610,7 @@ const Suggestions = ({
             id={`automation-${i}`}
             icon={value.triggerKind === 'alert' ? 'bell' : 'clock'}
             title={value.name}
+            tag={labels.actionCreate}
             checked={checked}
             result={results[`automation:${i}`]}
             why={value.rationale}
@@ -583,6 +630,7 @@ const Suggestions = ({
             id={`rule-${i}`}
             icon="warning"
             title={value.name}
+            tag={labels.actionCreate}
             checked={checked}
             result={results[`rule:${i}`]}
             why={value.rationale}
@@ -598,6 +646,8 @@ const Suggestions = ({
           id="quotas"
           icon="visGauge"
           title={labels.limits}
+          tag={labels.actionUpdate}
+          successLabel={labels.updated}
           checked={quotasChecked}
           result={results.quotas}
           why={quotas.rationale}
@@ -631,14 +681,20 @@ const Suggestions = ({
         </EuiText>
       </EuiFlyoutBody>
       <EuiFlyoutFooter>
-        <EuiButton
-          fill
-          isLoading={isApplying}
-          onClick={onApply}
-          data-test-subj="nightshiftAutoSetupApply"
-        >
-          {labels.apply}
-        </EuiButton>
+        {isDone ? (
+          <EuiButton fill onClick={onClose} data-test-subj="nightshiftAutoSetupClose">
+            {labels.close}
+          </EuiButton>
+        ) : (
+          <EuiButton
+            fill
+            isLoading={isApplying}
+            onClick={onApply}
+            data-test-subj="nightshiftAutoSetupApply"
+          >
+            {labels.apply}
+          </EuiButton>
+        )}
       </EuiFlyoutFooter>
     </>
   );
@@ -656,11 +712,16 @@ export const AutoSetupFlyout = ({ onClose }: { onClose: () => void }) => {
     >
       <EuiFlyoutHeader hasBorder>
         <EuiTitle size="m">
-          <h2 id="nightshiftAutoSetupTitle">{labels.title}</h2>
+          <h2 id="nightshiftAutoSetupTitle">{isReview ? labels.reviewTitle : labels.title}</h2>
         </EuiTitle>
       </EuiFlyoutHeader>
       {suggestions ? (
-        <Suggestions suggestions={suggestions} isReview={isReview} existing={existing} />
+        <Suggestions
+          suggestions={suggestions}
+          isReview={isReview}
+          existing={existing}
+          onClose={onClose}
+        />
       ) : (
         <EuiFlyoutBody>
           {error ? (

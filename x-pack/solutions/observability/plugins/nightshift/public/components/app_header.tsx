@@ -25,6 +25,10 @@ const detectionsLabel = i18n.translate('xpack.nightshift.detectionsLabel', {
   defaultMessage: 'Detections',
 });
 
+const reviewSetupLabel = i18n.translate('xpack.nightshift.header.reviewSetupButtonText', {
+  defaultMessage: 'Review setup',
+});
+
 const autoSetupLabel = i18n.translate('xpack.nightshift.header.autoSetupButtonText', {
   defaultMessage: 'Auto-setup',
 });
@@ -120,6 +124,7 @@ export interface NightshiftAppHeaderProps {
   /** Renders "Investigate" (opens the start investigation modal) as the primary action when set. */
   onStartInvestigationClick?: () => void;
   onAutoSetupClick?: () => void;
+  isAutoSetupReview?: boolean;
   tabs?: AppHeaderTab[];
   back?: AppHeaderBack;
 }
@@ -139,6 +144,7 @@ export function NightshiftAppHeader({
   detectionsHref,
   onStartInvestigationClick,
   onAutoSetupClick,
+  isAutoSetupReview,
   tabs,
   back,
 }: NightshiftAppHeaderProps): React.ReactElement {
@@ -164,8 +170,8 @@ export function NightshiftAppHeader({
           ? [
               {
                 id: 'nightshiftAutoSetup',
-                label: autoSetupLabel,
-                iconType: 'wrench' as const,
+                label: isAutoSetupReview ? reviewSetupLabel : autoSetupLabel,
+                iconType: 'sparkles' as const,
                 run: () => onAutoSetupClick(),
                 testId: 'nightshiftAutoSetupButton',
               },
@@ -280,6 +286,7 @@ export function NightshiftAppHeader({
       isLandingPage,
       knowledgeHref,
       onAutoSetupClick,
+      isAutoSetupReview,
       onAutomationsClick,
       onDetectionsClick,
       onKnowledgeClick,

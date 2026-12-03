@@ -7,7 +7,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isHttpFetchError } from '@kbn/core-http-browser';
-import { useQuery } from '@kbn/react-query';
+import { NIGHTSHIFT_APP_ID, OBSERVABILITY_OVERVIEW_APP_ID } from '@kbn/deeplinks-observability';
+import { useQuery, useQueryClient } from '@kbn/react-query';
 import type {
   AutoSetupAutomation,
   AutoSetupChange,
@@ -15,6 +16,7 @@ import type {
   AutoSetupRule,
 } from '@kbn/nightshift-investigations-plugin/common';
 import { useKibana } from '../../hooks/use_kibana';
+import { AUTOMATIONS_QUERY_KEY, AUTO_SETUP_RULES_QUERY_KEY } from '../query_keys';
 import { useFetchAutomations } from '../automations/use_automations';
 import { useInvestigationQuotas } from '../run_quotas/use_investigation_quotas';
 
@@ -23,7 +25,7 @@ const WEEKDAYS = [1, 2, 3, 4, 5];
 const MAX_EXISTING_ITEMS = 40;
 
 export type ItemResult =
-  | { status: 'success' }
+  | { status: 'success'; href?: string }
   | { status: 'error'; message: string }
   | { status: 'skipped'; message: string };
 
@@ -78,16 +80,28 @@ const toMessage = (error: unknown): string => {
   return error instanceof Error ? error.message : String(error);
 };
 
-export const useAutoSetup = () => {
-  const { http, nightshiftInvestigations } = useKibana().services;
-  const investigationsClient = nightshiftInvestigations?.investigationsClient;
-  const rulesQuery = useQuery({
-    queryKey: ['nightshift.autoSetup.existingRules'],
+const useExistingRules = ({ enabled = true }: { enabled?: boolean } = {}) => {
+  const { http } = useKibana().services;
+  return useQuery({
+    queryKey: AUTO_SETUP_RULES_QUERY_KEY,
+    enabled,
     queryFn: () =>
       http.get<{ data: ExistingRule[] }>('/api/alerting/rules/_find', {
         query: { per_page: MAX_EXISTING_ITEMS },
       }),
   });
+};
+
+export const useHasExistingSetup = ({ enabled }: { enabled: boolean }) => {
+  const rules = useExistingRules({ enabled });
+  const automations = useFetchAutomations({ enabled });
+  return Boolean(rules.data?.data.length || automations.data?.automations.length);
+};
+
+export const useAutoSetup = () => {
+  const { nightshiftInvestigations } = useKibana().services;
+  const investigationsClient = nightshiftInvestigations?.investigationsClient;
+  const rulesQuery = useExistingRules();
   const automationsQuery = useFetchAutomations();
   const quotasQuery = useInvestigationQuotas();
   const [executionId, setExecutionId] = useState<string>();
@@ -100,6 +114,8 @@ export const useAutoSetup = () => {
   const isContextReady =
     existingRules !== undefined &&
     existingAutomations !== undefined &&
+    !rulesQuery.isFetching &&
+    !automationsQuery.isFetching &&
     (quotasQuery.data !== undefined || quotasQuery.isError);
   const isReview = Boolean(existingRules?.length || existingAutomations?.length);
 
@@ -171,8 +187,9 @@ const toTriggerRow = ({ triggerKind, ruleNames, schedulePreset, time }: AutoSetu
 };
 
 export const useApplyAutoSetup = () => {
-  const { http, nightshiftInvestigations } = useKibana().services;
+  const { http, application, nightshiftInvestigations } = useKibana().services;
   const investigationsClient = nightshiftInvestigations?.investigationsClient;
+  const queryClient = useQueryClient();
   const [results, setResults] = useState<Record<string, ItemResult>>({});
   const [isApplying, setIsApplying] = useState(false);
 
@@ -281,7 +298,7 @@ export const useApplyAutoSetup = () => {
 
       for (const { key, rule } of rules) {
         try {
-          await http.post('/api/alerting/rule', {
+          const { id } = await http.post<{ id: string }>('/api/alerting/rule', {
             body: JSON.stringify({
               name: rule.name,
               rule_type_id: '.es-query',
@@ -305,7 +322,12 @@ export const useApplyAutoSetup = () => {
               },
             }),
           });
-          record(key, { status: 'success' });
+          record(key, {
+            status: 'success',
+            href: application.getUrlForApp(OBSERVABILITY_OVERVIEW_APP_ID, {
+              path: `/alerts/rules/${encodeURIComponent(id)}`,
+            }),
+          });
         } catch (error) {
           failedRuleNames.add(rule.name);
           record(key, { status: 'error', message: toMessage(error) });
@@ -331,7 +353,7 @@ export const useApplyAutoSetup = () => {
           continue;
         }
         try {
-          await investigationsClient.fetch('POST /internal/nightshift/automations', {
+          const { id } = await investigationsClient.fetch('POST /internal/nightshift/automations', {
             signal: null,
             params: {
               body: {
@@ -349,7 +371,12 @@ export const useApplyAutoSetup = () => {
               },
             },
           });
-          record(key, { status: 'success' });
+          record(key, {
+            status: 'success',
+            href: application.getUrlForApp(NIGHTSHIFT_APP_ID, {
+              path: `/automations/${encodeURIComponent(id)}`,
+            }),
+          });
         } catch (error) {
           record(key, { status: 'error', message: toMessage(error) });
         }
@@ -366,9 +393,13 @@ export const useApplyAutoSetup = () => {
           record('quotas', { status: 'error', message: toMessage(error) });
         }
       }
+      await Promise.all([
+        queryClient.invalidateQueries(AUTO_SETUP_RULES_QUERY_KEY),
+        queryClient.invalidateQueries(AUTOMATIONS_QUERY_KEY),
+      ]);
       setIsApplying(false);
     },
-    [http, investigationsClient, applyChange]
+    [http, application, investigationsClient, applyChange, queryClient]
   );
 
   return { apply, results, isApplying };

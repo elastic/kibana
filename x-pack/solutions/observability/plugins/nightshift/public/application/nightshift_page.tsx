@@ -37,6 +37,7 @@ import {
 } from '../data/service_accounts/use_investigator_service_account';
 import { useDeveloperMode } from '../hooks/use_developer_mode';
 import { useIsMobile, usePageSectionPaddingSize } from '../hooks/use_is_mobile';
+import { useHasExistingSetup } from '../data/auto_setup/use_auto_setup';
 import { useKibana } from '../hooks/use_kibana';
 import {
   DETECTION_TAB_IDS,
@@ -300,6 +301,7 @@ export function NightshiftPage(): React.ReactElement | null {
   const closeAutoSetup = useCallback(() => setIsAutoSetupOpen(false), []);
   const canAutoSetup =
     canManage && canUseAutomations && nightshiftInvestigations?.investigationsClient != null;
+  const hasExistingSetup = useHasExistingSetup({ enabled: canAutoSetup });
   const isLandingContent = !canUseAutomationsPage && !isOnboarding && !onboarding.isLoading;
   // Starting an investigation only needs the investigations client, so the action and its modal
   // don't depend on what the landing list renders.
@@ -518,6 +520,7 @@ export function NightshiftPage(): React.ReactElement | null {
             detectionsHref={!hidesHeaderActions ? detectionsHref : undefined}
             onStartInvestigationClick={canStartInvestigation ? toggleStartInvestigation : undefined}
             onAutoSetupClick={canAutoSetup ? openAutoSetup : undefined}
+            isAutoSetupReview={hasExistingSetup}
             back={
               canUseAutomationsPage
                 ? {
