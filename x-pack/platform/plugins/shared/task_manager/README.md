@@ -622,7 +622,7 @@ export class Plugin {
 
 #### waitForTaskCompletion
 
-Use `waitForTaskCompletion` to wait for a one-off (non-recurring) task to finish, instead of polling it yourself on a fixed interval. It re-reads the task's own document every 500ms and resolves `true` once the task will not run again: its document is gone (the usual outcome, whether the run succeeded or failed) or its status is `failed` or `unrecognized`. It resolves `false` on `timeoutMs` or on abort of the optional `signal`.
+Use `waitForTaskCompletion` to wait for a one-off (non-recurring) task to finish, instead of polling it yourself on a fixed interval. It re-reads the task's own document every 500ms by default (pass `intervalMs`, at least 50, to change it; smaller values make the call reject) and resolves `true` once the task will not run again: its document is gone (the usual outcome, whether the run succeeded or failed) or its status is `failed` or `unrecognized`. It resolves `false` on `timeoutMs` or on abort of the optional `signal`.
 
 ```js
 export class Plugin {

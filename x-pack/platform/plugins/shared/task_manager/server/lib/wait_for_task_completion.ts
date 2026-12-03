@@ -12,13 +12,13 @@ import type { TaskStore } from '../task_store';
 
 // Default for how often a wait re-reads the task document; callers can override it per wait.
 export const TASK_COMPLETION_POLL_INTERVAL_MS = 500;
-// Floor for a caller-supplied interval, so a tiny value can't turn the wait into a busy loop.
+// Smallest accepted caller-supplied interval, so a tiny value can't turn the wait into a busy loop.
 export const MIN_TASK_COMPLETION_POLL_INTERVAL_MS = 50;
 
 export interface WaitForTaskCompletionOptions {
   signal?: AbortSignal;
   timeoutMs: number;
-  /** How often to re-read the task. Defaults to 500ms and is raised to at least 50ms. */
+  /** How often to re-read the task. Defaults to 500ms; must be at least 50ms. */
   intervalMs?: number;
 }
 
@@ -28,7 +28,7 @@ export interface WaitForTaskCompletionOptions {
  * or the optional `signal` aborts first. Says nothing about whether the task succeeded: a caller
  * that needs the outcome should read its own record after a `true` result.
  *
- * Rejects if the task has a schedule; waiting for a recurring task's first run isn't supported.
+ * Rejects if `intervalMs` is below 50ms, or if the task has a schedule; waiting for a recurring task's first run isn't supported.
  */
 export type WaitForTaskCompletion = (
   taskId: string,
@@ -78,10 +78,12 @@ export function createWaitForTaskCompletion({
 
   return async function waitForTaskCompletion(taskId, { signal, timeoutMs, intervalMs }) {
     const deadline = Date.now() + timeoutMs;
-    const pollIntervalMs = Math.max(
-      intervalMs ?? TASK_COMPLETION_POLL_INTERVAL_MS,
-      MIN_TASK_COMPLETION_POLL_INTERVAL_MS
-    );
+    const pollIntervalMs = intervalMs ?? TASK_COMPLETION_POLL_INTERVAL_MS;
+    if (!(pollIntervalMs >= MIN_TASK_COMPLETION_POLL_INTERVAL_MS)) {
+      throw new Error(
+        `waitForTaskCompletion intervalMs must be at least ${MIN_TASK_COMPLETION_POLL_INTERVAL_MS}ms (got ${pollIntervalMs})`
+      );
+    }
 
     while (!signal?.aborted) {
       if (await hasFinished(taskId, deadline, signal)) {

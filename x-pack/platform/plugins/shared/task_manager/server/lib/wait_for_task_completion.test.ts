@@ -161,18 +161,14 @@ describe('createWaitForTaskCompletion', () => {
     await expect(promise).resolves.toBe(true);
   });
 
-  it('raises a tiny interval to the minimum', async () => {
-    get.mockResolvedValue(taskOf({ status: TaskStatus.Idle }));
-
-    const promise = waitForTaskCompletion('id', { timeoutMs: 1_000, intervalMs: 0 });
-
-    await jest.advanceTimersByTimeAsync(MIN_TASK_COMPLETION_POLL_INTERVAL_MS - 1);
-    expect(get).toHaveBeenCalledTimes(1);
-    await jest.advanceTimersByTimeAsync(1);
-    expect(get).toHaveBeenCalledTimes(2);
-
-    await jest.advanceTimersByTimeAsync(1_000);
-    await expect(promise).resolves.toBe(false);
+  it('rejects an interval below the minimum without reading the task', async () => {
+    await expect(
+      waitForTaskCompletion('id', {
+        timeoutMs: 1_000,
+        intervalMs: MIN_TASK_COMPLETION_POLL_INTERVAL_MS - 1,
+      })
+    ).rejects.toThrow(/intervalMs must be at least/);
+    expect(get).not.toHaveBeenCalled();
   });
 
   it('resolves false immediately for an already-aborted signal', async () => {
