@@ -29,11 +29,11 @@ describe('IntegratedConnectionDetails', () => {
     mockUseElasticsearchUrl.mockReturnValue({ url: ES_URL, isLoading: false });
   });
 
-  it('shows the endpoint url in a field with prepend and append actions', async () => {
+  it('shows the endpoint url in a field with a copy action and a connection details button', async () => {
     renderWithHomeContext(<IntegratedConnectionDetails />);
 
     expect(screen.getByTestId('elasticsearchHomeEndpointUrlField')).toHaveValue(ES_URL);
-    expect(screen.getByTestId('elasticsearchHomeEndpointUrlCopyButton')).toBeInTheDocument();
+    expect(screen.getByTestId('elasticsearchHomeEndpointUrlCopyButton')).toBeEnabled();
     expect(
       screen.getByTestId('elasticsearchHomeEndpointUrlGenerateApiKeyButton')
     ).toBeInTheDocument();
@@ -45,7 +45,15 @@ describe('IntegratedConnectionDetails', () => {
     expect(mockOpenConnectionDetails).toHaveBeenCalledWith();
   });
 
-  it('keeps the API key button when cloud reports no endpoint', () => {
+  it('disables copy until the endpoint url is available', () => {
+    mockUseElasticsearchUrl.mockReturnValue({ url: null, isLoading: true });
+
+    renderWithHomeContext(<IntegratedConnectionDetails />);
+
+    expect(screen.getByTestId('elasticsearchHomeEndpointUrlCopyButton')).toBeDisabled();
+  });
+
+  it('keeps the API key and connection details buttons when cloud reports no endpoint', async () => {
     mockUseElasticsearchUrl.mockReturnValue({ url: null, isLoading: false });
 
     renderWithHomeContext(<IntegratedConnectionDetails />);
@@ -54,6 +62,12 @@ describe('IntegratedConnectionDetails', () => {
     expect(
       screen.getByTestId('elasticsearchHomeEndpointUrlGenerateApiKeyButton')
     ).toBeInTheDocument();
+
+    await userEvent.click(
+      screen.getByTestId('elasticsearchHomeEndpointUrlConnectionDetailsButton')
+    );
+
+    expect(mockOpenConnectionDetails).toHaveBeenCalledWith();
   });
 
   it('opens the connection details flyout on the API keys tab', async () => {
@@ -69,13 +83,16 @@ describe('IntegratedConnectionDetails', () => {
   it('namespaces its telemetry ids under the host prefix', () => {
     renderWithHomeContext(<IntegratedConnectionDetails />);
 
+    expect(
+      screen.getByTestId('elasticsearchHomeEndpointUrlConnectionDetailsButton')
+    ).toHaveAttribute('data-telemetry-id', 'testHost-home-connectionDetails');
     expect(screen.getByTestId('elasticsearchHomeEndpointUrlCopyButton')).toHaveAttribute(
       'data-telemetry-id',
-      'testHost-home-endpointUrlField-copy'
+      'testHost-home-copyEndpointUrl'
     );
     expect(screen.getByTestId('elasticsearchHomeEndpointUrlGenerateApiKeyButton')).toHaveAttribute(
       'data-telemetry-id',
-      'testHost-home-endpointUrlField-apiKeys'
+      'testHost-home-connectionDetails-apiKeys'
     );
   });
 });
