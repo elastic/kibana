@@ -16,10 +16,10 @@ import type {
   SlackBlock,
   SlackRichTextBlockElement,
   SlackRichTextInline,
-  SlackSectionBlock,
-  SlackTableBlock,
 } from '@elastic/isomer-sdk/slack';
 import { SLACK_LIMITS } from '@elastic/isomer-sdk/slack';
+
+import type { SlackBlockOf } from './lib';
 
 import { componentsPack } from './pack';
 import type { CodeNode, FieldsNode, LinkNode, TableNode } from './primitives';
@@ -50,7 +50,7 @@ interface TextSlot {
 }
 
 const firstField = (blocks: SlackBlock[]) =>
-  (blocks[0] as SlackSectionBlock).fields?.[0]?.text ?? '';
+  (blocks[0] as SlackBlockOf<'section'>).fields?.[0]?.text ?? '';
 
 const sectionText = (blocks: SlackBlock[]) => {
   const [block] = blocks;
@@ -140,7 +140,7 @@ describe('Slack slots below their schema cap', () => {
   });
 
   const tableCells = (blocks: SlackBlock[]) => {
-    const table = blocks.find((block): block is SlackTableBlock => block.type === 'table');
+    const table = blocks.find((block): block is SlackBlockOf<'table'> => block.type === 'table');
     return (table?.rows ?? []).map((row) =>
       row.map((cell) => (cell.type === 'raw_text' ? cell.text : ''))
     );

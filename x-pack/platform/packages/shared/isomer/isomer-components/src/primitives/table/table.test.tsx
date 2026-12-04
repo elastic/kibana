@@ -9,8 +9,9 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createIsomerRuntime } from '@elastic/isomer-runtime';
 import { buildJsxShim } from '@elastic/isomer-sdk/author';
-import type { SlackBlock, SlackTableBlock } from '@elastic/isomer-sdk/slack';
+import type { SlackBlock } from '@elastic/isomer-sdk/slack';
 import { SLACK_LIMITS } from '@elastic/isomer-sdk/slack';
+import type { SlackBlockOf } from '../../lib';
 import { componentsPack, componentsPrimitives } from '../../pack';
 import type { TableNode } from '.';
 import { MAX_TABLE_CELLS } from './table';
@@ -37,7 +38,7 @@ const tableOf = (node: TableNode): TableNode => node;
 
 const slackTable = (node: TableNode) => {
   const blocks = surfaces.slack.renderNode(node).blocks as SlackBlock[];
-  const table = blocks.find((block): block is SlackTableBlock => block.type === 'table');
+  const table = blocks.find((block): block is SlackBlockOf<'table'> => block.type === 'table');
   const cells = (table?.rows ?? []).map((row) =>
     row.map((cell) => (cell.type === 'raw_text' ? cell.text : ''))
   );

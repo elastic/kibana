@@ -9,3 +9,4 @@ export { clampEscapedMrkdwn } from './clamp_escaped_mrkdwn';
 export { definePrimitive, type ComponentsPackTypes, type ComponentsRenderContext } from './define';
 export { componentIcon, type IconPaint } from './icon';
 export { oneLine, plainText } from './plain_text';
+export type { SlackBlockOf, SlackButtonElement, SlackRichTextPreformatted } from './slack_blocks';

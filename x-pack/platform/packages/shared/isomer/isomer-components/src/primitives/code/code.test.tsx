@@ -9,7 +9,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createIsomerRuntime } from '@elastic/isomer-runtime';
 import { buildJsxShim } from '@elastic/isomer-sdk/author';
-import type { SlackRichTextBlock, SlackRichTextPreformatted } from '@elastic/isomer-sdk/slack';
+import type { SlackBlockOf, SlackRichTextPreformatted } from '../../lib';
 import { componentsPack, componentsPrimitives } from '../../pack';
 import type { CodeNode } from '.';
 
@@ -50,7 +50,7 @@ describe('code', () => {
       '\n'
     );
     const { blocks } = surfaces.slack.renderNode(codeOf(text.slice(0, 12000)));
-    const printed = (blocks as SlackRichTextBlock[])
+    const printed = (blocks as SlackBlockOf<'rich_text'>[])
       .flatMap(({ elements }) => elements as SlackRichTextPreformatted[])
       .flatMap(({ elements }) => elements)
       .map((inline) => ('text' in inline ? inline.text : ''))

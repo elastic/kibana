@@ -9,8 +9,8 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createIsomerRuntime } from '@elastic/isomer-runtime';
 import { buildJsxShim } from '@elastic/isomer-sdk/author';
-import type { SlackSectionBlock } from '@elastic/isomer-sdk/slack';
 import { SLACK_LIMITS } from '@elastic/isomer-sdk/slack';
+import type { SlackBlockOf } from '../../lib';
 import { componentsPack, componentsPrimitives } from '../../pack';
 import type { FieldsNode } from '.';
 
@@ -20,7 +20,7 @@ const { Composition, Fields, toComposition } = buildJsxShim(componentsPrimitives
 const fieldsOf = (...items: FieldsNode['items']): FieldsNode => ({ type: 'fields', items });
 
 const slackFields = (node: FieldsNode) =>
-  (surfaces.slack.renderNode(node).blocks as SlackSectionBlock[]).flatMap(
+  (surfaces.slack.renderNode(node).blocks as SlackBlockOf<'section'>[]).flatMap(
     ({ fields = [] }) => fields
   );
 

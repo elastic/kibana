@@ -5,10 +5,9 @@
  * 2.0.
  */
 
-import type { SlackContextBlock } from '@elastic/isomer-sdk/slack';
 import { SLACK_LIMITS } from '@elastic/isomer-sdk/slack';
 
-import { clampEscapedMrkdwn, oneLine } from '../../lib';
+import { clampEscapedMrkdwn, oneLine, type SlackBlockOf } from '../../lib';
 import type { ContextNode } from './context';
 
 const SLACK_SEPARATOR = '  ·  ';
@@ -16,7 +15,7 @@ const SLACK_SEPARATOR = '  ·  ';
 const joined = ({ items }: ContextNode, separator: string): string =>
   items.map(({ text }) => oneLine(text)).join(separator);
 
-export const contextSlackRenderer = (node: ContextNode): SlackContextBlock => ({
+export const contextSlackRenderer = (node: ContextNode): SlackBlockOf<'context'> => ({
   type: 'context',
   elements: [
     {
