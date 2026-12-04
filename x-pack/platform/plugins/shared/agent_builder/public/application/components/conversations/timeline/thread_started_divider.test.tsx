@@ -14,8 +14,13 @@ import {
   TimelineEventType,
   type ThreadStartedEvent,
 } from '@kbn/agent-builder-common';
+import { useConversationContext } from '../../../context/conversation/conversation_context';
 import { useThreadParent } from '../../../hooks/threads/use_thread';
 import { ThreadStartedDivider } from './thread_started_divider';
+
+jest.mock('../../../context/conversation/conversation_context', () => ({
+  useConversationContext: jest.fn(),
+}));
 
 jest.mock('../../../hooks/threads/use_thread', () => ({
   ...jest.requireActual('../../../hooks/threads/use_thread'),
@@ -51,6 +56,12 @@ describe('ThreadStartedDivider', () => {
     jest.useRealTimers();
   });
 
+  beforeEach(() => {
+    jest.mocked(useConversationContext).mockReturnValue({
+      isEmbeddedContext: false,
+    } as ReturnType<typeof useConversationContext>);
+  });
+
   it('names the parent as a link and dates the thread', () => {
     jest.mocked(useThreadParent).mockReturnValue({
       id: 'parent-1',
@@ -76,5 +87,25 @@ describe('ThreadStartedDivider', () => {
       'New thread started from Parent conversation · Today'
     );
     expect(screen.queryByTestId('agentBuilderThreadStartedParentLink')).not.toBeInTheDocument();
+  });
+
+  it('adds extra top padding in full-screen view but keeps compact padding when embedded', () => {
+    jest.mocked(useThreadParent).mockReturnValue(undefined);
+
+    const { unmount } = renderDivider();
+    expect(screen.getByTestId('agentBuilderThreadStartedDivider')).toHaveStyleRule(
+      'padding',
+      '24px 0 4px'
+    );
+    unmount();
+
+    jest.mocked(useConversationContext).mockReturnValue({
+      isEmbeddedContext: true,
+    } as ReturnType<typeof useConversationContext>);
+    renderDivider();
+    expect(screen.getByTestId('agentBuilderThreadStartedDivider')).toHaveStyleRule(
+      'padding',
+      '4px 0 4px'
+    );
   });
 });
