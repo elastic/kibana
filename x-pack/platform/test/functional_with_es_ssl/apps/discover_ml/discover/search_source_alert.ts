@@ -656,6 +656,11 @@ export default function ({ getService, getPageObjects }: FtrProviderContext) {
         await dataViewsElem.findByCssSelector(`[title="search-source*"]`);
       await sourceDataViewOption.click();
 
+      await retry.waitFor('selection to happen', async () => {
+        const dataViewSelector = await testSubjects.find('selectDataViewExpression');
+        return (await dataViewSelector.getVisibleText()) === 'DATA VIEW\nsearch-source*';
+      });
+
       await testSubjects.click('rulePageFooterSaveButton');
 
       await retry.waitFor('confirmation modal', async () => {
