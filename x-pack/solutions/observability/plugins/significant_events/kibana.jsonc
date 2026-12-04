@@ -20,6 +20,7 @@
       "nightshiftSources",
       "security",
       "fieldsMetadata",
+      "elasticApps",
     ],
     "optionalPlugins": [
       "agentBuilder",
