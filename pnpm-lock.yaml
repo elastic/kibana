@@ -438,8 +438,8 @@ importers:
         specifier: 2.0.2
         version: 2.0.2
       '@elastic/monaco-esql':
-        specifier: 4.44.0
-        version: 4.44.0(monaco-editor@0.57.0)
+        specifier: 4.45.0
+        version: 4.45.0(monaco-editor@0.57.0)
       '@elastic/node-crypto':
         specifier: 1.2.3
         version: 1.2.3
@@ -11444,8 +11444,8 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  '@elastic/monaco-esql@4.44.0':
-    resolution: {integrity: sha512-ld65p1ihQ5IGLDa5Qu7rJ4F9xeds7/VZZsLaraNZvJofKPaDWYdg7oFfpoQUSuHr/IRj9mmFaKgjukniJIBZKw==}
+  '@elastic/monaco-esql@4.45.0':
+    resolution: {integrity: sha512-UcB67jpYUyoYEvvyY9+yrzUt65kFV+u7sKjc5Ub6bROSHHshcpbVHI1J4+oI4qZJUZVeSwRvlTurg44QT7kLnQ==}
     peerDependencies:
       monaco-editor: '>=0.30.0'
 
@@ -27293,7 +27293,7 @@ snapshots:
 
   '@elastic/micro-jq@2.0.2': {}
 
-  '@elastic/monaco-esql@4.44.0(monaco-editor@0.57.0)':
+  '@elastic/monaco-esql@4.45.0(monaco-editor@0.57.0)':
     dependencies:
       '@elastic/esql-definitions': 4.45.0
       monaco-editor: 0.57.0
