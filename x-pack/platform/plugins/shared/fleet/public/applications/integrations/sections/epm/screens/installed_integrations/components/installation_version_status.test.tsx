@@ -54,7 +54,7 @@ const failedItem = (
       ],
     },
     ui: { installation_status: installationStatus },
-  } as unknown as InstalledPackageUIPackageListItem);
+  }) as unknown as InstalledPackageUIPackageListItem;
 
 describe('InstallationVersionStatus', () => {
   const setAuthz = (upgradePackages: boolean) =>
