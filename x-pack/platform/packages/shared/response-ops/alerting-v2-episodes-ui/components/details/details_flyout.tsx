@@ -158,6 +158,7 @@ export interface AlertEpisodeDetailsFlyoutProps {
   actions?: EpisodeAction[];
   getRuleDetailsHref: (ruleId: string) => string;
   getEpisodeDetailsHref: (episodeId: string) => string;
+  historyKey?: symbol;
 }
 
 export const AlertEpisodeDetailsFlyout = ({
@@ -169,6 +170,7 @@ export const AlertEpisodeDetailsFlyout = ({
   actions,
   getRuleDetailsHref,
   getEpisodeDetailsHref,
+  historyKey = FLYOUT_HISTORY_KEY,
 }: AlertEpisodeDetailsFlyoutProps) => {
   const [tab, setTab] = useState<TabId>('overview');
   const invalidateEpisodeQueries = useInvalidateEpisodeQueries();
@@ -327,7 +329,7 @@ export const AlertEpisodeDetailsFlyout = ({
         // Our header title starts as a skeleton and becomes the rule name, which causes the flyout
         // to reopen quickly on first loads. Setting a constant title keeps the registration stable.
         flyoutMenuProps={{ title: i18n.FLYOUT_ARIA_LABEL }}
-        historyKey={FLYOUT_HISTORY_KEY}
+        historyKey={historyKey}
         size={initialWidth}
         aria-label={i18n.FLYOUT_ARIA_LABEL}
         data-test-subj={FLYOUT_TEST_SUBJ}
@@ -602,7 +604,7 @@ export const AlertEpisodeDetailsFlyout = ({
           ownFocus={false}
           resizable
           session="start"
-          historyKey={FLYOUT_HISTORY_KEY}
+          historyKey={historyKey}
           size={initialWidth}
           aria-label={i18n.RUNBOOK_FULL_GUIDE_ARIA_LABEL}
           data-test-subj="alertingV2EpisodeRunbookFlyout"

@@ -41,15 +41,13 @@ const CLASSIC_ALERT_RULE_TYPE_IDS = Array.from(
 const OVERVIEW_TAB_ID = 'overview';
 const FIELDS_TAB_ID = 'fields';
 
-/** Groups this flyout's history entries, the way the alerting v2 episode flyout groups its own. */
-const FLYOUT_HISTORY_KEY = Symbol('investigationSubjectAlertDetails');
-
 export interface ClassicAlertDetailsFlyoutProps {
   /** `kibana.alert.uuid`. */
   alertId: string;
   /** The alert's details page; rendered as the footer action when the alert has one. */
   detailsHref?: string;
   onClose: () => void;
+  historyKey: symbol;
   services: { http: HttpStart; application?: ApplicationStart };
 }
 
@@ -92,6 +90,7 @@ export const ClassicAlertDetailsFlyout = ({
   alertId,
   detailsHref,
   onClose,
+  historyKey,
   services,
 }: ClassicAlertDetailsFlyoutProps) => {
   const [selectedTabId, setSelectedTabId] = useState(OVERVIEW_TAB_ID);
@@ -158,7 +157,7 @@ export const ClassicAlertDetailsFlyout = ({
       ownFocus={false}
       resizable
       session="start"
-      historyKey={FLYOUT_HISTORY_KEY}
+      historyKey={historyKey}
       size="m"
       onClose={onClose}
       flyoutMenuProps={{ title: i18n.ALERT_FLYOUT_TITLE }}
