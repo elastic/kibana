@@ -21,6 +21,7 @@ import {
   EuiButtonIcon,
   EuiToolTip,
 } from '@elastic/eui';
+import type { AggregateQuery } from '@kbn/es-query';
 import type {
   DatasourceStates,
   TypedLensSerializedState,
@@ -28,10 +29,7 @@ import type {
 } from '@kbn/lens-common';
 import { LENS_DATASOURCE_ID, LENS_LAYER_TYPES, isTextBasedAttributes } from '@kbn/lens-common';
 import { buildExpression } from '../../../editor_frame_service/editor_frame/expression_helpers';
-import type {
-  ESQLResultsFlyoutState,
-  TextBasedQueryState,
-} from '../../../editor_frame_service/editor_frame/config_panel/types';
+import type { TextBasedQueryState } from '../../../editor_frame_service/editor_frame/config_panel/types';
 import { ESQLDataGridAccordion } from './esql_data_grid_accordion';
 import { getLensFeatureFlags } from '../../../get_feature_flags';
 import {
@@ -49,6 +47,7 @@ import {
 } from '../../../utils';
 import { LayerConfiguration } from './layer_configuration_section';
 import type { EditConfigPanelProps } from './types';
+import type { ESQLDataGridAttrs } from './helpers';
 import { FlyoutWrapper } from './flyout_wrapper';
 import { SuggestionPanel } from '../../../editor_frame_service/editor_frame/suggestion_panel';
 import { useHasMultipleVisibleLayers } from '../../../editor_frame_service/editor_frame/config_panel/use_has_multiple_visible_layers';
@@ -102,7 +101,11 @@ export function LensEditConfigurationFlyout({
   const [isSuggestionsAccordionOpen, setIsSuggestionsAccordionOpen] = useState(false);
   const [isESQLResultsAccordionOpen, setIsESQLResultsAccordionOpen] = useState(false);
   const [esqlQueryState, setESQLQueryState] = useState<TextBasedQueryState | null>(null);
-  const [esqlResults, setEsqlResults] = useState<ESQLResultsFlyoutState>({
+  const [esqlResults, setEsqlResults] = useState<{
+    dataGridAttrs?: ESQLDataGridAttrs;
+    query?: AggregateQuery;
+    isApproximate: boolean;
+  }>({
     isApproximate: false,
   });
 

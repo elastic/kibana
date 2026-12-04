@@ -34,12 +34,6 @@ export interface TextBasedQueryState {
   isQueryPendingSubmit: boolean;
 }
 
-export interface ESQLResultsFlyoutState {
-  dataGridAttrs?: ESQLDataGridAttrs;
-  query?: AggregateQuery;
-  isApproximate: boolean;
-}
-
 export interface LensConfigPanelBaseProps {
   framePublicAPI: FramePublicAPI;
   core: DatasourceDimensionEditorProps['core'];
@@ -62,8 +56,11 @@ export interface LensConfigPanelBaseProps {
   editorContainer?: HTMLElement;
   /** Callback to report text-based query state changes */
   onTextBasedQueryStateChange?: (state: TextBasedQueryState) => void;
-  /** Inline flyout hosts Query Results; the editor reports grid attrs here. */
-  onESQLResultsChange?: (state: ESQLResultsFlyoutState) => void;
+  onESQLResultsChange?: (state: {
+    dataGridAttrs?: ESQLDataGridAttrs;
+    query?: AggregateQuery;
+    isApproximate: boolean;
+  }) => void;
 }
 
 export interface ConfigPanelWrapperProps extends LensConfigPanelBaseProps {
