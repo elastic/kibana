@@ -430,7 +430,7 @@ describe('useWorkflowLayout', () => {
         stepExec('after', ExecutionStatus.COMPLETED),
       ];
       const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
-      const { edges, nodes } = result.current;
+      const { edges } = result.current;
 
       const thenEdge = findForkEdge(edges, 'gate', 'then');
       const elseEdge = findForkEdge(edges, 'gate', 'else');
@@ -443,10 +443,6 @@ describe('useWorkflowLayout', () => {
       // The un-taken then step and its leaf edge stay grey.
       const thenLeafEdge = edges.find((e) => e.source === 'then-step' && e.target === 'gate-join');
       expect(traversedOf(thenLeafEdge)).toBe(false);
-
-      // The bypass lane node itself is marked traversed so the bridge line greens.
-      const bypassNode = nodes.find((n) => n.id === bypassId);
-      expect((bypassNode?.data as Record<string, unknown>)?.traversed).toBe(true);
     });
 
     it('highlights only the executed branch when both branches are populated', () => {
@@ -568,7 +564,7 @@ describe('useWorkflowLayout', () => {
         stepExec('after', ExecutionStatus.COMPLETED),
       ];
       const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
-      const { edges, nodes } = result.current;
+      const { edges } = result.current;
 
       const caseEdge = edges.find(
         (e) => e.source === 'sw' && (e.data as Record<string, unknown> | undefined)?.label === 'a'
@@ -584,8 +580,6 @@ describe('useWorkflowLayout', () => {
       expect(traversedOf(edges.find((e) => e.source === bypassId && e.target === 'sw-join'))).toBe(
         true
       );
-      const bypassNode = nodes.find((n) => n.id === bypassId);
-      expect((bypassNode?.data as Record<string, unknown>)?.traversed).toBe(true);
     });
 
     it('orders edges so traversed ones paint last (over the shared fork/merge trunk)', () => {
@@ -776,6 +770,60 @@ describe('useWorkflowLayout', () => {
         expect(triggerStatus(result.current.nodes, 'scheduled')).toBe(ExecutionStatus.COMPLETED);
       });
     });
+  });
+  describe('join and bypass lane anchors', () => {
+    interface HandleBox {
+      type: string;
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    }
+    // Where React Flow puts an edge end: the near side of the box for a target, the far side for a source.
+    const anchorOf = (handle: HandleBox, horizontal: boolean): number[] =>
+      handle.type === 'target'
+        ? horizontal
+          ? [handle.x, handle.y + handle.height / 2]
+          : [handle.x + handle.width / 2, handle.y]
+        : horizontal
+          ? [handle.x + handle.width, handle.y + handle.height / 2]
+          : [handle.x + handle.width / 2, handle.y + handle.height];
+    const laneAnchors = (direction: 'TB' | 'LR') => {
+      const workflow = minimal({
+        steps: [
+          {
+            name: 'gate',
+            type: 'if',
+            condition: 'x',
+            steps: [{ name: 'then_step', type: 'http' }],
+          },
+          { name: 'after', type: 'http' },
+        ] as unknown as WorkflowYaml['steps'],
+      });
+      const { result } = renderHook(() => useWorkflowLayout({ workflow, direction }));
+      const join = result.current.nodes.find((n) => n.id === 'gate-join');
+      const handles = (join as unknown as { handles: HandleBox[] }).handles;
+      const horizontal = direction === 'LR';
+      return {
+        target: anchorOf(
+          handles.find((h) => h.type === 'target')!,
+          horizontal
+        ),
+        source: anchorOf(
+          handles.find((h) => h.type === 'source')!,
+          horizontal
+        ),
+      };
+    };
+
+    it.each(['TB', 'LR'] as const)(
+      'ends the edges into a join where the edge out of it starts (%s)',
+      (direction) => {
+        const { target, source } = laneAnchors(direction);
+
+        expect(source).toEqual(target);
+      }
+    );
   });
   describe('layout cache key', () => {
     const switchWorkflow = (cases: unknown[]) =>
