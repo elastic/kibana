@@ -194,9 +194,8 @@ export class StatusRuleExecutor {
       ...Object.values(prevDownConfigs),
       ...Object.values(prevPendingConfigs),
     ].map(({ configId }) => configId);
-    const { enabledMonitorQueryIds, maxPeriod, monitorLocationIds, monitorsData } = await this.init(
-      alertingConfigIds
-    );
+    const { enabledMonitorQueryIds, maxPeriod, monitorLocationIds, monitorsData } =
+      await this.init(alertingConfigIds);
 
     const range = this.getRange(maxPeriod);
 
