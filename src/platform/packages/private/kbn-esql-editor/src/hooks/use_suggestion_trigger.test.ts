@@ -8,7 +8,7 @@
  */
 
 import { renderHook, act } from '@testing-library/react';
-import type { monaco } from '@kbn/code-editor';
+import { monaco } from '@kbn/code-editor';
 import { useSuggestionTrigger } from './use_suggestion_trigger';
 
 const SUGGEST_ACTION = 'editor.action.triggerSuggest';
@@ -17,7 +17,25 @@ const setup = ({
   lineContent = 'FROM logs',
   hasTextFocus = true,
   codeActionItems = 0,
-}: { lineContent?: string; hasTextFocus?: boolean; codeActionItems?: number } = {}) => {
+  isDatePickerOpen = false,
+}: {
+  lineContent?: string;
+  hasTextFocus?: boolean;
+  codeActionItems?: number;
+  isDatePickerOpen?: boolean;
+} = {}) => {
+  const handlers: {
+    focus?: () => void;
+    keyDown?: (event: { keyCode: number; shiftKey: boolean }) => void;
+    suggestWidgetShown?: () => void;
+    suggestWidgetHidden?: () => void;
+  } = {};
+  const mockDisposables = {
+    focus: { dispose: jest.fn() },
+    keyDown: { dispose: jest.fn() },
+    widgetShown: { dispose: jest.fn() },
+    widgetHidden: { dispose: jest.fn() },
+  };
   const editor = {
     hasTextFocus: jest.fn(() => hasTextFocus),
     trigger: jest.fn(),
@@ -25,6 +43,28 @@ const setup = ({
     getDomNode: jest.fn(() => ({
       querySelector: () =>
         codeActionItems > 0 ? { children: new Array(codeActionItems).fill({}) } : null,
+    })),
+    onDidFocusEditorText: jest.fn((callback: () => void) => {
+      handlers.focus = callback;
+      return mockDisposables.focus;
+    }),
+    onKeyDown: jest.fn((callback: typeof handlers.keyDown) => {
+      handlers.keyDown = callback;
+      return mockDisposables.keyDown;
+    }),
+    getContribution: jest.fn(() => ({
+      widget: {
+        value: {
+          onDidShow: (callback: () => void) => {
+            handlers.suggestWidgetShown = callback;
+            return mockDisposables.widgetShown;
+          },
+          onDidHide: (callback: () => void) => {
+            handlers.suggestWidgetHidden = callback;
+            return mockDisposables.widgetHidden;
+          },
+        },
+      },
     })),
   };
   const model = { getLineContent: jest.fn(() => lineContent) };
@@ -34,8 +74,19 @@ const setup = ({
   const editorModel = { current: model } as unknown as React.MutableRefObject<
     monaco.editor.ITextModel | undefined
   >;
-  const { result } = renderHook(() => useSuggestionTrigger({ editorRef, editorModel }));
-  return { editor, editorRef, editorModel, result };
+  const datePickerOpenStatusRef = { current: isDatePickerOpen };
+  const { result } = renderHook(() =>
+    useSuggestionTrigger({ editorRef, editorModel, datePickerOpenStatusRef })
+  );
+  return {
+    editor,
+    editorRef,
+    editorModel,
+    result,
+    handlers,
+    mockDisposables,
+    datePickerOpenStatusRef,
+  };
 };
 
 describe('useSuggestionTrigger', () => {
@@ -170,6 +221,105 @@ describe('useSuggestionTrigger', () => {
       expect(unfocused.editor.trigger).not.toHaveBeenCalled();
       expect(noCursor.editor.trigger).not.toHaveBeenCalled();
       expect(noModel.editor.trigger).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('setupSuggestionListeners', () => {
+    const attach = (options?: Parameters<typeof setup>[0]) => {
+      const context = setup(options);
+      const listenerDisposables = context.result.current.setupSuggestionListeners(
+        context.editor as unknown as monaco.editor.IStandaloneCodeEditor
+      );
+      return { ...context, listenerDisposables };
+    };
+    const focusEditor = (context: ReturnType<typeof attach>) =>
+      act(() => {
+        context.handlers.focus!();
+        jest.runAllTimers();
+      });
+    const tab = { keyCode: monaco.KeyCode.Tab, shiftKey: false };
+
+    it('does not open the suggestions when the editor gets its first focus', () => {
+      const context = attach();
+
+      focusEditor(context);
+
+      expect(context.editor.trigger).not.toHaveBeenCalled();
+    });
+
+    it('opens the suggestions on every focus after the first', () => {
+      const context = attach();
+
+      focusEditor(context);
+      focusEditor(context);
+
+      expect(context.editor.trigger).toHaveBeenCalledTimes(1);
+      expect(context.editor.trigger).toHaveBeenCalledWith(undefined, SUGGEST_ACTION, {
+        auto: true,
+      });
+    });
+
+    it('does not open the suggestions over the time picker, which still counts as a focus', () => {
+      const context = attach({ isDatePickerOpen: true });
+
+      focusEditor(context);
+      focusEditor(context);
+      expect(context.editor.trigger).not.toHaveBeenCalled();
+
+      context.datePickerOpenStatusRef.current = false;
+      focusEditor(context);
+      expect(context.editor.trigger).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips the next automatic trigger when Tab is pressed with no suggestions open', () => {
+      const context = attach();
+
+      act(() => context.handlers.keyDown!(tab));
+
+      expect(context.result.current.suppressSuggestionsRef.current).toBe(true);
+    });
+
+    it.each([
+      ['Shift+Tab', { keyCode: monaco.KeyCode.Tab, shiftKey: true }],
+      ['another key', { keyCode: monaco.KeyCode.Enter, shiftKey: false }],
+    ])('does not skip a trigger for %s', (_, event) => {
+      const context = attach();
+
+      act(() => context.handlers.keyDown!(event));
+
+      expect(context.result.current.suppressSuggestionsRef.current).toBe(false);
+    });
+
+    it('does not skip a trigger for Tab while the suggestions are open', () => {
+      const context = attach();
+
+      act(() => context.handlers.suggestWidgetShown!());
+      act(() => context.handlers.keyDown!(tab));
+
+      expect(context.result.current.suppressSuggestionsRef.current).toBe(false);
+    });
+
+    it('follows the suggest widget being shown and hidden', () => {
+      const context = attach();
+      const { isSuggestionPopupOpenRef } = context.result.current;
+
+      act(() => context.handlers.suggestWidgetShown!());
+      expect(isSuggestionPopupOpenRef.current).toBe(true);
+
+      act(() => context.handlers.suggestWidgetHidden!());
+      expect(isSuggestionPopupOpenRef.current).toBe(false);
+    });
+
+    it('returns a disposable that removes every listener it registered', () => {
+      const context = attach();
+
+      expect(context.listenerDisposables).toHaveLength(3);
+      context.listenerDisposables.forEach((disposable) => disposable.dispose());
+
+      const { focus, keyDown, widgetShown, widgetHidden } = context.mockDisposables;
+      for (const registration of [focus, keyDown, widgetShown, widgetHidden]) {
+        expect(registration.dispose).toHaveBeenCalledTimes(1);
+      }
     });
   });
 });

@@ -25,7 +25,8 @@ import type { ESQLTelemetryCallbacks, ESQLRegistrySolutionId } from '@kbn/esql-t
 import { ESQL_CLASSIC_SOLUTION_ID } from '@kbn/esql-types';
 import { FavoritesClient } from '@kbn/content-management-favorites-public';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import { ESQL_LANG_ID, monaco, type CodeEditorScope } from '@kbn/code-editor';
+import type { monaco } from '@kbn/code-editor';
+import { ESQL_LANG_ID, type CodeEditorScope } from '@kbn/code-editor';
 import { useStableCallback } from '@kbn/react-hooks';
 import type { RestorableStateProviderApi } from '@kbn/restorable-state';
 import type { ComponentProps, Ref } from 'react';
@@ -50,24 +51,13 @@ import { getEditorPlaceholder } from './get_editor_placeholder';
 import { getTrimmedQuery } from './history_local_storage';
 import { useEsqlEditorActions } from './hooks/use_esql_editor_actions';
 import { useNlToEsqlCheck } from './hooks/use_nl_to_esql_check';
-import {
-  EDITOR_INITIAL_HEIGHT,
-  EDITOR_INITIAL_HEIGHT_INLINE_EDITING,
-  EDITOR_MAX_HEIGHT,
-  RESIZABLE_CONTAINER_INITIAL_HEIGHT,
-  esqlEditorStyles,
-} from './esql_editor.styles';
+import { esqlEditorStyles } from './esql_editor.styles';
 import { ESQLEditorTelemetryService } from './telemetry/telemetry_service';
 import { useEsqlEditorActionsRegistration } from './editor_actions_context';
-import {
-  esqlEditorChromeOverrides,
-  getEditorScopedStyles,
-  trackSuggestionPopupState,
-  onKeyDownResizeHandler,
-  onMouseDownResizeHandler,
-} from './helpers';
+import { esqlEditorChromeOverrides, getEditorScopedStyles } from './helpers';
 import { useAiReviews } from './hooks/use_ai_reviews';
 import { useEditorLatencyTracking } from './hooks/use_latency_tracking';
+import { useEditorSizing } from './hooks/use_editor_sizing';
 import { ResizableButton } from './resizable_button';
 import { useRestorableState, withRestorableState } from './restorable_state';
 import { type StarredQueryMetadata } from './editor_footer/esql_starred_queries_service';
@@ -78,6 +68,7 @@ import {
 } from './editor_actions_context';
 import {
   registerCustomCommands,
+  addCommentLineAction,
   addEditorKeyBindings,
   addTabKeybindingRules,
 } from './custom_editor_commands';
@@ -95,8 +86,6 @@ import { getNoTimeFieldWarning } from './no_time_field_warning';
 import { useDataSourceBrowser } from './resource_browser/use_data_source_browser';
 import { useSourcesBadge } from './resource_browser/use_resource_browser_badge';
 import { ResourceBrowserPortals } from './resource_browser/resource_browser_portals';
-
-const BREAKPOINT_WIDTH = 540;
 
 export interface ESQLEditorFocusApi {
   focus: () => void;
@@ -179,7 +168,6 @@ const ESQLEditorInternal = function ESQLEditor({
     setTimePickerDate,
     datePickerOpenStatusRef,
   } = useTimePickerPopover({ editorRef, popoverRef });
-  const isFirstFocusRef = useRef<boolean>(true);
   const theme = useEuiTheme();
   const kibana = useKibana<ESQLEditorDeps>();
   const {
@@ -242,21 +230,17 @@ const ESQLEditorInternal = function ESQLEditor({
     }
   }, [serverErrors, serverWarning]);
 
-  const [editorHeight, setEditorHeight] = useRestorableState(
-    'editorHeight',
-    editorIsInline ? EDITOR_INITIAL_HEIGHT_INLINE_EDITING : EDITOR_INITIAL_HEIGHT
-  );
-  // the resizable container is the container that holds the history component or the inline docs
-  // they are never open simultaneously
-  const [resizableContainerHeight, setResizableContainerHeight] = useRestorableState(
-    'resizableContainerHeight',
-    RESIZABLE_CONTAINER_INITIAL_HEIGHT
-  );
-  const [measuredEditorWidth, setMeasuredEditorWidth] = useState(0);
-
-  const isNarrow = measuredEditorWidth < BREAKPOINT_WIDTH;
-  const isSpaceReduced = Boolean(editorIsInline) && isNarrow;
-  const collapseMenuActions = measuredEditorWidth > 0 && isNarrow;
+  const {
+    editorHeight,
+    resizableContainerHeight,
+    measuredEditorWidth,
+    setMeasuredEditorWidth,
+    isSpaceReduced,
+    collapseMenuActions,
+    expandToFitContent,
+    editorResizeHandleProps,
+    containerResizeHandleProps,
+  } = useEditorSizing({ editorRef, editorIsInline, hasOutline });
 
   const [isHistoryOpen, setIsHistoryOpen] = useRestorableState('isHistoryOpen', false);
   const [isLanguageComponentOpen, setIsLanguageComponentOpen] = useState(false);
@@ -270,12 +254,8 @@ const ESQLEditorInternal = function ESQLEditor({
 
   const trimmedQuery = useMemo(() => getTrimmedQuery(code ?? ''), [code]);
 
-  const {
-    suppressSuggestionsRef,
-    isSuggestionPopupOpenRef,
-    triggerSuggestions,
-    maybeTriggerSuggestions,
-  } = useSuggestionTrigger({ editorRef, editorModel });
+  const { suppressSuggestionsRef, maybeTriggerSuggestions, setupSuggestionListeners } =
+    useSuggestionTrigger({ editorRef, editorModel, datePickerOpenStatusRef });
 
   const { starredQueriesService, isCurrentQueryStarred, setIsCurrentQueryStarred } =
     useStarredQueries({
@@ -369,57 +349,10 @@ const ESQLEditorInternal = function ESQLEditor({
     [theme.euiTheme, editorHeight, editorIsInline, hasOutline]
   );
 
-  const onMouseDownResize = useCallback<typeof onMouseDownResizeHandler>(
-    (
-      mouseDownEvent,
-      firstPanelHeight,
-      setFirstPanelHeight,
-      secondPanelHeight,
-      setSecondPanelHeight
-    ) => {
-      onMouseDownResizeHandler(
-        mouseDownEvent,
-        firstPanelHeight,
-        setFirstPanelHeight,
-        secondPanelHeight,
-        setSecondPanelHeight
-      );
-    },
-    []
+  const resizableContainerButton = useMemo(
+    () => <ResizableButton {...editorResizeHandleProps} />,
+    [editorResizeHandleProps]
   );
-
-  const onKeyDownResize = useCallback<typeof onKeyDownResizeHandler>(
-    (
-      keyDownEvent,
-      firstPanelHeight,
-      setFirstPanelHeight,
-      secondPanelHeight,
-      setSecondPanelHeight
-    ) => {
-      onKeyDownResizeHandler(
-        keyDownEvent,
-        firstPanelHeight,
-        setFirstPanelHeight,
-        secondPanelHeight,
-        setSecondPanelHeight
-      );
-    },
-    []
-  );
-
-  const resizableContainerButton = useMemo(() => {
-    return (
-      <ResizableButton
-        onMouseDownResizeHandler={(mouseDownEvent) =>
-          onMouseDownResize(mouseDownEvent, editorHeight, setEditorHeight, undefined, undefined)
-        }
-        onKeyDownResizeHandler={(keyDownEvent) =>
-          onKeyDownResize(keyDownEvent, editorHeight, setEditorHeight, undefined, undefined)
-        }
-        hasOutline={Boolean(hasOutline)}
-      />
-    );
-  }, [onMouseDownResize, editorHeight, onKeyDownResize, setEditorHeight, hasOutline]);
 
   const {
     esqlFieldsCache,
@@ -472,20 +405,6 @@ const ESQLEditorInternal = function ESQLEditor({
   // Stable proxies for callbacks captured by long-lived Monaco command closures
   const stableOnQuerySubmit = useStableCallback(onQuerySubmit);
   const stableOnPrettifyQuery = useStableCallback(onPrettifyQuery);
-
-  const expandToFitContent = useCallback(() => {
-    const editor = editorRef.current;
-    if (!editor) return;
-    const lineHeight = editor.getOption(monaco.editor.EditorOption.lineHeight);
-    const lineCount = editor.getModel()?.getLineCount() || 1;
-    const contentHeight = editor.getTopForLineNumber(lineCount + 1) + lineHeight * 1.25; // Extra line at the bottom, plus a bit more to compensate for hidden vertical
-    setEditorHeight((currentHeight) => {
-      if (contentHeight > currentHeight) {
-        return Math.min(contentHeight, EDITOR_MAX_HEIGHT);
-      }
-      return currentHeight;
-    });
-  }, [setEditorHeight]);
 
   const esqlCallbacks = useEsqlCallbacks({
     core,
@@ -790,33 +709,8 @@ const ESQLEditorInternal = function ESQLEditor({
                       }
                     });
 
-                    const focusDisposable = editor.onDidFocusEditorText(() => {
-                      // Skip triggering suggestions on initial focus to avoid interfering
-                      // with editor initialization and automated tests
-                      // Also skip when date picker is open to prevent overlap
-                      if (!isFirstFocusRef.current && !datePickerOpenStatusRef.current) {
-                        triggerSuggestions();
-                      }
-
-                      isFirstFocusRef.current = false;
-                    });
-
-                    const suggestionPopupDisposable = trackSuggestionPopupState(
-                      editor,
-                      isSuggestionPopupOpenRef
-                    );
-
-                    // An action, not a command: `addCommand` keybindings are page-wide and fire while
-                    // another editor on the page has focus.
-                    const commentLineDisposable = editor.addAction({
-                      id: 'esql.commentLine',
-                      label: i18n.translate('esqlEditor.query.commentLineLabel', {
-                        defaultMessage: 'Toggle line comment',
-                      }),
-                      // eslint-disable-next-line no-bitwise
-                      keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Slash],
-                      run: onCommentLine,
-                    });
+                    const suggestionListenerDisposables = setupSuggestionListeners(editor);
+                    const commentLineDisposable = addCommentLineAction(editor, onCommentLine);
 
                     setMeasuredEditorWidth(editor.getLayoutInfo().width);
                     if (expandToFitQueryOnMount) {
@@ -825,16 +719,6 @@ const ESQLEditorInternal = function ESQLEditor({
 
                     const layoutChangeDisposable = editor.onDidLayoutChange((layoutInfoEvent) => {
                       onLayoutChangeRef.current(layoutInfoEvent);
-                    });
-
-                    const tabKeyDisposable = editor.onKeyDown((e) => {
-                      if (
-                        e.keyCode === monaco.KeyCode.Tab &&
-                        !e.shiftKey &&
-                        !isSuggestionPopupOpenRef.current
-                      ) {
-                        suppressSuggestionsRef.current = true;
-                      }
                     });
 
                     const modelContentDisposable = editor.onDidChangeModelContent(async () => {
@@ -848,11 +732,9 @@ const ESQLEditorInternal = function ESQLEditor({
 
                     const listenerDisposables = [
                       mouseDownDisposable,
-                      focusDisposable,
+                      ...suggestionListenerDisposables,
                       layoutChangeDisposable,
-                      tabKeyDisposable,
                       modelContentDisposable,
-                      suggestionPopupDisposable,
                       commentLineDisposable,
                     ];
                     editorCommandDisposables.current
@@ -886,27 +768,7 @@ const ESQLEditorInternal = function ESQLEditor({
           />
         )}
         {(isHistoryOpen || (isLanguageComponentOpen && editorIsInline)) && (
-          <ResizableButton
-            onMouseDownResizeHandler={(mouseDownEvent) => {
-              onMouseDownResize(
-                mouseDownEvent,
-                editorHeight,
-                setEditorHeight,
-                resizableContainerHeight,
-                setResizableContainerHeight
-              );
-            }}
-            onKeyDownResizeHandler={(keyDownEvent) =>
-              onKeyDownResize(
-                keyDownEvent,
-                editorHeight,
-                setEditorHeight,
-                resizableContainerHeight,
-                setResizableContainerHeight
-              )
-            }
-            hasOutline={Boolean(hasOutline)}
-          />
+          <ResizableButton {...containerResizeHandleProps} />
         )}
         <EditorFooter
           styles={{
