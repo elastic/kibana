@@ -52,8 +52,8 @@ module.exports = (request, options) => {
     return module.exports(`@elastic/eui/test-env`, options);
   }
 
-  if (request.startsWith('@elastic/eui/lib/')) {
-    return module.exports(request.replace('@elastic/eui/lib/', '@elastic/eui/test-env/'), options);
+  if (request.startsWith('@elastic/eui/es/')) {
+    return module.exports(request.replace('@elastic/eui/es/', '@elastic/eui/test-env/'), options);
   }
 
   if (request === 'axios') {
@@ -100,6 +100,13 @@ module.exports = (request, options) => {
 
   if (request === '@harperfast/extended-iterable') {
     return resolve.sync('@harperfast/extended-iterable/dist/index.cjs', {
+      basedir: options.basedir,
+      extensions: options.extensions,
+    });
+  }
+
+  if (request === 'monaco-editor') {
+    return resolve.sync('monaco-editor/esm/vs/editor/editor.api.js', {
       basedir: options.basedir,
       extensions: options.extensions,
     });

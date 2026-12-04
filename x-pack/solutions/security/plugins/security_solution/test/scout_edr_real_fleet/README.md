@@ -15,19 +15,18 @@ The default `test/scout/` config set has no Fleet Server and no VirtualBox/Multi
 
 Specs are grouped in namespaces (`<namespace>/{ui,api}/`). `shared_host/` holds the specs that share one enrolled host per Playwright worker (`fixtures/enrolled_endpoint.ts`). Scout does not allow root-level `ui/` or `api/` next to namespaces, so new suites go in a namespace of their own.
 
-All configs are listed in `.buildkite/scout_ci_config.yml` `excluded_configs` so default Scout discovery never picks them up. CI runs them one after the other, so each boots Elasticsearch, Kibana, and its own Endpoint VM.
+All configs are listed in `.buildkite/scout_ci_config.yml` `excluded_configs` so default Scout discovery never picks them up. CI starts Elasticsearch, Kibana, and Fleet Server once and runs the configs one after the other against them. Each config still creates its own Endpoint VMs.
 
 ## Local
 
 Requires Multipass and Docker.
 
-`run-tests --location local` starts Elasticsearch and Kibana. Do not also leave `start-server` running — the two commands fight for the same ports.
+`run-tests --location local` starts Elasticsearch and Kibana with the `edr_real_fleet` config set, which it derives from the config path. Do not also leave `start-server` running — the two commands fight for the same ports.
 
 Start servers and run tests in one step:
 
 ```bash
 node scripts/scout run-tests --location local --arch stateful --domain classic \
-  --serverConfigSet edr_real_fleet \
   --config x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/playwright.config.ts
 ```
 
@@ -35,7 +34,6 @@ Local serverless Security (complete) uses the same Playwright config and a diffe
 
 ```bash
 node scripts/scout run-tests --location local --arch serverless --domain security_complete \
-  --serverConfigSet edr_real_fleet \
   --config x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/ui/playwright.config.ts
 ```
 
@@ -43,7 +41,6 @@ The API project uses the same server config set and a different Playwright confi
 
 ```bash
 node scripts/scout run-tests --location local --arch stateful --domain classic \
-  --serverConfigSet edr_real_fleet \
   --config x-pack/solutions/security/plugins/security_solution/test/scout_edr_real_fleet/shared_host/api/playwright.config.ts
 ```
 

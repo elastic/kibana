@@ -18,12 +18,12 @@ import {
   Settings,
   Tooltip,
 } from '@elastic/charts';
-import type { DomainRange } from '@elastic/charts';
 import {
   EuiButtonGroup,
   EuiSelect,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIconTip,
   EuiPanel,
   EuiSpacer,
   EuiText,
@@ -39,8 +39,12 @@ import {
   OVERVIEW_PERCENTILES,
 } from '../../../../../common/overview_filters';
 import type { OverviewPercentile } from '../../../../../common/overview_filters';
+import type { HistogramBuckets } from '../../../../../common/types/applications';
 import type { OverviewTrendPoint } from '../../../../../common/types/overview';
 import { ChartArea } from '../../../../components/chart_area';
+import { OpenInDiscoverButton } from '../../../../components/open_in_discover_button';
+import { PartialBucketsEndzones } from '../../../../components/partial_buckets_endzones';
+import { getTimeChartXDomain, type TimeChartXDomain } from '../../../../utils/histogram_interval';
 import {
   APPLICATION_OVERVIEW_EBT_ELEMENTS,
   DIGITAL_EXPERIENCE_EBT_ACTIONS,
@@ -51,6 +55,7 @@ import { loadTimeLabel, PAGE_LOADS_LABEL } from '../../../../labels';
 import type { TimeRangeSelect } from '../../../../utils/brush_time_range';
 import { onBrushTimeRange } from '../../../../utils/brush_time_range';
 import { formatDurationMs } from '../../../../utils/format_duration';
+import type { OverviewDiscoverHrefs } from '../hooks/use_overview_discover_hrefs';
 
 const CHART_HEIGHT = 128;
 
@@ -70,6 +75,16 @@ const TRENDS_SUBTITLE = i18n.translate(
     defaultMessage: 'Page loads and their load time over the selected range',
   }
 );
+
+const PAGE_LOADS_HINT = i18n.translate('xpack.digitalExperience.overview.trends.pageLoadsHint', {
+  defaultMessage:
+    'Full page loads in each interval of the time range; in-app navigations are not counted. The figure beside the label is the total.',
+});
+
+const LOAD_TIME_HINT = i18n.translate('xpack.digitalExperience.overview.trends.loadTimeHint', {
+  defaultMessage:
+    'The selected percentile of the load event end of the page loads in each interval. Page loads that reported no load event do not contribute. The figure beside the label is over the whole range.',
+});
 
 const NO_PAGE_LOADS = i18n.translate('xpack.digitalExperience.overview.trends.noDataDescription', {
   defaultMessage: 'No page loads in the selected time range',
@@ -143,7 +158,7 @@ function TrendChart({
   color: string;
   formatValue: (value: number) => string;
   chartType: TrendChartType;
-  xDomain: DomainRange | undefined;
+  xDomain: TimeChartXDomain | undefined;
   onTimeRangeSelect: TimeRangeSelect;
 }) {
   const baseTheme = useElasticChartsTheme();
@@ -171,6 +186,7 @@ function TrendChart({
         xDomain={xDomain}
       />
       <Tooltip headerFormatter={({ value }) => formatDate(value)} />
+      <PartialBucketsEndzones xDomain={xDomain} />
       <Axis id="time" position={Position.Bottom} style={HIDDEN_AXIS_LINES} />
       <Axis
         id={`${metric}Axis`}
@@ -195,8 +211,10 @@ function TrendChart({
 }
 
 /** One metric of the Trends panel: its label and value over the range, above its chart. */
-function TrendRow({
+export function TrendRow({
   label,
+  hint,
+  discoverHref,
   value,
   isLoading,
   hasData,
@@ -205,7 +223,12 @@ function TrendRow({
   'data-test-subj': dataTestSubj,
 }: {
   label: string;
-  value: ReactNode;
+  /** How the metric is calculated. */
+  hint: string;
+  /** Opens the events behind the metric in Discover. */
+  discoverHref: string | undefined;
+  /** The metric over the whole range, when it has a figure to show. */
+  value?: ReactNode;
   isLoading: boolean;
   hasData: boolean;
   emptyMessage: string;
@@ -225,7 +248,25 @@ function TrendRow({
             {label}
           </EuiText>
         </EuiFlexItem>
-        {!isLoading && (
+        <EuiFlexItem grow={false}>
+          <EuiIconTip
+            content={hint}
+            type="info"
+            size="s"
+            iconProps={{ 'data-test-subj': `${dataTestSubj}Hint` }}
+          />
+        </EuiFlexItem>
+        {discoverHref && (
+          <EuiFlexItem grow={false}>
+            <OpenInDiscoverButton
+              href={discoverHref}
+              tileLabel={label}
+              ebtElement={APPLICATION_OVERVIEW_EBT_ELEMENTS.DISCOVER_LINK}
+              data-test-subj={`${dataTestSubj}Discover`}
+            />
+          </EuiFlexItem>
+        )}
+        {!isLoading && value !== undefined && (
           <EuiFlexItem grow={false}>
             <EuiText size="m">
               <strong>{value}</strong>
@@ -252,14 +293,19 @@ function TrendRow({
  */
 export function OverviewTrends({
   points,
+  histogram,
   pageLoads,
   loadTimePercentileMs,
   percentile,
   onPercentileChange,
+  discoverHrefs,
   isLoading,
   onTimeRangeSelect,
+  children,
 }: {
   points: OverviewTrendPoint[];
+  /** The buckets of the points; `undefined` until the first response. */
+  histogram: HistogramBuckets | undefined;
   /** The page loads of the whole range, the sum of the points. */
   pageLoads: number;
   /** The load time of the whole range, which the points' percentiles do not add up to. */
@@ -267,11 +313,15 @@ export function OverviewTrends({
   /** The percentile of the load time and its trend. */
   percentile: OverviewPercentile;
   onPercentileChange: (percentile: OverviewPercentile) => void;
+  /** Where each metric opens its events in Discover. */
+  discoverHrefs: OverviewDiscoverHrefs;
   isLoading: boolean;
   onTimeRangeSelect: TimeRangeSelect;
+  /** More rows under the load time, e.g. a chart with a query of its own. */
+  children?: ReactNode;
 }) {
   const { euiTheme } = useEuiTheme();
-  const { formatNumber } = useFormatters();
+  const { formatNumber, timeZone } = useFormatters();
   // The chart type the user last picked, kept across visits; areas by default.
   const [chartType, setChartType] = usePersistedChoice(
     CHART_TYPE_STORAGE_KEY,
@@ -283,10 +333,12 @@ export function OverviewTrends({
   const hasLoadTimes = points.some((point) => point.loadTimePercentileMs !== null);
 
   // Both charts span the whole time range, whatever each one has data for.
-  const xDomain: DomainRange | undefined =
-    points.length > 0
-      ? { min: points[0].timestamp, max: points[points.length - 1].timestamp }
-      : undefined;
+  const xDomain = getTimeChartXDomain({
+    points,
+    histogram,
+    timeZone,
+    hasBars: chartType === 'bar',
+  });
 
   const chartProps = { points, chartType, xDomain, onTimeRangeSelect };
 
@@ -344,6 +396,8 @@ export function OverviewTrends({
       <TrendRow
         data-test-subj="digitalExperienceOverviewPageLoadsTrend"
         label={PAGE_LOADS_LABEL}
+        hint={PAGE_LOADS_HINT}
+        discoverHref={discoverHrefs.pageLoads}
         value={formatNumber(pageLoads)}
         isLoading={isLoading}
         hasData={hasPageLoads}
@@ -361,6 +415,8 @@ export function OverviewTrends({
       <TrendRow
         data-test-subj="digitalExperienceOverviewLoadTimeTrend"
         label={loadTimeLabel(percentile)}
+        hint={LOAD_TIME_HINT}
+        discoverHref={discoverHrefs.loadTime}
         value={
           loadTimePercentileMs === null ? (
             <EmptyCellValue />
@@ -380,6 +436,7 @@ export function OverviewTrends({
           formatValue={formatDurationMs}
         />
       </TrendRow>
+      {children}
     </EuiPanel>
   );
 }

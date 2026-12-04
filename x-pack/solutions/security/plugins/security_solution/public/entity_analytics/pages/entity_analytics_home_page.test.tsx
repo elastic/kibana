@@ -25,7 +25,7 @@ import { useStoredAssistantConnectorId } from '../../onboarding/components/hooks
 import { LEADS_INDEX_PATTERN } from '../../../common/entity_analytics/lead_generation/constants';
 
 jest.mock('../../common/components/links/link_props', () => {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @kbn/compat/typescript-no-var-requires
   const mockReact = require('react');
   return {
     withSecuritySolutionLink:
@@ -173,12 +173,6 @@ jest.mock('../../agent_builder/hooks/use_agent_builder_availability', () => ({
 
 jest.mock('../../common/hooks/use_space_id', () => ({
   useSpaceId: jest.fn(() => 'default'),
-}));
-
-jest.mock('@kbn/expandable-flyout', () => ({
-  useExpandableFlyoutApi: jest.fn(() => ({
-    openRightPanel: jest.fn(),
-  })),
 }));
 
 const mockUseEntityStoreDataView = useEntityStoreDataView as jest.Mock;

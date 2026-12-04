@@ -22,7 +22,7 @@ export const createEmbeddableSetupMock = (): jest.Mocked<EmbeddableSetup> => {
   return {
     ...createEmbeddablePersistableStateServiceMock(),
     registerDrilldown: jest.fn(),
-    registerEmbeddableFactory: jest.fn(),
+    registerLegacyPersistableState: jest.fn(),
     registerEmbeddableServerDefinition: jest
       .fn()
       .mockImplementation((type: string, transforms: EmbeddableServerDefinition<any, any>) => {
@@ -40,6 +40,9 @@ export const createEmbeddableStartMock = (): jest.Mocked<EmbeddableStart> => ({
       schema: definition.getSchema?.(mockGetDrilldownsSchema),
     }))
   ),
+  getComparators: jest.fn().mockImplementation(async (type, embeddableState) => {
+    return mockEmbeddableServerDefinitionRegistry[type]?.getComparators?.(embeddableState);
+  }),
   getTransforms: jest.fn().mockImplementation((type) => {
     const registration = mockEmbeddableServerDefinitionRegistry[type];
     const transforms = registration?.getTransforms?.({

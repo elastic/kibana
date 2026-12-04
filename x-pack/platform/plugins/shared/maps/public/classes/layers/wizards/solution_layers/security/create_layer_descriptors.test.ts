@@ -48,35 +48,35 @@ describe('createLayerDescriptor', () => {
         parent: '12345',
         disableTooltips: false,
         sourceDescriptor: {
-          applyGlobalQuery: true,
-          applyGlobalTime: true,
-          filterByMapBounds: true,
-          geoField: 'client.geo.location',
+          apply_global_query: true,
+          apply_global_time: true,
+          filter_by_map_bounds: true,
+          geo_field: 'client.geo.location',
           id: '12345',
-          indexPatternId: 'apm_static_data_view_id_default',
-          applyForceRefresh: true,
-          scalingType: 'TOP_HITS',
-          sortField: '',
-          sortOrder: 'desc',
-          tooltipProperties: [
+          index_pattern_id: 'apm_static_data_view_id_default',
+          apply_force_refresh: true,
+          scaling_type: 'TOP_HITS',
+          sort_field: '',
+          sort_order: 'desc',
+          tooltip_properties: [
             'host.name',
             'client.ip',
             'client.domain',
             'client.geo.country_iso_code',
             'client.as.organization.name',
           ],
-          topHitsGroupByTimeseries: false,
-          topHitsSize: 1,
-          topHitsSplitField: 'client.ip',
+          top_hits_group_by_timeseries: false,
+          top_hits_size: 1,
+          top_hits_split_field: 'client.ip',
           type: 'ES_SEARCH',
         },
         style: {
-          isTimeAware: true,
+          is_time_aware: true,
           properties: {
             ...getDefaultStaticProperties(),
-            fillColor: {
+            fill_color: {
               options: {
-                color: '#A6EDEA',
+                color: '#93F0D9',
               },
               type: 'STATIC',
             },
@@ -86,25 +86,25 @@ describe('createLayerDescriptor', () => {
               },
               type: 'STATIC',
             },
-            iconSize: {
+            icon_size: {
               options: {
                 size: 8,
               },
               type: 'STATIC',
             },
-            lineColor: {
+            line_color: {
               options: {
                 color: '#FFFFFF',
               },
               type: 'STATIC',
             },
-            lineWidth: {
+            line_width: {
               options: {
                 size: 2,
               },
               type: 'STATIC',
             },
-            symbolizeAs: {
+            symbolize_as: {
               options: {
                 value: 'icon',
               },
@@ -127,33 +127,33 @@ describe('createLayerDescriptor', () => {
         parent: '12345',
         disableTooltips: false,
         sourceDescriptor: {
-          applyGlobalQuery: true,
-          applyGlobalTime: true,
-          filterByMapBounds: true,
-          geoField: 'server.geo.location',
+          apply_global_query: true,
+          apply_global_time: true,
+          filter_by_map_bounds: true,
+          geo_field: 'server.geo.location',
           id: '12345',
-          indexPatternId: 'apm_static_data_view_id_default',
-          applyForceRefresh: true,
-          scalingType: 'TOP_HITS',
-          sortField: '',
-          sortOrder: 'desc',
-          tooltipProperties: [
+          index_pattern_id: 'apm_static_data_view_id_default',
+          apply_force_refresh: true,
+          scaling_type: 'TOP_HITS',
+          sort_field: '',
+          sort_order: 'desc',
+          tooltip_properties: [
             'host.name',
             'server.ip',
             'server.domain',
             'server.geo.country_iso_code',
             'server.as.organization.name',
           ],
-          topHitsGroupByTimeseries: false,
-          topHitsSize: 1,
-          topHitsSplitField: 'server.ip',
+          top_hits_group_by_timeseries: false,
+          top_hits_size: 1,
+          top_hits_split_field: 'server.ip',
           type: 'ES_SEARCH',
         },
         style: {
-          isTimeAware: true,
+          is_time_aware: true,
           properties: {
             ...getDefaultStaticProperties(),
-            fillColor: {
+            fill_color: {
               options: {
                 color: '#61A2FF',
               },
@@ -165,25 +165,25 @@ describe('createLayerDescriptor', () => {
               },
               type: 'STATIC',
             },
-            iconSize: {
+            icon_size: {
               options: {
                 size: 8,
               },
               type: 'STATIC',
             },
-            lineColor: {
+            line_color: {
               options: {
                 color: '#FFFFFF',
               },
               type: 'STATIC',
             },
-            lineWidth: {
+            line_width: {
               options: {
                 size: 2,
               },
               type: 'STATIC',
             },
-            symbolizeAs: {
+            symbolize_as: {
               options: {
                 value: 'icon',
               },
@@ -206,11 +206,11 @@ describe('createLayerDescriptor', () => {
         parent: '12345',
         disableTooltips: false,
         sourceDescriptor: {
-          applyGlobalQuery: true,
-          applyGlobalTime: true,
-          destGeoField: 'server.geo.location',
+          apply_global_query: true,
+          apply_global_time: true,
+          dest_geo_field: 'server.geo.location',
           id: '12345',
-          indexPatternId: 'apm_static_data_view_id_default',
+          index_pattern_id: 'apm_static_data_view_id_default',
           metrics: [
             {
               field: 'client.bytes',
@@ -221,32 +221,32 @@ describe('createLayerDescriptor', () => {
               type: 'sum',
             },
           ],
-          applyForceRefresh: true,
-          sourceGeoField: 'client.geo.location',
+          apply_force_refresh: true,
+          source_geo_field: 'client.geo.location',
           type: 'ES_PEW_PEW',
         },
         style: {
-          isTimeAware: true,
+          is_time_aware: true,
           properties: {
             ...getDefaultStaticProperties(),
-            lineColor: {
+            line_color: {
               options: {
-                color: '#A6EDEA',
+                color: '#93F0D9',
               },
               type: 'STATIC',
             },
-            lineWidth: {
+            line_width: {
               options: {
                 field: {
                   name: 'doc_count',
                   origin: 'source',
                 },
-                fieldMetaOptions: {
-                  isEnabled: true,
+                field_meta_options: {
+                  is_enabled: true,
                   sigma: 3,
                 },
-                maxSize: 8,
-                minSize: 1,
+                max_size: 8,
+                min_size: 1,
               },
               type: 'DYNAMIC',
             },
@@ -279,35 +279,35 @@ describe('createLayerDescriptor', () => {
         parent: '12345',
         disableTooltips: false,
         sourceDescriptor: {
-          applyGlobalQuery: true,
-          applyGlobalTime: true,
-          filterByMapBounds: true,
-          geoField: 'source.geo.location',
+          apply_global_query: true,
+          apply_global_time: true,
+          filter_by_map_bounds: true,
+          geo_field: 'source.geo.location',
           id: '12345',
-          indexPatternId: 'id',
-          applyForceRefresh: true,
-          scalingType: 'TOP_HITS',
-          sortField: '',
-          sortOrder: 'desc',
-          tooltipProperties: [
+          index_pattern_id: 'id',
+          apply_force_refresh: true,
+          scaling_type: 'TOP_HITS',
+          sort_field: '',
+          sort_order: 'desc',
+          tooltip_properties: [
             'host.name',
             'source.ip',
             'source.domain',
             'source.geo.country_iso_code',
             'source.as.organization.name',
           ],
-          topHitsGroupByTimeseries: false,
-          topHitsSize: 1,
-          topHitsSplitField: 'source.ip',
+          top_hits_group_by_timeseries: false,
+          top_hits_size: 1,
+          top_hits_split_field: 'source.ip',
           type: 'ES_SEARCH',
         },
         style: {
-          isTimeAware: true,
+          is_time_aware: true,
           properties: {
             ...getDefaultStaticProperties(),
-            fillColor: {
+            fill_color: {
               options: {
-                color: '#A6EDEA',
+                color: '#93F0D9',
               },
               type: 'STATIC',
             },
@@ -317,25 +317,25 @@ describe('createLayerDescriptor', () => {
               },
               type: 'STATIC',
             },
-            iconSize: {
+            icon_size: {
               options: {
                 size: 8,
               },
               type: 'STATIC',
             },
-            lineColor: {
+            line_color: {
               options: {
                 color: '#FFFFFF',
               },
               type: 'STATIC',
             },
-            lineWidth: {
+            line_width: {
               options: {
                 size: 2,
               },
               type: 'STATIC',
             },
-            symbolizeAs: {
+            symbolize_as: {
               options: {
                 value: 'icon',
               },
@@ -358,57 +358,57 @@ describe('createLayerDescriptor', () => {
         parent: '12345',
         disableTooltips: false,
         sourceDescriptor: {
-          applyGlobalQuery: true,
-          applyGlobalTime: true,
-          filterByMapBounds: true,
-          geoField: 'destination.geo.location',
+          apply_global_query: true,
+          apply_global_time: true,
+          filter_by_map_bounds: true,
+          geo_field: 'destination.geo.location',
           id: '12345',
-          indexPatternId: 'id',
-          applyForceRefresh: true,
-          scalingType: 'TOP_HITS',
-          sortField: '',
-          sortOrder: 'desc',
-          tooltipProperties: [
+          index_pattern_id: 'id',
+          apply_force_refresh: true,
+          scaling_type: 'TOP_HITS',
+          sort_field: '',
+          sort_order: 'desc',
+          tooltip_properties: [
             'host.name',
             'destination.ip',
             'destination.domain',
             'destination.geo.country_iso_code',
             'destination.as.organization.name',
           ],
-          topHitsGroupByTimeseries: false,
-          topHitsSize: 1,
-          topHitsSplitField: 'destination.ip',
+          top_hits_group_by_timeseries: false,
+          top_hits_size: 1,
+          top_hits_split_field: 'destination.ip',
           type: 'ES_SEARCH',
         },
         style: {
-          isTimeAware: true,
+          is_time_aware: true,
           properties: {
             ...getDefaultStaticProperties(),
-            fillColor: {
+            fill_color: {
               options: {
                 color: '#61A2FF',
               },
               type: 'STATIC',
             },
-            iconSize: {
+            icon_size: {
               options: {
                 size: 8,
               },
               type: 'STATIC',
             },
-            lineColor: {
+            line_color: {
               options: {
                 color: '#FFFFFF',
               },
               type: 'STATIC',
             },
-            lineWidth: {
+            line_width: {
               options: {
                 size: 2,
               },
               type: 'STATIC',
             },
-            symbolizeAs: {
+            symbolize_as: {
               options: {
                 value: 'icon',
               },
@@ -431,11 +431,11 @@ describe('createLayerDescriptor', () => {
         parent: '12345',
         disableTooltips: false,
         sourceDescriptor: {
-          applyGlobalQuery: true,
-          applyGlobalTime: true,
-          destGeoField: 'destination.geo.location',
+          apply_global_query: true,
+          apply_global_time: true,
+          dest_geo_field: 'destination.geo.location',
           id: '12345',
-          indexPatternId: 'id',
+          index_pattern_id: 'id',
           metrics: [
             {
               field: 'source.bytes',
@@ -446,32 +446,32 @@ describe('createLayerDescriptor', () => {
               type: 'sum',
             },
           ],
-          applyForceRefresh: true,
-          sourceGeoField: 'source.geo.location',
+          apply_force_refresh: true,
+          source_geo_field: 'source.geo.location',
           type: 'ES_PEW_PEW',
         },
         style: {
-          isTimeAware: true,
+          is_time_aware: true,
           properties: {
             ...getDefaultStaticProperties(),
-            lineColor: {
+            line_color: {
               options: {
-                color: '#A6EDEA',
+                color: '#93F0D9',
               },
               type: 'STATIC',
             },
-            lineWidth: {
+            line_width: {
               options: {
                 field: {
                   name: 'doc_count',
                   origin: 'source',
                 },
-                fieldMetaOptions: {
-                  isEnabled: true,
+                field_meta_options: {
+                  is_enabled: true,
                   sigma: 3,
                 },
-                maxSize: 8,
-                minSize: 1,
+                max_size: 8,
+                min_size: 1,
               },
               type: 'DYNAMIC',
             },
@@ -506,35 +506,35 @@ describe('createLayerDescriptor', () => {
         parent: '12345',
         disableTooltips: false,
         sourceDescriptor: {
-          applyGlobalQuery: true,
-          applyGlobalTime: true,
-          filterByMapBounds: true,
-          geoField: 'client.geo.location',
+          apply_global_query: true,
+          apply_global_time: true,
+          filter_by_map_bounds: true,
+          geo_field: 'client.geo.location',
           id: '12345',
-          applyForceRefresh: true,
-          indexPatternId: 'apm_static_data_view_id_foo',
-          scalingType: 'TOP_HITS',
-          sortField: '',
-          sortOrder: 'desc',
-          tooltipProperties: [
+          apply_force_refresh: true,
+          index_pattern_id: 'apm_static_data_view_id_foo',
+          scaling_type: 'TOP_HITS',
+          sort_field: '',
+          sort_order: 'desc',
+          tooltip_properties: [
             'host.name',
             'client.ip',
             'client.domain',
             'client.geo.country_iso_code',
             'client.as.organization.name',
           ],
-          topHitsGroupByTimeseries: false,
-          topHitsSize: 1,
-          topHitsSplitField: 'client.ip',
+          top_hits_group_by_timeseries: false,
+          top_hits_size: 1,
+          top_hits_split_field: 'client.ip',
           type: 'ES_SEARCH',
         },
         style: {
-          isTimeAware: true,
+          is_time_aware: true,
           properties: {
             ...getDefaultStaticProperties(),
-            fillColor: {
+            fill_color: {
               options: {
-                color: '#A6EDEA',
+                color: '#93F0D9',
               },
               type: 'STATIC',
             },
@@ -544,25 +544,25 @@ describe('createLayerDescriptor', () => {
               },
               type: 'STATIC',
             },
-            iconSize: {
+            icon_size: {
               options: {
                 size: 8,
               },
               type: 'STATIC',
             },
-            lineColor: {
+            line_color: {
               options: {
                 color: '#FFFFFF',
               },
               type: 'STATIC',
             },
-            lineWidth: {
+            line_width: {
               options: {
                 size: 2,
               },
               type: 'STATIC',
             },
-            symbolizeAs: {
+            symbolize_as: {
               options: {
                 value: 'icon',
               },
@@ -585,57 +585,57 @@ describe('createLayerDescriptor', () => {
         parent: '12345',
         disableTooltips: false,
         sourceDescriptor: {
-          applyGlobalQuery: true,
-          applyGlobalTime: true,
-          filterByMapBounds: true,
-          geoField: 'server.geo.location',
+          apply_global_query: true,
+          apply_global_time: true,
+          filter_by_map_bounds: true,
+          geo_field: 'server.geo.location',
           id: '12345',
-          indexPatternId: 'apm_static_data_view_id_foo',
-          scalingType: 'TOP_HITS',
-          applyForceRefresh: true,
-          sortField: '',
-          sortOrder: 'desc',
-          tooltipProperties: [
+          index_pattern_id: 'apm_static_data_view_id_foo',
+          scaling_type: 'TOP_HITS',
+          apply_force_refresh: true,
+          sort_field: '',
+          sort_order: 'desc',
+          tooltip_properties: [
             'host.name',
             'server.ip',
             'server.domain',
             'server.geo.country_iso_code',
             'server.as.organization.name',
           ],
-          topHitsGroupByTimeseries: false,
-          topHitsSize: 1,
-          topHitsSplitField: 'server.ip',
+          top_hits_group_by_timeseries: false,
+          top_hits_size: 1,
+          top_hits_split_field: 'server.ip',
           type: 'ES_SEARCH',
         },
         style: {
-          isTimeAware: true,
+          is_time_aware: true,
           properties: {
             ...getDefaultStaticProperties(),
-            fillColor: {
+            fill_color: {
               options: {
                 color: '#61A2FF',
               },
               type: 'STATIC',
             },
-            iconSize: {
+            icon_size: {
               options: {
                 size: 8,
               },
               type: 'STATIC',
             },
-            lineColor: {
+            line_color: {
               options: {
                 color: '#FFFFFF',
               },
               type: 'STATIC',
             },
-            lineWidth: {
+            line_width: {
               options: {
                 size: 2,
               },
               type: 'STATIC',
             },
-            symbolizeAs: {
+            symbolize_as: {
               options: {
                 value: 'icon',
               },
@@ -658,11 +658,11 @@ describe('createLayerDescriptor', () => {
         parent: '12345',
         disableTooltips: false,
         sourceDescriptor: {
-          applyGlobalQuery: true,
-          applyGlobalTime: true,
-          destGeoField: 'server.geo.location',
+          apply_global_query: true,
+          apply_global_time: true,
+          dest_geo_field: 'server.geo.location',
           id: '12345',
-          indexPatternId: 'apm_static_data_view_id_foo',
+          index_pattern_id: 'apm_static_data_view_id_foo',
           metrics: [
             {
               field: 'client.bytes',
@@ -673,32 +673,32 @@ describe('createLayerDescriptor', () => {
               type: 'sum',
             },
           ],
-          applyForceRefresh: true,
-          sourceGeoField: 'client.geo.location',
+          apply_force_refresh: true,
+          source_geo_field: 'client.geo.location',
           type: 'ES_PEW_PEW',
         },
         style: {
-          isTimeAware: true,
+          is_time_aware: true,
           properties: {
             ...getDefaultStaticProperties(),
-            lineColor: {
+            line_color: {
               options: {
-                color: '#A6EDEA',
+                color: '#93F0D9',
               },
               type: 'STATIC',
             },
-            lineWidth: {
+            line_width: {
               options: {
                 field: {
                   name: 'doc_count',
                   origin: 'source',
                 },
-                fieldMetaOptions: {
-                  isEnabled: true,
+                field_meta_options: {
+                  is_enabled: true,
                   sigma: 3,
                 },
-                maxSize: 8,
-                minSize: 1,
+                max_size: 8,
+                min_size: 1,
               },
               type: 'DYNAMIC',
             },

@@ -25,11 +25,8 @@ import { PluginStart } from '@kbn/core-di';
 import { Request } from '@kbn/core-di-server';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import { SavedObjectsErrorHelpers } from '@kbn/core-saved-objects-server';
-import {
-  SavedObjectsUtils,
-  type KibanaRequest as CoreKibanaRequest,
-  type SavedObjectReference,
-} from '@kbn/core/server';
+import type { KibanaRequest as CoreKibanaRequest, SavedObjectReference } from '@kbn/core/server';
+import { SavedObjectsUtils } from '@kbn/core-saved-objects-utils-server';
 import type { TaskManagerStartContract, TaskStatus } from '@kbn/task-manager-plugin/server';
 import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server/lib/errors';
 import { stringifyZodError } from '@kbn/zod-helpers/v4';
@@ -44,13 +41,19 @@ import {
   injectArtifactReferences,
   rebuildArtifactReferences,
 } from '../artifact_types';
+import { BuilderTypeRegistry } from '../builder_types';
 import { ALERTING_ERROR_CODES, ALERTING_LOG_CODES } from '../errors/error_codes';
 import {
   getInvalidRuleDataMessage,
   getRuleAlreadyExistsMessage,
   getRuleNotFoundMessage,
   getRuleVersionConflictMessage,
+  type RuleValidationContext,
 } from '../errors/rule_error_messages';
+import {
+  RuleChangesHistoryClientToken,
+  type RuleChangesHistoryClientContract,
+} from '../rule_changes_history';
 import {
   bulkScheduleRuleExecutorTasks,
   ensureRuleExecutorTaskScheduled,
@@ -108,10 +111,12 @@ import {
   ruleDisabledError,
   ruleRunningError,
   rotationFailedError,
+  ruleSnapshotFieldsSchema,
   toBulkError,
   bulkErrorCodeForStatus,
   transformCreateRuleBodyToRuleSoAttributes,
   transformRuleSoAttributesToRuleApiResponse,
+  toRestoreRuleData,
 } from './utils';
 
 const withApm = withApmDecorator('RulesClient');
@@ -236,7 +241,10 @@ export class RulesClient {
     @inject(RuleEventPublisher) private readonly ruleEventPublisher: RuleEventPublisher,
     @inject(LoggerServiceToken) loggerService: LoggerServiceContract,
     @inject(ArtifactTypeRegistry) private readonly artifactTypeRegistry: ArtifactTypeRegistry,
-    @inject(RulesClientEventOriginToken) eventOrigin: RulesClientEventOrigin
+    @inject(RulesClientEventOriginToken) eventOrigin: RulesClientEventOrigin,
+    @inject(RuleChangesHistoryClientToken)
+    private readonly ruleChangesHistoryClient: RuleChangesHistoryClientContract,
+    @inject(BuilderTypeRegistry) private readonly builderTypeRegistry: BuilderTypeRegistry
   ) {
     this.eventContext = {
       request,
@@ -258,6 +266,19 @@ export class RulesClient {
    */
   private getNextVersion(current?: number): number {
     return (current ?? 0) + 1;
+  }
+
+  private assertBuilderType(builderType: string | undefined): void {
+    if (!builderType) {
+      return;
+    }
+
+    if (!this.builderTypeRegistry.get(builderType)) {
+      throw Boom.badRequest(`Unknown rule builder type "${builderType}".`, {
+        code: ALERTING_ERROR_CODES.BUILDER_TYPE_UNKNOWN,
+        details: { builder_type: builderType },
+      });
+    }
   }
 
   /**
@@ -349,11 +370,7 @@ export class RulesClient {
     }
   }
 
-  private parseRuleData<T>(
-    schema: z.ZodType<T>,
-    data: unknown,
-    context: 'create' | 'update' | 'upsert'
-  ): T {
+  private parseRuleData<T>(schema: z.ZodType<T>, data: unknown, context: RuleValidationContext): T {
     const parsed = schema.safeParse(data);
     if (!parsed.success) {
       throw Boom.badRequest(getInvalidRuleDataMessage(context, stringifyZodError(parsed.error)), {
@@ -683,13 +700,14 @@ export class RulesClient {
   @withApm
   public async createRule(params: CreateRuleParams): Promise<RuleResponse> {
     const { id, ...data } = this.parseRuleData(createRuleDataSchema, params.data, 'create');
+    this.assertBuilderType(data.metadata.builder?.type);
     const actor = await this.userService.getCurrentActor();
     const nowIso = new Date().toISOString();
 
     const prepared = this.prepareRuleForCreate({
       data,
       id,
-      enabled: params.options?.enabled ?? true,
+      enabled: data.enabled ?? true,
       actor,
       nowIso,
       version: this.getNextVersion(),
@@ -743,10 +761,11 @@ export class RulesClient {
       const { id, enabled, ...data } = item;
       const position: BulkCreateItemPosition = { index, ...(id ? { id } : {}) };
       try {
+        this.assertBuilderType(data.metadata.builder?.type);
         const rule = this.prepareRuleForCreate({
           data,
           id,
-          enabled,
+          enabled: enabled ?? true,
           actor,
           nowIso,
           version: ruleVersion,
@@ -811,6 +830,7 @@ export class RulesClient {
     if (parsed.artifacts !== undefined) {
       this.artifactTypeRegistry.validate(parsed.artifacts ?? undefined);
     }
+    this.assertBuilderType(parsed.metadata?.builder?.type);
 
     const actor = await this.userService.getCurrentActor();
     const nowIso = new Date().toISOString();
@@ -1955,11 +1975,34 @@ export class RulesClient {
     const exists = await this.ruleExists({ id });
 
     if (!exists) {
-      const { enabled, ...createData } = parsed;
-      const rule = await this.createRule({ data: { ...createData, id }, options: { enabled } });
+      const rule = await this.createRule({ data: { ...parsed, id } });
       return { rule, created: true };
     }
 
+    const rule = await this.replaceExistingRule({ id, parsed });
+    return { rule, created: false };
+  }
+
+  @withApm
+  public async restoreRule({ changeId }: { changeId: string }): Promise<RuleResponse> {
+    const { ruleId, snapshot } = await this.ruleChangesHistoryClient.getRuleSnapshot({
+      eventId: changeId,
+    });
+
+    this.parseRuleData(ruleSnapshotFieldsSchema, snapshot, 'restore');
+    const parsed = this.parseRuleData(putRuleDataSchema, toRestoreRuleData(snapshot), 'restore');
+    this.artifactTypeRegistry.validate(parsed.artifacts);
+
+    return this.replaceExistingRule({ id: ruleId, parsed });
+  }
+
+  private async replaceExistingRule({
+    id,
+    parsed,
+  }: {
+    id: string;
+    parsed: PutRuleData;
+  }): Promise<RuleResponse> {
     const actor = await this.userService.getCurrentActor();
     const nowIso = new Date().toISOString();
 
@@ -1983,6 +2026,8 @@ export class RulesClient {
       version: this.getNextVersion(existingAttrs.version),
       template: existingAttrs.metadata.template,
     });
+
+    this.assertBuilderType(nextAttrs.metadata.builder_type);
 
     await this.validateSchedule([
       {
@@ -2026,6 +2071,6 @@ export class RulesClient {
         prevRule,
       },
     ]);
-    return { rule, created: false };
+    return rule;
   }
 }
