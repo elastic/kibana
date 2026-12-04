@@ -67,7 +67,8 @@ export function transformPinnedPanelsIn(pinnedPanels: PinnedPanelsState): {
           new TransformPanelInError(
             `Transform error: ${e.message}`,
             controlState.type,
-            controlState.config
+            controlState.config,
+            id
           )
         );
       }

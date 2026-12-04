@@ -15,6 +15,8 @@ import { DASHBOARD_INTERNAL_API_PATH } from '../../../common/constants';
 import { getSanitizeResponseBodySchema } from './schemas';
 import { getDashboardStateSchema } from '../dashboard_state_schemas';
 import { sanitize } from './sanitize';
+import { logTransformPanelsInError } from '../transforms/in/log_transform_panels_in_error';
+import { TransformPanelsInError } from '../transforms/in/transform_panels_in_error';
 
 /**
  * Register the sanitize dashboard route.
@@ -68,8 +70,11 @@ export function registerSanitizeRoute(
         );
         return res.ok({ body: result });
       } catch (e) {
-        const message = e.stack ?? e.message;
-        logRequest(logger, req, 'error', message);
+        if (e instanceof TransformPanelsInError) {
+          logTransformPanelsInError(logger, req, 'sanitize', 'error', e);
+        } else {
+          logRequest(logger, req, 'error', e.stack ?? e.message);
+        }
         // Throw so Kibana returns a 500 HTTP response on any uncaught errors.
         throw e;
       }
