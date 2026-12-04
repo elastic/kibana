@@ -59,8 +59,9 @@ const getContinuedRecord = ({
 /**
  * Decides, with no model call, whether a breached signal belongs to a problem the engine already
  * knows. A series that is a member of an open event continues it; one whose most recent event is
- * inactive opens a new episode of it, unless the signal is supporting. `threshold` is what the
- * comparison with normal found, copied into the patch of a continued member.
+ * inactive opens a new episode of it, unless the signal is supporting or its bucket is older than
+ * the member's `last_seen`. `threshold` is what the comparison with normal found, copied into the
+ * patch of a continued member.
  *
  * A dismissed event returns `new_episode` with `held: true`: the caller must not open an episode
  * for it until the dismissal hold decides.
@@ -104,6 +105,10 @@ export const resolveIdentity = ({
   }
   if (signal.data.role === 'supporting') {
     return { outcome: 'none', reason: 'supporting_cannot_reopen' };
+  }
+  // The event already saw a newer observation of this series, so an older bucket cannot reopen it.
+  if (signal.data.bucket_end < member.last_seen) {
+    return { outcome: 'none', reason: 'stale_bucket' };
   }
   if (event.dismissal) {
     return {

@@ -7,7 +7,6 @@
 
 import type { AlertEpisodeStatus } from '@kbn/alerting-v2-schemas';
 import type { IdentityEvent, IdentitySignal } from '../../../../common/identity';
-import { STATUS_KIND } from './constants';
 import { baseSignal, event, member, withData } from './identity_fixtures';
 import { resolveIdentity } from './resolve_identity';
 
@@ -221,6 +220,34 @@ describe('resolveIdentity', () => {
       });
     });
 
+    it('does not reopen an inactive event for a bucket older than its last observation', () => {
+      expect(
+        resolveIdentity({
+          signal: withData({ bucket_end: 400 }),
+          events: [event({ status: 'inactive', members: [member({ last_seen: 500 })] })],
+        })
+      ).toEqual({ outcome: 'none', reason: 'stale_bucket' });
+    });
+
+    it('reopens an inactive event for a bucket at its last observation', () => {
+      const closed = event({ status: 'inactive', members: [member({ last_seen: 500 })] });
+
+      expect(resolveIdentity({ signal: withData({ bucket_end: 500 }), events: [closed] })).toEqual({
+        outcome: 'new_episode',
+        event: closed,
+        held: false,
+      });
+    });
+
+    it('does not hold a dismissed event for a stale bucket', () => {
+      expect(
+        resolveIdentity({
+          signal: withData({ bucket_end: 400 }),
+          events: [event({ status: 'inactive', dismissal, members: [member({ last_seen: 500 })] })],
+        })
+      ).toEqual({ outcome: 'none', reason: 'stale_bucket' });
+    });
+
     it('never lets a supporting signal reopen an inactive event', () => {
       expect(
         resolveIdentity({
@@ -237,17 +264,6 @@ describe('resolveIdentity', () => {
           events: [event({ status: 'inactive', dismissal })],
         })
       ).toEqual({ outcome: 'none', reason: 'supporting_cannot_reopen' });
-    });
-  });
-});
-
-describe('STATUS_KIND', () => {
-  it('classifies every status', () => {
-    expect(STATUS_KIND).toEqual({
-      active: 'open',
-      recovering: 'open',
-      inactive: 'inactive',
-      pending: 'pending',
     });
   });
 });

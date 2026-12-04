@@ -50,6 +50,8 @@ const NONE_REASON_TEXT: Record<IdentityNoneReason, string> = {
   no_owner: 'No event holds this series.',
   pending_owner: 'A pending event holds this series, so nothing is reopened or continued.',
   not_breached: 'The signal is not a breach.',
+  stale_bucket:
+    'The signal is older than the last observation of this series, so nothing is reopened.',
   supporting_cannot_reopen: 'A supporting signal never reopens an inactive event.',
   unknown_status: 'An event holds this series with a status identity does not know.',
 };
@@ -59,6 +61,7 @@ const NONE_REASON_SHORT: Record<IdentityNoneReason, string> = {
   no_owner: 'no event',
   pending_owner: 'pending event',
   not_breached: 'not a breach',
+  stale_bucket: 'stale bucket',
   supporting_cannot_reopen: 'supporting signal',
   unknown_status: 'unknown status',
 };
@@ -105,7 +108,11 @@ const getVerdict = ({
  * One scenario, drawn like a case row: the situation on the left, what the engine does on the
  * right, and the details when the row opens.
  */
-function ScenarioRow({ scenario }: { scenario: IdentityScenarioResult }) {
+interface ScenarioRowProps {
+  scenario: IdentityScenarioResult;
+}
+
+function ScenarioRow({ scenario }: ScenarioRowProps) {
   const accordionId = useGeneratedHtmlId({
     prefix: 'nightshiftDetectionInspectorIdentityScenario',
   });
@@ -163,7 +170,11 @@ function ScenarioRow({ scenario }: { scenario: IdentityScenarioResult }) {
 const wrapLongValues = css({ overflowWrap: 'anywhere' });
 
 /** Temporary: what `resolveIdentity` returns for the signal against synthetic events. */
-function IdentityScenarios({ identity }: { identity: IdentityReplay }) {
+interface IdentityScenariosProps {
+  identity: IdentityReplay;
+}
+
+function IdentityScenarios({ identity }: IdentityScenariosProps) {
   const { series, scenarios } = identity;
   // The groups, in the order their first scenario comes.
   const groups = [...new Set(scenarios.map(({ group }) => group))].map((group) => ({

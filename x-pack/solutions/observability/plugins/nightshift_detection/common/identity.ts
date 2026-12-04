@@ -74,12 +74,16 @@ export type MemberPatch =
  * - `not_breached`: the signal is not breached, or its value is not a finite number.
  * - `pending_owner`: a pending event holds the series, so it is not new, but cannot be continued.
  * - `supporting_cannot_reopen`: a supporting signal never reopens an inactive event.
+ * - `stale_bucket`: the signal's bucket is older than the inactive event's last observation of the
+ *   series, so it does not reopen it. The caller must drop such a signal, not triage it as new: the
+ *   event already saw a newer observation, and a dismissed event is not held for it.
  * - `unknown_status`: an event holds the series with a status identity does not classify.
  */
 export type IdentityNoneReason =
   | 'no_owner'
   | 'not_breached'
   | 'pending_owner'
+  | 'stale_bucket'
   | 'supporting_cannot_reopen'
   | 'unknown_status';
 
