@@ -1583,7 +1583,6 @@ export class AutomaticImportService {
     return samples;
   }
 
-  /** Runs the pipeline over the samples as the current user. */
   /**
    * The saved pipeline's output for the samples, without its generated processors, one entry per
    * sample. Returns none if the saved pipeline can't run, so no sample counts as already failing.
@@ -1615,6 +1614,7 @@ export class AutomaticImportService {
     }
   }
 
+  /** Runs the pipeline over the samples as the current user. */
   private async simulatePipeline(
     esClient: ElasticsearchClient,
     pipeline: Pipeline,
