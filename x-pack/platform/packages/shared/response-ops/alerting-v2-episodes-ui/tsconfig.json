@@ -74,6 +74,7 @@
     "@kbn/cell-actions",
     "@kbn/alerts-ui-shared",
     "@kbn/share-plugin",
+    "@kbn/shared-ux-document-data-cascade",
     "@kbn/deeplinks-analytics",
     "@kbn/utility-types",
     "@kbn/response-ops-rule-params",

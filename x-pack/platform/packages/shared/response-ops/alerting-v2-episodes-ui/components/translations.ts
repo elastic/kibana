@@ -439,3 +439,70 @@ export const EPISODES_GROUP_BY_CUSTOM_FIELD_ADD_BUTTON = i18n.translate(
     defaultMessage: 'Add',
   }
 );
+
+export const EPISODES_GROUP_BY_UNGROUPED_TOOLTIP = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.ungroupedTooltip',
+  {
+    defaultMessage: 'There is no "group by" field selected in the rule definition.',
+  }
+);
+
+export const getEpisodesGroupNullTooltip = (field: string) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.episodes.grouping.nullGroupTooltip', {
+    defaultMessage:
+      'The selected group by field, {field}, is missing a value for this group of alerts.',
+    values: { field },
+  });
+
+export const getEpisodesGroupCountLabel = (count: number) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.episodes.grouping.groupCountLabel', {
+    defaultMessage: '{count, plural, one {# group} other {# groups}}',
+    values: { count },
+  });
+
+export const EPISODES_GROUP_BY_EMPTY_TITLE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.emptyStateTitle',
+  {
+    defaultMessage: 'No alerts found',
+  }
+);
+
+export const EPISODES_GROUP_BY_EMPTY_DESCRIPTION = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.emptyStateDescription',
+  {
+    defaultMessage: 'No alerts match the current filters and time range.',
+  }
+);
+
+export const getEpisodesGroupFieldPrefix = (field: string) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.episodes.grouping.fieldPrefixLabel', {
+    defaultMessage: '{field}:',
+    values: { field },
+  });
+
+export const EPISODES_GROUP_GROUPS_SLOT_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.groupsSlotLabel',
+  {
+    defaultMessage: 'Groups:',
+  }
+);
+
+export const EPISODES_GROUP_ALERTS_SLOT_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.alertsSlotLabel',
+  {
+    defaultMessage: 'Alerts:',
+  }
+);
+
+export const EPISODES_GROUP_TAKE_ACTION_BUTTON = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.takeActionButtonLabel',
+  {
+    defaultMessage: 'Take action',
+  }
+);
+
+export const getEpisodesGroupTakeActionAriaLabel = (groupLabel: string) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.episodes.grouping.takeActionAriaLabel', {
+    defaultMessage: 'Take action for {groupLabel}',
+    values: { groupLabel },
+  });
