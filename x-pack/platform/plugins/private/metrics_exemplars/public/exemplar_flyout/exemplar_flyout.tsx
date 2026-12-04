@@ -25,9 +25,9 @@ import {
   TABLE_TAB_ID,
   TIMESTAMP_COLUMN,
   TRACE_OVERVIEW_TAB_ID,
-} from './constants';
+} from '../constants';
 import { getExemplarRecord, getSpanReference } from './exemplar_utils';
-import type { Exemplar, SpanReference } from './types';
+import type { Exemplar, SpanReference } from '../types';
 
 const FLYOUT_TITLE = i18n.translate('xpack.metricsExemplars.flyout.title', {
   defaultMessage: 'Exemplar details',

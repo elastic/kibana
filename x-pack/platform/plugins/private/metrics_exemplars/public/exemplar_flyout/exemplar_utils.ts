@@ -7,8 +7,8 @@
 
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { flattenObject } from '@kbn/object-utils';
-import { SOURCE_COLUMN, SPAN_ID_COLUMN, TRACE_ID_COLUMN } from './constants';
-import type { Exemplar, SpanReference } from './types';
+import { SOURCE_COLUMN, SPAN_ID_COLUMN, TRACE_ID_COLUMN } from '../constants';
+import type { Exemplar, SpanReference } from '../types';
 
 /** The exemplar's span, when the exemplar has both a trace ID and a span ID. */
 export const getSpanReference = ({ fields }: Exemplar): SpanReference | undefined => {
