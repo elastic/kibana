@@ -421,7 +421,6 @@ src/platform/packages/private/kbn-handlebars @elastic/kibana-security
 src/platform/packages/private/kbn-hapi-mocks @elastic/kibana-core
 src/platform/packages/private/kbn-health-gateway-server @elastic/kibana-core
 src/platform/packages/private/kbn-import-resolver @elastic/kibana-operations
-src/platform/packages/private/kbn-index-editor @elastic/kibana-discover
 src/platform/packages/private/kbn-item-buffer @elastic/appex-sharedux
 src/platform/packages/private/kbn-jest-serializers @elastic/kibana-operations
 src/platform/packages/private/kbn-journeys @elastic/kibana-operations @elastic/appex-qa
@@ -1033,6 +1032,7 @@ x-pack/performance @elastic/appex-qa
 x-pack/platform/packages/private/feedback-registry @elastic/appex-sharedux
 x-pack/platform/packages/private/kbn-alerting-state-types @elastic/response-ops
 x-pack/platform/packages/private/kbn-data-quality @elastic/kibana-management
+x-pack/platform/packages/private/kbn-index-editor @elastic/kibana-discover
 x-pack/platform/packages/private/kbn-infra-forge @elastic/nightshift-sre-agent-team
 x-pack/platform/packages/private/kbn-random-sampling @elastic/kibana-dashboards
 x-pack/platform/packages/private/kbn-scout-release-testing @elastic/appex-qa
@@ -1419,6 +1419,7 @@ x-pack/solutions/observability/packages/kbn-nightshift-decision-trees @elastic/n
 x-pack/solutions/observability/packages/kbn-nightshift-shared @elastic/nightshift
 x-pack/solutions/observability/packages/kbn-observability-schema @elastic/obs-signals-traces-team
 x-pack/solutions/observability/packages/kbn-scout-oblt @elastic/appex-qa
+x-pack/solutions/observability/packages/kbn-session-replay-player @elastic/obs-signals-rum-team
 x-pack/solutions/observability/packages/kbn-synthetics-forge @elastic/obs-signals-logs-team
 x-pack/solutions/observability/packages/kbn-ts-type-check-oblt-cli @elastic/observability-ui
 x-pack/solutions/observability/packages/nav-icons @elastic/obs-signals-logs-team
@@ -1477,7 +1478,6 @@ x-pack/solutions/security/packages/data-stream-adapter @elastic/security-investi
 x-pack/solutions/security/packages/data-table @elastic/security-investigations
 x-pack/solutions/security/packages/distribution-bar @elastic/contextual-security-apps
 x-pack/solutions/security/packages/ecs-data-quality-dashboard @elastic/security-investigations
-x-pack/solutions/security/packages/expandable-flyout @elastic/security-investigations
 x-pack/solutions/security/packages/features @elastic/security-investigations
 x-pack/solutions/security/packages/index-adapter @elastic/security-investigations
 x-pack/solutions/security/packages/kbn-alertzero-common @elastic/alertzero-common-layer
@@ -1842,6 +1842,7 @@ x-pack/solutions/observability/plugins/observability/server/lib/esql_extensions 
 /x-pack/solutions/observability/plugins/observability/public/components/custom_threshold @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/public/components/rule_condition_chart @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/public/components/rule_kql_filter @elastic/nightshift-sre-agent-team
+/x-pack/solutions/observability/plugins/observability/public/discover_link_resolvers @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/public/hooks/use_app_link @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/public/hooks/create_use_rules_link.ts @elastic/nightshift-sre-agent-team
 /x-pack/solutions/observability/plugins/observability/public/hooks/use_alert_details_page_view_ebt.test.tsx @elastic/nightshift-sre-agent-team
