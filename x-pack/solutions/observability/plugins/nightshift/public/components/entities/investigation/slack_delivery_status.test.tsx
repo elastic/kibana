@@ -43,7 +43,12 @@ it('keeps channel names across delivery states and shows the recorded Slack mess
       })
       .mockResolvedValue({
         deliveries: [
-          { ...destination, status: 'sent', phase: 'completed' },
+          {
+            ...destination,
+            status: 'failed',
+            phase: 'completed',
+            message: 'Slack rate-limited this request.',
+          },
           {
             ...review,
             status: 'failed',
@@ -89,6 +94,7 @@ it('keeps channel names across delivery states and shows the recorded Slack mess
     expect(screen.getByRole('definition')).toHaveTextContent('#ops');
     expect(await screen.findByText('#review')).toBeInTheDocument();
     expect(screen.queryByText(/Slack delivery could not be confirmed/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Open Slack settings' })).not.toBeInTheDocument();
 
     await act(async () => jest.advanceTimersByTime(5_000));
 
@@ -100,10 +106,11 @@ it('keeps channel names across delivery states and shows the recorded Slack mess
 
     await act(async () => jest.advanceTimersByTime(30_000));
 
-    expect(await screen.findByText('Failed')).toBeInTheDocument();
-    expect(await screen.findByText('#review')).toBeVisible();
+    expect(await screen.findByText('Slack rate-limited this request.')).toBeVisible();
+    expect(screen.getAllByText('Failed')).toHaveLength(2);
+    expect(screen.getByText('#review')).toBeVisible();
     expect(screen.getByText(channelNotConnectedMessage)).toBeVisible();
-    expect(await screen.findByRole('link', { name: 'Open Slack settings' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Slack settings' })).toHaveAttribute(
       'href',
       '/app/nightshift/settings/general'
     );

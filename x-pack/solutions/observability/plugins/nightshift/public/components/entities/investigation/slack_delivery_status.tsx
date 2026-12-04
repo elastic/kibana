@@ -177,32 +177,29 @@ export const SlackDeliveryStatus = ({
                   </EuiFlexItem>
                   {message && (
                     <EuiFlexItem grow={false}>
-                      <EuiText size="s">
-                        {message}
-                        {status === 'failed' && settingsHref && (
-                          <>
-                            {' '}
-                            <EuiLink
-                              href={settingsHref}
-                              data-test-subj="nightshiftSlackDeliverySettingsLink"
-                              {...getEbtProps({
-                                action: NIGHTSHIFT_EBT_ACTIONS.VIEW_SETTINGS,
-                                element: NIGHTSHIFT_EBT_ELEMENTS.SLACK_DELIVERY_STATUS,
-                              })}
-                            >
-                              <FormattedMessage
-                                id="xpack.nightshift.slackDelivery.settingsLink"
-                                defaultMessage="Open Slack settings"
-                              />
-                            </EuiLink>
-                          </>
-                        )}
-                      </EuiText>
+                      <EuiText size="s">{message}</EuiText>
                     </EuiFlexItem>
                   )}
                 </EuiFlexGroup>
               );
             })}
+            {settingsHref && data?.deliveries.some(({ status }) => status === 'failed') && (
+              <EuiText size="s">
+                <EuiLink
+                  href={settingsHref}
+                  data-test-subj="nightshiftSlackDeliverySettingsLink"
+                  {...getEbtProps({
+                    action: NIGHTSHIFT_EBT_ACTIONS.VIEW_SETTINGS,
+                    element: NIGHTSHIFT_EBT_ELEMENTS.SLACK_DELIVERY_STATUS,
+                  })}
+                >
+                  <FormattedMessage
+                    id="xpack.nightshift.slackDelivery.settingsLink"
+                    defaultMessage="Open Slack settings"
+                  />
+                </EuiLink>
+              </EuiText>
+            )}
           </EuiFlexGroup>
         ) : (
           <EuiText size="s" color="subdued">
