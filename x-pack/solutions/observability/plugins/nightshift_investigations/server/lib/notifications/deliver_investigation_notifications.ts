@@ -23,7 +23,11 @@ import type {
   NotificationRouting,
   NotificationDestination,
 } from './notification_routing';
-import { notificationPhaseSchema, repliesUnderCallerMessage } from './notification_routing';
+import {
+  MISSING_NOTIFICATION_THREAD,
+  notificationPhaseSchema,
+  repliesUnderCallerMessage,
+} from './notification_routing';
 
 export interface DeliverInvestigationNotificationsResult {
   sent: number;
@@ -101,20 +105,6 @@ export const getSentMessageTs = (
       attempt.status === 'sent'
   )?.message_ts;
 
-/** The execution's single message: the one its started phase posted, edited by the terminal phase. */
-export const getStartedMessageTs = (
-  routing: NotificationRouting,
-  executionId: string,
-  destination: NotificationDestination
-): string | undefined =>
-  routing.attempts.find(
-    (attempt) =>
-      attempt.execution_id === executionId &&
-      attempt.destination_id === destination.id &&
-      attempt.phase === 'started' &&
-      attempt.status === 'sent'
-  )?.message_ts;
-
 const prepareDestinationDelivery = async (
   {
     investigation,
@@ -148,7 +138,7 @@ const prepareDestinationDelivery = async (
   if (uncertainRoot) {
     diagnostic = 'A previous root delivery is unconfirmed; automatic thread creation is blocked';
   } else if (!createsRoot && !threadTs) {
-    diagnostic = 'No confirmed notification thread is available';
+    return { diagnostic: MISSING_NOTIFICATION_THREAD, createsRoot: false };
   }
 
   // The terminal phase edits the started message, so the thread keeps a single message. A
@@ -160,7 +150,7 @@ const prepareDestinationDelivery = async (
   const messageTs =
     phase === 'started'
       ? undefined
-      : (getStartedMessageTs(routing, executionId, destination) ?? ownRootTs);
+      : (getSentMessageTs(routing, executionId, destination, 'started') ?? ownRootTs);
   let delivery: NotificationDelivery | undefined;
   try {
     delivery = prepareNotificationDelivery({
@@ -296,6 +286,8 @@ const deliverToDestination = async (
 
   const attemptId = randomUUID();
   const identity = `investigation "${investigation.investigation_id}", execution "${executionId}", destination "${destinationId}", phase "${phase}", attempt "${attemptId}"`;
+  const preflightFailure =
+    delivery.diagnostic === MISSING_NOTIFICATION_THREAD ? delivery.diagnostic : undefined;
   let attempt;
   try {
     attempt = await routingClient.claim(
@@ -303,7 +295,8 @@ const deliverToDestination = async (
       destinationId,
       phase,
       attemptId,
-      delivery.createsRoot
+      delivery.createsRoot,
+      preflightFailure
     );
   } catch (error) {
     logger.warn(
@@ -314,6 +307,10 @@ const deliverToDestination = async (
     throw error;
   }
   if (!attempt) {
+    return;
+  }
+  if (preflightFailure) {
+    logger.warn(`Notification delivery for ${identity} is failed: ${preflightFailure}`);
     return;
   }
 

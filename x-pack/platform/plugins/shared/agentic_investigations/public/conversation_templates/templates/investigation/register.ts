@@ -53,6 +53,7 @@ export const investigationTemplate: TemplateDefinition = {
     renderAssignees,
     renderStatus,
     getImpactEntityOpener,
+    getOverviewCallout,
   }) => {
     const { agentBuilder, proposals } = startDeps;
 
@@ -122,6 +123,9 @@ export const investigationTemplate: TemplateDefinition = {
           React.createElement(InvestigationOverview, {
             ...props,
             onOpenEntity: getImpactEntityOpener(),
+            callout: props.conversation.agent_id
+              ? getOverviewCallout?.(props.conversation.agent_id)
+              : undefined,
           });
         return Overview;
       }

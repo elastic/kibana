@@ -2287,6 +2287,31 @@ describe('NightshiftInvestigationsClient.ensureOrCreate()', () => {
       });
     });
 
+    it('links a child delivery receipt to the entry point recorded by the automation', async () => {
+      const startedAt = '2026-11-25T10:00:00.000Z';
+      const parent = { ...entryPoint(ExecutionStatus.COMPLETED), startedAt };
+      const child = investigation(ExecutionStatus.COMPLETED);
+      const automationInvestigation = {
+        ...child,
+        context: {
+          ...child.context,
+          inputs: {
+            ...child.context.inputs,
+            context: { nightshift_automation_id: 'automation-1' },
+          },
+        },
+      };
+      withRun(parent, automationInvestigation);
+
+      await expect(makeClient().getAutomationInvestigationRun('inv-1', 'child-1')).resolves.toEqual(
+        {
+          automationId: 'automation-1',
+          investigationExecutionId: 'parent-1',
+          startedAt,
+        }
+      );
+    });
+
     it('reports the entry point when its investigation can no longer be read', async () => {
       const parent = entryPoint(ExecutionStatus.FAILED);
       withRun(parent, investigation(ExecutionStatus.FAILED));
