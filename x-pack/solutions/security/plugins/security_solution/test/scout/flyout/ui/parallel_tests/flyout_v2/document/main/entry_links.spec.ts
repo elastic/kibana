@@ -152,5 +152,29 @@ spaceTest.describe(
         await expect(pageObjects.documentFlyout.title).toBeHidden();
       }
     );
+
+    spaceTest(
+      'legacy flyout link to an alert that does not exist shows a not-found state',
+      async ({ page, pageObjects, scoutSpace }) => {
+        const legacyState = {
+          right: {
+            id: 'document-details-right',
+            params: {
+              id: 'scout-missing-alert-id',
+              indexName: `.alerts-security.alerts-${scoutSpace.id}`,
+            },
+          },
+        };
+
+        await page.gotoApp('security/alerts', {
+          params: { [LEGACY_FLYOUT_URL_PARAM]: encode(legacyState) },
+        });
+
+        await expect(pageObjects.documentFlyout.notFoundCallout).toBeVisible({
+          timeout: FLYOUT_OPEN_TIMEOUT_MS,
+        });
+        await pageObjects.alertsTablePage.waitForRuleAlert(ruleName);
+      }
+    );
   }
 );

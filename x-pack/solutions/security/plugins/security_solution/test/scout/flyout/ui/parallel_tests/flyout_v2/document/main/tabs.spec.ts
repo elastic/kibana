@@ -8,6 +8,7 @@
 import { spaceTest, tags, CUSTOM_QUERY_RULE, PREVALENCE_HOST_NAME } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 import { getFlyoutV2Kinds } from '../../../../fixtures/alerts';
+import { captureCopiedText } from '../../../../fixtures/clipboard';
 
 // The tools flyout can be slow to mount under parallel load.
 const TOOL_FLYOUT_TIMEOUT_MS = 20_000;
@@ -99,6 +100,34 @@ spaceTest.describe(
         await expect(prevalenceTool.toolsFlyoutTitle).toBeHidden();
         await expect(documentFlyout.childDocumentFlyout).toBeHidden();
         await expect.poll(() => getFlyoutV2Kinds(page.url())).toStrictEqual([]);
+      }
+    );
+
+    spaceTest('JSON tab: Copy to clipboard copies the raw alert', async ({ page, pageObjects }) => {
+      const { documentFlyout } = pageObjects;
+      await documentFlyout.openForRule(ruleName);
+      await documentFlyout.jsonTab.click();
+      await expect(documentFlyout.jsonView).toBeVisible();
+
+      const copied = await captureCopiedText(page, () => documentFlyout.jsonCopyButton.click());
+
+      expect(copied).toContain('"_id"');
+      expect(copied).toContain(ruleName);
+    });
+
+    spaceTest(
+      'the selected tab is remembered when the flyout is reopened',
+      async ({ page, pageObjects }) => {
+        const { documentFlyout } = pageObjects;
+        await documentFlyout.openForRule(ruleName);
+        await documentFlyout.jsonTab.click();
+        await expect(documentFlyout.jsonView).toBeVisible();
+
+        await page.keyboard.press('Escape');
+        await expect(documentFlyout.title).toBeHidden();
+        await documentFlyout.openForRule(ruleName);
+
+        await expect(documentFlyout.jsonView).toBeVisible();
       }
     );
   }

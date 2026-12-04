@@ -11,27 +11,15 @@ import type { ScoutPage } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 import { LEGACY_FLYOUT_URL_PARAM, getFlyoutV2Kinds } from '../../../../fixtures/alerts';
 import { getSeededScheduledAttack, type AttackDocument } from '../../../../fixtures/attacks';
+import { captureCopiedText } from '../../../../fixtures/clipboard';
 
 // Entry links load the whole attacks page, then fetch the attack before the flyout opens.
 const FLYOUT_OPEN_TIMEOUT_MS = 30_000;
 const SHARE_BUTTON_TEST_SUBJ = 'attack-flyout-v2-header-share-button';
 
-/**
- * Clicks the attack flyout's "Copy link to attack" button and returns the copied URL. EUI copies by
- * selecting a hidden node and running `document.execCommand('copy')`, so read the selection then
- * instead of the system clipboard (which a headless browser may not expose).
- */
-const copyShareLink = async (page: ScoutPage): Promise<string> => {
-  await page.evaluate(() => {
-    const execCommand = document.execCommand.bind(document);
-    document.execCommand = (commandId: string, showUI?: boolean, value?: string) => {
-      document.body.dataset.scoutCopied = String(window.getSelection());
-      return execCommand(commandId, showUI, value);
-    };
-  });
-  await page.testSubj.click(SHARE_BUTTON_TEST_SUBJ);
-  return page.evaluate(() => document.body.dataset.scoutCopied ?? '');
-};
+/** Clicks the attack flyout's "Copy link to attack" button and returns the copied URL. */
+const copyShareLink = (page: ScoutPage): Promise<string> =>
+  captureCopiedText(page, () => page.testSubj.click(SHARE_BUTTON_TEST_SUBJ));
 
 /**
  * Links that land on the attack flyout from outside the attacks table: the attack redirect route

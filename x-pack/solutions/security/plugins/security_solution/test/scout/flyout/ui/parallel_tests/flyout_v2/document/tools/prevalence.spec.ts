@@ -77,5 +77,27 @@ spaceTest.describe(
         await expect(hostFlyout.title).toContainText(PREVALENCE_HOST_NAME);
       }
     );
+
+    spaceTest(
+      'a date range without the alert empties the prevalence counts',
+      async ({ pageObjects }) => {
+        const { documentFlyout, prevalenceTool } = pageObjects;
+        await documentFlyout.openForRule(ruleName);
+        await documentFlyout.expandInsightsSection();
+        await prevalenceTool.titleLink.click();
+
+        const alertCountCell = prevalenceTool
+          .row('host.name')
+          .locator('[data-test-subj="securitySolutionFlyoutPrevalenceDetailsTableAlertCountCell"]');
+        await expect(alertCountCell).toContainText('1');
+
+        await prevalenceTool.setAbsoluteRange(
+          'Jan 1, 2000 @ 00:00:00.000',
+          'Jan 2, 2000 @ 00:00:00.000'
+        );
+
+        await expect(alertCountCell).not.toContainText('1');
+      }
+    );
   }
 );

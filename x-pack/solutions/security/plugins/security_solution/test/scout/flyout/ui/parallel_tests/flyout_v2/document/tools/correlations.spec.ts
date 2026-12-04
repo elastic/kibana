@@ -114,5 +114,29 @@ spaceTest.describe(
         await expect(pageObjects.correlationsTool.casesSectionTable).toContainText(caseTitle);
       }
     );
+
+    spaceTest(
+      'the overview count of alerts related by source event matches the tool section title',
+      async ({ page, pageObjects }) => {
+        await pageObjects.documentFlyout.openForRule(ruleName);
+        await pageObjects.documentFlyout.expandInsightsSection();
+
+        const overviewCount = (
+          await page.testSubj
+            .locator('securitySolutionFlyoutCorrelationsRelatedAlertsBySameSourceEventButton')
+            .innerText()
+        ).trim();
+        expect(overviewCount).toMatch(/^\d+$/);
+
+        await pageObjects.correlationsTool.titleLink.click();
+        await expect(pageObjects.correlationsTool.toolsFlyoutHeader).toBeVisible({
+          timeout: TOOL_FLYOUT_TIMEOUT_MS,
+        });
+
+        await expect(pageObjects.correlationsTool.sameSourceAlertsSectionTitle).toHaveText(
+          new RegExp(`^${overviewCount} alerts? related by source event`)
+        );
+      }
+    );
   }
 );

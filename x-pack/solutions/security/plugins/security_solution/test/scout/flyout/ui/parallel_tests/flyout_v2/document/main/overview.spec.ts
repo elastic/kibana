@@ -37,9 +37,10 @@ spaceTest.describe(
   { tag: [...tags.stateful.classic, ...tags.serverless.security.complete] },
   () => {
     let ruleName: string;
+    let sourceIndex: string;
 
     spaceTest.beforeEach(async ({ apiServices, browserAuth, scoutSpace }) => {
-      const { sourceIndex } = await apiServices.prevalence.createPrevalenceFixture(scoutSpace.id);
+      ({ sourceIndex } = await apiServices.prevalence.createPrevalenceFixture(scoutSpace.id));
       ruleName = `${CUSTOM_QUERY_RULE.name}_${scoutSpace.id}_${Date.now()}`;
       await apiServices.detectionRule.createCustomQueryRule({
         ...CUSTOM_QUERY_RULE,
@@ -126,6 +127,48 @@ spaceTest.describe(
         await expect(documentFlyout.insightsThreatIntelligencePanel).toBeVisible();
         await expect(documentFlyout.insightsCorrelationsPanel).toBeVisible();
         await expect(documentFlyout.insightsPrevalencePanel).toBeVisible();
+      }
+    );
+
+    spaceTest('"Show full reason" opens the alert reason popover', async ({ pageObjects }) => {
+      const { documentFlyout } = pageObjects;
+      await documentFlyout.openForRule(ruleName);
+
+      await documentFlyout.reasonPreviewButton.click();
+
+      await expect(documentFlyout.reasonPopover).toBeVisible();
+    });
+
+    spaceTest(
+      'the rule summary flyout shows the rule about, definition and schedule',
+      async ({ pageObjects }) => {
+        const { documentFlyout, ruleFlyout } = pageObjects;
+        await documentFlyout.openForRule(ruleName);
+        await documentFlyout.ruleSummaryButton.click();
+        await ruleFlyout.waitForRuleFlyout();
+
+        await expect(ruleFlyout.aboutSectionContent).toContainText(RULE_DESCRIPTION);
+
+        await ruleFlyout.definitionSectionHeader.click();
+        await expect(ruleFlyout.definitionSectionContent).toContainText(sourceIndex);
+
+        await ruleFlyout.scheduleSectionHeader.click();
+        await expect(ruleFlyout.scheduleSectionContent).toBeVisible();
+      }
+    );
+
+    spaceTest(
+      'an expanded Insights section stays expanded when the flyout is reopened',
+      async ({ page, pageObjects }) => {
+        const { documentFlyout } = pageObjects;
+        await documentFlyout.openForRule(ruleName);
+        await documentFlyout.expandInsightsSection();
+
+        await page.keyboard.press('Escape');
+        await expect(documentFlyout.title).toBeHidden();
+        await documentFlyout.openForRule(ruleName);
+
+        await expect(documentFlyout.insightsSectionContent).toBeVisible();
       }
     );
   }

@@ -17,9 +17,30 @@ export class RuleFlyout {
    * subject with "Text" (the bare RuleDetailsTitle id is only used in the non-link branch).
    */
   public readonly title: Locator;
+  /** Section headers toggle their section; Definition and Schedule start collapsed. */
+  public readonly aboutSectionContent: Locator;
+  public readonly definitionSectionHeader: Locator;
+  public readonly definitionSectionContent: Locator;
+  public readonly scheduleSectionHeader: Locator;
+  public readonly scheduleSectionContent: Locator;
 
   constructor(page: ScoutPage) {
     this.title = page.testSubj.locator('securitySolutionFlyoutRuleDetailsTitleText');
+    this.aboutSectionContent = page.testSubj.locator(
+      'securitySolutionFlyoutRuleDetailsAboutSectionContent'
+    );
+    this.definitionSectionHeader = page.testSubj.locator(
+      'securitySolutionFlyoutRuleDetailsDefinitionSectionHeader'
+    );
+    this.definitionSectionContent = page.testSubj.locator(
+      'securitySolutionFlyoutRuleDetailsDefinitionSectionContent'
+    );
+    this.scheduleSectionHeader = page.testSubj.locator(
+      'securitySolutionFlyoutRuleDetailsScheduleSectionHeader'
+    );
+    this.scheduleSectionContent = page.testSubj.locator(
+      'securitySolutionFlyoutRuleDetailsScheduleSectionContent'
+    );
   }
 
   /** Wait for the rule flyout to be visible and its title rendered. */

@@ -74,10 +74,16 @@ export class DocumentFlyout {
   /** "Alert status updated by …", shown once the workflow status has been changed. */
   public readonly workflowStatusDetails: Locator;
 
+  /** "Show full reason" button, and the popover it opens. */
+  public readonly reasonPreviewButton: Locator;
+  public readonly reasonPopover: Locator;
+
   // --- Overview: Investigation ---
   public readonly investigationGuideButton: Locator;
   /** Investigation guide tool body, where the rule's markdown note renders. */
   public readonly investigationGuideView: Locator;
+  /** Investigation guide block of the Investigation section (button, or the no-guide callout). */
+  public readonly investigationGuideSection: Locator;
 
   // --- Overview: Insights ---
   public readonly insightsEntitiesHostLink: Locator;
@@ -93,8 +99,17 @@ export class DocumentFlyout {
   public readonly documentTable: Locator;
   public readonly documentTableSearchInput: Locator;
   public readonly jsonView: Locator;
+  public readonly jsonCopyButton: Locator;
   /** The whole child document flyout (the child test subject is on its header only). */
   public readonly childDocumentFlyoutRoot: Locator;
+
+  // --- Header settings (overlay vs push) ---
+  public readonly settingsButton: Locator;
+  public readonly settingsPushOption: Locator;
+  public readonly settingsOverlayOption: Locator;
+
+  /** Callout shown when the flyout's document id matches no document. */
+  public readonly notFoundCallout: Locator;
 
   // --- Add to case ---
   public readonly allCasesModal: Locator;
@@ -164,6 +179,11 @@ export class DocumentFlyout {
       'securitySolutionFlyoutInvestigationGuideButton'
     );
     this.investigationGuideView = page.testSubj.locator('investigation-guide-full-view');
+    this.investigationGuideSection = page.testSubj.locator(
+      'securitySolutionFlyoutInvestigationGuide'
+    );
+    this.reasonPreviewButton = page.testSubj.locator('securitySolutionFlyoutReasonPreviewButton');
+    this.reasonPopover = page.testSubj.locator('securitySolutionFlyoutReasonPopover');
 
     this.insightsEntitiesHostLink = page.testSubj.locator(
       'securitySolutionFlyoutInsightsEntitiesHostOverviewLink'
@@ -197,6 +217,17 @@ export class DocumentFlyout {
       page.testSubj.locator('securitySolutionFlyoutDocumentTableSearchInput')
     );
     this.jsonView = flyoutRoot.locator(page.testSubj.locator('securitySolutionFlyoutjsonView'));
+    this.jsonCopyButton = flyoutRoot.locator(
+      page.testSubj.locator('securitySolutionFlyoutJsonTabCopyToClipboard')
+    );
+    this.settingsButton = page.testSubj.locator('securitySolutionFlyoutHeaderSettingsButton');
+    this.settingsPushOption = page.testSubj.locator(
+      'securitySolutionFlyoutHeaderFlyoutTypePushOption'
+    );
+    this.settingsOverlayOption = page.testSubj.locator(
+      'securitySolutionFlyoutHeaderFlyoutTypeOverlayOption'
+    );
+    this.notFoundCallout = page.testSubj.locator('document-overview-wrapper-not-found');
     this.childDocumentFlyoutRoot = page.locator(euiSelectors.flyout.ROOT_SELECTOR, {
       has: this.childDocumentFlyout,
     });
