@@ -44,7 +44,7 @@ export const registerAiAgentScopedSessionRoutes = ({
   logger: rootLogger,
 }: Pick<EntityAnalyticsRoutesDeps, 'router' | 'logger'>) => {
   const logger = rootLogger.get('aiAgentSessions');
-  const add = <Body, Result extends { partial: boolean }>({
+  const add = <Body, Result extends { partial: boolean; queries: number }>({
     path,
     body,
     read,
@@ -92,21 +92,21 @@ export const registerAiAgentScopedSessionRoutes = ({
         }
       );
 
-  add<{ sessionId: string }, Omit<AiAgentSessionGetResponse, 'took'> & { partial: boolean }>({
+  add<{ sessionId: string }, Omit<AiAgentSessionGetResponse, 'took'>>({
     path: AI_AGENT_SESSION_GET_URL,
     body: lazySchema(() => z.object({ sessionId: z.string().min(1).max(512) })),
     read: async (input, { sessionId }) => {
-      const { data, partial } = await readSessionById(input, sessionId);
-      return { summary: data, partial };
+      const { data, partial, queries } = await readSessionById(input, sessionId);
+      return { summary: data, partial, queries };
     },
   });
 
-  add<z.infer<ReturnType<typeof forEntitySchema>>, Omit<AiAgentSessionsForEntityResponse, 'took'>>({
+  add<z.infer<typeof forEntitySchema>, Omit<AiAgentSessionsForEntityResponse, 'took'>>({
     path: AI_AGENT_SESSIONS_FOR_ENTITY_URL,
     body: forEntitySchema as never,
     read: async (input, filter) => {
-      const { data, partial } = await readAiToolsSessions(input, filter);
-      return { sessions: data, partial };
+      const { data, partial, queries } = await readAiToolsSessions(input, filter);
+      return { sessions: data, partial, queries };
     },
   });
 };

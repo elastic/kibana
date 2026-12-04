@@ -31,6 +31,8 @@ export interface ScopedSessionsRead {
   readonly partial: boolean;
   /** Milliseconds the server took. */
   readonly took: number;
+  /** The ES|QL and search requests the read made. */
+  readonly queries: number;
 }
 
 export interface AiAgentSessionGetResponse extends ScopedSessionsRead {

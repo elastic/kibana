@@ -14,6 +14,7 @@ import {
   type AiAgentSessionGetResponse,
   type AiAgentSessionsForEntityResponse,
   type AiAgentSessionSummary,
+  type AiToolsSessionSummary,
 } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
 import type { SessionsFilter } from '../../../../../common/entity_analytics/ai_security/sessions/sessions_filter';
 import { API_VERSIONS } from '../../../../../common/entity_analytics/constants';
@@ -30,8 +31,9 @@ export const hasUsableKeys = (filter: SessionsFilter | undefined): boolean =>
     !!filter.hostName ||
     !!filter.userName);
 
-const toRecord = (summary: Partial<AiAgentSessionSummary>): SessionRecord | undefined =>
-  toSessionRecord(summaryToRow(summary as AiAgentSessionSummary));
+const toRecord = (
+  summary: Partial<AiAgentSessionSummary> | AiToolsSessionSummary
+): SessionRecord | undefined => toSessionRecord(summaryToRow(summary as AiAgentSessionSummary));
 
 /** One session by its ID, read from the sources with no list built. A session no source's records give is `undefined`. */
 export const useSessionById = (sessionId: string) => {

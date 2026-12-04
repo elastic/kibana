@@ -86,17 +86,21 @@ interface ActivityPage {
 interface ReadResult<T> {
   readonly data: T;
   readonly partial: boolean;
+  /** The ES|QL and search requests the read made. */
+  readonly queries: number;
 }
 
 const coverage = (context: ReadContext) => {
   const status = { partial: false };
   let rowLimits = 0;
+  let queries = 0;
   let splitBatches = 0;
   const raw = context.esClient;
   const esql = new Proxy(raw.esql, {
     get: (target, property) =>
       property === 'query'
         ? async (...args: Parameters<typeof target.query>) => {
+            queries++;
             const result = await target.query(...args);
             const { values, is_partial: isPartial } = result as {
               values?: readonly object[];
@@ -113,6 +117,7 @@ const coverage = (context: ReadContext) => {
       if (property === 'esql') return esql;
       if (property !== 'search') return Reflect.get(target, property);
       return async (...args: Parameters<ElasticsearchClient['search']>) => {
+        queries++;
         const result = await target.search(...args);
         if (
           result.timed_out ||
@@ -138,6 +143,8 @@ const coverage = (context: ReadContext) => {
     },
     status,
     isPartial: () => status.partial || rowLimits > splitBatches,
+    /** The ES|QL and search requests made so far. */
+    queryCount: () => queries,
   };
 };
 
@@ -400,7 +407,7 @@ export const readSessionInventory = async (
   scope: SessionScope = {},
   now = Date.now()
 ): Promise<ReadResult<Readonly<Record<string, InventoryGroup>>>> => {
-  const { context, status, isPartial } = coverage(input);
+  const { context, status, isPartial, queryCount } = coverage(input);
   const { summaries } = await candidates(context, scope, now, status);
   const groups = new Map<string, InventoryGroup>();
   for (const summary of summaries) {
@@ -432,7 +439,7 @@ export const readSessionInventory = async (
       });
     }
   }
-  return { data: Object.fromEntries(groups), partial: isPartial() };
+  return { data: Object.fromEntries(groups), partial: isPartial(), queries: queryCount() };
 };
 
 /** Read one page, fetching the full list-row facts only for the selected sessions. */
@@ -441,7 +448,7 @@ export const readSessionActivity = async (
   scope: SessionScope & { readonly size: number; readonly after?: SessionCursor },
   now = Date.now()
 ): Promise<ReadResult<ActivityPage>> => {
-  const { context, status, isPartial } = coverage(input);
+  const { context, status, isPartial, queryCount } = coverage(input);
   const { summaries, hydrate } = await candidates(context, scope, now, status);
   const after = scope.after;
   const remaining = after
@@ -458,6 +465,7 @@ export const readSessionActivity = async (
       ...(remaining.length > size && { next: cursorFor(selected[size - 1]) }),
     },
     partial: isPartial(),
+    queries: queryCount(),
   };
 };
 
@@ -474,9 +482,9 @@ export const readAiToolsSessions = async (
     !filter.emails?.length &&
     !filter.accounts?.length
   ) {
-    return { data: [], partial: false };
+    return { data: [], partial: false, queries: 0 };
   }
-  const { context, status, isPartial } = coverage(input);
+  const { context, status, isPartial, queryCount } = coverage(input);
   const { summaries } = await candidates(context, { filter }, now, status);
   const data = summaries.map((summary): AiToolsSession => {
     const { id, kind, requester_email: requesterEmail } = summary.ai_agent_session;
@@ -493,7 +501,7 @@ export const readAiToolsSessions = async (
       ai_agent_session: { id, kind, requester_email: requesterEmail },
     };
   });
-  return { data, partial: isPartial() };
+  return { data, partial: isPartial(), queries: queryCount() };
 };
 
 /** Read a session using its displayed ID, or the Defend root process ID where available. */
@@ -502,12 +510,12 @@ export const readSessionById = async (
   sessionId: string,
   now = Date.now()
 ): Promise<ReadResult<AiAgentSessionSummary | undefined>> => {
-  const { context, status, isPartial } = coverage(input);
+  const { context, status, isPartial, queryCount } = coverage(input);
   const { summaries, hydrate } = await candidates(context, {}, now, status, sessionId);
   const matches = summaries.filter(
     (summary) => displayId(summary) === sessionId || summary.process?.entity_id === sessionId
   );
   if (matches.length > 1) status.partial = true;
   const [session] = await hydrate(matches.slice(0, 1));
-  return { data: session, partial: isPartial() };
+  return { data: session, partial: isPartial(), queries: queryCount() };
 };
