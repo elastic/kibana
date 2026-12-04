@@ -14,7 +14,6 @@ const RESOLVED_TO_FIELD = 'entity.relationships.resolution.resolved_to';
 const CRITICALITY_FIELD = 'asset.criticality';
 const WATCHLISTS_FIELD = 'entity.attributes.watchlists';
 
-/** Keyword fields of the latest index that `listEntityRiskInputs` reads from doc values. */
 export const ENTITY_RISK_INPUT_FIELDS: readonly string[] = [
   ENTITY_ID_FIELD,
   RESOLVED_TO_FIELD,
@@ -22,7 +21,6 @@ export const ENTITY_RISK_INPUT_FIELDS: readonly string[] = [
   WATCHLISTS_FIELD,
 ];
 
-/** The part of an entity that risk scoring reads, assignable to the partial `Entity`. */
 export interface EntityRiskInput {
   entity: {
     id: string;
@@ -32,7 +30,7 @@ export interface EntityRiskInput {
   asset?: { criticality?: AssetCriticalityLevel };
 }
 
-/** Returns `undefined` for a hit without a single `entity.id`. */
+/** Returns `undefined` when the hit does not have exactly one `entity.id`. */
 export function buildEntityRiskInputFromDocValues(
   fields: SearchHit['fields']
 ): EntityRiskInput | undefined {
@@ -41,23 +39,24 @@ export function buildEntityRiskInputFromDocValues(
     return undefined;
   }
 
-  const resolvedTo = singleString(fields?.[RESOLVED_TO_FIELD]);
-  const criticality = singleString(fields?.[CRITICALITY_FIELD]);
-  const watchlists = strings(fields?.[WATCHLISTS_FIELD]);
+  const input: EntityRiskInput = { entity: { id } };
 
-  return {
-    entity: {
-      id,
-      ...(watchlists.length === 0 ? {} : { attributes: { watchlists } }),
-      ...(resolvedTo === undefined
-        ? {}
-        : { relationships: { resolution: { resolved_to: resolvedTo } } }),
-    },
-    // The `_source` path passes any criticality string through and consumers ignore unknown levels.
-    ...(criticality !== undefined && isCriticalityLevel(criticality)
-      ? { asset: { criticality } }
-      : {}),
-  };
+  const watchlists = strings(fields?.[WATCHLISTS_FIELD]);
+  if (watchlists.length > 0) {
+    input.entity.attributes = { watchlists };
+  }
+
+  const resolvedTo = singleString(fields?.[RESOLVED_TO_FIELD]);
+  if (resolvedTo !== undefined) {
+    input.entity.relationships = { resolution: { resolved_to: resolvedTo } };
+  }
+
+  const criticality = criticalityLevel(fields?.[CRITICALITY_FIELD]);
+  if (criticality !== undefined) {
+    input.asset = { criticality };
+  }
+
+  return input;
 }
 
 // Elasticsearch returns keyword doc values sorted and deduplicated, so a hit with several values
@@ -76,8 +75,9 @@ function isString(value: unknown): value is string {
   return typeof value === 'string';
 }
 
-const CRITICALITY_LEVELS: ReadonlySet<string> = new Set(Object.values(AssetCriticalityLevelEnum));
+const CRITICALITY_LEVELS = Object.values(AssetCriticalityLevelEnum);
 
-function isCriticalityLevel(value: string): value is AssetCriticalityLevel {
-  return CRITICALITY_LEVELS.has(value);
+function criticalityLevel(values: unknown): AssetCriticalityLevel | undefined {
+  const value = singleString(values);
+  return CRITICALITY_LEVELS.find((level) => level === value);
 }

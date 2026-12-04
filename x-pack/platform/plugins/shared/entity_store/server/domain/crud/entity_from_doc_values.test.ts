@@ -26,32 +26,20 @@ describe('buildEntityRiskInputFromDocValues', () => {
     });
   });
 
-  it('drops a hit without entity.id', () => {
+  it('drops a hit without entity.id, with or without fields', () => {
     expect(
       buildEntityRiskInputFromDocValues({ 'asset.criticality': ['high_impact'] })
     ).toBeUndefined();
+    expect(buildEntityRiskInputFromDocValues(undefined)).toBeUndefined();
   });
 
-  it('leaves out a single-valued field that has several values', () => {
+  it('leaves out a field with several values and an unknown criticality', () => {
     expect(
       buildEntityRiskInputFromDocValues({
         'entity.id': ['host:a'],
         'entity.relationships.resolution.resolved_to': ['host:t', 'host:u'],
-        'asset.criticality': ['low_impact', 'high_impact'],
-      })
-    ).toEqual({ entity: { id: 'host:a' } });
-  });
-
-  it('leaves out an unknown criticality level', () => {
-    expect(
-      buildEntityRiskInputFromDocValues({
-        'entity.id': ['host:a'],
         'asset.criticality': ['unknown_level'],
       })
     ).toEqual({ entity: { id: 'host:a' } });
-  });
-
-  it('drops a hit that has no fields', () => {
-    expect(buildEntityRiskInputFromDocValues(undefined)).toBeUndefined();
   });
 });

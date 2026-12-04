@@ -13,7 +13,6 @@ import type {
   QueryDslQueryContainer,
   Result,
   SearchHit,
-  SearchRequest,
   SortCombinations,
   SortOrder,
   SortResults,
@@ -99,18 +98,18 @@ export interface ListEntitiesResult {
   inspect?: SearchEntitiesV2Inspect;
 }
 
-/** Cursor-mode options with the same meaning as in {@link ListEntitiesParams}. */
 export interface ListEntityRiskInputsParams {
   filter?: ListEntitiesParams['filter'];
   size?: number;
   searchAfter?: SortResults;
-  sort?: ListEntitiesParams['sort'];
+  /** The sort should end with `entity.id` to keep the order stable. */
+  sort: SortCombinations[];
 }
 
 export interface ListEntityRiskInputsResult {
   /**
-   * Hits without a single `entity.id` are dropped, so `entities.length` can be smaller than the
-   * number of hits and callers must page with `nextSearchAfter`.
+   * A hit without exactly one `entity.id` is dropped, so callers must page with `nextSearchAfter`
+   * and not with the length of `entities`.
    */
   entities: EntityRiskInput[];
   nextSearchAfter?: SortResults;
@@ -317,25 +316,6 @@ export class CRUDClient {
 
     Object.defineProperty(this, 'listEntities', {
       value: tracedListEntities,
-      configurable: true,
-      writable: true,
-    });
-
-    const baseListEntityRiskInputs = this.listEntityRiskInputs.bind(this);
-    const tracedListEntityRiskInputs = (
-      params?: ListEntityRiskInputsParams
-    ): Promise<ListEntityRiskInputsResult> =>
-      runWithSpan({
-        name: 'entityStore.crud.list_entity_risk_inputs',
-        namespace,
-        attributes: {
-          'entity_store.crud.operation': 'list_entity_risk_inputs',
-        },
-        cb: () => baseListEntityRiskInputs(params),
-      });
-
-    Object.defineProperty(this, 'listEntityRiskInputs', {
-      value: tracedListEntityRiskInputs,
       configurable: true,
       writable: true,
     });
@@ -734,8 +714,23 @@ export class CRUDClient {
 
     const { filter, size, searchAfter, source, fields, sort } = p;
 
+    let query: QueryDslQueryContainer = { match_all: {} };
+    if (filter) {
+      if (Array.isArray(filter)) {
+        query = { bool: { filter } };
+      } else {
+        query = { bool: { filter: [filter] } };
+      }
+    }
+
     const resp = await this.esClient.search<Entity>({
-      ...(await this.cursorSearchRequest({ filter, size, searchAfter, sort })),
+      allow_no_indices: true,
+      ignore_unavailable: true,
+      index: await this.latestIndexName(),
+      query,
+      size,
+      sort: [...(sort ?? [{ '@timestamp': 'desc' }]), { _shard_doc: 'desc' }],
+      search_after: searchAfter,
       ...(fields && fields.length > 0 ? { fields } : {}),
       ...buildEntityListSourceFilter({
         sourceIncludes: source,
@@ -754,32 +749,49 @@ export class CRUDClient {
     };
   }
 
-  /**
-   * Lists the identity, resolution target, criticality and watchlists of entities from doc values,
-   * which costs far less than loading `_source`.
-   */
-  public async listEntityRiskInputs(
-    params: ListEntityRiskInputsParams = {}
-  ): Promise<ListEntityRiskInputsResult> {
+  /** Lists risk scoring inputs from doc values, which avoids loading `_source`. */
+  public async listEntityRiskInputs({
+    filter,
+    size,
+    searchAfter,
+    sort,
+  }: ListEntityRiskInputsParams): Promise<ListEntityRiskInputsResult> {
     this.logger.debug('Listing entity risk inputs');
 
-    const resp = await this.esClient.search({
-      ...(await this.cursorSearchRequest(params)),
-      // `_none_` stops Elasticsearch from loading `_id` and `_source`, so only the doc values are read.
-      stored_fields: '_none_',
-      docvalue_fields: [...ENTITY_RISK_INPUT_FIELDS],
+    return runWithSpan({
+      name: 'entityStore.crud.list_entity_risk_inputs',
+      namespace: this.namespace,
+      attributes: {
+        'entity_store.crud.operation': 'list_entity_risk_inputs',
+      },
+      cb: async () => {
+        const resp = await this.esClient.search({
+          allow_no_indices: true,
+          ignore_unavailable: true,
+          index: await this.latestIndexName(),
+          query: filter
+            ? { bool: { filter: Array.isArray(filter) ? filter : [filter] } }
+            : { match_all: {} },
+          size,
+          sort,
+          search_after: searchAfter,
+          // `_none_` stops Elasticsearch from loading `_id` and `_source`, so only the doc values are read.
+          stored_fields: '_none_',
+          docvalue_fields: [...ENTITY_RISK_INPUT_FIELDS],
+        });
+
+        const hits = resp.hits.hits;
+        const entities: EntityRiskInput[] = [];
+        for (const hit of hits) {
+          const entity = buildEntityRiskInputFromDocValues(hit.fields);
+          if (entity) {
+            entities.push(entity);
+          }
+        }
+
+        return { entities, nextSearchAfter: hits[hits.length - 1]?.sort };
+      },
     });
-
-    const hits = resp.hits.hits;
-    const entities: EntityRiskInput[] = [];
-    for (const hit of hits) {
-      const entity = buildEntityRiskInputFromDocValues(hit.fields);
-      if (entity) {
-        entities.push(entity);
-      }
-    }
-
-    return { entities, nextSearchAfter: hits[hits.length - 1]?.sort };
   }
 
   // Runs several page-mode queries as one ES `_msearch` request instead of N
@@ -795,31 +807,5 @@ export class CRUDClient {
       namespace: this.namespace,
       queries: paramsList,
     });
-  }
-
-  private async cursorSearchRequest({
-    filter,
-    size,
-    searchAfter,
-    sort,
-  }: ListEntityRiskInputsParams): Promise<SearchRequest> {
-    let query: QueryDslQueryContainer = { match_all: {} };
-    if (filter) {
-      if (Array.isArray(filter)) {
-        query = { bool: { filter } };
-      } else {
-        query = { bool: { filter: [filter] } };
-      }
-    }
-
-    return {
-      allow_no_indices: true,
-      ignore_unavailable: true,
-      index: await this.latestIndexName(),
-      query,
-      size,
-      sort: [...(sort ?? [{ '@timestamp': 'desc' }]), { _shard_doc: 'desc' }],
-      search_after: searchAfter,
-    };
   }
 }

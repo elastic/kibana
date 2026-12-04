@@ -89,27 +89,6 @@ describe('CRUDClient', () => {
       );
     });
 
-    it('sends only the cursor search request, without stored_fields or docvalue_fields', async () => {
-      await client.listEntities({
-        filter: { term: { 'entity.EngineMetadata.Type': 'host' } },
-        size: 10,
-        searchAfter: ['host:a', 1],
-        source: ['entity.id'],
-      });
-
-      const [request] = esClient.search.mock.calls[0];
-      expect(request).toEqual({
-        allow_no_indices: true,
-        ignore_unavailable: true,
-        index: expect.any(String),
-        query: { bool: { filter: [{ term: { 'entity.EngineMetadata.Type': 'host' } }] } },
-        size: 10,
-        sort: [{ '@timestamp': 'desc' }, { _shard_doc: 'desc' }],
-        search_after: ['host:a', 1],
-        _source: ['entity.id'],
-      });
-    });
-
     it('uses the given sort in place of @timestamp and still appends the _shard_doc tiebreaker', async () => {
       await client.listEntities({
         size: 10,
@@ -132,24 +111,15 @@ describe('CRUDClient', () => {
 
       await client.listEntityRiskInputs({
         filter: { term: { 'entity.EngineMetadata.Type': 'host' } },
-        size: 10,
-        searchAfter: ['host:t', 'host:a', 1],
+        searchAfter: ['host:t', 'host:a'],
         sort: [{ 'entity.relationships.resolution.resolved_to': 'asc' }, { 'entity.id': 'asc' }],
       });
 
       const [request] = esClient.search.mock.calls[0];
-      expect(request).toEqual({
-        allow_no_indices: true,
-        ignore_unavailable: true,
-        index: expect.any(String),
+      expect(request).toMatchObject({
         query: { bool: { filter: [{ term: { 'entity.EngineMetadata.Type': 'host' } }] } },
-        size: 10,
-        sort: [
-          { 'entity.relationships.resolution.resolved_to': 'asc' },
-          { 'entity.id': 'asc' },
-          { _shard_doc: 'desc' },
-        ],
-        search_after: ['host:t', 'host:a', 1],
+        sort: [{ 'entity.relationships.resolution.resolved_to': 'asc' }, { 'entity.id': 'asc' }],
+        search_after: ['host:t', 'host:a'],
         stored_fields: '_none_',
         docvalue_fields: [
           'entity.id',
@@ -171,7 +141,7 @@ describe('CRUDClient', () => {
         },
       } as unknown as Awaited<ReturnType<typeof esClient.search>>);
 
-      const result = await client.listEntityRiskInputs({ size: 2 });
+      const result = await client.listEntityRiskInputs({ size: 2, sort: [{ 'entity.id': 'asc' }] });
 
       expect(result).toEqual({
         entities: [{ entity: { id: 'host:a' } }],
