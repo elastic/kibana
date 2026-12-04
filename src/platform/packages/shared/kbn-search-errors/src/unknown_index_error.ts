@@ -10,8 +10,8 @@
 import type { IEsError } from './types';
 import { EsError } from './es_error';
 
-/** An ES|QL query that failed because some of its data sources do not exist. */
-export class EsqlUnknownIndexError extends EsError {
+/** A search that failed because some of its data sources do not exist. */
+export class UnknownIndexError extends EsError {
   constructor(
     err: IEsError,
     message: string,

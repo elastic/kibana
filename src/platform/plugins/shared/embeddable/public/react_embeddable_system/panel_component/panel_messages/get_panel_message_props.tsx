@@ -13,7 +13,7 @@ import { EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { PanelMessageProps } from '@kbn/presentation-panel-message';
-import { EsqlUnknownIndexError } from '@kbn/search-errors';
+import { UnknownIndexError } from '@kbn/search-errors';
 
 const MAX_VISIBLE_NAMES = 2;
 
@@ -51,7 +51,7 @@ const DataSourceNames = ({ names }: { readonly names: readonly string[] }) => {
 
 /** Returns the shared panel message for a panel error, or undefined when the error has none yet. */
 export const getPanelMessageProps = (error: Error): PanelMessageProps | undefined => {
-  if (!(error instanceof EsqlUnknownIndexError)) return undefined;
+  if (!(error instanceof UnknownIndexError)) return undefined;
 
   const { indexNames: names } = error;
   return {
