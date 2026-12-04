@@ -1,6 +1,53 @@
 # Vendor API tooling
 
-How `@kbn/connector-specs` records the vendor API each connector depends on, runs actions against it offline, and watches it for vendor changes. Paths are relative to the package root, and commands run from the repository root.
+Every connector in `@kbn/connector-specs` calls a third-party API: Slack, Jira, Datadog, and so on. Unit tests with hand-written mocks only show that a handler works against what its author thought the vendor returns. They can't show that the requests are valid, that the handler copes with real responses, or that it still works after the vendor changes its API. This folder holds the tooling that checks those things against the vendor's own published spec, without credentials or network access in CI.
+
+It does four things:
+
+1. **Record** what each connector calls. Every action runs against a mock built from the vendor's spec (OpenAPI, Swagger, Google Discovery, AWS Smithy, GraphQL, MCP, or a Markdown or HTML reference), with inputs generated from its schema. The operations it calls, and the parts of the spec they use, are committed next to the connector. See [Vendor API artifacts](#vendor-api-artifacts).
+2. **Test** each connector offline against those artifacts, in the package's Jest run. Requests have to match the spec. Read actions mustn't change anything, and OAuth scopes and input bounds have to fit what the vendor requires. Handlers have to cope with boundary, paginated and error responses. See [Contract test](#contract-test) and [Response handling checks](#response-handling-checks).
+3. **Watch** for vendor changes. A weekly Buildkite run compares the committed artifacts with the vendor's latest specs. When something broke or needs review, it opens an issue. Changes that are safe go into one refresh PR. See [Drift detection](#drift-detection).
+4. **Serve** connectors from their mocks, so a running Kibana can execute them without vendor accounts. See [Running a connector in Kibana against its contract mock](#running-a-connector-in-kibana-against-its-contract-mock).
+
+## Where things live
+
+Paths are relative to the package root, and commands run from the repository root.
+
+- **Per connector:** `src/specs/<connector>/vendor_api/` holds the connector's artifacts:
+  - `manifest.json`: its sources and the operations each action calls;
+  - `snapshots/`: the cut-down vendor specs;
+  - optionally `fixtures.json`, with inputs, responses and opt-outs;
+  - optionally `overlay.yaml`, with corrections to the vendor's spec.
+
+  They are written by the script and reviewed like code.
+- **Exemptions:** `src/test/vendor_api/vendor_api_exemptions.json` lists the connectors that can't have a vendor spec, such as database drivers, and why.
+- **Commands:** `node scripts/connector_vendor_api` inspects, records, refreshes and checks a connector's artifacts. It also runs the drift check (`--drift`, `--surface`) and the coverage report (`--coverage`). `node scripts/connector_emulate` serves connectors' mocks to Kibana. Both run the package's `scripts/` entry points.
+- **The mock itself:** [`@kbn/connector-emulate`](../../../../kbn-connector-emulate/README.md) loads specs, validates requests, generates responses and serves them. This folder decides what to run against it and what to make of the results.
+
+The tooling in this folder:
+
+| Folder | What it holds |
+|---|---|
+| `contract/` | `createContractContext`, which runs a connector's actions against the mock, and the tracking of which response fields an action reads. |
+| `spec/` | Loading vendor specs in each supported format, converting them to OpenAPI, bundling `$ref`s and cutting them down to snapshots. |
+| `record/` | `updateVendorApi`, behind recording and refreshing. `recordActions` generates inputs and runs every action. This folder also has the scope, input strictness and pagination checks. |
+| `response_checks/` | The boundary, pagination and error response checks. |
+| `drift/` | `detectDrift`, which compares the artifacts with the latest specs, and `surfaceDrift`, which turns the report into issues and the refresh PR (`drift_issue/`, `refresh_pr/`). |
+| `inspect/` | `--inspect`, which lists and describes a spec's operations before a connector is written. |
+| `emulate/` | What `connector_emulate` needs beyond the mock: the vendor hosts it serves whatever the connector's config says, and the OAuth URLs each connector's auth types call. |
+| `connector_coverage/` | `--coverage`: which connectors are recorded, exempt or neither, and what they talk to. |
+| `common/` | The manifest and fixtures schemas, the artifact file names, and helpers the others share. |
+
+`connector_spec_vendor_api_contract.test.ts` is the contract test that runs all of this for every recorded connector.
+
+## Common tasks
+
+- **Writing a new connector:** inspect the vendor's spec to find the operations, then record the connector once it's written. See the commands under [Vendor API artifacts](#vendor-api-artifacts).
+- **Changing a connector:** re-record it offline (`node scripts/connector_vendor_api --connector <id>`) and commit the changed artifacts. Until you do, the contract test fails.
+- **The contract test fails:** the message names the action and what it did. [Vendor API artifacts](#vendor-api-artifacts) lists what fails recording, and [Response handling checks](#response-handling-checks) the responses a handler has to handle.
+- **A drift issue was opened:** it explains what changed in the vendor's API and which actions are affected. The `/update-connector` skill fixes the connector. [States](#states) defines the verdicts and outcomes.
+- **The vendor's spec is wrong:** correct it in the connector's `overlay.yaml` rather than in the snapshot.
+- **A connector can't have a vendor spec:** add it to `vendor_api_exemptions.json` with a category, API type and reason.
 
 ## Contract Tests
 
