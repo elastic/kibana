@@ -20,11 +20,11 @@ export const createThreadConversationResolver = ({
       return undefined;
     }
 
-    const conversationId = await getSubjectsService().findClaimHolder(
+    const holder = await getSubjectsService().findClaimHolder(
       { type: 'slack_thread', id: origin.external_conversation_id },
       spaceId
     );
 
-    return conversationId ? { conversationId } : undefined;
+    return holder ? { conversationId: holder.conversationId } : undefined;
   };
 };

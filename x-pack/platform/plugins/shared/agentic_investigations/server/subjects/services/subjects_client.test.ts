@@ -22,7 +22,7 @@ const setup = ({
     upsertSubjects: jest.fn().mockResolvedValue([]),
     findConversationIdsBySubjects: jest.fn().mockResolvedValue(['conv-1']),
     listByConversationIds: jest.fn().mockResolvedValue([]),
-    findClaimHolder: jest.fn().mockResolvedValue('conv-3'),
+    findClaimHolder: jest.fn().mockResolvedValue({ conversationId: 'conv-3', pending: false }),
     claimSubjects: jest.fn().mockResolvedValue({ claimed: true }),
     releaseClaims: jest.fn().mockResolvedValue(undefined),
   };
@@ -74,7 +74,10 @@ describe('createSubjectsClient', () => {
     await expect(
       client.findConversationIdsBySubjects([{ type: 'alert', id: 'a-1' }])
     ).resolves.toEqual(['conv-1']);
-    await expect(client.findClaimHolder({ type: 'alert', id: 'a-1' })).resolves.toBe('conv-3');
+    await expect(client.findClaimHolder({ type: 'alert', id: 'a-1' })).resolves.toEqual({
+      conversationId: 'conv-3',
+      pending: false,
+    });
     await client.claimSubjects({
       conversationId: 'conv-2',
       subjects: [{ type: 'alert', id: 'a-1' }],
