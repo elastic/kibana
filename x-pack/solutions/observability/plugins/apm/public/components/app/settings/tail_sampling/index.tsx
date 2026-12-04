@@ -17,6 +17,7 @@ import {
 } from '@elastic/charts';
 import {
   EuiBadge,
+  EuiBottomBar,
   EuiButton,
   EuiButtonGroup,
   EuiButtonIcon,
@@ -27,10 +28,13 @@ import {
   EuiFlexItem,
   EuiHealth,
   EuiIconTip,
+  EuiLink,
+  EuiLoadingSpinner,
   EuiPanel,
   EuiPopover,
   EuiSpacer,
   EuiSuperDatePicker,
+  EuiSwitch,
   EuiText,
   EuiTitle,
   EuiToolTip,
@@ -64,10 +68,18 @@ import {
   policiesToYaml,
   type NewSamplingPolicy,
 } from './add_policy_flyout';
+import {
+  PrototypeSwitcher,
+  type SamplingScenario,
+  type SamplingVariant,
+} from './prototype_switcher';
 
 type Step = 'intro' | 'setup';
 type PolicyView = 'list' | 'yaml';
 type SamplingConfirmAction = 'enable' | 'disable';
+type SamplingTransition = 'enabling' | 'disabling';
+
+const SAMPLING_TRANSITION_MS = 10_000;
 
 type SamplingPolicy = NewSamplingPolicy;
 
@@ -114,6 +126,31 @@ interface TailSamplingPersistedState {
   policyView: PolicyView;
   appliedImpact: { signature: string; policyCount: number } | null;
   dismissedImpactKey: string | null;
+  variant?: SamplingVariant;
+  editing?: boolean;
+  appliedPolicies?: SamplingPolicy[];
+  draftSamplingEnabled?: boolean;
+}
+
+function clonePolicies(policies: SamplingPolicy[]): SamplingPolicy[] {
+  return policies.map((policy) => ({
+    ...policy,
+    draft: {
+      ...policy.draft,
+      statuses: { ...policy.draft.statuses },
+    },
+    warning: policy.warning ? { ...policy.warning } : undefined,
+  }));
+}
+
+function restoredAppliedPolicies(restored: TailSamplingPersistedState | null): SamplingPolicy[] {
+  if (!restored) {
+    return [];
+  }
+  if (Array.isArray(restored.appliedPolicies)) {
+    return restored.appliedPolicies;
+  }
+  return restored.policies;
 }
 
 let tailSamplingSearch = '';
@@ -156,7 +193,8 @@ function decodeSamplingValue(value: string): unknown {
   if (value.startsWith('{')) {
     return JSON.parse(value);
   }
-  const padded = value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4);
+  const padded =
+    value.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (value.length % 4)) % 4);
   return JSON.parse(decodeURIComponent(escape(atob(padded))));
 }
 
@@ -198,21 +236,57 @@ export function TailSamplingPolicies() {
   const [policyFlyout, setPolicyFlyout] = useState<SamplingPolicy | 'new' | null>(null);
   const [policyPendingDelete, setPolicyPendingDelete] = useState<SamplingPolicy | null>(null);
   const [confirmAction, setConfirmAction] = useState<SamplingConfirmAction | null>(null);
-  const [appliedImpact, setAppliedImpact] = useState<{ signature: string; policyCount: number } | null>(
-    restored?.appliedImpact ?? null
-  );
+  const [samplingTransition, setSamplingTransition] = useState<SamplingTransition | null>(null);
+  const pendingEnableRef = useRef<{ signature: string; policyCount: number } | null>(null);
+  const [appliedImpact, setAppliedImpact] = useState<{
+    signature: string;
+    policyCount: number;
+  } | null>(restored?.appliedImpact ?? null);
   const [dismissedImpactKey, setDismissedImpactKey] = useState<string | null>(
     restored?.dismissedImpactKey ?? null
   );
-  const samplingOn = samplingEnabled && policies.length > 0;
+  const [variant, setVariant] = useState<SamplingVariant>(
+    restored?.variant === 'editMode' ? 'editMode' : 'current'
+  );
+  const [appliedPolicies, setAppliedPolicies] = useState<SamplingPolicy[]>(() =>
+    restoredAppliedPolicies(restored)
+  );
+  const [editing, setEditing] = useState(() => {
+    if (restored?.variant !== 'editMode') {
+      return false;
+    }
+    const applied = restoredAppliedPolicies(restored);
+    if (applied.length === 0 && restored.policies.length === 0) {
+      return true;
+    }
+    return restored.editing === true;
+  });
+  const [draftSamplingEnabled, setDraftSamplingEnabled] = useState(() => {
+    if (!restored) {
+      return false;
+    }
+    const applied = restoredAppliedPolicies(restored);
+    if (applied.length === 0 && restored.policies.length === 0) {
+      return false;
+    }
+    return restored.draftSamplingEnabled ?? restored.samplingEnabled ?? false;
+  });
+  const editVariant = variant === 'editMode';
+  const inEditMode = editVariant && editing;
+  const showEditFooter = inEditMode && policies.length > 0;
+  const livePolicyCount = editVariant ? appliedPolicies.length : policies.length;
+  const samplingOn = samplingEnabled && livePolicyCount > 0;
   const showFooter = step === 'setup' && !samplingOn;
+  const policiesChanged = policiesSignature(policies) !== policiesSignature(appliedPolicies);
+  const draftChanged = policiesChanged || (inEditMode && draftSamplingEnabled !== samplingEnabled);
   const impactKey = policiesSignature(policies);
   const impactStale =
     samplingOn &&
     appliedImpact !== null &&
     appliedImpact.signature !== impactKey &&
     dismissedImpactKey !== impactKey;
-  const chartPolicyCount = samplingOn && appliedImpact ? appliedImpact.policyCount : policies.length;
+  const chartPolicyCount =
+    samplingOn && appliedImpact ? appliedImpact.policyCount : policies.length;
 
   const persistedState = useMemo<TailSamplingPersistedState>(
     () => ({
@@ -222,8 +296,25 @@ export function TailSamplingPolicies() {
       policyView,
       appliedImpact,
       dismissedImpactKey,
+      variant,
+      editing: editVariant ? editing : false,
+      appliedPolicies,
+      draftSamplingEnabled: inEditMode ? draftSamplingEnabled : samplingEnabled,
     }),
-    [step, policies, samplingEnabled, policyView, appliedImpact, dismissedImpactKey]
+    [
+      step,
+      policies,
+      samplingEnabled,
+      policyView,
+      appliedImpact,
+      dismissedImpactKey,
+      variant,
+      editVariant,
+      editing,
+      appliedPolicies,
+      inEditMode,
+      draftSamplingEnabled,
+    ]
   );
 
   useLayoutEffect(() => {
@@ -247,49 +338,269 @@ export function TailSamplingPolicies() {
   }, [persistedState, history]);
 
   useEffect(() => {
-    if (policies.length > 0 || !samplingEnabled) {
+    if (livePolicyCount > 0 || !samplingEnabled) {
       return;
     }
     setSamplingEnabled(false);
     setAppliedImpact(null);
     setConfirmAction(null);
     setPolicyFlyout(null);
-  }, [policies.length, samplingEnabled]);
+  }, [livePolicyCount, samplingEnabled]);
+
+  useEffect(() => {
+    if (variant !== 'editMode' || appliedPolicies.length > 0 || policies.length > 0 || editing) {
+      return;
+    }
+    setDraftSamplingEnabled(false);
+    setEditing(true);
+  }, [variant, appliedPolicies.length, policies.length, editing]);
 
   const confirmSamplingChange = () => {
+    if (editVariant && editing) {
+      const nextPolicies = clonePolicies(policies);
+      setPolicies(nextPolicies);
+      setAppliedPolicies(nextPolicies);
+      setPolicyFlyout(null);
+      setPolicyPendingDelete(null);
+      setEditing(nextPolicies.length === 0);
+      if (confirmAction === 'enable') {
+        pendingEnableRef.current = {
+          signature: policiesSignature(nextPolicies),
+          policyCount: nextPolicies.length,
+        };
+        setSamplingTransition('enabling');
+      }
+      if (confirmAction === 'disable') {
+        pendingEnableRef.current = null;
+        setSamplingTransition('disabling');
+      }
+      setConfirmAction(null);
+      return;
+    }
     if (confirmAction === 'enable') {
-      setSamplingEnabled(true);
-      setAppliedImpact({ signature: policiesSignature(policies), policyCount: policies.length });
-      core.notifications.toasts.addSuccess({
-        title: i18n.translate('xpack.apm.settings.tailBasedSampling.enabledToast', {
-          defaultMessage: 'Tail-based sampling enabled',
-        }),
-      });
+      pendingEnableRef.current = {
+        signature: policiesSignature(policies),
+        policyCount: policies.length,
+      };
+      setSamplingTransition('enabling');
     }
     if (confirmAction === 'disable') {
-      setSamplingEnabled(false);
-      setAppliedImpact(null);
+      pendingEnableRef.current = null;
+      setSamplingTransition('disabling');
     }
     setConfirmAction(null);
   };
+
+  useEffect(() => {
+    if (samplingTransition === null) {
+      return;
+    }
+    const transition = samplingTransition;
+    const pendingEnable = pendingEnableRef.current;
+    const timeoutId = window.setTimeout(() => {
+      if (transition === 'enabling' && pendingEnable) {
+        setSamplingEnabled(true);
+        setAppliedImpact(pendingEnable);
+        core.notifications.toasts.addSuccess({
+          title: i18n.translate('xpack.apm.settings.tailBasedSampling.enabledToast', {
+            defaultMessage: 'Tail-based sampling enabled',
+          }),
+        });
+      }
+      if (transition === 'disabling') {
+        setSamplingEnabled(false);
+        setAppliedImpact(null);
+      }
+      setSamplingTransition(null);
+    }, SAMPLING_TRANSITION_MS);
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [samplingTransition, core.notifications.toasts]);
 
   const openAddPolicy = () => {
     setPolicyFlyout('new');
   };
 
+  const applyScenario = (scenario: SamplingScenario) => {
+    setPolicyFlyout(null);
+    setPolicyPendingDelete(null);
+    setConfirmAction(null);
+    setSamplingTransition(null);
+    setDismissedImpactKey(null);
+    if (scenario === 'empty') {
+      setPolicies([]);
+      setAppliedPolicies([]);
+      setSamplingEnabled(false);
+      setDraftSamplingEnabled(false);
+      setAppliedImpact(null);
+      setEditing(variant === 'editMode');
+      return;
+    }
+    const nextPolicies = clonePolicies(RECOMMENDED_POLICIES);
+    setPolicies(nextPolicies);
+    setAppliedPolicies(nextPolicies);
+    setDraftSamplingEnabled(scenario === 'active');
+    setEditing(false);
+    if (scenario === 'policies') {
+      setSamplingEnabled(false);
+      setAppliedImpact(null);
+      return;
+    }
+    setSamplingEnabled(true);
+    setAppliedImpact({
+      signature: policiesSignature(nextPolicies),
+      policyCount: nextPolicies.length,
+    });
+  };
+
+  const changeVariant = (nextVariant: SamplingVariant) => {
+    if (nextVariant === variant) {
+      return;
+    }
+    if (nextVariant === 'editMode') {
+      const snapshot = clonePolicies(policies);
+      setAppliedPolicies(snapshot);
+      setPolicies(snapshot);
+      setDraftSamplingEnabled(samplingEnabled);
+      setEditing(snapshot.length === 0);
+    } else {
+      const snapshot = clonePolicies(editing ? appliedPolicies : policies);
+      setPolicies(snapshot);
+      setAppliedPolicies(snapshot);
+      setEditing(false);
+      if (snapshot.length === 0) {
+        setSamplingEnabled(false);
+        setAppliedImpact(null);
+      }
+    }
+    setVariant(nextVariant);
+  };
+
+  const startEditing = () => {
+    setPolicies(clonePolicies(appliedPolicies));
+    setDraftSamplingEnabled(samplingEnabled);
+    setPolicyFlyout(null);
+    setPolicyPendingDelete(null);
+    setEditing(true);
+  };
+
+  const commitPolicyDraft = (nextPolicies: SamplingPolicy[]) => {
+    setPolicies(nextPolicies);
+    setAppliedPolicies(nextPolicies);
+    setPolicyFlyout(null);
+    setPolicyPendingDelete(null);
+  };
+
+  const applyEdits = () => {
+    const nextPolicies = clonePolicies(policies);
+    if (nextPolicies.length > 0 && draftSamplingEnabled !== samplingEnabled) {
+      if (draftSamplingEnabled) {
+        applyEditsAndEnable();
+        return;
+      }
+      setConfirmAction('disable');
+      return;
+    }
+    commitPolicyDraft(nextPolicies);
+    if (nextPolicies.length === 0) {
+      setSamplingEnabled(false);
+      setDraftSamplingEnabled(false);
+      setAppliedImpact(null);
+      setEditing(true);
+      return;
+    }
+    setDraftSamplingEnabled(samplingEnabled);
+    setEditing(false);
+    if (samplingEnabled) {
+      setAppliedImpact({
+        signature: policiesSignature(nextPolicies),
+        policyCount: nextPolicies.length,
+      });
+    }
+  };
+
+  const applyEditsAndEnable = () => {
+    const nextPolicies = clonePolicies(policies);
+    if (nextPolicies.length === 0) {
+      return;
+    }
+    commitPolicyDraft(nextPolicies);
+    setDraftSamplingEnabled(true);
+    setEditing(false);
+    pendingEnableRef.current = {
+      signature: policiesSignature(nextPolicies),
+      policyCount: nextPolicies.length,
+    };
+    setSamplingTransition('enabling');
+  };
+
+  const cancelEdits = () => {
+    const snapshot = clonePolicies(appliedPolicies);
+    setPolicies(snapshot);
+    setDraftSamplingEnabled(samplingEnabled);
+    setPolicyFlyout(null);
+    setPolicyPendingDelete(null);
+    setEditing(snapshot.length === 0);
+  };
+
+  const useRecommendedPolicies = () => {
+    setPolicies(clonePolicies(RECOMMENDED_POLICIES));
+    if (editVariant) {
+      setDraftSamplingEnabled(true);
+      setEditing(true);
+    }
+  };
+
+  let scenario: SamplingScenario = 'policies';
+  if (policies.length === 0) {
+    scenario = 'empty';
+  } else if (samplingOn) {
+    scenario = 'active';
+  }
+
   const savePolicy = (policy: SamplingPolicy) => {
     setPolicies((current) => {
       const exists = current.some((item) => item.id === policy.id);
-      return exists ? current.map((item) => (item.id === policy.id ? policy : item)) : [...current, policy];
+      return exists
+        ? current.map((item) => (item.id === policy.id ? policy : item))
+        : [...current, policy];
     });
     setPolicyFlyout(null);
+    if (editVariant && policies.length === 0) {
+      setDraftSamplingEnabled(true);
+      setEditing(true);
+      return;
+    }
+    if (editVariant && !editing) {
+      setDraftSamplingEnabled(samplingEnabled);
+      setEditing(true);
+    }
   };
 
   return (
-    <div>
-      <EuiFlexGroup alignItems="flexStart" justifyContent="spaceBetween" gutterSize="xl" responsive={false}>
+    <div
+      css={
+        showEditFooter
+          ? css`
+              padding-bottom: 80px;
+            `
+          : undefined
+      }
+    >
+      <EuiFlexGroup
+        alignItems="flexStart"
+        justifyContent="spaceBetween"
+        gutterSize="xl"
+        responsive={false}
+      >
         <EuiFlexItem>
-          <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" gutterSize="m" responsive={false}>
+          <EuiFlexGroup
+            alignItems="center"
+            justifyContent="spaceBetween"
+            gutterSize="m"
+            responsive={false}
+          >
             <EuiFlexItem grow={false}>
               <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
                 <EuiFlexItem grow={false}>
@@ -301,80 +612,146 @@ export function TailSamplingPolicies() {
                     </h2>
                   </EuiTitle>
                 </EuiFlexItem>
-                {step === 'setup' && (
+                {step === 'setup' && (!inEditMode || policies.length === 0) && (
                   <EuiFlexItem grow={false}>
-                    <SamplingStatus policyCount={policies.length} samplingEnabled={samplingOn} />
+                    <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+                      <EuiFlexItem grow={false}>
+                        <SamplingStatus
+                          policyCount={livePolicyCount}
+                          samplingEnabled={samplingOn}
+                          transition={samplingTransition}
+                        />
+                      </EuiFlexItem>
+                      {editVariant && samplingTransition !== null && (
+                        <EuiFlexItem grow={false}>
+                          <TransitionCancelLink onCancel={() => setSamplingTransition(null)} />
+                        </EuiFlexItem>
+                      )}
+                    </EuiFlexGroup>
+                  </EuiFlexItem>
+                )}
+                {inEditMode && policies.length > 0 && (
+                  <EuiFlexItem grow={false}>
+                    <EuiBadge color="primary" data-test-subj="apmTailBasedSamplingEditingBadge">
+                      {i18n.translate('xpack.apm.settings.tailBasedSampling.status.editingBadge', {
+                        defaultMessage: 'Editing',
+                      })}
+                    </EuiBadge>
                   </EuiFlexItem>
                 )}
               </EuiFlexGroup>
             </EuiFlexItem>
-            {samplingOn && (
+            {editVariant && !inEditMode && policies.length > 0 && samplingTransition === null && (
               <EuiFlexItem grow={false}>
                 <EuiButton
-                  color="danger"
-                  data-test-subj="apmTailBasedSamplingDisableButton"
-                  onClick={() => setConfirmAction('disable')}
+                  data-test-subj="apmTailBasedSamplingEditButton"
+                  iconType="pencil"
+                  onClick={startEditing}
                 >
-                  {i18n.translate('xpack.apm.settings.tailBasedSampling.disableButton', {
-                    defaultMessage: 'Disable sampling',
-                  })}
+                  {i18n.translate(
+                    'xpack.apm.settings.tailBasedSampling.editMode.editSamplingButton',
+                    {
+                      defaultMessage: 'Edit sampling',
+                    }
+                  )}
                 </EuiButton>
               </EuiFlexItem>
             )}
-            {showFooter && (
+            {!editVariant && samplingOn && (
+              <EuiFlexItem grow={false}>
+                <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+                  {samplingTransition === 'disabling' && (
+                    <EuiFlexItem grow={false}>
+                      <TransitionCancelLink onCancel={() => setSamplingTransition(null)} />
+                    </EuiFlexItem>
+                  )}
+                  <EuiFlexItem grow={false}>
+                    <EuiButton
+                      color="danger"
+                      data-test-subj="apmTailBasedSamplingDisableButton"
+                      disabled={samplingTransition !== null}
+                      isLoading={samplingTransition === 'disabling'}
+                      onClick={() => setConfirmAction('disable')}
+                    >
+                      {i18n.translate('xpack.apm.settings.tailBasedSampling.disableButton', {
+                        defaultMessage: 'Disable sampling',
+                      })}
+                    </EuiButton>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+              </EuiFlexItem>
+            )}
+            {!editVariant && showFooter && (
               <EuiFlexItem grow={false}>
                 <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
-                  <EuiFlexItem grow={false}>
-                    <EuiText
-                      size="s"
-                      color="subdued"
-                      css={css`
-                        text-align: right;
-                        p {
-                          margin-block-end: 0;
-                        }
-                      `}
-                    >
-                      <p>
-                        {policies.length === 0 ? (
-                          <FormattedMessage
-                            id="xpack.apm.settings.tailBasedSampling.footerEmpty"
-                            defaultMessage="Add a policy, then {enableSampling} to start dropping traces."
-                            values={{
-                              enableSampling: (
-                                <strong>
-                                  {i18n.translate('xpack.apm.settings.tailBasedSampling.enableButton', {
-                                    defaultMessage: 'Enable sampling',
-                                  })}
-                                </strong>
-                              ),
-                            }}
-                          />
-                        ) : (
-                          <FormattedMessage
-                            id="xpack.apm.settings.tailBasedSampling.footerReady"
-                            defaultMessage="Sampling won't go live until you {enableSampling}"
-                            values={{
-                              enableSampling: (
-                                <strong>
-                                  {i18n.translate('xpack.apm.settings.tailBasedSampling.enableButton', {
-                                    defaultMessage: 'Enable sampling',
-                                  })}
-                                </strong>
-                              ),
-                            }}
-                          />
-                        )}
-                      </p>
-                    </EuiText>
-                  </EuiFlexItem>
+                  {samplingTransition !== 'enabling' && (
+                    <EuiFlexItem grow={false}>
+                      <EuiText
+                        size="s"
+                        color="subdued"
+                        css={css`
+                          text-align: right;
+                          p {
+                            margin-block-end: 0;
+                          }
+                        `}
+                      >
+                        <p>
+                          {policies.length === 0 ? (
+                            <FormattedMessage
+                              id="xpack.apm.settings.tailBasedSampling.footerEmpty"
+                              defaultMessage="Add a policy, then {enableSampling} to start dropping traces."
+                              values={{
+                                enableSampling: (
+                                  <strong>
+                                    {i18n.translate(
+                                      'xpack.apm.settings.tailBasedSampling.enableButton',
+                                      {
+                                        defaultMessage: 'Enable sampling',
+                                      }
+                                    )}
+                                  </strong>
+                                ),
+                              }}
+                            />
+                          ) : (
+                            <FormattedMessage
+                              id="xpack.apm.settings.tailBasedSampling.footerReady"
+                              defaultMessage="Sampling won't go live until you {enableSampling}"
+                              values={{
+                                enableSampling: (
+                                  <strong>
+                                    {i18n.translate(
+                                      'xpack.apm.settings.tailBasedSampling.enableButton',
+                                      {
+                                        defaultMessage: 'Enable sampling',
+                                      }
+                                    )}
+                                  </strong>
+                                ),
+                              }}
+                            />
+                          )}
+                        </p>
+                      </EuiText>
+                    </EuiFlexItem>
+                  )}
+                  {samplingTransition === 'enabling' && (
+                    <EuiFlexItem grow={false}>
+                      <TransitionCancelLink onCancel={() => setSamplingTransition(null)} />
+                    </EuiFlexItem>
+                  )}
                   <EuiFlexItem grow={false}>
                     <EuiToolTip
                       content={
                         policies.length === 0
-                          ? i18n.translate('xpack.apm.settings.tailBasedSampling.enableButtonDisabled', {
-                              defaultMessage: 'You need to add at least one policy to enable sampling.',
-                            })
+                          ? i18n.translate(
+                              'xpack.apm.settings.tailBasedSampling.enableButtonDisabled',
+                              {
+                                defaultMessage:
+                                  'You need to add at least one policy to enable sampling.',
+                              }
+                            )
                           : undefined
                       }
                     >
@@ -382,7 +759,8 @@ export function TailSamplingPolicies() {
                         <EuiButton
                           data-test-subj="apmTailBasedSamplingEnableButton"
                           fill
-                          disabled={policies.length === 0}
+                          disabled={policies.length === 0 || samplingTransition !== null}
+                          isLoading={samplingTransition === 'enabling'}
                           onClick={() => setConfirmAction('enable')}
                         >
                           {i18n.translate('xpack.apm.settings.tailBasedSampling.enableButton', {
@@ -402,79 +780,149 @@ export function TailSamplingPolicies() {
       {step === 'setup' && (
         <>
           <EuiFlexGroup direction="column" gutterSize="none">
-          <EuiFlexItem grow={false}>
-            <EuiSpacer size="l" />
-            <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" gutterSize="m" responsive={false}>
-              <EuiFlexItem grow={false}>
-                <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
-                  <EuiFlexItem grow={false}>
-                    <EuiTitle size="xs">
-                      <h3>
-                        <PoliciesHeading policies={policies} samplingOn={samplingOn} />
-                      </h3>
-                    </EuiTitle>
-                  </EuiFlexItem>
-                  {policies.length > 0 && (
-                    <EuiFlexItem grow={false}>
-                      <EuiIconTip
-                        content={
-                          samplingOn
-                            ? i18n.translate('xpack.apm.settings.tailBasedSampling.policiesTipActive', {
+            <EuiFlexItem grow={false}>
+              <EuiSpacer size="l" />
+              {inEditMode && (
+                <>
+                  <div
+                    css={css`
+                      align-self: flex-start;
+                      width: fit-content;
+                    `}
+                  >
+                    <EuiToolTip
+                      display="inlineBlock"
+                      position="top"
+                      content={
+                        policies.length === 0
+                          ? i18n.translate(
+                              'xpack.apm.settings.tailBasedSampling.enableButtonDisabled',
+                              {
                                 defaultMessage:
-                                  'These policies are applied to new traces. A trace is kept if any of the keep policies matches. A trace that matches a drop policy is not kept, even if a keep policy also matches.',
-                              })
-                            : i18n.translate('xpack.apm.settings.tailBasedSampling.policiesTip', {
-                                defaultMessage: 'Policies stay inactive until you enable sampling.',
-                              })
-                        }
-                        position="right"
-                      />
-                    </EuiFlexItem>
-                  )}
-                </EuiFlexGroup>
-              </EuiFlexItem>
-              {policies.length > 0 && (
-                <EuiFlexItem grow={false}>
-                  <PolicyViewSwitch policyView={policyView} onPolicyViewChange={setPolicyView} />
-                </EuiFlexItem>
+                                  'You need to add at least one policy to enable sampling.',
+                              }
+                            )
+                          : undefined
+                      }
+                    >
+                      <span>
+                        <EuiSwitch
+                          data-test-subj="apmTailBasedSamplingEnableSwitch"
+                          label={i18n.translate(
+                            'xpack.apm.settings.tailBasedSampling.editMode.samplingSwitch',
+                            { defaultMessage: 'Enable sampling' }
+                          )}
+                          checked={policies.length > 0 && draftSamplingEnabled}
+                          disabled={policies.length === 0}
+                          onChange={(event) => setDraftSamplingEnabled(event.target.checked)}
+                        />
+                      </span>
+                    </EuiToolTip>
+                  </div>
+                  <EuiSpacer size="l" />
+                </>
               )}
-            </EuiFlexGroup>
-          </EuiFlexItem>
+              <EuiFlexGroup
+                alignItems="center"
+                justifyContent="spaceBetween"
+                gutterSize="m"
+                responsive={false}
+              >
+                <EuiFlexItem grow={false}>
+                  <EuiFlexGroup alignItems="center" gutterSize="xs" responsive={false}>
+                    <EuiFlexItem grow={false}>
+                      <EuiTitle size="xs">
+                        <h3>
+                          <PoliciesHeading
+                            policies={policies}
+                            samplingOn={samplingOn}
+                            editing={inEditMode}
+                          />
+                        </h3>
+                      </EuiTitle>
+                    </EuiFlexItem>
+                    {policies.length > 0 && (
+                      <EuiFlexItem grow={false}>
+                        <EuiIconTip
+                          content={
+                            samplingOn
+                              ? i18n.translate(
+                                  'xpack.apm.settings.tailBasedSampling.policiesTipActive',
+                                  {
+                                    defaultMessage:
+                                      'These policies are applied to new traces. A trace is kept if any of the keep policies matches. A trace that matches a drop policy is not kept, even if a keep policy also matches.',
+                                  }
+                                )
+                              : i18n.translate('xpack.apm.settings.tailBasedSampling.policiesTip', {
+                                  defaultMessage:
+                                    'Policies stay inactive until you enable sampling.',
+                                })
+                          }
+                          position="right"
+                        />
+                      </EuiFlexItem>
+                    )}
+                  </EuiFlexGroup>
+                </EuiFlexItem>
+                {policies.length > 0 && (
+                  <EuiFlexItem grow={false}>
+                    <EuiFlexGroup alignItems="center" gutterSize="s" responsive={false}>
+                      <EuiFlexItem grow={false}>
+                        <PolicyViewSwitch
+                          policyView={policyView}
+                          onPolicyViewChange={setPolicyView}
+                        />
+                      </EuiFlexItem>
+                    </EuiFlexGroup>
+                  </EuiFlexItem>
+                )}
+              </EuiFlexGroup>
+            </EuiFlexItem>
 
-          <EuiFlexItem>
-            {policies.length === 0 ? (
-              <EmptyPolicies onUseRecommended={() => setPolicies(RECOMMENDED_POLICIES)} onAddCustom={openAddPolicy} />
-            ) : policyView === 'yaml' ? (
-              <>
-                <PolicyYaml policies={policies} onChange={setPolicies} />
-                <EuiSpacer size="m" />
-                <EstimatedImpact
-                  samplingEnabled={samplingOn}
-                  policyCount={policies.length}
-                  chartPolicyCount={chartPolicyCount}
-                  impactStale={impactStale}
-                  onDismissImpactLag={() => setDismissedImpactKey(impactKey)}
-                />
-              </>
-            ) : (
-              <>
-                <PolicyList
-                  policies={policies}
+            <EuiFlexItem>
+              {policies.length === 0 ? (
+                <EmptyPolicies
+                  onUseRecommended={useRecommendedPolicies}
                   onAddCustom={openAddPolicy}
-                  onEdit={(policy) => setPolicyFlyout(policy)}
-                  onRemove={(policy) => setPolicyPendingDelete(policy)}
                 />
-                <EuiSpacer size="l" />
-                <EstimatedImpact
-                  samplingEnabled={samplingOn}
-                  policyCount={policies.length}
-                  chartPolicyCount={chartPolicyCount}
-                  impactStale={impactStale}
-                  onDismissImpactLag={() => setDismissedImpactKey(impactKey)}
-                />
-              </>
-            )}
-          </EuiFlexItem>
+              ) : policyView === 'yaml' ? (
+                <>
+                  <PolicyYaml
+                    policies={policies}
+                    onChange={setPolicies}
+                    readOnly={editVariant && !inEditMode}
+                  />
+                  <EuiSpacer size="m" />
+                  <EstimatedImpact
+                    samplingEnabled={samplingOn}
+                    policyCount={policies.length}
+                    chartPolicyCount={inEditMode ? policies.length : chartPolicyCount}
+                    impactStale={inEditMode ? false : impactStale}
+                    preview={inEditMode}
+                    onDismissImpactLag={() => setDismissedImpactKey(impactKey)}
+                  />
+                </>
+              ) : (
+                <>
+                  <PolicyList
+                    policies={policies}
+                    readOnly={editVariant && !inEditMode}
+                    onAddCustom={openAddPolicy}
+                    onEdit={(policy) => setPolicyFlyout(policy)}
+                    onRemove={(policy) => setPolicyPendingDelete(policy)}
+                  />
+                  <EuiSpacer size="l" />
+                  <EstimatedImpact
+                    samplingEnabled={samplingOn}
+                    policyCount={policies.length}
+                    chartPolicyCount={inEditMode ? policies.length : chartPolicyCount}
+                    impactStale={inEditMode ? false : impactStale}
+                    preview={inEditMode}
+                    onDismissImpactLag={() => setDismissedImpactKey(impactKey)}
+                  />
+                </>
+              )}
+            </EuiFlexItem>
           </EuiFlexGroup>
         </>
       )}
@@ -500,14 +948,92 @@ export function TailSamplingPolicies() {
         <DeletePolicyModal
           policyName={policyPendingDelete.name}
           estimatedKeptPercent={keptPercent(Math.max(0, policies.length - 1))}
+          disablesSampling={policies.length === 1}
           onCancel={() => setPolicyPendingDelete(null)}
           onConfirm={() => {
             const id = policyPendingDelete.id;
+            const turningOff = policies.length === 1;
+            if (turningOff) {
+              setPolicies([]);
+              setAppliedPolicies([]);
+              setSamplingEnabled(false);
+              setDraftSamplingEnabled(false);
+              setAppliedImpact(null);
+              setSamplingTransition(null);
+              pendingEnableRef.current = null;
+              setPolicyFlyout(null);
+              setPolicyPendingDelete(null);
+              setEditing(editVariant);
+              return;
+            }
             setPolicies((current) => current.filter((policy) => policy.id !== id));
             setPolicyPendingDelete(null);
           }}
         />
       )}
+      {showEditFooter && (
+        <EuiBottomBar paddingSize="s" data-test-subj="apmTailBasedSamplingEditBar">
+          <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" gutterSize="m">
+            <EuiFlexItem grow={false}>
+              <EuiText
+                size="s"
+                color="subdued"
+                css={css`
+                  p {
+                    margin-block-end: 0;
+                  }
+                `}
+              >
+                <p>
+                  {i18n.translate('xpack.apm.settings.tailBasedSampling.editMode.estimate', {
+                    defaultMessage: 'The estimated share of traces kept will be {percent}%.',
+                    values: { percent: keptPercent(policies.length) },
+                  })}
+                </p>
+              </EuiText>
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiFlexGroup alignItems="center" gutterSize="m" responsive={false}>
+                {(appliedPolicies.length > 0 || draftChanged) && (
+                  <EuiFlexItem grow={false}>
+                    <EuiButton
+                      data-test-subj="apmTailBasedSamplingCancelButton"
+                      color="text"
+                      onClick={cancelEdits}
+                    >
+                      {i18n.translate(
+                        'xpack.apm.settings.tailBasedSampling.editMode.cancelButton',
+                        {
+                          defaultMessage: 'Cancel',
+                        }
+                      )}
+                    </EuiButton>
+                  </EuiFlexItem>
+                )}
+                <EuiFlexItem grow={false}>
+                  <EuiButton
+                    data-test-subj="apmTailBasedSamplingApplyButton"
+                    fill
+                    disabled={!draftChanged}
+                    onClick={applyEdits}
+                  >
+                    {i18n.translate('xpack.apm.settings.tailBasedSampling.editMode.applyButton', {
+                      defaultMessage: 'Apply changes',
+                    })}
+                  </EuiButton>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        </EuiBottomBar>
+      )}
+      <PrototypeSwitcher
+        scenario={scenario}
+        onScenarioChange={applyScenario}
+        variant={variant}
+        onVariantChange={changeVariant}
+        aboveFooter={showEditFooter}
+      />
     </div>
   );
 }
@@ -519,9 +1045,11 @@ const headingWarningButtonStyles = css`
 function PoliciesHeading({
   policies,
   samplingOn,
+  editing,
 }: {
   policies: SamplingPolicy[];
   samplingOn: boolean;
+  editing: boolean;
 }) {
   const policyCount = policies.length;
   const warnedPolicies = policies.filter(
@@ -534,14 +1062,34 @@ function PoliciesHeading({
       defaultMessage: 'Sampling policies (0)',
     });
   }
+  if (editing) {
+    if (warnedPolicies.length === 0) {
+      return i18n.translate('xpack.apm.settings.tailBasedSampling.policiesTitleEditing', {
+        defaultMessage: 'Sampling policies ({count})',
+        values: { count: policyCount },
+      });
+    }
+    return (
+      <FormattedMessage
+        id="xpack.apm.settings.tailBasedSampling.policiesTitleEditingWarning"
+        defaultMessage="Sampling policies ({count}, {warnings})"
+        values={{
+          count: policyCount,
+          warnings: <PoliciesHeadingWarning policies={warnedPolicies} />,
+        }}
+      />
+    );
+  }
   if (warnedPolicies.length === 0) {
     return samplingOn
       ? i18n.translate('xpack.apm.settings.tailBasedSampling.policiesTitleActive', {
-          defaultMessage: 'Sampling policies ({count} {count, plural, one {active} other {active}})',
+          defaultMessage:
+            'Sampling policies ({count} {count, plural, one {active} other {active}})',
           values: { count: policyCount },
         })
       : i18n.translate('xpack.apm.settings.tailBasedSampling.policiesTitle', {
-          defaultMessage: 'Sampling policies ({count} {count, plural, one {inactive} other {inactive}})',
+          defaultMessage:
+            'Sampling policies ({count} {count, plural, one {inactive} other {inactive}})',
           values: { count: policyCount },
         });
   }
@@ -581,9 +1129,12 @@ function PoliciesHeadingWarning({
             iconType="warning"
             color="warning"
             iconSize="m"
-            aria-label={i18n.translate('xpack.apm.settings.tailBasedSampling.policiesWarning.open', {
-              defaultMessage: 'Show policy warnings',
-            })}
+            aria-label={i18n.translate(
+              'xpack.apm.settings.tailBasedSampling.policiesWarning.open',
+              {
+                defaultMessage: 'Show policy warnings',
+              }
+            )}
             onClick={() => setIsOpen((open) => !open)}
           />
         }
@@ -656,11 +1207,13 @@ function PolicyViewSwitch({
 function DeletePolicyModal({
   policyName,
   estimatedKeptPercent,
+  disablesSampling,
   onCancel,
   onConfirm,
 }: {
   policyName: string;
   estimatedKeptPercent: number;
+  disablesSampling: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }) {
@@ -678,9 +1231,12 @@ function DeletePolicyModal({
       cancelButtonText={i18n.translate('xpack.apm.settings.tailBasedSampling.confirm.cancel', {
         defaultMessage: 'Cancel',
       })}
-      confirmButtonText={i18n.translate('xpack.apm.settings.tailBasedSampling.confirmDelete.confirm', {
-        defaultMessage: 'Delete policy',
-      })}
+      confirmButtonText={i18n.translate(
+        'xpack.apm.settings.tailBasedSampling.confirmDelete.confirm',
+        {
+          defaultMessage: 'Delete policy',
+        }
+      )}
       buttonColor="danger"
       defaultFocusedButton="cancel"
     >
@@ -691,6 +1247,15 @@ function DeletePolicyModal({
           values: { name: policyName, percent: `${estimatedKeptPercent}%` },
         })}
       </p>
+      {disablesSampling && (
+        <p>
+          <strong>
+            {i18n.translate('xpack.apm.settings.tailBasedSampling.confirmDelete.turnsSamplingOff', {
+              defaultMessage: 'Sampling will be turned off automatically.',
+            })}
+          </strong>
+        </p>
+      )}
     </EuiConfirmModal>
   );
 }
@@ -752,18 +1317,69 @@ function SamplingConfirmModal({
   );
 }
 
+function TransitionCancelLink({ onCancel }: { onCancel: () => void }) {
+  return (
+    <EuiText
+      size="xs"
+      css={css`
+        p {
+          margin-block-end: 0;
+        }
+      `}
+    >
+      <p>
+        <EuiLink
+          color="primary"
+          data-test-subj="apmTailBasedSamplingCancelTransition"
+          onClick={onCancel}
+        >
+          {i18n.translate('xpack.apm.settings.tailBasedSampling.status.cancelTransition', {
+            defaultMessage: 'Cancel',
+          })}
+        </EuiLink>
+      </p>
+    </EuiText>
+  );
+}
+
 function SamplingStatus({
   policyCount,
   samplingEnabled,
+  transition,
 }: {
   policyCount: number;
   samplingEnabled: boolean;
+  transition: SamplingTransition | null;
 }) {
+  if (transition !== null) {
+    return (
+      <EuiBadge color="default" data-test-subj="apmTailBasedSamplingTransitionBadge">
+        <span
+          css={css`
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+          `}
+        >
+          <EuiLoadingSpinner size="s" />
+          {transition === 'enabling'
+            ? i18n.translate('xpack.apm.settings.tailBasedSampling.status.enablingBadge', {
+                defaultMessage: 'Sampling being enabled...',
+              })
+            : i18n.translate('xpack.apm.settings.tailBasedSampling.status.disablingBadge', {
+                defaultMessage: 'Sampling being disabled...',
+              })}
+        </span>
+      </EuiBadge>
+    );
+  }
+
   return (
     <EuiBadge color={samplingEnabled ? 'success' : 'default'}>
       {samplingEnabled
         ? i18n.translate('xpack.apm.settings.tailBasedSampling.status.activeBadge', {
-            defaultMessage: 'Active - {count} {count, plural, one {policy} other {policies}} applied',
+            defaultMessage:
+              'Active - {count} {count, plural, one {policy} other {policies}} applied',
             values: { count: policyCount },
           })
         : i18n.translate('xpack.apm.settings.tailBasedSampling.status.offBadge', {
@@ -781,16 +1397,26 @@ const yamlEditorStyles = css`
 function PolicyYaml({
   policies,
   onChange,
+  readOnly = false,
 }: {
   policies: SamplingPolicy[];
   onChange: (policies: SamplingPolicy[]) => void;
+  readOnly?: boolean;
 }) {
   const [text, setText] = useState(() => policiesToYaml(policies));
+  const serialized = policiesToYaml(policies);
   const [error, setError] = useState<string | undefined>();
   const warnedPolicies = policies.filter((policy) => policy.warning);
   const warningKey = warnedPolicies.map((policy) => policy.id).join('|');
   const [dismissedWarningKey, setDismissedWarningKey] = useState<string | null>(null);
   const showPolicyWarnings = warnedPolicies.length > 0 && dismissedWarningKey !== warningKey;
+
+  useEffect(() => {
+    if (readOnly) {
+      setText(serialized);
+      setError(undefined);
+    }
+  }, [readOnly, serialized]);
 
   return (
     <div css={yamlEditorStyles}>
@@ -822,12 +1448,7 @@ function PolicyYaml({
       )}
       {error && (
         <>
-          <EuiCallOut
-            color="danger"
-            size="s"
-            title={error}
-            iconType="error"
-          />
+          <EuiCallOut color="danger" size="s" title={error} iconType="error" />
           <EuiSpacer size="s" />
         </>
       )}
@@ -839,6 +1460,9 @@ function PolicyYaml({
           fitToContent={{ minLines: 8, maxLines: 24 }}
           value={text}
           onChange={(value) => {
+            if (readOnly) {
+              return;
+            }
             setText(value);
             try {
               onChange(policiesFromYaml(value, policies));
@@ -855,6 +1479,7 @@ function PolicyYaml({
             tabSize: 2,
             lineNumbers: 'on',
             minimap: { enabled: false },
+            readOnly,
           }}
         />
       </EuiPanel>
@@ -893,8 +1518,18 @@ function EmptyPolicies({
         </>
       }
       actions={
-        <EuiFlexGroup gutterSize="s" responsive={false} justifyContent="center" alignItems="flexStart">
-          <EuiFlexItem grow={false} css={css`align-items: flex-start;`}>
+        <EuiFlexGroup
+          gutterSize="s"
+          responsive={false}
+          justifyContent="center"
+          alignItems="flexStart"
+        >
+          <EuiFlexItem
+            grow={false}
+            css={css`
+              align-items: flex-start;
+            `}
+          >
             <EuiButton
               css={setupButtonStyles}
               data-test-subj="apmTailBasedSamplingRecommendedButton"
@@ -917,7 +1552,8 @@ function EmptyPolicies({
             >
               <p>
                 {i18n.translate('xpack.apm.settings.tailBasedSampling.recommendedSummary', {
-                  defaultMessage: 'Keeps traces with error or over 1s, and a random 10% of the rest.',
+                  defaultMessage:
+                    'Keeps traces with error or over 1s, and a random 10% of the rest.',
                 })}
               </p>
             </EuiText>
@@ -945,33 +1581,42 @@ function PolicyList({
   onAddCustom,
   onEdit,
   onRemove,
+  readOnly = false,
 }: {
   policies: SamplingPolicy[];
   onAddCustom: () => void;
   onEdit: (policy: SamplingPolicy) => void;
   onRemove: (policy: SamplingPolicy) => void;
+  readOnly?: boolean;
 }) {
   return (
     <>
       <EuiSpacer size="m" />
       {policies.map((policy) => (
         <Fragment key={policy.id}>
-          <PolicyRow policy={policy} onEdit={() => onEdit(policy)} onRemove={() => onRemove(policy)} />
+          <PolicyRow
+            policy={policy}
+            readOnly={readOnly}
+            onEdit={() => onEdit(policy)}
+            onRemove={() => onRemove(policy)}
+          />
           <EuiSpacer size="s" />
         </Fragment>
       ))}
-      <EuiButton
-        css={setupButtonStyles}
-        data-test-subj="apmTailBasedSamplingAddPolicyButton"
-        color="primary"
-        fill={false}
-        iconType="plusCircle"
-        onClick={onAddCustom}
-      >
-        {i18n.translate('xpack.apm.settings.tailBasedSampling.addPolicyButton', {
-          defaultMessage: 'Add custom policy',
-        })}
-      </EuiButton>
+      {!readOnly && (
+        <EuiButton
+          css={setupButtonStyles}
+          data-test-subj="apmTailBasedSamplingAddPolicyButton"
+          color="primary"
+          fill={false}
+          iconType="plusCircle"
+          onClick={onAddCustom}
+        >
+          {i18n.translate('xpack.apm.settings.tailBasedSampling.addPolicyButton', {
+            defaultMessage: 'Add custom policy',
+          })}
+        </EuiButton>
+      )}
     </>
   );
 }
@@ -1022,10 +1667,12 @@ function PolicyRow({
   policy,
   onEdit,
   onRemove,
+  readOnly = false,
 }: {
   policy: SamplingPolicy;
   onEdit: () => void;
   onRemove: () => void;
+  readOnly?: boolean;
 }) {
   return (
     <EuiPanel paddingSize="m" hasBorder hasShadow={false}>
@@ -1060,32 +1707,34 @@ function PolicyRow({
             <p>{policy.detail}</p>
           </EuiText>
         </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiFlexGroup gutterSize="xs" responsive={false}>
-            <EuiFlexItem grow={false}>
-              <EuiButtonIcon
-                iconType="pencil"
-                color="primary"
-                onClick={onEdit}
-                aria-label={i18n.translate('xpack.apm.settings.tailBasedSampling.editPolicy', {
-                  defaultMessage: 'Edit {name}',
-                  values: { name: policy.name },
-                })}
-              />
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiButtonIcon
-                iconType="trash"
-                color="danger"
-                aria-label={i18n.translate('xpack.apm.settings.tailBasedSampling.removePolicy', {
-                  defaultMessage: 'Remove {name}',
-                  values: { name: policy.name },
-                })}
-                onClick={onRemove}
-              />
-            </EuiFlexItem>
-          </EuiFlexGroup>
-        </EuiFlexItem>
+        {!readOnly && (
+          <EuiFlexItem grow={false}>
+            <EuiFlexGroup gutterSize="xs" responsive={false}>
+              <EuiFlexItem grow={false}>
+                <EuiButtonIcon
+                  iconType="pencil"
+                  color="primary"
+                  onClick={onEdit}
+                  aria-label={i18n.translate('xpack.apm.settings.tailBasedSampling.editPolicy', {
+                    defaultMessage: 'Edit {name}',
+                    values: { name: policy.name },
+                  })}
+                />
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiButtonIcon
+                  iconType="trash"
+                  color="danger"
+                  aria-label={i18n.translate('xpack.apm.settings.tailBasedSampling.removePolicy', {
+                    defaultMessage: 'Remove {name}',
+                    values: { name: policy.name },
+                  })}
+                  onClick={onRemove}
+                />
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiFlexItem>
+        )}
       </EuiFlexGroup>
     </EuiPanel>
   );
@@ -1118,12 +1767,14 @@ function EstimatedImpact({
   policyCount,
   chartPolicyCount,
   impactStale,
+  preview = false,
   onDismissImpactLag,
 }: {
   samplingEnabled: boolean;
   policyCount: number;
   chartPolicyCount: number;
   impactStale: boolean;
+  preview?: boolean;
   onDismissImpactLag: () => void;
 }) {
   const percent = keptPercent(chartPolicyCount);
@@ -1131,6 +1782,7 @@ function EstimatedImpact({
   const notKeptPercent = 100 - percent;
   const keptCount = formatTraceCount(Math.round((TRACE_TOTAL * percent) / 100));
   const totalCount = formatTraceCount(TRACE_TOTAL);
+  const showCurrent = samplingEnabled && !preview;
   const { core } = useApmPluginContext();
   const [rangeFrom, setRangeFrom] = useState('now-1h');
   const [rangeTo, setRangeTo] = useState('now');
@@ -1147,11 +1799,16 @@ function EstimatedImpact({
 
   return (
     <>
-      <EuiFlexGroup alignItems="center" justifyContent="spaceBetween" gutterSize="m" responsive={false}>
+      <EuiFlexGroup
+        alignItems="center"
+        justifyContent="spaceBetween"
+        gutterSize="m"
+        responsive={false}
+      >
         <EuiFlexItem grow={false}>
           <EuiTitle size="xs">
             <h3>
-              {samplingEnabled
+              {showCurrent
                 ? i18n.translate('xpack.apm.settings.tailBasedSampling.impactTitleCurrent', {
                     defaultMessage: 'Current impact',
                   })
@@ -1173,7 +1830,7 @@ function EstimatedImpact({
               }}
               onRefresh={() => setRefreshedAt(Date.now())}
               showUpdateButton
-              updateButtonProps={{ fill: false }}
+              updateButtonProps={{ color: 'text', fill: false, iconOnly: true }}
               commonlyUsedRanges={commonlyUsedRanges}
             />
           </EuiFlexItem>
@@ -1181,7 +1838,7 @@ function EstimatedImpact({
       </EuiFlexGroup>
       <EuiSpacer size="s" />
       <EuiPanel color="subdued" paddingSize="m" hasShadow={false}>
-        {samplingEnabled && impactStale && (
+        {showCurrent && impactStale && (
           <>
             <EuiCallOut color="warning" size="s" iconType="info" onDismiss={onDismissImpactLag}>
               {i18n.translate('xpack.apm.settings.tailBasedSampling.impactLag', {
@@ -1225,7 +1882,7 @@ function EstimatedImpact({
               `}
             >
               <p>
-                {samplingEnabled ? (
+                {showCurrent ? (
                   <FormattedMessage
                     id="xpack.apm.settings.tailBasedSampling.impactBodyCurrent"
                     defaultMessage="In the last hour, {keptOfTotal} were kept. This lowered costs by approximately X% and reduced loading time by approximately X%."
@@ -1470,16 +2127,28 @@ function SamplingDiagram() {
   const { euiTheme } = useEuiTheme();
   const fontFamily = euiTheme.font.family;
   const incoming = [
-    ERROR, SLOW, ROUTINE, ROUTINE, ROUTINE,
-    SLOW, ROUTINE, ERROR, ROUTINE, ROUTINE,
-    ROUTINE, ROUTINE, SLOW, ROUTINE, ERROR,
-    ROUTINE, ROUTINE, ROUTINE, SLOW, ROUTINE,
+    ERROR,
+    SLOW,
+    ROUTINE,
+    ROUTINE,
+    ROUTINE,
+    SLOW,
+    ROUTINE,
+    ERROR,
+    ROUTINE,
+    ROUTINE,
+    ROUTINE,
+    ROUTINE,
+    SLOW,
+    ROUTINE,
+    ERROR,
+    ROUTINE,
+    ROUTINE,
+    ROUTINE,
+    SLOW,
+    ROUTINE,
   ];
-  const kept = [
-    ERROR, SLOW, SLOW, ROUTINE,
-    SLOW, ERROR, SLOW, ROUTINE,
-    SLOW, ERROR, SLOW, ERROR,
-  ];
+  const kept = [ERROR, SLOW, SLOW, ROUTINE, SLOW, ERROR, SLOW, ROUTINE, SLOW, ERROR, SLOW, ERROR];
   const dropped = Array.from({ length: 8 }, () => ROUTINE);
 
   return (
@@ -1493,21 +2162,48 @@ function SamplingDiagram() {
         })}
       >
         <defs>
-          <marker id="tailSamplingArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+          <marker
+            id="tailSamplingArrow"
+            markerWidth="8"
+            markerHeight="8"
+            refX="7"
+            refY="4"
+            orient="auto"
+          >
             <path d="M0,0 L8,4 L0,8 Z" fill={DIAGRAM_MUTED} />
           </marker>
         </defs>
 
-        <DiagramLabel x={72} y={28} text={i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.everyTrace', { defaultMessage: 'Every trace' })} anchor="middle" size="14" fontFamily={fontFamily} />
+        <DiagramLabel
+          x={72}
+          y={28}
+          text={i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.everyTrace', {
+            defaultMessage: 'Every trace',
+          })}
+          anchor="middle"
+          size="14"
+          fontFamily={fontFamily}
+        />
         <DotGrid x={36} y={42} columns={5} dots={incoming} />
 
         <Arrow x1={148} y1={86} x2={196} y2={86} />
 
-        <rect x="208" y="36" width="196" height="124" rx="16" fill="#fcfcff" stroke="#c9cdf2" strokeWidth="1.5" />
+        <rect
+          x="208"
+          y="36"
+          width="196"
+          height="124"
+          rx="16"
+          fill="#fcfcff"
+          stroke="#c9cdf2"
+          strokeWidth="1.5"
+        />
         <DiagramLabel
           x={306}
           y={68}
-          text={i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.policies', { defaultMessage: 'Policies', })}
+          text={i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.policies', {
+            defaultMessage: 'Policies',
+          })}
           anchor="middle"
           size="15"
           weight="600"
@@ -1516,7 +2212,9 @@ function SamplingDiagram() {
         <DiagramLabel
           x={306}
           y={94}
-          text={i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.errorKeep', { defaultMessage: 'Error: keep' })}
+          text={i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.errorKeep', {
+            defaultMessage: 'Error: keep',
+          })}
           anchor="middle"
           size="13"
           fontFamily={fontFamily}
@@ -1524,7 +2222,9 @@ function SamplingDiagram() {
         <DiagramLabel
           x={306}
           y={114}
-          text={i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.slowKeep', { defaultMessage: 'Slow: keep' })}
+          text={i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.slowKeep', {
+            defaultMessage: 'Slow: keep',
+          })}
           anchor="middle"
           size="13"
           fontFamily={fontFamily}
@@ -1532,7 +2232,9 @@ function SamplingDiagram() {
         <DiagramLabel
           x={306}
           y={134}
-          text={i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.randomKeep', { defaultMessage: 'Random 10%: keep' })}
+          text={i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.randomKeep', {
+            defaultMessage: 'Random 10%: keep',
+          })}
           anchor="middle"
           size="13"
           fontFamily={fontFamily}
@@ -1542,7 +2244,9 @@ function SamplingDiagram() {
         <DiagramLabel
           x={546}
           y={28}
-          text={i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.kept', { defaultMessage: 'Kept' })}
+          text={i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.kept', {
+            defaultMessage: 'Kept',
+          })}
           anchor="middle"
           size="14"
           fontFamily={fontFamily}
@@ -1553,7 +2257,9 @@ function SamplingDiagram() {
         <DiagramLabel
           x={546}
           y={128}
-          text={i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.dropped', { defaultMessage: 'Dropped' })}
+          text={i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.dropped', {
+            defaultMessage: 'Dropped',
+          })}
           anchor="middle"
           size="14"
           fontFamily={fontFamily}
@@ -1648,15 +2354,21 @@ function Legend({ fontFamily }: { fontFamily: string }) {
   const items = [
     {
       color: ERROR,
-      label: i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.error', { defaultMessage: 'Error' }),
+      label: i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.error', {
+        defaultMessage: 'Error',
+      }),
     },
     {
       color: SLOW,
-      label: i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.slow', { defaultMessage: 'Slow' }),
+      label: i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.slow', {
+        defaultMessage: 'Slow',
+      }),
     },
     {
       color: ROUTINE,
-      label: i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.routine', { defaultMessage: 'Routine' }),
+      label: i18n.translate('xpack.apm.settings.tailBasedSampling.diagram.routine', {
+        defaultMessage: 'Routine',
+      }),
     },
   ];
 
@@ -1667,7 +2379,14 @@ function Legend({ fontFamily }: { fontFamily: string }) {
         return (
           <Fragment key={item.label}>
             <circle cx={x} cy={214} r={DOT_RADIUS} fill={item.color} />
-            <DiagramLabel x={x + 14} y={219} text={item.label} size="13" fill="#69707d" fontFamily={fontFamily} />
+            <DiagramLabel
+              x={x + 14}
+              y={219}
+              text={item.label}
+              size="13"
+              fill="#69707d"
+              fontFamily={fontFamily}
+            />
           </Fragment>
         );
       })}
