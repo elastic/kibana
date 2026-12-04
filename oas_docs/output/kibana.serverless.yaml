@@ -175629,7 +175629,6 @@ components:
             value:
               description: The Vega or Vega-Lite specification in HJSON format. Comments and unquoted keys are preserved.
               maxLength: 1000000
-              minLength: 1
               type: string
           required:
             - format

@@ -54,12 +54,13 @@ export function getEmbeddableServerRegistry(
       return schemas;
     },
     getEmbeddableTransforms: (type: string) => {
-      const { getTransforms, throwOnUnmappedPanel } = registry[type] ?? {};
+      const { getTransforms, throwOnUnmappedPanel, getReplacementPanel } = registry[type] ?? {};
       const schema = getCachedSchema(type);
       return {
         ...getTransforms?.(drilldownRegistry.transforms),
         ...(schema ? { schema } : {}),
         ...(typeof throwOnUnmappedPanel === 'boolean' ? { throwOnUnmappedPanel } : {}),
+        ...(getReplacementPanel ? { getReplacementPanel } : {}),
       };
     },
     getComparators: async (
