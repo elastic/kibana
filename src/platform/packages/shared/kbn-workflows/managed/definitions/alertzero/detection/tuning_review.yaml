@@ -140,9 +140,12 @@ consts:
   # list. The attachment shows the first 20 ids. The proposal text does not.
   alerts_per_attachment: 20
   # POC, shared-memory probes: the Context Engine AI indices
-  # holding knowledge learned from analyst decisions.
+  # holding knowledge learned from analyst decisions. The investigation-approach probe adds
+  # the approaches learned from closed investigations: dreamed, and from AlertZero's own step.
   learned_knowledge_ai_indices:
     - security-shared-memory-trust-1
+    - security-shared-memory-procedures
+    - security-shared-memory-approaches
   # POC, shared-memory recent memory probe: the Worker whose session memory is read
   # as recent memory. Reading it needs contextEngine:manage_memory. Not read since the
   # trust probe, so the agent reads only what dreaming learned.

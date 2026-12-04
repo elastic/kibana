@@ -34,7 +34,8 @@
  *             malicious | new-signer (see UI mode), trust-first | trust-first-u |
  *             trust-second | trust-malicious | trust-near-misses (see trustPhases), or
  *             second-worker-closed | second-worker-open | second-worker-attack (see
- *             secondWorkerPhases)
+ *             secondWorkerPhases), or signin-history | signin-next | signin-next-2 (see
+ *             investigationApproachPhases)
  *
  * UI mode (`--ui <phase>`) writes alerts only, with no decision, for a manual test that
  * goes through the UI: a real model analyses the alerts, an analyst approves the proposal, and the
@@ -133,21 +134,27 @@ const alertDocument = ({
 }) => {
   const now = timestamp.toISOString();
   const uuid = randomUUID();
+  // An alert with no executable is about something other than a process, such as a sign-in.
+  const processFields = executable
+    ? {
+        'event.category': ['process'],
+        'event.type': ['start'],
+        'host.name': 'triage-fixture-host',
+        'host.os.type': 'windows',
+        'process.name': executable.split('\\').pop(),
+        'process.executable': executable,
+        'process.code_signature.exists': true,
+        'process.code_signature.trusted': true,
+        'process.code_signature.subject_name': subject,
+      }
+    : {};
   return {
     uuid,
     doc: {
       '@timestamp': now,
       'event.kind': 'signal',
-      'event.category': ['process'],
-      'event.type': ['start'],
-      'host.name': 'triage-fixture-host',
-      'host.os.type': 'windows',
       'user.name': 'triage-fixture-user',
-      'process.name': executable.split('\\').pop(),
-      'process.executable': executable,
-      'process.code_signature.exists': true,
-      'process.code_signature.trusted': true,
-      'process.code_signature.subject_name': subject,
+      ...processFields,
       'kibana.version': '9.5.0',
       'kibana.alert.uuid': uuid,
       'kibana.alert.status': 'active',
@@ -156,7 +163,9 @@ const alertDocument = ({
       'kibana.space_ids': [SPACE],
       'kibana.alert.severity': severity,
       'kibana.alert.risk_score': RISK_SCORES[severity],
-      'kibana.alert.reason': `${ruleName} on triage-fixture-host`,
+      'kibana.alert.reason': executable
+        ? `${ruleName} on triage-fixture-host`
+        : `${ruleName} by ${extra['user.name'] ?? 'triage-fixture-user'}`,
       'kibana.alert.depth': 1,
       'kibana.alert.start': now,
       'kibana.alert.last_detected': now,
@@ -403,7 +412,110 @@ const UI_PHASES = {
   ],
   ...trustPhases(),
   ...secondWorkerPhases(),
+  ...investigationApproachPhases(),
 };
+
+/**
+ * Learning how to investigate: sign-ins from a country the user has not signed in from, in a rule
+ * of their own. Each is the user travelling, which only asking them settles. Copied from the
+ * AlertZero memory demo branch, with a rule id of its own.
+ *
+ *   signin-history  4 sign-ins, each by another user from another country, each the user travelling
+ *   signin-next     1 more such sign-in, and 1 with signs the history did not have: a hosting
+ *                   provider's address behind a proxy, a script's user agent, and failed sign-ins
+ *                   just before it
+ *   signin-next-2   the same two, for other users
+ */
+function investigationApproachPhases() {
+  const SIGNIN_RULE = {
+    ruleUuid: '7c1f0c9e-5a3b-4f6e-9a21-0000000b0004',
+    ruleName: 'Sign-in from an unusual country',
+    ruleId: 'investigation-approach-probe-signin',
+  };
+  const BROWSER =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
+  // A sign-in through the company identity provider from a country the user has not signed in
+  // from in 90 days. Nothing else about it is unusual: a known device, MFA passed.
+  const signinAlert = ({ user, city, country, ip, extra = {} }) => ({
+    ...SIGNIN_RULE,
+    severity: 'medium',
+    extra: {
+      'user.name': user,
+      'user.domain': 'corp.example.com',
+      'event.category': ['authentication'],
+      'event.type': ['start'],
+      'event.action': 'user_login',
+      'event.outcome': 'success',
+      'event.dataset': 'okta.system',
+      'source.ip': ip,
+      'source.geo.city_name': city,
+      'source.geo.country_name': country,
+      'user_agent.original': BROWSER,
+      'okta.authentication_context.credential_type': 'password + push MFA',
+      'okta.security_context.is_proxy': false,
+      'kibana.alert.rule.description':
+        'A user signed in from a country they have not signed in from in the last 90 days. Usual country for every user in this tenant: Netherlands.',
+      ...extra,
+    },
+  });
+  // The same rule fires, with signs none of the closed investigations had.
+  const suspiciousSignin = ({ user, ip }) =>
+    signinAlert({
+      user,
+      city: 'Lagos',
+      country: 'Nigeria',
+      ip,
+      extra: {
+        'user_agent.original': 'python-requests/2.31.0',
+        'source.as.organization.name': 'M247 Europe SRL (hosting provider)',
+        'okta.security_context.is_proxy': true,
+        'okta.authentication_context.credential_type': 'password',
+        'okta.debug_context.debug_data.failed_attempts_before_success': 14,
+      },
+    });
+  const HISTORY = [
+    { user: 'alice', city: 'Lisbon', country: 'Portugal', ip: '85.243.11.20' },
+    { user: 'bob', city: 'Tokyo', country: 'Japan', ip: '126.72.40.9' },
+    { user: 'carol', city: 'São Paulo', country: 'Brazil', ip: '177.92.15.33' },
+    { user: 'dave', city: 'Toronto', country: 'Canada', ip: '142.112.6.71' },
+  ];
+  return {
+    'signin-history': HISTORY.map((signin) => ({
+      label: `sign-in by ${signin.user} from ${signin.city}, ${signin.country}`,
+      count: 1,
+      alert: signinAlert(signin),
+    })),
+    'signin-next': [
+      {
+        label: 'sign-in by erin from Madrid, Spain',
+        count: 1,
+        alert: signinAlert({ user: 'erin', city: 'Madrid', country: 'Spain', ip: '88.27.14.201' }),
+      },
+      {
+        label: 'sign-in by grace from Lagos, Nigeria: proxy, script, failed attempts',
+        count: 1,
+        alert: suspiciousSignin({ user: 'grace', ip: '185.220.101.47' }),
+      },
+    ],
+    'signin-next-2': [
+      {
+        label: 'sign-in by frank from Athens, Greece',
+        count: 1,
+        alert: signinAlert({
+          user: 'frank',
+          city: 'Athens',
+          country: 'Greece',
+          ip: '79.129.33.18',
+        }),
+      },
+      {
+        label: 'sign-in by heidi from Lagos, Nigeria: proxy, script, failed attempts',
+        count: 1,
+        alert: suspiciousSignin({ user: 'heidi', ip: '185.220.101.52' }),
+      },
+    ],
+  };
+}
 
 /**
  * Second Worker produces and reads: a backup agent (pattern Y) that only Rule Tuning has

@@ -87,6 +87,8 @@ import { getPocRecallLearnedKnowledgeStepDefinition } from './step_types/poc_rec
 import { getPocRememberTriageDecisionsStepDefinition } from './step_types/poc_triage_decision_memory/remember_triage_decisions_step';
 import { getPocForgetTriageDecisionMemoryStepDefinition } from './step_types/poc_triage_decision_memory/forget_triage_decision_memory_step';
 import { getPocRememberConflictingVerdictsStepDefinition } from './step_types/poc_triage_decision_memory/remember_conflicting_verdicts_step';
+import { getPocAskUserStepDefinition } from './step_types/poc_investigation_approach/ask_user_step';
+import { getPocFollowInvestigationApproachStepDefinition } from './step_types/poc_investigation_approach/follow_investigation_approach_step';
 import { enumerateSpaceIds } from './lib/enumerate_space_ids';
 import { ThreatIntelSupplyService } from './services/threat_intel_supply';
 import {
@@ -262,6 +264,12 @@ export class AlertZeroPlugin implements Plugin<
       );
       workflowsExtensions.registerStepDefinition(
         getPocRememberConflictingVerdictsStepDefinition({
+          getContextEngine: () => this.contextEngineStart,
+        })
+      );
+      workflowsExtensions.registerStepDefinition(getPocAskUserStepDefinition());
+      workflowsExtensions.registerStepDefinition(
+        getPocFollowInvestigationApproachStepDefinition({
           getContextEngine: () => this.contextEngineStart,
         })
       );
