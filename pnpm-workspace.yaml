@@ -37,6 +37,7 @@ allowBuilds:
   'msw': false # copies a worker script if configured; unused
   'nice-napi': false # optional piscina nice-value helper
   'node-liblzma': false # optional native dep of just-bash; lazy-loads with fallback
+  'oracledb': false # install script only checks the environment; Thin mode needs no native binary
   'playwright-chromium': false # browsers installed explicitly in bootstrap
   'protobufjs': false # prints a version-scheme warning
   'puppeteer': false # browser download skipped via .puppeteerrc
@@ -630,7 +631,6 @@ packages:
   - 'src/platform/packages/private/kbn-hapi-mocks'
   - 'src/platform/packages/private/kbn-health-gateway-server'
   - 'src/platform/packages/private/kbn-import-resolver'
-  - 'src/platform/packages/private/kbn-index-editor'
   - 'src/platform/packages/private/kbn-item-buffer'
   - 'src/platform/packages/private/kbn-jest-serializers'
   - 'src/platform/packages/private/kbn-journeys'
@@ -1243,6 +1243,7 @@ packages:
   - 'x-pack/platform/packages/private/feedback-registry'
   - 'x-pack/platform/packages/private/kbn-alerting-state-types'
   - 'x-pack/platform/packages/private/kbn-data-quality'
+  - 'x-pack/platform/packages/private/kbn-index-editor'
   - 'x-pack/platform/packages/private/kbn-infra-forge'
   - 'x-pack/platform/packages/private/kbn-random-sampling'
   - 'x-pack/platform/packages/private/kbn-scout-release-testing'
@@ -1344,6 +1345,7 @@ packages:
   - 'x-pack/platform/packages/shared/kbn-data-lifecycle-phases'
   - 'x-pack/platform/packages/shared/kbn-dissect-heuristics'
   - 'x-pack/platform/packages/shared/kbn-elastic-agent-condition-language'
+  - 'x-pack/platform/packages/shared/kbn-elastic-apps-common'
   - 'x-pack/platform/packages/shared/kbn-elastic-assistant'
   - 'x-pack/platform/packages/shared/kbn-elastic-assistant-common'
   - 'x-pack/platform/packages/shared/kbn-elastic-assistant-shared-state'
@@ -1517,6 +1519,7 @@ packages:
   - 'x-pack/platform/plugins/shared/custom_content'
   - 'x-pack/platform/plugins/shared/data_quality'
   - 'x-pack/platform/plugins/shared/dataset_quality'
+  - 'x-pack/platform/plugins/shared/elastic_apps'
   - 'x-pack/platform/plugins/shared/elastic_console'
   - 'x-pack/platform/plugins/shared/elasticsearch_home'
   - 'x-pack/platform/plugins/shared/embeddable_alerts_table'
@@ -1626,9 +1629,11 @@ packages:
   - 'x-pack/solutions/observability/packages/kbn-genai-cli'
   - 'x-pack/solutions/observability/packages/kbn-investigation-output'
   - 'x-pack/solutions/observability/packages/kbn-nightshift-decision-trees'
+  - 'x-pack/solutions/observability/packages/kbn-nightshift-investigation-evaluators'
   - 'x-pack/solutions/observability/packages/kbn-nightshift-shared'
   - 'x-pack/solutions/observability/packages/kbn-observability-schema'
   - 'x-pack/solutions/observability/packages/kbn-scout-oblt'
+  - 'x-pack/solutions/observability/packages/kbn-session-replay-player'
   - 'x-pack/solutions/observability/packages/kbn-synthetics-forge'
   - 'x-pack/solutions/observability/packages/kbn-ts-type-check-oblt-cli'
   - 'x-pack/solutions/observability/packages/nav-icons'
@@ -1687,7 +1692,6 @@ packages:
   - 'x-pack/solutions/security/packages/data-table'
   - 'x-pack/solutions/security/packages/distribution-bar'
   - 'x-pack/solutions/security/packages/ecs-data-quality-dashboard'
-  - 'x-pack/solutions/security/packages/expandable-flyout'
   - 'x-pack/solutions/security/packages/features'
   - 'x-pack/solutions/security/packages/index-adapter'
   - 'x-pack/solutions/security/packages/kbn-alertzero-common'

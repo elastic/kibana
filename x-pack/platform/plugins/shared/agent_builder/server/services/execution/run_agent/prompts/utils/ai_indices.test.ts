@@ -63,8 +63,16 @@ describe('getAiIndicesInstructions', () => {
     );
   });
 
-  it('tells the agent not to call recall for unrelated requests', () => {
-    expect(render()).toContain('If no AI Index relates to the request, do not call `recall`.');
+  it('tells the agent not to call recall for unrelated requests, except to look up a memory', () => {
+    expect(render()).toContain(
+      'If no AI Index relates to the request, do not call `recall`, unless the user refers to something saved or learned in an earlier conversation.'
+    );
+  });
+
+  it("tells the agent that recall also returns the user's saved memories, after the KIs", () => {
+    expect(render()).toContain(
+      "`recall` also returns the current user's saved memories, after the KIs, with the source `session_memory`."
+    );
   });
 
   it('tells the agent to judge an AI Index with no description by its ID', () => {
@@ -119,7 +127,7 @@ describe('getAiIndicesInstructions', () => {
     const instructions = render();
 
     expect(instructions).toContain(
-      '`recall` returns the best-matching KIs only. To count or group KIs, or to filter them on exact field values such as type or tag, load the `ki-retrieval` skill.'
+      'From AI Indices it returns the best-matching KIs only. To count or group KIs, or to filter them on exact field values such as type or tag, load the `ki-retrieval` skill.'
     );
     expect(instructions.indexOf('call `recall`')).toBeLessThan(
       instructions.indexOf('load the `ki-retrieval` skill')
