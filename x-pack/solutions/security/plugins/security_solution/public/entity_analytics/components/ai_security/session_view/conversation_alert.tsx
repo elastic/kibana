@@ -91,7 +91,7 @@ export const ConversationAlert = ({
             <EuiButton
               size="s"
               fill={primary}
-              onClick={(event) =>
+              onClick={(event: React.MouseEvent<HTMLElement>) =>
                 returnToTrigger(
                   openDocumentFlyoutFromIndexAsChild(
                     {

@@ -290,7 +290,9 @@ const ProcessStepRow = memo(
                 iconType="commandLine"
                 size="xs"
                 aria-label={SESSION_VIEW_LINK}
-                onClick={(event) => onOpenProcessTree(step, event.currentTarget)}
+                onClick={(event: React.MouseEvent<HTMLElement>) =>
+                  onOpenProcessTree(step, event.currentTarget)
+                }
                 data-test-subj={AI_AGENT_TEST_IDS.sessionViewLink}
               />
             </EuiToolTip>

@@ -106,7 +106,7 @@ export const ConversationHeader = ({
                   <>
                     {accountEntityId ? (
                       <EuiLink
-                        onClick={(event) =>
+                        onClick={(event: React.MouseEvent<HTMLElement>) =>
                           openUser(event.currentTarget, {
                             userName: requesterEmail,
                             entityId: accountEntityId,
@@ -133,7 +133,7 @@ export const ConversationHeader = ({
                 title: t.RESOLVED_PERSON,
                 description: person ? (
                   <EuiLink
-                    onClick={(event) =>
+                    onClick={(event: React.MouseEvent<HTMLElement>) =>
                       openUser(event.currentTarget, {
                         userName: person.name,
                         entityId: person.entityId,
@@ -164,7 +164,7 @@ export const ConversationHeader = ({
                 description:
                   hostId && host ? (
                     <EuiLink
-                      onClick={(event) =>
+                      onClick={(event: React.MouseEvent<HTMLElement>) =>
                         openHost(event.currentTarget, {
                           hostName: host,
                           hit: buildDataTableRecord({
