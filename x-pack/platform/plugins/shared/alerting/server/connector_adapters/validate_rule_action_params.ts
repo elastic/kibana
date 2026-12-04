@@ -85,9 +85,14 @@ export const bulkValidateConnectorAdapterActionParamsWithLookup = async ({
     try {
       await validateRuleActionParams({ params, request });
     } catch (error) {
-      throw Boom.badRequest(
-        `Invalid system action params. System action type: ${connectorTypeId} - ${error.message}`
-      );
+      // Only invalid params become a params error; lookup failures keep their own status.
+      if (Boom.isBoom(error) && error.output.statusCode === 400) {
+        throw Boom.badRequest(
+          `Invalid system action params. System action type: ${connectorTypeId} - ${error.message}`
+        );
+      }
+
+      throw error;
     }
   }
 };

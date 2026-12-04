@@ -8,6 +8,7 @@
 import type { ActionsAuthorization, ActionsClient } from '@kbn/actions-plugin/server';
 import { createMockConnector } from '@kbn/actions-plugin/server/application/connector/mocks';
 import { actionsAuthorizationMock, actionsClientMock } from '@kbn/actions-plugin/server/mocks';
+import Boom from '@hapi/boom';
 import { schema } from '@kbn/config-schema';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { ConnectorAdapterRegistry } from '../connector_adapters/connector_adapter_registry';
@@ -487,7 +488,7 @@ describe('validateAndAuthorizeSystemActions', () => {
         ...connectorAdapter,
         validateRuleActionParams: jest
           .fn()
-          .mockRejectedValue(new Error('referenced object is missing')),
+          .mockRejectedValue(Boom.badRequest('referenced object is missing')),
       });
 
       await expect(
@@ -504,6 +505,27 @@ describe('validateAndAuthorizeSystemActions', () => {
           'Invalid system action params. System action type: .test - referenced object is missing',
         output: { statusCode: 400 },
       });
+    });
+
+    it.each([
+      ['an authorization error', Boom.forbidden('Unauthorized to get template')],
+      ['an unexpected error', new Error('Request timed out')],
+    ])('passes %s from the adapter validator through unchanged', async (_, error) => {
+      registry.register({
+        ...connectorAdapter,
+        validateRuleActionParams: jest.fn().mockRejectedValue(error),
+      });
+
+      await expect(
+        validateAndAuthorizeSystemActions({
+          connectorAdapterRegistry: registry,
+          systemActions,
+          actionsClient,
+          actionsAuthorization,
+          rule: { consumer: 'stackAlerts', producer: 'alerts' },
+          request,
+        })
+      ).rejects.toBe(error);
     });
 
     it('does not run the adapter validator when authorization fails', async () => {

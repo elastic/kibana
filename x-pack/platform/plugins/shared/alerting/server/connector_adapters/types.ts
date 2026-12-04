@@ -44,8 +44,9 @@ export interface ConnectorAdapter<
   /**
    * Optional asynchronous validation of the persisted action params, run when a
    * rule is created or updated, after the request is authorized. Use it for checks
-   * that need a lookup, such as verifying a referenced object exists. Throw to reject
-   * the save; the error message is returned to the caller as a bad request.
+   * that need a lookup, such as verifying a referenced object exists. Throw
+   * `Boom.badRequest` to reject invalid params; any other error, such as an
+   * authorization or transient storage failure, is passed through unchanged.
    */
   validateRuleActionParams?: (args: {
     params: RuleActionParams;

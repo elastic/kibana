@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import { LATEST_TEMPLATE_VERSION } from '../../../common/constants';
 import type { CasesClient } from '../../client';
 
@@ -30,6 +31,16 @@ export const validateRuleActionTemplate = async ({
     return;
   }
 
+  // Check the pin itself first: a historical version keeps its original owner, so it can be
+  // readable even when the latest version has moved to an owner the user cannot access.
+  const pinnedTemplate = await casesClient.templates.getTemplate(templateId, templateVersion, {
+    includeDeleted: false,
+  });
+
+  if (pinnedTemplate) {
+    return;
+  }
+
   const latestTemplate = await casesClient.templates.getTemplate(templateId, undefined, {
     includeDeleted: false,
   });
@@ -38,13 +49,7 @@ export const validateRuleActionTemplate = async ({
     return;
   }
 
-  const pinnedTemplate = await casesClient.templates.getTemplate(templateId, templateVersion, {
-    includeDeleted: false,
-  });
-
-  if (!pinnedTemplate) {
-    throw new Error(
-      `Template "${templateId}" has no version ${templateVersion}. Use a version between 1 and ${latestTemplate.attributes.templateVersion}, or "${LATEST_TEMPLATE_VERSION}".`
-    );
-  }
+  throw Boom.badRequest(
+    `Template "${templateId}" has no version ${templateVersion}. Use a version between 1 and ${latestTemplate.attributes.templateVersion}, or "${LATEST_TEMPLATE_VERSION}".`
+  );
 };

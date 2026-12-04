@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import Boom from '@hapi/boom';
 import type { CasesClient } from '../../client';
 import { validateRuleActionTemplate } from './validate_rule_action_template';
 
@@ -42,8 +43,30 @@ describe('validateRuleActionTemplate', () => {
     await expect(
       validateRuleActionTemplate({ casesClient, templateId: 'tmpl-1', templateVersion: '2' })
     ).resolves.toBeUndefined();
-    expect(getTemplate).toHaveBeenCalledWith('tmpl-1', undefined, { includeDeleted: false });
+    expect(getTemplate).toHaveBeenCalledTimes(1);
     expect(getTemplate).toHaveBeenCalledWith('tmpl-1', '2', { includeDeleted: false });
+  });
+
+  it('accepts an existing pin without reading the latest version', async () => {
+    // The latest version moved to an owner the user cannot read; the pinned one is still readable.
+    getTemplate.mockImplementation(async (_id: string, version?: string) => {
+      if (version === undefined) {
+        throw Boom.forbidden('Unauthorized to get template');
+      }
+      return templateSO(Number(version));
+    });
+
+    await expect(
+      validateRuleActionTemplate({ casesClient, templateId: 'tmpl-1', templateVersion: '1' })
+    ).resolves.toBeUndefined();
+  });
+
+  it('passes lookup errors through unchanged', async () => {
+    getTemplate.mockRejectedValue(Boom.forbidden('Unauthorized to get template'));
+
+    await expect(
+      validateRuleActionTemplate({ casesClient, templateId: 'tmpl-1', templateVersion: '1' })
+    ).rejects.toMatchObject({ output: { statusCode: 403 } });
   });
 
   it('rejects a pinned version the template does not have', async () => {
@@ -53,9 +76,10 @@ describe('validateRuleActionTemplate', () => {
 
     await expect(
       validateRuleActionTemplate({ casesClient, templateId: 'tmpl-1', templateVersion: '7' })
-    ).rejects.toThrow(
-      'Template "tmpl-1" has no version 7. Use a version between 1 and 3, or "latest".'
-    );
+    ).rejects.toMatchObject({
+      message: 'Template "tmpl-1" has no version 7. Use a version between 1 and 3, or "latest".',
+      output: { statusCode: 400 },
+    });
   });
 
   it('accepts a pinned version when the template itself no longer exists', async () => {
@@ -64,6 +88,6 @@ describe('validateRuleActionTemplate', () => {
     await expect(
       validateRuleActionTemplate({ casesClient, templateId: 'deleted', templateVersion: '2' })
     ).resolves.toBeUndefined();
-    expect(getTemplate).toHaveBeenCalledTimes(1);
+    expect(getTemplate).toHaveBeenCalledTimes(2);
   });
 });
