@@ -148,7 +148,7 @@ describe('FeatureSection — collapsible', () => {
       features={[makeFeatureItem(regularFeature)]}
       onEndpointsChange={jest.fn()}
       onEffortsChange={jest.fn()}
-      invalidEndpointIds={new Set()}
+      invalidEndpointIdsByTaskType={new Map()}
       deprecatedEndpointsMap={new Map()}
       globalDefaultId="default-id"
     />
