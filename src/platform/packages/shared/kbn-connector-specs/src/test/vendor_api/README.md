@@ -20,7 +20,7 @@ expect(mock.calls.flatMap(({ requestViolations }) => requestViolations)).toEqual
 
 Inputs are parsed with the action's schema first. Auth secrets the test leaves out get the auth type's defaults, or placeholders its schema accepts; `serviceAccountJson` gets a service account key with a throwaway RSA key, so GCP auth types can sign their JWTs. OAuth auth types get a fixed access token.
 
-`AuthContext` and `ActionContext` have an optional `fetchTestOnly`, set only by contract contexts (never in Kibana, where the global `fetch` is used). It exists so auth helpers that exchange tokens themselves, such as GCP's, can reach the mock, which answers token URLs. Do not use it for vendor calls: those must go through `client`, which applies Kibana's proxy and SSL settings. While a contract context configures its auth type or runs an action, the global `fetch` throws, so a request that bypasses the mock fails instead of reaching the network.
+Auth types and handlers that exchange tokens themselves, such as GCP's, send the exchange with the connector's axios client (the `AxiosInstance` an auth type configures, or the action's `client`), as they do vendor calls, so it applies Kibana's proxy and SSL settings and reaches the mock in a contract context. While a contract context configures its auth type or runs an action, the global `fetch` throws, so a request that bypasses the mock fails instead of reaching the network.
 
 ## Vendor API artifacts
 
@@ -637,6 +637,8 @@ node scripts/connector_emulate --all
 node scripts/connector_emulate --connector outlook,one_drive --fixtures outlook=scenarios/empty_inbox.json
 ```
 
-Each connector is answered from its own `vendor_api` folder and run fixtures. Give each one the credential `emulate-<id>`, such as `emulate-one_drive`, as its API key, token, Basic auth user or password, or OAuth client ID, so its requests reach it; the vendor hosts that several connectors call are listed on startup. [Several connectors](../../../../kbn-connector-emulate/README.md#several-connectors) describes the routing, `?connector=<id>` on the control endpoints, and running tests in parallel.
+Each connector is answered from its own `vendor_api` folder and run fixtures. Give each one the credential `emulate-<id>`, such as `emulate-one_drive`, as its API key, token, Basic auth user or password, or OAuth client ID, so its requests reach it; the vendor hosts that several connectors call are listed on startup.
+
+The emulator also answers the OAuth URLs of each connector's auth types (`connectorOAuthEndpoints`): the token and authorization URLs in their `defaults`, such as GitHub's or Slack's, Google's token URL for service accounts, and Microsoft Entra's for AKS. For a token or authorization URL the user enters, such as Outlook's `https://login.microsoftonline.com/<tenant>/oauth2/v2.0/token` or a Salesforce instance's, any URL works: a request no operation matches is answered as a token request when it posts a `grant_type`, or as an authorization request when it has `response_type`, `client_id` and `redirect_uri`. With the client ID `emulate-<id>`, the request and the tokens it gets reach the connector. `connector_oauth_endpoints.test.ts` sends each OAuth connector's token requests as Kibana would, and fails when one isn't answered. [Several connectors](../../../../kbn-connector-emulate/README.md#several-connectors) describes the routing, `?connector=<id>` on the control endpoints, and running tests in parallel.
 
 Start Kibana with `NODE_EXTRA_CA_CERTS` rather than the printed `customHostSettings`, which list every vendor host. Kibana has one `xpack.actions.proxyUrl`, so comparing the committed snapshots with the latest specs takes one emulator and one Kibana per `--spec`.

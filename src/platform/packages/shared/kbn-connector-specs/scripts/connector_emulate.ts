@@ -24,6 +24,10 @@ import { run } from '@kbn/dev-cli-runner';
 import { createFlagError } from '@kbn/dev-cli-errors';
 import { REPO_ROOT } from '@kbn/repo-info';
 import type { ToolingLog } from '@kbn/tooling-log';
+import {
+  connectorOAuthEndpoints,
+  oauthOrigins,
+} from '../src/test/vendor_api/connector_oauth_endpoints';
 import type { FoundConnector } from '../src/test/vendor_api/find_connector';
 import { listConnectors } from '../src/test/vendor_api/find_connector';
 import { fixedHttpsOrigins } from '../src/test/vendor_api/spec/fixed_https_origins';
@@ -243,8 +247,9 @@ run(
     let fixtureCount = 0;
     let recordingCount = 0;
 
-    for (const [index, { directory }] of found.entries()) {
+    for (const [index, { connector, directory }] of found.entries()) {
       const name = names[index];
+      const oauth = connectorOAuthEndpoints(connector);
 
       const { specs, pagination } = await loadVendorSpecs({
         directory,
@@ -272,9 +277,12 @@ run(
         // So GET /_mock/calls shows what Kibana sent and got, with secrets redacted.
         capture: true,
         onCall: (call) => logCall(log, call, single ? '' : `[${name}] `),
+        oauth,
       });
 
-      originsByConnector.set(name, fixedHttpsOrigins(specs));
+      originsByConnector.set(name, [
+        ...new Set([...fixedHttpsOrigins(specs), ...oauthOrigins(oauth)]),
+      ]);
 
       const specNames = Object.keys(specs).join(', ');
 
@@ -406,6 +414,10 @@ run(
 
       Recordings are responses captured from the real vendor API, which show how it really responds. A recording is
       served only while it fits the spec, so one that stops fitting shows the vendor's API has drifted.
+
+      The OAuth token and authorization URLs of each connector's auth types issue stub tokens, as do those its specs
+      declare. A token or authorization URL the user enters can be any URL: give the connector the OAuth client ID
+      emulate-<id>, and requests that read as token or authorization requests are answered as such.
 
       HTTPS traffic is decrypted with certificates from a local CA, so Kibana must trust that CA. Tests read and reset
       the logged calls through the endpoints under ${CONTROL_PATH}.`,
