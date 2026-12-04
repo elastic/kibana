@@ -24,7 +24,6 @@ const savingStep = createTestStep({
   ),
 });
 
-// A step that could save, but has no changes, so Continue only moves on.
 const untouchedStep = createTestStep({
   id: 'untouched',
   Content: ({ layout }) => (

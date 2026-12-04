@@ -12,10 +12,7 @@ import { dreamingStep } from './dreaming_step';
 import { getStartedStep } from './get_started_step';
 import { sourcesStep } from './sources_step';
 
-/**
- * The wizard's steps, in order. Continue on the last one finishes setup. Connect comes before
- * dreaming, so the agent's memories exist by the time dreaming first runs.
- */
+/** The wizard's steps, in order. */
 export const SETUP_WIZARD_STEPS: readonly SetupWizardStep[] = [
   getStartedStep,
   connectStep,

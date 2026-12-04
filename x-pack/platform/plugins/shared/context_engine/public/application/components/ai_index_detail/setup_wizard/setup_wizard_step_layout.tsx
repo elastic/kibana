@@ -60,9 +60,9 @@ const finishLabel = i18n.translate('xpack.contextEngine.setupWizard.finish', {
 interface SetupWizardStepLayoutProps extends SetupWizardStepLayoutControls {
   /** Left out: the step's own title. */
   title?: string;
-  /** False: the step's changes can't be saved, so Continue is off until the user fixes them. */
+  /** False: the changes can't be saved, so Continue is off. */
   canContinue?: boolean;
-  /** True once the user changed something in the step, so Continue saves it. */
+  /** True: Continue saves the changes first. */
   hasChanges?: boolean;
   /** Saves the step's changes on Continue. Resolves false when saving failed. */
   onSave?: () => Promise<boolean>;
@@ -165,8 +165,6 @@ export const SetupWizardStepLayout = ({
             </EuiFlexItem>
           )}
           <EuiFlexItem grow={false}>
-            {/* One button: it saves the step's changes first, if there are any. Untouched, it only
-                moves on, so every step can be passed without doing it. */}
             <EuiButton
               fill
               onClick={() => onContinue(hasChanges ? onSave : undefined)}

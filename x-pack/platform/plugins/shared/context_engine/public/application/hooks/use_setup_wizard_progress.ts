@@ -34,8 +34,7 @@ export const useSetupWizardProgress = ({
   isSetupWizardEnabled: boolean;
 }): UseSetupWizardProgressResult => {
   const canWrite = useCanWriteContextEngine();
-  // A managed AI index and a user who can't write never see the wizard, and without memory no step
-  // reads this data.
+  // A managed AI index never shows the wizard, and without memory no step reads this data.
   const enabled =
     isSetupWizardEnabled &&
     canWrite &&

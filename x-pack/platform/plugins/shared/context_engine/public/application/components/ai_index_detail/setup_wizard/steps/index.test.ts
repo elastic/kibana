@@ -26,7 +26,6 @@ describe('SETUP_WIZARD_STEPS', () => {
     expect(SETUP_WIZARD_STEPS[0]).toBe(getStartedStep);
   });
 
-  // Connect comes before dreaming, so the agent's memories exist by the time dreaming first runs.
   it('has the steps in order', () => {
     expect(SETUP_WIZARD_STEPS.map(({ id }) => id)).toEqual([
       getStartedStep.id,

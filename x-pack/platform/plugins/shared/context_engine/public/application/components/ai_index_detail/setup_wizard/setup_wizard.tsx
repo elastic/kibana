@@ -146,10 +146,6 @@ export const SetupWizard = ({
     }
   };
 
-  /**
-   * The steps before the current one are ticked, done or skipped: the ticks show how far the user
-   * got, not what they set up.
-   */
   const stepsBar: EuiStepsHorizontalProps['steps'] = steps.map(({ id, texts }, stepIndex) => ({
     title: texts.stepTitle,
     status: getStepStatus(stepIndex, currentIndex),

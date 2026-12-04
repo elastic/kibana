@@ -13,7 +13,6 @@ export interface AiIndexOnboardingPromptParams {
   isMemoryEnabled: boolean;
 }
 
-// The page confirms the first real memory for this AI index when it arrives.
 const MEMORY_SETUP_STEP = `
 Right after that check works, ask the user for one thing about this project that is worth remembering for later work. Save the answer with \`platform_context_engine_remember\`. Do not save made-up or test content. The Kibana page confirms when this memory arrives. If the call fails, tell the user why.
 `;

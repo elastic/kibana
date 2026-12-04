@@ -68,11 +68,9 @@ const ebtAction = {
     SELECT_AGENT_TAB: 'select_agent_tab',
   },
   setupWizard: {
-    /** Moves on without saving: the step was left as it was. */
     CONTINUE: 'setup_wizard_continue',
     SAVE_AND_CONTINUE: 'setup_wizard_save_and_continue',
     BACK: 'setup_wizard_back',
-    /** Finishes setup without saving the last step. */
     FINISH: 'setup_wizard_finish',
     SAVE_AND_FINISH: 'setup_wizard_save_and_finish',
     EXIT: 'setup_wizard_exit',

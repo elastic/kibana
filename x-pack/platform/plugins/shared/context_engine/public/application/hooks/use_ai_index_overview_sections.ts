@@ -16,7 +16,7 @@ interface UseAiIndexOverviewSectionsParams {
 
 export interface AiIndexOverviewSections {
   hideEditControls: boolean;
-  /** Not managed, loaded and 0 knowledge documents: only the connect panel, no empty sections. */
+  /** Not managed, loaded and 0 knowledge documents. */
   showNoDocsOverview: boolean;
   /** The connect agent panel on the full Overview. The no docs Overview always shows it. */
   showOnboardingPanel: boolean;
@@ -39,7 +39,6 @@ export const useAiIndexOverviewSections = ({
   return {
     hideEditControls: isLoading || isManaged,
     showNoDocsOverview,
-    // Every AI index an agent can write to keeps the panel, so another agent can connect anytime.
     showOnboardingPanel: !showNoDocsOverview && !isManaged && !isLoading,
     showAutomationsPanel: isManaged || isLoading || hasSources || hasAutomations,
   };

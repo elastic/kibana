@@ -361,7 +361,6 @@ export const AiIndexDetailPage = () => {
   const connectAgentPanel = (
     <ConnectAgentPanel
       prompt={onboardingPrompt}
-      // Unknown while the check loads, so the success message doesn't pop in and get read out.
       hasMemory={
         agentConnection.status === 'loading' ? undefined : agentConnection.status === 'connected'
       }

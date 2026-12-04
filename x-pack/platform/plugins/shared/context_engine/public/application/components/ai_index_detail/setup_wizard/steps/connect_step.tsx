@@ -31,7 +31,6 @@ const ConnectStepContent = ({ aiIndex, layout }: SetupWizardStepContentProps) =>
 
   return (
     <SetupWizardStepLayout {...layout}>
-      {/* The step is done once the agent's first memory arrives. */}
       <ConnectAgentPanel
         prompt={prompt}
         hasMemory={layout.isDone}
@@ -60,7 +59,7 @@ export const connectStep: SetupWizardStep = {
     }),
   },
   getDocsLink: ({ overview }) => overview,
-  // The first memory an agent saves shows it is connected. Without memory it is never done.
+  // The first memory an agent saves shows it is connected. Without memory it can never be done.
   isDone: ({ hasSessionMemory }) => hasSessionMemory,
   isOptional: true,
   Content: ConnectStepContent,

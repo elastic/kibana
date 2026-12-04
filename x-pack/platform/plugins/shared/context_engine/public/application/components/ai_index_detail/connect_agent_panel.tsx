@@ -34,7 +34,7 @@ interface ConnectAgentTab {
   description: string;
 }
 
-// Both tabs copy the same prompt for now. Each kind of agent gets its own prompt later.
+// Both tabs share one prompt for now.
 const tabs: readonly ConnectAgentTab[] = [
   {
     id: 'ownAgent',
@@ -87,7 +87,7 @@ const memoryReceivedText = i18n.translate(
 
 interface ConnectAgentPanelProps {
   prompt: string;
-  /** The user's agent saved a memory for this AI index, from any tab. Undefined while it loads. */
+  /** Undefined while the memory check loads. */
   hasMemory: boolean | undefined;
   /** `standalone`: own bordered panel with a title. `embedded`: body only, for the setup wizard. */
   variant?: 'standalone' | 'embedded';
@@ -105,7 +105,7 @@ export const ConnectAgentPanel = ({
   const [selectedTabId, setSelectedTabId] = useState<ConnectAgentTabId>(tabs[0].id);
   const selectedTab = tabs.find(({ id }) => id === selectedTabId) ?? tabs[0];
   const tabPanelId = useGeneratedHtmlId({ prefix: 'contextOnboardingAgentTabPanel' });
-  // Read out only when the memory arrives while the panel is open, not on every visit.
+  // Announce only a memory that arrives while the panel is open.
   const [hasSeenNoMemory, setHasSeenNoMemory] = useState(hasMemory === false);
   if (!hasSeenNoMemory && hasMemory === false) {
     setHasSeenNoMemory(true);
@@ -180,7 +180,6 @@ export const ConnectAgentPanel = ({
     </EuiPanel>
   );
 
-  // Outside the tabs: a memory from any kind of agent counts.
   const memoryReceived = hasMemory && (
     <>
       <EuiSpacer size="m" />
