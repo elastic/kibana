@@ -16,6 +16,7 @@ import * as editableTitleStories from './src/title_area/title_area.stories';
 import * as appBadgeStories from './app_badge.stories';
 import * as appHeaderDescriptionStories from './app_header_description.stories';
 import * as appHeaderMetadataStories from './app_header_metadata.stories';
+import * as appHeaderStatusSummaryStories from './app_header_status_summary.stories';
 
 describe('app header stories', () => {
   const suites = {
@@ -24,6 +25,7 @@ describe('app header stories', () => {
     'App Badge': composeStories(appBadgeStories),
     'App Header Description': composeStories(appHeaderDescriptionStories),
     'App Header Metadata': composeStories(appHeaderMetadataStories),
+    'App Header Status Summary': composeStories(appHeaderStatusSummaryStories),
   };
 
   for (const [group, stories] of Object.entries(suites)) {
