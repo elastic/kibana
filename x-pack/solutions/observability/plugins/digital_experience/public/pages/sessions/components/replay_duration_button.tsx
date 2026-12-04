@@ -6,7 +6,7 @@
  */
 
 import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { EuiButton, EuiLoadingSpinner, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import { EuiButton, EuiLoadingSpinner, EuiText, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import { useAbortableAsync } from '@kbn/react-hooks';
@@ -30,6 +30,11 @@ const playLabel = (duration: string): string =>
     defaultMessage: 'Play the replay of this session, {duration} long',
     values: { duration },
   });
+
+const PREVIEW_UNAVAILABLE = i18n.translate(
+  'xpack.digitalExperience.sessions.table.replayPreviewUnavailable',
+  { defaultMessage: 'Preview unavailable' }
+);
 
 // Moving the pointer down a table crosses many rows; the preview is fetched only for the one the
 // pointer rests on.
@@ -63,7 +68,7 @@ function ReplayPreview({
   // Read through a ref so that storing the result does not run the request effect again.
   const loadedRef = useRef(loaded);
   loadedRef.current = loaded;
-  const { loading } = useAbortableAsync(
+  const { loading, error } = useAbortableAsync(
     async ({ signal }) => {
       if (!intended || loadedRef.current !== undefined) {
         return;
@@ -88,7 +93,15 @@ function ReplayPreview({
       }}
       data-test-subj="digitalExperienceSessionReplayPreview"
     >
-      {loaded === undefined && (loading || !intended) ? (
+      {loaded === undefined && error ? (
+        <EuiText
+          size="s"
+          color="subdued"
+          data-test-subj="digitalExperienceSessionReplayPreviewError"
+        >
+          {PREVIEW_UNAVAILABLE}
+        </EuiText>
+      ) : loaded === undefined && (loading || !intended) ? (
         <EuiLoadingSpinner size="l" />
       ) : (
         <Suspense fallback={<EuiLoadingSpinner size="l" />}>

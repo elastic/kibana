@@ -98,6 +98,28 @@ describe('ReplayDurationButton', () => {
     expect(await screen.findByTestId('thumbnail')).toHaveAttribute('data-drawn', 'false');
   });
 
+  it('says the preview is unavailable when the read fails, and reads again on the next hover', async () => {
+    mockFetch.mockRejectedValueOnce(new Error('boom'));
+    renderButton();
+    hover();
+
+    expect(
+      await screen.findByTestId('digitalExperienceSessionReplayPreviewError')
+    ).toHaveTextContent('Preview unavailable');
+    expect(screen.queryByTestId('thumbnail')).not.toBeInTheDocument();
+
+    fireEvent.mouseOut(screen.getByTestId('digitalExperienceSessionPlayReplay'));
+    await waitFor(() =>
+      expect(
+        screen.queryByTestId('digitalExperienceSessionReplayPreviewError')
+      ).not.toBeInTheDocument()
+    );
+    hover();
+
+    expect(await screen.findByTestId('thumbnail')).toHaveAttribute('data-drawn', 'true');
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+  });
+
   it('reads the page once for several hovers', async () => {
     renderButton();
     hover();
