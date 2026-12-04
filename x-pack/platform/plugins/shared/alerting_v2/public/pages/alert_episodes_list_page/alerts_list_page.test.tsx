@@ -54,24 +54,33 @@ jest.mock('@kbn/core-di-browser', () => {
 jest.mock('@kbn/unified-data-table', () => ({
   DataLoadingState: { loading: 'loading', loaded: 'loaded' },
   ROWS_HEIGHT_OPTIONS: { auto: -1, single: 1, default: 3 },
+  RowHeightSettings: jest.fn(() => null),
   // The page injects the episode count + reset-filters controls via the toolbar's leftSide.
   // Render the custom toolbar (and have the toolbar builder render its leftSide) so those
   // controls end up in the DOM and stay reactive to the page's filter state.
   UnifiedDataTable: jest.fn(
     (props: {
+      externalAdditionalControls?: React.ReactNode;
       renderCustomToolbar?: (toolbar: {
         toolbarProps: Record<string, unknown>;
         gridProps: Record<string, unknown>;
       }) => React.ReactNode;
     }) =>
       props.renderCustomToolbar
-        ? props.renderCustomToolbar({ toolbarProps: {}, gridProps: {} })
+        ? props.renderCustomToolbar({
+            toolbarProps: {},
+            gridProps: { additionalControls: props.externalAdditionalControls },
+          })
         : null
   ),
   getRenderCustomToolbarWithElements: jest.fn(
     ({ leftSide }: { leftSide: React.ReactNode }) =>
-      () =>
-        leftSide
+      ({ gridProps }: { gridProps?: { additionalControls?: React.ReactNode } }) => (
+        <>
+          {leftSide}
+          {gridProps?.additionalControls}
+        </>
+      )
   ),
   getRowHeight: jest.fn(() => 3),
 }));
@@ -864,5 +873,32 @@ describe('manageRulesHref override', () => {
 
     const manageRulesLink = await screen.findByTestId('alertingV2EpisodesListManageRules');
     expect(manageRulesLink).toHaveAttribute('href', '/mock-locator-url');
+  });
+});
+
+describe('AlertsListPage grouping', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockCapabilities = WRITE_CAPABILITIES;
+    mockCreateEpisodeActions.mockReturnValue([]);
+    jest.mocked(useAlertingEpisodesDataView).mockReturnValue(mockDataView as any);
+    jest.mocked(fetchAlertingEpisodes).mockResolvedValue(mockEpisodes as any);
+    jest.mocked(fetchClassicAlertsAsEpisodes).mockResolvedValue([]);
+    mockHttpGet();
+    mockHttp.post.mockResolvedValue({ rules: [] });
+  });
+
+  it('switches into grouped view when selecting a group-by option from the toolbar', async () => {
+    renderPage();
+
+    const selectorButton = await screen.findByTestId('episodesGroupBySelectorButton');
+    expect(selectorButton).toHaveTextContent('Group by');
+
+    await userEvent.click(selectorButton);
+    await userEvent.click(await screen.findByTestId('episodesGroupByOption-rule'));
+
+    expect(await screen.findByTestId('episodesCascadeView')).toBeInTheDocument();
+    expect(screen.getByTestId('alertEpisodesGroupCount')).toHaveTextContent('3 groups');
+    expect(screen.getByTestId('episodesGroupBySelectorButton')).toHaveTextContent('Group by1');
   });
 });

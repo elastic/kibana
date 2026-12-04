@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import type { EpisodesSortState } from '@kbn/alerting-v2-common-queries';
+import { normalizeGroupByFields } from '@kbn/alerting-v2-episodes-ui/utils/episode_grouping';
 import type { Storage } from '@kbn/kibana-utils-browser';
 import { createKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import deepEqual from 'fast-deep-equal';
@@ -110,6 +111,11 @@ export const useEpisodesTableConfig = (storage: Storage) => {
     [updateConfig]
   );
 
+  const setGroupBy = useCallback(
+    (groupBy: string[]) => updateConfig({ groupBy: normalizeGroupByFields(groupBy) }),
+    [updateConfig]
+  );
+
   const resetToDefaults = useCallback(
     () => updateConfig(DEFAULT_EPISODES_TABLE_CONFIG),
     [updateConfig]
@@ -120,10 +126,12 @@ export const useEpisodesTableConfig = (storage: Storage) => {
     sort: config.sort,
     rowHeight: config.rowHeight,
     columnSettings: config.columnSettings,
+    groupBy: config.groupBy,
     setVisibleColumns,
     setSort,
     setRowHeight,
     onResize,
+    setGroupBy,
     resetToDefaults,
   };
 };

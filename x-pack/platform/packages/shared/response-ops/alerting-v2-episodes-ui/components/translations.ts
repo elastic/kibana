@@ -336,6 +336,13 @@ export const EPISODES_LIST_ITEM_COUNT_CAPPED_TOOLTIP = (count: number) =>
     values: { count },
   });
 
+export const EPISODES_LIST_ROW_HEIGHT_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.rowHeightLabel',
+  {
+    defaultMessage: 'Body cell lines',
+  }
+);
+
 /** --- Episodes grouping --- */
 export const EPISODES_GROUP_BY_OPTION_RULE = i18n.translate(
   'xpack.alertingV2EpisodesUi.episodes.grouping.ruleDropDownOptionLabel',

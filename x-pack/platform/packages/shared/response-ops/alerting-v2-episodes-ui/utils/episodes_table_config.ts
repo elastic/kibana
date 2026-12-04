@@ -7,6 +7,7 @@
 
 import { lazySchema, z } from '@kbn/zod';
 import { ROWS_HEIGHT_OPTIONS } from '@kbn/unified-data-table';
+import { MAX_GROUPING_LEVELS, normalizeGroupByFields } from './episode_grouping';
 
 const episodesTableColumnSettingSchema = lazySchema(() =>
   z.object({
@@ -19,6 +20,13 @@ const episodesTableColumnSettingSchema = lazySchema(() =>
 // localStorage, so an unbounded check would let a bad value render absurdly tall rows. Mirrors
 // @kbn/unified-data-table's `isValidRowHeight`, which isn't exported for reuse.
 const rowHeightSchema = lazySchema(() => z.number().int().min(-1).max(20));
+
+const groupBySchema = lazySchema(() =>
+  z
+    .array(z.string().trim().min(1))
+    .max(MAX_GROUPING_LEVELS)
+    .transform((fields) => normalizeGroupByFields(fields))
+);
 
 /**
  * One field per persisted display option. Add more fields here as more options are persisted —
@@ -33,11 +41,14 @@ export const episodesTableConfigSchema = lazySchema(() =>
     }),
     rowHeight: rowHeightSchema,
     columnSettings: z.record(z.string(), episodesTableColumnSettingSchema),
+    groupBy: groupBySchema,
   })
 );
 
 export type EpisodesTableConfig = z.infer<typeof episodesTableConfigSchema>;
 export type EpisodesTableColumnSettings = EpisodesTableConfig['columnSettings'];
+
+export const DEFAULT_EPISODES_TABLE_GROUP_BY: string[] = [];
 
 /** Always shown as the first column; not part of the column selection. */
 export const EPISODES_TABLE_TIME_COLUMN_ID = '@timestamp';
@@ -107,4 +118,5 @@ export const DEFAULT_EPISODES_TABLE_CONFIG: EpisodesTableConfig = {
   sort: DEFAULT_EPISODES_TABLE_SORT,
   rowHeight: ROWS_HEIGHT_OPTIONS.default,
   columnSettings: DEFAULT_EPISODES_TABLE_COLUMN_SETTINGS,
+  groupBy: DEFAULT_EPISODES_TABLE_GROUP_BY,
 };

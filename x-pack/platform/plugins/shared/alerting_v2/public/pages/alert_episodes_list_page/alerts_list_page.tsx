@@ -21,6 +21,7 @@ import { css } from '@emotion/react';
 import deepEqual from 'fast-deep-equal';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { useFetchAlertingEpisodesQuery } from '@kbn/alerting-v2-episodes-ui/hooks/use_fetch_alerting_episodes_query';
+import { getExtraClassicSourceFields } from '@kbn/alerting-v2-episodes-ui/utils/episode_grouping';
 import { ALERT_EPISODES_LIST_PAGE_SIZE } from '@kbn/alerting-v2-episodes-ui/constants';
 import { useInvalidateEpisodeQueries } from '@kbn/alerting-v2-episodes-ui/hooks/use_invalidate_episode_queries';
 import { useAlertingRulesCache } from '@kbn/alerting-v2-episodes-ui/hooks/use_alerting_rules_cache';
@@ -89,11 +90,15 @@ export const AlertsListPage = () => {
     sort: sortState,
     rowHeight,
     columnSettings,
+    groupBy,
     setVisibleColumns,
     setSort,
     setRowHeight,
     onResize,
+    setGroupBy,
   } = useEpisodesTableConfig(services.storage);
+
+  const extraSourceFields = useMemo(() => getExtraClassicSourceFields(groupBy), [groupBy]);
 
   const {
     data: episodesData,
@@ -105,6 +110,7 @@ export const AlertsListPage = () => {
     filterState: queryFilterState,
     sortState,
     timeRange,
+    ...(extraSourceFields.length > 0 ? { extraSourceFields } : {}),
   });
 
   const ruleIds = useMemo(
@@ -262,6 +268,8 @@ export const AlertsListPage = () => {
                 onRowHeightChange={setRowHeight}
                 columnSettings={columnSettings}
                 onColumnResize={onResize}
+                groupBy={groupBy}
+                onGroupByChange={setGroupBy}
                 renderAdditionalToolbarControls={renderResetFilters}
               />
             </EuiFlexItem>
