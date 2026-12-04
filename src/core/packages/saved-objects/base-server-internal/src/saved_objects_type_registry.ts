@@ -148,7 +148,7 @@ export class SavedObjectTypeRegistry implements ISavedObjectTypeRegistryInternal
   public supportsAccessControl(type: string): boolean {
     return this.types.get(type)?.supportsAccessControl ?? false;
   }
-  
+
   /** {@inheritDoc ISavedObjectTypeRegistry.getAccessPolicy} */
   public getAccessPolicy(type: string) {
     return this.types.get(type)?.accessPolicy;
