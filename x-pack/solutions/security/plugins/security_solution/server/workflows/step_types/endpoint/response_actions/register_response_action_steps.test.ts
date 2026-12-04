@@ -8,7 +8,7 @@
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
-import { createMockEndpointAppContextService } from '../../../endpoint/mocks';
+import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';
 import { registerResponseActionWorkflowSteps } from './register_response_action_steps';
 
 describe('register_response_action_steps (server)', () => {

@@ -8,8 +8,8 @@
 import type { KibanaRequest } from '@kbn/core/server';
 import type { ProductFeatureKeyType } from '@kbn/security-solution-features';
 import type { ExecutionError } from '@kbn/workflows/server';
-import type { EndpointAuthz } from '../../../../../common/endpoint/types/authz';
-import type { EndpointAppContextService } from '../../../../endpoint/endpoint_app_context_services';
+import type { EndpointAuthz } from '../../../../../../common/endpoint/types/authz';
+import type { EndpointAppContextService } from '../../../../../endpoint/endpoint_app_context_services';
 import { toResponseActionExecutionError } from './errors';
 
 export interface ResponseActionRequirements {

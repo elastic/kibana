@@ -8,7 +8,7 @@
 import {
   RESPONSE_ACTION_STEP_KINDS,
   RESPONSE_ACTION_STEP_WAIT_TIMEOUT_LIMITS,
-} from '../../../../common/workflows/step_types/response_actions/constants';
+} from '../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import {
   RESPONSE_ACTION_STEP_POLL_CEILINGS,
   RESPONSE_ACTION_STEP_POLL_POLICY,

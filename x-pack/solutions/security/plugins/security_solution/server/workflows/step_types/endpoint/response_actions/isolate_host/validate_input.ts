@@ -7,22 +7,21 @@
 
 import type { z } from '@kbn/zod/v4';
 import type { ExecutionError } from '@kbn/workflows/server';
-import type { ResponseActionStepKind } from '../../../../../common/workflows/step_types/response_actions/constants';
+import type { ResponseActionStepKind } from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import {
   RESPONSE_ACTION_STEP_DEFAULT_AGENT_TYPE,
   RESPONSE_ACTION_STEP_SUPPORTED_AGENT_TYPES,
   RESPONSE_ACTION_STEP_WAIT_TIMEOUT_LIMITS,
-} from '../../../../../common/workflows/step_types/response_actions/constants';
+} from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import {
   InvalidWaitTimeoutError,
   parseWaitTimeoutMs,
-} from '../../../../../common/workflows/step_types/response_actions/helpers';
-import type { ResponseActionStepCommonInput } from '../../../../../common/workflows/step_types/response_actions/schemas';
+} from '../../../../../../common/workflows/step_types/endpoint/response_actions/helpers';
+import type { ResponseActionStepCommonInput } from '../../../../../../common/workflows/step_types/endpoint/response_actions/schemas';
 import { toResponseActionExecutionError } from './errors';
 
 export interface ValidatedResponseActionInput {
   endpointIds: string[];
-  agentType: 'endpoint';
   waitMs: number;
   body: {
     endpoint_ids: string[];
@@ -86,7 +85,6 @@ export const validateResponseActionInput = (
 
   return {
     endpointIds,
-    agentType: RESPONSE_ACTION_STEP_DEFAULT_AGENT_TYPE,
     waitMs,
     body: {
       endpoint_ids: endpointIds,

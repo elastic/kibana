@@ -8,17 +8,17 @@
 import type { z } from '@kbn/zod/v4';
 import type { PollHandlerContext } from '@kbn/workflows-extensions/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
-import { ACTION_DETAILS_ROUTE } from '../../../../../common/endpoint/constants';
-import { RESPONSE_ACTION_AGENT_TYPE } from '../../../../../common/endpoint/service/response_actions/constants';
-import type { ActionDetails } from '../../../../../common/endpoint/types/actions';
+import { ACTION_DETAILS_ROUTE } from '../../../../../../common/endpoint/constants';
+import { RESPONSE_ACTION_AGENT_TYPE } from '../../../../../../common/endpoint/service/response_actions/constants';
+import type { ActionDetails } from '../../../../../../common/endpoint/types/actions';
 import {
   toEndpointResults,
   deriveStepStatus,
-} from '../../../../../common/workflows/step_types/response_actions/helpers';
+} from '../../../../../../common/workflows/step_types/endpoint/response_actions/helpers';
 import type {
   ResponseActionStepCommonInput,
   ResponseActionStepOutput,
-} from '../../../../../common/workflows/step_types/response_actions/schemas';
+} from '../../../../../../common/workflows/step_types/endpoint/response_actions/schemas';
 import { RESPONSE_ACTION_STEP_POLL_POLICY } from '../poll_settings';
 import { RESPONSE_ACTION_API_HEADERS } from './dispatch';
 import type { ResponseActionStepState, responseActionStepStateSchema } from './dispatch';

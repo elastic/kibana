@@ -51,6 +51,7 @@ describe('isolate_host_step_common', () => {
       expect(details).toContain('on-failure.retry');
       expect(details).toContain("don't use either on this step");
       expect(details).toContain('settings.concurrency');
+      expect(details).toContain('Security (Read)');
       expect(details).toContain('Host Isolation (All)');
       expect(details).toContain('Response Actions History (Read)');
       expect(details).toContain('Platinum or higher');

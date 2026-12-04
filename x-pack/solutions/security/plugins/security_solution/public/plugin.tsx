@@ -109,7 +109,7 @@ import { registerRulesFlyoutGroupedAttachment } from './agent_builder/attachment
 import type { SecurityCanvasEmbeddedBundle } from './agent_builder/components/security_redux_embedded_provider';
 import { registerWorkflowSteps } from './workflows/step_types';
 import { registerEndpointWorkflowSteps } from './workflows/step_types/endpoint/register_workflow_steps';
-import { registerResponseActionWorkflowSteps } from './workflows/step_types/response_actions/register_response_action_steps';
+import { registerResponseActionWorkflowSteps } from './workflows/step_types/endpoint/response_actions/register_response_action_steps';
 import { registerSecurityWorkflowTriggers } from './workflows/triggers';
 import { registerThreatIntelWorkflowSteps } from './threat_intel/workflows/step_types';
 import { flyoutV2DocViewerStateSchema } from './flyout_v2/shared/url_state/flyout_v2_doc_viewer_state_schema';

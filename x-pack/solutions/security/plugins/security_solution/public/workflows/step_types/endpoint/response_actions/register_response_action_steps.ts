@@ -10,7 +10,7 @@ import type { Observable } from 'rxjs';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
 import type { ProductFeatureKeyType } from '@kbn/security-solution-features';
 import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
-import type { ExperimentalFeatures } from '../../../../common/experimental_features';
+import type { ExperimentalFeatures } from '../../../../../common/experimental_features';
 
 export interface RegisterResponseActionWorkflowStepsDeps {
   experimentalFeatures: Pick<ExperimentalFeatures, 'responseActionsWorkflowStepsEnabled'>;

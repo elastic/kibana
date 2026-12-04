@@ -7,8 +7,8 @@
 
 import { httpServerMock } from '@kbn/core/server/mocks';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
-import { getEndpointAuthzInitialStateMock } from '../../../../../common/endpoint/service/authz/mocks';
-import { createMockEndpointAppContextService } from '../../../../endpoint/mocks';
+import { getEndpointAuthzInitialStateMock } from '../../../../../../common/endpoint/service/authz/mocks';
+import { createMockEndpointAppContextService } from '../../../../../endpoint/mocks';
 import { runResponseActionPreflight } from './preflight';
 import type { ResponseActionRequirements } from './preflight';
 

@@ -10,9 +10,9 @@ import type { ServerPollStepDefinition } from '@kbn/workflows-extensions/server'
 import { ExecutionError } from '@kbn/workflows/server';
 import { createPollServerStepDefinition } from '@kbn/workflows-extensions/server';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
-import { ISOLATE_HOST_ROUTE_V2 } from '../../../../../common/endpoint/constants';
-import { isolateHostStepCommonDefinition } from '../../../../../common/workflows/step_types/response_actions/isolate_host/isolate_host_step_common';
-import type { EndpointAppContextService } from '../../../../endpoint/endpoint_app_context_services';
+import { ISOLATE_HOST_ROUTE_V2 } from '../../../../../../common/endpoint/constants';
+import { isolateHostStepCommonDefinition } from '../../../../../../common/workflows/step_types/endpoint/response_actions/isolate_host/isolate_host_step_common';
+import type { EndpointAppContextService } from '../../../../../endpoint/endpoint_app_context_services';
 import {
   RESPONSE_ACTION_STEP_POLL_POLICY,
   RESPONSE_ACTION_STEP_POLL_CEILINGS,

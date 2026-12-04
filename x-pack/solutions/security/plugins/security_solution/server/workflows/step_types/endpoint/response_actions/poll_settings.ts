@@ -6,7 +6,7 @@
  */
 
 import type { PollCeilings, PollPolicy } from '@kbn/workflows-extensions/server';
-import type { ResponseActionStepKind } from '../../../../common/workflows/step_types/response_actions/constants';
+import type { ResponseActionStepKind } from '../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 
 /** Poll policy shared by all response action steps. */
 export const RESPONSE_ACTION_STEP_POLL_POLICY: Readonly<

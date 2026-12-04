@@ -7,9 +7,9 @@
 
 import { ExecutionError } from '@kbn/workflows/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
-import { RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES } from '../../../../../common/workflows/step_types/response_actions/constants';
-import { HOST_NOT_ENROLLED } from '../../../../endpoint/services/actions/clients/lib/base_response_actions_client';
-import { buildActionNotFoundMessage } from '../../../../endpoint/services/actions/action_details_by_id';
+import { RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES } from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
+import { HOST_NOT_ENROLLED } from '../../../../../endpoint/services/actions/clients/lib/base_response_actions_client';
+import { buildActionNotFoundMessage } from '../../../../../endpoint/services/actions/action_details_by_id';
 import { mapDispatchError, toResponseActionExecutionError } from './errors';
 
 const options = { stepId: 'security.isolateHost', privilege: 'canIsolateHost' };

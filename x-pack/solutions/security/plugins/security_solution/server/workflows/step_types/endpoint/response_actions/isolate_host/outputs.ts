@@ -8,12 +8,12 @@
 import type {
   ResponseActionStepStatus,
   ResponseActionStepOutputErrorCode,
-} from '../../../../../common/workflows/step_types/response_actions/constants';
+} from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
 import type {
   ResponseActionStepEndpointResult,
   ResponseActionStepOutput,
-} from '../../../../../common/workflows/step_types/response_actions/schemas';
-import { toEndpointResults } from '../../../../../common/workflows/step_types/response_actions/helpers';
+} from '../../../../../../common/workflows/step_types/endpoint/response_actions/schemas';
+import { toEndpointResults } from '../../../../../../common/workflows/step_types/endpoint/response_actions/helpers';
 import type { ResponseActionStepState } from './dispatch';
 
 export const buildFallbackResults = ({

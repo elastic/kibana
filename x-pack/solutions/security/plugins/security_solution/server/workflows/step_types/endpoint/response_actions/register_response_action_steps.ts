@@ -8,9 +8,9 @@
 import type { Logger } from '@kbn/core/server';
 import { ProductFeatureSecurityKey } from '@kbn/security-solution-features/keys';
 import type { WorkflowsExtensionsServerPluginSetup } from '@kbn/workflows-extensions/server';
-import type { ExperimentalFeatures } from '../../../../common/experimental_features';
-import type { EndpointAppContextService } from '../../../endpoint/endpoint_app_context_services';
-import type { ProductFeaturesService } from '../../../lib/product_features_service/product_features_service';
+import type { ExperimentalFeatures } from '../../../../../common/experimental_features';
+import type { EndpointAppContextService } from '../../../../endpoint/endpoint_app_context_services';
+import type { ProductFeaturesService } from '../../../../lib/product_features_service/product_features_service';
 import { createIsolateHostStepDefinition } from './isolate_host/isolate_host_step';
 
 export interface RegisterResponseActionWorkflowStepsDeps {

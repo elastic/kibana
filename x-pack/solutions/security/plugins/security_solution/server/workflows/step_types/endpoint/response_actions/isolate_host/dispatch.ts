@@ -11,11 +11,11 @@ import type { StepHandlerContext } from '@kbn/workflows-extensions/server';
 import {
   RESPONSE_ACTION_ID_MAX_LENGTH,
   RESPONSE_ACTION_ENDPOINT_IDS_MAX_SIZE,
-} from '../../../../../common/endpoint/service/response_actions/constants';
-import { RESPONSE_ACTION_STEP_MAX_TIMESTAMP_LENGTH } from '../../../../../common/workflows/step_types/response_actions/constants';
-import { responseActionStepEndpointResultSchema } from '../../../../../common/workflows/step_types/response_actions/schemas';
-import type { ResponseActionStepOutput } from '../../../../../common/workflows/step_types/response_actions/schemas';
-import type { ActionDetails } from '../../../../../common/endpoint/types/actions';
+} from '../../../../../../common/endpoint/service/response_actions/constants';
+import { RESPONSE_ACTION_STEP_MAX_TIMESTAMP_LENGTH } from '../../../../../../common/workflows/step_types/endpoint/response_actions/constants';
+import { responseActionStepEndpointResultSchema } from '../../../../../../common/workflows/step_types/endpoint/response_actions/schemas';
+import type { ResponseActionStepOutput } from '../../../../../../common/workflows/step_types/endpoint/response_actions/schemas';
+import type { ActionDetails } from '../../../../../../common/endpoint/types/actions';
 import type { ValidatedResponseActionInput } from './validate_input';
 import { mapDispatchError } from './errors';
 import { buildUnconfirmedOutput } from './outputs';

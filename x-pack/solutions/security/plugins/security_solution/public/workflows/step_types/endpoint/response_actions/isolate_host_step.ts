@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { createPublicStepDefinition } from '@kbn/workflows-extensions/public';
-import { isolateHostStepCommonDefinition } from '../../../../common/workflows/step_types/response_actions/isolate_host/isolate_host_step_common';
+import { isolateHostStepCommonDefinition } from '../../../../../common/workflows/step_types/endpoint/response_actions/isolate_host/isolate_host_step_common';
 
 export const isolateHostStepDefinition = createPublicStepDefinition({
   ...isolateHostStepCommonDefinition,
