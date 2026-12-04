@@ -25,7 +25,11 @@ import {
   getErrorSource as getTaskManagerErrorSource,
   isRetryableError,
 } from '@kbn/task-manager-plugin/server/task_running';
-import { EARS_AUTH_ID, isConnectorAuthorizationError } from '@kbn/connector-specs';
+import {
+  EARS_AUTH_ID,
+  isConnectorAuthorizationError,
+  isConnectorOutboundActionsEnabled,
+} from '@kbn/connector-specs';
 import { IN_MEMORY_CONNECTOR_REVISION } from './single_file_connectors/build_client_lease_key';
 import { GEN_AI_TOKEN_COUNT_EVENT } from './event_based_telemetry';
 import { logEarsEvent } from './ears/log_ears_event';
@@ -71,6 +75,7 @@ import type { RelatedSavedObjects } from './related_saved_objects';
 import { createActionEventLogRecordObject } from './create_action_event_log_record_object';
 import { ActionExecutionError, ActionExecutionErrorReason } from './errors/action_execution_error';
 import { SpecVersionUnavailableError } from './errors/spec_version_unavailable_error';
+import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from './outbound_actions_enabled';
 import type { ActionsAuthorization } from '../authorization/actions_authorization';
 import type { ConnectorRateLimiter } from './connector_rate_limiter';
 
@@ -576,6 +581,7 @@ export class ActionExecutor {
         let validatedConfig: Record<string, unknown>;
         let validatedSecrets: Record<string, unknown>;
         try {
+          ensureOutboundActionsEnabled({ actionId, actionTypeId, config });
           // Only types with `specVersions` get a version. Other types see no change.
           specVersionFields = resolveSpecVersionFields({
             actionId,
@@ -978,6 +984,32 @@ function resolveSpecVersionFields({
       errorSource: TaskErrorSource.FRAMEWORK,
     });
   }
+}
+
+/** A dual connector with outbound off cannot run or test actions. This runs before any schema validation. */
+function ensureOutboundActionsEnabled({
+  actionId,
+  actionTypeId,
+  config,
+}: {
+  actionId: string;
+  actionTypeId: string;
+  config: Record<string, unknown>;
+}): void {
+  if (isConnectorOutboundActionsEnabled({ actionTypeId, config })) {
+    return;
+  }
+  throw new ActionExecutionError(
+    OUTBOUND_ACTIONS_DISABLED_MESSAGE,
+    ActionExecutionErrorReason.Validation,
+    {
+      actionId,
+      status: 'error',
+      message: OUTBOUND_ACTIONS_DISABLED_MESSAGE,
+      retry: false,
+      errorSource: TaskErrorSource.USER,
+    }
+  );
 }
 
 interface ValidateActionOpts {

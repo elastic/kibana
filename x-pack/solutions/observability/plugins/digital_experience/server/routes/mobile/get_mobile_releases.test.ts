@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { loggingSystemMock } from '@kbn/core/server/mocks';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -19,10 +20,13 @@ const END = 41 * DAY;
 
 type Row = Record<string, unknown>;
 
-type QueryKind = 'stats' | 'other' | 'series' | 'seen';
+type QueryKind = 'reports' | 'stats' | 'other' | 'series' | 'seen';
 
 /** Which of the route's queries a request is, by what only it has. */
 const kindOf = (query: string): QueryKind => {
+  if (query.includes('STATS anrs = COUNT(*)')) {
+    return 'reports';
+  }
   if (query.includes('TBUCKET(')) {
     return 'series';
   }
@@ -38,12 +42,21 @@ const kindOf = (query: string): QueryKind => {
 /** Answers each query with its rows, whatever order the parallel ones run in, and the buckets. */
 const setup = ({
   buckets = [],
+  // The application reports freezes unless a test says otherwise
+  reports = [{ anrs: 1, hangs: 0 }],
+  failsReports = false,
   ...rows
-}: Partial<Record<QueryKind, Row[]>> & { buckets?: number[] }) => {
+}: Partial<Record<QueryKind, Row[]>> & { buckets?: number[]; failsReports?: boolean }) => {
   const { client, esClient } = createTracedEsClientMock();
-  client.esql.query.mockImplementation(
-    async (request) => esqlResponse(rows[kindOf(String(request.query))] ?? []) as never
-  );
+  const logger = loggingSystemMock.createLogger();
+  const rowsOf: Partial<Record<QueryKind, Row[]>> = { reports, ...rows };
+  client.esql.query.mockImplementation(async (request) => {
+    const kind = kindOf(String(request.query));
+    if (failsReports && kind === 'reports') {
+      throw new Error('search timed out');
+    }
+    return esqlResponse(rowsOf[kind] ?? []) as never;
+  });
   client.search.mockResolvedValue({
     aggregations: { buckets: { buckets: buckets.map((key) => ({ key, doc_count: 0 })) } },
   } as never);
@@ -55,15 +68,16 @@ const setup = ({
       end: END,
       environment: 'production',
       timeZone: 'America/New_York',
+      logger,
     });
   const requests = (kind: QueryKind) =>
     client.esql.query.mock.calls
       .map(([request]) => request)
       .filter((request) => kindOf(String(request.query)) === kind);
-  return { client, run, requests };
+  return { client, run, requests, logger };
 };
 
-/** A row of the stats query: a release, first seen in the range unless set. */
+/** A row of the stats query: a release of Android sessions, first seen in the range unless set. */
 const stats = (
   release: string,
   sessions: number,
@@ -74,6 +88,7 @@ const stats = (
   users,
   exceptions,
   crashed_sessions: crashedSessions,
+  android_sessions: sessions,
   first_seen: new Date(firstSeen).toISOString(),
 });
 
@@ -89,7 +104,8 @@ describe('getMobileReleases', () => {
       series: [],
       markers: [],
     });
-    expect(client.esql.query).toHaveBeenCalledTimes(1);
+    // The stats, and whether the application reports freezes
+    expect(client.esql.query).toHaveBeenCalledTimes(2);
   });
 
   it('lists the top 5 of 7 releases by sessions, and the rest as "Other" last, from its own query', async () => {
@@ -160,6 +176,8 @@ describe('getMobileReleases', () => {
         users: 10,
         crashRate: 0.01,
         errorRate: 0.25,
+        freezesReported: true,
+        freezeRate: 0,
         coldStart: null,
         coldStarts: 0,
       },
@@ -170,6 +188,8 @@ describe('getMobileReleases', () => {
         users: 9,
         crashRate: null,
         errorRate: null,
+        freezesReported: true,
+        freezeRate: null,
         coldStart: null,
         coldStarts: 0,
       },
@@ -215,6 +235,129 @@ describe('getMobileReleases', () => {
     );
   });
 
+  it('shows the share of sessions with a freeze of each release and "Other" from 100 sessions, clamped', async () => {
+    const { run, requests } = setup({
+      stats: [
+        { ...stats('6', 400), anr_sessions: 6 },
+        // A `COUNT_DISTINCT` estimate above the sessions
+        { ...stats('5', 300), anr_sessions: 301 },
+        stats('4', 200),
+        stats('3', 150),
+        { ...stats('2', 99), anr_sessions: 3 },
+        // One more than the top, so some are left for "Other"
+        stats('1', 50),
+      ],
+      other: [{ sessions: 200, users: 40, exceptions: 0, android_sessions: 200, anr_sessions: 2 }],
+    });
+
+    const { releases } = await run();
+
+    expect(releases.map(({ release, freezeRate }) => [release, freezeRate])).toEqual([
+      ['6', 0.015],
+      ['5', 1],
+      ['4', 0],
+      ['3', 0],
+      ['2', null],
+      ['', 0.01],
+    ]);
+    [...requests('stats'), ...requests('other')].forEach(({ query }) =>
+      expect(query).toContain(
+        'anr_sessions = COUNT_DISTINCT(TO_LOWER(CASE(`attributes.session.id` != "", `attributes.session.id`, NULL))) WHERE TO_STRING(`attributes.elastic.error.kind`) == "anr"'
+      )
+    );
+  });
+
+  it('reads the freeze reports first, so the stats skip the platform split when both kinds are reported', async () => {
+    const { client, run, requests } = setup({
+      reports: [{ anrs: 1, hangs: 2 }],
+      stats: [{ ...stats('1', 400), anr_sessions: 6, hang_sessions: 2 }],
+    });
+
+    const { releases } = await run();
+
+    expect(
+      releases.map(({ freezesReported, freezeRate }) => [freezesReported, freezeRate])
+    ).toEqual([[true, 0.02]]);
+    expect(kindOf(String(client.esql.query.mock.calls[0][0].query))).toBe('reports');
+    const [{ query }] = requests('stats');
+    expect(query).not.toContain('android_sessions');
+    expect(query).not.toContain('ios_sessions');
+    expect(query).toContain('hang_sessions = COUNT_DISTINCT(');
+  });
+
+  it('counts only the sessions of the platforms whose SDK reported their freezes', async () => {
+    const { run } = setup({
+      // Hangs on iOS, but never an ANR on Android
+      reports: [{ anrs: 0, hangs: 2 }],
+      stats: [
+        // Both platforms: the rate is of the iOS sessions only
+        {
+          ...stats('3', 500),
+          android_sessions: 300,
+          ios_sessions: 200,
+          anr_sessions: 9,
+          hang_sessions: 4,
+        },
+        // Android only: no confident 0%
+        stats('2', 400),
+        // iOS only, but below the floor
+        { ...stats('1', 300), android_sessions: 0, ios_sessions: 90, hang_sessions: 1 },
+      ],
+    });
+
+    const { releases } = await run();
+
+    expect(
+      releases.map(({ release, freezesReported, freezeRate }) => [
+        release,
+        freezesReported,
+        freezeRate,
+      ])
+    ).toEqual([
+      ['3', true, 0.02],
+      ['2', false, null],
+      ['1', true, null],
+    ]);
+  });
+
+  it('has no freeze rate while the application reports no freeze, not a 0%', async () => {
+    const { run, requests } = setup({
+      reports: [{ anrs: 0, hangs: 0 }],
+      stats: [stats('2', 400), stats('1', 300)],
+    });
+
+    const { releases } = await run();
+
+    expect(
+      releases.map(({ freezesReported, freezeRate }) => [freezesReported, freezeRate])
+    ).toEqual([
+      [false, null],
+      [false, null],
+    ]);
+    // Of the whole application, over the range or the 30 days before its end
+    const [request] = requests('reports');
+    expect(request.params).toEqual([{ service_name: 'shop-mobile' }]);
+    expect(JSON.stringify(request.filter)).toContain(`"gte":${END - 30 * DAY}`);
+  });
+
+  it("keeps the release health without freeze rates when whether the application reports them can't be read", async () => {
+    const { run, logger } = setup({
+      failsReports: true,
+      stats: [{ ...stats('1', 400, { crashedSessions: 4 }), anr_sessions: 8 }],
+    });
+
+    const { releases } = await run();
+
+    expect(
+      releases.map(({ crashRate, freezesReported, freezeRate }) => [
+        crashRate,
+        freezesReported,
+        freezeRate,
+      ])
+    ).toEqual([[0.01, null, null]]);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('search timed out'));
+  });
+
   it("holds a release's cold start back below 100 sessions, as its error rate", async () => {
     const { run } = setup({
       stats: [{ ...stats('1', 99), cold_start: 1500, cold_starts: 30 }],
@@ -233,8 +376,8 @@ describe('getMobileReleases', () => {
     const { releases } = await run('2.0.0');
 
     expect(releases.map(({ release }) => release)).toEqual(['2.0.0']);
-    // Stats, series and seen before, without "Other"
-    expect(client.esql.query).toHaveBeenCalledTimes(3);
+    // Stats, series, seen before and the freeze reports, without "Other"
+    expect(client.esql.query).toHaveBeenCalledTimes(4);
     expect(requests('stats')[0].query).toContain('LIMIT 1');
     expect(requests('stats')[0].params).toEqual(expect.arrayContaining([{ release: '2.0.0' }]));
     expect(requests('series')[0].query).toContain('IN ("2.0.0")');
