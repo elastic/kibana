@@ -68,6 +68,7 @@ export {
   addDataStreamTypeVarIfNotPresent,
   DATA_STREAM_TYPE_VAR,
   shouldIncludeDataStreamTypeVar,
+  dataStreamDeclaresTypeVar,
   isInputOnlyPolicyTemplate,
   isIntegrationPolicyTemplate,
   getNormalizedInputs,
