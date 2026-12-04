@@ -22,6 +22,11 @@ interface FtdItem {
   version?: string;
 }
 
+interface FtdRule extends FtdItem {
+  sourceNetworks: Array<{ id: string }>;
+  destinationNetworks: Array<{ id: string }>;
+}
+
 const policyPath = (parentId: string) =>
   `/policy/accesspolicies/${encodeURIComponent(parentId)}/accessrules`;
 
@@ -66,8 +71,8 @@ const findRuleByName = async (
   ctx: ActionContext,
   parentId: string,
   name: string
-): Promise<FtdItem | undefined> => {
-  const page = await ftdRequest<FtdPage<FtdItem>>(ctx, {
+): Promise<FtdRule | undefined> => {
+  const page = await ftdRequest<FtdPage<FtdRule>>(ctx, {
     method: 'GET',
     path: policyPath(parentId),
     params: { filter: `name:${name}`, limit: 100 },
@@ -81,12 +86,15 @@ const defaultName = (ip: string) => `block-${ip.replace(/:/g, '-')}`;
 const sameAddress = (a?: string, b?: string) =>
   typeof a === 'string' && typeof b === 'string' && a.toLowerCase() === b.toLowerCase();
 
+const usesObject = (references: Array<{ id: string }>, objectId: string) =>
+  references.some((reference) => reference.id === objectId);
+
 export const blockActions: ConnectorSpec['actions'] = {
   blockIp: {
     isTool: true,
     scope: 'write',
     description:
-      'Block one IPv4 or IPv6 address: creates a HOST network object and a DENY access rule with it as source (or destination) at the top of the access policy. Staged: enforced only after a deployment. Returns the object and rule ids; alreadyBlocked is true when both already exist. An unknown parentId fails before anything is created.',
+      'Block one IPv4 or IPv6 address: creates a HOST network object and a DENY access rule with it as source (or destination) at the top of the access policy. Staged: enforced only after a deployment. Returns the object and rule ids; alreadyBlocked is true when both already exist and the rule blocks this address in that direction. A same-name DENY rule that does not fails before anything is changed. An unknown parentId fails before anything is created.',
     input: BlockIpInputSchema,
     handler: async (ctx, input: BlockIpInput) => {
       const name = input.ruleName ?? defaultName(input.ip);
@@ -106,6 +114,13 @@ export const blockActions: ConnectorSpec['actions'] = {
           `blockIp: an access rule named ${name} already exists with action ${existingRule.ruleAction}; choose another ruleName. Nothing was changed.`
         );
       }
+      const direction = input.direction === 'destination' ? 'destination' : 'source';
+      const side = direction === 'destination' ? 'destinationNetworks' : 'sourceNetworks';
+      if (existingRule && !(existingObject && usesObject(existingRule[side], existingObject.id))) {
+        throw new Error(
+          `blockIp: the DENY rule named ${name} does not block ${input.ip} as ${direction}; choose another ruleName. Nothing was changed.`
+        );
+      }
 
       const object =
         existingObject ??
@@ -116,7 +131,7 @@ export const blockActions: ConnectorSpec['actions'] = {
         }));
       const objectCreated = !existingObject;
 
-      let rule = existingRule;
+      let rule: FtdItem | undefined = existingRule;
       if (!rule) {
         const reference = [{ id: object.id, type: 'networkobject', name }];
         try {
@@ -127,8 +142,7 @@ export const blockActions: ConnectorSpec['actions'] = {
             data: {
               name,
               ruleAction: 'DENY',
-              [input.direction === 'destination' ? 'destinationNetworks' : 'sourceNetworks']:
-                reference,
+              [side]: reference,
               type: 'accessrule',
             },
           });
@@ -160,7 +174,7 @@ export const blockActions: ConnectorSpec['actions'] = {
     isTool: false,
     scope: 'destroy',
     description:
-      'Reverse blockIp: deletes the DENY rule named ruleName (default: the blockIp default name) from the access policy, then the network object of that name. Staged until a deployment. Reports what was not found in notFound instead of failing; an unknown parentId fails before anything is deleted.',
+      'Reverse blockIp: deletes the DENY rule named ruleName (default: the blockIp default name) from the access policy, then the network object of that name. Staged until a deployment. Reports what was not found in notFound instead of failing; an unknown parentId, a same-name object with another address, or a rule that does not use that object fails before anything is deleted.',
     input: UnblockIpInputSchema,
     handler: async (ctx, input: UnblockIpInput) => {
       const name = input.ruleName ?? defaultName(input.ip);
@@ -172,6 +186,20 @@ export const blockActions: ConnectorSpec['actions'] = {
         );
       }
       const object = await findObjectByName(ctx, name);
+      if (object && (object.subType !== 'HOST' || !sameAddress(object.value, input.ip))) {
+        throw new Error(
+          `unblockIp: the network object named ${name} holds ${object.subType} ${object.value}, not ${input.ip}; check ruleName. Nothing was deleted.`
+        );
+      }
+      if (
+        rule &&
+        object &&
+        !usesObject([...rule.sourceNetworks, ...rule.destinationNetworks], object.id)
+      ) {
+        throw new Error(
+          `unblockIp: the DENY rule named ${name} does not use the network object ${name}; check ruleName. Nothing was deleted.`
+        );
+      }
       const notFound: string[] = [];
 
       if (rule) {
@@ -184,11 +212,8 @@ export const blockActions: ConnectorSpec['actions'] = {
       }
 
       let objectDeleted = false;
-      let objectKept: string | undefined;
       if (!object) {
         notFound.push('object');
-      } else if (object.subType !== 'HOST' || !sameAddress(object.value, input.ip)) {
-        objectKept = `the object ${name} holds ${object.subType} ${object.value}, not ${input.ip}`;
       } else {
         try {
           await ftdRequest(ctx, {
@@ -213,7 +238,6 @@ export const blockActions: ConnectorSpec['actions'] = {
         ruleDeleted: Boolean(rule),
         objectId: object?.id ?? null,
         objectDeleted,
-        ...(objectKept ? { objectKept } : {}),
         notFound,
         deployRequired: Boolean(rule) || objectDeleted,
       };

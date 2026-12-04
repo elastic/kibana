@@ -48,6 +48,15 @@ const device =
     return {};
   };
 
+const denyRule = (side: 'sourceNetworks' | 'destinationNetworks' = 'sourceNetworks') => ({
+  id: RULE_ID,
+  name: NAME,
+  ruleAction: 'DENY',
+  sourceNetworks: [],
+  destinationNetworks: [],
+  [side]: [{ id: OBJECT_ID, type: 'networkobject', name: NAME }],
+});
+
 const writes = (calls: Recorded[]) => calls.filter((call) => call.method !== 'GET');
 
 /** Like the device: an unknown policy gives 404 on the unfiltered rule list, an empty page with a filter. */
@@ -130,12 +139,27 @@ describe('Cisco FTD blockIp', () => {
     const { ctx, calls } = makeCtx(
       device({
         objects: [{ id: OBJECT_ID, name: NAME, subType: 'HOST', value: IP }],
-        rules: [{ id: RULE_ID, name: NAME, ruleAction: 'DENY' }],
+        rules: [denyRule()],
       })
     );
     const result = await run(blockActions, 'blockIp', ctx, { ip: IP });
     expect(writes(calls)).toEqual([]);
     expect(result).toMatchObject({ alreadyBlocked: true, deployRequired: false, ruleId: RULE_ID });
+  });
+
+  it('refuses a DENY rule of that name that blocks the address in the other direction', async () => {
+    const { ctx, calls } = makeCtx(
+      device({
+        objects: [{ id: OBJECT_ID, name: NAME, subType: 'HOST', value: IP }],
+        rules: [denyRule('sourceNetworks')],
+      })
+    );
+    await expect(
+      run(blockActions, 'blockIp', ctx, { ip: IP, direction: 'destination' })
+    ).rejects.toThrow(
+      `blockIp: the DENY rule named ${NAME} does not block ${IP} as destination; choose another ruleName. Nothing was changed.`
+    );
+    expect(writes(calls)).toEqual([]);
   });
 
   it('creates only the rule when the object is already there', async () => {
@@ -231,7 +255,7 @@ describe('Cisco FTD unblockIp', () => {
     const { ctx, calls } = makeCtx(
       device({
         objects: [{ id: OBJECT_ID, name: NAME, subType: 'HOST', value: IP }],
-        rules: [{ id: RULE_ID, name: NAME, ruleAction: 'DENY' }],
+        rules: [denyRule()],
       })
     );
     const result = await run(blockActions, 'unblockIp', ctx, { ip: IP, parentId: POLICY_ID });
@@ -276,13 +300,32 @@ describe('Cisco FTD unblockIp', () => {
     expect(calls).toHaveLength(1);
   });
 
-  it('keeps an object of that name that holds another address', async () => {
+  it('deletes nothing when the object of that name holds another address', async () => {
     const { ctx, calls } = makeCtx(
-      device({ objects: [{ id: OBJECT_ID, name: NAME, subType: 'NETWORK', value: '10.0.0.0/8' }] })
+      device({
+        objects: [{ id: OBJECT_ID, name: NAME, subType: 'NETWORK', value: '10.0.0.0/8' }],
+        rules: [denyRule()],
+      })
     );
-    const result = await run(blockActions, 'unblockIp', ctx, { ip: IP });
+    await expect(run(blockActions, 'unblockIp', ctx, { ip: IP })).rejects.toThrow(
+      `unblockIp: the network object named ${NAME} holds NETWORK 10.0.0.0/8, not ${IP}; check ruleName. Nothing was deleted.`
+    );
     expect(writes(calls)).toEqual([]);
-    expect(result.objectKept).toBe(`the object ${NAME} holds NETWORK 10.0.0.0/8, not ${IP}`);
+  });
+
+  it('deletes nothing when the rule of that name does not use the object', async () => {
+    const { ctx, calls } = makeCtx(
+      device({
+        objects: [{ id: OBJECT_ID, name: NAME, subType: 'HOST', value: IP }],
+        rules: [
+          { ...denyRule(), sourceNetworks: [{ id: 'another-object', type: 'networkobject' }] },
+        ],
+      })
+    );
+    await expect(run(blockActions, 'unblockIp', ctx, { ip: IP })).rejects.toThrow(
+      `unblockIp: the DENY rule named ${NAME} does not use the network object ${NAME}; check ruleName. Nothing was deleted.`
+    );
+    expect(writes(calls)).toEqual([]);
   });
 
   it('fails before any delete when the rule lookup fails', async () => {
@@ -309,7 +352,7 @@ describe('Cisco FTD unblockIp', () => {
     const { ctx } = makeCtx(
       device({
         objects: [{ id: OBJECT_ID, name: NAME, subType: 'HOST', value: IP }],
-        rules: [{ id: RULE_ID, name: NAME, ruleAction: 'DENY' }],
+        rules: [denyRule()],
         fail: (request) =>
           request.method === 'DELETE' && request.url.includes('/object/networks/')
             ? httpError(422)
