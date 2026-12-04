@@ -210,7 +210,7 @@ export const threadSummary = ({
     created_at: source.created_at,
     updated_at: source.updated_at,
     user: { id: source.user_id, username: source.user_name },
-    events: firstMessage ? [firstMessage] : [],
+    ...(firstMessage ? { user_message: firstMessage } : {}),
     message_count: ownEvents.filter(isMessage).length,
     ...(source.status ? { status: source.status } : {}),
     read: isReadByUser(source.read_by, user),

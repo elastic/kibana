@@ -685,7 +685,7 @@ describe('ConversationClient', () => {
         expect.objectContaining({
           id: 'thread-1',
           title: 'Side question',
-          events: [expect.objectContaining({ id: 'r2::user_message' })],
+          user_message: expect.objectContaining({ id: 'r2::user_message' }),
           message_count: 2,
           read: true,
         }),

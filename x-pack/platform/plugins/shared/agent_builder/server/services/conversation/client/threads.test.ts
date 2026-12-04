@@ -302,7 +302,7 @@ describe('threadSummary', () => {
   it('reads only the events after thread_started', () => {
     const summary = summaryOfEvents([...twoRounds, started, ...completedRoundTimeline('r3')]);
 
-    expect(summary.events).toEqual([userMessageEvent('r3')]);
+    expect(summary.user_message).toEqual(userMessageEvent('r3'));
     expect(summary.message_count).toBe(2);
   });
 
@@ -319,7 +319,7 @@ describe('threadSummary', () => {
   it('shows no message for a thread nobody wrote in yet', () => {
     const summary = summaryOfEvents([...twoRounds, started]);
 
-    expect(summary.events).toEqual([]);
+    expect(summary.user_message).toBeUndefined();
     expect(summary.message_count).toBe(0);
   });
 
@@ -332,7 +332,6 @@ describe('threadSummary', () => {
       created_at: '2026-01-01T00:02:00.000Z',
       updated_at: '2026-01-01T00:03:00.000Z',
       user: { id: 'user-1', username: 'user1' },
-      events: [],
       message_count: 0,
       status,
       read: true,

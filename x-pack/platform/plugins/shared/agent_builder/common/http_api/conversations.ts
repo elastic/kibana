@@ -100,8 +100,8 @@ export type ThreadSummary = Pick<
   Conversation,
   'id' | 'title' | 'created_at' | 'updated_at' | 'user' | 'status' | 'read'
 > & {
-  /** The events a bubble shows, not the thread's timeline: today only its first user message after `thread_started`. */
-  events: ConversationEvent[];
+  /** The thread's first user message after `thread_started`, absent until someone writes in it. */
+  user_message?: UserMessageEvent;
   /** User messages and agent responses after `thread_started`. */
   message_count: number;
 };

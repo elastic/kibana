@@ -223,8 +223,7 @@ apiTest.describe(
 
         const summary = await summaryOfThread();
         expect(summary?.status).toBe('completed');
-        expect(summary?.events).toHaveLength(1);
-        expect(summary?.events[0]).toMatchObject({
+        expect(summary?.user_message).toMatchObject({
           type: TimelineEventType.userMessage,
           data: { message: threadInput },
         });
