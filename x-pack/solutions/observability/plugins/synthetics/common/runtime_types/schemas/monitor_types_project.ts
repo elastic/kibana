@@ -7,6 +7,7 @@
 
 import { z, lazySchema } from '@kbn/zod';
 import { AlertConfigsCodec } from './alert_config';
+import { JsonValueCodec } from './common';
 import { ScreenshotOptionCodec } from './monitor_configs';
 
 const projectMonitorSchedule = () => z.union([z.number(), z.literal('10s'), z.literal('30s')]);
@@ -40,6 +41,7 @@ export const ProjectMonitorCodec = lazySchema(() =>
     playwrightOptions: z.record(z.string(), z.unknown()).optional(),
     filter: z.looseObject({ match: z.string() }).optional(),
     params: z.record(z.string(), z.unknown()).optional(),
+    processors: z.array(z.record(z.string(), JsonValueCodec)).optional(),
     enabled: z.boolean().optional(),
     alert: AlertConfigsCodec.optional(),
     urls: z.union([z.string(), z.array(z.string())]).optional(),
