@@ -1,0 +1,200 @@
+{
+  "verdict": "partial",
+  "summary": "I triaged 122 merged PRs and selected four user-facing risk areas: source setup and onboarding, detection runs, investigation delivery, and shared connector/authentication paths. On the pinned commit, source create/update/delete and TS validation passed in the API and UI, onboarding suggestions completed, and Nightshift connector and availability routes responded as expected. Detection was unavailable because this serverless configuration disables the detection plugin, while no connected Slack workspace or real ORCA access was available for delivery checks. I observed no confirmed product bug in the paths exercised.",
+  "approach": "Triage on 43d34b05c49cb3fb50fb0f41a8a40474234880fc: 13 direct Nightshift PRs (#306696, #308401, #308593, #308685, #308712, #309000, #309053, #309080, #309084, #309105, #309147, #309186, #309267); 28 shared dependency PRs (#296538, #301295, #305440, #306153, #306746, #307656, #308077, #308511, #308539, #308598, #308735, #308899, #308940, #308969, #309022, #309046, #309058, #309120, #309126, #309150, #309159, #309191, #309209, #309233, #309252, #309257, #309271, #309273); 81 outside the dependency path. The imports and service calls include actions, Agent Builder, inference, workflows, Task Manager, saved objects, HTTP/security, context engine, and significant events. Charter 1, Source setup and onboarding (highest risk; #309105, #306696, #306746, #301295): open Nightshift onboarding; create a FROM source, verify its stored view and UI row; update it; enter TS in the source flyout and call the validation/create APIs; delete the source; then inspect suggestions. Pass means valid sources persist and clean up, TS gives the new FROM guidance without a write, and suggestions complete. Charter 2, Detection run and space scoping (#308685, #309080, #309084, #309053, #309186): inspect detection health, run a tick in a space without the detection account, read a refused summary, and inspect known-failure output against its baseline. Pass means a 503 refusal is recorded once in the same space and normal detection remains readable. This charter stopped at the environment gate because nightshiftDetection is disabled. Charter 3, Investigation and Slack delivery (#309000, #309267, #308593, #308401, #309022): check availability, submit invalid and missing-alert starts, read the relocated Slack status route, then send a start/failure/follow-up through a connected Slack app. Pass means available models are reported, requests validate correctly, Slack integration state is readable, and one status message is updated per thread. The live delivery portion requires a connected workspace and external services absent here. Charter 4, Connector and shared platform path (#305440, #308598, #309159, #309150, #306746, #296538, #309271, #309273): load Nightshift settings, list the configured connector through Actions and the agent-scoped Agent Builder provider, and exercise a saved object write/read via sources. Pass means the connector appears in both APIs and UI, spec detail resolves, and the source remains readable. Outbound-disabled execution, redirect behavior, and long token renewal require separate fixtures.",
+  "setup": [
+    "Listed nightshift-e2e/* heads and checked all seven tip dates; deleted 0 old branches (none older than three days).",
+    "Fetched and detached at 43d34b05c49cb3fb50fb0f41a8a40474234880fc, then started the appendix serverless observability stack with EIS and the Nightshift ORCA placeholder connector.",
+    "Used mock IdP user 12345 with admin role and a 1280×800 viewport for UI checks; used elastic_serverless basic authentication for API and Elasticsearch checks.",
+    "A direct create-index attempt under logs-* returned 400 because the logs template requires a data stream; source checks used an unmatched logs pattern as the existing Scout tests allow."
+  ],
+  "checks": [
+    {
+      "title": "Source setup and onboarding: Nightshift landing and onboarding load",
+      "status": "pass",
+      "via": [
+        "ui"
+      ],
+      "details": "Logged in with mock IdP user 12345/admin and opened /app/nightshift. The Get started flow and connector choices rendered; proceeding from Connect other sources opened Try first investigation."
+    },
+    {
+      "title": "Source setup and onboarding: create FROM source and ES|QL view",
+      "status": "pass",
+      "via": [
+        "api",
+        "es"
+      ],
+      "details": "POST /internal/nightshift/sources with FROM logs-nightshift-e2e-47332724132-* returned 200 with source type logs. GET returned health ok and Elasticsearch _query/view returned the same query.",
+      "evidence": "source id 5d9ae533-372e-4a61-860f-8f1d6333f74b; view $.nightshift.sources.default.nightshift-e2e-47332724132"
+    },
+    {
+      "title": "Source setup and onboarding: update and display source",
+      "status": "pass",
+      "via": [
+        "api",
+        "ui"
+      ],
+      "details": "PUT changed the source title, tags and WHERE filter. A fresh browser session showed the updated source row in Nightshift Sources with the query and Enabled switch.",
+      "screenshots": [
+        {
+          "file": "shots/01-source-list.png",
+          "caption": "Updated source visible in the Nightshift Sources table; the index pattern intentionally has no data."
+        }
+      ]
+    },
+    {
+      "title": "Source setup and onboarding: reject TS with clear guidance",
+      "status": "pass",
+      "via": [
+        "api",
+        "ui"
+      ],
+      "details": "POST /sources/_validate returned valid:false with “Metrics sources can’t use TS yet. Use FROM instead.” POST /sources with TS returned 400 with the same message. In the Create source flyout, entering TS showed that message and kept Create source disabled.",
+      "evidence": "{\"valid\":false,\"error\":\"Metrics sources can't use TS yet. Use FROM instead.\"}"
+    },
+    {
+      "title": "Source setup and onboarding: delete source and view",
+      "status": "pass",
+      "via": [
+        "api",
+        "es"
+      ],
+      "details": "DELETE returned acknowledged:true; subsequent GET of the source and Elasticsearch GET of its view both returned 404."
+    },
+    {
+      "title": "Source setup and onboarding: suggestions workflow completes",
+      "status": "pass",
+      "via": [
+        "ui",
+        "api"
+      ],
+      "details": "The onboarding UI started Gathering and triaging signals. GET /internal/nightshift/onboarding later returned status succeeded with six suggestions and needs_refresh:false. This verifies the initial run, not refresh after changing an assigned agent connector.",
+      "evidence": "status=succeeded; suggestions=6; needs_refresh=false"
+    },
+    {
+      "title": "Detection run and space scoping: route availability gate",
+      "status": "skipped",
+      "via": [
+        "api",
+        "log"
+      ],
+      "details": "GET /internal/nightshift/detection/health returned 404. Kibana startup explicitly lists nightshiftDetection among disabled plugins, so tick, refused-run summary, and space isolation cannot be tested on this prescribed serverless stack. PUT /internal/core/_settings also returned 404 because dynamic overrides are unavailable.",
+      "evidence": "disabled plugins include nightshiftDetection; GET detection/health -> 404"
+    },
+    {
+      "title": "Investigation and Slack delivery: availability and request validation",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "GET /internal/nightshift/investigations/availability returned available:true; an unknown connector id returned available:false. POST /internal/nightshift/investigations returned 400 for an empty body and 404 for a well-formed missing alert, showing validation and alert lookup are reachable.",
+      "evidence": "availability {\"available\":true}; missing connector {\"available\":false}; empty body 400; missing alert 404"
+    },
+    {
+      "title": "Investigation and Slack delivery: relocated Slack status route",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "GET /internal/elastic_apps/slack/status returned 200 with available:false and status:not_connected. The previous /internal/significant_events/apps/slack/status path returned 404, consistent with the route move in #309000.",
+      "evidence": "{\"available\":false,\"status\":\"not_connected\"}"
+    },
+    {
+      "title": "Investigation and Slack delivery: real Slack notifications",
+      "status": "skipped",
+      "via": [
+        "api"
+      ],
+      "details": "The Slack app reported not_connected. No workspace, channel binding, or real external delivery was available, so root-message updates and failure notifications were not exercised."
+    },
+    {
+      "title": "Connector and shared platform path: Actions and Agent Builder resolve connector",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "GET /api/actions/connectors included orcabench-es with is_missing_secrets:false. GET /internal/agent_builder/connectors with x-agent-builder-agent-id: nightshift.investigation included the same connector; detail lookup by id returned 200. Its subActions were empty because this setup selects only _test.",
+      "evidence": "Actions 200; agent-scoped list 200; agent connector detail 200"
+    },
+    {
+      "title": "Connector and shared platform path: Nightshift settings render connector",
+      "status": "pass",
+      "via": [
+        "ui"
+      ],
+      "details": "A fresh mock IdP admin session opened /app/nightshift/settings/general. The Connectors table showed orcabench_es as an .elasticsearch connector and the settings tabs rendered.",
+      "screenshots": [
+        {
+          "file": "shots/02-connector-settings.png",
+          "caption": "Nightshift General settings lists the configured Elasticsearch connector."
+        }
+      ]
+    },
+    {
+      "title": "Connector and shared platform path: outbound and long-session behavior",
+      "status": "skipped",
+      "via": [
+        "api"
+      ],
+      "details": "No dual connector with outbound actions disabled or controlled redirect endpoint was configured. The UIAM 0xBF708D renewal path was not induced; its behavior remains unverified in this run."
+    }
+  ],
+  "findings": [
+    {
+      "kind": "concern",
+      "short": "Slack delivery unverified",
+      "title": "Slack notification lifecycle needs a connected workspace",
+      "area": "investigations",
+      "suspectedPrs": [
+        309000,
+        309267,
+        308593
+      ],
+      "introducedBy": "unknown",
+      "details": "The moved Slack status route works, but this sandbox reports not_connected. I could not verify connect/bind, failure notices, or whether follow-up investigations update one root message. No product failure was observed; this is an untested interaction among the three merged changes."
+    },
+    {
+      "kind": "note",
+      "title": "Detection plugin disabled by serverless setup",
+      "area": "detection",
+      "details": "The prescribed stack started Nightshift investigations, but Kibana listed nightshiftDetection among disabled plugins. Detection health returned 404, so none of the merged detection changes could be evaluated end to end here."
+    },
+    {
+      "kind": "note",
+      "title": "Browser stall recovered with fresh session",
+      "area": "test environment",
+      "details": "Opening the Sources URL in a used browser session timed out while /api/status answered in 0.019 seconds. Closing that session and opening a fresh one loaded the page; no Kibana defect was inferred."
+    },
+    {
+      "kind": "positive",
+      "title": "Source lifecycle and onboarding completed",
+      "area": "sources",
+      "details": "The source API and UI agreed on the updated query, TS validation gave the intended message, deletion removed the view, and the initial suggestions workflow succeeded with six suggestions."
+    },
+    {
+      "kind": "positive",
+      "title": "Agent connector remains visible",
+      "area": "connectors",
+      "details": "The configured ORCA placeholder connector was visible in Nightshift settings, Actions, and the agent-scoped Agent Builder connector route."
+    }
+  ],
+  "environmentChanges": [
+    "The temporary Nightshift source and ES|QL view were deleted. No test index was created.",
+    "The appendix setup wrote ignored config/kibana.dev.yml and created an ORCA placeholder connector and Nightshift service-account setup in the local stack.",
+    "The local serverless Elasticsearch/Kibana stack was stopped after testing."
+  ],
+  "notCovered": [
+    "Detection tick, cross-space rule rows, known-failure fallback and baseline comparison: #308685, #309080, #309084, #309053, #309186 (nightshiftDetection disabled).",
+    "Agent connector reassignment refreshing onboarding suggestions: #306696 (initial suggestions run only).",
+    "Connected Slack workspace, notification root-message edits, and creation-failure notice: #309000, #309267, #308593 (no connected Slack app).",
+    "Real ORCA investigation, online judges, and GCS rubric reads: #308401, #308712 (external access unavailable).",
+    "Agent memory/recall, thread creation, and context reranking: #309058, #309126, #309257, #309252, #308969, #309191, #308940, #309120 (no live LLM conversation).",
+    "Disabled outbound connector execution, redirect header behavior, spec version validation and OAuth route: #308598, #309159, #309150, #309046 (no controlled outbound fixture).",
+    "UIAM 0xBF708D token renewal during a long investigation: #309022 (no induced expiry).",
+    "Workflow schema import, immediate child task claim and HITL resume: #309209, #296538, #309271, #309273, #308077, #306153 (normal onboarding completion only).",
+    "Shared saved-object OLS access policy and broad UI framework update: #306746, #308511 (ordinary source CRUD only).",
+    "Nightshift side-nav icon motion: #309147 (design-only).",
+    "Other triaged PRs outside Nightshift dependency paths: #297585, #299556, #303668, #303768, #303953, #304117, #304977, #305647, #305814, #305965, #306768, #306779, #306783, #307214, #307379, #307404, #307488, #307671, #307698, #307842, #307966, #308043, #308070, #308083, #308104, #308149, #308308, #308334, #308377, #308405, #308406, #308415, #308444, #308503, #308504, #308525, #308547, #308696, #308698, #308711, #308750, #308773, #308857, #308867, #308881, #308895, #308910, #308915, #308916, #308957, #308960, #309021, #309042, #309055, #309066, #309070, #309073, #309090, #309093, #309095, #309097, #309104, #309122, #309128, #309145, #309146, #309153, #309178, #309182, #309212, #309244, #309246, #309256, #309265, #309283, #309290, #309324, #309343, #309345, #309358, #309373."
+  ],
+  "smoke": false
+}
