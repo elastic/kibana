@@ -172,10 +172,13 @@ export class ActionTypeRegistry {
 
     const { specs } = actionType;
 
-    // A type with `specVersions` owns its versions and is never merged into.
+    // A type with `specVersions` owns its versions and is never merged into or registered over an id.
     if (
       registeredActionType &&
-      (registeredActionType.specVersions || !hasVersionedSpecs || !specs?.size)
+      (registeredActionType.specVersions ||
+        actionType.specVersions ||
+        !hasVersionedSpecs ||
+        !specs?.size)
     ) {
       throw new Error(
         i18n.translate(

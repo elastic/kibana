@@ -369,6 +369,23 @@ describe('actionTypeRegistry', () => {
         `"Action type \\"catalog-type\\" is already registered."`
       );
     });
+
+    test('throws when a versioned type is registered over a plain spec-backed type', () => {
+      const actionTypeRegistry = new ActionTypeRegistry(actionTypeRegistryParams);
+      actionTypeRegistry.register(
+        getConnectorType({
+          id: 'catalog-type',
+          specs: new Map([['1.0', { spec: 'v1' }]]),
+        })
+      );
+
+      expect(() =>
+        actionTypeRegistry.register(createVersionedType('catalog-type', ['2.0']).actionType)
+      ).toThrowErrorMatchingInlineSnapshot(
+        `"Action type \\"catalog-type\\" is already registered."`
+      );
+      expect(actionTypeRegistry.getSpec('catalog-type', '1.0')).toEqual({ spec: 'v1' });
+    });
   });
 
   describe('get()', () => {

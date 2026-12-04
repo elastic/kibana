@@ -75,6 +75,16 @@ export const createVersionedConnectorType = ({
     if (types.has(version)) {
       return;
     }
+    for (const existing of types.values()) {
+      if (
+        Boolean(existing.executor) !== Boolean(type.executor) ||
+        Boolean(existing.validate.params) !== Boolean(type.validate.params)
+      ) {
+        throw new Error(
+          `Spec version "${version}" of connector type "${id}" must match the other versions: all have an executor and params validator, or none do.`
+        );
+      }
+    }
 
     types.set(version, type);
     specs.set(version, type.spec);
@@ -189,10 +199,19 @@ export const createVersionedConnectorType = ({
     get globalAuthHeaders() {
       return getDefaultType().globalAuthHeaders;
     },
+    // The hooks get no pin, so the intersection never grants more than any loaded version declares.
     get sandboxSupportedAuthTypes() {
-      return getDefaultType().sandboxSupportedAuthTypes;
+      const lists = [...types.values()].map((type) => type.sandboxSupportedAuthTypes ?? []);
+      return (getDefaultType().sandboxSupportedAuthTypes ?? []).filter((authType) =>
+        lists.every((list) => list.includes(authType))
+      );
     },
-    getSandboxHosts: (args) => getDefaultType().getSandboxHosts?.(args) ?? [],
+    getSandboxHosts: (args) => {
+      const lists = [...types.values()].map((type) => type.getSandboxHosts?.(args) ?? []);
+      return (getDefaultType().getSandboxHosts?.(args) ?? []).filter((host) =>
+        lists.every((list) => list.includes(host))
+      );
+    },
     specVersions,
     validate: {
       config: createValidator('config'),
