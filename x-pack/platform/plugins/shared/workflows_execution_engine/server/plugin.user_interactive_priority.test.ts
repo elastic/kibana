@@ -194,10 +194,10 @@ describe('user-interactive task priority', () => {
       );
 
       expect(scheduledPriority(taskManager)).toBe(TaskPriority.UserInteractive);
-      const [scheduledTask] = taskManager.schedule.mock.calls[0];
-      expect(taskManager.runSoon).toHaveBeenCalledWith(scheduledTask.id, {
-        requestImmediateClaim: true,
-      });
+      expect(taskManager.schedule.mock.calls[0][1]).toEqual(
+        expect.objectContaining({ requestImmediateClaim: true })
+      );
+      expect(taskManager.runSoon).not.toHaveBeenCalled();
     });
 
     it('does not request an immediate claim for a child outside a fast resume', async () => {
@@ -207,6 +207,7 @@ describe('user-interactive task priority', () => {
         request
       );
 
+      expect(taskManager.schedule.mock.calls[0][1]).not.toHaveProperty('requestImmediateClaim');
       expect(taskManager.runSoon).not.toHaveBeenCalled();
     });
 

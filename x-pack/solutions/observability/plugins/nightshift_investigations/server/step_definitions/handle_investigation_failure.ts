@@ -15,6 +15,10 @@ import type { GetTriggerEmitter } from '../types';
 import { InvestigationFailureContextError } from '../client/errors';
 import { sendInvestigationNotifications } from '../lib/notifications/send_investigation_notifications';
 import type { InvestigationNotificationDeps } from '../lib/notifications/send_investigation_notifications';
+import {
+  notifyInvestigationNotCreated,
+  type NotCreatedNoticeDeps,
+} from '../lib/notifications/notify_investigation_not_created';
 
 const inputSchema = lazySchema(() =>
   z.object({
@@ -24,7 +28,8 @@ const inputSchema = lazySchema(() =>
 );
 
 export const handleInvestigationFailureStepDefinition = (
-  deps: InvestigationNotificationDeps & { getTriggerEmitter: GetTriggerEmitter }
+  deps: InvestigationNotificationDeps &
+    NotCreatedNoticeDeps & { getTriggerEmitter: GetTriggerEmitter }
 ) =>
   createServerStepDefinition({
     id: 'nightshift.handleInvestigationFailure',
@@ -41,6 +46,7 @@ export const handleInvestigationFailureStepDefinition = (
       const { investigation_id: investigationId, reason } = inputSchema.parse(context.input);
       const request = context.contextManager.getFakeRequest();
       const {
+        kibanaUrl,
         execution: { id: executionId },
         workflow: { spaceId },
       } = context.contextManager.getContext();
@@ -48,7 +54,21 @@ export const handleInvestigationFailureStepDefinition = (
       try {
         await client.ensureForFailure(investigationId, executionId, reason);
       } catch (error) {
-        if (!(error instanceof InvestigationFailureContextError)) throw error;
+        if (!(error instanceof InvestigationFailureContextError)) {
+          await notifyInvestigationNotCreated(
+            deps,
+            {
+              request,
+              spaceId,
+              executionId,
+              kibanaUrl,
+              logger: context.logger,
+              abortSignal: context.abortSignal,
+            },
+            { investigationId, reason }
+          );
+          throw error;
+        }
       }
       const output = await sendInvestigationNotifications(deps, context, {
         investigationId,
