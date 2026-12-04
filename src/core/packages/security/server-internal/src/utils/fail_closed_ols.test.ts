@@ -63,6 +63,11 @@ describe('createFailClosedOls', () => {
     await expect(ols.getPrincipal()).resolves.toBeUndefined();
   });
 
+  // Only the security delegate can report OLS as disabled.
+  it('reports OLS as enabled', () => {
+    expect(ols.enabled).toBe(true);
+  });
+
   describe('a type without an access policy', () => {
     const objects = [PRIVATE_OBJECT, DEFAULT_OBJECT];
     const params = { type: OTHER_TYPE, spaceId: 'default', operation: 'edit', objects };

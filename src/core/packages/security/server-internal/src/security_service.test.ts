@@ -260,6 +260,7 @@ describe('SecurityService', function () {
         };
         setup.registerSecurityDelegate({
           authc: { apiKeys: {} },
+          authz: { uiam: null, ols: null },
           serviceAccounts,
         } as unknown as CoreSecurityDelegateContract);
 
@@ -350,7 +351,8 @@ describe('SecurityService', function () {
       expect(convertSecurityApiMock).toHaveBeenCalledTimes(1);
       expect(convertSecurityApiMock).toHaveBeenCalledWith(
         contract,
-        expect.any(WorkloadTypeRegistry)
+        expect.any(WorkloadTypeRegistry),
+        expect.objectContaining({ asScoped: expect.any(Function) })
       );
     });
 
@@ -365,7 +367,8 @@ describe('SecurityService', function () {
       expect(convertSecurityApiMock).toHaveBeenCalledTimes(1);
       expect(convertSecurityApiMock).toHaveBeenCalledWith(
         contract,
-        expect.any(WorkloadTypeRegistry)
+        expect.any(WorkloadTypeRegistry),
+        expect.objectContaining({ asScoped: expect.any(Function) })
       );
     });
 

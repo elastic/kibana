@@ -49,6 +49,7 @@ import { resolvePrincipal } from './principal';
 import { validateRecipients } from './recipients';
 import { getRecoveryAction } from './recovery';
 import type { RequestState } from './request_state';
+import type { SecurityLicense } from '../../../common';
 
 /**
  * Parameters of {@link ScopedOlsService.prepareInitialAcl}.
@@ -95,6 +96,34 @@ export interface OlsAuthorizedChange {
 }
 
 /**
+ * Whether a license says that security is disabled in Elasticsearch. Then there are no users and no
+ * feature privileges, so OLS is disabled for every request. Without a license, Kibana can't tell
+ * yet, so it returns `false`.
+ *
+ * @param license The Security license.
+ * @returns `true` when a license is available and security is disabled in Elasticsearch.
+ */
+export const isSecurityDisabledInElasticsearch = (license: SecurityLicense): boolean =>
+  license.isLicenseAvailable() && !license.isEnabled();
+
+/**
+ * Returns the decision for an object while OLS is disabled: the stored ACL is ignored, so the
+ * caller gets every operation the type defines, whatever access it needs, and no access management.
+ *
+ * @param policy The access policy of the object's type.
+ * @param acl The object's stored ACL, for its state only.
+ * @returns The decision, before feature privileges apply.
+ */
+const getDecisionWithoutOls = (policy: AccessPolicy, acl: StoredAcl | undefined): AclDecision => ({
+  state: evaluateAcl({ policy, acl }).state,
+  access: 'edit',
+  isOwner: false,
+  restricted: false,
+  operations: new Set(Object.keys(policy.operations)),
+  operationsViaRecovery: new Set(),
+});
+
+/**
  * Object-level security (OLS) for one request, as code in the Security plugin uses it. Core gives
  * other plugins only the {@link CoreScopedOlsService} part of it.
  */
@@ -128,10 +157,16 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
   }
 
   /**
-   * @returns `true` when OLS is enforced.
+   * @returns `true` when OLS is enforced: it is enabled in configuration, and no license says that
+   *   security is disabled in Elasticsearch.
    */
   public isEnabled(): boolean {
-    return this.params.enabled;
+    return this.params.enabled && !isSecurityDisabledInElasticsearch(this.params.license);
+  }
+
+  /** See {@link CoreScopedOlsService.enabled}. */
+  public get enabled(): boolean {
+    return this.isEnabled();
   }
 
   /**
@@ -189,7 +224,9 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
    * already allows the operation.
    *
    * While OLS is disabled, the stored ACL is ignored: the caller gets every ordinary operation its
-   * feature privileges allow, and no access management.
+   * feature privileges allow, and no access management. While security is disabled in
+   * Elasticsearch, there are no feature privileges to check either, so the caller gets every
+   * ordinary operation.
    *
    * @param params See {@link OlsGetPermissionsParams}.
    * @returns The decision for the object.
@@ -201,6 +238,11 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
     acl,
   }: OlsGetPermissionsParams): Promise<AclDecision> {
     const policy = this.requirePolicy(type);
+    // Without security in Elasticsearch, a privilege check fails, and there is nothing to check.
+    if (isSecurityDisabledInElasticsearch(this.params.license)) {
+      return getDecisionWithoutOls(policy, acl);
+    }
+
     const enabled = this.isEnabled();
     const authzActions = this.params.authz.actions;
     const recoveryAction = getRecoveryAction(authzActions, type);
@@ -235,15 +277,7 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
       this.primeRecovery(type, [spaceId], recovery);
       decision = evaluateAcl({ policy, acl, principal: await this.getPrincipal(), recovery });
     } else {
-      decision = {
-        state: evaluateAcl({ policy, acl }).state,
-        access: 'edit',
-        isOwner: false,
-        restricted: false,
-        // Every operation the type defines, whatever access it needs: only feature privileges apply.
-        operations: new Set(Object.keys(policy.operations)),
-        operationsViaRecovery: new Set(),
-      };
+      decision = getDecisionWithoutOls(policy, acl);
     }
 
     // Object-level grants never exceed feature privileges. Access management and transfer need the

@@ -318,6 +318,14 @@ becomes one entry for each ID, an entry that grants nothing is dropped, and seve
 highest grant. A blank ID is skipped, in the owner and in entries, because a request can't contain one, so the access
 it reads can always be written back. The owner is read only when it is a single principal.
 
+## Failing closed
+
+`failClosed` holds the rules for a request that OLS can't enforce in full, for example when no security provider is
+registered or Kibana has no license from Elasticsearch yet. Such a request has no principal and no recovery authority,
+so only general access applies: a restricted object stays hidden, nobody can own a new object, and a request for access
+other than the type's default is refused. Every service that fails closed builds on `failClosed`, so that the rules
+never drift between them.
+
 ## The fixture table
 
 `src/__fixtures__` holds test-only data. The package build drops that folder, and the entry point doesn't export it.

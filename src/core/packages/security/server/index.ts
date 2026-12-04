@@ -66,6 +66,7 @@ export type {
   CoreSecurityDelegateContract,
   AuthenticationServiceContract,
   AuthorizationServiceContract,
+  OlsServiceContract,
   AuditServiceContract,
   ServiceAccountsServiceContract,
   CoreSecurityDelegateHandle,

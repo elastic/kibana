@@ -70,9 +70,11 @@ const createSetupMock = () => {
   return mock;
 };
 
-// Start contracts default to `authz.ols: null`, which means OLS is disabled. Tests that need OLS
-// assign `createOls()`. Its scoped service refuses nothing until a test mocks a decision.
+// Start contracts default to `authz.ols: null`, which means OLS is disabled in configuration. Tests
+// that need OLS assign `createOls()`. Its scoped service is enabled and refuses nothing until a test
+// mocks a decision.
 const createScopedOlsMock = (): jest.Mocked<CoreScopedOlsService> => ({
+  enabled: true,
   getPrincipal: jest.fn().mockResolvedValue(undefined),
   getPermissions: jest.fn(),
   authorizeObjectAccess: jest.fn().mockResolvedValue(new Map()),

@@ -9,11 +9,8 @@
 
 import {
   AclChangeError,
-  buildAclReadFilter,
-  evaluateAcl,
+  failClosed,
   ObjectAccessError,
-  prepareInitialAcl,
-  toObjectDecision,
   type AccessPolicy,
   type AclObjectDecision,
 } from '@kbn/ols';
@@ -34,12 +31,14 @@ export interface AccessPolicyRegistry {
 }
 
 /**
- * Creates the object-level security (OLS) that Core uses when no security delegate is registered.
+ * Creates the object-level security (OLS) that Core uses when no security delegate is registered,
+ * and for a request that the delegate can't enforce OLS for, for example while Kibana has no
+ * license from Elasticsearch yet.
  *
  * It is fail closed: it knows no principal and no recovery authority, and it can't check feature
  * privileges. So only the general access of an object applies. A restricted object stays hidden,
- * and nobody can restrict an object or own one. A missing delegate is never read as deliberately
- * disabled OLS, which only the security delegate can report, as `null`.
+ * and nobody can restrict an object or own one. It reports `enabled: true`: a missing delegate is
+ * never read as deliberately disabled OLS, which only the security delegate can report.
  *
  * A type without an access policy has no ACLs, so its objects are allowed, as they are in the
  * Security runtime.
@@ -64,16 +63,18 @@ export const createFailClosedOls = (typeRegistry: AccessPolicyRegistry): CoreOls
     return new Map<string, AclObjectDecision>(
       objects.map(({ id, acl }) => [
         id,
-        policy ? toObjectDecision(evaluateAcl({ policy, acl }), operation) : { status: 'allowed' },
+        policy ? failClosed.decide(policy, acl, operation) : { status: 'allowed' },
       ])
     );
   };
 
   return {
     asScoped: () => ({
+      enabled: true,
+
       getPrincipal: async () => undefined,
 
-      getPermissions: async ({ type, acl }) => evaluateAcl({ policy: requirePolicy(type), acl }),
+      getPermissions: async ({ type, acl }) => failClosed.evaluate(requirePolicy(type), acl),
 
       authorizeObjectAccess,
 
@@ -90,31 +91,19 @@ export const createFailClosedOls = (typeRegistry: AccessPolicyRegistry): CoreOls
       filterVisible: async ({ type, objects }) => {
         const policy = typeRegistry.getAccessPolicy(type);
         return policy
-          ? objects.filter(({ acl }) => evaluateAcl({ policy, acl }).operations.has('view'))
+          ? objects.filter(({ acl }) => failClosed.evaluate(policy, acl).operations.has('view'))
           : objects;
       },
 
       getReadFilter: async ({ type, spaceIds }) => {
         const policy = typeRegistry.getAccessPolicy(type);
-        return policy
-          ? buildAclReadFilter({
-              policy,
-              access: 'view',
-              recoverySpaces: [],
-              ordinarySpaces: spaceIds,
-            })
-          : undefined;
+        return policy ? failClosed.getReadFilter(policy, spaceIds) : undefined;
       },
 
       // Without a principal, nobody can own the new object. So it gets no ACL and the default
       // general access of the type applies, and a request for other access is refused.
       validateInitialAcl: async ({ type, requested }) => {
-        prepareInitialAcl({
-          policy: requirePolicy(type),
-          requested,
-          enabled: true,
-          now: new Date().toISOString(),
-        });
+        failClosed.prepareInitialAcl(requirePolicy(type), requested);
       },
     }),
   };

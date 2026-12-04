@@ -84,7 +84,13 @@ export interface OlsValidateInitialAclParams {
 /**
  * Object-level security (OLS) for code outside the Saved Objects repository, such as connector
  * execution. Access policies come from the Saved Objects types that declare one. Exposed as
- * `core.security.authz.ols`, which is `null` when OLS is disabled.
+ * `core.security.authz.ols`, which is `null` when OLS is disabled in configuration.
+ *
+ * Reads through a scoped Saved Objects client already apply OLS, so a caller never applies it again
+ * to what such a read returns. Use this service for decisions the repository doesn't make, such as
+ * running a connector, and for objects of a type with an access policy that the caller reads in
+ * another way: through the internal repository or an unscoped client, as encrypted saved objects
+ * decrypted as the internal user, or with a direct query on a Kibana index.
  *
  * @public
  */
@@ -107,6 +113,17 @@ export interface CoreOlsService {
  * @public
  */
 export interface CoreScopedOlsService {
+  /**
+   * Whether OLS is enforced for this request, as `ISavedObjectsOlsExtension.enabled` is for the
+   * Saved Objects repository. Only the security provider sets it to `false`, from state it trusts:
+   * security is disabled in Elasticsearch, so there are no users. Then every object is allowed,
+   * there is no read filter and no principal, and requested initial access is refused.
+   *
+   * A service that cannot enforce OLS for the request, for example because Kibana has no license
+   * from Elasticsearch yet, is not a disabled service: it fails closed and reports `true`.
+   */
+  readonly enabled: boolean;
+
   /**
    * Returns the principal the request acts as. Resolved at most once per request.
    *
@@ -153,7 +170,9 @@ export interface CoreScopedOlsService {
   ensureObjectAccess(params: OlsObjectAccessParams): Promise<void>;
 
   /**
-   * Returns the objects the caller can view, in input order, for a list.
+   * Returns the objects the caller can view, in input order, for a list. Use it only for objects
+   * read outside a scoped Saved Objects client, see {@link CoreOlsService}: a scoped read has
+   * already left out the objects the caller can't view.
    *
    * @param params See {@link OlsFilterVisibleParams}.
    * @returns The objects the caller can view. A hidden object is left out, not an error.
@@ -164,6 +183,8 @@ export interface CoreScopedOlsService {
 
   /**
    * Returns the clause that keeps the objects of a type the request can view in the given spaces.
+   * Use it only for a query that doesn't go through a scoped Saved Objects client, such as a direct
+   * query on a Kibana index, see {@link CoreOlsService}: a scoped search already applies it.
    *
    * @param params See {@link OlsGetReadFilterParams}.
    * @returns The clause, or `undefined` when nothing needs to be filtered.

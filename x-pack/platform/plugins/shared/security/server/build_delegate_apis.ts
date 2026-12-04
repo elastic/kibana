@@ -32,6 +32,7 @@ import {
   UIAM_ORGANIZATION_INVITATION_RESOURCE_TYPE,
 } from './uiam';
 import type { UserProfileServiceStartInternal } from './user_profile';
+import type { SecurityLicense } from '../common';
 
 export const buildSecurityApi = ({
   getAuthc,
@@ -42,12 +43,12 @@ export const buildSecurityApi = ({
   organizationId,
   audit,
   config,
+  license,
   logger,
 }: {
   getAuthc: () => InternalAuthenticationServiceStart;
   getSession: () => Pick<Session, 'getSID'>;
   getServiceAccounts: () => ServiceAccountsServiceStart | null;
-  /** Returns the object-level security (OLS) service. It throws before the plugin starts. */
   getOlsService: () => Pick<OlsService, 'asScoped'>;
   getUiam: () => Pick<UiamServicePublic, 'checkAuthorization'>;
   /**
@@ -61,6 +62,7 @@ export const buildSecurityApi = ({
     serviceAccounts?: { enabled: boolean };
     authz?: { ols?: { enabled: boolean } };
   };
+  license: SecurityLicense;
   logger: Logger;
 }): CoreSecurityDelegateContract => {
   const enrichment = createFakeRequestEnrichment(logger.get('fake-request-enrichment'));
@@ -158,12 +160,18 @@ export const buildSecurityApi = ({
     authz: {
       ols: config.authz?.ols?.enabled
         ? {
-            // The service exists only after start, while the delegate is registered during setup.
             asScoped: (request) => {
+              // Without a license, Security can't tell whether security is enabled in Elasticsearch,
+              // so it can't enforce OLS for the request. Core then fails closed.
+              if (!license.isLicenseAvailable()) {
+                return undefined;
+              }
+
               const scoped = getOlsService().asScoped(request);
               // Core gets only its contract methods, so that the methods internal to Security stay
               // out of reach of other plugins.
               return {
+                enabled: scoped.isEnabled(),
                 getPrincipal: () => scoped.getPrincipal(),
                 getPermissions: (params) => scoped.getPermissions(params),
                 authorizeObjectAccess: (params) => scoped.authorizeObjectAccess(params),

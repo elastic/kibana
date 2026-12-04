@@ -27,6 +27,7 @@ import { getPrintableSessionId } from './session_management';
 import { sessionMock } from './session_management/session.mock';
 import { uiamServiceMock } from './uiam/uiam_service.mock';
 import { userProfileServiceMock } from './user_profile/user_profile_service.mock';
+import { licenseMock } from '../common/licensing/index.mock';
 
 describe('buildSecurityApi', () => {
   let authc: ReturnType<typeof authenticationServiceMock.createStart>;
@@ -52,6 +53,7 @@ describe('buildSecurityApi', () => {
       getUiam: () => uiam,
       audit: auditService,
       config: { uiam: { enabled: false } },
+      license: licenseMock.create(),
       logger,
     });
   });
@@ -254,6 +256,7 @@ describe('buildSecurityApi', () => {
         getUiam: () => uiam,
         audit: auditService,
         config,
+        license: licenseMock.create(),
         logger,
       });
 
@@ -275,7 +278,9 @@ describe('buildSecurityApi', () => {
   });
 
   describe('authz.ols', () => {
-    const buildApiWithOls = (enabled?: boolean) => {
+    const buildApiWithOls = (enabled?: boolean, { licenseAvailable = true } = {}) => {
+      const license = licenseMock.create();
+      license.isLicenseAvailable.mockReturnValue(licenseAvailable);
       const scoped = scopedOlsServiceMock.create();
       const olsService = { asScoped: jest.fn().mockReturnValue(scoped) };
       const getOlsService = jest.fn().mockReturnValue(olsService);
@@ -287,6 +292,7 @@ describe('buildSecurityApi', () => {
         getUiam: () => uiam,
         audit: auditService,
         config: enabled === undefined ? {} : { authz: { ols: { enabled } } },
+        license,
         logger,
       });
       return { securityApi, getOlsService, olsService, scoped };
@@ -300,7 +306,7 @@ describe('buildSecurityApi', () => {
       return ols;
     };
 
-    it('is null when OLS is disabled', () => {
+    it('is null when OLS is disabled in configuration', () => {
       expect(buildApiWithOls(false).securityApi.authz.ols).toBeNull();
     });
 
@@ -319,11 +325,27 @@ describe('buildSecurityApi', () => {
       expect(olsService.asScoped).toHaveBeenCalledWith(request);
     });
 
+    // Security can't tell yet whether security is enabled in Elasticsearch, so Core fails closed.
+    it('returns nothing while Kibana has no license yet', () => {
+      const { securityApi, getOlsService } = buildApiWithOls(true, { licenseAvailable: false });
+
+      expect(securityApi.authz.ols?.asScoped(httpServerMock.createKibanaRequest())).toBeUndefined();
+      expect(getOlsService).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])('reports whether the runtime enforces OLS (%s)', (enabled) => {
+      const { securityApi, scoped } = buildApiWithOls(true);
+      scoped.isEnabled.mockReturnValue(enabled);
+
+      expect(getScopedOls(securityApi).enabled).toBe(enabled);
+    });
+
     it('gives Core only the contract methods', () => {
       const ols = getScopedOls(buildApiWithOls(true).securityApi);
 
       expect(Object.keys(ols).sort()).toEqual([
         'authorizeObjectAccess',
+        'enabled',
         'ensureObjectAccess',
         'filterVisible',
         'getPermissions',
@@ -412,6 +434,7 @@ describe('buildSecurityApi', () => {
         getUiam: () => uiam,
         audit: auditService,
         config: {},
+        license: licenseMock.create(),
         logger,
       });
 
@@ -654,6 +677,7 @@ describe('buildSecurityApi', () => {
           organizationId: 'org-1',
           audit: auditService,
           config: { uiam: { enabled: true } },
+          license: licenseMock.create(),
           logger,
         });
       });
@@ -723,6 +747,7 @@ describe('buildSecurityApi', () => {
             getUiam: () => uiam,
             audit: auditService,
             config: { uiam: { enabled: true } },
+            license: licenseMock.create(),
             logger,
           });
 
@@ -747,6 +772,7 @@ describe('buildSecurityApi', () => {
           organizationId: 'org-1',
           audit: auditService,
           config: { uiam: { enabled: true } },
+          license: licenseMock.create(),
           logger,
         });
 
@@ -842,6 +868,7 @@ describe('buildSecurityApi', () => {
           getUiam: () => uiam,
           audit: auditService,
           config: { uiam: { enabled: false } },
+          license: licenseMock.create(),
           logger,
         });
       });
@@ -865,6 +892,7 @@ describe('buildSecurityApi', () => {
           getUiam: () => uiam,
           audit: auditService,
           config: {},
+          license: licenseMock.create(),
           logger,
         });
       });

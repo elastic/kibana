@@ -453,6 +453,7 @@ export class SecurityPlugin implements Plugin<
         organizationId,
         audit: this.auditSetup,
         config,
+        license,
         logger: this.logger,
       })
     ));
@@ -616,6 +617,7 @@ export class SecurityPlugin implements Plugin<
 
     this.olsService = new OlsService({
       enabled: config.authz.ols.enabled,
+      license: this.securityLicense!,
       spacesEnabled: !!spaces,
       clusterClient,
       authz: this.authorizationSetup!,

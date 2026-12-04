@@ -611,8 +611,6 @@ export class Server {
       }
     );
 
-    // Security starts after Saved Objects, so that its default object-level security (OLS) reads a
-    // type registry that already holds every access policy.
     const securityStart = this.security.start({
       typeRegistry: savedObjectsStart.getTypeRegistry(),
     });
