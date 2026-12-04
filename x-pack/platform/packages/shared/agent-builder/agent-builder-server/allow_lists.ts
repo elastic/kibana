@@ -10,6 +10,7 @@ import {
   platformCoreCasesTools,
   platformSignificantEventsTools,
   observabilityNightshiftSourceTools,
+  observabilitySloTools,
   contextEngineAiIndexTools,
   contextEngineMemoryTools,
   contextEngineAutomationTools,
@@ -32,6 +33,8 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
   ...Object.values(platformSignificantEventsTools),
   // Nightshift sources, registered by the Significant Events plugin
   ...Object.values(observabilityNightshiftSourceTools),
+  // SLOs, registered by the SLO plugin
+  ...Object.values(observabilitySloTools),
 
   // Alerting
   `${internalNamespaces.platformAlerting}.manage_rule`,
@@ -313,6 +316,7 @@ export const AGENT_BUILDER_BUILTIN_SKILLS = [
   'observability.investigation',
   'observability.service-map',
   'observability.investigate-service-map',
+  'observability.slo-management',
 
   // ML
   `${internalNamespaces.ml}.anomaly-detection`,

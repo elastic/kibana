@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { AlertingServerSetup, AlertingServerStart } from '@kbn/alerting-plugin/server';
 import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { CPSServerSetup } from '@kbn/cps/server';
@@ -54,6 +55,7 @@ export interface SLOPluginSetupDependencies {
   sloShared: SloSharedPluginSetup;
   embeddable: EmbeddableSetup;
   observabilityAgentBuilder?: ObservabilityAgentBuilderPluginSetup;
+  agentBuilder?: AgentBuilderPluginSetup;
 }
 
 export interface SLOPluginStartDependencies {

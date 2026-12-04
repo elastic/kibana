@@ -19,6 +19,7 @@ import { LockManagerService } from '@kbn/lock-manager';
 import { AlertsLocatorDefinition, sloFeatureId } from '@kbn/observability-plugin/common';
 import { SLO_ALERTING_FEATURES } from '@kbn/rule-data-utils';
 import { mapValues } from 'lodash';
+import { registerSloAgentBuilder } from './agent_builder/register';
 import { registerDataProviders } from './agent_builder/register_data_provider';
 import { createGetScopedClients } from './client/create_get_scoped_clients';
 import type { SloClientFactory } from './client/create_slo_client_factory';
@@ -187,6 +188,15 @@ export class SLOPlugin implements Plugin<
     }) as SLORoutesDependencies['plugins'];
 
     registerDataProviders({ core, plugins });
+
+    if (plugins.agentBuilder) {
+      registerSloAgentBuilder({
+        agentBuilder: plugins.agentBuilder,
+        core,
+        authz: plugins.security?.authz,
+        logger: this.logger.get('agent-builder'),
+      });
+    }
 
     const resourceInstallState = new ResourceInstallState({
       installerFactory: async (retryOptions) => {

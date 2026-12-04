@@ -1,0 +1,1 @@
+Manage Service Level Objectives (SLOs): list and read SLO definitions, and create, update or delete an SLO when the user explicitly asks for it. Use it to turn a reliability goal ("99.9% of checkout requests succeed over 30 days") into an SLO definition, or to inspect and change an existing one.
