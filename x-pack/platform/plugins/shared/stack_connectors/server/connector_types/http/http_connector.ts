@@ -11,6 +11,7 @@ import { pipe } from 'fp-ts/pipeable';
 import { getOrElse, map } from 'fp-ts/Option';
 
 import { request } from '@kbn/actions-plugin/server/lib/axios_utils';
+import { getSentSecretHeaderNames } from '@kbn/actions-plugin/server/lib';
 import { getProxySettings } from '@kbn/actions-utils';
 import {
   WorkflowsConnectorFeatureId,
@@ -128,6 +129,29 @@ export const getSystemConnectorType = (): HttpConnectorType => ({
 });
 
 // Helper functions
+
+/** Normalizes secretHeaders from an object or the JSON string preconfigured connectors store. */
+function normalizeSecretHeaders(secretHeaders: unknown): Record<string, string> {
+  let record = secretHeaders;
+  if (typeof record === 'string') {
+    try {
+      record = JSON.parse(record);
+    } catch {
+      return {};
+    }
+  }
+  if (!record || typeof record !== 'object' || Array.isArray(record)) {
+    return {};
+  }
+
+  const headers: Record<string, string> = {};
+  for (const [key, value] of Object.entries(record)) {
+    if (typeof value === 'string') {
+      headers[key] = value;
+    }
+  }
+  return headers;
+}
 
 function renderParameterTemplates(
   logger: Logger,
@@ -297,6 +321,10 @@ export async function executor(
       connectorUsageCollector,
       keepAlive,
       maxRedirects,
+      secretHeaderNames: getSentSecretHeaderNames(
+        normalizeSecretHeaders(execOptions.secrets.secretHeaders),
+        finalHeaders
+      ),
       ...(fetcher?.max_content_length != null && {
         maxContentLength: fetcher.max_content_length,
         maxBodyLength: fetcher.max_content_length,
