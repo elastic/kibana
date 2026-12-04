@@ -87,7 +87,7 @@ const Host = ({
   onPolicy: (policy: NewPackagePolicy) => void;
 } & Pick<
   AwsIdentityFederationSetupProps,
-  'isEditPage' | 'packagePolicyId' | 'newIdentityLaunch' | 'onNewIdentityLaunchChange'
+  'isEditPage' | 'newIdentityLaunch' | 'onNewIdentityLaunchChange'
 >) => {
   const [policy, setPolicy] = useState(initialPolicy);
   const appliedUpdates = useRef(0);
@@ -434,7 +434,7 @@ describe('PackagePolicyAwsIdentityFederationSetup props', () => {
     } as unknown as ReturnType<typeof useGetCloudConnectors>);
   });
 
-  it('passes the edit page flag and the package policy being edited to the shared setup', () => {
+  it('passes the edit page flag to the shared setup', () => {
     render(
       <Host
         packageInfo={packageWithRoleArnVar('role_arn')}
@@ -442,13 +442,10 @@ describe('PackagePolicyAwsIdentityFederationSetup props', () => {
         onUpdate={jest.fn()}
         onPolicy={() => {}}
         isEditPage
-        packagePolicyId="policy-1"
       />
     );
 
-    expect(mockSetupProps).toHaveBeenLastCalledWith(
-      expect.objectContaining({ isEditPage: true, packagePolicyId: 'policy-1' })
-    );
+    expect(mockSetupProps).toHaveBeenLastCalledWith(expect.objectContaining({ isEditPage: true }));
   });
 
   it('reports the package policy editor as the telemetry surface', () => {

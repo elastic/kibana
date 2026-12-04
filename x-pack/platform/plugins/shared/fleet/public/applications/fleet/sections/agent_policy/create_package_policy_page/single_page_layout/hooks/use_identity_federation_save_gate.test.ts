@@ -123,13 +123,9 @@ describe('useIdentityFederationSaveGate', () => {
   });
 
   describe('identityFederation prop', () => {
-    it('carries the provider, the callbacks and the package policy being edited', () => {
+    it('carries the provider and the callbacks', () => {
       const { result } = renderHook(() =>
-        useIdentityFederationSaveGate({
-          ...baseParams,
-          isEditPage: true,
-          packagePolicyId: 'policy-1',
-        })
+        useIdentityFederationSaveGate({ ...baseParams, isEditPage: true })
       );
 
       expect(result.current.identityFederation).toEqual({
@@ -137,7 +133,6 @@ describe('useIdentityFederationSaveGate', () => {
         onReadyChange: result.current.onIdentityFederationReadyChange,
         onIacTemplateRecorded: result.current.onIacTemplateRecorded,
         onCallbackWaitingChange: result.current.onCallbackWaitingChange,
-        packagePolicyId: 'policy-1',
         hasNoEnabledInputs: false,
         newIdentityLaunch: undefined,
         onNewIdentityLaunchChange: expect.any(Function),
@@ -346,6 +341,29 @@ describe('useIdentityFederationSaveGate', () => {
       await act(() => result.current.persistRecordedIacTemplateAfterSave(jest.fn()));
 
       expect(mockUpdate).not.toHaveBeenCalled();
+      expect(mockVerify).not.toHaveBeenCalled();
+    });
+
+    // Turning inputs off is saved first: the check before Save keeps the policy's saved inputs, so
+    // the stack still grants them. Re-checking the saved identity records that it now grants more
+    // than its policies need, so its details offer the smaller stack.
+    it('re-checks the saved identity after an edit save that launched no update', async () => {
+      const { result } = renderHook(() =>
+        useIdentityFederationSaveGate({ ...baseParams, isEditPage: true })
+      );
+
+      await act(() => result.current.persistRecordedIacTemplateAfterSave(jest.fn()));
+
+      expect(mockVerify).toHaveBeenCalledWith('connector-1', {});
+      expect(mockUpdate).not.toHaveBeenCalled();
+    });
+
+    it('does not re-check after a create save that launched no update', async () => {
+      const { result } = renderHook(() => useIdentityFederationSaveGate(baseParams));
+
+      await act(() => result.current.persistRecordedIacTemplateAfterSave(jest.fn()));
+
+      expect(mockVerify).not.toHaveBeenCalled();
     });
   });
 });

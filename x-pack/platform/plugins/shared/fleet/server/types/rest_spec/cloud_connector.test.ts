@@ -77,15 +77,11 @@ describe('VerifyCloudConnectorIacKeyRequestSchema', () => {
     ).not.toThrow();
   });
 
-  it('accepts the package policy being edited, and rejects an unbounded or non-string id', () => {
+  // An edited policy's saved inputs stay in the connector's set until the edit is saved, so a
+  // stack update launched before Save can only add permissions; nothing names a policy to leave out.
+  it('rejects a package policy id', () => {
     expect(() =>
       VerifyCloudConnectorIacKeyRequestSchema.body.validate({ packagePolicyId: 'policy-1' })
-    ).not.toThrow();
-    expect(() =>
-      VerifyCloudConnectorIacKeyRequestSchema.body.validate({ packagePolicyId: 'x'.repeat(2000) })
-    ).toThrow();
-    expect(() =>
-      VerifyCloudConnectorIacKeyRequestSchema.body.validate({ packagePolicyId: 42 })
     ).toThrow();
   });
 

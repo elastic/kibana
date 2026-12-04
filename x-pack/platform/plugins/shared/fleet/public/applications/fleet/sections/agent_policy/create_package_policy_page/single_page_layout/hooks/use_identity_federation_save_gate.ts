@@ -23,6 +23,7 @@ import type {
 import type { VarGroupSelection } from '../../services/var_group_helpers';
 
 import { persistPendingCloudConnectorIac } from '../../../../../../../hooks/use_request/pending_cloud_connector_iac';
+import { sendVerifyCloudConnectorIacKey } from '../../../../../../../hooks/use_request/cloud_connector';
 
 import {
   getIdentityFederationIntegrations,
@@ -40,8 +41,6 @@ interface UseIdentityFederationSaveGateParams {
   /** Ignored on the edit page, which shows a saved identity whatever the release flag says. */
   disabledIdentityFederationProviders?: readonly CloudProvider[];
   isEditPage?: boolean;
-  /** The package policy being edited: the coverage check replaces its saved inputs. */
-  packagePolicyId?: string;
 }
 
 /**
@@ -57,7 +56,6 @@ export const useIdentityFederationSaveGate = ({
   isDefineStepReplaced,
   disabledIdentityFederationProviders = [],
   isEditPage = false,
-  packagePolicyId,
 }: UseIdentityFederationSaveGateParams) => {
   const { provider: selectedProvider } = getCloudConnectorOption(varGroups, varGroupSelections);
   const identityFederationProvider =
@@ -122,15 +120,26 @@ export const useIdentityFederationSaveGate = ({
   const cloudConnectorId = packagePolicy.cloud_connector_id;
   const persistRecordedIacTemplateAfterSave = useCallback(
     async (onError: (error: Error) => void) => {
-      if (integrationsKey === undefined || !recordedIacTemplate) return;
-      await persistPendingCloudConnectorIac({
-        cloudConnectorId,
-        integrationsKey,
-        guarded: recordedIacTemplate,
-        onError,
-      });
+      if (integrationsKey === undefined || !cloudConnectorId) return;
+      if (recordedIacTemplate) {
+        // Writes the key, then re-checks the identity.
+        await persistPendingCloudConnectorIac({
+          cloudConnectorId,
+          integrationsKey,
+          guarded: recordedIacTemplate,
+          onError,
+        });
+        return;
+      }
+      // The check before Save keeps the edited policy's saved inputs, so an edit that turned inputs
+      // off saves without a stack update. Re-checking the saved identity records that it now grants
+      // more than its policies need, so its details offer the smaller stack. Best effort: the daily
+      // check records it otherwise.
+      if (isEditPage) {
+        sendVerifyCloudConnectorIacKey(cloudConnectorId, {}).catch(() => undefined);
+      }
     },
-    [integrationsKey, recordedIacTemplate, cloudConnectorId]
+    [integrationsKey, recordedIacTemplate, cloudConnectorId, isEditPage]
   );
 
   const identityFederation = useMemo(
@@ -140,18 +149,11 @@ export const useIdentityFederationSaveGate = ({
         onReadyChange: onIdentityFederationReadyChange,
         onIacTemplateRecorded,
         onCallbackWaitingChange,
-        packagePolicyId,
         hasNoEnabledInputs,
         newIdentityLaunch,
         onNewIdentityLaunchChange,
       },
-    [
-      identityFederationProvider,
-      onIacTemplateRecorded,
-      packagePolicyId,
-      hasNoEnabledInputs,
-      newIdentityLaunch,
-    ]
+    [identityFederationProvider, onIacTemplateRecorded, hasNoEnabledInputs, newIdentityLaunch]
   );
 
   return {

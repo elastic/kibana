@@ -108,69 +108,6 @@ describe('useVerifyIacKey', () => {
     ).toBeDefined();
   });
 
-  it('sends the package policy being edited and keys the query on it', async () => {
-    mockSendVerify.mockResolvedValue({
-      data: { matches: true, outcome: 'matches', integrations: [] },
-      error: null,
-    } as Awaited<ReturnType<typeof sendVerifyCloudConnectorIacKey>>);
-    const integrations = [
-      { name: 'aws', policyTemplates: [{ name: 'guardduty', enabledInputs: ['httpjson'] }] },
-    ];
-
-    renderHook(
-      () =>
-        useVerifyIacKey({
-          cloudConnectorId: 'cc-1',
-          integrations,
-          packagePolicyId: 'policy-1',
-          enabled: true,
-        }),
-      { wrapper }
-    );
-
-    await waitFor(() => expect(mockSendVerify).toHaveBeenCalled());
-    expect(mockSendVerify).toHaveBeenCalledWith('cc-1', {
-      integrations,
-      packagePolicyId: 'policy-1',
-    });
-    expect(
-      queryClient.getQueryData([
-        VERIFY_IAC_KEY_QUERY_KEY,
-        'cc-1',
-        integrations,
-        undefined,
-        'policy-1',
-      ])
-    ).toBeDefined();
-  });
-
-  it('checks again when the package policy being edited changes', async () => {
-    mockSendVerify.mockResolvedValue({
-      data: { matches: true, outcome: 'matches', integrations: [] },
-      error: null,
-    } as Awaited<ReturnType<typeof sendVerifyCloudConnectorIacKey>>);
-
-    const { rerender } = renderHook(
-      ({ packagePolicyId }: { packagePolicyId?: string }) =>
-        useVerifyIacKey({
-          cloudConnectorId: 'cc-1',
-          integrations: [],
-          packagePolicyId,
-          enabled: true,
-        }),
-      { wrapper, initialProps: { packagePolicyId: 'policy-1' } }
-    );
-    await waitFor(() => expect(mockSendVerify).toHaveBeenCalledTimes(1));
-
-    rerender({ packagePolicyId: 'policy-2' });
-
-    await waitFor(() => expect(mockSendVerify).toHaveBeenCalledTimes(2));
-    expect(mockSendVerify).toHaveBeenLastCalledWith('cc-1', {
-      integrations: [],
-      packagePolicyId: 'policy-2',
-    });
-  });
-
   it('omits integrations and compare from the body when none are passed', async () => {
     mockSendVerify.mockResolvedValue({
       data: { matches: true, outcome: 'matches', integrations: [] },

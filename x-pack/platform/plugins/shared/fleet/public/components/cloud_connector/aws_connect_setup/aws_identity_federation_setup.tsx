@@ -111,11 +111,6 @@ export interface AwsIdentityFederationSetupProps {
   manualEntryActions?: React.ReactNode;
   /** Fired on mount and whenever the tab changes: true while the New Identity tab is shown. */
   onNewIdentityTabChange?: (isNewIdentityTab: boolean) => void;
-  /**
-   * The package policy being edited (the edit page). The coverage check replaces its saved
-   * inputs with `integrations`, so removed inputs count as well as added ones.
-   */
-  packagePolicyId?: string;
   /** The UI surface the coverage check reports in telemetry; 'onboarding' when omitted. */
   telemetrySurface?: IacKeyCheckActionSurface;
   /**
@@ -149,7 +144,6 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   onIacTemplateRecorded,
   manualEntryActions,
   onNewIdentityTabChange,
-  packagePolicyId,
   telemetrySurface,
   onCallbackWaitingChange,
   newIdentityLaunch,
@@ -816,7 +810,6 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
                 accountType={accountType}
                 iacTemplateUrl={iacTemplateUrl}
                 onValidityChange={handleCheckValidityChange}
-                packagePolicyId={packagePolicyId}
                 telemetrySurface={telemetrySurface}
                 {...(onIacTemplateRecorded
                   ? { writeOnRender: false, onTemplateRecorded: onIacTemplateRecorded }

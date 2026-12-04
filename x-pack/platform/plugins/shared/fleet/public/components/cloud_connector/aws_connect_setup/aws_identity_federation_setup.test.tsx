@@ -1772,7 +1772,6 @@ describe('AwsIdentityFederationSetup', () => {
         integrations: [],
         isEditPage: true,
         initialConnectorId: 'connector-1',
-        packagePolicyId: 'policy-1',
       });
 
       await waitFor(() => expect(onReadyChange).toHaveBeenCalled());
@@ -1786,7 +1785,6 @@ describe('AwsIdentityFederationSetup', () => {
         integrations,
         isEditPage: true,
         initialConnectorId: 'connector-1',
-        packagePolicyId: 'policy-1',
       });
       const existingIdentity = await screen.findByTestId(
         'awsIdentityFederationSetup-existingIdentity'
@@ -1804,18 +1802,6 @@ describe('AwsIdentityFederationSetup', () => {
         lastIacKeyCheckProps()?.onValidityChange?.(true);
       });
       expect(existingIdentity).toHaveAttribute('data-iac-check-verdict', 'valid');
-    });
-
-    it('passes the package policy being edited to the check', async () => {
-      renderSetup({
-        cloud,
-        integrations,
-        isEditPage: true,
-        initialConnectorId: 'connector-1',
-        packagePolicyId: 'policy-1',
-      });
-
-      await waitFor(() => expect(lastIacKeyCheckProps()?.packagePolicyId).toBe('policy-1'));
     });
   });
 });

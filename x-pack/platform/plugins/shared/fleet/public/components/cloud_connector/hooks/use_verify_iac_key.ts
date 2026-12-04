@@ -23,8 +23,6 @@ export interface UseVerifyIacKeyParams {
    * status write. The flyout uses it on open; the daily task is what discovers upgrades.
    */
   compare?: boolean;
-  /** The package policy being edited: its saved inputs are replaced by `integrations`. */
-  packagePolicyId?: string;
   enabled: boolean;
 }
 
@@ -36,22 +34,14 @@ export const useVerifyIacKey = ({
   cloudConnectorId,
   integrations,
   compare,
-  packagePolicyId,
   enabled,
 }: UseVerifyIacKeyParams) =>
   useQuery<VerifyCloudConnectorIacKeyResponse, Error>(
-    [
-      VERIFY_IAC_KEY_QUERY_KEY,
-      cloudConnectorId,
-      integrations,
-      compare,
-      ...(packagePolicyId ? [packagePolicyId] : []),
-    ],
+    [VERIFY_IAC_KEY_QUERY_KEY, cloudConnectorId, integrations, compare],
     async () => {
       const { data, error } = await sendVerifyCloudConnectorIacKey(cloudConnectorId as string, {
         integrations,
         ...(compare !== undefined ? { compare } : {}),
-        ...(packagePolicyId ? { packagePolicyId } : {}),
       });
       if (error || !data) {
         throw error ?? new Error('Empty verify response');

@@ -692,12 +692,12 @@ describe('edit package policy page', () => {
       fireEvent.click(renderResult.getByRole('switch'));
     };
 
-    it('passes the package policy being edited, so the check replaces its saved inputs', async () => {
+    it('hosts the save gate as the edit page', async () => {
       render();
 
       await waitFor(() => {
         expect(mockSaveGate).toHaveBeenLastCalledWith(
-          expect.objectContaining({ isEditPage: true, packagePolicyId: 'nginx-1' })
+          expect.objectContaining({ isEditPage: true })
         );
       });
     });

@@ -64,11 +64,6 @@ export interface IacKeyCheckProps {
    * the details belong to this identity and this set.
    */
   onTemplateRecorded?: (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) => void;
-  /**
-   * The package policy being edited. The check leaves its saved inputs out of the identity's set,
-   * so `integrations` (its current inputs) replace them, and inputs turned off count too.
-   */
-  packagePolicyId?: string;
   /** The UI surface reported with the check's telemetry events. */
   telemetrySurface?: IacKeyCheckActionSurface;
 }
@@ -87,20 +82,16 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   onValidityChange,
   writeOnRender = true,
   onTemplateRecorded,
-  packagePolicyId,
   telemetrySurface = 'onboarding',
 }) => {
   const { isIacProvisionerEnabled } = useIacProvisioner();
   const { analytics, http } = useStartServices();
 
-  // A policy being edited is checked even with every input off: the identity may then grant less.
-  const isCheckEnabled =
-    isIacProvisionerEnabled && (integrations.length > 0 || packagePolicyId !== undefined);
+  const isCheckEnabled = isIacProvisionerEnabled && integrations.length > 0;
 
   const { data, isInitialLoading } = useVerifyIacKey({
     cloudConnectorId,
     integrations,
-    packagePolicyId,
     enabled: isCheckEnabled,
   });
 

@@ -354,7 +354,6 @@ export const verifyCloudConnectorIacKeyHandler: FleetRequestHandler<
   try {
     const newIntegrations = request.body?.integrations;
     const compare = request.body?.compare ?? true;
-    const excludePackagePolicyId = request.body?.packagePolicyId;
     logger.info(
       `${
         compare ? 'Verifying IaC key' : 'Reading IaC integration set'
@@ -368,7 +367,7 @@ export const verifyCloudConnectorIacKeyHandler: FleetRequestHandler<
       internalSoClient,
       cloudConnectorId,
       newIntegrations,
-      { compare, excludePackagePolicyId }
+      { compare }
     );
     logger.debug(`IaC key verification result for ${cloudConnectorId}: ${JSON.stringify(body)}`);
     return response.ok({ body });

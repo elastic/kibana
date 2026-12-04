@@ -284,27 +284,20 @@ export interface VerifyCloudConnectorIacKeyOptions {
    * a surface that only needs the set to render from (the flyout on open).
    */
   compare?: boolean;
-  /**
-   * The package policy being edited. Its saved inputs are left out of the connector's set, so
-   * `newIntegrations` (its current inputs) replace them: inputs turned off no longer count.
-   */
-  excludePackagePolicyId?: string;
 }
 
 export const verifyCloudConnectorIacKey = async (
   soClient: SavedObjectsClientContract,
   cloudConnectorId: string,
   newIntegrations?: IacIntegrationSelection[],
-  { compare = true, excludePackagePolicyId }: VerifyCloudConnectorIacKeyOptions = {}
+  { compare = true }: VerifyCloudConnectorIacKeyOptions = {}
 ): Promise<IacKeyVerification> => {
   const logger = appContextService.getLogger().get('IacKeyVerification');
   const startTime = Date.now();
   // An empty array is the flyout asking about the connector as it stands, same as omitting it.
   const isAddingIntegrations = Boolean(newIntegrations?.length);
-  // A check that adds integrations, or replaces the edited policy's saved ones, describes a set the
-  // user has not saved yet; only a plain re-check describes the connector as it is stored.
-  const isUnsavedSet = isAddingIntegrations || excludePackagePolicyId !== undefined;
-  const surface: IacKeySurface = isUnsavedSet ? 'onboarding' : 'flyout';
+  // Only the AWS onboarding adds integrations, so the telemetry surface follows the set.
+  const surface: IacKeySurface = isAddingIntegrations ? 'onboarding' : 'flyout';
 
   // SO reads propagate (the route maps them to 404/500); only the render call fails open —
   // answering "up to date" during an SO outage would be the worse lie.
@@ -315,7 +308,7 @@ export const verifyCloudConnectorIacKey = async (
   const { integrations: existing, exceedsCap } = await getCloudConnectorIntegrationSelections(
     soClient,
     cloudConnectorId,
-    { maxPackages: MAX_IAC_RENDER_INTEGRATIONS, excludePackagePolicyId }
+    { maxPackages: MAX_IAC_RENDER_INTEGRATIONS }
   );
   const merged = mergeIntegrationSelections([...existing, ...(newIntegrations ?? [])]);
   const deploymentId = attributes.iac_deployment_id || undefined;
@@ -372,7 +365,7 @@ export const verifyCloudConnectorIacKey = async (
       });
   // Only a plain re-check describes the connector as it is stored; an onboarding check
   // carries integrations the user has not saved yet, so its verdict must not be written down.
-  if (!isUnsavedSet) {
+  if (!isAddingIntegrations) {
     await persistUpgradeStatus(
       soClient,
       cloudConnectorId,
