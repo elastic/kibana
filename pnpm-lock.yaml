@@ -411,17 +411,17 @@ importers:
         specifier: 4.45.0
         version: 4.45.0
       '@elastic/eui':
-        specifier: 123.6.0
-        version: 123.6.0(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)
+        specifier: 124.0.0
+        version: 124.0.0(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)
       '@elastic/eui-illustrations':
         specifier: 1.1.0
         version: 1.1.0
       '@elastic/eui-theme-borealis':
-        specifier: 8.3.0
-        version: 8.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+        specifier: 8.4.0
+        version: 8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       '@elastic/eui-theme-common':
-        specifier: 10.2.0
-        version: 10.2.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+        specifier: 10.3.0
+        version: 10.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       '@elastic/filesaver':
         specifier: 1.1.2
         version: 1.1.2
@@ -438,8 +438,8 @@ importers:
         specifier: 2.0.2
         version: 2.0.2
       '@elastic/monaco-esql':
-        specifier: 4.44.0
-        version: 4.44.0(monaco-editor@0.57.0)
+        specifier: 4.45.0
+        version: 4.45.0(monaco-editor@0.57.0)
       '@elastic/node-crypto':
         specifier: 1.2.3
         version: 1.2.3
@@ -2057,6 +2057,12 @@ importers:
       '@kbn/elastic-agent-utils':
         specifier: workspace:*
         version: link:src/platform/packages/shared/kbn-elastic-agent-utils
+      '@kbn/elastic-apps-common':
+        specifier: workspace:*
+        version: link:x-pack/platform/packages/shared/kbn-elastic-apps-common
+      '@kbn/elastic-apps-plugin':
+        specifier: workspace:*
+        version: link:x-pack/platform/plugins/shared/elastic_apps
       '@kbn/elastic-assistant':
         specifier: workspace:*
         version: link:x-pack/platform/packages/shared/kbn-elastic-assistant
@@ -2927,6 +2933,9 @@ importers:
       '@kbn/nightshift-detection-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/observability/plugins/nightshift_detection
+      '@kbn/nightshift-investigation-evaluators':
+        specifier: workspace:*
+        version: link:x-pack/solutions/observability/packages/kbn-nightshift-investigation-evaluators
       '@kbn/nightshift-investigations-plugin':
         specifier: workspace:*
         version: link:x-pack/solutions/observability/plugins/nightshift_investigations
@@ -4871,6 +4880,9 @@ importers:
       ora:
         specifier: 4.1.1
         version: 4.1.1
+      oracledb:
+        specifier: 26.0.0
+        version: 26.0.0
       p-limit:
         specifier: 3.1.0
         version: 3.1.0
@@ -5257,8 +5269,8 @@ importers:
         specifier: 4.0.0
         version: 4.0.0(eslint@8.57.0(supports-color@10.2.2))(supports-color@10.2.2)(typescript@6.0.3)
       '@elastic/eui-test-helpers':
-        specifier: 2.5.0
-        version: 2.5.0(@playwright/test@1.64.1)
+        specifier: 2.6.0
+        version: 2.6.0(@playwright/test@1.64.1)
       '@elastic/makelogs':
         specifier: 6.1.1
         version: 6.1.1
@@ -6462,6 +6474,9 @@ importers:
       '@types/object-hash':
         specifier: 3.0.6
         version: 3.0.6
+      '@types/oracledb':
+        specifier: 26.0.1
+        version: 26.0.1
       '@types/papaparse':
         specifier: 5.3.16
         version: 5.3.16
@@ -9274,6 +9289,8 @@ importers:
 
   x-pack/platform/packages/shared/kbn-elastic-agent-condition-language: {}
 
+  x-pack/platform/packages/shared/kbn-elastic-apps-common: {}
+
   x-pack/platform/packages/shared/kbn-elastic-assistant: {}
 
   x-pack/platform/packages/shared/kbn-elastic-assistant-common: {}
@@ -9620,6 +9637,8 @@ importers:
 
   x-pack/platform/plugins/shared/dataset_quality: {}
 
+  x-pack/platform/plugins/shared/elastic_apps: {}
+
   x-pack/platform/plugins/shared/elastic_console: {}
 
   x-pack/platform/plugins/shared/elasticsearch_home: {}
@@ -9837,6 +9856,8 @@ importers:
   x-pack/solutions/observability/packages/kbn-investigation-output: {}
 
   x-pack/solutions/observability/packages/kbn-nightshift-decision-trees: {}
+
+  x-pack/solutions/observability/packages/kbn-nightshift-investigation-evaluators: {}
 
   x-pack/solutions/observability/packages/kbn-nightshift-shared: {}
 
@@ -11362,30 +11383,30 @@ packages:
   '@elastic/eui-illustrations@1.1.0':
     resolution: {integrity: sha512-xqOf5dcFmB0WylGy7w2aTJfHMIOjGxW1xops2WkxsfWEpqSFz4r0y4QCpGW+zEhRBVemWcB/lr3S+GoFqm+AFQ==}
 
-  '@elastic/eui-test-helpers@2.5.0':
-    resolution: {integrity: sha512-GvBbZUB9Ekd5ELbriHLPtCXVHl/U/LuE/Plv/JXHKnZWbVU7RLJpCs/Ycxs1qnrIz5YLgXZ/9fWv3K1TMVeutA==}
+  '@elastic/eui-test-helpers@2.6.0':
+    resolution: {integrity: sha512-bO1HXwQWYujJDtcsg0KToHXnbZ/a1dz4vBTE8Z3lBZqHgvVA7VwEqcjTNCDSAYMZzN8Ft34E/8bDOI5AFajOpg==}
     peerDependencies:
       '@playwright/test': ^1.50.0
     peerDependenciesMeta:
       '@playwright/test':
         optional: true
 
-  '@elastic/eui-theme-borealis@8.3.0':
-    resolution: {integrity: sha512-+/zQKntSvRjh3Yb/j9U+wDqWI1c81s1vDBhAxg6DOhVOq9gJjZ60FUVnqfPGkqtxEuGtszq1bxnL9lLDigUgPQ==}
+  '@elastic/eui-theme-borealis@8.4.0':
+    resolution: {integrity: sha512-6PWQxV0dhZBOvrIikomPBRcrJ0+f7m6GnKyAT/77qMij8m84pNofuz3QERgkMVVfGlAKdzTCn4dy6zUl5uSG4Q==}
 
-  '@elastic/eui-theme-common@10.2.0':
-    resolution: {integrity: sha512-XULzJAxWPptVFMTEd6KX3PYhCZ7AdHHzo4T76QwWziNRWFgLQTaD3DOTBv03l+LHvEztWCR2pI3JjcqjkUpoUA==}
+  '@elastic/eui-theme-common@10.3.0':
+    resolution: {integrity: sha512-jUdvVTmLrT4O4n3gRaECUnP8vi4Hvihc90IuEh3Ytvcxpq9b3HGiNw3WgWaBAw9+tKV0zynGFTQlPdtlOKHuMg==}
     peerDependencies:
       '@emotion/react': 11.x
       react: ^17.0 || ^18.0
       react-dom: ^17.0 || ^18.0
 
-  '@elastic/eui@123.6.0':
-    resolution: {integrity: sha512-Xey55f/M2xFnDeeNDFRraN5olLA63pRi0lyidHRyR58nom1Eyl7vY3S6m+Oc4ybPFzuG/8BcIxOtwAAj1sFC6Q==}
+  '@elastic/eui@124.0.0':
+    resolution: {integrity: sha512-H4xRlvqQuE/0ot9bEekfRwJw/tVjldiFTb9x43/CBqqSg12qsKj7/L8ylLcyzsopEbU9Xoh6QfM3nxzEaYRENg==}
     engines: {node: 16.x || 18.x || >=20.x}
     peerDependencies:
       '@elastic/datemath': ^5.0.2
-      '@elastic/eui-theme-borealis': 8.3.0
+      '@elastic/eui-theme-borealis': 8.4.0
       '@emotion/css': 11.x
       '@emotion/react': 11.x
       '@types/react': 18.2.79
@@ -11429,8 +11450,8 @@ packages:
     engines: {node: '>=20'}
     hasBin: true
 
-  '@elastic/monaco-esql@4.44.0':
-    resolution: {integrity: sha512-ld65p1ihQ5IGLDa5Qu7rJ4F9xeds7/VZZsLaraNZvJofKPaDWYdg7oFfpoQUSuHr/IRj9mmFaKgjukniJIBZKw==}
+  '@elastic/monaco-esql@4.45.0':
+    resolution: {integrity: sha512-UcB67jpYUyoYEvvyY9+yrzUt65kFV+u7sKjc5Ub6bROSHHshcpbVHI1J4+oI4qZJUZVeSwRvlTurg44QT7kLnQ==}
     peerDependencies:
       monaco-editor: '>=0.30.0'
 
@@ -15257,6 +15278,9 @@ packages:
 
   '@types/object-hash@3.0.6':
     resolution: {integrity: sha512-fOBV8C1FIu2ELinoILQ+ApxcUKz4ngq+IWUYrxSGjXzzjUALijilampwkMgEtJ+h2njAW3pi853QpzNVCHB73w==}
+
+  '@types/oracledb@26.0.1':
+    resolution: {integrity: sha512-+PN2zINSM1vNtRiIz5D2WDboSuMv1YIe66XI3y+X1m4VGz9Ley4yyP65EwnANsBeF1qH/EpKjr5oj6sVIlq8ag==}
 
   '@types/papaparse@5.3.16':
     resolution: {integrity: sha512-T3VuKMC2H0lgsjI9buTB3uuKj3EMD2eap1MOuEQuBQ44EnDx/IkGhU6EwiTf9zG3za4SKlmwKAImdDKdNnCsXg==}
@@ -21655,6 +21679,10 @@ packages:
     resolution: {integrity: sha512-6VlU9MLXbjVQD04AZCMX28hVtA5bUoadvUqO76MUCVA0ilwJbMiHsITRPfyVm6p/BC0Av/BXMujx39WCe1LEqw==}
     engines: {node: '>=20'}
 
+  oracledb@26.0.0:
+    resolution: {integrity: sha512-ywUqFidj/mPjRjfpOQdzcXT98lhiJzavPCbyPF9JYivcgrpHx7ENj4ZGQDclrpGXeozUBLc5BNXV7yj5qTMxDw==}
+    engines: {node: '>=14.17'}
+
   original-url@1.2.3:
     resolution: {integrity: sha512-BYm+pKYLtS4mVe/mgT3YKGtWV5HzN/XKiaIu1aK4rsxyjuHeTW9N+xVBEpJcY1onB3nccfH0RbzUEoimMqFUHQ==}
 
@@ -27214,20 +27242,20 @@ snapshots:
 
   '@elastic/eui-illustrations@1.1.0': {}
 
-  '@elastic/eui-test-helpers@2.5.0(@playwright/test@1.64.1)':
+  '@elastic/eui-test-helpers@2.6.0(@playwright/test@1.64.1)':
     optionalDependencies:
       '@playwright/test': 1.64.1
 
-  '@elastic/eui-theme-borealis@8.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)':
+  '@elastic/eui-theme-borealis@8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)':
     dependencies:
-      '@elastic/eui-theme-common': 10.2.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+      '@elastic/eui-theme-common': 10.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       chroma-js: 2.4.2
     transitivePeerDependencies:
       - '@emotion/react'
       - react
       - react-dom
 
-  '@elastic/eui-theme-common@10.2.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)':
+  '@elastic/eui-theme-common@10.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)':
     dependencies:
       '@emotion/react': 11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2)
       '@types/lodash': 4.17.20
@@ -27236,11 +27264,11 @@ snapshots:
       react: 18.2.0
       react-dom: 18.2.0(react@18.2.0)
 
-  '@elastic/eui@123.6.0(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)':
+  '@elastic/eui@124.0.0(@elastic/datemath@5.0.3(moment@2.31.0))(@elastic/eui-theme-borealis@8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0))(@emotion/css@11.13.5(supports-color@10.2.2))(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(@types/react-dom@18.2.25)(@types/react@18.2.79)(moment@2.31.0)(react-dom@18.2.0(react@18.2.0))(react@18.2.0)(typescript@6.0.3)':
     dependencies:
       '@elastic/datemath': 5.0.3(moment@2.31.0)
-      '@elastic/eui-theme-borealis': 8.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
-      '@elastic/eui-theme-common': 10.2.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+      '@elastic/eui-theme-borealis': 8.4.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+      '@elastic/eui-theme-common': 10.3.0(@emotion/react@11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2))(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       '@elastic/prismjs-esql': 4.28.0
       '@emotion/css': 11.13.5(supports-color@10.2.2)
       '@emotion/react': 11.14.0(@types/react@18.2.79)(react@18.2.0)(supports-color@10.2.2)
@@ -27324,7 +27352,7 @@ snapshots:
 
   '@elastic/micro-jq@2.0.2': {}
 
-  '@elastic/monaco-esql@4.44.0(monaco-editor@0.57.0)':
+  '@elastic/monaco-esql@4.45.0(monaco-editor@0.57.0)':
     dependencies:
       '@elastic/esql-definitions': 4.45.0
       monaco-editor: 0.57.0
@@ -31397,6 +31425,10 @@ snapshots:
   '@types/numeral@2.0.5': {}
 
   '@types/object-hash@3.0.6': {}
+
+  '@types/oracledb@26.0.1':
+    dependencies:
+      '@types/node': 24.10.13
 
   '@types/papaparse@5.3.16':
     dependencies:
@@ -39095,6 +39127,8 @@ snapshots:
       log-symbols: 7.0.1
       stdin-discarder: 0.3.2
       string-width: 8.3.0
+
+  oracledb@26.0.0: {}
 
   original-url@1.2.3:
     dependencies:

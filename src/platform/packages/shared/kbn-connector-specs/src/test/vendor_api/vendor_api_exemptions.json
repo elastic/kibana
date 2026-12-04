@@ -18,6 +18,7 @@
   ".microsoft_sql_server": "Talks to SQL Server through the mssql driver's TDS protocol, not an HTTP API",
   ".mongodb": "Talks to MongoDB through its driver's wire protocol, not an HTTP API",
   ".mysql": "Talks to MySQL through its driver's wire protocol, not an HTTP API",
+  ".oracle": "Talks to Oracle Database through the oracledb driver's Oracle Net (TNS) protocol, not an HTTP API",
   ".new_relic": "GraphQL-only: every action POSTs a query to NerdGraph (https://api.newrelic.com/graphql, plus the EU and JP regional hosts). The GraphQL adapter can record it, but New Relic serves its schema by introspection behind an API key, so it stays exempt until credentials exist.",
   ".postgresql": "Talks to PostgreSQL through its driver's wire protocol, not an HTTP API",
   ".redis": "Talks to Redis through the ioredis driver's RESP protocol, not an HTTP API",

@@ -2580,6 +2580,15 @@
       "enabled": true
     },
     {
+      "groupName": "oracledb",
+      "matchDepNames": ["oracledb", "@types/oracledb"],
+      "reviewers": ["team:response-ops"],
+      "matchBaseBranches": ["main"],
+      "addLabels": ["Team:ResponseOps"],
+      "minimumReleaseAge": "14 days",
+      "enabled": true
+    },
+    {
       "groupName": "pg",
       "matchDepNames": ["pg", "@types/pg"],
       "reviewers": ["team:response-ops"],

@@ -48,6 +48,7 @@ react-day-picker
 mysql2
 ioredis
 mssql
+oracledb
 pg
 jszip
 @rsdoctor/rspack-plugin
@@ -78,6 +79,7 @@ oxlint-tsgolint
 bump-cli
 @oxlint/plugins
 @types/mssql
+@types/oracledb
 @types/pg
 monaco-marker-data-provider
 @opentelemetry/core
