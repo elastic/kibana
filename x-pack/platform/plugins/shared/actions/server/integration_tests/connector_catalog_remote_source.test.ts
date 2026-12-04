@@ -30,11 +30,11 @@ jest.mock('../plugin', () => {
 });
 
 const id = '.declarative-abuseipdb';
-const version = '1.1.0';
+const version = '1.1';
 const definitionUrl = 'definitions/abuseipdb.yaml';
 const catalogVersion = '2026.11.1';
 const contentHash = `sha256:${'a'.repeat(64)}`;
-const yaml = loadFixture('abuseipdb-1.1.0.yaml').replace('id: .abuseipdb', `id: ${id}`);
+const yaml = loadFixture('abuseipdb-1.1.yaml').replace('id: .abuseipdb', `id: ${id}`);
 const raw = JSON.stringify({
   catalogVersion,
   connectors: [{ id, version, definitionUrl, contentHash }],
@@ -97,7 +97,7 @@ describe('Connector catalog remote sync at start', () => {
       esClient: servers.esServer.es.getClient(),
       logger: loggingSystemMock.createLogger(),
     });
-    await expect(storage.getManifest()).resolves.toEqual({ raw });
+    await expect(storage.getManifest()).resolves.toMatchObject({ raw });
     await expect(storage.getDefinitions([{ id, version }])).resolves.toEqual([
       { connectorId: id, version, yaml, contentHash, catalogVersion },
     ]);

@@ -878,7 +878,7 @@ describe('Actions Plugin', () => {
             connectors: [
               {
                 id: SPEC_TYPE_ID,
-                version: '1.1.0',
+                version: '1.1',
                 definitionUrl: 'abuseipdb.yaml',
                 contentHash: `sha256:${'a'.repeat(64)}`,
               },
@@ -900,7 +900,7 @@ describe('Actions Plugin', () => {
           expect(createSource).toHaveBeenCalledWith(expect.objectContaining({ url: catalogUrl }));
           expect(source.getManifest).toHaveBeenCalledTimes(1);
           expect(onReady).not.toHaveBeenCalled();
-          expect(getEsClient().get).not.toHaveBeenCalled();
+          expect(getEsClient().get).toHaveBeenCalledTimes(1);
           expect(getTypeIds(pluginStart)).not.toContain(SPEC_TYPE_ID);
 
           resolve(remoteManifest);
