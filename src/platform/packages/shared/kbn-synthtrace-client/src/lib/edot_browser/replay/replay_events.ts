@@ -203,8 +203,8 @@ const getPageSnapshot = (page: ReplayPageName, targetBytes: number): PageSnapsho
   let paddedMaxId = maxId;
   const padded = Boolean(body?.childNodes && cardCount > 0);
   if (padded && body?.childNodes) {
-    // Non-shopList snapshots zero body margins with no `.card` rule, so wrap filler cards in a
-    // padded container to keep text off the viewport edges.
+    // Filler cards are appended directly to `<body>` where most fixtures reset body margins and
+    // lack `.card` spacing, so wrap them in a padded container to keep text off viewport edges.
     const containerId = maxId + 1;
     body.childNodes.push({
       type: 2,
@@ -320,6 +320,7 @@ export const buildSegmentEvents = ({
   const [minBytes, maxBytes] = profile.snapshotBytes;
   const variant = Math.floor(random() * SNAPSHOT_VARIANTS);
   const pageSnapshot: ReplayPageSnapshot = REPLAY_PAGE_SNAPSHOTS[page];
+  // `minSnapshotBytes` still applies when a broken-chunk segment needs a snapshot large enough to split.
   const targetBytes = Math.max(
     pageSnapshot.skipFillerPadding
       ? 0
