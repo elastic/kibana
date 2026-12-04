@@ -216,7 +216,8 @@ const varyingDimensions = async (
   entityFieldOf: (dimensions: string[]) => string | undefined
 ): Promise<Map<string, string[]>> => {
   const bySet = new Map<string, MetricRow>();
-  for (const row of fields) {
+  // The first field by name stands for its dimension set, so reruns measure the same field.
+  for (const row of [...fields].sort((left, right) => left.field.localeCompare(right.field))) {
     const key = [...row.dimensions].sort().join('|');
     if (!bySet.has(key)) bySet.set(key, row);
   }
