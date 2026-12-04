@@ -105,18 +105,14 @@ export class CloudUrlsService {
       ? withTargetOrganization(getFullCloudUrl(baseUrl, this.config.billing_url), organizationId)
       : undefined;
 
-    const fullCloudUsersAndRolesUrl = withTargetOrganization(
-      getFullCloudUrl(baseUrl, this.config.users_and_roles_url),
-      organizationId
-    );
-    const conditionalFullCloudUsersAndRolesUrl = hasManageSecurity
-      ? fullCloudUsersAndRolesUrl
-      : undefined;
-    const showInviteUsersUrl = organizationAccess
+    const showUsersAndRolesUrl = organizationAccess
       ? organizationAccess.canInviteOrganizationMembers
       : hasManageSecurity;
-    const conditionalFullCloudInviteUsersUrl = showInviteUsersUrl
-      ? fullCloudUsersAndRolesUrl
+    const conditionalFullCloudUsersAndRolesUrl = showUsersAndRolesUrl
+      ? withTargetOrganization(
+          getFullCloudUrl(baseUrl, this.config.users_and_roles_url),
+          organizationId
+        )
       : undefined;
 
     const showSearchPowerUrl =
@@ -134,7 +130,6 @@ export class CloudUrlsService {
     return {
       billingUrl: conditionalFullCloudBillingUrl,
       usersAndRolesUrl: conditionalFullCloudUsersAndRolesUrl,
-      inviteUsersUrl: conditionalFullCloudInviteUsersUrl,
       searchPowerUrl: conditionalFullCloudSearchPowerUrl,
     };
   }

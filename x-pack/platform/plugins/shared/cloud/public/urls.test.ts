@@ -119,7 +119,6 @@ describe('Cloud Plugin URLs Service', () => {
     await expect(urls.getPrivilegedUrls()).resolves.toEqual({
       billingUrl: 'https://cloud.elastic.co/billing#uTargetOrganizationId=org1',
       usersAndRolesUrl: 'https://cloud.elastic.co/users_and_roles#uTargetOrganizationId=org1',
-      inviteUsersUrl: 'https://cloud.elastic.co/users_and_roles#uTargetOrganizationId=org1',
       searchPowerUrl:
         'https://cloud.elastic.co/projects/vectordb/abc123?tab=settings&edit=search_power#uTargetOrganizationId=org1',
     });
@@ -201,7 +200,6 @@ describe('Cloud Plugin URLs Service', () => {
     await expect(urls.getPrivilegedUrls()).resolves.toEqual({
       billingUrl: undefined,
       usersAndRolesUrl: 'https://cloud.elastic.co/users_and_roles/',
-      inviteUsersUrl: 'https://cloud.elastic.co/users_and_roles/',
     });
   });
 
@@ -222,35 +220,31 @@ describe('Cloud Plugin URLs Service', () => {
     await expect(urls.getPrivilegedUrls()).resolves.toEqual({
       billingUrl: 'https://cloud.elastic.co/billing/',
       usersAndRolesUrl: 'https://cloud.elastic.co/users_and_roles/',
-      inviteUsersUrl: 'https://cloud.elastic.co/users_and_roles/',
     });
   });
 
   it.each([
     [
-      'hides billing and invite links from a project admin without organization access',
+      'hides billing and members links from a project admin without organization access',
       { canViewBillingDetails: false, canInviteOrganizationMembers: false },
       ['admin'],
-      {
-        billingUrl: undefined,
-        usersAndRolesUrl: 'https://cloud.elastic.co/users_and_roles/',
-        inviteUsersUrl: undefined,
-      },
+      true,
+      { billingUrl: undefined, usersAndRolesUrl: undefined },
     ],
     [
-      'shows billing and invite links to an organization admin without a project admin role',
+      'shows billing and members links to an organization admin without project privileges',
       { canViewBillingDetails: true, canInviteOrganizationMembers: true },
       ['viewer'],
+      false,
       {
         billingUrl: 'https://cloud.elastic.co/billing/',
         usersAndRolesUrl: 'https://cloud.elastic.co/users_and_roles/',
-        inviteUsersUrl: 'https://cloud.elastic.co/users_and_roles/',
       },
     ],
-  ])('with UIAM, %s', async (_, organizationAccess, roles, expected) => {
+  ])('with UIAM, %s', async (_, organizationAccess, roles, usersSave, expected) => {
     const { urls } = setupServiceWithRolesAndCapabilities(
       roles,
-      { users: { save: true } },
+      { users: { save: usersSave } },
       { ...baseConfig, id: 'cloud-id' },
       organizationAccess
     );
