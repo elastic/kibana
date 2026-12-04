@@ -22,6 +22,7 @@ const setup = ({
     upsertSubjects: jest.fn().mockResolvedValue([]),
     findConversationIdsBySubjects: jest.fn().mockResolvedValue(['conv-1']),
     listByConversationIds: jest.fn().mockResolvedValue([]),
+    findClaimHolder: jest.fn().mockResolvedValue('conv-3'),
     claimSubjects: jest.fn().mockResolvedValue({ claimed: true }),
     releaseClaims: jest.fn().mockResolvedValue(undefined),
   };
@@ -73,6 +74,7 @@ describe('createSubjectsClient', () => {
     await expect(
       client.findConversationIdsBySubjects([{ type: 'alert', id: 'a-1' }])
     ).resolves.toEqual(['conv-1']);
+    await expect(client.findClaimHolder({ type: 'alert', id: 'a-1' })).resolves.toBe('conv-3');
     await client.claimSubjects({
       conversationId: 'conv-2',
       subjects: [{ type: 'alert', id: 'a-1' }],
@@ -83,6 +85,7 @@ describe('createSubjectsClient', () => {
       [{ type: 'alert', id: 'a-1' }],
       'space-a'
     );
+    expect(service.findClaimHolder).toHaveBeenCalledWith({ type: 'alert', id: 'a-1' }, 'space-a');
     expect(service.claimSubjects).toHaveBeenCalledWith({
       conversationId: 'conv-2',
       subjects: [{ type: 'alert', id: 'a-1' }],
@@ -134,6 +137,9 @@ describe('createSubjectsClient', () => {
     await expect(
       client.claimSubjects({ conversationId: 'c', subjects: [], isHolderOpen: jest.fn() })
     ).rejects.toBeInstanceOf(InvestigationsForbiddenError);
+    await expect(client.findClaimHolder({ type: 'alert', id: 'a-1' })).rejects.toBeInstanceOf(
+      InvestigationsForbiddenError
+    );
     await expect(client.releaseClaims('c')).rejects.toBeInstanceOf(InvestigationsForbiddenError);
 
     expect(service.upsertSubjects).not.toHaveBeenCalled();
