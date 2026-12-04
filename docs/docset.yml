@@ -22,10 +22,14 @@ api:
     - spec: api-preview/kibana.yaml
       product: kibana
       repository: elastic/kibana
+      children:
+        - file: spaces.md
   kibana-serverless:
     - spec: api-preview/kibana-serverless.yaml
       product: kibana
       repository: elastic/kibana
+      children:
+        - file: spaces.md
 subs:
   ecloud:   "Elastic Cloud"
   ech:   "Elastic Cloud Hosted"

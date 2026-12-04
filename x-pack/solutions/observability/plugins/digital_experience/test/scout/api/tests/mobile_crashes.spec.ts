@@ -25,6 +25,12 @@ import {
   IOS_LATE_CRASH_ENVIRONMENT,
   NPE_LATEST_SESSION,
 } from '../../common/fixtures/mobile_crash_data';
+import {
+  FREEZE_ENVIRONMENT,
+  LATER_TIMESTAMP,
+  LATEST_ANR,
+  MOBILE_APPS,
+} from '../../common/fixtures/mobile_data';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -334,6 +340,58 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
       ]);
     }
   );
+
+  apiTest("doesn't group ANRs nor hangs as crashes", async ({ apiClient }) => {
+    // ERROR logs with an exception and `elastic.error.kind`, but no crash event
+    const { crashGroups } = await getGroups(apiClient, MOBILE_APPS.freezesMobile);
+
+    expect(crashGroups).toStrictEqual([]);
+  });
+
+  apiTest(
+    "groups the ANRs and hangs when asked, with their pickers, and reads a group's latest freeze with its duration, threshold and fatal",
+    async ({ apiClient }) => {
+      const { crashGroups, osNames, environments } = await getGroups(
+        apiClient,
+        MOBILE_APPS.freezesMobile,
+        { kind: 'freezes' }
+      );
+
+      // The handled exception of the same app is no freeze
+      expect(crashGroups.map(({ type, users, events }) => ({ type, users, events }))).toStrictEqual(
+        [
+          { type: 'ApplicationNotResponding', users: 3, events: 3 },
+          { type: 'AppHang', users: 1, events: 1 },
+        ]
+      );
+      expect(osNames.map(({ key }) => key).sort()).toStrictEqual(['Android', 'iOS']);
+      expect(environments).toContain(FREEZE_ENVIRONMENT);
+
+      const detail = await getDetail(
+        apiClient,
+        MOBILE_APPS.freezesMobile,
+        crashGroups[0].fingerprint,
+        { kind: 'freezes' }
+      );
+      expect(detail.latestCrash).toMatchObject({
+        time: LATER_TIMESTAMP,
+        type: 'ApplicationNotResponding',
+        sessionId: LATEST_ANR.sessionId,
+        durationMs: LATEST_ANR.durationMs,
+        thresholdMs: LATEST_ANR.thresholdMs,
+        fatal: true,
+      });
+    }
+  );
+
+  apiTest('answers 400 for a kind other than crashes or freezes', async ({ apiClient }) => {
+    const response = await apiClient.get(
+      mobileCrashGroupsPath(MOBILE_APPS.freezesMobile, { kind: 'errors' }),
+      { headers, responseType: 'json' }
+    );
+
+    expect(response).toHaveStatusCode(400);
+  });
 
   apiTest('has no latest crash for a fingerprint without crashes', async ({ apiClient }) => {
     const detail = await getDetail(apiClient, CRASH_APPS.android, 'no-such-group');
