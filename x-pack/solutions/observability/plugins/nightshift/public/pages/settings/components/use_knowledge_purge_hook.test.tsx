@@ -133,6 +133,9 @@ describe('usePurgeKnowledge', () => {
       await jest.advanceTimersByTimeAsync(2000);
     });
     await waitFor(() => expect(addSuccess).toHaveBeenCalledTimes(1));
+    expect(addSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Purged everything learned since the cutoff' })
+    );
     expect(addDanger).not.toHaveBeenCalled();
 
     answerStatusWith({ status: 'failed', error: 'boom' });
@@ -176,6 +179,10 @@ describe('usePurgeKnowledge', () => {
     act(() => result.current.mutate({ since: SINCE }));
 
     await waitFor(() => expect(addSuccess).toHaveBeenCalledTimes(1));
+    // The finished purge has another cutoff, so the toast must not claim this one.
+    expect(addSuccess).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'The purge that was already running finished' })
+    );
     expect(addInfo).toHaveBeenCalledWith(
       expect.objectContaining({ title: 'A purge is already running' })
     );

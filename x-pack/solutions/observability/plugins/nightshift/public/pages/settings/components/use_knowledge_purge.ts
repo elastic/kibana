@@ -134,7 +134,11 @@ export const usePurgeKnowledge = () => {
   // The purge keeps running server-side; leaving the page only stops this tab from following it.
   useEffect(() => () => followRef.current?.abort(), []);
 
-  const mutation = useMutation<KnowledgePurgeResult, Error, { since?: string }>({
+  const mutation = useMutation<
+    { result: KnowledgePurgeResult; isFollowed: boolean },
+    Error,
+    { since?: string }
+  >({
     // Without a `since` the purge was started elsewhere, so this only follows it.
     mutationFn: async ({ since }) => {
       // One follower at a time, so a second purge started here never leaves the first polling.
@@ -145,13 +149,16 @@ export const usePurgeKnowledge = () => {
         client!.fetch('GET /internal/nightshift/knowledge/purge/status', {
           signal: null,
         }) as Promise<KnowledgePurgeStatus>;
-      const follow = (followedSince: string | undefined, started: KnowledgePurgeStatus) =>
-        followKnowledgePurge({
+      // A purge this click did not start has a cutoff that is not the one on screen.
+      const follow = async (followedSince: string | undefined, started: KnowledgePurgeStatus) => ({
+        result: await followKnowledgePurge({
           since: followedSince,
           signal: controller.signal,
           start: async () => started,
           getStatus,
-        });
+        }),
+        isFollowed: followedSince === undefined,
+      });
 
       if (since === undefined) return follow(undefined, await getStatus());
 
@@ -176,7 +183,7 @@ export const usePurgeKnowledge = () => {
       }
       return follow(since, started);
     },
-    onSuccess: (result) => {
+    onSuccess: ({ result, isFollowed }) => {
       queryClient.invalidateQueries({ queryKey: ['nightshift'] });
       const deleted = result.deleted;
       const summary = i18n.translate('xpack.nightshift.settings.purge.successToastText', {
@@ -207,9 +214,13 @@ export const usePurgeKnowledge = () => {
       }
 
       notifications.toasts.addSuccess({
-        title: i18n.translate('xpack.nightshift.settings.purge.successToastTitle', {
-          defaultMessage: 'Purged everything learned since the cutoff',
-        }),
+        title: isFollowed
+          ? i18n.translate('xpack.nightshift.settings.purge.followedSuccessToastTitle', {
+              defaultMessage: 'The purge that was already running finished',
+            })
+          : i18n.translate('xpack.nightshift.settings.purge.successToastTitle', {
+              defaultMessage: 'Purged everything learned since the cutoff',
+            }),
         text: summary,
       });
     },
