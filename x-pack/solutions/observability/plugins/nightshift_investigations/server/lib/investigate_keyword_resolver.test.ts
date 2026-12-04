@@ -5,9 +5,11 @@
  * 2.0.
  */
 
+import type { Boom } from '@hapi/boom';
 import { isBoom } from '@hapi/boom';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
-import { ConversationOriginType, isAgentBuilderError } from '@kbn/agent-builder-common';
+import type { SecurityPluginStart } from '@kbn/security-plugin/server';
+import { ConversationOriginType } from '@kbn/agent-builder-common';
 import { InvestigationQuotaDeniedError, InvestigationUnavailableError } from '../client/errors';
 import { createInvestigateKeywordResolver } from './investigate_keyword_resolver';
 import { USER_FACING_ERROR_HEADER } from './slack_turn_admission';
@@ -27,16 +29,27 @@ const startedEvent = {
 
 const setup = ({
   available = true,
+  hasWritePrivilege = true,
   open = jest.fn().mockResolvedValue({
     investigationId: 'inv-1',
     outcome: 'opened',
     startedEvent,
     release: jest.fn(),
   }),
-}: { available?: boolean; open?: jest.Mock } = {}) => {
+}: { available?: boolean; hasWritePrivilege?: boolean; open?: jest.Mock } = {}) => {
   const telemetry = { reportInvestigationStarted: jest.fn() };
+  const security = {
+    authz: {
+      mode: { useRbacForRequest: () => true },
+      actions: { api: { get: (privilege: string) => `api:${privilege}` } },
+      checkPrivilegesDynamicallyWithRequest: () => async () => ({
+        hasAllRequested: hasWritePrivilege,
+      }),
+    },
+  } as unknown as SecurityPluginStart;
   const resolve = createInvestigateKeywordResolver({
     getClient: () => ({ isAvailable: async () => available, open }),
+    getSecurity: () => security,
     telemetry,
     getSettingsUrl: (spaceId) => `https://kibana.example/s/${spaceId}/app/nightshift/settings`,
     logger: { info: jest.fn() } as unknown as Logger,
@@ -158,25 +171,39 @@ describe('createInvestigateKeywordResolver', () => {
     }
   );
 
-  it('refuses with the user-facing 429 when the quota is denied', async () => {
-    const { run } = setup({
-      open: jest.fn().mockRejectedValue(new InvestigationQuotaDeniedError('manual')),
-    });
+  it('leaves the mention an Ask when the caller lacks agentBuilder:write', async () => {
+    const { run, open } = setup({ hasWritePrivilege: false });
 
-    const error = await run('investigate checkout').catch((e) => e);
-
-    expect(isBoom(error) && error.output.statusCode).toBe(429);
-    expect(error.output.headers[USER_FACING_ERROR_HEADER]).toBe('true');
-    expect(error.message).toContain('An admin can raise it in [nightshift settings](https://');
+    await expect(run('investigate checkout')).resolves.toBeUndefined();
+    expect(open).not.toHaveBeenCalled();
   });
 
-  it('refuses with a 503 when investigations become unavailable while opening', async () => {
-    const { run } = setup({
-      open: jest.fn().mockRejectedValue(new InvestigationUnavailableError('unavailable')),
-    });
+  it.each([
+    [
+      'quota denied',
+      new InvestigationQuotaDeniedError('manual'),
+      429,
+      (error: Error) => {
+        expect((error as Boom).output.headers[USER_FACING_ERROR_HEADER]).toBe('true');
+        expect(error.message).toContain('An admin can raise it in [nightshift settings](https://');
+      },
+    ],
+    ['unavailable', new InvestigationUnavailableError('unavailable'), 503, () => {}],
+    [
+      'forbidden',
+      Object.assign(new Error('forbidden'), { name: 'InvestigationsForbiddenError' }),
+      403,
+      () => {},
+    ],
+  ])(
+    'refuses with the mapped status when open fails as %s',
+    async (_name, failure, status, extra) => {
+      const { run } = setup({ open: jest.fn().mockRejectedValue(failure) });
 
-    const error = await run('investigate checkout').catch((e) => e);
+      const error = await run('investigate checkout').catch((e) => e);
 
-    expect(isAgentBuilderError(error) && error.meta.statusCode).toBe(503);
-  });
+      expect(isBoom(error) ? error.output.statusCode : error.meta.statusCode).toBe(status);
+      extra(error);
+    }
+  );
 });

@@ -400,6 +400,7 @@ export class NightshiftInvestigationsPlugin implements Plugin<
       plugins.agentBuilder.callbacks.registerConversationResolver(
         createInvestigateKeywordResolver({
           getClient: (request) => this.getInvestigationsClient(request),
+          getSecurity: () => this.securityStart,
           telemetry,
           getSettingsUrl,
           logger: this.logger,
