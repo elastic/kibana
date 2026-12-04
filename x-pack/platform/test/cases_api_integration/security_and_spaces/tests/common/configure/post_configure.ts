@@ -151,7 +151,10 @@ export default ({ getService }: FtrProviderContext): void => {
             const response = await createConfiguration(
               supertest,
               getConfigurationRequest({
-                overrides: { owner, observableTypeSettings: [{ key: OBSERVABLE_TYPE_AGENT_ID.key }] },
+                overrides: {
+                  owner,
+                  observableTypeSettings: [{ key: OBSERVABLE_TYPE_AGENT_ID.key }],
+                },
               }),
               400
             );
