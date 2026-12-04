@@ -12,6 +12,7 @@ import { sumBy } from 'lodash/fp';
 
 import type { EntityRiskScore, EntityType, RiskStats } from '../../../../common/search_strategy';
 import { formatRiskScore } from '../../common';
+import { isRuleEventInput } from '../../common/risk_input_source';
 
 interface TableItem {
   category: string;
@@ -75,11 +76,20 @@ export const getItems: (
   isPrivmonEnabled: boolean,
   isWatchlistEnabled: boolean
 ) => TableItem[] = (entityData, isPrivmonEnabled, isWatchlistEnabled) => {
+  // A policy finding is an input of the same category as an alert, so the row holds both when one is saved.
+  const holdsFindings = !!entityData?.risk.inputs?.some(isRuleEventInput);
   const items = [
     {
-      category: i18n.translate('xpack.securitySolution.flyout.entityDetails.alertsGroupLabel', {
-        defaultMessage: 'Alerts',
-      }),
+      category: holdsFindings
+        ? i18n.translate(
+            'xpack.securitySolution.flyout.entityDetails.alertsAndFindingsGroupLabel',
+            {
+              defaultMessage: 'Alerts and policy findings',
+            }
+          )
+        : i18n.translate('xpack.securitySolution.flyout.entityDetails.alertsGroupLabel', {
+            defaultMessage: 'Alerts',
+          }),
       score: entityData?.risk.category_1_score ?? 0,
       count: entityData?.risk.category_1_count ?? 0,
     },
