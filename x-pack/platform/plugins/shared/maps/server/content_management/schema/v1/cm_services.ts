@@ -52,8 +52,6 @@ export const mapsUpdateOptionsSchema = lazySchema(() =>
     .optional()
 );
 
-export const mapsGetResultSchema = objectTypeToGetResultSchema(mapSavedObjectSchema);
-
 export const mapsCreateResultSchema = createResultSchema(mapSavedObjectSchema);
 
 // Content management service definition.

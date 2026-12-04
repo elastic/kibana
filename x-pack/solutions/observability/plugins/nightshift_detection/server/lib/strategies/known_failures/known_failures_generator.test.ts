@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { loggingSystemMock } from '@kbn/core/server/mocks';
 import type { QueryLink } from '@kbn/significant-events-schema';
 import { MAX_ROWS, type RuleRow } from '../../rules/managed_rule_reader';
 import { getSeriesKey } from '../series_key';
@@ -79,6 +80,7 @@ const createContext = ({
     window: WINDOW,
     sources: [{ id: 'source-1', title: 'Checkout logs', enabled: true }],
     cpsEnabled: false,
+    logger: loggingSystemMock.createLogger(),
     abortSignal: new AbortController().signal,
     esClient: { esql: { query: readDataStart } },
     knowledge: {
@@ -156,7 +158,6 @@ describe('KnownFailuresGenerator', () => {
 
     expect(readRows).toHaveBeenCalledWith(
       expect.objectContaining({
-        spaceId: 'default',
         ruleIds: [getId(WATCHED), getId(promoted)],
         ...WINDOW,
       })
@@ -225,6 +226,40 @@ describe('KnownFailuresGenerator', () => {
       }),
     ]);
     expect(result.notes).toEqual([]);
+  });
+
+  // The entity has the source as a fallback, so a feature read problem must not block the space.
+  it('reports the source as entity and notes it when the entity features cannot be read', async () => {
+    const context = createContext({ rows: [createRow(0, [2, 2, 40, 2, 2, 2, 2])] });
+    const listFeatures = jest.fn().mockRejectedValue(new Error('features index unavailable'));
+
+    const result = await new KnownFailuresGenerator().generate({
+      ...context,
+      knowledge: { ...context.knowledge, listFeatures },
+    });
+
+    expect(result.readings).toEqual([
+      expect.objectContaining({ value: 40, entity: { type: 'source', name: 'source-1' } }),
+    ]);
+    expect(result.notes).toEqual([expect.stringMatching(/could not read the entity features/)]);
+    // Notes reach readers without Elasticsearch privileges, so the raw error stays in the log.
+    expect(result.notes.join()).not.toMatch(/features index unavailable/);
+    expect(context.logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('features index unavailable')
+    );
+  });
+
+  it('fails the window when the entity features cannot be read because the tick was cancelled', async () => {
+    const context = createContext({ rows: [createRow(0, [2, 2, 40, 2, 2, 2, 2])] });
+    const listFeatures = jest.fn().mockRejectedValue(new Error('aborted'));
+
+    await expect(
+      new KnownFailuresGenerator().generate({
+        ...context,
+        abortSignal: AbortSignal.abort(),
+        knowledge: { ...context.knowledge, listFeatures },
+      } as unknown as GeneratorContext)
+    ).rejects.toThrow('aborted');
   });
 
   // One series per check: the store keeps one reading per series and minute, so in one series the
@@ -355,6 +390,64 @@ describe('KnownFailuresGenerator', () => {
 
     expect(result.readings).toEqual([expect.objectContaining({ value: 40 })]);
     expect(result.notes).toEqual([expect.stringMatching(/could not tell when the data .* begins/)]);
+    expect(result.notes.join()).not.toContain('index_not_found_exception');
+  });
+
+  // Indicators on one query share the lookup's rejected promise: one failure, one warning.
+  it('logs a failed data start lookup once for indicators that share it', async () => {
+    const twin = createQuery('twin', WATCHED.query.esql.query);
+    const twinRuleId = getKnownFailureRuleId({
+      spaceId: 'default',
+      query: twin,
+      cpsEnabled: false,
+    });
+    const row = createRow(0, [2, 2, 40, 2, 2, 2, 2]);
+    // A multiline error, as ES|QL answers with a root causes block.
+    const readDataStart = jest
+      .fn()
+      .mockRejectedValue(new Error('index_not_found_exception\nRoot causes:\n  logs-*'));
+    const base = createContext({ rows: [row], readDataStart });
+
+    const result = await new KnownFailuresGenerator().generate({
+      ...base,
+      knowledge: { ...base.knowledge, listQueries: async () => [WATCHED, twin] },
+      rules: {
+        listManaged: async () => [
+          { id: RULE_ID, enabled: true, created_at: CREATED_AT },
+          { id: twinRuleId, enabled: true, created_at: CREATED_AT },
+        ],
+        readRows: async () => [row, { ...row, rule_id: twinRuleId }],
+      },
+    } as unknown as GeneratorContext);
+
+    expect(readDataStart).toHaveBeenCalledTimes(1);
+    expect(base.logger.warn).toHaveBeenCalledTimes(1);
+    expect(base.logger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('index_not_found_exception')
+    );
+    // One line, so a log collector doesn't split the query from the warning.
+    expect(base.logger.warn).toHaveBeenCalledWith(expect.not.stringContaining('\n'));
+    expect(result.notes).toEqual([
+      expect.stringMatching(/\[watched\].*see the Kibana server log/),
+      expect.stringMatching(/\[twin\].*see the Kibana server log/),
+    ]);
+    expect(result.notes.join()).not.toContain('index_not_found_exception');
+  });
+
+  it('does not log a data start lookup that failed because the tick was cancelled', async () => {
+    const base = createContext({
+      rows: [createRow(0, [2, 2, 40, 2, 2, 2, 2])],
+      readDataStart: async () => {
+        throw new Error('aborted');
+      },
+    });
+
+    await new KnownFailuresGenerator().generate({
+      ...base,
+      abortSignal: AbortSignal.abort(),
+    } as unknown as GeneratorContext);
+
+    expect(base.logger.warn).not.toHaveBeenCalled();
   });
 
   it('reports what it found, with a note, when the data start lookup finds no data', async () => {
@@ -366,7 +459,7 @@ describe('KnownFailuresGenerator', () => {
     );
 
     expect(result.readings).toEqual([expect.objectContaining({ value: 40 })]);
-    expect(result.notes).toEqual([expect.stringMatching(/found no data/)]);
+    expect(result.notes).toEqual([expect.stringMatching(/could not tell when the data .* begins/)]);
   });
 
   it('reads when the source’s data begins only when a check found something', async () => {

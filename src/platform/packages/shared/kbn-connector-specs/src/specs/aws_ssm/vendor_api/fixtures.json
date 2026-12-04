@@ -48,6 +48,11 @@
       { "source": "ssm", "method": "POST", "path": "/DescribeAutomationExecutions" }
     ]
   },
+  "listCommandInvocations": {
+    "queries": [
+      { "source": "ssm", "method": "POST", "path": "/ListCommandInvocations" }
+    ]
+  },
   "listCommands": {
     "queries": [
       { "source": "ssm", "method": "POST", "path": "/ListCommands" }

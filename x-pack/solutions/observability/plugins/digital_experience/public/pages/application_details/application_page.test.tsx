@@ -19,6 +19,7 @@ import { useEnvironment } from '../../hooks/use_environment';
 import { useApplicationLinks } from '../../hooks/use_application_links';
 import { useQueryParam } from '../../hooks/use_query_param';
 import { useShareAction } from '../../hooks/use_share_action';
+import { useSessionsSettingsMenu } from '../sessions/hooks/use_sessions_settings_menu';
 
 const historyReplace = jest.fn();
 jest.mock('react-router-dom', () => {
@@ -92,11 +93,26 @@ jest.mock('../reports/scorecard/scorecard_report', () => {
 });
 jest.mock('../sessions/sessions_tab', () => {
   return {
-    SessionsTab: ({ serviceName }: { serviceName: string }) => {
-      return <div data-test-subj="sessionsTab">{serviceName}</div>;
+    SessionsTab: ({
+      serviceName,
+      onOpenSettings,
+    }: {
+      serviceName: string;
+      onOpenSettings?: () => void;
+    }) => {
+      return (
+        <div data-test-subj="sessionsTab">
+          {serviceName}
+          {onOpenSettings && (
+            <button type="button" data-test-subj="sessionsTabSettings" onClick={onOpenSettings} />
+          )}
+        </div>
+      );
     },
   };
 });
+// Its own test covers the settings; here the page only has to place them.
+jest.mock('../sessions/hooks/use_sessions_settings_menu');
 jest.mock('../../hooks/use_time_range', () => {
   return {
     ...jest.requireActual('../../hooks/use_time_range'),
@@ -139,6 +155,9 @@ beforeEach(() => {
   historyReplace.mockClear();
   setCompare.mockClear();
   mockCompare();
+  jest
+    .mocked(useSessionsSettingsMenu)
+    .mockReturnValue({ menuItem: undefined, openSettings: undefined, flyout: null });
   jest.mocked(useApplicationLinks).mockReturnValue(LINKS);
   jest
     .mocked(useEnvironment)
@@ -530,6 +549,45 @@ describe('ApplicationPage', () => {
       { text: 'Sessions' },
     ]);
     expect(getClassicRumDashboard).not.toHaveBeenCalled();
+  });
+
+  it('offers the session summaries settings from the header menu of the Sessions tab', async () => {
+    const run = jest.fn();
+    const openSettings = jest.fn();
+    jest.mocked(useSessionsSettingsMenu).mockReturnValue({
+      menuItem: {
+        id: 'sessionsSettings',
+        label: 'Session summaries settings',
+        iconType: 'gear',
+        overflow: true,
+        testId: 'digitalExperienceSessionsSettings',
+        run,
+      },
+      openSettings,
+      flyout: <div data-test-subj="sessionsSettingsFlyout" />,
+    });
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(<ApplicationPage serviceName="my-app" source="otel" selectedTab="sessions" />);
+    await openAppMenuOverflow();
+    fireEvent.click(screen.getByTestId('digitalExperienceSessionsSettings'));
+    fireEvent.click(screen.getByTestId('sessionsTabSettings'));
+
+    expect(useSessionsSettingsMenu).toHaveBeenCalledWith({ enabled: true });
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(openSettings).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('sessionsSettingsFlyout')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['another tab', 'otel', 'overview'],
+    ['a Classic RUM application', 'classic', 'sessions'],
+  ] as const)('leaves the session summaries settings out on %s', (_, source, tab) => {
+    useKibanaServicesMock.mockReturnValue({} as ReturnType<typeof useKibanaServices>);
+
+    render(<ApplicationPage serviceName="my-app" source={source} selectedTab={tab} />);
+
+    expect(useSessionsSettingsMenu).toHaveBeenCalledWith({ enabled: false });
   });
 
   it('explains that a Classic RUM application has no sessions', () => {

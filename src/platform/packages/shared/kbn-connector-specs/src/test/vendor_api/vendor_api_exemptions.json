@@ -9,11 +9,26 @@
     "apiType": "database",
     "reason": "Talks to Azure SQL Database through the mssql driver's TDS protocol, not an HTTP API"
   },
+  ".bitdefender_gravityzone": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Bitdefender GravityZone publishes only HTML documentation (https://www.bitdefender.com/business/support/en/77209-125277-public-api.html) with no OpenAPI/Swagger spec available. Paths and method names are captured from the live API and HTML docs; examples are kept as unit-test fixtures in the spec folder."
+  },
+  ".cisco_duo": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Duo publishes no machine-readable OpenAPI/Swagger spec. The Admin API and Auth API are documented in HTML only (https://duo.com/docs/adminapi, https://duo.com/docs/authapi). There is no vendor-published spec file to record against."
+  },
   ".dynatrace": {
     "category": "temporary",
     "blockedBy": 303330,
     "apiType": "no_public_spec",
     "reason": "Dynatrace publishes the Environment API v2 spec only per tenant, behind authentication (https://{env}.live.dynatrace.com/rest/v2/spec.json returns 401 without a token). There is no public copy on docs.dynatrace.com, in the Dynatrace GitHub org or on APIs.guru; the only downloadable files are community dumps of tenant specs, which are not vendor-published."
+  },
+  ".fortigate": {
+    "category": "permanent",
+    "apiType": "no_public_spec",
+    "reason": "Fortinet publishes no machine-readable specification for the FortiOS REST API (/api/v2). The reference is login-gated on the Fortinet Developer Network (fndn.fortinet.net), which needs a paid subscription, and 12 probes of the public documentation and automation hosts (docs.fortinet.com, the FortiOS administration guide download links, common openapi/swagger paths) found only HTML pages and a per-unit schema the API itself returns (?action=schema), which is not a published document and differs per FortiOS build. The connector is written against the FortiOS 8.0.x administration guide plus behaviour confirmed on a live unit (v8.0.2 build 251)."
   },
   ".graphql": {
     "category": "permanent",
@@ -49,6 +64,11 @@
     "category": "permanent",
     "apiType": "database",
     "reason": "Talks to MySQL through its driver's wire protocol, not an HTTP API"
+  },
+  ".oracle": {
+    "category": "permanent",
+    "apiType": "database",
+    "reason": "Talks to Oracle Database through the oracledb driver's Oracle Net (TNS) protocol, not an HTTP API"
   },
   ".redis": {
     "category": "permanent",

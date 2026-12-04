@@ -150,6 +150,17 @@ export const toIsoDate = (epochSeconds: number | undefined): string | undefined 
 };
 
 // Any status not listed here, including ones AWS adds later, keeps the agent polling.
+const FINAL_INVOCATION_STATUSES: ReadonlySet<string> = new Set([
+  'Success',
+  'Failed',
+  'TimedOut',
+  'Cancelled',
+]);
+
+export const isInvocationFinished = (status: string | undefined): boolean =>
+  status !== undefined && FINAL_INVOCATION_STATUSES.has(status);
+
+// Any status not listed here, including ones AWS adds later, keeps the agent polling.
 const FINAL_AUTOMATION_STATUSES: ReadonlySet<string> = new Set([
   'Success',
   'Failed',
