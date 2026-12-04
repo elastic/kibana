@@ -104,14 +104,14 @@ export const createVersionedConnectorType = ({
 
   const toVersion = ({ major, minor }: ParsedVersion): string => `${major}.${minor}`;
 
-  /** Newest accepted 1.y. Without a 1.y a connector without a pin cannot run. */
-  const newestMajor1 = (): string => {
-    const latest = latestPerMajor.get(1);
+  /** Newest accepted version of the given major. Throws not_loaded when that major has no loaded version. */
+  const latestVersion = (major: number): string => {
+    const latest = latestPerMajor.get(major);
     if (!latest) {
       throw new SpecVersionUnavailableError({
         reason: 'not_loaded',
         actionTypeId: id,
-        specVersion: '1',
+        specVersion: String(major),
       });
     }
     return toVersion(latest);
@@ -171,7 +171,7 @@ export const createVersionedConnectorType = ({
       ),
     resolveExecutionVersion: (pin) => {
       if (pin === undefined) {
-        return newestMajor1();
+        return latestVersion(1);
       }
       getType(pin);
       return pin;
@@ -225,7 +225,7 @@ export const createVersionedConnectorType = ({
     ...(initial.executor
       ? {
           executor: async (options: SpecExecutorOptions) => {
-            const version = options.specVersion ?? newestMajor1();
+            const version = options.specVersion ?? latestVersion(1);
             const type = getType(version);
             if (!type.executor) {
               throw new Error(
