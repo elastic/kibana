@@ -103,8 +103,8 @@ describe('user entity IDs', () => {
       claude_code: { events: { session: { id: 's-1' } } },
       user,
     });
-    const cursorAudit = (user: Record<string, unknown>) => ({
-      event: { kind: 'event', dataset: 'cursor.audit' },
+    const cursorAudit = (user: Record<string, unknown>, outcome: string | null = 'success') => ({
+      event: { kind: 'event', dataset: 'cursor.audit', ...(outcome && { outcome }) },
       data_stream: { dataset: 'cursor.audit' },
       user,
     });
@@ -116,6 +116,27 @@ describe('user entity IDs', () => {
       expect(getEuidFromObject(definition, cursorAudit({ email: 'a@example.org' }))).toBe(
         'user:a@example.org@cursor'
       );
+    });
+
+    it('lets a Cursor event create a row only when it succeeded, and an event without an outcome can still find one', () => {
+      const failed = cursorAudit({ email: 'a@example.org' }, 'failure');
+      // A failure never identifies anyone: the definition's documents filter already says so.
+      expect(getEuidFromObject(definition, failed)).toBeUndefined();
+      expect(getEuidFromObjectForSearch(definition, failed)).toBeUndefined();
+      const noOutcome = cursorAudit({ email: 'a@example.org' }, null);
+      expect(getEuidFromObject(definition, noOutcome)).toBeUndefined();
+      expect(getEuidFromObjectForSearch(definition, noOutcome)).toBe('user:a@example.org@cursor');
+    });
+
+    it('makes no row from a vendor event of another dataset, such as a person acted on', () => {
+      const targetOnly = cursorAudit({ target: { email: 'b@example.org' } });
+      expect(getEuidFromObject(definition, targetOnly)).toBeUndefined();
+      expect(
+        getEuidFromObject(definition, {
+          ...claudeCode({ email: 'a@example.org' }),
+          data_stream: { dataset: 'claude_code.metrics.otel' },
+        })
+      ).toBeUndefined();
     });
 
     it('keeps the email as the source spelt it, as every other namespace does', () => {
