@@ -24,5 +24,6 @@
     "@kbn/router-utils",
     "@kbn/chart-icons",
     "@kbn/search-errors",
+    "@kbn/kibana-utils-common",
   ]
 }
