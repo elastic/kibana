@@ -7,7 +7,7 @@
 
 import { tags } from '@kbn/scout-oblt';
 import { expect } from '@kbn/scout-oblt/api';
-import { GLOBAL_SETTINGS_PATH, apiTest, mergeSloApiHeaders } from '../../fixtures';
+import { GLOBAL_SETTINGS_PATH, apiTest, mergeSloApiHeaders, pollUntilTrue } from '../../fixtures';
 
 // Settings are read from another space to show that they apply to the whole deployment.
 const OTHER_SPACE_ID = 'slo-global-settings-other-space';
@@ -84,7 +84,7 @@ apiTest.describe(
         });
 
         expect(updateResponse).toHaveStatusCode(200);
-        const { updatedAt, ...sliIndexRounding } = updateResponse.body.sliIndexRounding;
+        const { updatedAt, schedule, ...sliIndexRounding } = updateResponse.body.sliIndexRounding;
         expect(sliIndexRounding).toStrictEqual({ rounding: 'weekly', source: 'settings' });
         expect(Number.isNaN(Date.parse(updatedAt))).toBe(false);
         expect(updateResponse.body.sliRetention).toStrictEqual(before.body.sliRetention);
@@ -94,8 +94,58 @@ apiTest.describe(
           responseType: 'json',
         });
 
+        // The schedule is left out: the resources reconcile task can change it in between.
         expect(getResponse).toHaveStatusCode(200);
-        expect(getResponse.body).toStrictEqual(updateResponse.body);
+        expect(getResponse.body.sliRetention).toStrictEqual(updateResponse.body.sliRetention);
+        expect(getResponse.body.sliIndexRounding).toMatchObject({ rounding: 'weekly', updatedAt });
+      }
+    );
+
+    apiTest('GET returns the SLI index rounding schedule', async ({ apiClient }) => {
+      const response = await apiClient.get(GLOBAL_SETTINGS_PATH, { headers, responseType: 'json' });
+
+      expect(response).toHaveStatusCode(200);
+      const { schedule } = response.body.sliIndexRounding;
+      expect(Array.isArray(schedule)).toBe(true);
+      expect(schedule[0].from).toBeNull();
+      for (const { rounding } of schedule) {
+        expect(['legacy', 'monthly', 'weekly', 'daily']).toContain(rounding);
+      }
+    });
+
+    apiTest(
+      'PUT of another SLI index rounding schedules it from a later UTC day',
+      async ({ apiClient }) => {
+        apiTest.setTimeout(120_000);
+        const before = await apiClient.get(GLOBAL_SETTINGS_PATH, { headers, responseType: 'json' });
+        const segments: Array<{ from: string | null; rounding: string }> =
+          before.body.sliIndexRounding.schedule;
+        // Neither the last segment nor, when it is pending, the segment in effect before it
+        const excluded = segments.slice(-2).map(({ rounding }) => rounding);
+        const target = ['monthly', 'weekly', 'daily'].find(
+          (rounding) => !excluded.includes(rounding)
+        );
+
+        const updateResponse = await apiClient.put(GLOBAL_SETTINGS_PATH, {
+          headers,
+          body: { sliIndexRounding: { rounding: target } },
+          responseType: 'json',
+        });
+        expect(updateResponse).toHaveStatusCode(200);
+
+        await pollUntilTrue(
+          async () => {
+            const response = await apiClient.get(GLOBAL_SETTINGS_PATH, {
+              headers,
+              responseType: 'json',
+            });
+            const schedule: Array<{ from: string | null; rounding: string }> =
+              response.body.sliIndexRounding.schedule;
+            const { from, rounding } = schedule[schedule.length - 1];
+            return rounding === target && from !== null && Date.parse(from) > Date.now();
+          },
+          { timeoutMs: 90_000, intervalMs: 2_000, label: 'Wait for the scheduled rounding' }
+        );
       }
     );
 

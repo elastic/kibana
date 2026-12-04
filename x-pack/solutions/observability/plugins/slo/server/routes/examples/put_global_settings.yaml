@@ -33,6 +33,9 @@ responses:
                 rounding: monthly
                 source: default
                 updatedAt: null
+                schedule:
+                  - from: null
+                    rounding: monthly
   '400':
     description: Bad request
     content:

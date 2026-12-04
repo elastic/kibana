@@ -19,7 +19,8 @@ export const DATED_SLI_INDICES_BY_MAJOR_VERSION: ReadonlyMap<number, DatedSliInd
     3,
     {
       indexPattern: '.slo-observability.sli-v3*',
-      datedIndexRegex: /^\.slo-observability\.sli-v3(?:\.\d+)?\.(\d{4})-(\d{2})-(\d{2})$/,
+      datedIndexRegex:
+        /^\.slo-observability\.sli-v(?<version>3(?:\.\d+)?)\.(?<year>\d{4})-(?<month>\d{2})-(?<day>\d{2})$/,
     },
   ],
 ]);
@@ -28,31 +29,41 @@ export const SLI_INDEX_PATTERNS: readonly string[] = [
   ...DATED_SLI_INDICES_BY_MAJOR_VERSION.values(),
 ].map(({ indexPattern }) => indexPattern);
 
-const matchDatedSliIndex = (index: string): RegExpExecArray | null => {
+interface DatedSliIndex {
+  version: number;
+  start: Date;
+}
+
+/** Returns the resources version and the UTC start date of a dated SLI index, or undefined for any other index. */
+export const parseDatedSliIndex = (index: string): DatedSliIndex | undefined => {
   for (const { datedIndexRegex } of DATED_SLI_INDICES_BY_MAJOR_VERSION.values()) {
-    const match = datedIndexRegex.exec(index);
-    if (match) {
-      return match;
+    const groups = datedIndexRegex.exec(index)?.groups;
+    if (groups) {
+      const year = Number(groups.year);
+      const month = Number(groups.month);
+      const day = Number(groups.day);
+      const start = new Date(Date.UTC(year, month - 1, day));
+      if (start.getUTCMonth() !== month - 1 || start.getUTCDate() !== day) {
+        return undefined;
+      }
+      return { version: Number(groups.version), start };
     }
   }
-  return null;
+  return undefined;
 };
 
 // The rounding of a dated SLI index cannot be told from its name: a day-01 index may hold a whole
 // month, any other index a day or a week.
 const getDatedSliIndexPeriodEnd = (index: string): number | undefined => {
-  const match = matchDatedSliIndex(index);
-  if (!match) {
+  const parsed = parseDatedSliIndex(index);
+  if (!parsed) {
     return undefined;
   }
 
-  const [, year, month, day] = match.map(Number);
-  const start = new Date(Date.UTC(year, month - 1, day));
-  if (start.getUTCMonth() !== month - 1 || start.getUTCDate() !== day) {
-    return undefined;
-  }
-
-  return day === 1 ? Date.UTC(year, month, 1) : start.getTime() + 7 * DAY_MS;
+  const { start } = parsed;
+  return start.getUTCDate() === 1
+    ? Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1)
+    : start.getTime() + 7 * DAY_MS;
 };
 
 /** Whether the index is a dated SLI index whose period ended more than `days` days before `now`. */

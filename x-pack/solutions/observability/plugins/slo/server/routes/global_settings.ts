@@ -47,6 +47,7 @@ export const getSLOGlobalSettingsRoute = createSloServerRoute({
     return toGlobalSettingsResponse({
       stored: await globalSettingsRepository.get(),
       override: config.sliRetention,
+      schedule: await globalSettingsRepository.getRoundingSchedule(),
     });
   },
 });
@@ -81,6 +82,8 @@ export const updateSLOGlobalSettingsRoute = createSloServerRoute({
 
     return updateGlobalSettings({
       repository: globalSettingsRepository,
+      taskManager: await plugins.taskManager.start(),
+      logger,
       override: config.sliRetention,
       settings: params.body,
     });

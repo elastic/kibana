@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+import { loggingSystemMock } from '@kbn/core/server/mocks';
+import type { MockedLogger } from '@kbn/logging-mocks';
+import { TaskAlreadyRunningError } from '@kbn/task-manager-plugin/server/lib/errors';
 import type { SLOGlobalSettingsRepository } from './slo_global_settings_repository';
 import { updateGlobalSettings } from './update_global_settings';
 
@@ -12,9 +15,17 @@ const SAVED_AT = new Date('2026-11-24T12:00:00.000Z');
 
 describe('updateGlobalSettings', () => {
   let repository: jest.Mocked<SLOGlobalSettingsRepository>;
+  let taskManager: { runSoon: jest.Mock };
+  let logger: MockedLogger;
 
   beforeEach(() => {
-    repository = { get: jest.fn(), save: jest.fn() };
+    repository = {
+      get: jest.fn().mockResolvedValue({}),
+      getRoundingSchedule: jest.fn().mockResolvedValue(undefined),
+      save: jest.fn(),
+    };
+    taskManager = { runSoon: jest.fn().mockResolvedValue({ id: 'task' }) };
+    logger = loggingSystemMock.createLogger();
   });
 
   it('saves the SLI retention and returns the saved value as the effective setting', async () => {
@@ -25,6 +36,8 @@ describe('updateGlobalSettings', () => {
 
     const response = await updateGlobalSettings({
       repository,
+      taskManager,
+      logger,
       override: undefined,
       settings: { sliRetention: { enabled: true, periodDays: 200 } },
     });
@@ -39,7 +52,7 @@ describe('updateGlobalSettings', () => {
         updatedAt: SAVED_AT.toISOString(),
         effective: { enabled: true, periodDays: 200, source: 'settings' },
       },
-      sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null },
+      sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null, schedule: null },
     });
   });
 
@@ -51,6 +64,8 @@ describe('updateGlobalSettings', () => {
 
     const response = await updateGlobalSettings({
       repository,
+      taskManager,
+      logger,
       override: { enabled: true, periodDays: 200 },
       settings: { sliRetention: { enabled: false, periodDays: 400 } },
     });
@@ -65,7 +80,7 @@ describe('updateGlobalSettings', () => {
         updatedAt: SAVED_AT.toISOString(),
         effective: { enabled: true, periodDays: 200, source: 'config' },
       },
-      sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null },
+      sliIndexRounding: { rounding: 'monthly', source: 'default', updatedAt: null, schedule: null },
     });
   });
 
@@ -79,6 +94,8 @@ describe('updateGlobalSettings', () => {
 
     const response = await updateGlobalSettings({
       repository,
+      taskManager,
+      logger,
       override: undefined,
       settings: { sliIndexRounding: { rounding: 'weekly' } },
     });
@@ -95,6 +112,7 @@ describe('updateGlobalSettings', () => {
         rounding: 'weekly',
         source: 'settings',
         updatedAt: SAVED_AT.toISOString(),
+        schedule: null,
       },
     });
   });
@@ -107,6 +125,8 @@ describe('updateGlobalSettings', () => {
 
     const response = await updateGlobalSettings({
       repository,
+      taskManager,
+      logger,
       override: undefined,
       settings: { sliRetention: { enabled: true, periodDays: 400 } },
     });
@@ -117,5 +137,44 @@ describe('updateGlobalSettings', () => {
       updatedAt: SAVED_AT.toISOString(),
       effective: { enabled: true, periodDays: 400, source: 'settings' },
     });
+  });
+
+  it('runs the resources reconcile task soon when the SLI index rounding is saved', async () => {
+    await updateGlobalSettings({
+      repository,
+      taskManager,
+      logger,
+      settings: { sliIndexRounding: { rounding: 'daily' } },
+    });
+
+    expect(taskManager.runSoon).toHaveBeenCalledWith('slo:resources-reconcile-task:1.0.0');
+  });
+
+  it('does not run the resources reconcile task for the SLI retention alone', async () => {
+    await updateGlobalSettings({
+      repository,
+      taskManager,
+      logger,
+      settings: { sliRetention: { enabled: true, periodDays: 200 } },
+    });
+
+    expect(taskManager.runSoon).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['already running', new TaskAlreadyRunningError('task')],
+    ['failing', new Error('boom')],
+  ])('saves the settings when the reconcile task is %s', async (_, error) => {
+    taskManager.runSoon.mockRejectedValue(error);
+
+    await expect(
+      updateGlobalSettings({
+        repository,
+        taskManager,
+        logger,
+        settings: { sliIndexRounding: { rounding: 'daily' } },
+      })
+    ).resolves.toBeDefined();
+    expect(repository.save).toHaveBeenCalled();
   });
 });

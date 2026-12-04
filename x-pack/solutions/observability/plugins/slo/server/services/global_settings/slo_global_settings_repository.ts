@@ -15,9 +15,18 @@ import type {
   StoredSLOGlobalSettings,
 } from '../../domain/models';
 import { SLO_GLOBAL_SETTINGS_ID, SO_SLO_GLOBAL_SETTINGS_TYPE } from '../../saved_objects';
+import type { RoundingSchedule } from '../sli_rounding_schedule/rounding_schedule';
+import { isValidRoundingSchedule } from '../sli_rounding_schedule/rounding_schedule';
+import { roundingScheduleSchema } from '../sli_rounding_schedule/rounding_schedule_store';
+
+// The installer-owned `internal` block is read apart from the settings blocks.
+type StoredAttributes = StoredSLOGlobalSettings & {
+  internal?: { roundingSchedule?: RoundingSchedule };
+};
 
 export interface SLOGlobalSettingsRepository {
   get(): Promise<SLOGlobalSettings>;
+  getRoundingSchedule(): Promise<RoundingSchedule | undefined>;
   save(update: SLOGlobalSettingsUpdate): Promise<SLOGlobalSettings>;
 }
 
@@ -43,6 +52,21 @@ export class DefaultSLOGlobalSettingsRepository implements SLOGlobalSettingsRepo
     return result.data;
   }
 
+  /** Returns the SLI index rounding schedule written by the resource installer, or none when it is missing or invalid. */
+  async getRoundingSchedule(): Promise<RoundingSchedule | undefined> {
+    const stored = await this.findStored();
+    if (!stored?.internal) {
+      return undefined;
+    }
+
+    const result = roundingScheduleSchema.optional().safeParse(stored.internal.roundingSchedule);
+    if (!result.success || (result.data && !isValidRoundingSchedule(result.data))) {
+      this.logger.warn('Invalid stored SLI index rounding schedule');
+      return undefined;
+    }
+    return result.data;
+  }
+
   /** Writes the given setting blocks stamped with the current date, leaving the other stored blocks untouched. */
   async save({
     sliRetention,
@@ -65,9 +89,9 @@ export class DefaultSLOGlobalSettingsRepository implements SLOGlobalSettingsRepo
     return settings;
   }
 
-  private async findStored(): Promise<StoredSLOGlobalSettings | undefined> {
+  private async findStored(): Promise<StoredAttributes | undefined> {
     try {
-      const { attributes } = await this.soClient.get<StoredSLOGlobalSettings>(
+      const { attributes } = await this.soClient.get<StoredAttributes>(
         SO_SLO_GLOBAL_SETTINGS_TYPE,
         SLO_GLOBAL_SETTINGS_ID
       );

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Logger, LoggerFactory } from '@kbn/core/server';
+import type { CoreSetup, Logger, LoggerFactory } from '@kbn/core/server';
 import type {
   ConcreteTaskInstance,
   TaskManagerSetupContract,
@@ -14,23 +14,28 @@ import { getDeleteTaskRunResult } from '@kbn/task-manager-plugin/server/task';
 import type { SLOPluginStartDependencies } from '../../../types';
 import { isAbortError } from '../../../utils/with_deadline';
 import type { ResourceInstallState } from '../../resource_install_state';
+import { migrateSliPipelines, parseMigrationState } from './migrate_sli_pipelines';
 
 export const TYPE = 'slo:resources-reconcile-task';
+export const RESOURCES_RECONCILE_TASK_ID = `${TYPE}:1.0.0`;
 
 interface TaskSetupContract {
+  core: CoreSetup;
   taskManager: TaskManagerSetupContract;
   logFactory: LoggerFactory;
   resourceInstallState: Pick<ResourceInstallState, 'reconcile'>;
 }
 
-/** Periodically reinstalls missing or outdated SLO shared resources. */
+/** Periodically reinstalls missing or outdated SLO shared resources and migrates the per-SLO SLI pipelines. */
 export class ResourcesReconcileTask {
+  private core: CoreSetup;
   private logger: Logger;
   private resourceInstallState: Pick<ResourceInstallState, 'reconcile'>;
   private wasStarted: boolean = false;
 
   constructor(setupContract: TaskSetupContract) {
-    const { taskManager, logFactory, resourceInstallState } = setupContract;
+    const { core, taskManager, logFactory, resourceInstallState } = setupContract;
+    this.core = core;
     this.logger = logFactory.get(this.taskId);
     this.resourceInstallState = resourceInstallState;
 
@@ -58,7 +63,7 @@ export class ResourcesReconcileTask {
   }
 
   private get taskId() {
-    return `${TYPE}:1.0.0`;
+    return RESOURCES_RECONCILE_TASK_ID;
   }
 
   public async start(plugins: SLOPluginStartDependencies) {
@@ -105,6 +110,8 @@ export class ResourcesReconcileTask {
       return getDeleteTaskRunResult();
     }
 
+    const state = parseMigrationState(taskInstance.state);
+
     try {
       if (!(await this.resourceInstallState.reconcile(undefined, signal))) {
         this.logger.debug('SLO resources are being installed by another process');
@@ -112,11 +119,24 @@ export class ResourcesReconcileTask {
     } catch (err) {
       if (isAbortError(err)) {
         this.logger.debug('SLO resources reconcile was cancelled');
-        return { state: {} };
+        return { state: { ...state } };
       }
       this.logger.warn(`Failed to reconcile SLO resources: ${err.message}`);
     }
 
-    return { state: {} };
+    // Another process may hold the install lock: the migration only needs the routing pipeline to exist.
+    try {
+      const [coreStart] = await this.core.getStartServices();
+      const nextState = await migrateSliPipelines(state, {
+        esClient: coreStart.elasticsearch.client.asInternalUser,
+        logger: this.logger,
+        signal: signal ?? new AbortController().signal,
+        now: new Date(),
+      });
+      return { state: { ...nextState } };
+    } catch (err) {
+      this.logger.warn(`Failed to migrate the SLI pipelines: ${err.message}`);
+      return { state: { ...state } };
+    }
   }
 }
