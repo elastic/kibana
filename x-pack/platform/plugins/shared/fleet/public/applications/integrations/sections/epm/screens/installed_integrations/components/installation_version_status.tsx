@@ -180,6 +180,9 @@ const InstallUpgradeFailedVersionStatus: React.FunctionComponent<{
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
   const authz = useAuthz();
   const canUpgrade = authz.integrations.upgradePackages;
+  // Retry fetches the package from the registry, so it can't work for uploaded or custom packages
+  const installSource = item.installationInfo?.install_source;
+  const isNotFromRegistry = installSource === 'upload' || installSource === 'custom';
   const {
     actions: { bulkUpgradeIntegrationsWithConfirmModal },
   } = useInstalledIntegrationsActions();
@@ -250,7 +253,7 @@ const InstallUpgradeFailedVersionStatus: React.FunctionComponent<{
           isUpgradeFailed
             ? {
                 primary: {
-                  disabled: !canUpgrade,
+                  disabled: !canUpgrade || isNotFromRegistry,
                   onClick: () => {
                     setIsPopoverOpen(false);
                     bulkUpgradeIntegrationsWithConfirmModal([item]);
@@ -267,6 +270,14 @@ const InstallUpgradeFailedVersionStatus: React.FunctionComponent<{
         }
       >
         {latestAttempt ? formatAttempt(latestAttempt) : null}
+        {isUpgradeFailed && isNotFromRegistry && (
+          <p>
+            <FormattedMessage
+              id="xpack.fleet.epmInstalledIntegrations.retryUpgradeNotFromRegistryDescription"
+              defaultMessage="This integration was not installed from the registry, so the upgrade can't be retried from here."
+            />
+          </p>
+        )}
       </KbnDangerCallout>
     </EuiPopover>
   );

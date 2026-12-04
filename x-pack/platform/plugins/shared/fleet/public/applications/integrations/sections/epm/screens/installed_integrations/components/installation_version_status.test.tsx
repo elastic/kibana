@@ -100,6 +100,22 @@ describe('InstallationVersionStatus', () => {
     expect(result.getByText('Retry Upgrade').closest('button')).toBeDisabled();
   });
 
+  it.each(['upload', 'custom'])(
+    'disables Retry Upgrade for packages with install_source %s',
+    async (installSource) => {
+      const item = failedItem('upgrade_failed');
+      item.installationInfo!.install_source = installSource as any;
+      const result = await renderAndOpenPopover(item);
+
+      expect(result.getByText('Retry Upgrade').closest('button')).toBeDisabled();
+      expect(
+        result.getByText(
+          "This integration was not installed from the registry, so the upgrade can't be retried from here."
+        )
+      ).toBeInTheDocument();
+    }
+  );
+
   it('does not render Retry Upgrade for a failed install', async () => {
     const result = await renderAndOpenPopover(failedItem('install_failed'));
 
