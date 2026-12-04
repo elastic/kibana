@@ -141,8 +141,8 @@ test.describe('Stream canvas - processing', { tag: tags.serverless.observability
     await expect(streams.canvasSaveChanges).toBeEnabled();
     expect(writes).toHaveLength(0);
 
-    await streams.canvasSaveChanges.click();
-    await expect(streams.canvasSaveChanges).toBeHidden();
+    await streams.saveCanvasChanges();
+    await expect(streams.canvasSaveChanges).toBeDisabled();
     expect(writes).toHaveLength(1);
     const [{ unit }] = writes;
 
@@ -188,8 +188,8 @@ test.describe('Stream canvas - processing', { tag: tags.serverless.observability
     await expect(streams.canvasSaveChanges).toBeEnabled();
     expect(writes).toHaveLength(0);
 
-    await streams.canvasSaveChanges.click();
-    await expect(streams.canvasSaveChanges).toBeHidden();
+    await streams.saveCanvasChanges();
+    await expect(streams.canvasSaveChanges).toBeDisabled();
     expect(writes).toHaveLength(1);
     const [{ unit }] = writes;
 

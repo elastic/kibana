@@ -6,7 +6,12 @@
  */
 
 import type { Unit } from './unit_repository';
-import { getProcessingDiagnostics, getRoutingDiagnostics } from './unit_diagnostics';
+import {
+  getProcessingDiagnostics,
+  getRoutingDiagnostics,
+  traceProcessingDiagnostics,
+  traceRoutingDiagnostics,
+} from './unit_diagnostics';
 
 const fetchError = (diagnostics: object[]) =>
   Object.assign(new Error('Bad Request'), {
@@ -38,6 +43,22 @@ describe('getProcessingDiagnostics', () => {
     },
     ui_metadata: {},
   };
+
+  it('traces diagnostics given as a list, as the review check returns them', () => {
+    expect(
+      traceProcessingDiagnostics(
+        [
+          {
+            severity: 'error',
+            code: 'E027',
+            message: 'invalid config',
+            path: '/processors/0/config/0',
+          },
+        ],
+        stagedUnit
+      )
+    ).toEqual([{ code: 'E027', message: 'invalid config', processorId: 'add-fields-1' }]);
+  });
 
   it('traces schema violations by the index in the message and compiler errors by the pointer', () => {
     expect(
@@ -111,6 +132,22 @@ describe('getRoutingDiagnostics', () => {
     },
     ui_metadata: {},
   };
+
+  it('traces diagnostics given as a list, as the review check returns them', () => {
+    expect(
+      traceRoutingDiagnostics(
+        [
+          {
+            severity: 'error',
+            code: 'E050',
+            message: 'bad condition',
+            path: '/pipelines/0/config/2/value/0/when',
+          },
+        ],
+        routedUnit
+      )
+    ).toEqual([{ code: 'E050', message: 'bad condition', pipelineId: 'main', ruleIndex: 1 }]);
+  });
 
   it('traces a condition error back to the staged rule, past rules left out of the save', () => {
     expect(

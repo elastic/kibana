@@ -9,6 +9,7 @@ import type { Logger, SavedObject, SavedObjectsClientContract } from '@kbn/core/
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { ALL_SPACES_ID } from '@kbn/core-spaces-common';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-plugin/server';
+import { v4 as uuidv4 } from 'uuid';
 import { collectUnitComponentIds, type StreamsUnit } from '@kbn/streams-schema';
 import { StatusError } from '../streams/errors/status_error';
 import {
@@ -39,9 +40,11 @@ import {
 } from '../unit_config/fixed_index_names';
 import {
   credentialReferenceName,
+  findRemoteDestinationsReusingStoredKey,
   selectRemoteDestinationsToProbe,
 } from '../unit_config/remote_destinations_to_probe';
 import { invalidateUnitApiKeys } from '../unit_config/unit_api_keys';
+import { getUnitValidationDiagnostics } from '../unit_config/validation_verdict';
 import type { InvalidateApiKeysAsInternalUser, UnitApiKey } from '../unit_config/unit_api_keys';
 
 const isNotFoundError = (error: unknown): boolean => {
@@ -54,11 +57,22 @@ const isConflictError = (error: unknown): boolean =>
 /** Attempts for writes that merge `api_keys` and retry on version conflicts. */
 const MAX_WRITE_ATTEMPTS = 5;
 
+type OverwrittenSources = Pick<
+  StreamsConfigurationSavedObjectAttributes,
+  'unit' | 'source_creation_ids'
+>;
+
 /** The `api_keys` and version of a configuration write, for writes that must not drop keys. */
 interface WrittenApiKeys {
   apiKeys: UnitApiKey[];
   version?: string;
+  sources?: OverwrittenSources;
 }
+
+const overwrittenSourcesOf = (
+  current: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined
+): OverwrittenSources | undefined =>
+  current && !isKeyOnly(current.attributes) ? current.attributes : undefined;
 
 const emptyUnit = (): StreamsUnit.Configuration => ({
   sources: [],
@@ -95,7 +109,38 @@ const pruneStaleNodeMetadata = (
   };
 };
 
+/**
+ * Sources the overwritten document has keep their creation id, others get a new one, even when
+ * written back from an old GET response. `added` holds the ids of the sources this write adds.
+ */
+const assignSourceCreationIds = (
+  unit: StreamsUnit.Configuration,
+  stored: OverwrittenSources | undefined
+): { ids: StreamsUnit.SourceCreationIds; added: StreamsUnit.SourceCreationIds } => {
+  const storedSourceIds = new Set((stored?.unit.sources ?? []).map(({ id }) => String(id)));
+  const storedIds = stored?.source_creation_ids ?? {};
+  const sources = Array.isArray(unit.sources) ? unit.sources : [];
+  const ids: StreamsUnit.SourceCreationIds = {};
+  const added: StreamsUnit.SourceCreationIds = {};
+  for (const { id } of sources) {
+    const storedId = Object.hasOwn(storedIds, id) ? storedIds[id] : undefined;
+    ids[id] = storedSourceIds.has(id) && storedId ? storedId : uuidv4();
+    // A stored source without an id (written before ids existed) is not one this write adds.
+    if (!storedSourceIds.has(id)) {
+      added[id] = ids[id];
+    }
+  }
+  return { ids, added };
+};
+
 const emptySecrets = (): StreamsUnit.Secrets => ({});
+
+const unverifiedField = (
+  remoteDestinationsUnverified: RemoteDestinationUnverified[]
+): { remote_destinations_unverified?: RemoteDestinationUnverified[] } =>
+  remoteDestinationsUnverified.length > 0
+    ? { remote_destinations_unverified: remoteDestinationsUnverified }
+    : {};
 
 const MAX_REMOTE_DESTINATIONS_CHECKED_PER_SAVE = 10;
 
@@ -289,8 +334,135 @@ export class StreamsUnitService {
     onPublished?: (previousUnit: StreamsUnit.Configuration | undefined) => Promise<void>;
   }): Promise<
     UnitValidationResult & {
+      added_source_creation_ids: StreamsUnit.SourceCreationIds;
       ui_metadata_not_persisted?: true;
       remote_destinations_unverified?: RemoteDestinationUnverified[];
+    }
+  > {
+    const {
+      existingConfiguration,
+      secretsToStore,
+      credentials,
+      sealed,
+      remoteDestinationsUnverified,
+    } = await this.prepareUpsert({ unitId, unit, secrets });
+    const unverified = unverifiedField(remoteDestinationsUnverified);
+
+    // Validate before any write, with the same credentials the publish sends.
+    const validation = await this.validateUnit({ unit, credentials });
+
+    // Always overwrite the full document. Partial `soClient.update` must not touch
+    // `secrets`, `unit_id` or `sealed_credentials` (ESO encrypted / AAD attributes).
+    // A conflict means keys were recorded meanwhile: re-read so they are kept.
+    let written: WrittenApiKeys = { apiKeys: [] };
+    let addedSourceCreationIds: StreamsUnit.SourceCreationIds = {};
+    await this.retryOnConflict(async (attempt) => {
+      const current =
+        attempt === 1 ? existingConfiguration : await this.getConfigurationSavedObject(unitId);
+      const apiKeys = current?.attributes.api_keys ?? [];
+      // Assigned against the document this attempt overwrites, never read from the request.
+      const { ids, added } = assignSourceCreationIds(unit, overwrittenSourcesOf(current));
+      const version = await this.writeConfiguration({
+        savedObjectId: unitId,
+        unitId,
+        unit,
+        secrets: secretsToStore,
+        sealedCredentials: sealed,
+        apiKeys,
+        sourceCreationIds: ids,
+        overwrite: Boolean(current),
+        version: current?.version,
+      });
+      written = { apiKeys, version, sources: { unit, source_creation_ids: ids } };
+      addedSourceCreationIds = added;
+    });
+    const created = { added_source_creation_ids: addedSourceCreationIds };
+
+    try {
+      await this.publishUnit({ unitId, unit, credentials });
+    } catch (error) {
+      this.logger.error(`Failed to publish Streams unit [${unitId}]: ${error}`);
+      await this.rollbackConfiguration(existingConfiguration, unitId, written).catch(
+        (rollbackError) => {
+          this.logger.error(
+            `Failed to roll back Streams unit [${unitId}] after publish failure: ${rollbackError}`
+          );
+        }
+      );
+      throw error;
+    }
+
+    await onPublished?.(existingConfiguration?.attributes.unit);
+
+    const metadataToWrite =
+      uiMetadata !== undefined
+        ? uiMetadata
+        : ((await this.getUiMetadataSavedObject(unitId))?.attributes.metadata ?? {});
+
+    try {
+      await this.writeUiMetadata({
+        configurationSavedObjectId: unitId,
+        metadata: pruneStaleNodeMetadata(metadataToWrite, unit),
+      });
+    } catch (error) {
+      // The unit is already stored and published. Fail the metadata write
+      // in-band so the PUT can still acknowledge the live configuration.
+      this.logger.error(`Failed to persist Streams unit UI metadata [${unitId}]: ${error}`);
+      return { ...validation, ...created, ui_metadata_not_persisted: true, ...unverified };
+    }
+
+    return { ...validation, ...created, ...unverified };
+  }
+
+  /** Runs the checks and the validation of `upsertUnit` without writing or publishing anything. */
+  async validateUpsert({
+    unitId,
+    unit,
+    secrets,
+    signal,
+  }: {
+    unitId: string;
+    unit: StreamsUnit.Configuration;
+    secrets?: StreamsUnit.Secrets;
+    signal?: AbortSignal;
+  }): Promise<StreamsUnit.ValidateResponse> {
+    const { credentials, remoteDestinationsUnverified } = await this.prepareUpsert({
+      unitId,
+      unit,
+      secrets,
+    });
+    const unverified = unverifiedField(remoteDestinationsUnverified);
+
+    try {
+      const { diagnostics = [] } = await this.validateUnit({
+        unit,
+        credentials,
+        ...(signal ? { signal } : {}),
+      });
+      return { valid: true, diagnostics, ...unverified };
+    } catch (error) {
+      const diagnostics = getUnitValidationDiagnostics(error);
+      if (!diagnostics) {
+        throw error;
+      }
+      return { valid: false, diagnostics, ...unverified };
+    }
+  }
+
+  /** The checks a save runs before validating, and the credentials it validates and publishes with. */
+  private async prepareUpsert({
+    unitId,
+    unit,
+    secrets,
+  }: {
+    unitId: string;
+    unit: StreamsUnit.Configuration;
+    secrets?: StreamsUnit.Secrets;
+  }): Promise<
+    PreparedCredentials & {
+      existingConfiguration: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined;
+      secretsToStore: StreamsUnit.Secrets;
+      remoteDestinationsUnverified: RemoteDestinationUnverified[];
     }
   > {
     if (!this.canEncrypt) {
@@ -334,6 +506,20 @@ export class StreamsUnitService {
       );
     }
 
+    const reusedKeyIds = findRemoteDestinationsReusingStoredKey({
+      unit,
+      suppliedSecrets: secrets ?? {},
+      previousUnit: existingConfiguration?.attributes.unit,
+    });
+    if (reusedKeyIds.length > 0) {
+      throw new StatusError(
+        `Enter the API key again for remote Elasticsearch destinations: ${reusedKeyIds.join(
+          ', '
+        )}. A saved key is only sent to the cluster it was entered for.`,
+        400
+      );
+    }
+
     const invalidFixedIndices = findInvalidFixedIndices({
       unit,
       previousUnit: existingConfiguration?.attributes.unit,
@@ -348,10 +534,6 @@ export class StreamsUnitService {
       previousUnit: existingConfiguration?.attributes.unit,
       previousSecrets,
     });
-    const unverified =
-      remoteDestinationsUnverified.length > 0
-        ? { remote_destinations_unverified: remoteDestinationsUnverified }
-        : {};
 
     const { credentials, sealed } = await this.prepareUnitCredentials({
       secrets: secretsToStore,
@@ -361,64 +543,13 @@ export class StreamsUnitService {
       },
     });
 
-    // Validate before any write, with the same credentials the publish sends.
-    const validation = await this.validateUnit({ unit, credentials });
-
-    // Always overwrite the full document. Partial `soClient.update` must not touch
-    // `secrets`, `unit_id` or `sealed_credentials` (ESO encrypted / AAD attributes).
-    // A conflict means keys were recorded meanwhile: re-read so they are kept.
-    let written: WrittenApiKeys = { apiKeys: [] };
-    await this.retryOnConflict(async (attempt) => {
-      const current =
-        attempt === 1 ? existingConfiguration : await this.getConfigurationSavedObject(unitId);
-      const apiKeys = current?.attributes.api_keys ?? [];
-      const version = await this.writeConfiguration({
-        savedObjectId: unitId,
-        unitId,
-        unit,
-        secrets: secretsToStore,
-        sealedCredentials: sealed,
-        apiKeys,
-        overwrite: Boolean(current),
-        version: current?.version,
-      });
-      written = { apiKeys, version };
-    });
-
-    try {
-      await this.publishUnit({ unitId, unit, credentials });
-    } catch (error) {
-      this.logger.error(`Failed to publish Streams unit [${unitId}]: ${error}`);
-      await this.rollbackConfiguration(existingConfiguration, unitId, written).catch(
-        (rollbackError) => {
-          this.logger.error(
-            `Failed to roll back Streams unit [${unitId}] after publish failure: ${rollbackError}`
-          );
-        }
-      );
-      throw error;
-    }
-
-    await onPublished?.(existingConfiguration?.attributes.unit);
-
-    const metadataToWrite =
-      uiMetadata !== undefined
-        ? uiMetadata
-        : ((await this.getUiMetadataSavedObject(unitId))?.attributes.metadata ?? {});
-
-    try {
-      await this.writeUiMetadata({
-        configurationSavedObjectId: unitId,
-        metadata: pruneStaleNodeMetadata(metadataToWrite, unit),
-      });
-    } catch (error) {
-      // The unit is already stored and published. Fail the metadata write
-      // in-band so the PUT can still acknowledge the live configuration.
-      this.logger.error(`Failed to persist Streams unit UI metadata [${unitId}]: ${error}`);
-      return { ...validation, ui_metadata_not_persisted: true, ...unverified };
-    }
-
-    return { ...validation, ...unverified };
+    return {
+      existingConfiguration,
+      secretsToStore,
+      credentials,
+      sealed,
+      remoteDestinationsUnverified,
+    };
   }
 
   private async checkRemoteDestinations(
@@ -502,6 +633,7 @@ export class StreamsUnitService {
       secrets,
       sealed_credentials: storedSealed = [],
       api_keys: apiKeys = [],
+      source_creation_ids: sourceCreationIds,
     } = stored.attributes;
     const { credentials, sealed } = await this.prepareUnitCredentials({
       secrets,
@@ -526,6 +658,7 @@ export class StreamsUnitService {
           secrets,
           sealedCredentials: sealed,
           apiKeys,
+          sourceCreationIds,
           overwrite: true,
           version: stored.version,
         });
@@ -608,10 +741,12 @@ export class StreamsUnitService {
     }
 
     const uiMetadata = await this.getUiMetadataSavedObject(configuration.id);
+    const { unit, source_creation_ids: sourceCreationIds } = configuration.attributes;
 
     return {
-      unit: configuration.attributes.unit,
+      unit,
       ui_metadata: uiMetadata?.attributes.metadata ?? {},
+      ...(sourceCreationIds ? { source_creation_ids: sourceCreationIds } : {}),
     };
   }
 
@@ -675,6 +810,7 @@ export class StreamsUnitService {
     secrets,
     sealedCredentials,
     apiKeys,
+    sourceCreationIds,
     keyOnly,
     overwrite,
     version,
@@ -685,6 +821,7 @@ export class StreamsUnitService {
     secrets: StreamsUnit.Secrets;
     sealedCredentials: StoredUnitCredential[];
     apiKeys: UnitApiKey[];
+    sourceCreationIds?: StreamsUnit.SourceCreationIds;
     keyOnly?: true;
     /** Without overwrite, the write fails with 409 if the document already exists. */
     overwrite: boolean;
@@ -699,6 +836,7 @@ export class StreamsUnitService {
         secrets,
         sealed_credentials: sealedCredentials,
         api_keys: apiKeys,
+        ...(sourceCreationIds ? { source_creation_ids: sourceCreationIds } : {}),
         ...(keyOnly ? { key_only: keyOnly } : {}),
       },
       {
@@ -783,7 +921,7 @@ export class StreamsUnitService {
   ): Promise<void> {
     await this.retryOnConflict(async (attempt) => {
       // A conflict means keys were recorded after the write: re-read so they are kept.
-      const current =
+      const current: WrittenApiKeys | undefined =
         attempt === 1
           ? written
           : await this.getConfigurationSavedObject(configurationSavedObjectId).then(
@@ -791,6 +929,7 @@ export class StreamsUnitService {
                 configuration && {
                   apiKeys: configuration.attributes.api_keys ?? [],
                   version: configuration.version,
+                  sources: overwrittenSourcesOf(configuration),
                 }
             );
       if (!current) {
@@ -799,9 +938,19 @@ export class StreamsUnitService {
       const { apiKeys } = current;
 
       if (previousConfiguration) {
+        // Ids are assigned against the document this write overwrites, never taken from the snapshot,
+        // which may predate another client deleting and creating a source again.
+        const { source_creation_ids: _snapshotIds, ...previous } = previousConfiguration.attributes;
+        const sourceCreationIds = isKeyOnly(previousConfiguration.attributes)
+          ? undefined
+          : assignSourceCreationIds(previous.unit, current.sources).ids;
         await this.soClient.create<StreamsConfigurationSavedObjectAttributes>(
           STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
-          { ...previousConfiguration.attributes, api_keys: apiKeys },
+          {
+            ...previous,
+            api_keys: apiKeys,
+            ...(sourceCreationIds ? { source_creation_ids: sourceCreationIds } : {}),
+          },
           {
             id: previousConfiguration.id,
             overwrite: true,

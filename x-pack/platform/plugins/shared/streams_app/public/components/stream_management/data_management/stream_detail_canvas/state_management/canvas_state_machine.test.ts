@@ -6,6 +6,7 @@
  */
 
 import { createMemoryHistory } from 'history';
+import { omit } from 'lodash';
 import type { TimeState } from '@kbn/es-query';
 import { EMPTY } from 'rxjs';
 import { coreMock } from '@kbn/core/public/mocks';
@@ -18,9 +19,14 @@ import {
   connectLine,
   disconnectLine,
 } from '../../../../../services/unit_connections';
-import type { ProcessingNodeRef } from '../../../../../services/unit_graph';
+import { buildUnitGraph, type ProcessingNodeRef } from '../../../../../services/unit_graph';
+import type { UnitSignal } from '../../../../../services/unit_pipeline';
 import { createDefaultUnit, type Unit } from '../../../../../services/unit_repository';
-import type { UnitDestination } from '@kbn/streams-schema';
+import { createUnitRepository } from '../../../../../services/unit_repository';
+import { getSourceCreationId } from '../../../../../services/unit_component_save';
+import type { StreamsUnit, UnitDestination } from '@kbn/streams-schema';
+import type { StreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
+import { diffUnits } from '../../../../../services/unit_changes';
 import {
   getUnitDestinations,
   localElasticsearchCredentialName,
@@ -29,11 +35,19 @@ import {
 import { EMPTY_DESTINATION_CREATION_FORM } from '../../../../streams_layout/destinations/types';
 import { s3CredentialNames } from '../../../../streams_layout/destinations/s3_destination_models';
 import { canvasStateMachine, createCanvasMachineImplementations } from './canvas_state_machine';
+import { selectSavingSourceIds } from './use_canvas_state';
+import { getUnsavedMarks } from '../unsaved_marks';
+import { configuredSourceNodeId } from '../build_unit_connection_edges';
 import type { destinationsStateMachine } from '../../../../streams_layout/destinations/state_machines/destinations_state_machine';
 import type { DestinationApiKeyGenerationDeps } from '../../../../streams_layout/destinations/destination_api_keys';
 import type { sourcesStateMachine } from '../../../../streams_layout/sources/state_machines/sources_state_machine';
-import { getUnitSources, withUnitSources } from '../../../../streams_layout/sources/source_models';
-import { defaultCanvasUrlState } from './types';
+import {
+  createUnitSource,
+  getUnitSources,
+  withUnitSources,
+  type UnitSource,
+} from '../../../../streams_layout/sources/source_models';
+import { defaultCanvasUrlState, type CanvasEditSnapshot } from './types';
 
 const timeState: TimeState = {
   timeRange: { from: 'now-15m', to: 'now' },
@@ -80,7 +94,8 @@ const processor = {
 const startCanvas = (
   persistUnitDefinition: (unit: Unit) => Promise<Unit>,
   unit: Unit = loadedUnit(),
-  history = { record: jest.fn(), reset: jest.fn(), rebase: jest.fn() }
+  history = { record: jest.fn(), reset: jest.fn(), rebase: jest.fn() },
+  loadUnitDefinition = async () => unit
 ) => {
   const core = coreMock.createStart();
   // The destinations machine resolves each destination's indices when it loads.
@@ -99,7 +114,7 @@ const startCanvas = (
       timeState,
       timeState$: EMPTY,
       loadSourceEnvironment: async () => ({ managedInputBaseUrl: 'https://inputs.example.com' }),
-      loadUnitDefinition: async () => unit,
+      loadUnitDefinition,
       persistUnitDefinition,
       createHistoryRef: { current: history },
     })
@@ -762,11 +777,19 @@ describe('canvas save', () => {
 
   const startSourceCreate = async (
     persist: (unit: Unit) => Promise<Unit>,
-    { staged }: { staged?: (saved: Unit) => Unit } = {}
+    {
+      staged,
+      respond = sourceKeyResponse,
+      load,
+    }: {
+      staged?: (saved: Unit) => Unit;
+      respond?: (path: unknown) => Promise<unknown>;
+      load?: () => Promise<Unit>;
+    } = {}
   ) => {
     const saved = withArchive(loadedUnit());
     const history = { record: jest.fn(), reset: jest.fn(), rebase: jest.fn() };
-    const { canvas, http } = startCanvas(persist, saved, history);
+    const { canvas, http } = startCanvas(persist, saved, history, load);
     await waitForUnitReady(canvas);
     history.reset.mockClear();
     const { sourcesRef } = canvas.getSnapshot().context;
@@ -775,7 +798,7 @@ describe('canvas save', () => {
     if (stagedUnit) {
       canvas.send({ type: 'unit.stage', unitDefinition: stagedUnit });
     }
-    http.fetch.mockImplementation(sourceKeyResponse);
+    http.fetch.mockImplementation(respond);
     sourcesRef.send({ type: 'modal.openCreate' });
     sourcesRef.send({
       type: 'source.create',
@@ -845,8 +868,13 @@ describe('canvas save', () => {
 
     expect(history.rebase).toHaveBeenCalledTimes(1);
     const [[update]] = history.rebase.mock.calls;
-    const olderStep = update({ unit: saved, nodePositions: {} });
+    const olderStep = update({
+      unit: saved,
+      nodePositions: {},
+      routingSignalEdits: { p: { removed: ['metrics'], added: [] } },
+    });
     expect(sourceIds(olderStep.unit)).toContain('new-intake');
+    expect(olderStep.routingSignalEdits).toEqual({ p: { removed: ['metrics'], added: [] } });
 
     // Undo restores the step from before the staged edit.
     canvas.send({ type: 'unit.stage', unitDefinition: olderStep.unit });
@@ -875,6 +903,31 @@ describe('canvas save', () => {
     expect(history.record).not.toHaveBeenCalled();
     expect(history.reset).not.toHaveBeenCalled();
     expect(history.rebase).not.toHaveBeenCalled();
+    canvas.stop();
+  });
+
+  it('ignores Discard while the key of a created source is still being generated', async () => {
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const { canvas, sourcesRef, stagedUnit } = await startSourceCreate(persist, {
+      staged: connectSourceToArchive,
+      respond: async (path) =>
+        path === '/internal/streams/sources/api_key'
+          ? new Promise(() => {})
+          : sourceKeyResponse(path),
+    });
+    await waitFor(sourcesRef, (snapshot) =>
+      snapshot.matches({ configuring: { apiKey: 'generating' } })
+    );
+    await waitForUnitReady(canvas);
+
+    canvas.send({ type: 'unit.discard' });
+
+    expect(canvas.getSnapshot().matches({ ready: { unit: 'ready' } })).toBe(true);
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(canvas.getSnapshot().context.newSourceIds).toEqual(['new-intake']);
+    expect(canvas.getSnapshot().context.nextUnit.unit.pipelines).toEqual(
+      stagedUnit?.unit.pipelines
+    );
     canvas.stop();
   });
 
@@ -924,6 +977,31 @@ describe('canvas save', () => {
     await waitForUnitReady(canvas);
 
     expect(persist).toHaveBeenLastCalledWith(withoutSource, undefined);
+    canvas.stop();
+  });
+
+  it('deletes a created source on Discard after its key was generated', async () => {
+    let stored = withArchive(loadedUnit());
+    const persist = jest.fn(
+      async (unit: Unit) =>
+        (stored = { ...unit, source_creation_ids: { 'new-intake': 'server-1' } })
+    );
+    const { canvas, sourcesRef } = await startSourceCreate(persist, {
+      staged: connectSourceToArchive,
+      load: async () => stored,
+    });
+    await waitFor(sourcesRef, (snapshot) =>
+      snapshot.matches({ configuring: 'viewingEndpointInformation' })
+    );
+    await waitForUnitReady(canvas);
+    expect(sourcesRef.getSnapshot().context.revealedApiKey?.encoded).toBe('test-encoded-key');
+
+    canvas.send({ type: 'unit.discard' });
+    await waitForUnitReady(canvas);
+
+    expect(persist).toHaveBeenCalledTimes(2);
+    expect(sourceIds(persist.mock.calls[1][0])).not.toContain('new-intake');
+    expect(canvas.getSnapshot().context.newSourceIds).toBeUndefined();
     canvas.stop();
   });
 
@@ -1690,6 +1768,995 @@ describe('canvas destination keys', () => {
     expect(persist).not.toHaveBeenCalled();
     expect(deletedKeyIds()).toEqual(['key-1']);
   });
+
+  describe('new sources', () => {
+    const createSource = async (id = 'intake') => {
+      actor.send({
+        type: 'unit.changed',
+        unitDefinition: withUnitSources(unit, [
+          ...getUnitSources(unit),
+          { id, type: 'otlp', supported_telemetry: ['logs'] },
+        ]),
+        sourceIds: [id],
+        intent: 'create',
+      });
+      await waitFor(actor, ready);
+    };
+    const newSourceIds = () => actor.getSnapshot().context.newSourceIds;
+
+    it('lists a source created on the Map and lets Save run for it alone', async () => {
+      await createSource();
+      expect(newSourceIds()).toEqual(['intake']);
+
+      await save(ready);
+
+      expect(persist).toHaveBeenCalledTimes(2);
+      expect(newSourceIds()).toBeUndefined();
+    });
+
+    it('keeps the list when a Save fails, with or without a response', async () => {
+      await createSource();
+      persist.mockRejectedValueOnce(kibanaError(400));
+      await save(failed);
+      expect(newSourceIds()).toEqual(['intake']);
+
+      persist.mockRejectedValueOnce(lostResponse());
+      await save(failed);
+      expect(newSourceIds()).toEqual(['intake']);
+    });
+
+    describe('unsaved mark', () => {
+      const sendCreate = () =>
+        actor.send({
+          type: 'unit.changed',
+          unitDefinition: withUnitSources(unit, [
+            ...getUnitSources(unit),
+            { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
+          ]),
+          sourceIds: ['intake'],
+          intent: 'create',
+        });
+      const marksSource = () => {
+        const snapshot = actor.getSnapshot();
+        const { context } = snapshot;
+        const changes = diffUnits(context.unit, context.nextUnit, {
+          newSourceIds: context.newSourceIds ?? [],
+        });
+        return getUnsavedMarks(
+          changes,
+          buildUnitGraph(context.nextUnit),
+          selectSavingSourceIds(snapshot)
+        ).nodeIds.has(configuredSourceNodeId('intake'));
+      };
+      const changeCount = () => {
+        const { context } = actor.getSnapshot();
+        return diffUnits(context.unit, context.nextUnit, {
+          newSourceIds: context.newSourceIds ?? [],
+        }).length;
+      };
+      const holdPersist = () => {
+        let answer: (outcome: Error | undefined) => void = () => {};
+        persist.mockImplementationOnce(
+          (unitDefinition: Unit) =>
+            new Promise((resolve, reject) => {
+              answer = (outcome) => (outcome ? reject(outcome) : resolve(unitDefinition));
+            })
+        );
+        return (outcome?: Error) => answer(outcome);
+      };
+
+      it('marks a new source while its create saves, without counting it yet, and after it answers', async () => {
+        const answer = holdPersist();
+        sendCreate();
+        expect(actor.getSnapshot().matches({ ready: { unit: 'savingSource' } })).toBe(true);
+        expect(marksSource()).toBe(true);
+        expect(changeCount()).toBe(0);
+
+        answer();
+        await waitFor(actor, ready);
+
+        expect(selectSavingSourceIds(actor.getSnapshot())).toEqual([]);
+        expect(marksSource()).toBe(true);
+        expect(changeCount()).toBe(1);
+      });
+
+      it('drops the mark when the create fails', async () => {
+        const answer = holdPersist();
+        sendCreate();
+        expect(marksSource()).toBe(true);
+
+        answer(kibanaError(400));
+        await waitFor(actor, ready);
+
+        expect(marksSource()).toBe(false);
+      });
+    });
+
+    it('clears the list on reload', async () => {
+      await createSource();
+      actor.send({ type: 'unit.reload' });
+      await waitFor(actor, ready);
+      expect(newSourceIds()).toBeUndefined();
+    });
+
+    it('ignores Save when the unsaved unit equals the saved one', async () => {
+      actor.send({
+        type: 'unit.stage',
+        unitDefinition: structuredClone(actor.getSnapshot().context.unit),
+      });
+      actor.send({ type: 'unit.save' });
+
+      expect(actor.getSnapshot().matches({ ready: { unit: 'ready' } })).toBe(true);
+      expect(persist).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('discard', () => {
+    let stored: Unit;
+    let assigned: number;
+    const sourceIds = (unitDefinition: Unit) => getUnitSources(unitDefinition).map(({ id }) => id);
+    /**
+     * Stores the unit as the server does: a source it already had keeps its creation id. Answers as
+     * the repository does, with the ids of the added sources only.
+     */
+    const putStored = (unitDefinition: Unit): Unit => {
+      const before = new Set(sourceIds(stored));
+      const ids = Object.fromEntries(
+        sourceIds(unitDefinition).map((id) => [
+          id,
+          (before.has(id) && getSourceCreationId(stored, id)) || `created-${++assigned}`,
+        ])
+      );
+      stored = { ...omit(unitDefinition, 'source_creation_ids'), source_creation_ids: ids };
+      const added = Object.entries(ids).filter(([id]) => !before.has(id));
+      const answer = omit(stored, 'source_creation_ids');
+      return added.length > 0
+        ? { ...answer, source_creation_ids: Object.fromEntries(added) }
+        : answer;
+    };
+    const withCreationId = (current: Unit, id: string, creationId?: string): Unit => ({
+      ...current,
+      source_creation_ids:
+        creationId === undefined
+          ? omit(current.source_creation_ids, id)
+          : { ...current.source_creation_ids, [id]: creationId },
+    });
+    beforeEach(() => {
+      stored = unit;
+      assigned = 0;
+      persist.mockImplementation(async (unitDefinition: Unit) => putStored(unitDefinition));
+      load.mockImplementation(async () => stored);
+    });
+    const createSource = async (
+      id = 'intake',
+      telemetry: UnitSource['supported_telemetry'] = ['logs'],
+      fields: Partial<UnitSource> = {}
+    ) => {
+      actor.send({
+        type: 'unit.changed',
+        unitDefinition: withUnitSources(unit, [
+          ...getUnitSources(unit),
+          { id, type: 'otlp', supported_telemetry: telemetry, ...fields },
+        ]),
+        sourceIds: [id],
+        intent: 'create',
+      });
+      await waitFor(actor, ready);
+    };
+    const discard = async (outcome: (snapshot: CanvasSnapshot) => boolean = ready) => {
+      actor.send({ type: 'unit.discard' });
+      await waitFor(actor, outcome);
+    };
+    const context = () => actor.getSnapshot().context;
+    const expectKeptWarning = () => {
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
+        title: 'Discard kept a new source',
+        text: 'Discard kept intake. It did not revoke any API keys for this source.',
+      });
+    };
+
+    it('discards edits locally when nothing is stored or kept', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      await discard();
+
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(persist).not.toHaveBeenCalled();
+      expect(context().nextUnit).toBe(context().unit);
+      expect(context().draftDestinations).toEqual({});
+    });
+
+    it('deletes a new source from the stored unit with one PUT', async () => {
+      await createSource();
+      stageLocal(withLocal(context().nextUnit, 'local-es'), 'local-es');
+      await discard();
+
+      expect(load).toHaveBeenCalledTimes(2);
+      expect(persist).toHaveBeenCalledTimes(2);
+      expect(sourceIds(persist.mock.calls[1][0])).not.toContain('intake');
+      expect(persist.mock.calls[1]).toHaveLength(1);
+      expect(mintCount()).toBe(0);
+      expect(context().newSourceIds).toBeUndefined();
+      expect(context().nextUnit).toBe(context().unit);
+      expect(sourceIds(context().unit)).not.toContain('intake');
+      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'the stored unit has no creation id for it',
+        (current: Unit): Unit => withCreationId(current, 'intake'),
+      ],
+      [
+        'its creation id in the stored unit is different',
+        (current: Unit): Unit => withCreationId(current, 'intake', 'theirs'),
+      ],
+    ])('warns that it kept a new source when %s', async (_, change) => {
+      await createSource();
+      stored = change(stored);
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(sourceIds(context().unit)).toContain('intake');
+      expectKeptWarning();
+    });
+
+    it('keeps a new source that a stored pipeline reads from', async () => {
+      await createSource();
+      stored = {
+        ...stored,
+        unit: {
+          ...stored.unit,
+          pipelines: [
+            {
+              id: 'p-intake',
+              supported_telemetry: ['logs'],
+              config: [{ name: 'sources', value: ['intake'] }],
+            },
+          ],
+        },
+      };
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(context().unit).toBe(stored);
+      expect(context().newSourceIds).toBeUndefined();
+    });
+
+    it.each([
+      ['name', { name: 'Theirs' }],
+      ['type', { type: 'nop' as const }],
+    ])(
+      'keeps a source that another tab put under the same id with a different %s',
+      async (_, change) => {
+        await createSource();
+        stored = withUnitSources(
+          stored,
+          getUnitSources(stored).map((source) =>
+            source.id === 'intake' ? { ...source, ...change } : source
+          )
+        );
+        await discard();
+
+        expect(persist).toHaveBeenCalledTimes(1);
+        expect(context().unit).toBe(stored);
+        expect(sourceIds(context().unit)).toContain('intake');
+        expect(context().nextUnit).toBe(context().unit);
+        expect(context().newSourceIds).toBeUndefined();
+      }
+    );
+
+    it('keeps and warns for a new source when the answer to its create had no creation id', async () => {
+      persist.mockImplementationOnce(async (unitDefinition: Unit) =>
+        omit(putStored(unitDefinition), 'source_creation_ids')
+      );
+      await createSource();
+      expect(getSourceCreationId(context().unit, 'intake')).toBeUndefined();
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(sourceIds(context().unit)).toContain('intake');
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the held creation id of a source that the answer to a second create does not list', async () => {
+      await createSource();
+      const earlier = stored;
+      putStored(
+        withUnitSources(
+          stored,
+          getUnitSources(stored).filter(({ id }) => id !== 'intake')
+        )
+      );
+      putStored(earlier);
+      actor.send({
+        type: 'unit.changed',
+        unitDefinition: withUnitSources(context().unit, [
+          ...getUnitSources(context().unit),
+          { id: 'second', type: 'otlp', supported_telemetry: ['logs'] },
+        ]),
+        sourceIds: ['second'],
+        intent: 'create',
+      });
+      await waitFor(actor, ready);
+      expect(getSourceCreationId(context().unit, 'intake')).not.toBe(
+        getSourceCreationId(stored, 'intake')
+      );
+
+      await discard();
+
+      expect(sourceIds(context().unit)).toContain('intake');
+      expect(sourceIds(context().unit)).not.toContain('second');
+    });
+
+    it('deletes its own new source with the id constructor', async () => {
+      await createSource('constructor');
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(2);
+      expect(sourceIds(context().unit)).not.toContain('constructor');
+      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+    });
+
+    it('takes no unsaved change from a unit that differs only in creation ids', async () => {
+      await createSource();
+      actor.send({
+        type: 'unit.stage',
+        unitDefinition: { ...context().unit, source_creation_ids: { intake: 'other' } },
+      });
+
+      expect(context().nextUnit).toBe(context().unit);
+      expect(diffUnits(context().unit, context().nextUnit, { newSourceIds: [] })).toEqual([]);
+    });
+
+    describe('through the unit repository', () => {
+      /** The server as the repository sees it: it assigns creation ids and can fail the layout write. */
+      const createServer = () => {
+        let assignedIds = 0;
+        let current: Unit = { ...unit, source_creation_ids: {} };
+        const server = {
+          failLayoutWrite: false,
+          get: (): Unit => current,
+          put: (body: StreamsUnit.UpsertRequest) => {
+            const before = new Set(getUnitSources(current).map(({ id }) => id));
+            const ids: Record<string, string> = Object.fromEntries(
+              getUnitSources({ ...current, unit: body.unit }).map(({ id }) => [
+                id,
+                (before.has(id) && getSourceCreationId(current, id)) || `server-${++assignedIds}`,
+              ])
+            );
+            current = {
+              unit: body.unit,
+              ui_metadata: server.failLayoutWrite ? current.ui_metadata : body.ui_metadata,
+              source_creation_ids: ids,
+            };
+            return {
+              acknowledged: true,
+              added_source_creation_ids: Object.fromEntries(
+                Object.entries(ids).filter(([id]) => !before.has(id))
+              ),
+              ...(server.failLayoutWrite ? { ui_metadata_not_persisted: true } : {}),
+            };
+          },
+        };
+        const streamsRepositoryClient = {
+          fetch: jest.fn(async (endpoint: string, { params }: { params: { body?: unknown } }) =>
+            endpoint.startsWith('GET')
+              ? server.get()
+              : server.put(params.body as StreamsUnit.UpsertRequest)
+          ),
+        } as unknown as StreamsRepositoryClient;
+        const repository = createUnitRepository({
+          streamsRepositoryClient,
+          unitId: STREAMS_DEFAULT_UNIT_ID,
+        });
+        persist.mockImplementation(repository.persist);
+        load.mockImplementation(repository.load);
+        return { server, streamsRepositoryClient };
+      };
+
+      it.each([
+        ['all writes succeed', false],
+        ['the layout write fails on the delete', true],
+      ])(
+        'keeps a source another client deleted and wrote back from an earlier GET when %s',
+        async (_, failOnDelete) => {
+          const { server } = createServer();
+          await createSource();
+          const earlier = server.get();
+
+          server.failLayoutWrite = failOnDelete;
+          server.put({
+            unit: {
+              ...earlier.unit,
+              sources: earlier.unit.sources.filter(({ id }) => id !== 'intake'),
+            },
+            ui_metadata: earlier.ui_metadata,
+          });
+          server.failLayoutWrite = false;
+          server.put(earlier as StreamsUnit.UpsertRequest);
+          await discard();
+
+          expect(sourceIds(server.get())).toContain('intake');
+          expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
+            title: 'Discard kept a new source',
+            text: 'Discard kept intake. It did not revoke any API keys for this source.',
+          });
+        }
+      );
+
+      it('keeps and warns for a source another client created first under the same id', async () => {
+        const { server } = createServer();
+        // Another client adds `intake` after this tab loaded, so the tab also picks that id.
+        server.put({
+          unit: {
+            ...unit.unit,
+            sources: [
+              ...unit.unit.sources,
+              { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
+            ],
+          },
+          ui_metadata: unit.ui_metadata,
+        });
+        await createSource();
+        expect(getSourceCreationId(context().unit, 'intake')).toBeUndefined();
+
+        await discard();
+
+        expect(sourceIds(server.get())).toContain('intake');
+        expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
+          title: 'Discard kept a new source',
+          text: 'Discard kept intake. It did not revoke any API keys for this source.',
+        });
+      });
+
+      it('keeps and warns for a new source whose first create landed without an answer and was sent again', async () => {
+        const { server, streamsRepositoryClient } = createServer();
+        (streamsRepositoryClient.fetch as jest.Mock).mockImplementationOnce(
+          async (
+            _endpoint: string,
+            { params }: { params: { body: StreamsUnit.UpsertRequest } }
+          ) => {
+            server.put(params.body);
+            throw new Error('Network error');
+          }
+        );
+        await createSource();
+        expect(sourceIds(context().unit)).not.toContain('intake');
+        await createSource();
+
+        await discard();
+
+        expect(sourceIds(server.get())).toContain('intake');
+        expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
+          title: 'Discard kept a new source',
+          text: 'Discard kept intake. It did not revoke any API keys for this source.',
+        });
+      });
+
+      it('deletes both new sources when another client deleted the first and the second create added it back', async () => {
+        const { server } = createServer();
+        await createSource('intake');
+        const created = server.get();
+        server.put({
+          unit: {
+            ...created.unit,
+            sources: created.unit.sources.filter(({ id }) => id !== 'intake'),
+          },
+          ui_metadata: created.ui_metadata,
+        });
+        await createSource('spare');
+
+        await discard();
+
+        expect(sourceIds(server.get())).not.toContain('intake');
+        expect(sourceIds(server.get())).not.toContain('spare');
+        expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+      });
+
+      it('keeps and warns for a source created again while a PUT whose publish failed was running', async () => {
+        const { server } = createServer();
+        await createSource();
+        // The failing PUT read this document. Another client then deletes and creates `intake` again.
+        const snapshot = server.get();
+        server.put({
+          unit: {
+            ...snapshot.unit,
+            sources: snapshot.unit.sources.filter(({ id }) => id !== 'intake'),
+          },
+          ui_metadata: snapshot.ui_metadata,
+        });
+        server.put(snapshot as StreamsUnit.UpsertRequest);
+        const replacement = getSourceCreationId(server.get(), 'intake');
+        // The rollback writes the snapshot's unit, with ids assigned against the document it overwrites.
+        server.put(snapshot as StreamsUnit.UpsertRequest);
+        expect(getSourceCreationId(server.get(), 'intake')).toBe(replacement);
+
+        await discard();
+
+        expect(sourceIds(server.get())).toContain('intake');
+        expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
+          title: 'Discard kept a new source',
+          text: 'Discard kept intake. It did not revoke any API keys for this source.',
+        });
+      });
+
+      /** Another client saves an edit on `intake`, which keeps its creation id. */
+      const editStoredIntake = (
+        server: ReturnType<typeof createServer>['server'],
+        fields: Partial<UnitSource>
+      ) => {
+        const current = server.get();
+        server.put({
+          unit: {
+            ...current.unit,
+            sources: current.unit.sources.map((source) =>
+              source.id === 'intake' ? { ...source, ...fields } : source
+            ),
+          },
+          ui_metadata: current.ui_metadata,
+        });
+      };
+
+      it.each([
+        ['adds a description', { description: 'Shop logs' }],
+        [
+          'adds a config entry',
+          { config: [{ name: 'endpoint', value: 'https://intake.example' }] },
+        ],
+        ['adds a path template', { path_template: '/intake' }],
+      ])('keeps and warns for a new source when another client %s', async (_, fields) => {
+        const { server } = createServer();
+        await createSource();
+        const creationId = getSourceCreationId(server.get(), 'intake');
+        editStoredIntake(server, fields);
+        expect(getSourceCreationId(server.get(), 'intake')).toBe(creationId);
+
+        await discard();
+
+        expect(getUnitSources(server.get()).find(({ id }) => id === 'intake')).toMatchObject(
+          fields
+        );
+        expectKeptWarning();
+      });
+
+      it('keeps and warns for a new source when another client changes its config entry', async () => {
+        const { server } = createServer();
+        await createSource('intake', ['logs'], {
+          config: [{ name: 'endpoint', value: 'https://ours.example' }],
+        });
+        editStoredIntake(server, {
+          config: [{ name: 'endpoint', value: 'https://theirs.example' }],
+        });
+
+        await discard();
+
+        expect(sourceIds(server.get())).toContain('intake');
+        expectKeptWarning();
+      });
+
+      it('deletes its own new source when only the order of its signals differs', async () => {
+        const { server } = createServer();
+        await createSource('intake', ['logs', 'metrics']);
+        editStoredIntake(server, { supported_telemetry: ['metrics', 'logs'] });
+
+        await discard();
+
+        expect(sourceIds(server.get())).not.toContain('intake');
+        expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+      });
+
+      it('deletes its own untouched new source as the create form builds it', async () => {
+        const { server } = createServer();
+        actor.send({
+          type: 'unit.changed',
+          unitDefinition: withUnitSources(unit, [
+            ...getUnitSources(unit),
+            createUnitSource({ id: 'intake', name: 'intake', type: 'otlp' }),
+          ]),
+          sourceIds: ['intake'],
+          intent: 'create',
+        });
+        await waitFor(actor, ready);
+
+        await discard();
+
+        expect(sourceIds(server.get())).not.toContain('intake');
+        expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+      });
+
+      it('deletes its own new source when the layout write failed at create', async () => {
+        const { server, streamsRepositoryClient } = createServer();
+        server.failLayoutWrite = true;
+        await createSource();
+        server.failLayoutWrite = false;
+
+        await discard();
+
+        expect(sourceIds(server.get())).not.toContain('intake');
+        expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+        const sentBodies = (streamsRepositoryClient.fetch as jest.Mock).mock.calls
+          .map(([, { params }]) => params.body)
+          .filter(Boolean);
+        expect(sentBodies).not.toContainEqual(
+          expect.objectContaining({ source_creation_ids: expect.anything() })
+        );
+      });
+    });
+
+    it('only loads the stored unit when the last Save may have landed', async () => {
+      const edited = withUnitSources(unit, [
+        { id: 'edit', type: 'otlp', supported_telemetry: ['logs'] },
+      ]);
+      actor.send({ type: 'unit.stage', unitDefinition: edited });
+      persist.mockImplementationOnce(async (unitDefinition: Unit) => {
+        putStored(unitDefinition);
+        throw lostResponse();
+      });
+      await save(failed);
+      expect(context().saveOutcomeUnknown).toBe(true);
+
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(context().unit).toBe(stored);
+      expect(context().nextUnit).toBe(stored);
+      expect(context().saveOutcomeUnknown).toBeUndefined();
+    });
+
+    it('deletes a held key whose destination is no longer stored after Kibana rejected the Save', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      persist.mockRejectedValueOnce(kibanaError(500));
+      stored = unitWithLocal;
+      await save(failed);
+      expect(context().heldDestinationKeys).toBeDefined();
+      stored = unit;
+
+      await discard();
+
+      expect(deletedKeyIds()).toEqual(['key-1']);
+      expect(context().heldDestinationKeys).toBeUndefined();
+      expect(context().supersededDestinationKeys).toBeUndefined();
+    });
+
+    it('forgets a held key of a stored local Elasticsearch destination without deleting it', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      persist.mockRejectedValueOnce(kibanaError(500));
+      stored = unitWithLocal;
+      await save(failed);
+      expect(context().heldDestinationKeys).toBeDefined();
+
+      await discard();
+
+      expect(deletedKeyIds()).toEqual([]);
+      expect(context().heldDestinationKeys).toBeUndefined();
+      expect(context().supersededDestinationKeys).toBeUndefined();
+      expect(context().unit).toBe(unitWithLocal);
+    });
+
+    it('keeps a key whose delete failed for the next save', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      persist.mockRejectedValueOnce(kibanaError(500));
+      stored = unitWithLocal;
+      await save(failed);
+      stored = unit;
+      const mint = fetch.getMockImplementation();
+      fetch.mockImplementation(async (endpoint: string, options: unknown) => {
+        if (endpoint === DELETE) {
+          throw new Error('Delete failed');
+        }
+        return mint?.(endpoint, options);
+      });
+
+      await discard();
+
+      expect(context().supersededDestinationKeys).toEqual([
+        { destinationId: 'local-es', apiKeyId: 'key-1' },
+      ]);
+    });
+
+    it('deletes no key and forgets the kept ones while the last Save may have landed', async () => {
+      stageLocal(unitWithLocal, 'local-es');
+      persist.mockRejectedValueOnce(kibanaError(504));
+      await save(failed);
+      now += 6 * 60 * 1000;
+      persist.mockRejectedValueOnce(lostResponse());
+      await save(failed);
+      expect(context().saveOutcomeUnknown).toBe(true);
+      expect(context().heldDestinationKeys).toEqual({
+        'local-es': expect.objectContaining({ id: 'key-2' }),
+      });
+      expect(context().supersededDestinationKeys).toEqual([
+        { destinationId: 'local-es', apiKeyId: 'key-1' },
+      ]);
+
+      await discard();
+
+      expect(getUnitDestinations(context().unit).map(({ id }) => id)).not.toContain('local-es');
+      expect(deletedKeyIds()).toEqual([]);
+      expect(context().heldDestinationKeys).toBeUndefined();
+      expect(context().supersededDestinationKeys).toBeUndefined();
+    });
+
+    /** A Save lands but the delete of the key it replaced fails, so the key waits for a retry. */
+    const saveWithFailedKeyDelete = async () => {
+      let deleteFails = true;
+      const respond = fetch.getMockImplementation();
+      stageLocal(unitWithLocal, 'local-es');
+      persist.mockRejectedValueOnce(lostResponse());
+      await save(failed);
+      now += 6 * 60 * 1000;
+      fetch.mockImplementation(async (endpoint: string, options: unknown) => {
+        if (endpoint === DELETE && deleteFails) {
+          throw new Error('Delete failed');
+        }
+        return respond?.(endpoint, options);
+      });
+      await save(ready);
+      expect(context().supersededDestinationKeys).toEqual([
+        { destinationId: 'local-es', apiKeyId: 'key-1' },
+      ]);
+      actor.send({
+        type: 'unit.stage',
+        unitDefinition: withUnitSources(context().unit, [
+          ...getUnitSources(context().unit),
+          { id: 'edit', type: 'otlp', supported_telemetry: ['logs'] },
+        ]),
+      });
+      return {
+        setDeleteFails: (fails: boolean) => {
+          deleteFails = fails;
+        },
+      };
+    };
+
+    it('deletes a replaced key of a stored destination that a Save could not delete', async () => {
+      const { setDeleteFails } = await saveWithFailedKeyDelete();
+      setDeleteFails(false);
+
+      await discard();
+
+      expect(deletedKeyIds()).toEqual(['key-1', 'key-1']);
+      expect(context().supersededDestinationKeys).toBeUndefined();
+    });
+
+    it('keeps a replaced key for the next try when its delete in Discard fails again', async () => {
+      await saveWithFailedKeyDelete();
+      core.notifications.toasts.addWarning.mockClear();
+
+      await discard();
+
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Some API keys may still be active' })
+      );
+      expect(deletedKeyIds()).toEqual(['key-1', 'key-1']);
+      expect(context().supersededDestinationKeys).toEqual([
+        { destinationId: 'local-es', apiKeyId: 'key-1' },
+      ]);
+    });
+
+    it('reloads and keeps the new source when the Discard PUT gets no answer', async () => {
+      await createSource();
+      persist.mockRejectedValueOnce(lostResponse());
+      await discard();
+
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
+      expect(context().newSourceIds).toEqual(['intake']);
+      expect(context().discardUnconfirmed).toBe(true);
+      expect(sourceIds(context().unit)).toContain('intake');
+    });
+
+    it('warns only for the source another client connected when the Discard answer is lost', async () => {
+      await createSource();
+      actor.send({
+        type: 'unit.changed',
+        unitDefinition: withUnitSources(context().unit, [
+          ...getUnitSources(context().unit),
+          { id: 'second', type: 'otlp', supported_telemetry: ['logs'] },
+        ]),
+        sourceIds: ['second'],
+        intent: 'create',
+      });
+      await waitFor(actor, ready);
+      stored = {
+        ...stored,
+        unit: {
+          ...stored.unit,
+          pipelines: [
+            {
+              id: 'p-second',
+              supported_telemetry: ['logs'],
+              config: [{ name: 'sources', value: ['second'] }],
+            },
+          ],
+        },
+      };
+      persist.mockImplementationOnce(async (unitDefinition: Unit) => {
+        putStored(unitDefinition);
+        throw lostResponse();
+      });
+      await discard();
+
+      expect(sourceIds(context().unit)).toEqual(expect.arrayContaining(['second']));
+      expect(sourceIds(context().unit)).not.toContain('intake');
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
+        title: 'Discard kept a new source',
+        text: 'Discard kept second. It did not revoke any API keys for this source.',
+      });
+      expect(context().newSourceIds).toBeUndefined();
+    });
+
+    it('keeps a source another tab put under the id of ours after an unanswered Discard PUT', async () => {
+      await createSource();
+      persist.mockImplementationOnce(async () => {
+        stored = withUnitSources(stored, [
+          ...getUnitSources(stored).filter(({ id }) => id !== 'intake'),
+          { id: 'intake', type: 'async_bulk', supported_telemetry: ['logs'] },
+        ]);
+        throw lostResponse();
+      });
+      await discard();
+
+      expect(context().newSourceIds).toBeUndefined();
+      expect(context().discardUnconfirmed).toBeUndefined();
+      const persistCalls = persist.mock.calls.length;
+
+      await discard();
+      expect(persist).toHaveBeenCalledTimes(persistCalls);
+      expect(getUnitSources(stored).find(({ id }) => id === 'intake')?.type).toBe('async_bulk');
+    });
+
+    it('keeps an identical source another tab created again after an unanswered Discard PUT', async () => {
+      await createSource();
+      persist.mockImplementationOnce(async () => {
+        stored = withCreationId(stored, 'intake', 'theirs');
+        throw lostResponse();
+      });
+      await discard();
+
+      expect(context().newSourceIds).toBeUndefined();
+      const persistCalls = persist.mock.calls.length;
+      await discard();
+      expect(persist).toHaveBeenCalledTimes(persistCalls);
+      expect(sourceIds(stored)).toContain('intake');
+    });
+
+    it('refuses Save until a second Discard when the unanswered Discard PUT lands after the reload', async () => {
+      await createSource();
+      let land = () => {};
+      persist.mockImplementationOnce(async (unitDefinition: Unit) => {
+        land = () => {
+          putStored(unitDefinition);
+        };
+        throw kibanaError(504);
+      });
+      await discard();
+      land();
+      const persistCalls = persist.mock.calls.length;
+
+      actor.send({ type: 'unit.save' });
+      expect(actor.getSnapshot().matches({ ready: { unit: 'ready' } })).toBe(true);
+      expect(persist).toHaveBeenCalledTimes(persistCalls);
+
+      await discard();
+      expect(persist).toHaveBeenCalledTimes(persistCalls);
+      expect(context().discardUnconfirmed).toBeUndefined();
+      expect(context().newSourceIds).toBeUndefined();
+      expect(sourceIds(context().unit)).not.toContain('intake');
+    });
+
+    it('drops an unconfirmed new source that the reload no longer finds, without a warning', async () => {
+      await createSource();
+      persist.mockImplementationOnce(async (unitDefinition: Unit) => {
+        putStored(unitDefinition);
+        throw kibanaError(504);
+      });
+      await discard();
+
+      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+      expect(context().discardUnconfirmed).toBeUndefined();
+      expect(context().newSourceIds).toBeUndefined();
+      expect(sourceIds(context().unit)).not.toContain('intake');
+    });
+
+    it('ignores an edit made during the reload after an unanswered Discard PUT', async () => {
+      await createSource();
+      let finishReload = () => {};
+      persist.mockRejectedValueOnce(lostResponse());
+      load
+        .mockImplementationOnce(async () => stored)
+        .mockImplementationOnce(
+          () =>
+            new Promise<Unit>((resolve) => {
+              finishReload = () => resolve(stored);
+            })
+        );
+      actor.send({ type: 'unit.discard' });
+      await waitFor(actor, (snapshot) => snapshot.matches({ ready: { unit: 'reloading' } }));
+      const before = context().nextUnit;
+
+      actor.send({
+        type: 'unit.stage',
+        unitDefinition: withUnitSources(before, [
+          ...getUnitSources(before),
+          { id: 'edit', type: 'otlp', supported_telemetry: ['logs'] },
+        ]),
+      });
+
+      expect(context().nextUnit).toBe(before);
+      finishReload();
+      await waitFor(actor, ready);
+      expect(sourceIds(context().nextUnit)).not.toContain('edit');
+    });
+
+    it('keeps the error and loads again when the reload after an unanswered PUT fails', async () => {
+      await createSource();
+      persist.mockRejectedValueOnce(lostResponse());
+      load.mockImplementationOnce(async () => stored).mockRejectedValueOnce(lostResponse());
+      await discard();
+
+      expect(context().discardError?.message).toBeDefined();
+      expect(context().discardUnconfirmed).toBe(true);
+      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+
+      await discard();
+      expect(load).toHaveBeenCalledTimes(4);
+      expect(sourceIds(persist.mock.calls.at(-1)[0])).not.toContain('intake');
+      expect(context().discardUnconfirmed).toBeUndefined();
+      expect(context().discardError).toBeUndefined();
+    });
+
+    it('refuses Save and a source create while an unanswered Discard is unconfirmed', async () => {
+      await createSource();
+      persist.mockRejectedValueOnce(lostResponse());
+      load.mockImplementationOnce(async () => stored).mockRejectedValueOnce(lostResponse());
+      await discard();
+      expect(context().discardUnconfirmed).toBe(true);
+      const persistCalls = persist.mock.calls.length;
+
+      actor.send({
+        type: 'unit.changed',
+        unitDefinition: withUnitSources(context().nextUnit, [
+          ...getUnitSources(context().nextUnit),
+          { id: 'second', type: 'otlp', supported_telemetry: ['logs'] },
+        ]),
+        sourceIds: ['second'],
+        intent: 'create',
+      });
+      actor.send({ type: 'unit.save' });
+
+      expect(actor.getSnapshot().matches({ ready: { unit: 'ready' } })).toBe(true);
+      expect(persist).toHaveBeenCalledTimes(persistCalls);
+      expect(sourceIds(context().nextUnit)).not.toContain('second');
+    });
+
+    it('discards nothing and keeps the error when Kibana rejects the PUT', async () => {
+      await createSource();
+      const before = context().nextUnit;
+      persist.mockRejectedValueOnce(kibanaError(400));
+      await discard();
+
+      expect(context().discardError?.message).toBeDefined();
+      expect(context().nextUnit).toBe(before);
+      expect(context().newSourceIds).toEqual(['intake']);
+      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+
+      await discard();
+      expect(context().discardError).toBeUndefined();
+      expect(context().newSourceIds).toBeUndefined();
+    });
+
+    it('discards nothing when the stored unit cannot be loaded', async () => {
+      await createSource();
+      load.mockRejectedValueOnce(lostResponse());
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(context().discardError?.message).toBeDefined();
+      expect(context().newSourceIds).toEqual(['intake']);
+    });
+  });
 });
 
 describe('canvas save diagnostics', () => {
@@ -1771,6 +2838,155 @@ describe('canvas save diagnostics', () => {
       canvas.getSnapshot().context.processingFlyout?.ref.getSnapshot().context.diagnostics
     ).toEqual([{ code: 'E034', message: 'invalid fields', processorId: 'add-fields-1' }]);
     canvas.stop();
+  });
+
+  it('marks the routing rule and processor from an invalid review check, without failing a save', async () => {
+    const { canvas } = startCanvas(async (unit: Unit) => unit, routedUnit());
+    await waitForUnitReady(canvas);
+    stageProcessorAndSave(canvas);
+
+    canvas.send({
+      type: 'unit.check.invalid',
+      diagnostics: [
+        {
+          severity: 'error',
+          code: 'E050',
+          message: 'unexpected end of condition',
+          path: '/pipelines/0/config/2/value/0/when',
+        },
+        {
+          severity: 'error',
+          code: 'E034',
+          message: 'invalid fields',
+          path: '/processors/0/config/0',
+        },
+      ],
+    });
+
+    const snapshot = canvas.getSnapshot();
+    expect(snapshot.matches({ ready: { unit: 'ready' } })).toBe(true);
+    expect(snapshot.context.error).toBeUndefined();
+    expect(snapshot.context.routingDiagnostics).toEqual([
+      { code: 'E050', message: 'unexpected end of condition', pipelineId: 'p-src', ruleIndex: 0 },
+    ]);
+    expect(snapshot.context.processingDiagnostics).toEqual([
+      { code: 'E034', message: 'invalid fields', processorId: 'add-fields-1' },
+    ]);
+
+    canvas.send({ type: 'unit.discard' });
+    expect(canvas.getSnapshot().context.routingDiagnostics).toEqual([]);
+    expect(canvas.getSnapshot().context.processingDiagnostics).toEqual([]);
+    canvas.stop();
+  });
+
+  it('remembers the signal edits applied in the routing flyout until a load, Discard or save', async () => {
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const unit = routedUnit();
+    unit.unit.sources[0].supported_telemetry = ['logs', 'metrics'];
+    unit.unit.destinations[0].supported_telemetry = ['logs', 'metrics'];
+    unit.unit.pipelines[0].supported_telemetry = ['logs', 'metrics'];
+    const { canvas } = startCanvas(persist, unit);
+    await waitForUnitReady(canvas);
+    const applyInFlyout = (changes: Record<string, unknown>, keys = ['rule-0']) => {
+      canvas.send({ type: 'routing.open', target: { kind: 'pipeline', pipelineId: 'p-src' } });
+      const ref = canvas.getSnapshot().context.routingFlyout?.ref;
+      keys.forEach((key) => ref?.send({ type: 'rule.update', key, changes }));
+      ref?.send({ type: 'flyout.save' });
+    };
+    const dropMetrics = () => applyInFlyout({ telemetry: ['logs'] }, ['rule-0', 'rule-1']);
+    const edits = () => canvas.getSnapshot().context.routingSignalEdits;
+    applyInFlyout({ when: 'attributes["a"] == "b"' });
+    expect(edits()).toBeUndefined();
+    dropMetrics();
+    expect(edits()).toEqual({ 'p-src': { removed: ['metrics'], added: [] } });
+
+    canvas.send({ type: 'unit.reload' });
+    await waitForUnitReady(canvas);
+    expect(edits()).toBeUndefined();
+
+    dropMetrics();
+    canvas.send({ type: 'unit.discard' });
+    await waitForUnitReady(canvas);
+    expect(edits()).toBeUndefined();
+
+    dropMetrics();
+    expect(edits()).toBeDefined();
+    canvas.send({ type: 'unit.save' });
+    await waitFor(
+      canvas,
+      (snapshot) => persist.mock.calls.length > 0 && snapshot.matches({ ready: { unit: 'ready' } })
+    );
+    expect(canvas.getSnapshot().context.routingSignalEdits).toBeUndefined();
+  });
+
+  it('puts the routing signal edits back with the unit on Undo and Redo', async () => {
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const unit = routedUnit();
+    unit.unit.sources[0].supported_telemetry = ['logs', 'metrics'];
+    unit.unit.sources.push({ id: 'src2', type: 'otlp', supported_telemetry: ['logs', 'metrics'] });
+    unit.unit.destinations[0].supported_telemetry = ['logs', 'metrics'];
+    unit.unit.pipelines[0].supported_telemetry = ['logs', 'metrics'];
+    const { canvas } = startCanvas(persist, unit);
+    await waitForUnitReady(canvas);
+    const context = () => canvas.getSnapshot().context;
+    const count = () =>
+      diffUnits(context().unit, context().nextUnit, {
+        newSourceIds: [],
+        routingSignalEdits: context().routingSignalEdits,
+      }).length;
+    // Stands in for the canvas history, which records a step before each edit and the flyout Apply.
+    const past: CanvasEditSnapshot[] = [];
+    const future: CanvasEditSnapshot[] = [];
+    const current = (): CanvasEditSnapshot => ({
+      unit: context().nextUnit,
+      nodePositions: {},
+      routingSignalEdits: context().routingSignalEdits,
+    });
+    const restore = (from: CanvasEditSnapshot[], to: CanvasEditSnapshot[]) => {
+      const step = from.pop();
+      if (step) {
+        to.push(current());
+        canvas.send({
+          type: 'unit.restore',
+          unitDefinition: step.unit,
+          routingSignalEdits: step.routingSignalEdits,
+        });
+      }
+    };
+    const applyTelemetry = (telemetry: UnitSignal[]) => {
+      past.push(current());
+      canvas.send({ type: 'routing.open', target: { kind: 'pipeline', pipelineId: 'p-src' } });
+      const ref = context().routingFlyout?.ref;
+      ['rule-0', 'rule-1'].forEach((key) =>
+        ref?.send({ type: 'rule.update', key, changes: { telemetry } })
+      );
+      ref?.send({ type: 'flyout.save' });
+    };
+
+    past.push(current());
+    canvas.send({
+      type: 'unit.stage',
+      unitDefinition: connectLine(
+        context().nextUnit,
+        { kind: 'source', id: 'src2' },
+        { kind: 'pipeline', id: 'p-src' }
+      ),
+    });
+    expect(count()).toBe(1);
+    applyTelemetry(['logs']);
+    expect(count()).toBe(2);
+    restore(past, future);
+    expect(context().routingSignalEdits).toBeUndefined();
+    expect(count()).toBe(1);
+    restore(future, past);
+    expect(context().routingSignalEdits).toEqual({ 'p-src': { removed: ['metrics'], added: [] } });
+    expect(count()).toBe(2);
+
+    applyTelemetry(['logs', 'metrics']);
+    expect(context().routingSignalEdits).toBeUndefined();
+    expect(count()).toBe(1);
+    restore(past, future);
+    expect(count()).toBe(2);
   });
 
   it('drops the routing node diagnostics once its rules are staged again', async () => {

@@ -6,7 +6,7 @@
  */
 
 import { randomBytes } from 'crypto';
-import { mkdtemp, rm, writeFile } from 'fs/promises';
+import { mkdtemp, readdir, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import type { SavedObject } from '@kbn/core/server';
@@ -26,6 +26,7 @@ import { createConfigDistributorClient } from '../unit_config/config_distributor
 import { createEncryptionKeyStore } from '../unit_config/encryption_key_store';
 import { createCredentialPreparer } from '../unit_config/seal_credentials';
 import { createRemoteDestinationProbe } from '../unit_config/remote_destination_probe';
+import { unitValidationError } from '../unit_config/validation_verdict';
 import type {
   PrepareUnitCredentials,
   ProbeRemoteDestination,
@@ -245,6 +246,7 @@ describe('StreamsUnitService', () => {
         secrets,
         sealed_credentials: storedFor(['es-prod']),
         api_keys: [],
+        source_creation_ids: { 'otlp-input': expect.any(String) },
       },
       {
         id: 'default',
@@ -303,7 +305,10 @@ describe('StreamsUnitService', () => {
 
     await expect(
       service.upsertUnit({ unitId: 'default', unit, ui_metadata: {}, secrets, onPublished })
-    ).resolves.toEqual({ ui_metadata_not_persisted: true });
+    ).resolves.toEqual({
+      added_source_creation_ids: { 'otlp-input': expect.any(String) },
+      ui_metadata_not_persisted: true,
+    });
     expect(order).toEqual(['publish', 'onPublished']);
   });
 
@@ -332,6 +337,7 @@ describe('StreamsUnitService', () => {
         secrets,
         sealed_credentials: storedFor(['es-prod']),
         api_keys: [],
+        source_creation_ids: { 'otlp-input': expect.any(String) },
       },
       expect.anything()
     );
@@ -384,6 +390,7 @@ describe('StreamsUnitService', () => {
         secrets: { 'es-prod': 's3cret', 's3-archive': 'bucket' },
         sealed_credentials: storedFor(['es-prod', 's3-archive']),
         api_keys: [],
+        source_creation_ids: { 'otlp-input': expect.any(String) },
       },
       expect.anything()
     );
@@ -415,6 +422,7 @@ describe('StreamsUnitService', () => {
         secrets,
         sealed_credentials: storedFor(['es-prod']),
         api_keys: [],
+        source_creation_ids: { 'otlp-input': expect.any(String) },
       },
       expect.anything()
     );
@@ -534,6 +542,7 @@ describe('StreamsUnitService', () => {
         secrets: { 'es-shared': 'x' },
         sealed_credentials: storedFor(['es-shared']),
         api_keys: [],
+        source_creation_ids: { 'otlp-input': expect.any(String) },
       },
       expect.anything()
     );
@@ -713,7 +722,223 @@ describe('StreamsUnitService', () => {
 
     await expect(
       service.upsertUnit({ unitId: 'default', unit, ui_metadata: {}, secrets })
-    ).resolves.toEqual({ compiled_config: 'receivers: {}' });
+    ).resolves.toEqual({
+      compiled_config: 'receivers: {}',
+      added_source_creation_ids: { 'otlp-input': expect.any(String) },
+    });
+  });
+
+  describe('validateUpsert', () => {
+    const warning: StreamsUnit.Diagnostic = {
+      severity: 'warning',
+      code: 'unused_field',
+      message: 'field is unused',
+    };
+    const error: StreamsUnit.Diagnostic = {
+      severity: 'error',
+      code: 'unknown_reference',
+      message: 'pipeline main references unknown destination missing',
+      path: '/pipelines/0/config/1',
+    };
+
+    type Destination = StreamsUnit.Configuration['destinations'][number];
+
+    const remoteDestination = (id: string): Destination => ({
+      id,
+      type: 'remote_elasticsearch',
+      supported_telemetry: ['logs'],
+      config: [
+        { name: 'endpoint', value: 'https://abc.elastic.cloud' },
+        { name: 'api_key', value: { credential: `${id}-api-key` } },
+      ],
+    });
+    const remoteUnit: StreamsUnit.Configuration = {
+      ...unit,
+      destinations: [remoteDestination('remote-1')],
+    };
+    const remoteSecrets: StreamsUnit.Secrets = { 'remote-1-api-key': 'REMOTE-KEY' };
+    const unverifiedRemote = {
+      destination_id: 'remote-1',
+      host: 'abc.elastic.cloud',
+      reason: 'unexpected_status',
+      status: 503,
+    };
+
+    const setup = ({
+      validateUnit = jest.fn().mockResolvedValue({}),
+      probeRemoteDestination,
+      stored,
+      canEncrypt = true,
+      prepareCredentials = fakePrepareCredentials(),
+    }: {
+      validateUnit?: jest.Mock;
+      probeRemoteDestination?: ProbeRemoteDestination;
+      stored?: SavedObject<StreamsConfigurationSavedObjectAttributes>;
+      canEncrypt?: boolean;
+      prepareCredentials?: jest.MockedFunction<PrepareUnitCredentials>;
+    } = {}) => {
+      const soClient = createSoClient();
+      soClient.get.mockImplementation(async (type: string) => {
+        if (type === 'streams-configuration' && stored) {
+          return stored;
+        }
+        throw notFoundError;
+      });
+      const encryptedSavedObjectsClient = {
+        getDecryptedAsInternalUser: jest.fn(async () => {
+          if (!stored) {
+            throw notFoundError;
+          }
+          return stored;
+        }),
+      } as unknown as EncryptedSavedObjectsClient;
+      const publishUnit = jest.fn();
+      const invalidateApiKeys = jest.fn();
+      const service = new StreamsUnitService({
+        soClient,
+        logger: loggerMock.create(),
+        validateUnit,
+        publishUnit,
+        prepareCredentials,
+        encryptedSavedObjectsClient,
+        canEncrypt,
+        invalidateApiKeys,
+        probeRemoteDestination,
+      });
+
+      const expectNothingWritten = () => {
+        expect(soClient.create).not.toHaveBeenCalled();
+        expect(soClient.update).not.toHaveBeenCalled();
+        expect(soClient.delete).not.toHaveBeenCalled();
+        expect(publishUnit).not.toHaveBeenCalled();
+        expect(invalidateApiKeys).not.toHaveBeenCalled();
+      };
+
+      return { service, validateUnit, prepareCredentials, expectNothingWritten };
+    };
+
+    it('returns a valid verdict without writing, publishing or revoking keys', async () => {
+      const { service, validateUnit, expectNothingWritten } = setup({
+        validateUnit: jest.fn().mockResolvedValue({ compiled_config: 'receivers: {}' }),
+      });
+
+      await expect(service.validateUpsert({ unitId: 'default', unit, secrets })).resolves.toEqual({
+        valid: true,
+        diagnostics: [],
+      });
+      expect(validateUnit).toHaveBeenCalledWith({ unit, credentials: sealedFor(['es-prod']) });
+      expectNothingWritten();
+    });
+
+    it('returns the warnings of a valid unit', async () => {
+      const { service } = setup({
+        validateUnit: jest.fn().mockResolvedValue({ diagnostics: [warning] }),
+      });
+
+      await expect(service.validateUpsert({ unitId: 'default', unit, secrets })).resolves.toEqual({
+        valid: true,
+        diagnostics: [warning],
+      });
+    });
+
+    it('returns an invalid verdict with every diagnostic instead of throwing', async () => {
+      const { service, expectNothingWritten } = setup({
+        validateUnit: jest.fn().mockRejectedValue(unitValidationError([error, warning])),
+      });
+
+      await expect(service.validateUpsert({ unitId: 'default', unit, secrets })).resolves.toEqual({
+        valid: false,
+        diagnostics: [error, warning],
+      });
+      expectNothingWritten();
+    });
+
+    it('rethrows a validation failure that carries no verdict', async () => {
+      const failure = new StatusError('Failed to validate Streams unit: 413 too large', 413);
+      const { service } = setup({ validateUnit: jest.fn().mockRejectedValue(failure) });
+
+      await expect(service.validateUpsert({ unitId: 'default', unit, secrets })).rejects.toBe(
+        failure
+      );
+    });
+
+    it('validates with the stored secrets merged in, as the save does', async () => {
+      const { service, validateUnit, prepareCredentials, expectNothingWritten } = setup({
+        stored: storedConfiguration,
+      });
+
+      await service.validateUpsert({ unitId: 'default', unit });
+
+      expect(prepareCredentials).toHaveBeenCalledWith({
+        secrets,
+        previous: { secrets, sealed: [] },
+      });
+      expect(validateUnit).toHaveBeenCalledWith({ unit, credentials: sealedFor(['es-prod']) });
+      expectNothingWritten();
+    });
+
+    it.each([
+      ['a valid', jest.fn().mockResolvedValue({}), true],
+      ['an invalid', jest.fn().mockRejectedValue(unitValidationError([error])), false],
+    ])('reports unverified remote destinations with %s verdict', async (_, validateUnit, valid) => {
+      const { service, expectNothingWritten } = setup({
+        validateUnit,
+        probeRemoteDestination: jest.fn().mockResolvedValue({
+          outcome: 'unverified',
+          reason: 'unexpected_status',
+          status: 503,
+        }),
+      });
+
+      await expect(
+        service.validateUpsert({ unitId: 'default', unit: remoteUnit, secrets: remoteSecrets })
+      ).resolves.toEqual({
+        valid,
+        diagnostics: valid ? [] : [error],
+        remote_destinations_unverified: [unverifiedRemote],
+      });
+      expectNothingWritten();
+    });
+
+    it.each<
+      [string, { unit: StreamsUnit.Configuration; secrets?: StreamsUnit.Secrets; probe?: boolean }]
+    >([
+      ['a credential with no secret', { unit }],
+      ['a rejected remote destination', { unit: remoteUnit, secrets: remoteSecrets, probe: true }],
+    ])('answers the 400 the save answers for %s', async (_, input) => {
+      const create = () =>
+        setup({
+          probeRemoteDestination: input.probe
+            ? jest.fn().mockResolvedValue({ outcome: 'rejected', message: 'nope' })
+            : undefined,
+        });
+      const params = { unitId: 'default', unit: input.unit, secrets: input.secrets };
+      const saveError = await create()
+        .service.upsertUnit(params)
+        .catch((rejection: StatusError) => rejection);
+      const { service, validateUnit, expectNothingWritten } = create();
+
+      expect(saveError).toMatchObject({ statusCode: 400 });
+      await expect(service.validateUpsert(params)).rejects.toMatchObject({
+        statusCode: 400,
+        message: (saveError as StatusError).message,
+      });
+      expect(validateUnit).not.toHaveBeenCalled();
+      expectNothingWritten();
+    });
+
+    it('answers 503 like the save when encrypted saved objects are not configured', async () => {
+      const { service, validateUnit } = setup({ canEncrypt: false });
+
+      await expect(
+        service.validateUpsert({ unitId: 'default', unit, secrets })
+      ).rejects.toMatchObject({
+        statusCode: 503,
+        message:
+          'Cannot store Streams unit credentials: encrypted saved objects are not configured.',
+      });
+      expect(validateUnit).not.toHaveBeenCalled();
+    });
   });
 
   describe('fixed index check', () => {
@@ -924,7 +1149,7 @@ describe('StreamsUnitService', () => {
       );
     });
 
-    it('checks an edited endpoint with the stored key', async () => {
+    it('checks an edited endpoint with the new key sent with it', async () => {
       const probe = probeReturning({ outcome: 'ok' });
       const service = createService({
         soClient: soClientWith(storedWith(remoteUnit, remoteSecrets)),
@@ -934,13 +1159,65 @@ describe('StreamsUnitService', () => {
       await service.upsertUnit({
         unitId: 'default',
         unit: unitWith([remoteDestination('remote-1', 'https://def.elastic.cloud')]),
-        secrets: undefined,
+        secrets: { 'remote-1-api-key': 'NEW-KEY' },
       });
 
       expect(probe).toHaveBeenCalledWith({
         endpoint: 'https://def.elastic.cloud',
-        apiKey: REMOTE_KEY,
+        apiKey: 'NEW-KEY',
       });
+    });
+
+    it.each([
+      ['an upsert', 'upsertUnit'],
+      ['a validation', 'validateUpsert'],
+    ] as const)(
+      'refuses %s that would send the stored key to another cluster, without checking it',
+      async (_, method) => {
+        const soClient = soClientWith(storedWith(remoteUnit, remoteSecrets));
+        const probe = probeReturning({ outcome: 'ok' });
+        const validateUnit = jest.fn().mockResolvedValue({});
+        const service = createService({ soClient, validateUnit, probeRemoteDestination: probe });
+
+        await expect(
+          service[method]({
+            unitId: 'default',
+            unit: unitWith([remoteDestination('remote-1', 'https://def.elastic.cloud')]),
+            secrets: undefined,
+          })
+        ).rejects.toMatchObject({
+          statusCode: 400,
+          message:
+            'Enter the API key again for remote Elasticsearch destinations: remote-1. A saved key is only sent to the cluster it was entered for.',
+        });
+        expect(probe).not.toHaveBeenCalled();
+        expect(validateUnit).not.toHaveBeenCalled();
+        expect(soClient.create).not.toHaveBeenCalled();
+      }
+    );
+
+    it('refuses a new remote that points at the stored key of another destination', async () => {
+      const probe = probeReturning({ outcome: 'ok' });
+      const service = createService({
+        soClient: soClientWith(storedWith(remoteUnit, remoteSecrets)),
+        probeRemoteDestination: probe,
+      });
+      const borrowing: Destination = {
+        ...remoteDestination('remote-2', 'https://def.elastic.cloud'),
+        config: [
+          { name: 'endpoint', value: 'https://def.elastic.cloud' },
+          { name: 'api_key', value: { credential: 'remote-1-api-key' } },
+        ],
+      };
+
+      await expect(
+        service.upsertUnit({
+          unitId: 'default',
+          unit: unitWith([remoteDestination(), borrowing]),
+          secrets: undefined,
+        })
+      ).rejects.toMatchObject({ statusCode: 400 });
+      expect(probe).not.toHaveBeenCalled();
     });
 
     it('does not check an unchanged remote on an unrelated save', async () => {
@@ -1097,6 +1374,7 @@ describe('StreamsUnitService', () => {
         secrets,
         sealed_credentials: storedFor(['es-prod']),
         api_keys: [],
+        source_creation_ids: { 'otlp-input': expect.any(String) },
       });
     });
 
@@ -1181,7 +1459,14 @@ describe('StreamsUnitService', () => {
 
       expect(soClient.create).toHaveBeenLastCalledWith(
         'streams-configuration',
-        { ...stored.attributes, api_keys: [] },
+        {
+          ...stored.attributes,
+          api_keys: [],
+          // Assigned against the document the rollback overwrites, so the PUT's id stays.
+          source_creation_ids: (
+            soClient.create.mock.calls[0][1] as StreamsConfigurationSavedObjectAttributes
+          ).source_creation_ids,
+        },
         expect.objectContaining({ id: 'default', overwrite: true })
       );
     });
@@ -1389,6 +1674,22 @@ describe('StreamsUnitService', () => {
         unitId: 'default',
         unit,
         credentials: sealedFor(['es-prod']),
+      });
+    });
+
+    it('keeps the stored creation ids in a re-seal write', async () => {
+      const soClient = soClientAt('v2');
+      const service = createService({
+        soClient,
+        encryptedSavedObjectsClient: decrypting(
+          storedAt(oldKidBlobs, { source_creation_ids: { 'otlp-input': 'created-1' } })
+        ),
+      });
+
+      await expect(service.republishUnit('default')).resolves.toBe('resealed');
+
+      expect(soClient.create.mock.calls[0][1]).toMatchObject({
+        source_creation_ids: { 'otlp-input': 'created-1' },
       });
     });
 
@@ -1768,7 +2069,7 @@ describe('StreamsUnitService', () => {
           .filter(([, init]) => init.method === 'PUT')
           .map(([, init]) => JSON.parse(init.body));
 
-      return { service, soClient, unitPuts };
+      return { service, soClient, unitPuts, fetchImpl };
     };
 
     const saveTwice = async (betweenSaves: () => Promise<void> = async () => {}) => {
@@ -1781,6 +2082,25 @@ describe('StreamsUnitService', () => {
 
       return unitPuts();
     };
+
+    it('seals and validates on a dry run without writing a key file, a document or a unit PUT', async () => {
+      const { service, soClient, unitPuts, fetchImpl } = createRealService();
+      const keyFilesBefore = await readdir(keyDir);
+
+      await expect(service.validateUpsert({ unitId: 'default', unit, secrets })).resolves.toEqual({
+        valid: true,
+        diagnostics: [],
+      });
+
+      const [[validateUrl, validateInit]] = fetchImpl.mock.calls;
+      expect(validateUrl).toBe('http://distributor.example/v1/units/validate');
+      expect(JSON.parse(validateInit.body).credentials[0].ciphertext.startsWith('v1.kid-1.')).toBe(
+        true
+      );
+      expect(unitPuts()).toHaveLength(0);
+      expect(soClient.create).not.toHaveBeenCalled();
+      expect(await readdir(keyDir)).toEqual(keyFilesBefore);
+    });
 
     it('keeps the same config_hash on a no-op re-save', async () => {
       const [first, second] = await saveTwice();
@@ -1909,7 +2229,13 @@ describe('StreamsUnitService', () => {
     expect(soClient.delete).not.toHaveBeenCalled();
     expect(soClient.create).toHaveBeenLastCalledWith(
       'streams-configuration',
-      { ...storedConfiguration.attributes, api_keys: [] },
+      {
+        ...storedConfiguration.attributes,
+        api_keys: [],
+        source_creation_ids: (
+          soClient.create.mock.calls[0][1] as StreamsConfigurationSavedObjectAttributes
+        ).source_creation_ids,
+      },
       {
         id: 'default',
         overwrite: true,
@@ -1999,6 +2325,351 @@ describe('StreamsUnitService', () => {
           'otlp-input': { x: 1, y: 2 },
         },
       },
+    });
+  });
+
+  describe('source creation ids', () => {
+    const withSource = (id: string): StreamsUnit.Configuration => ({
+      ...unit,
+      sources: [...unit.sources, { id, type: 'otlp', supported_telemetry: ['logs'] }],
+    });
+    type StoredConfiguration = SavedObject<StreamsConfigurationSavedObjectAttributes>;
+
+    /** An in-memory saved objects store with version checks, as the real client has. */
+    const createStore = ({
+      initial,
+      failMetadataWrite = () => false,
+      publishUnit,
+      validateUnit,
+    }: {
+      initial?: StoredConfiguration;
+      failMetadataWrite?: () => boolean;
+      publishUnit?: PublishUnitConfig;
+      validateUnit?: ValidateUnitConfig;
+    } = {}) => {
+      let configuration = initial;
+      let metadata: StreamsUnit.UiMetadata | undefined;
+      let version = 0;
+      const soClient = createSoClient();
+      soClient.get.mockImplementation(async (type: string) => {
+        if (type === 'streams-configuration') {
+          if (!configuration) {
+            throw notFoundError;
+          }
+          return configuration;
+        }
+        if (metadata === undefined) {
+          throw notFoundError;
+        }
+        return asSavedObject<StreamsUiMetadataSavedObjectAttributes>(
+          'streams-ui-metadata',
+          { metadata },
+          { id: 'default-streams-ui-metadata' }
+        );
+      });
+      soClient.create.mockImplementation(async (type: string, attributes, options) => {
+        if (type === 'streams-configuration') {
+          if (options?.version !== undefined && options.version !== configuration?.version) {
+            throw SavedObjectsErrorHelpers.createConflictError(type, 'default');
+          }
+          configuration = {
+            ...asSavedObject(type, attributes as StreamsConfigurationSavedObjectAttributes),
+            version: `v${++version}`,
+          };
+          return configuration;
+        }
+        if (failMetadataWrite()) {
+          throw new Error('metadata write failed');
+        }
+        metadata = (attributes as StreamsUiMetadataSavedObjectAttributes).metadata;
+        return asSavedObject(type, attributes);
+      });
+      const service = createService({ soClient, publishUnit, validateUnit });
+      return {
+        soClient,
+        put: (body: { unit: StreamsUnit.Configuration; ui_metadata?: StreamsUnit.UiMetadata }) =>
+          service.upsertUnit({ unitId: 'default', secrets, ...body }),
+        get: () => service.getUnit('default'),
+        stored: () => configuration,
+        ids: (): StreamsUnit.SourceCreationIds =>
+          configuration?.attributes.source_creation_ids ?? {},
+        replace: (next: StoredConfiguration) => {
+          configuration = { ...next, version: `v${++version}` };
+        },
+      };
+    };
+
+    it('gives a new source a creation id and keeps it while the source stays', async () => {
+      const store = createStore();
+
+      const first = await store.put({ unit });
+      const firstIds = store.ids();
+      const second = await store.put({ unit: withSource('web') });
+
+      expect(first.added_source_creation_ids).toEqual({ 'otlp-input': expect.any(String) });
+      expect(second.added_source_creation_ids).toEqual({ web: expect.any(String) });
+      expect(store.ids()).toEqual({
+        'otlp-input': firstIds['otlp-input'],
+        web: second.added_source_creation_ids.web,
+      });
+      expect((await store.get()).source_creation_ids).toEqual(store.ids());
+    });
+
+    it('returns no creation id for a source that a PUT finds already stored', async () => {
+      const store = createStore();
+      await store.put({ unit });
+      // Another client adds the source first, then a client that loaded before writes it too.
+      const theirs = await store.put({ unit: withSource('intake') });
+
+      const ours = await store.put({ unit: withSource('intake') });
+
+      expect(ours.added_source_creation_ids).toEqual({});
+      expect(store.ids().intake).toBe(theirs.added_source_creation_ids.intake);
+    });
+
+    it('gives a source deleted and created again under the same id a new creation id', async () => {
+      const store = createStore();
+
+      const created = await store.put({ unit: withSource('web') });
+      const deleted = await store.put({ unit });
+      const again = await store.put({ unit: withSource('web') });
+
+      expect(deleted.added_source_creation_ids).toEqual({});
+      expect(again.added_source_creation_ids).toEqual({ web: expect.any(String) });
+      expect(again.added_source_creation_ids.web).not.toBe(created.added_source_creation_ids.web);
+    });
+
+    it.each([
+      ['all writes succeed', false],
+      ['the UI metadata write fails on the delete', true],
+    ])(
+      'ignores a creation id a client writes back from an earlier GET when %s',
+      async (_, failOnDelete) => {
+        let failNext = false;
+        const store = createStore({ failMetadataWrite: () => failNext });
+        const created = await store.put({ unit: withSource('web') });
+        const earlier = await store.get();
+
+        failNext = failOnDelete;
+        await store.put({ unit });
+        failNext = false;
+        const restored = await store.put({
+          unit: earlier.unit,
+          ui_metadata: {
+            ...earlier.ui_metadata,
+            source_creations: { web: created.added_source_creation_ids.web },
+            source_creation_ids: earlier.source_creation_ids,
+          },
+        });
+
+        expect(restored.added_source_creation_ids).toEqual({ web: expect.any(String) });
+        expect(restored.added_source_creation_ids.web).not.toBe(
+          created.added_source_creation_ids.web
+        );
+        expect(store.ids()).toEqual({
+          'otlp-input': earlier.source_creation_ids?.['otlp-input'],
+          web: restored.added_source_creation_ids.web,
+        });
+      }
+    );
+
+    it('stores and returns the creation id when the UI metadata write fails at create', async () => {
+      const store = createStore({ failMetadataWrite: () => true });
+
+      const created = await store.put({ unit: withSource('web') });
+
+      expect(created.ui_metadata_not_persisted).toBe(true);
+      expect(created.added_source_creation_ids.web).toEqual(expect.any(String));
+      expect((await store.get()).source_creation_ids).toEqual(created.added_source_creation_ids);
+    });
+
+    const withSources = (...ids: string[]): StreamsUnit.Configuration => ({
+      ...unit,
+      sources: [
+        ...unit.sources,
+        ...ids.map((id) => ({ id, type: 'otlp' as const, supported_telemetry: ['logs' as const] })),
+      ],
+    });
+    /** Another client deletes `web` and creates it again, so the stored `web` has a new id. */
+    const replaceWeb = (store: ReturnType<typeof createStore>) => {
+      const current = store.stored();
+      if (!current) {
+        throw new Error('nothing stored');
+      }
+      store.replace({
+        ...current,
+        attributes: {
+          ...current.attributes,
+          unit: withSource('web'),
+          source_creation_ids: { ...current.attributes.source_creation_ids, web: 'replacement' },
+        },
+      });
+    };
+
+    it('keeps the creation ids when publish fails and nobody else wrote', async () => {
+      const publishUnit = jest.fn().mockResolvedValue(undefined);
+      const store = createStore({ publishUnit });
+      await store.put({ unit: withSource('web') });
+      const before = store.ids();
+      publishUnit.mockRejectedValueOnce(new Error('distributor down'));
+
+      await expect(store.put({ unit: withSources('web', 'other') })).rejects.toThrow(
+        'distributor down'
+      );
+
+      expect(store.ids()).toEqual(before);
+      expect(store.stored()?.attributes.unit).toEqual(withSource('web'));
+    });
+
+    it.each([
+      ['before the failing PUT writes', 'validate'],
+      ['after the failing PUT wrote', 'publish'],
+    ])(
+      'keeps the id of a source another client created again %s, when the publish fails',
+      async (_, when) => {
+        const validateUnit = jest.fn().mockResolvedValue({});
+        const publishUnit = jest.fn().mockResolvedValue(undefined);
+        const store = createStore({ validateUnit, publishUnit });
+        await store.put({ unit: withSource('web') });
+        const original = store.ids().web;
+        if (when === 'validate') {
+          validateUnit.mockImplementationOnce(async () => {
+            replaceWeb(store);
+            return {};
+          });
+        }
+        publishUnit.mockImplementationOnce(async () => {
+          if (when === 'publish') {
+            replaceWeb(store);
+          }
+          throw new Error('distributor down');
+        });
+
+        await expect(store.put({ unit: withSources('web', 'other') })).rejects.toThrow(
+          'distributor down'
+        );
+
+        expect(store.stored()?.attributes.unit).toEqual(withSource('web'));
+        expect(store.ids().web).toBe('replacement');
+        expect(store.ids().web).not.toBe(original);
+      }
+    );
+
+    it('gives a new id to a source the failing PUT deleted, as the rollback adds it again', async () => {
+      const publishUnit = jest.fn().mockResolvedValue(undefined);
+      const store = createStore({ publishUnit });
+      await store.put({ unit: withSource('web') });
+      const before = store.ids();
+      publishUnit.mockRejectedValueOnce(new Error('distributor down'));
+
+      await expect(store.put({ unit })).rejects.toThrow('distributor down');
+
+      expect(store.ids()['otlp-input']).toBe(before['otlp-input']);
+      expect(store.ids().web).toEqual(expect.any(String));
+      expect(store.ids().web).not.toBe(before.web);
+    });
+
+    it('assigns against the document a conflict retry re-reads and keeps its API keys', async () => {
+      const recordedKey: UnitApiKey = {
+        key_id: 'key-1',
+        component_type: 'source',
+        component_id: 'web',
+        created_at: '2026-12-04T00:00:00.000Z',
+      };
+      let interfere = false;
+      const store = createStore({
+        // Another client writes between this PUT's read and its write.
+        validateUnit: jest.fn(async () => {
+          const current = store.stored();
+          if (interfere && current) {
+            interfere = false;
+            store.replace({
+              ...current,
+              attributes: {
+                ...current.attributes,
+                unit: withSource('web'),
+                source_creation_ids: { ...current.attributes.source_creation_ids, web: 'theirs' },
+                api_keys: [recordedKey],
+              },
+            });
+          }
+          return {};
+        }),
+      });
+      await store.put({ unit });
+      interfere = true;
+
+      const result = await store.put({ unit: withSource('web') });
+
+      expect(result.added_source_creation_ids).toEqual({});
+      expect(store.stored()?.attributes.api_keys).toEqual([recordedKey]);
+      expect(store.ids().web).toBe('theirs');
+    });
+
+    it('gives every source a creation id on the first PUT to a document stored without them', async () => {
+      const store = createStore({ initial: { ...storedConfiguration, version: 'v0' } });
+
+      const loaded = await store.get();
+      expect(loaded).not.toHaveProperty('source_creation_ids');
+      expect(store.soClient.create).not.toHaveBeenCalled();
+
+      const saved = await store.put({ unit: withSource('web') });
+      expect(store.ids()).toEqual({
+        'otlp-input': expect.any(String),
+        web: expect.any(String),
+      });
+      // The stored source predates the ids, so this write did not add it.
+      expect(saved.added_source_creation_ids).toEqual({ web: store.ids().web });
+    });
+
+    it('treats a key-only document as having no stored sources', async () => {
+      const store = createStore({
+        initial: {
+          ...storedConfiguration,
+          version: 'v0',
+          attributes: {
+            ...storedConfiguration.attributes,
+            key_only: true,
+            source_creation_ids: { 'otlp-input': 'stale' },
+          },
+        },
+      });
+
+      const saved = await store.put({ unit });
+
+      expect(saved.added_source_creation_ids['otlp-input']).toEqual(expect.any(String));
+      expect(saved.added_source_creation_ids['otlp-input']).not.toBe('stale');
+    });
+
+    it('gives a new creation id to a source the stored unit does not have, whatever the stored ids say', async () => {
+      const store = createStore({
+        initial: {
+          ...storedConfiguration,
+          version: 'v0',
+          attributes: { ...storedConfiguration.attributes, source_creation_ids: { web: 'stale' } },
+        },
+      });
+
+      const saved = await store.put({ unit: withSource('web') });
+
+      expect(saved.added_source_creation_ids.web).toEqual(expect.any(String));
+      expect(saved.added_source_creation_ids.web).not.toBe('stale');
+    });
+
+    it('sends no creation id to the validation or the publish', async () => {
+      const validateUnit = jest.fn().mockResolvedValue({});
+      const publishUnit = jest.fn().mockResolvedValue(undefined);
+      const store = createStore({ validateUnit, publishUnit });
+
+      await store.put({ unit: withSource('web') });
+      const first = store.ids();
+      await store.put({ unit: withSource('web'), ui_metadata: { source_creations: first } });
+
+      const sent = JSON.stringify([validateUnit.mock.calls, publishUnit.mock.calls]);
+      expect(sent).not.toContain('source_creation');
+      for (const creationId of Object.values(store.ids())) {
+        expect(sent).not.toContain(creationId);
+      }
     });
   });
 

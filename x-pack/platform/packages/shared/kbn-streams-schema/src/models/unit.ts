@@ -172,10 +172,25 @@ export const streamsUnitSecretsSchema = z
     message: 'At most 500 unit secrets are allowed',
   });
 
-export const streamsUnitResponseSchema = z.object({
-  unit: streamsUnitSchema,
-  ui_metadata: streamsUnitUiMetadataSchema,
-});
+/**
+ * Source id to the id the server gave the source when a write added it. A source deleted and
+ * added again gets a new one. Server-assigned only, never read from a request.
+ */
+export const streamsUnitSourceCreationIdsSchema = lazySchema(() =>
+  z
+    .record(z.string().max(256), z.string().max(64))
+    .refine((ids) => Object.keys(ids).length <= 2000, {
+      message: 'At most 2000 source creation ids are allowed',
+    })
+);
+
+export const streamsUnitResponseSchema = lazySchema(() =>
+  z.object({
+    unit: streamsUnitSchema,
+    ui_metadata: streamsUnitUiMetadataSchema,
+    source_creation_ids: streamsUnitSourceCreationIdsSchema.optional(),
+  })
+);
 
 export const streamsUnitUpsertRequestSchema = z.object({
   unit: streamsUnitSchema,
@@ -478,6 +493,7 @@ export namespace StreamsUnit {
   export type UiMetadata = z.infer<typeof streamsUnitUiMetadataSchema>;
   export type Secrets = z.infer<typeof streamsUnitSecretsSchema>;
   export type GetResponse = z.infer<typeof streamsUnitResponseSchema>;
+  export type SourceCreationIds = z.infer<typeof streamsUnitSourceCreationIdsSchema>;
   export type UpsertRequest = z.infer<typeof streamsUnitUpsertRequestSchema>;
   export type StatsRequest = z.infer<typeof streamsUnitStatsRequestSchema>;
   export type StatsComponentRef = z.infer<typeof streamsUnitStatsComponentRefSchema>;
@@ -518,5 +534,19 @@ export namespace StreamsUnit {
     path?: string;
     line?: number;
     details?: Record<string, DiagnosticDetail>;
+  }
+  export type RemoteDestinationUnverifiedReason = 'unexpected_status' | 'timeout' | 'unreachable';
+  /** A new or changed remote Elasticsearch destination the save check could not reach or read. */
+  export interface RemoteDestinationUnverified {
+    destination_id: string;
+    host: string;
+    reason: RemoteDestinationUnverifiedReason;
+    status?: number;
+  }
+  /** `POST /internal/streams/unit/{id}/_validate`: the checks of a unit save, without the write. */
+  export interface ValidateResponse {
+    valid: boolean;
+    diagnostics: Diagnostic[];
+    remote_destinations_unverified?: RemoteDestinationUnverified[];
   }
 }

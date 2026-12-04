@@ -247,7 +247,7 @@ describe('createConfigDistributorClient', () => {
     );
   });
 
-  it('accepts a valid unit that includes warning diagnostics', async () => {
+  it('returns the warning diagnostics of a valid unit', async () => {
     const fetchImpl = jest.fn().mockResolvedValue({
       ok: true,
       status: 200,
@@ -265,6 +265,7 @@ describe('createConfigDistributorClient', () => {
     });
 
     await expect(validate({ unit, credentials: [] })).resolves.toEqual({
+      diagnostics: [{ severity: 'warning', code: 'unused_field', message: 'field is unused' }],
       compiled_config: 'receivers: {}',
     });
   });

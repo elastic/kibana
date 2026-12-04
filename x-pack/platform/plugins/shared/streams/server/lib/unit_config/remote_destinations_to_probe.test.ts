@@ -6,7 +6,10 @@
  */
 
 import type { StreamsUnit } from '@kbn/streams-schema';
-import { selectRemoteDestinationsToProbe } from './remote_destinations_to_probe';
+import {
+  findRemoteDestinationsReusingStoredKey,
+  selectRemoteDestinationsToProbe,
+} from './remote_destinations_to_probe';
 
 type Destination = StreamsUnit.Configuration['destinations'][number];
 
@@ -135,5 +138,64 @@ describe('selectRemoteDestinationsToProbe', () => {
         selectRemoteDestinationsToProbe({ unit, secrets, previousUnit, previousSecrets: secrets })
       ).toEqual([]);
     }
+  });
+});
+
+describe('findRemoteDestinationsReusingStoredKey', () => {
+  const previousUnit = unitWith([remoteDestination()]);
+
+  it('accepts a stored key for the same destination and cluster', () => {
+    expect(
+      findRemoteDestinationsReusingStoredKey({
+        unit: unitWith([remoteDestination({ endpoint: 'https://abc.elastic.cloud:443/' })]),
+        suppliedSecrets: {},
+        previousUnit,
+      })
+    ).toEqual([]);
+  });
+
+  it('flags a stored key sent to another cluster', () => {
+    expect(
+      findRemoteDestinationsReusingStoredKey({
+        unit: unitWith([remoteDestination({ endpoint: 'https://def.elastic.cloud' })]),
+        suppliedSecrets: {},
+        previousUnit,
+      })
+    ).toEqual(['remote-1']);
+  });
+
+  it('accepts another cluster when the request sends the key', () => {
+    expect(
+      findRemoteDestinationsReusingStoredKey({
+        unit: unitWith([remoteDestination({ endpoint: 'https://def.elastic.cloud' })]),
+        suppliedSecrets: secrets,
+        previousUnit,
+      })
+    ).toEqual([]);
+  });
+
+  it('flags a stored key sent to another path on the same host', () => {
+    expect(
+      findRemoteDestinationsReusingStoredKey({
+        unit: unitWith([remoteDestination({ endpoint: 'https://abc.elastic.cloud/cluster-b' })]),
+        suppliedSecrets: {},
+        previousUnit: unitWith([
+          remoteDestination({ endpoint: 'https://abc.elastic.cloud/cluster-a/' }),
+        ]),
+      })
+    ).toEqual(['remote-1']);
+  });
+
+  it('flags a destination that points at the stored key of another one', () => {
+    expect(
+      findRemoteDestinationsReusingStoredKey({
+        unit: unitWith([
+          remoteDestination(),
+          remoteDestination({ id: 'remote-2', apiKey: { credential: 'remote-1-api-key' } }),
+        ]),
+        suppliedSecrets: {},
+        previousUnit,
+      })
+    ).toEqual(['remote-2']);
   });
 });

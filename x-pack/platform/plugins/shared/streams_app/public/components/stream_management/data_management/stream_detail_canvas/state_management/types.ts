@@ -11,6 +11,7 @@ import type { XYPosition } from '@xyflow/react';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { Unit, UnitRepository } from '../../../../../services/unit_repository';
 import type { ProcessingNodeRef, UnitLine } from '../../../../../services/unit_graph';
+import type { RoutingSignalEdits } from '../../../../../services/unit_changes';
 import type {
   ProcessingDiagnostic,
   RoutingDiagnostic,
@@ -37,6 +38,7 @@ import type { SourceEnvironmentLoader } from '../../../../streams_layout/sources
 export interface CanvasEditSnapshot {
   unit: Unit;
   nodePositions: Record<string, XYPosition>;
+  routingSignalEdits?: RoutingSignalEdits;
 }
 
 export interface CanvasCreateHistoryHandlers {
@@ -107,6 +109,11 @@ export interface CanvasSaveResult {
   undeletedDestinationKeys: DestinationKeyRef[];
 }
 
+export interface CanvasDiscardResult extends CanvasSaveResult {
+  /** Sources created on the Map that are still stored because Discard could not delete them. */
+  keptSourceIds: string[];
+}
+
 export interface CanvasRoutingFlyout {
   /** A new routing node on a line, or an existing routing node. */
   target: RoutingFlyoutTarget;
@@ -135,6 +142,14 @@ export interface CanvasState {
   reservedIds?: readonly string[];
   /** A Save failed without a Kibana response. A source create would PUT the older saved unit over it. */
   saveOutcomeUnknown?: boolean;
+  /** Sources created on the Map since the last load or save. Stored, but shown as unsaved. */
+  newSourceIds?: readonly string[];
+  /** Signal edits applied in the routing flyout since the last load or save, see `diffUnits`. */
+  routingSignalEdits?: RoutingSignalEdits;
+  /** The last Discard failed with a clear error, so nothing was discarded. */
+  discardError?: Error;
+  /** A Discard PUT got no answer. The reload keeps the new sources that may still be stored. */
+  discardUnconfirmed?: boolean;
   sourcesRef: SourcesActorRef;
   destinationsRef: DestinationsActorRef;
   error?: Error;
@@ -158,8 +173,13 @@ export type CanvasUrlEvent =
       draftApiKeyPatterns?: string[];
     }
   | { type: 'unit.stage'; unitDefinition: Unit }
+  /** Undo or Redo puts back a unit with the routing signal edits recorded next to it. */
+  | { type: 'unit.restore'; unitDefinition: Unit; routingSignalEdits?: RoutingSignalEdits }
   | { type: 'unit.save' }
+  | { type: 'unit.discard' }
   | { type: 'unit.reload' }
+  /** The review check found the unit invalid: mark the nodes its diagnostics point at. */
+  | { type: 'unit.check.invalid'; diagnostics: StreamsUnit.Diagnostic[] }
   | { type: 'nodes.positions.change'; positions: Record<string, XYPosition> }
   | { type: 'nodes.positions.restore'; positions: Record<string, XYPosition> }
   | { type: 'xstate.done.actor.loadUnitDefinition'; output: Unit }
@@ -170,6 +190,8 @@ export type CanvasUrlEvent =
   | { type: 'xstate.error.actor.persistUnitDefinition'; error: unknown }
   | { type: 'xstate.done.actor.persistSourceCreate'; output: Unit }
   | { type: 'xstate.error.actor.persistSourceCreate'; error: unknown }
+  | { type: 'xstate.done.actor.discardUnitChanges'; output: CanvasDiscardResult }
+  | { type: 'xstate.error.actor.discardUnitChanges'; error: unknown }
   | { type: 'flyout.open'; flyoutName: string; flyoutKind?: CanvasFlyoutKind }
   | { type: 'flyout.tab'; flyoutTab: string }
   | { type: 'flyout.close' }

@@ -74,6 +74,8 @@ export type PublishUnitConfig = (params: PublishUnitConfigParams) => Promise<voi
  */
 export interface UnitValidationResult {
   compiled_config?: string;
+  /** Warning and info findings of a valid unit. */
+  diagnostics?: StreamsUnit.Diagnostic[];
 }
 
 /**
@@ -101,19 +103,14 @@ export interface UnitConfigHooks {
   probeRemoteDestination?: ProbeRemoteDestination;
 }
 
-export type RemoteProbeUnverifiedReason = 'unexpected_status' | 'timeout' | 'unreachable';
+export type RemoteProbeUnverifiedReason = StreamsUnit.RemoteDestinationUnverifiedReason;
 
 export type RemoteProbeResult =
   | { outcome: 'ok' }
   | { outcome: 'rejected'; message: string; status?: number }
   | { outcome: 'unverified'; reason: RemoteProbeUnverifiedReason; status?: number };
 
-export interface RemoteDestinationUnverified {
-  destination_id: string;
-  host: string;
-  reason: RemoteProbeUnverifiedReason;
-  status?: number;
-}
+export type RemoteDestinationUnverified = StreamsUnit.RemoteDestinationUnverified;
 
 export type ProbeRemoteDestination = (params: {
   endpoint: string;
