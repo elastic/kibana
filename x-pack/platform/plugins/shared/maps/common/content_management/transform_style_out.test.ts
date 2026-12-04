@@ -48,4 +48,19 @@ describe('transformStyleOut', () => {
       },
     });
   });
+
+  test('should read snake_case keys before camelCase keys', () => {
+    expect(
+      transformStyleOut(LAYER_TYPE.GEOJSON_VECTOR, {
+        type: LAYER_STYLE_TYPE.VECTOR,
+        is_time_aware: false,
+        isTimeAware: true,
+        properties: {},
+      })
+    ).toEqual({
+      type: LAYER_STYLE_TYPE.VECTOR,
+      is_time_aware: false,
+      properties: {},
+    });
+  });
 });
