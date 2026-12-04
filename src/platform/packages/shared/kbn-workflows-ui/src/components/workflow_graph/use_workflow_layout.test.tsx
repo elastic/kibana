@@ -28,12 +28,14 @@ const minimal = (overrides: Partial<WorkflowYaml> = {}): WorkflowYaml =>
 const stepExec = (
   stepId: string,
   status: ExecutionStatus,
-  branchScope?: { gate: string; scopeId: string }
+  branchScope?: { gate: string; scopeId: string },
+  state?: Record<string, unknown>
 ): WorkflowStepExecutionDto =>
   ({
     id: stepId,
     stepId,
     status,
+    state,
     scopeStack: branchScope
       ? [
           {
@@ -48,6 +50,12 @@ const stepExec = (
 
 const traversedOf = (edge: { data?: unknown } | undefined): boolean | undefined =>
   (edge?.data as Record<string, unknown> | undefined)?.traversed as boolean | undefined;
+
+const continuedOf = (edge: { data?: unknown } | undefined): boolean | undefined =>
+  (edge?.data as Record<string, unknown> | undefined)?.continued as boolean | undefined;
+
+const labelOf = (edge: { data?: unknown } | undefined): string | undefined =>
+  (edge?.data as Record<string, unknown> | undefined)?.label as string | undefined;
 
 describe('useWorkflowLayout', () => {
   describe('isMerge / hideEndMarker edge tagging', () => {
@@ -717,6 +725,131 @@ describe('useWorkflowLayout', () => {
 
       it('leaves the edge grey while the guard has not been evaluated', () => {
         expect(edgeAfterGuarded([stepExec('first', ExecutionStatus.COMPLETED)])).toBe(false);
+      });
+    });
+
+    describe('a step that failed but continued', () => {
+      // The engine marks the failed step's `state` with `continued` when `on-failure: continue`
+      // caught the error; the run goes on to the next node, and the edge there says so.
+      const CONTINUED = { continued: true };
+
+      it('draws the edge to the next step as continued, with a label', () => {
+        const workflow = minimal({
+          steps: [
+            { name: 'flaky', type: 'http' },
+            { name: 'next', type: 'http' },
+            { name: 'last', type: 'http' },
+          ] as unknown as WorkflowYaml['steps'],
+        });
+        const stepExecutions = [
+          stepExec('flaky', ExecutionStatus.FAILED, undefined, CONTINUED),
+          stepExec('next', ExecutionStatus.COMPLETED),
+          stepExec('last', ExecutionStatus.COMPLETED),
+        ];
+        const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+        const { edges } = result.current;
+
+        const out = edges.find((e) => e.source === 'flaky' && e.target === 'next');
+        expect(continuedOf(out)).toBe(true);
+        expect(labelOf(out)).toBe('continued');
+        // It ends at the next node: the edge after that one is an ordinary green one.
+        const onwards = edges.find((e) => e.source === 'next' && e.target === 'last');
+        expect(continuedOf(onwards)).toBeFalsy();
+        expect(traversedOf(onwards)).toBe(true);
+      });
+
+      it('carries the continued path through the join of an if to the node after it', () => {
+        const workflow = minimal({
+          steps: [
+            {
+              name: 'gate',
+              type: 'if',
+              condition: 'x > 1',
+              steps: [{ name: 'flaky', type: 'http' }],
+              else: [{ name: 'other', type: 'http' }],
+            },
+            { name: 'after', type: 'http' },
+          ] as unknown as WorkflowYaml['steps'],
+        });
+        const stepExecutions = [
+          stepExec('gate', ExecutionStatus.COMPLETED),
+          stepExec('flaky', ExecutionStatus.FAILED, { gate: 'gate', scopeId: 'true' }, CONTINUED),
+          stepExec('after', ExecutionStatus.COMPLETED),
+        ];
+        const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+        const { edges } = result.current;
+
+        const intoJoin = edges.find((e) => e.source === 'flaky' && e.target === 'gate-join');
+        const outOfJoin = edges.find((e) => e.source === 'gate-join' && e.target === 'after');
+        expect(continuedOf(intoJoin)).toBe(true);
+        expect(labelOf(intoJoin)).toBe('continued');
+        // Same colour all the way to the next node, but the label is said once.
+        expect(continuedOf(outOfJoin)).toBe(true);
+        expect(labelOf(outOfJoin)).toBeUndefined();
+        // The branch that did not run stays grey.
+        const notTaken = edges.find((e) => e.source === 'other' && e.target === 'gate-join');
+        expect(continuedOf(notTaken)).toBeFalsy();
+        expect(traversedOf(notTaken)).toBe(false);
+      });
+
+      it('leaves a failure that was not continued past grey, with no label', () => {
+        const workflow = minimal({
+          steps: [
+            { name: 'flaky', type: 'http' },
+            { name: 'next', type: 'http' },
+          ] as unknown as WorkflowYaml['steps'],
+        });
+        const stepExecutions = [stepExec('flaky', ExecutionStatus.FAILED)];
+        const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+
+        const out = result.current.edges.find((e) => e.source === 'flaky' && e.target === 'next');
+        expect(continuedOf(out)).toBeFalsy();
+        expect(labelOf(out)).toBeUndefined();
+        expect(traversedOf(out)).toBe(false);
+      });
+
+      it('still sees the marker when a later execution of the same step carries none', () => {
+        // With a fallback the engine writes two records for the step; the marker is on the first.
+        const workflow = minimal({
+          steps: [
+            { name: 'flaky', type: 'http' },
+            { name: 'next', type: 'http' },
+          ] as unknown as WorkflowYaml['steps'],
+        });
+        const stepExecutions = [
+          stepExec('flaky', ExecutionStatus.FAILED, undefined, CONTINUED),
+          stepExec('flaky', ExecutionStatus.FAILED),
+          stepExec('next', ExecutionStatus.COMPLETED),
+        ];
+        const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+
+        const out = result.current.edges.find((e) => e.source === 'flaky' && e.target === 'next');
+        expect(continuedOf(out)).toBe(true);
+      });
+
+      it('paints continued edges last, over the grey ones sharing their trunk', () => {
+        const workflow = minimal({
+          steps: [
+            {
+              name: 'gate',
+              type: 'if',
+              condition: 'x > 1',
+              steps: [{ name: 'flaky', type: 'http' }],
+              else: [{ name: 'other', type: 'http' }],
+            },
+            { name: 'after', type: 'http' },
+          ] as unknown as WorkflowYaml['steps'],
+        });
+        const stepExecutions = [
+          stepExec('gate', ExecutionStatus.COMPLETED),
+          stepExec('flaky', ExecutionStatus.FAILED, { gate: 'gate', scopeId: 'true' }, CONTINUED),
+        ];
+        const { edges } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions })).result
+          .current;
+
+        const order = (source: string, target: string) =>
+          edges.findIndex((e) => e.source === source && e.target === target);
+        expect(order('flaky', 'gate-join')).toBeGreaterThan(order('other', 'gate-join'));
       });
     });
 
