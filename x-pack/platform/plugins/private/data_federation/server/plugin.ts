@@ -20,14 +20,10 @@ import { registerDataSetsRoutes } from './routes/register_routes';
 import { registerUiSettings } from './ui_settings';
 import type { DataFederationConfigType } from './config';
 
-interface DataFederationSetupDeps {
-  features: FeaturesPluginSetup;
-}
-
 export class DataFederationServerPlugin implements Plugin<
   void,
   void,
-  DataFederationSetupDeps,
+  { features: FeaturesPluginSetup },
   { licensing: LicensingPluginStart }
 > {
   private readonly config: DataFederationConfigType;
@@ -41,7 +37,10 @@ export class DataFederationServerPlugin implements Plugin<
     this.isServerless = initializerContext.env.packageInfo.buildFlavor === 'serverless';
   }
 
-  public setup({ http, uiSettings, docLinks }: CoreSetup, { features }: DataFederationSetupDeps) {
+  public setup(
+    { http, uiSettings, docLinks }: CoreSetup,
+    { features }: { features: FeaturesPluginSetup }
+  ) {
     if (!this.config.enabled) {
       return;
     }

@@ -7,7 +7,6 @@
 
 import { internalTools, platformCoreTools } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
-import { getFdsDetectionGuidance } from '@kbn/agent-builder-visualizations-server';
 import { createDashboardsSkill } from './dashboards_skill';
 import { ENHANCE_GUIDANCE_PATH } from './generation_guidance/enhance_guidance';
 import { registerSkills } from './register_skills';
@@ -159,30 +158,42 @@ describe('registerSkills', () => {
     expect(skill.content).toContain('only when the terms are short strings');
   });
 
-  it('inlines FDS detection guidance with correct VFS paths for read_file', () => {
+  it('inlines a short FDS detection pointer, not the full guidance', () => {
     expect(skill.content).toContain('ES|QL Data Federation (FDS) datasets');
     expect(skill.content).toContain(
-      '/skills/platform/dashboard/dashboards/fds/fds-dataset-discovery.md'
+      'Read the `fds-dataset-discovery` reference before doing anything else'
     );
-    expect(skill.content).toContain(
-      '/skills/platform/dashboard/dashboards/fds/fds-esql-recipes.md'
+    // The full VFS paths and overrides should NOT be inlined
+    expect(skill.content).not.toContain('/skills/platform/dashboard/dashboards/fds/');
+    expect(skill.content).not.toContain('FDS overrides for dashboards');
+  });
+
+  it('delegates FDS format knowledge to product_documentation in referenced content', () => {
+    const discoveryRef = skill.referencedContent?.find(
+      ({ name }) => name === 'fds-dataset-discovery'
     );
+    expect(discoveryRef).toBeDefined();
+    expect(discoveryRef!.content).toContain('product_documentation');
+    expect(discoveryRef!.content).toContain('file formats schema inference');
   });
 
-  it('delegates FDS format knowledge to product_documentation', () => {
-    expect(skill.content).toContain('platform.core.product_documentation');
-    expect(skill.content).toContain('file formats schema inference');
+  it('provides FDS dashboard-specific overrides as referenced content', () => {
+    const overridesRef = skill.referencedContent?.find(
+      ({ name }) => name === 'fds-dashboard-overrides'
+    );
+    expect(overridesRef).toBeDefined();
+    expect(overridesRef!.content).toContain('FDS overrides for dashboards');
+    expect(overridesRef!.content).toContain('Do not add controls');
+    expect(overridesRef!.content).toContain('collapsed: true');
   });
 
-  it('provides FDS dashboard-specific overrides', () => {
-    expect(skill.content).toContain('FDS overrides for dashboards');
-    expect(skill.content).toContain('Do not add controls');
-    expect(skill.content).toContain('collapsed: true');
-  });
-
-  it('includes FDS referenced content for dataset discovery and recipes', () => {
+  it('includes all four FDS referenced content entries', () => {
     const fdsRefs = skill.referencedContent?.filter(({ relativePath }) => relativePath === './fds');
-    expect(fdsRefs?.map(({ name }) => name)).toEqual(['fds-dataset-discovery', 'fds-esql-recipes']);
+    expect(fdsRefs?.map(({ name }) => name)).toEqual([
+      'fds-dataset-discovery',
+      'fds-esql-recipes',
+      'fds-dashboard-overrides',
+    ]);
   });
 
   it('registers execute_workflow and execute_esql for FDS sampling', () => {
@@ -191,32 +202,9 @@ describe('registerSkills', () => {
     expect(registryTools).toContain(platformCoreTools.executeEsql);
   });
 
-  it('computes FDS VFS paths correctly for any basePath prefix', () => {
-    const withPrefix = getFdsDetectionGuidance({
-      basePath: 'skills/platform/dashboard',
-      skillName: 'dashboards',
-    });
-    expect(withPrefix).toContain(
-      '/skills/platform/dashboard/dashboards/fds/fds-dataset-discovery.md'
-    );
-    expect(withPrefix).toContain('/skills/platform/dashboard/dashboards/fds/fds-esql-recipes.md');
-
-    const withoutPrefix = getFdsDetectionGuidance({
-      basePath: 'platform/custom',
-      skillName: 'my-skill',
-    });
-    expect(withoutPrefix).toContain(
-      '/skills/platform/custom/my-skill/fds/fds-dataset-discovery.md'
-    );
-    expect(withoutPrefix).toContain('/skills/platform/custom/my-skill/fds/fds-esql-recipes.md');
-  });
-
   it('hands off to the FDS section instead of duplicating detection in data discovery', () => {
     expect(skill.content).toContain(
       'follow the "ES|QL Data Federation" section below instead of calling `platform.core.get_index_mapping`'
-    );
-    expect(skill.content).not.toContain(
-      'backed by files in object storage. Follow the FDS workflow described below'
     );
   });
 
@@ -225,12 +213,15 @@ describe('registerSkills', () => {
     expect(fdsRefs).toBeDefined();
     for (const ref of fdsRefs!) {
       expect(ref.content.length).toBeGreaterThan(0);
-      expect(ref.content).toContain('FROM <dataset>');
     }
   });
 
-  it('states BUCKET works on the dashboard path', () => {
-    expect(skill.content).toContain('BUCKET()` works on this path');
-    expect(skill.content).not.toContain('BUCKET()` fails');
+  it('states BUCKET works in the dashboard overrides reference', () => {
+    const overridesRef = skill.referencedContent?.find(
+      ({ name }) => name === 'fds-dashboard-overrides'
+    );
+    expect(overridesRef).toBeDefined();
+    expect(overridesRef!.content).toContain('BUCKET()` works on this path');
+    expect(overridesRef!.content).not.toContain('BUCKET()` fails');
   });
 });

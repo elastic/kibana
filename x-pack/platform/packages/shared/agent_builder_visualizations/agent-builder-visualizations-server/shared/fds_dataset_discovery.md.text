@@ -1,7 +1,7 @@
 # FDS dataset discovery and sampling
 
-An FDS dataset is a federated data source (`FROM <dataset>`) backed by files in
-object storage, not an Elasticsearch index. Do not create an index, ingest
+An FDS dataset is a federated data source (`FROM <dataset>`) backed by data in
+an external service, not an Elasticsearch index. Do not create an index, ingest
 pipeline, or data view. Do not call `platform.core.generate_esql`,
 `platform.core.get_index_mapping`, or `platform.core.search` on a dataset — they
 look up an index and fail or time out.

@@ -9,28 +9,19 @@ import { platformCoreTools } from '@kbn/agent-builder-common';
 import { SupportedChartType } from '@kbn/agent-builder-common/tools/tool_result';
 import {
   dataDiscoveryAgentGuidance,
-  getFdsDetectionGuidance,
-  fdsVisualizationOverrides,
-  fdsReferencedContent,
+  fdsInlineDetection,
+  fdsVisualizationReferencedContent,
   getChartTypeSelectionPromptContent,
   seriesStatisticsAgentGuidance,
 } from '@kbn/agent-builder-visualizations-server';
 import { defineSkillType } from '@kbn/agent-builder-server/skills/type_definition';
 
-const VIZ_SKILL_NAME = 'visualization-creation';
-const VIZ_BASE_PATH = 'skills/platform/visualization';
-
 const chartTypeSelectionContent = getChartTypeSelectionPromptContent();
 
-const fdsDetectionGuidance = getFdsDetectionGuidance({
-  basePath: VIZ_BASE_PATH,
-  skillName: VIZ_SKILL_NAME,
-});
-
 export const visualizationCreationSkill = defineSkillType({
-  id: VIZ_SKILL_NAME,
-  name: VIZ_SKILL_NAME,
-  basePath: VIZ_BASE_PATH,
+  id: 'visualization-creation',
+  name: 'visualization-creation',
+  basePath: 'skills/platform/visualization',
   description:
     'Create or update standalone charts and visualizations shown in the conversation, not on a dashboard. If the request involves a dashboard, use the dashboards skill instead.',
   content: `## When to Use This Skill
@@ -193,11 +184,10 @@ For every new Lens visualization, choose and pass \`target.chartType\`; it is re
 - **Unsupported chart request:** pick closest supported type and explain the substitution.
 - **Needs full Vega (beyond Vega-Lite):** do not fake it or ship a broken chart. State plainly that the requested chart is not supported in Vega-Lite yet and that full Vega is not available, then offer alternatives (closest Vega-Lite approximation, a Lens chart, or multiple charts) and let the user choose.
 
-${fdsDetectionGuidance}
-${fdsVisualizationOverrides}
+${fdsInlineDetection}
 `,
   referencedContent: [
-    ...fdsReferencedContent,
+    ...fdsVisualizationReferencedContent,
     {
       relativePath: './examples',
       name: 'create-visualization-requests',

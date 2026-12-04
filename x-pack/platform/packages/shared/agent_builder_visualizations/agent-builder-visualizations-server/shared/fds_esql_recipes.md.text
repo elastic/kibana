@@ -4,6 +4,11 @@ Copy one recipe into `target.esql` for a standalone chart, or into the
 dashboard panel `esql` field. Replace the placeholders with real column names
 from the profile step. Keep `@timestamp`, `?_tstart`, and `?_tend`.
 
+When using a recipe with `execute_esql`, pass the confirmed sample window as
+`time_range` so the tool binds `?_tstart`/`?_tend` to that window. Without an
+explicit `time_range`, the tool defaults to screen context or the last 24 hours,
+which may return no rows for historical partitions.
+
 **Placeholders:**
 - `<dataset>` — the FDS dataset name from `list_indices`
 - `<category>` — a low-cardinality column for grouping or filtering (distinct ≤ ~20)

@@ -6,7 +6,6 @@
  */
 
 import { platformCoreTools } from '@kbn/agent-builder-common';
-import { getFdsDetectionGuidance } from '@kbn/agent-builder-visualizations-server';
 import { visualizationCreationSkill } from './visualization_creation_skill';
 
 describe('visualizationCreationSkill', () => {
@@ -47,32 +46,46 @@ describe('visualizationCreationSkill', () => {
     expect(content).not.toContain('optionally probe with');
   });
 
-  it('inlines FDS detection guidance with correct VFS paths for read_file', () => {
+  it('inlines a short FDS detection pointer, not the full guidance', () => {
     expect(visualizationCreationSkill.content).toContain('ES|QL Data Federation (FDS) datasets');
     expect(visualizationCreationSkill.content).toContain(
-      '/skills/platform/visualization/visualization-creation/fds/fds-dataset-discovery.md'
+      'Read the `fds-dataset-discovery` reference before doing anything else'
     );
-    expect(visualizationCreationSkill.content).toContain(
-      '/skills/platform/visualization/visualization-creation/fds/fds-esql-recipes.md'
+    // The full VFS paths and overrides should NOT be inlined
+    expect(visualizationCreationSkill.content).not.toContain(
+      '/skills/platform/visualization/visualization-creation/fds/'
     );
+    expect(visualizationCreationSkill.content).not.toContain('Write `target.esql` yourself');
   });
 
-  it('delegates FDS format knowledge to product_documentation', () => {
-    expect(visualizationCreationSkill.content).toContain('platform.core.product_documentation');
-    expect(visualizationCreationSkill.content).toContain('file formats schema inference');
+  it('delegates FDS format knowledge to product_documentation in referenced content', () => {
+    const discoveryRef = visualizationCreationSkill.referencedContent?.find(
+      ({ name }) => name === 'fds-dataset-discovery'
+    );
+    expect(discoveryRef).toBeDefined();
+    expect(discoveryRef!.content).toContain('product_documentation');
+    expect(discoveryRef!.content).toContain('file formats schema inference');
   });
 
-  it('provides FDS visualization-specific overrides', () => {
-    expect(visualizationCreationSkill.content).toContain('FDS overrides for standalone charts');
-    expect(visualizationCreationSkill.content).toContain('Write `target.esql` yourself');
-    expect(visualizationCreationSkill.content).toContain('DATE_TRUNC');
+  it('provides FDS visualization-specific overrides as referenced content', () => {
+    const overridesRef = visualizationCreationSkill.referencedContent?.find(
+      ({ name }) => name === 'fds-visualization-overrides'
+    );
+    expect(overridesRef).toBeDefined();
+    expect(overridesRef!.content).toContain('FDS overrides for standalone charts');
+    expect(overridesRef!.content).toContain('Write `target.esql` yourself');
+    expect(overridesRef!.content).toContain('DATE_TRUNC');
   });
 
-  it('includes FDS referenced content for dataset discovery and recipes', () => {
+  it('includes all four FDS referenced content entries', () => {
     const fdsRefs = visualizationCreationSkill.referencedContent?.filter(
       ({ relativePath }) => relativePath === './fds'
     );
-    expect(fdsRefs?.map(({ name }) => name)).toEqual(['fds-dataset-discovery', 'fds-esql-recipes']);
+    expect(fdsRefs?.map(({ name }) => name)).toEqual([
+      'fds-dataset-discovery',
+      'fds-esql-recipes',
+      'fds-visualization-overrides',
+    ]);
   });
 
   it('registers execute_workflow for FDS dataset definition', () => {
@@ -80,34 +93,9 @@ describe('visualizationCreationSkill', () => {
     expect(registryTools).toContain(platformCoreTools.executeWorkflow);
   });
 
-  it('computes FDS VFS paths correctly for any basePath prefix', () => {
-    const withPrefix = getFdsDetectionGuidance({
-      basePath: 'skills/platform/visualization',
-      skillName: 'visualization-creation',
-    });
-    expect(withPrefix).toContain(
-      '/skills/platform/visualization/visualization-creation/fds/fds-dataset-discovery.md'
-    );
-    expect(withPrefix).toContain(
-      '/skills/platform/visualization/visualization-creation/fds/fds-esql-recipes.md'
-    );
-
-    const withoutPrefix = getFdsDetectionGuidance({
-      basePath: 'observability/custom',
-      skillName: 'my-viz',
-    });
-    expect(withoutPrefix).toContain(
-      '/skills/observability/custom/my-viz/fds/fds-dataset-discovery.md'
-    );
-    expect(withoutPrefix).toContain('/skills/observability/custom/my-viz/fds/fds-esql-recipes.md');
-  });
-
   it('hands off to the FDS section instead of duplicating detection in data discovery', () => {
     expect(visualizationCreationSkill.content).toContain(
       'follow the "ES|QL Data Federation" section below instead of calling `platform.core.get_index_mapping`'
-    );
-    expect(visualizationCreationSkill.content).not.toContain(
-      'backed by files in object storage. Follow the FDS workflow described below'
     );
   });
 
@@ -118,14 +106,15 @@ describe('visualizationCreationSkill', () => {
     expect(fdsRefs).toBeDefined();
     for (const ref of fdsRefs!) {
       expect(ref.content.length).toBeGreaterThan(0);
-      expect(ref.content).toContain('FROM <dataset>');
     }
   });
 
-  it('states BUCKET fails on the visualization path', () => {
-    expect(visualizationCreationSkill.content).toContain(
-      'BUCKET()` fails in `create_visualization`'
+  it('states BUCKET fails in the visualization overrides reference', () => {
+    const overridesRef = visualizationCreationSkill.referencedContent?.find(
+      ({ name }) => name === 'fds-visualization-overrides'
     );
-    expect(visualizationCreationSkill.content).not.toContain('BUCKET()` works on this path');
+    expect(overridesRef).toBeDefined();
+    expect(overridesRef!.content).toContain('BUCKET()` fails in `create_visualization`');
+    expect(overridesRef!.content).not.toContain('BUCKET()` works on this path');
   });
 });
