@@ -6,11 +6,11 @@ Demo only. The stack is shared as a draft PR on `elastic/kibana`, for experiment
 
 ## Building the demo
 
-The demo is a linear stack of `isomer/demo/*` branches on the PR lane head (`isomer/s5-image`). Its top, `isomer/demo/latest`, has everything, and is the branch to check out and run. Each branch below it adds one layer:
+The demo is a linear stack of `isomer/demo/*` branches on the PR lane head (`isomer/s5-image`), which is on `main` with Isomer 0.5.0. Its top, `isomer/demo/latest`, has everything, and is the branch to check out and run. Each branch below it adds one layer:
 
 | Branch | What it adds |
 |---|---|
-| `isomer/demo/components` | the isomer and distillate `next` pins; the `snapshot` surface the merged plugin left out (Kibana's card frame, primitives' snapshot heights, `borealisLight` and the plugin's `create_runtime.ts`); packs styled through `isomerPackDistillery`; legacy Markdown in the components pack |
+| `isomer/demo/components` | the `snapshot` surface the merged plugin left out (Kibana's card frame, primitives' snapshot heights, `borealisLight` and the plugin's `create_runtime.ts`); legacy Markdown in the components pack |
 | `isomer/demo/charts` | the published `@elastic/isomer-primitives-charts`, registered in the runtime |
 | `isomer/demo/vega` | `@kbn/isomer-primitives-vega`, registered in the runtime, drawn as Kibana draws Vega |
 | `isomer/demo/charts-engines` | the published `@elastic/isomer-charts-elastic`; `@kbn/isomer-charts-elastic-node`, which draws charts on the server with Elastic Charts' headless `renderChart` until `render-host` replaces it with the published `@elastic/isomer-charts-elastic/node`; and `xpack.isomer.charts.serverDraw` |
@@ -21,7 +21,7 @@ The demo is a linear stack of `isomer/demo/*` branches on the PR lane head (`iso
 | `isomer/demo/render-composition` | Agent Builder's `platform.isomer.render_composition` tool, over MCP, and a response's charts drawn as Slack images |
 | `isomer/demo/render-host` | every drawing (`html`, PNG, PDF) in a forked render process that alone loads Elastic Charts and takumi |
 | `isomer/demo/remote` | the Isomer render service (`scripts/render_service`), and `xpack.isomer.renderService.url` to draw in it |
-| `isomer/demo/latest` | this file, `ISOMER_REQUESTS.md` and the rebuild script |
+| `isomer/demo/latest` | this file, `ISOMER_REQUESTS.md`, the rebuild script, and the distillate `next` pin, for its handle and stylesheet fixes (elastic/distillate#42, #43) |
 
 To fix a layer, commit to its branch, then restack everything above it from a worktree on `isomer/demo/latest`:
 
@@ -162,9 +162,9 @@ The checks above pass with these gaps. Every panel the export can't draw faithfu
 - **The tool has no PNG output**, and every `html` result carries Elastic Charts' 36 kB stylesheet.
 - **Slack pictures** leave out `vega`, `map` and `tagCloud` nodes, which stay text, and a chart's title, which is only the image's alt text.
 - **Memory**: the render process's resident memory is about twice its 256 MB heap cap drawing Flights, and repeated PDFs in one process raise it. Serverless, at 1 GB for Kibana and the process together, can only draw in the render service.
-- **`@elastic/charts` is 74.0.0** for every Kibana chart, in the browser too, as Isomer `next` requires. Kibana's Jest resolver ignores `exports`, so the isomer plugin's Jest config maps `@elastic/charts` to its Node build.
-- **The render service refuses on a vocabulary digest**, not on the pack versions `next` now stamps on compositions (elastic/isomer#501).
-- **Kibana fidelity.** Side by side with Kibana at 1,280 pixels, the export matches its data, order, colors and layout, except: a metric with a progress bar fills its tile where Kibana colors only the bar; a percentage-stacked area leaves an all-empty bucket a gap where Kibana dips to zero; a grouped annotation's count draws as text beside its icon where Kibana draws a filled badge; byte formats print `3.06 MB` for Kibana's `3.06MB`; a missing term prints `-` for Kibana's `(blank)`; and the format prefixes under **Lens charts** are missing.
+- **`@elastic/charts` is 74.0.0** for every Kibana chart, in the browser too, as Isomer 0.5.0 requires. Kibana's Jest resolver ignores `exports`, so the isomer plugin's Jest config maps `@elastic/charts` to its Node build.
+- **The render service refuses on a vocabulary digest**, not on the pack versions Isomer 0.5.0 stamps on compositions (elastic/isomer#501).
+- **Kibana fidelity.** Side by side with Kibana at 1,280 pixels, the export matches its data, order, colors and layout, except: byte formats print `3.06 MB` for Kibana's `3.06MB`; a missing term prints `-` for Kibana's `(blank)`; and the format prefixes under **Lens charts** are missing. Isomer 0.5.0 fixes three gaps the last comparison found, not yet rechecked side by side: a metric's progress bar color, a percentage-stacked area's all-empty buckets and a grouped annotation's badge.
 
 ## Dev tools
 

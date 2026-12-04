@@ -1,6 +1,6 @@
 # Isomer requests from the demo lane
 
-Gaps the demo exposes in Isomer, Elastic Charts and the layers under them, each with where it was seen. This file is the list; an entry has an issue only where one is linked. Checked on 2026-12-03 against `@elastic/isomer-*` `0.4.1-main.20261203184836.g2ea7610`, `@elastic/distillate` `0.2.1-main.20261102191001.g998dd05` and `@elastic/charts` `74.0.0`.
+Gaps the demo exposes in Isomer, Elastic Charts and the layers under them, each with where it was seen. This file is the list; an entry has an issue only where one is linked. The demo runs on `@elastic/isomer-*` `0.5.0`, `@elastic/distillate` `0.2.1-main.20261102191001.g998dd05` and `@elastic/charts` `74.0.0`. Open entries were last checked on 2026-12-03 against `0.4.1-main.20261203184836.g2ea7610`, the build before 0.5.0.
 
 Numbers are stable: a closed entry keeps its number under [Closed](#closed).
 
@@ -18,10 +18,6 @@ Numbers are stable: a closed entry keeps its number under [Closed](#closed).
 | 22 | `@elastic/isomer-primitives-charts` (`dataTable`) | Lens table settings with no field: `rowHeight` (only `density`), a column `font`, and `totalRows`. `summaryRow` is covered by `summary`. | `isomer/demo/lowering` | open |
 | 38 | `@elastic/isomer-primitives-vega` | In isomer's repository but not published, so Kibana keeps its own Vega pack. There's no published maps pack. | `isomer/demo/vega`, `isomer/demo/maps` | open |
 | 26 | `@elastic/isomer-runtime` | `snapshot.render` renders the React tree twice per draw: once to collect styles, once for markup. | `isomer/demo/drawing`; still two passes in `surfaces/snapshot.js` | open |
-| 45 | `@elastic/isomer-primitives-charts` (`metric`) | A metric with a progress bar fills its whole tile with its color, and its `value` option colors the value too. Kibana colors only the bar (`metric_vis.tsx` passes `color: tileColor` to the bar). | `isomer/demo/lowering`: eCommerce's Sold Products per Day | open |
-| 46 | `@elastic/isomer-charts-elastic` or the charts pack's resolver | A percentage-stacked area leaves a bucket where every series is empty as a gap two buckets wide; Kibana's Elastic Charts dips to zero there. Not narrowed to either. | `isomer/demo/lowering`: Logs' Response Codes Over Time, Nov 30 23:00 | open |
-| 50 | `@elastic/isomer-charts-elastic` | A point annotation grouped per x bucket draws its count as text beside the icon; Kibana draws it in a filled circle in the annotation's color. | `isomer/demo/lowering`: Logs' Response Codes | open |
-| 47 | `@elastic/isomer-primitives-charts` (formats) | A byte format prints `3.06 MB`; Kibana's numeral `0.0b` prints `3.06MB`. Formats are `Intl` options, which put a space before the unit. | `isomer/demo/lowering`: Logs' file type table | open |
 
 ## Elastic Charts and takumi
 
@@ -51,6 +47,7 @@ Numbers are stable: a closed entry keeps its number under [Closed](#closed).
 | 13 | `isomer` plugin | `DrawOptions` takes a `width` for the page now. Not rechecked: whether text in a wide page is still estimated at the 760-pixel card's width. | `isomer/demo/drawing` | open |
 | 48 | `@kbn/jest` | Kibana's Jest resolver ignores package `exports`, so `@elastic/charts` resolves to the browser build and `@elastic/charts/headless` to the Node build, and `renderChart` refuses a `<Chart>` from the other build. The isomer plugin's `jest.config.js` maps `@elastic/charts` to `dist/node/cjs`. | `isomer/demo/render-host`, `charts_drawing.test.ts` | demo workaround |
 | 49 | `isomer_dashboards` | A missing term lowers to `null` and prints `-`; Kibana prints `(blank)`. | `isomer/demo/dashboard-export`: Logs' file type table | open |
+| 47 | `isomer-lowering` | Byte formats print `3.06 MB`; Kibana's numeral `0.0b` prints `3.06MB`. The charts pack's `bytes` format takes `unitDisplay: 'narrow'` (`3.06MB`), which the lowering doesn't set; Intl's `kB` would still differ from Kibana's `KB`. | `isomer/demo/lowering`: Logs' file type table | open |
 
 ## Closed
 
@@ -61,13 +58,16 @@ Numbers are stable: a closed entry keeps its number under [Closed](#closed).
 | 3 | `prepareCharts` with `sizeFor` and `hintFor` | Gone: a chart takes its size from the render context, and nodes carry their presentation; 29 covered the rest. |
 | 6 | The jsdom drawing worker under `--disallow-code-generation-from-strings` | No jsdom: headless `renderChart`. |
 | 8 | The card frame API changed under the demo | Settled: `createKibanaCardFrame` and `cardContentWidth()`. |
-| 15 | takumi's PDF writer drew nothing under a `mask-image` | takumi in isomer@next draws masked legends (checked 2026-11-21). |
+| 15 | takumi's PDF writer drew nothing under a `mask-image` | takumi draws masked legends (checked in `next` on 2026-11-21; in 0.5.0). |
 | 17 | No token for Kibana's recessed page background | Withdrawn with the dashboard pack. |
 | 18 | The PR lane's Jest presets named `@kbn/test` | The lane uses `@kbn/jest`. |
-| 25 | `pdf()` blocked the event loop | isomer@next writes PDFs in a worker (elastic/isomer#269). |
+| 25 | `pdf()` blocked the event loop | takumi writes PDFs in a worker (elastic/isomer#269; in 0.5.0). |
 | 27 | Distillate's handle and stylesheet costs | distillate@next (elastic/distillate#42, #43). |
 | 28 | A drawn chart still rendered its hidden data table | Not in the published pack: Flights' `html` has three `<table>`s for 16 panels. |
-| 41 | No `@elastic/charts` release with headless `renderChart` | 73.5.0 (2026-11-24); the demo is on 74.0.0, as isomer@next requires. |
+| 41 | No `@elastic/charts` release with headless `renderChart` | 73.5.0 (2026-11-24); the demo is on 74.0.0, as isomer 0.5.0 requires. |
 | 29 | `snapshot` and `html` gave a node no page width | elastic/isomer#456: a frame's `contentWidth` tells nodes the page's width. The demo's `dashboard` frame draws the PDF at the screen's width. |
-| 34 | Pack versions weren't in `next` | elastic/isomer#501 stamps compositions with their packs' versions. The demo's render service still refuses on its vocabulary digest. |
-| 35 | No headless entry in `@elastic/isomer-charts-elastic` | `./node` in `next` (2026-11-25); the render process uses it and `@kbn/isomer-charts-elastic-node` is gone. It keeps no markup cache. |
+| 34 | Pack versions weren't published | elastic/isomer#501, in 0.5.0, stamps compositions with their packs' versions. The demo's render service still refuses on its vocabulary digest. |
+| 35 | No headless entry in `@elastic/isomer-charts-elastic` | `./node`, released in 0.5.0; the render process uses it and `@kbn/isomer-charts-elastic-node` is gone. It keeps no markup cache. |
+| 45 | A metric's progress bar color filled its whole tile | elastic/isomer#505, fixed by elastic/isomer#509 in 0.5.0. Not rechecked in the demo. |
+| 46 | A percentage-stacked area broke at a bucket where every series is empty | elastic/isomer#506, fixed by elastic/isomer#510 in 0.5.0. Not rechecked in the demo. |
+| 50 | A grouped point annotation drew its count as text beside the icon | elastic/isomer#507, fixed by elastic/isomer#511 in 0.5.0. Not rechecked in the demo. |
