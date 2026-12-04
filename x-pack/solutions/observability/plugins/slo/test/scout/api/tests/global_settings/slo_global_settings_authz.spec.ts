@@ -87,7 +87,8 @@ apiTest.describe('SLO global settings API authorization', { tag: tags.stateful.c
       });
       expect(getResponse).toHaveStatusCode(200);
 
-      // Saving the rounding just read leaves the deployment-wide settings unchanged.
+      // Saving the rounding just read keeps the rounding in effect; it only stamps a new updatedAt
+      // (and stores `automatic` when nothing was saved).
       const { rounding } = getResponse.body.sliIndexRounding;
       const putResponse = await apiClient.put(GLOBAL_SETTINGS_PATH, {
         headers,
