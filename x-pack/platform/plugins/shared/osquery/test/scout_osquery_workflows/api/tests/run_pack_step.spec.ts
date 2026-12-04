@@ -349,7 +349,7 @@ apiTest.describe('osquery.runPack workflow step', { tag: ['@local-stateful-class
         const errors = validation.diagnostics
           .filter((diagnostic) => diagnostic.severity === 'error')
           .map((diagnostic) => diagnostic.message);
-        expect(errors.join('\n')).toMatch(/exactly one of pack or prebuilt_pack/i);
+        expect(errors.join('\n')).toMatch(/exactly one of pack, pack_id or prebuilt_pack/i);
       }
     }
   );

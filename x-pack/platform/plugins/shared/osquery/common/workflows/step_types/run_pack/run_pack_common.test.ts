@@ -7,6 +7,7 @@
 
 import { OutputErrorCode, PreDispatchErrorCode } from '../../contract/error_codes';
 import {
+  EXACTLY_ONE_PACK_MESSAGE,
   RunPackStepId,
   runPackInputSchema,
   runPackOutputSchema,
@@ -31,30 +32,32 @@ describe('runPackInputSchema', () => {
     ).toBe(true);
   });
 
-  it('rejects both pack and prebuilt_pack', () => {
-    const result = runPackInputSchema.safeParse({
-      pack: 'abc',
-      prebuilt_pack: 'forensic-persistence',
-      ...target,
-    });
+  it.each([
+    { pack: 'abc', prebuilt_pack: 'forensic-persistence' },
+    { pack: 'abc', pack_id: 'pack-so-id' },
+    { pack_id: 'pack-so-id', prebuilt_pack: 'forensic-persistence' },
+    { pack: 'abc', pack_id: 'pack-so-id', prebuilt_pack: 'forensic-persistence' },
+    {},
+  ])('rejects invalid pack selection %j', (selection) => {
+    const result = runPackInputSchema.safeParse({ ...selection, ...target });
 
     expect(result.success).toBe(false);
-    expect(JSON.stringify(result.error?.issues)).toContain(
-      'Set exactly one of pack or prebuilt_pack'
-    );
+    expect(result.error?.issues).toEqual([
+      { code: 'custom', path: [], message: EXACTLY_ONE_PACK_MESSAGE },
+    ]);
   });
 
-  it('rejects neither pack nor prebuilt_pack', () => {
-    const result = runPackInputSchema.safeParse({ ...target });
+  it('accepts pack_id with one targeting mode', () => {
+    expect(runPackInputSchema.safeParse({ pack_id: 'abc', ...target }).success).toBe(true);
+  });
+
+  it('rejects empty pack_id', () => {
+    const result = runPackInputSchema.safeParse({ pack_id: '', ...target });
 
     expect(result.success).toBe(false);
-    expect(JSON.stringify(result.error?.issues)).toContain(
-      'Set exactly one of pack or prebuilt_pack'
-    );
-  });
-
-  it('rejects the old pack_id key', () => {
-    expect(runPackInputSchema.safeParse({ pack_id: 'abc', ...target }).success).toBe(false);
+    expect(result.error?.issues).toEqual([
+      expect.objectContaining({ code: 'too_small', path: ['pack_id'] }),
+    ]);
   });
 
   it('rejects empty pack and prebuilt_pack', () => {
