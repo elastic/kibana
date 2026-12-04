@@ -16,7 +16,7 @@ export const customHelpText = i18n.translate(
 
 export const summaryLabel = i18n.translate('xpack.contextEngine.dreamingTemplate.summaryLabel', {
   defaultMessage:
-    'Describe your agent and the knowledge it needs. Edit the example below to fit your use case.',
+    'Describe your agent and the knowledge it needs. Edit the example below or write your own.',
 });
 
 export const summaryHelpText = i18n.translate(
