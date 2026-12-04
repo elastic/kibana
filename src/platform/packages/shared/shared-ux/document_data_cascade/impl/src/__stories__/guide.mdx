@@ -84,7 +84,10 @@ const { virtualizer, handle, isActive, isDetached } = useConnectedChildVirtualiz
 - `isActive` is `false` until the controller activates the cell. Activation is staggered across cells to keep the main thread
   responsive, and the hook provides no items while inactive.
 - `handle.detachScrollElement()` and `handle.reattachScrollElement()` switch the child to `privateScrollElement` and back, for
-  views that temporarily take over scrolling such as full screen mode.
+  views that temporarily take over scrolling such as full screen mode. The cascade lets a detached cell out of its row and scroll
+  container, but elements with a z-index of their own (e.g. the row header) still paint above a full screen `EuiDataGrid`, so the
+  consumer resets them while the grid is in full screen mode, like `useFullScreenWatcher` of `@kbn/unified-data-table` and the
+  nested virtualization stories do.
 - `cellId` identifies the cascade cell, which owns its row, its activation and its detachment. A cell whose content has several
   views (for example the documents of a group and a comparison of some of them) connects each of them with the same `cellId`
   and its own `connectionId`: scroll anchors and measurements belong to the view, so the views keep independent positions. A cell

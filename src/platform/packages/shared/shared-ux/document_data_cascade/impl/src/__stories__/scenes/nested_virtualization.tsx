@@ -28,12 +28,13 @@ import {
   type HorizontalAlignment,
   type EuiDataGridColumn,
   type EuiDataGridCustomBodyProps,
+  type EuiDataGridRefProps,
 } from '@elastic/eui';
 import type { StoryObj } from '@storybook/react';
 import { faker } from '@faker-js/faker';
 import { getESQLStatsQueryMeta } from '@kbn/esql-utils';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { css } from '@emotion/react';
+import { css, Global } from '@emotion/react';
 import {
   DataCascade,
   DataCascadeRow,
@@ -64,6 +65,22 @@ const CELL_VIEW_OPTIONS = [
   { id: 'grid', label: 'All columns' },
   { id: 'summary', label: 'Summary' },
 ];
+
+/**
+ * EUI positions a full screen grid below the page header, so elements with a z-index of their own, such
+ * as the cascade row's header, would cover it: while a grid is in full screen mode, the z-indexes outside
+ * the grid are reset, the same way the unified data table does it (see its `useFullScreenWatcher`).
+ */
+const fullScreenGridStyles = css`
+  *:not(
+    .euiDataGrid--fullScreen,
+    .euiDataGrid--fullScreen *,
+    [data-euiportal='true'],
+    [data-euiportal='true'] *
+  ) {
+    z-index: unset !important;
+  }
+`;
 
 interface CascadeLeafCellContentProps {
   data: LeafNode[];
@@ -204,13 +221,27 @@ const CascadeLeafCellContent = React.memo(function CascadeLeafCellContent({
   columns,
   alternateViews = false,
 }: CascadeLeafCellContentProps) {
-  const { euiTheme } = useEuiTheme();
   const [view, setView] = useState<CellView>('grid');
   const [visibleColumns, setVisibleColumns] = useState(() => columns.map(({ id }) => id));
   const summaryColumns = useMemo(() => columns.slice(0, 2), [columns]);
   const [summaryVisibleColumns, setSummaryVisibleColumns] = useState(() =>
     summaryColumns.map(({ id }) => id)
   );
+
+  // The grid takes the whole viewport in full screen mode: the grid body detaches the cell from the
+  // cascade's scroll container (see `isFullScreenMode`), which lets the grid out of the row, and the
+  // z-indexes around the grid are reset (see `fullScreenGridStyles`).
+  const [isFullScreen, setIsFullScreen] = useState(false);
+  const isFullScreenRef = useRef(isFullScreen);
+  isFullScreenRef.current = isFullScreen;
+
+  // A grid that mounts while the cell is in full screen mode, i.e. the view it was swapped for, is put in
+  // full screen mode as well: the cell stays detached across the swap, so the grid has to stay above it.
+  const gridRef = useCallback((grid: EuiDataGridRefProps | null) => {
+    if (grid && isFullScreenRef.current) {
+      grid.setIsFullScreen(true);
+    }
+  }, []);
 
   const renderCellValue = useCallback<
     NonNullable<ComponentProps<typeof EuiDataGrid>['renderCellValue']>
@@ -232,9 +263,10 @@ const CascadeLeafCellContent = React.memo(function CascadeLeafCellContent({
         virtualizerController={virtualizerController}
         cellId={cellId}
         rowIndex={rowIndex}
+        isFullScreenMode={isFullScreen}
       />
     ),
-    [data, virtualizerController, cellId, rowIndex]
+    [data, virtualizerController, cellId, rowIndex, isFullScreen]
   );
 
   // The summary grid is an alternate view of the same cell: it connects to the cascade as the same cell,
@@ -252,34 +284,49 @@ const CascadeLeafCellContent = React.memo(function CascadeLeafCellContent({
         connectionId="summary"
         rowIndex={rowIndex}
         estimatedRowHeight={28}
+        isFullScreenMode={isFullScreen}
       />
     ),
-    [data, virtualizerController, cellId, rowIndex]
+    [data, virtualizerController, cellId, rowIndex, isFullScreen]
+  );
+
+  // The views are swapped from the grid toolbar, so that they can also be swapped in full screen mode.
+  const toolbarVisibility = useMemo<ComponentProps<typeof EuiDataGrid>['toolbarVisibility']>(
+    () =>
+      alternateViews
+        ? {
+            additionalControls: (
+              <EuiButtonGroup
+                legend="Cell view"
+                options={CELL_VIEW_OPTIONS}
+                idSelected={view}
+                onChange={(id) => setView(id as CellView)}
+                buttonSize="compressed"
+              />
+            ),
+          }
+        : undefined,
+    [alternateViews, view]
   );
 
   return (
     <EuiPanel paddingSize="none">
-      {alternateViews && (
-        <EuiButtonGroup
-          legend="Cell view"
-          options={CELL_VIEW_OPTIONS}
-          idSelected={view}
-          onChange={(id) => setView(id as CellView)}
-          buttonSize="compressed"
-          css={css({ padding: euiTheme.size.s })}
-        />
-      )}
+      {isFullScreen && <Global styles={fullScreenGridStyles} />}
       {!alternateViews || view === 'grid' ? (
         <EuiDataGrid
+          ref={gridRef}
           aria-label="Nested virtualized data grid"
           columns={columns}
           columnVisibility={{ visibleColumns, setVisibleColumns }}
           rowCount={data.length}
           renderCellValue={renderCellValue}
           renderCustomGridBody={renderCustomGridBody}
+          toolbarVisibility={toolbarVisibility}
+          onFullScreenChange={setIsFullScreen}
         />
       ) : (
         <EuiDataGrid
+          ref={gridRef}
           aria-label="Nested virtualized summary grid"
           columns={summaryColumns}
           columnVisibility={{
@@ -289,6 +336,8 @@ const CascadeLeafCellContent = React.memo(function CascadeLeafCellContent({
           rowCount={data.length}
           renderCellValue={renderCellValue}
           renderCustomGridBody={renderSummaryGridBody}
+          toolbarVisibility={toolbarVisibility}
+          onFullScreenChange={setIsFullScreen}
         />
       )}
     </EuiPanel>
@@ -560,10 +609,11 @@ export const CascadeWithNestedVirtualization: StoryObj<
                 {args.alternateViews && (
                   <>
                     {' '}
-                    Each expanded cell can also be switched to a summary view: an alternate view of
-                    the same content that connects to the cascade as the same cell, under its own
-                    connection id, so that the row stays in place while the views are swapped and
-                    each view comes back to its own scroll position.
+                    Each expanded cell can also be switched to a summary view from the grid toolbar:
+                    an alternate view of the same content that connects to the cascade as the same
+                    cell, under its own connection id, so that the row stays in place while the
+                    views are swapped (also in full screen mode) and each view comes back to its own
+                    scroll position.
                   </>
                 )}
               </p>
