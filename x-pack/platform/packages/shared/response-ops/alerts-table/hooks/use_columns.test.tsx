@@ -131,6 +131,67 @@ describe('useColumns', () => {
         ])
       );
     });
+
+    describe('fields not mapped in the alerts indices', () => {
+      // Both fields are aggregatable in the data view, but only host.name is mapped in the alerts indices
+      const unmappedCategory = 'Effective_process';
+      const unmappedField = 'Effective_process.executable';
+      const dataViewFields: BrowserFields = {
+        host: {
+          fields: {
+            'host.name': {
+              category: 'host',
+              name: 'host.name',
+              type: 'string',
+              aggregatable: true,
+            },
+          },
+        },
+        [unmappedCategory]: {
+          fields: {
+            [unmappedField]: {
+              category: unmappedCategory,
+              name: unmappedField,
+              type: 'string',
+              aggregatable: true,
+            },
+          },
+        },
+      };
+      const userAddedColumns: EuiDataGridColumn[] = [{ id: 'host.name' }, { id: unmappedField }];
+
+      const renderColumns = (alertsIndexFieldNames?: ReadonlySet<string>) =>
+        renderHook(
+          () =>
+            useColumns({
+              columns: userAddedColumns,
+              updateColumns: jest.fn(),
+              defaultColumns: userAddedColumns,
+              visibleColumns: userAddedColumns.map((col) => col.id),
+              updateVisibleColumns: jest.fn(),
+              defaultVisibleColumns: userAddedColumns.map((col) => col.id),
+              alertsFields: dataViewFields,
+              alertsIndexFieldNames,
+            }),
+          { wrapper }
+        ).result.current.columnsWithFieldsData;
+
+      it('should not make a column sortable when its field is not mapped in the alerts indices', () => {
+        const columns = renderColumns(new Set(['host.name']));
+
+        expect(columns.find(({ id }) => id === unmappedField)?.isSortable).toBe(false);
+        expect(columns.find(({ id }) => id === 'host.name')?.isSortable).toBe(true);
+      });
+
+      it('should keep columns sortable while the alerts index fields are unknown', () => {
+        // Not loaded yet, failed to load, or empty: sorting must not be disabled for every column
+        [undefined, new Set<string>()].forEach((alertsIndexFieldNames) => {
+          const columns = renderColumns(alertsIndexFieldNames);
+
+          expect(columns.map(({ isSortable }) => isSortable)).toEqual([true, true]);
+        });
+      });
+    });
   });
 
   describe('onResetColumns', () => {

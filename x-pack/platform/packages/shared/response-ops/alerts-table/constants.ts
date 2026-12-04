@@ -112,6 +112,8 @@ export const queryKeys = {
   alerts: () => [queryKeys.root, 'alerts'] as const,
   cases: () => [queryKeys.root, 'cases'] as const,
   casesBulkGet: (caseIds: string[]) => [...queryKeys.cases(), 'bulkGet', caseIds] as const,
+  alertsIndexFields: (ruleTypeIds: string[]) =>
+    [queryKeys.root, 'alertsIndexFields', ruleTypeIds] as const,
   maintenanceWindows: () => [queryKeys.root, 'maintenanceWindows'] as const,
   maintenanceWindowsBulkGet: (maintenanceWindowIds: string[]) => [
     ...queryKeys.maintenanceWindows(),

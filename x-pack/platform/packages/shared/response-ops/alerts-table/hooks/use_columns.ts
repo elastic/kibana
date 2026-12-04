@@ -65,7 +65,8 @@ const formatSystemColumn = (column: EuiDataGridColumn): EuiDataGridColumn => {
 const euiColumnFactory = (
   columnId: string,
   browserFields: BrowserFields,
-  defaultColumns: EuiDataGridColumn[]
+  defaultColumns: EuiDataGridColumn[],
+  alertsIndexFieldNames?: ReadonlySet<string>
 ): EuiDataGridColumn => {
   const defaultColumn = getColumnByColumnId(defaultColumns, columnId);
   const column = formatSystemColumn(defaultColumn ? defaultColumn : { id: columnId });
@@ -75,10 +76,21 @@ const euiColumnFactory = (
   const sortingData = registeredKbnTypes.find((t) => t.name === browserFieldsProps?.type);
   return {
     ...column,
-    isSortable: (sortingData?.sortable && browserFieldsProps?.aggregatable) ?? false,
+    isSortable:
+      ((sortingData?.sortable && browserFieldsProps?.aggregatable) ?? false) &&
+      isMappedInAlertsIndex(columnId, alertsIndexFieldNames),
     schema: fieldTypeToDataGridColumnTypeMapper(browserFieldsProps.type),
   };
 };
+
+/**
+ * Fields that come from the data view but are not mapped in the alerts indices have no values to
+ * sort on. Unknown (not loaded yet, or failed to load) is treated as mapped.
+ */
+const isMappedInAlertsIndex = (
+  columnId: string,
+  alertsIndexFieldNames?: ReadonlySet<string>
+): boolean => !alertsIndexFieldNames?.size || alertsIndexFieldNames.has(columnId);
 
 const getBrowserFieldProps = (
   columnId: string,
@@ -118,12 +130,13 @@ const populateColumns = (
   /**
    * Default columns configuration
    */
-  defaultColumns: EuiDataGridColumn[]
+  defaultColumns: EuiDataGridColumn[],
+  alertsIndexFieldNames?: ReadonlySet<string>
 ): EuiDataGridColumn[] => {
   return columns.map((column: EuiDataGridColumn) => {
     return isPopulatedColumn(column)
       ? column
-      : euiColumnFactory(column.id, browserFields, defaultColumns);
+      : euiColumnFactory(column.id, browserFields, defaultColumns, alertsIndexFieldNames);
   });
 };
 
@@ -139,6 +152,10 @@ export interface UseColumnsArgs {
   updateVisibleColumns: Dispatch<SetStateAction<string[]>>;
   defaultVisibleColumns: string[];
   alertsFields?: BrowserFields;
+  /**
+   * Names of the fields mapped in the alerts indices. Columns for other fields are not sortable.
+   */
+  alertsIndexFieldNames?: ReadonlySet<string>;
 }
 
 export interface UseColumnsResp {
@@ -160,11 +177,12 @@ export const useColumns = ({
   updateVisibleColumns,
   defaultVisibleColumns,
   alertsFields,
+  alertsIndexFieldNames,
 }: UseColumnsArgs): UseColumnsResp => {
   const columnsWithFieldsData = useMemo(() => {
     const populatedColumns = isEmpty(alertsFields)
       ? columns
-      : populateColumns(columns, alertsFields, columns);
+      : populateColumns(columns, alertsFields, columns, alertsIndexFieldNames);
     const lastVisibleColumn = visibleColumns[visibleColumns.length - 1];
     return populatedColumns.map((col) => {
       if (col.id !== lastVisibleColumn) {
@@ -174,7 +192,7 @@ export const useColumns = ({
       const { initialWidth, ...rest } = col;
       return rest;
     });
-  }, [columns, alertsFields, visibleColumns]);
+  }, [columns, alertsFields, alertsIndexFieldNames, visibleColumns]);
 
   const onResetColumns = useCallback(() => {
     updateColumns(defaultColumns);
