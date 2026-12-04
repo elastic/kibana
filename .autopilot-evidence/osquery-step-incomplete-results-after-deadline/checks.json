@@ -1,0 +1,37 @@
+{
+  "checkPassed": true,
+  "checks": [
+    {
+      "name": "Harness completed and fake agent was visible",
+      "passed": true
+    },
+    {
+      "name": "9 s lag: success with all five rows",
+      "passed": true
+    },
+    {
+      "name": "30 s lag: partial with RESULTS_UNREADABLE",
+      "passed": true
+    },
+    {
+      "name": "309341-default-wait-lag: unchanged",
+      "passed": true
+    },
+    {
+      "name": "control-short-wait-no-lag: unchanged",
+      "passed": true
+    },
+    {
+      "name": "control-full-run: unchanged",
+      "passed": true
+    },
+    {
+      "name": "309342 remains unchanged and out of scope",
+      "passed": true
+    },
+    {
+      "name": "Harness fixture cleanup completed",
+      "passed": true
+    }
+  ]
+}
