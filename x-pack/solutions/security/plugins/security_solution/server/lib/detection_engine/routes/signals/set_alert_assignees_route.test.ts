@@ -14,9 +14,23 @@ import { getSuccessfulSignalUpdateResponse } from '../__mocks__/request_response
 import { setAlertAssigneesRoute } from './set_alert_assignees_route';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
 import {
+  MAX_ALERTS_PER_TRIGGER,
   MAX_ASSIGNEE_UID_LENGTH,
   MAX_ASSIGNEES_PER_OPERATION,
 } from '../../../../../common/workflows/triggers';
+
+const openAlertsQuery = {
+  bool: { filter: [{ term: { 'kibana.alert.workflow_status': 'open' } }] },
+};
+
+const getQueryRequestBody = (overrides: Record<string, unknown> = {}) => ({
+  assignees: { add: ['assignee-id-1'], remove: [] },
+  query: openAlertsQuery,
+  ...overrides,
+});
+
+const nestedQuery = (depth: number): Record<string, unknown> =>
+  depth <= 1 ? {} : { bool: nestedQuery(depth - 1) };
 
 describe('setAlertAssigneesRoute', () => {
   let server: ReturnType<typeof serverMock.create>;
@@ -112,6 +126,116 @@ describe('setAlertAssigneesRoute', () => {
       expect(result.badRequest).toHaveBeenCalledWith(
         'ids.0: Too small: expected string to have >=1 characters, ids.0: No empty strings allowed'
       );
+    });
+  });
+
+  describe('selecting alerts by query', () => {
+    const postQuery = (body: Record<string, unknown>) =>
+      requestMock.create({ method: 'post', path: DETECTION_ENGINE_ALERT_ASSIGNEES_URL, body });
+
+    beforeEach(() => {
+      context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockResponse(
+        getSuccessfulSignalUpdateResponse()
+      );
+    });
+
+    test('returns 200 and updates every alert the query matches', async () => {
+      const response = await server.inject(
+        postQuery(getQueryRequestBody()),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.status).toEqual(200);
+      expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: { bool: { filter: openAlertsQuery } },
+          conflicts: 'abort',
+        })
+      );
+    });
+
+    test('passes conflicts through to Elasticsearch', async () => {
+      await server.inject(
+        postQuery(getQueryRequestBody({ conflicts: 'proceed' })),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ conflicts: 'proceed' })
+      );
+    });
+
+    test('rejects a request that has both ids and query', () => {
+      // Encoding WHY: the generated union accepts both keys and silently drops one. The caller
+      // could then assign far more or fewer alerts than they meant to.
+      const result = server.validate(postQuery(getQueryRequestBody({ ids: ['alert-id'] })));
+
+      expect(result.badRequest).toHaveBeenCalledWith(
+        'Either ids or query must be provided and not both in the same request.'
+      );
+    });
+
+    test('rejects a request that has neither ids nor query', () => {
+      const result = server.validate(
+        postQuery({ assignees: { add: ['assignee-id-1'], remove: [] } })
+      );
+
+      expect(result.badRequest).toHaveBeenCalledWith(
+        'Either ids or query must be provided and not both in the same request.'
+      );
+    });
+
+    test('rejects an unknown conflicts value', () => {
+      const result = server.validate(postQuery(getQueryRequestBody({ conflicts: 'ignore' })));
+
+      expect(result.badRequest).toHaveBeenCalled();
+    });
+
+    test('returns 400 when the same assignee is in both the add and remove arrays', async () => {
+      const response = await server.inject(
+        postQuery(
+          getQueryRequestBody({ assignees: { add: ['assignee-id-1'], remove: ['assignee-id-1'] } })
+        ),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.status).toEqual(400);
+      expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).not.toHaveBeenCalled();
+    });
+
+    test('returns 400 when the query is nested too deeply', async () => {
+      const response = await server.inject(
+        postQuery(getQueryRequestBody({ query: nestedQuery(11) })),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.status).toEqual(400);
+      expect(response.body.message).toContain('nested deeper');
+      expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).not.toHaveBeenCalled();
+    });
+
+    test('returns 400 when the query is too large', async () => {
+      const response = await server.inject(
+        postQuery(getQueryRequestBody({ query: { a: 'x'.repeat(64 * 1024) } })),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.status).toEqual(400);
+      expect(response.body.message).toContain('larger than the limit');
+      expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).not.toHaveBeenCalled();
+    });
+
+    test('returns 500 if Elasticsearch throws', async () => {
+      context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockRejectedValue(
+        new Error('Test error')
+      );
+
+      const response = await server.inject(
+        postQuery(getQueryRequestBody()),
+        requestContextMock.convertContext(context)
+      );
+
+      expect(response.body).toEqual({ message: 'Test error', status_code: 500 });
     });
   });
 
@@ -289,6 +413,77 @@ describe('setAlertAssigneesRoute', () => {
           truncated: true,
         })
       );
+    });
+
+    describe('when selecting alerts by query', () => {
+      const postQuery = () =>
+        requestMock.create({
+          method: 'post',
+          path: DETECTION_ENGINE_ALERT_ASSIGNEES_URL,
+          body: getQueryRequestBody({ assignees: { add: ['user-1'], remove: [] } }),
+        });
+
+      test('emits the alerts the query matched and changed', async () => {
+        await server.inject(postQuery(), requestContextMock.convertContext(context));
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(context.core.elasticsearch.client.asCurrentUser.search).toHaveBeenCalledWith(
+          expect.objectContaining({ query: { bool: { filter: openAlertsQuery } } })
+        );
+        expect(mockEventBus.emitAlertAssigneesChanged).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({
+            alertIds: ['alert-1'],
+            assigneesAdded: ['user-1'],
+            assigneesRemoved: [],
+            truncated: false,
+          })
+        );
+      });
+
+      test('marks the event truncated when more alerts match than the trigger cap', async () => {
+        // Encoding WHY: the prefetch reads at most MAX_ALERTS_PER_TRIGGER alerts, but the update
+        // changes them all. Consumers must know the id list is partial.
+        context.core.elasticsearch.client.asCurrentUser.search.mockResolvedValueOnce({
+          hits: {
+            hits: [
+              {
+                _id: 'alert-1',
+                _index: '.alerts-security.alerts-default-default',
+                _source: { 'kibana.alert.workflow_assignee_ids': [] },
+              },
+            ],
+            total: { value: MAX_ALERTS_PER_TRIGGER + 1, relation: 'eq' },
+            max_score: null,
+          },
+          took: 1,
+          timed_out: false,
+          _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+        } as estypes.SearchResponse);
+
+        await server.inject(postQuery(), requestContextMock.convertContext(context));
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(mockEventBus.emitAlertAssigneesChanged).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.objectContaining({ alertIds: ['alert-1'], truncated: true })
+        );
+      });
+
+      test('still updates but does not emit when the prefetch fails', async () => {
+        context.core.elasticsearch.client.asCurrentUser.search.mockRejectedValueOnce(
+          new Error('ES unavailable')
+        );
+
+        const response = await server.inject(
+          postQuery(),
+          requestContextMock.convertContext(context)
+        );
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(response.status).toEqual(200);
+        expect(mockEventBus.emitAlertAssigneesChanged).not.toHaveBeenCalled();
+      });
     });
 
     test('does not emit when the prefetch fails', async () => {

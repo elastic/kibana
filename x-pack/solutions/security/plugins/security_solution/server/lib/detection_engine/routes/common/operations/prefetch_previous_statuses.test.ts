@@ -19,6 +19,7 @@ import {
   fetchAlertIdIndexWithSource,
   prefetchAllPreviousStatusesByIds,
   prefetchChangedListFieldIds,
+  prefetchChangedListFieldIdsByQuery,
   prefetchPreviousStatusesByIds,
   prefetchPreviousStatusesByQuery,
   verifyAlertIdsInIndex,
@@ -1264,5 +1265,119 @@ describe('prefetchChangedListFieldIds', () => {
         []
       )
     ).rejects.toThrow('Incomplete prefetch response');
+  });
+});
+
+describe('prefetchChangedListFieldIdsByQuery', () => {
+  const FIELD = 'kibana.alert.workflow_assignee_ids';
+  const query = { term: { 'kibana.alert.workflow_status': 'open' } };
+  let context: SecuritySolutionRequestHandlerContextMock;
+  let esClient: SecuritySolutionRequestHandlerContextMock['core']['elasticsearch']['client']['asCurrentUser'];
+
+  const sourceHits = (
+    hits: Array<{ _id: string; assignees?: string[] }>,
+    total: number = hits.length
+  ) =>
+    searchResponse({
+      hits: {
+        total: { value: total, relation: 'eq' },
+        hits: hits.map(({ _id, assignees }) => ({
+          _id,
+          _index: '.alerts-security.alerts-default',
+          _source: assignees === undefined ? {} : { [FIELD]: assignees },
+        })),
+      },
+    });
+
+  const prefetch = () =>
+    prefetchChangedListFieldIdsByQuery(
+      esClient,
+      'my-index',
+      query,
+      FIELD,
+      ['user'],
+      [],
+      ['user'],
+      []
+    );
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    ({ context } = requestContextMock.createTools());
+    esClient = context.core.elasticsearch.client.asCurrentUser;
+  });
+
+  it('searches with the query as a filter and reads only the assignee field', async () => {
+    esClient.search.mockResolvedValue(sourceHits([]));
+
+    await prefetch();
+
+    expect(esClient.search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        index: 'my-index',
+        query: { bool: { filter: query } },
+        _source_includes: [FIELD],
+        size: MAX_ALERTS_PER_TRIGGER,
+        track_total_hits: MAX_ALERTS_PER_TRIGGER + 1,
+      })
+    );
+  });
+
+  it('returns only the ids of alerts the update would actually change', async () => {
+    // Encoding WHY: an alert that already has the assignee is untouched by the update, so the
+    // event must not claim it changed.
+    esClient.search.mockResolvedValue(
+      sourceHits([
+        { _id: 'unchanged', assignees: ['user'] },
+        { _id: 'changed', assignees: [] },
+        { _id: 'no-field' },
+      ])
+    );
+
+    const { changedIds, actualAdded, truncated } = await prefetch();
+
+    expect(changedIds).toEqual(['changed', 'no-field']);
+    expect(actualAdded).toEqual(['user']);
+    expect(truncated).toBe(false);
+  });
+
+  it('reports truncation when more alerts match than the cap', async () => {
+    // Encoding WHY: only the first MAX_ALERTS_PER_TRIGGER alerts are read. The caller must
+    // know the id list is partial.
+    esClient.search.mockResolvedValue(
+      sourceHits([{ _id: 'alert-1', assignees: [] }], MAX_ALERTS_PER_TRIGGER + 1)
+    );
+
+    const { truncated } = await prefetch();
+
+    expect(truncated).toBe(true);
+  });
+
+  it('does not report truncation at exactly the cap', async () => {
+    esClient.search.mockResolvedValue(
+      sourceHits([{ _id: 'alert-1', assignees: [] }], MAX_ALERTS_PER_TRIGGER)
+    );
+
+    const { truncated } = await prefetch();
+
+    expect(truncated).toBe(false);
+  });
+
+  it('throws on a shard failure so callers suppress the event', async () => {
+    esClient.search.mockResolvedValue({
+      ...sourceHits([{ _id: 'alert-1', assignees: [] }]),
+      _shards: { total: 2, successful: 1, skipped: 0, failed: 1 },
+    } as estypes.SearchResponse);
+
+    await expect(prefetch()).rejects.toThrow('Incomplete prefetch response');
+  });
+
+  it('throws when the search times out', async () => {
+    esClient.search.mockResolvedValue({
+      ...sourceHits([{ _id: 'alert-1', assignees: [] }]),
+      timed_out: true,
+    } as estypes.SearchResponse);
+
+    await expect(prefetch()).rejects.toThrow('Incomplete prefetch response');
   });
 });
