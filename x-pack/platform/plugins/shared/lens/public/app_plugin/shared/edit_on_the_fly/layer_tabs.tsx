@@ -244,6 +244,7 @@ export function LayerTabs({
       css={css`
         pointer-events: auto;
         background-color: ${euiTheme.colors.emptyShade};
+        ${managedItems.length > 1 ? `padding-top: ${euiTheme.size.s};` : ''}
       `}
     >
       {managedItems.length > 1 ? (
