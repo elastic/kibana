@@ -447,7 +447,10 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
               viewport={viewport}
               onRootChange={setRoot}
               onClick={
-                session && togglePlaybackOnClick && phase.kind === 'ready' && phase.playback !== 'buffering'
+                session &&
+                togglePlaybackOnClick &&
+                phase.kind === 'ready' &&
+                phase.playback !== 'buffering'
                   ? toggleFromStage
                   : undefined
               }
