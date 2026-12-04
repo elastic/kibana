@@ -8,10 +8,17 @@
  */
 
 import type { AxiosInstance } from 'axios';
+import type { AuthTypeTokenRequests } from '../connector_spec';
 
 export const GCP_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const JWT_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 const TOKEN_LIFETIME_SECONDS = 3600;
+
+/** The token requests of auth types that exchange a service account JWT with Google. */
+export const gcpTokenRequests = (): AuthTypeTokenRequests => ({
+  grants: [{ grantType: JWT_GRANT_TYPE }],
+  tokenUrl: GCP_TOKEN_URL,
+});
 
 export interface GcpServiceAccountKey {
   type: string;

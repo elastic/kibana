@@ -7,8 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { webcrypto } from 'crypto';
 import { existsSync } from 'fs';
 import path from 'path';
+import axios from 'axios';
 import { get } from 'lodash';
 import type { CombinedEmulator, Emulator } from '@kbn/connector-emulate';
 import {
@@ -17,11 +19,29 @@ import {
   emulatorCredential,
   JWT_BEARER,
 } from '@kbn/connector-emulate';
-import type { AuthTypeDef } from '../../connector_spec';
-import { connectorOAuthEndpoints, oauthOrigins } from './connector_oauth_endpoints';
+import { loggerMock } from '@kbn/logging-mocks';
+import { authTypeSpecs } from '../../../server';
+import type {
+  AuthContext,
+  AuthTypeDef,
+  AuthTypeTokenGrant,
+  AuthTypeTokenRequests,
+  NormalizedAuthType,
+} from '../../connector_spec';
+import {
+  authTypeTokenRequests,
+  connectorOAuthEndpoints,
+  oauthOrigins,
+} from './connector_oauth_endpoints';
+import { sampleAuthSecrets } from './create_contract_context';
 import type { FoundConnector } from './find_connector';
 import { listConnectors } from './find_connector';
 import { loadVendorSpecs, SILENT_LOG } from './spec/load_vendor_specs';
+
+// The jsdom environment has no Web Crypto, which the GCP auth types sign with.
+if (!globalThis.crypto?.subtle) {
+  Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
+}
 
 // Stands in for a token or authorization URL the user enters.
 const ENTERED_TOKEN_URL = 'https://login.example.com/oauth2/token';
@@ -36,11 +56,6 @@ const authTypesOf = ({ connector }: FoundConnector): AuthTypeDef[] =>
   (connector.auth?.types ?? []).map((entry) =>
     typeof entry === 'string' ? { type: entry, defaults: {} } : entry
   );
-
-const stringDefault = (defaults: Record<string, unknown>, key: string): string | undefined => {
-  const value = defaults[key];
-  return typeof value === 'string' && value !== '' ? value : undefined;
-};
 
 const unsignedJwt = (claims: Record<string, unknown>): string =>
   [{ alg: 'RS256', typ: 'JWT' }, claims, 'signature']
@@ -74,67 +89,60 @@ const authorize = async (
   return new URL(response.headers.get('location') ?? '').searchParams.get('code');
 };
 
-// The token request each auth type sends from Kibana, as `requestOAuthToken` and the GCP helpers
-// send them.
-const requestToken = async (
+// The parameters Kibana sends for each grant type, as `requestOAuthToken` and the GCP helpers
+// send them; they depend on the OAuth grant, not on the auth type that requests it.
+const grantParameters = async (
   emulator: CombinedEmulator,
-  connector: string,
-  { type, defaults }: AuthTypeDef
-): Promise<Response> => {
-  const clientId = emulatorCredential(connector);
-  const tokenUrl = stringDefault(defaults, 'tokenUrl') ?? ENTERED_TOKEN_URL;
-  switch (type) {
-    case 'oauth_authorization_code': {
-      const authorizationUrl =
-        stringDefault(defaults, 'authorizationUrl') ?? ENTERED_AUTHORIZATION_URL;
-      const code = await authorize(emulator, authorizationUrl, clientId);
-      return postForm(emulator, tokenUrl, {
-        code: code ?? '',
+  clientId: string,
+  { authorizationUrl = ENTERED_AUTHORIZATION_URL }: AuthTypeTokenRequests,
+  { grantType, usernameField = 'username' }: AuthTypeTokenGrant
+): Promise<Record<string, string>> => {
+  switch (grantType) {
+    case 'authorization_code':
+      return {
+        code: (await authorize(emulator, authorizationUrl, clientId)) ?? '',
         redirect_uri: REDIRECT_URI,
         client_id: clientId,
         client_secret: 'secret',
-        grant_type: 'authorization_code',
-      });
-    }
-    case 'oauth_client_credentials':
-      return postForm(emulator, tokenUrl, {
-        client_id: clientId,
-        client_secret: 'secret',
-        grant_type: 'client_credentials',
-      });
-    case 'oauth_client_credentials_private_key_jwt':
-      return postForm(emulator, tokenUrl, {
-        client_id: clientId,
-        client_assertion: unsignedJwt({ iss: clientId, sub: clientId, aud: tokenUrl }),
-        client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
-        grant_type: 'client_credentials',
-      });
-    case 'oauth_password': {
-      const usernameField = stringDefault(defaults, 'usernameField') ?? 'username';
-      const parameters = { [usernameField]: clientId, password: 'secret', grant_type: 'password' };
-      return defaults.requestBodyFormat === 'json'
-        ? emulator.fetch(tokenUrl, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify(parameters),
-          })
-        : postForm(emulator, tokenUrl, parameters);
-    }
-    case 'gcp_service_account':
-    case 'kubernetes_gke':
-      return postForm(emulator, 'https://oauth2.googleapis.com/token', {
-        grant_type: JWT_BEARER,
+        grant_type: grantType,
+      };
+    case 'client_credentials':
+      return { client_id: clientId, client_secret: 'secret', grant_type: grantType };
+    case 'password':
+      return { [usernameField]: clientId, password: 'secret', grant_type: grantType };
+    case JWT_BEARER:
+      return {
+        grant_type: grantType,
         assertion: unsignedJwt({ iss: `${clientId}@project.iam.gserviceaccount.com` }),
-      });
-    case 'kubernetes_aks':
-      return postForm(emulator, 'https://login.microsoftonline.com/tenant-1/oauth2/v2.0/token', {
-        client_id: clientId,
-        client_secret: 'secret',
-        grant_type: 'client_credentials',
-      });
+      };
     default:
-      throw new Error(`${type} has no token request`);
+      throw new Error(`The test doesn't know how Kibana sends a ${grantType} grant`);
   }
+};
+
+// A path segment for each `{name}` in a fixed token URL, such as AKS's tenant.
+const tokenUrlOf = ({ tokenUrl = ENTERED_TOKEN_URL }: AuthTypeTokenRequests): string =>
+  tokenUrl.replace(/\{[^}]+\}/g, 'segment-1');
+
+const requestToken = async (
+  emulator: CombinedEmulator,
+  connector: string,
+  tokenRequests: AuthTypeTokenRequests,
+  grant: AuthTypeTokenGrant
+): Promise<Response> => {
+  const parameters = await grantParameters(
+    emulator,
+    emulatorCredential(connector),
+    tokenRequests,
+    grant
+  );
+  return grant.bodyFormat === 'json'
+    ? emulator.fetch(tokenUrlOf(tokenRequests), {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(parameters),
+      })
+    : postForm(emulator, tokenUrlOf(tokenRequests), parameters);
 };
 
 describe('connectorOAuthEndpoints', () => {
@@ -198,6 +206,47 @@ describe('connectorOAuthEndpoints', () => {
   });
 });
 
+// Whether configuring the auth type requests a token from a token URL: through Kibana's
+// `getToken`, or by posting a grant with the connector's client.
+const requestsToken = async (authType: NormalizedAuthType): Promise<boolean> => {
+  let requested = false;
+  const ctx: AuthContext = {
+    getCustomHostSettings: () => undefined,
+    getToken: async (opts) => {
+      requested ||= 'tokenUrl' in opts;
+      return 'Bearer token';
+    },
+    logger: loggerMock.create(),
+    sslSettings: {},
+  };
+  const client = axios.create({
+    adapter: async (config) => {
+      requested ||= String(config.data).includes('grant_type=');
+      const data = JSON.stringify({ access_token: 'token', id_token: 'token', expires_in: 3600 });
+      return { status: 200, statusText: 'OK', headers: {}, config, data };
+    },
+  });
+  await authType.configure(ctx, client, sampleAuthSecrets(authType.id));
+  return requested;
+};
+
+describe('auth types', () => {
+  const configurable = [
+    ...new Map(
+      Object.values(authTypeSpecs).flatMap((spec) =>
+        'configure' in spec ? [[spec.id, spec as NormalizedAuthType] as const] : []
+      )
+    ).values(),
+  ];
+
+  it.each(configurable.map((authType) => [authType.id, authType] as const))(
+    '%s declares tokenRequests exactly when it requests a token',
+    async (_id, authType) => {
+      expect(authType.tokenRequests !== undefined).toBe(await requestsToken(authType));
+    }
+  );
+});
+
 describe("the emulator answers every connector's OAuth requests as Kibana sends them", () => {
   let oauthConnectors: FoundConnector[];
   let emulator: CombinedEmulator;
@@ -240,22 +289,29 @@ describe("the emulator answers every connector's OAuth requests as Kibana sends 
     for (const connector of emulator.connectors) {
       const found = oauthConnectors.find((candidate) => nameOf(candidate) === connector);
       for (const authType of found ? authTypesOf(found) : []) {
-        if (Object.keys(connectorOAuthEndpoints({ auth: { types: [authType] } })).length === 0) {
+        const tokenRequests = authTypeTokenRequests(authType);
+        if (!tokenRequests) {
           continue;
         }
         checked.push(`${connector} ${authType.type}`);
-        const response = await requestToken(emulator, connector, authType);
-        const body: unknown = await response.json();
-        const tokenPath = stringDefault(authType.defaults, 'accessTokenPath') ?? 'access_token';
-        const token: unknown = get(body, tokenPath);
-        if (
-          response.status !== 200 ||
-          typeof token !== 'string' ||
-          !token.startsWith(`${emulatorCredential(connector)}.`)
-        ) {
-          failures.push(
-            `${connector} ${authType.type}: ${response.status} ${JSON.stringify(body)}`
-          );
+        // A refresh needs a token issued first; the emulator's own tests cover it.
+        for (const grant of tokenRequests.grants.filter(
+          ({ grantType }) => grantType !== 'refresh_token'
+        )) {
+          const response = await requestToken(emulator, connector, tokenRequests, grant);
+          const body: unknown = await response.json();
+          const token: unknown = get(body, grant.accessTokenPath ?? 'access_token');
+          if (
+            response.status !== 200 ||
+            typeof token !== 'string' ||
+            !token.startsWith(`${emulatorCredential(connector)}.`)
+          ) {
+            failures.push(
+              `${connector} ${authType.type} ${grant.grantType}: ${
+                response.status
+              } ${JSON.stringify(body)}`
+            );
+          }
         }
       }
     }

@@ -162,6 +162,10 @@ const toSecrets = (
   return schema.parse(secrets);
 };
 
+/** Secrets for an auth type, with a placeholder its schema accepts for each field. */
+export const sampleAuthSecrets = (id: string): Record<string, unknown> =>
+  toSecrets(getSchemaForAuthType(id).schema, { authType: id });
+
 // Axios sends JSON bodies as strings; other bodies have no fields to record.
 const parseJsonBody = (data: unknown): unknown => {
   if (typeof data !== 'string') {

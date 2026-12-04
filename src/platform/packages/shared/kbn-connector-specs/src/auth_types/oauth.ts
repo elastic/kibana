@@ -11,6 +11,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosInstance } from 'axios';
 import type { AuthContext, AuthTypeSpec, OAuthGetTokenOpts } from '../connector_spec';
 import * as i18n from './translations';
+import { stringDefault } from './token_requests';
 
 const authSchema = lazySchema(() =>
   z
@@ -74,6 +75,10 @@ const resolveAccessToken = async (ctx: AuthContext, secret: AuthSchemaType): Pro
 export const OAuth: AuthTypeSpec<AuthSchemaType> = {
   id: 'oauth_client_credentials',
   schema: authSchema,
+  tokenRequests: (defaults) => ({
+    grants: [{ grantType: 'client_credentials' }],
+    tokenUrl: stringDefault(defaults, 'tokenUrl'),
+  }),
   configure: async (
     ctx: AuthContext,
     axiosInstance: AxiosInstance,

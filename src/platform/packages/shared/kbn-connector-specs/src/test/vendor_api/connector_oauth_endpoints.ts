@@ -8,78 +8,22 @@
  */
 
 import type { OAuthEndpoints, TokenGrant, TokenUrl } from '@kbn/connector-emulate';
-import { JWT_BEARER } from '@kbn/connector-emulate';
-import { GCP_TOKEN_URL } from '../../auth_types/gcp_jwt_helpers';
-import type { ConnectorSpec } from '../../connector_spec';
+import { authTypeSpecs } from '../../../server';
+import type { AuthTypeDef, AuthTypeTokenRequests, ConnectorSpec } from '../../connector_spec';
 
-// The Microsoft Entra token URL the AKS auth type builds from the tenant id.
-const ENTRA_TOKEN_URL = 'https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token';
-
-const stringOf = (value: unknown): string | undefined =>
-  typeof value === 'string' && value !== '' ? value : undefined;
-
-interface AuthTypeEndpoints {
-  /** The grants the auth type sends to its token URL. */
-  readonly grants: readonly TokenGrant[];
-  /** The token URL, when the auth type fixes it; else the user enters it. */
-  readonly tokenUrl?: string;
-  /** Whether the auth type sends the user to an authorization URL. */
-  readonly authorizes?: boolean;
-  /** The authorization URL, when the auth type fixes it. */
-  readonly authorizationUrl?: string;
-}
-
-const authTypeEndpoints = (
-  type: string,
-  defaults: Readonly<Record<string, unknown>>
-): AuthTypeEndpoints | undefined => {
-  const tokenUrl = stringOf(defaults.tokenUrl);
-  switch (type) {
-    case 'oauth_authorization_code': {
-      const accessTokenPath = stringOf(defaults.accessTokenPath);
-      const read = accessTokenPath === undefined ? {} : { accessTokenPath };
-      return {
-        grants: [
-          { grantType: 'authorization_code', ...read },
-          { grantType: 'refresh_token', ...read },
-        ],
-        tokenUrl,
-        authorizes: true,
-        authorizationUrl: stringOf(defaults.authorizationUrl),
-      };
-    }
-    case 'oauth_client_credentials':
-    case 'oauth_client_credentials_private_key_jwt':
-      return { grants: [{ grantType: 'client_credentials' }], tokenUrl };
-    case 'oauth_password': {
-      const bodyFormat = defaults.requestBodyFormat === 'json' ? 'json' : 'form';
-      const usernameField = stringOf(defaults.usernameField);
-      return {
-        grants: [
-          {
-            grantType: 'password',
-            bodyFormat,
-            ...(usernameField === undefined ? {} : { usernameField }),
-          },
-          { grantType: 'refresh_token', bodyFormat },
-        ],
-        tokenUrl,
-      };
-    }
-    case 'gcp_service_account':
-    case 'kubernetes_gke':
-      return { grants: [{ grantType: JWT_BEARER }], tokenUrl: GCP_TOKEN_URL };
-    case 'kubernetes_aks':
-      return { grants: [{ grantType: 'client_credentials' }], tokenUrl: ENTRA_TOKEN_URL };
-    default:
-      return undefined;
-  }
-};
+/** The token requests an auth type declares, given the connector's defaults for it. */
+export const authTypeTokenRequests = ({
+  type,
+  defaults,
+}: AuthTypeDef): AuthTypeTokenRequests | undefined =>
+  Object.values(authTypeSpecs)
+    .find((spec) => spec.id === type)
+    ?.tokenRequests?.(defaults);
 
 /**
- * The OAuth 2 token and authorization URLs a connector's auth types call, for its emulator to
- * answer: the fixed ones from the auth types' defaults, and, for URLs the user enters, the
- * requests that read as token or authorization requests wherever they're sent.
+ * The OAuth 2 token and authorization URLs a connector's auth types call, as their
+ * `tokenRequests` declare them, for its emulator to answer: the fixed ones, and, for URLs the
+ * user enters, the requests that read as token or authorization requests wherever they're sent.
  */
 export const connectorOAuthEndpoints = ({ auth }: Pick<ConnectorSpec, 'auth'>): OAuthEndpoints => {
   const tokenUrls: TokenUrl[] = [];
@@ -87,12 +31,13 @@ export const connectorOAuthEndpoints = ({ auth }: Pick<ConnectorSpec, 'auth'>): 
   const unlistedGrants: TokenGrant[] = [];
   let unlistedAuthorization = false;
   for (const entry of auth?.types ?? []) {
-    const { type, defaults } = typeof entry === 'string' ? { type: entry, defaults: {} } : entry;
-    const endpoints = authTypeEndpoints(type, defaults);
-    if (!endpoints) {
+    const tokenRequests = authTypeTokenRequests(
+      typeof entry === 'string' ? { type: entry, defaults: {} } : entry
+    );
+    if (!tokenRequests) {
       continue;
     }
-    const { grants, tokenUrl, authorizes = false, authorizationUrl } = endpoints;
+    const { grants, tokenUrl, authorizes = false, authorizationUrl } = tokenRequests;
     if (tokenUrl === undefined) {
       unlistedGrants.push(...grants);
     } else {
