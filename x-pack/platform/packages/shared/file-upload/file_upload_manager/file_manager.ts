@@ -19,7 +19,11 @@ import type {
 } from '@kbn/core/public';
 import type { IImporter } from '@kbn/file-upload-plugin/public/importer/types';
 import type { DataViewsServicePublic } from '@kbn/data-views-plugin/public/types';
-import { AbortError, FileUploadTelemetryService } from '@kbn/file-upload-common';
+import {
+  AbortError,
+  FileUploadTelemetryService,
+  type TextExtraction,
+} from '@kbn/file-upload-common';
 import type {
   IndicesIndexSettings,
   MappingTypeMapping,
@@ -50,6 +54,16 @@ import {
 import { AutoDeploy } from './auto_deploy';
 import { createUrlOverrides } from '../src/utils';
 import { DocCountService } from './doc_count_service';
+import { OCR_CONTENT_FIELD } from './tika_analyzer';
+
+/** The semantic text field auto-added for documents parsed by the attachment processor. */
+const ATTACHMENT_SEMANTIC_TEXT_FIELD = 'content';
+/** OCR text is already in `content`, so its auto-added semantic text field needs another name. */
+const OCR_SEMANTIC_TEXT_FIELD = 'content_semantic_text';
+const SEMANTIC_TEXT_FIELDS: readonly string[] = [
+  ATTACHMENT_SEMANTIC_TEXT_FIELD,
+  OCR_SEMANTIC_TEXT_FIELD,
+];
 
 export enum STATUS {
   NA,
@@ -510,6 +524,17 @@ export class FileUploadManager {
   }
 
   /**
+   * Returns a function that sets how text is extracted from the file at the given index.
+   * @param index - The index of the file
+   */
+  public setTextExtraction(index: number) {
+    return (textExtraction: TextExtraction) => {
+      const files = this.getFiles();
+      files[index].setTextExtraction(textExtraction);
+    };
+  }
+
+  /**
    * Updates the pipelines for all files with the provided array.
    * @param pipelines - Array of pipelines corresponding to each file
    */
@@ -667,6 +692,10 @@ export class FileUploadManager {
 
     this.docCountService.resetInitialDocCount();
 
+    // An OCR import sends its document only after every page has been OCR'd,
+    // so polling for searchability before the imports finish would be wasted.
+    const deferIndexSearchableCheck = files.some((file) => file.usesOcr());
+
     if (isExistingIndex) {
       await this.docCountService.loadInitialIndexCount(indexName);
     }
@@ -683,7 +712,9 @@ export class FileUploadManager {
 
       checkImportAborted();
 
-      this.docCountService.startIndexSearchableCheck(indexName);
+      if (deferIndexSearchableCheck === false) {
+        this.docCountService.startIndexSearchableCheck(indexName);
+      }
 
       this.timeFieldName = this.importer.getTimeField();
       indexCreated = initializeImportResp.index !== undefined;
@@ -776,6 +807,10 @@ export class FileUploadManager {
         totalDocFailures: 0,
       }
     );
+
+    if (deferIndexSearchableCheck) {
+      this.docCountService.startIndexSearchableCheck(indexName);
+    }
 
     this.docCountService.startAllDocsSearchableCheck(
       indexName,
@@ -903,31 +938,49 @@ export class FileUploadManager {
     const mappings = this.getMappings().json;
     const pipelines = this.getPipelines();
     if (
-      this.isTikaFormat() &&
-      this.autoAddSemanticTextField &&
-      this.autoAddInferenceEndpointName !== null &&
-      pipelines !== null &&
-      mappings !== null
+      this.isTikaFormat() === false ||
+      this.autoAddSemanticTextField === false ||
+      this.autoAddInferenceEndpointName === null ||
+      mappings === null
     ) {
-      mappings.properties!.content = {
-        type: 'semantic_text',
-        inference_id: this.autoAddInferenceEndpointName,
-      };
+      return;
+    }
 
-      pipelines.forEach((pipeline) => {
-        if (pipeline === undefined || pipeline.processors === undefined) {
-          return;
+    const files = this.getFiles();
+    const semanticTextField = files.some((file) => file.usesOcr())
+      ? OCR_SEMANTIC_TEXT_FIELD
+      : ATTACHMENT_SEMANTIC_TEXT_FIELD;
+
+    // build new objects, as the merged mappings can be a file's own mappings
+    this.updateMappings({
+      ...mappings,
+      properties: {
+        ...mappings.properties,
+        [semanticTextField]: {
+          type: 'semantic_text',
+          inference_id: this.autoAddInferenceEndpointName,
+        },
+      },
+    });
+
+    this.updatePipelines(
+      pipelines.map((pipeline, i) => {
+        if (pipeline?.processors === undefined) {
+          return pipeline;
         }
-        pipeline.processors.push({
+        // this runs whenever a file's analysis changes, so replace any set processor added before
+        const processors = pipeline.processors.filter(
+          (processor) => SEMANTIC_TEXT_FIELDS.includes(processor.set?.field) === false
+        );
+        processors.push({
           set: {
-            field: 'content',
-            copy_from: 'attachment.content',
+            field: semanticTextField,
+            copy_from: files[i].usesOcr() ? OCR_CONTENT_FIELD : 'attachment.content',
           },
         });
-      });
-      this.updateMappings(mappings);
-      this.updatePipelines(pipelines);
-    }
+        return { ...pipeline, processors };
+      })
+    );
   }
 
   private async loadExistingIndexMappings() {
@@ -1009,8 +1062,10 @@ export class FileUploadManager {
   ) {
     return {
       sendTelemetry: (success: boolean) => {
-        const containsAutoAddedSemanticTextField =
-          this.getMappings().json.properties?.content?.type === 'semantic_text';
+        const { properties } = this.getMappings().json;
+        const containsAutoAddedSemanticTextField = SEMANTIC_TEXT_FIELDS.some(
+          (field) => properties?.[field]?.type === 'semantic_text'
+        );
 
         const { mappingClashTotalNewFields, mappingClashTotalMissingFields } =
           this.getFileClashTotals();

@@ -58,6 +58,27 @@ export function callInitializeImportRoute({
   });
 }
 
+interface CallOcrPageRoute {
+  image: string;
+  inferenceId: string;
+  signal?: AbortSignal;
+}
+
+export async function callOcrPageRoute({
+  image,
+  inferenceId,
+  signal,
+}: CallOcrPageRoute): Promise<string> {
+  const { markdown } = await getHttp().fetch<{ markdown: string }>({
+    path: `/internal/file_upload/ocr_page`,
+    method: 'POST',
+    version: '1',
+    body: JSON.stringify({ image, inferenceId }),
+    signal,
+  });
+  return markdown;
+}
+
 export function callImportRoute({ index, data, ingestPipelineId, signal }: CallImportRoute) {
   const body = JSON.stringify({
     index,

@@ -19,6 +19,7 @@ import {
   analyzeFile,
   previewTikaFile,
   isIndexSearchable,
+  getOcrModels,
 } from './api';
 import { setStartServices } from './kibana_services';
 import {
@@ -66,6 +67,7 @@ export class FileUploadPlugin implements Plugin<
       analyzeFile,
       previewTikaFile,
       isIndexSearchable,
+      getOcrModels,
     };
   }
 }

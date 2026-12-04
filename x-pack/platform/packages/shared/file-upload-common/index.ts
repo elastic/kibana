@@ -26,6 +26,8 @@ export type {
   ImportResults,
   CreateDocsResponse,
   ImportFactoryOptions,
+  OcrModel,
+  TextExtraction,
   TestGrokPatternResponse,
   GetAdditionalLinksParams,
   GetAdditionalLinks,
@@ -40,6 +42,9 @@ export {
   NO_TIME_FORMAT,
   TIKA_PREVIEW_CHARS,
   INDEX_META_DATA_CREATED_BY,
+  OCR_INFERENCE_ID,
+  OCR_MAX_IMAGE_LONG_EDGE,
+  OCR_MAX_IMAGE_BASE64_LENGTH,
 } from './src/constants';
 
 export { FileReaderBase, MessageReader, NdjsonReader, TikaReader } from './src/file_reader';
