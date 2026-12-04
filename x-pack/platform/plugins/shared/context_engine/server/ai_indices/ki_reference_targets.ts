@@ -8,7 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
-import { readKiDocumentLifecycleStatus } from '../../common/ki_lifecycle_status';
+import { readKiDocumentLifecycleStatus, resolveKiStatus } from '../../common/ki_lifecycle_status';
 import { kiIdFromUri, kiUri } from '../../common/ki_uri';
 import { buildAiIndexSpaceFilter } from '../../common/space_filter';
 import { MAX_KI_REFERENCES } from '../../common/step_types/ki';
@@ -20,7 +20,12 @@ import type {
 } from '../../common/http_api/knowledge_indicators';
 import { kiIdQuery, pickCurrentRevision, REVISION_TIE_WINDOW } from './ki_get';
 
-const TARGET_SOURCE = ['id', 'title', 'governance.lifecycle.status'];
+/** A found KI with the title that labels references to it. */
+export interface FoundKiReferenceTarget extends KiReferenceTarget {
+  title?: string;
+}
+
+const TARGET_SOURCE = ['id', 'title', 'expires_at', 'governance.lifecycle.status'];
 
 type TargetHit = estypes.SearchHit<KiDocument>;
 
@@ -163,7 +168,7 @@ export const findReferenceTargets = async (
     preferredIndex?: string;
     abortSignal?: AbortSignal;
   }
-): Promise<Record<string, KiReferenceTarget>> => {
+): Promise<Record<string, FoundKiReferenceTarget>> => {
   const kiIds = [
     ...new Set(
       (references ?? []).flatMap((reference) => {
@@ -178,7 +183,7 @@ export const findReferenceTargets = async (
 
   const search = dest.type === 'data_stream' ? searchDataStream : searchIndex;
   const hits = await search(esClient, dest, kiIds, spaceId, abortSignal);
-  const targets: Record<string, KiReferenceTarget> = {};
+  const targets: Record<string, FoundKiReferenceTarget> = {};
   const preferredFirst = [
     ...hits.filter(({ _index }) => _index === preferredIndex),
     ...hits.filter(({ _index }) => _index !== preferredIndex),
@@ -192,11 +197,11 @@ export const findReferenceTargets = async (
     if (targets[uri]) {
       continue;
     }
-    const status = document ? readKiDocumentLifecycleStatus(document) : undefined;
+    const lifecycleStatus = document ? readKiDocumentLifecycleStatus(document) : undefined;
     targets[uri] = {
       index: _index,
+      status: resolveKiStatus(lifecycleStatus, document?.expires_at),
       ...(typeof document?.title === 'string' && { title: document.title }),
-      ...(status !== undefined && { status }),
     };
   }
   return targets;

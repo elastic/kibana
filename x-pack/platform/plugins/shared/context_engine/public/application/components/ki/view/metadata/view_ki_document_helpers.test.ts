@@ -11,7 +11,10 @@ import {
   LAST_SEEN_AT_ATTRIBUTE,
   RELATIONSHIP_KEY_ATTRIBUTE,
 } from '../../../../../../common/dreaming';
-import type { KiDocument } from '../../../../../../common/http_api/knowledge_indicators';
+import type {
+  KiDocument,
+  KiReferenceView,
+} from '../../../../../../common/http_api/knowledge_indicators';
 import {
   documentAttributesToRows,
   formatKiJsonValueAsString,
@@ -144,182 +147,23 @@ describe('groupKiReferences', () => {
     expect(groupKiReferences([])).toEqual([]);
   });
 
-  it('groups references by relation in a fixed order', () => {
-    expect(
-      groupKiReferences([
-        { uri: 'ki://old', relation: 'supersedes' },
-        { uri: 'ki://a', relation: 'relates_to', description: 'from' },
-        { uri: 'trace://t1', relation: 'derived_from' },
-        { uri: 'ki://m1', relation: 'derived_from' },
-        { uri: 'conversation://c1', relation: 'derived_from' },
-        { uri: 'ki://b', relation: 'relates_to', description: 'to' },
-      ])
-    ).toEqual([
-      {
-        relation: 'derived_from',
-        items: [
-          { kind: 'other', uri: 'trace://t1' },
-          { kind: 'ki', id: 'm1', uri: 'ki://m1', linkable: true },
-          { kind: 'conversation', id: 'c1', uri: 'conversation://c1' },
-        ],
-      },
-      {
-        relation: 'relates_to',
-        items: [
-          { kind: 'ki', id: 'a', uri: 'ki://a', linkable: true },
-          { kind: 'ki', id: 'b', uri: 'ki://b', linkable: true },
-        ],
-      },
-      {
-        relation: 'supersedes',
-        items: [{ kind: 'ki', id: 'old', uri: 'ki://old', linkable: true }],
-      },
-    ]);
-  });
+  it('groups references by relation in a fixed order, other last', () => {
+    const old: KiReferenceView = { uri: 'ki://old', relation: 'supersedes', kind: 'ki', id: 'old' };
+    const index: KiReferenceView = { uri: 'index://logs-*', relation: 'other', kind: 'other' };
+    const trace: KiReferenceView = { uri: 'trace://t1', relation: 'derived_from', kind: 'other' };
+    const related: KiReferenceView = { uri: 'ki://a', relation: 'relates_to', kind: 'ki', id: 'a' };
+    const memory: KiReferenceView = {
+      uri: 'ki://m1',
+      relation: 'derived_from',
+      kind: 'ki',
+      id: 'm1',
+    };
 
-  it('skips references without a uri', () => {
-    expect(groupKiReferences([{ relation: 'derived_from' }, { relation: 'relates_to' }])).toEqual(
-      []
-    );
-  });
-
-  it('puts references without a known relation in a trailing other group', () => {
-    expect(
-      groupKiReferences([
-        { uri: 'ki://a', relation: 'unknown' },
-        { uri: 'index://logs-*' },
-        { uri: 'ki://b', relation: 'relates_to' },
-      ])
-    ).toEqual([
-      { relation: 'relates_to', items: [{ kind: 'ki', id: 'b', uri: 'ki://b', linkable: true }] },
-      {
-        relation: 'other',
-        items: [
-          { kind: 'ki', id: 'a', uri: 'ki://a', linkable: true },
-          { kind: 'other', uri: 'index://logs-*' },
-        ],
-      },
-    ]);
-  });
-
-  it('skips references whose uri is not a string', () => {
-    const references = [
-      { uri: ['ki://a', 'ki://b'] },
-      { uri: ['ki://c'], relation: 'relates_to' },
-      { uri: 'ki://d', relation: 'relates_to' },
-    ] as unknown as KiDocument['references'];
-
-    expect(groupKiReferences(references)).toEqual([
-      { relation: 'relates_to', items: [{ kind: 'ki', id: 'd', uri: 'ki://d', linkable: true }] },
-    ]);
-  });
-
-  it('ignores null reference entries', () => {
-    expect(groupKiReferences([null, { uri: 'ki://a', relation: 'relates_to' }])).toEqual([
-      { relation: 'relates_to', items: [{ kind: 'ki', id: 'a', uri: 'ki://a', linkable: true }] },
-    ]);
-  });
-
-  it('labels KIs with the current title of their target, then the stored label', () => {
-    expect(
-      groupKiReferences(
-        [
-          { uri: 'ki://renamed', relation: 'relates_to', description: 'Old name' },
-          { uri: 'ki://untitled', relation: 'relates_to', description: 'Stored name' },
-          { uri: 'ki://legacy', relation: 'relates_to', description: 'to' },
-          { uri: 'ki://fact', relation: 'derived_from', description: 'to' },
-        ],
-        {
-          'ki://renamed': { index: 'backing-2', title: 'New name' },
-          'ki://untitled': { index: 'backing-1' },
-          'ki://legacy': { index: 'backing-1' },
-          'ki://fact': { index: 'backing-1' },
-        }
-      )
-    ).toEqual([
-      {
-        relation: 'derived_from',
-        items: [
-          {
-            kind: 'ki',
-            id: 'fact',
-            uri: 'ki://fact',
-            description: 'to',
-            linkable: true,
-            index: 'backing-1',
-          },
-        ],
-      },
-      {
-        relation: 'relates_to',
-        items: [
-          {
-            kind: 'ki',
-            id: 'renamed',
-            uri: 'ki://renamed',
-            description: 'New name',
-            linkable: true,
-            index: 'backing-2',
-          },
-          {
-            kind: 'ki',
-            id: 'untitled',
-            uri: 'ki://untitled',
-            description: 'Stored name',
-            linkable: true,
-            index: 'backing-1',
-          },
-          { kind: 'ki', id: 'legacy', uri: 'ki://legacy', linkable: true, index: 'backing-1' },
-        ],
-      },
-    ]);
-  });
-
-  it('ignores a blank title or label', () => {
-    expect(
-      groupKiReferences([{ uri: 'ki://a', relation: 'relates_to', description: '  ' }], {
-        'ki://a': { index: 'backing-1', title: ' ' },
-      })
-    ).toEqual([
-      {
-        relation: 'relates_to',
-        items: [{ kind: 'ki', id: 'a', uri: 'ki://a', linkable: true, index: 'backing-1' }],
-      },
-    ]);
-  });
-
-  it('does not link KIs whose target is deleted or not found', () => {
-    expect(
-      groupKiReferences(
-        [
-          { uri: 'ki://gone', relation: 'supersedes', description: 'Gone' },
-          { uri: 'ki://missing', relation: 'supersedes', description: 'Missing' },
-        ],
-        {
-          'ki://gone': { index: 'backing-1', title: 'Gone', status: 'deleted' },
-        }
-      )
-    ).toEqual([
-      {
-        relation: 'supersedes',
-        items: [
-          {
-            kind: 'ki',
-            id: 'gone',
-            uri: 'ki://gone',
-            description: 'Gone',
-            linkable: false,
-            index: 'backing-1',
-          },
-          {
-            kind: 'ki',
-            id: 'missing',
-            uri: 'ki://missing',
-            description: 'Missing',
-            linkable: false,
-          },
-        ],
-      },
+    expect(groupKiReferences([old, index, trace, related, memory])).toEqual([
+      { relation: 'derived_from', items: [trace, memory] },
+      { relation: 'relates_to', items: [related] },
+      { relation: 'supersedes', items: [old] },
+      { relation: 'other', items: [index] },
     ]);
   });
 });

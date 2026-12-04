@@ -12,8 +12,9 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import React from 'react';
 import type {
-  KiDocument,
   KiReferenceTarget,
+  KiReferenceView,
+  KiReferenceViewRelation,
 } from '../../../../../../common/http_api/knowledge_indicators';
 import { useSelectedKi } from '../../../../hooks/use_selected_ki';
 import { groupKiReferences } from './view_ki_document_helpers';
@@ -27,10 +28,28 @@ jest.mock('../../../../hooks/use_selected_ki', () => ({
 
 const mockUseSelectedKi = jest.mocked(useSelectedKi);
 
-const renderSection = (
-  document: KiDocument,
-  referenceTargets?: Record<string, KiReferenceTarget>
-) => {
+const ACTIVE: KiReferenceTarget = { index: 'my-index', status: 'active' };
+
+const kiReference = (
+  id: string,
+  relation: KiReferenceViewRelation,
+  { label, target = ACTIVE }: { label?: string; target?: KiReferenceTarget | null } = {}
+): KiReferenceView => ({
+  uri: `ki://${id}`,
+  relation,
+  kind: 'ki',
+  id,
+  ...(label !== undefined && { label }),
+  ...(target !== null && { target }),
+});
+
+const otherReference = (
+  uri: string,
+  relation: KiReferenceViewRelation,
+  label?: string
+): KiReferenceView => ({ uri, relation, kind: 'other', ...(label !== undefined && { label }) });
+
+const renderSection = (references: KiReferenceView[]) => {
   const services = coreMock.createStart();
   jest
     .spyOn(services.application, 'getUrlForApp')
@@ -40,9 +59,7 @@ const renderSection = (
     <I18nProvider>
       <EuiProvider>
         <KibanaContextProvider services={services}>
-          <ViewKiReferencesSection
-            groups={groupKiReferences(document.references, referenceTargets)}
-          />
+          <ViewKiReferencesSection groups={groupKiReferences(references)} />
         </KibanaContextProvider>
       </EuiProvider>
     </I18nProvider>
@@ -60,12 +77,10 @@ describe('ViewKiReferencesSection', () => {
   });
 
   it('renders derived_from ki sources as links and other sources as plain text', () => {
-    renderSection({
-      references: [
-        { uri: 'trace://t1', relation: 'derived_from' },
-        { uri: 'ki://m1', relation: 'derived_from' },
-      ],
-    });
+    renderSection([
+      otherReference('trace://t1', 'derived_from'),
+      kiReference('m1', 'derived_from'),
+    ]);
 
     const list = screen.getByTestId('contextViewKiReferencesList');
     expect(within(list).getByText('Created from')).toBeInTheDocument();
@@ -78,15 +93,15 @@ describe('ViewKiReferencesSection', () => {
   });
 
   it('links an Agent Builder conversation source to the conversation', () => {
-    renderSection({
-      references: [
-        {
-          uri: 'conversation://conv-1',
-          relation: 'derived_from',
-          description: 'The conversation where this memory was recorded.',
-        },
-      ],
-    });
+    renderSection([
+      {
+        uri: 'conversation://conv-1',
+        relation: 'derived_from',
+        kind: 'conversation',
+        id: 'conv-1',
+        label: 'The conversation where this memory was recorded.',
+      },
+    ]);
 
     const link = screen.getByTestId('contextViewKiReferenceLink');
     expect(link).toHaveAttribute('href', '/app/agent_builder/conversations/conv-1');
@@ -97,12 +112,10 @@ describe('ViewKiReferencesSection', () => {
   });
 
   it('renders session and dashboard derived_from sources as plain text', () => {
-    renderSection({
-      references: [
-        { uri: 'session://s1/turn-1', relation: 'derived_from' },
-        { uri: 'dashboard://d1', relation: 'derived_from' },
-      ],
-    });
+    renderSection([
+      otherReference('session://s1/turn-1', 'derived_from'),
+      otherReference('dashboard://d1', 'derived_from'),
+    ]);
 
     const list = screen.getByTestId('contextViewKiReferencesList');
     expect(within(list).getByText('session')).toBeInTheDocument();
@@ -113,9 +126,7 @@ describe('ViewKiReferencesSection', () => {
   });
 
   it('renders workflow reference with scheme label and link', () => {
-    renderSection({
-      references: [{ uri: 'workflow://my-wf', relation: 'derived_from' }],
-    });
+    renderSection([otherReference('workflow://my-wf', 'derived_from')]);
 
     const list = screen.getByTestId('contextViewKiReferencesList');
     expect(within(list).getByText('workflow')).toBeInTheDocument();
@@ -127,9 +138,7 @@ describe('ViewKiReferencesSection', () => {
 
   it('renders Dreaming label for a dreaming workflow reference', () => {
     const dreamingWorkflowId = 'system-context-engine-dreaming-ai-index-1';
-    renderSection({
-      references: [{ uri: `workflow://${dreamingWorkflowId}`, relation: 'derived_from' }],
-    });
+    renderSection([otherReference(`workflow://${dreamingWorkflowId}`, 'derived_from')]);
 
     const list = screen.getByTestId('contextViewKiReferencesList');
     expect(within(list).getByRole('link', { name: 'Dreaming' })).toHaveAttribute(
@@ -139,16 +148,8 @@ describe('ViewKiReferencesSection', () => {
     expect(within(list).queryByText('workflow')).not.toBeInTheDocument();
   });
 
-  it('links workflow reference with description to the workflow', () => {
-    renderSection({
-      references: [
-        {
-          uri: 'workflow://my-wf',
-          relation: 'derived_from',
-          description: 'Source workflow',
-        },
-      ],
-    });
+  it('links workflow reference with a label to the workflow', () => {
+    renderSection([otherReference('workflow://my-wf', 'derived_from', 'Source workflow')]);
 
     const link = screen.getByTestId('contextViewKiReferenceLink');
     expect(link).toHaveAttribute('href', '/app/workflows/my-wf');
@@ -158,60 +159,53 @@ describe('ViewKiReferencesSection', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('calls selectKi with the referenced id and current index when a link is clicked', () => {
-    renderSection({
-      references: [{ uri: 'ki://target-ki', relation: 'relates_to', description: 'from' }],
-    });
-
-    fireEvent.click(screen.getByTestId('contextViewKiReferenceLink'));
-    expect(mockSelectKi).toHaveBeenCalledWith({ id: 'target-ki', index: 'my-index' });
-    expect(
-      within(screen.getByTestId('contextViewKiReferenceLink')).getByText('target-ki')
-    ).toBeInTheDocument();
-  });
-
-  it('labels a KI with its current title and opens it in its own index', () => {
-    renderSection(
-      {
-        references: [{ uri: 'ki://target-ki', relation: 'relates_to', description: 'Old name' }],
-      },
-      { 'ki://target-ki': { index: 'other-backing-index', title: 'New name' } }
-    );
+  it('labels a KI and opens it in its own index', () => {
+    renderSection([
+      kiReference('target-ki', 'relates_to', {
+        label: 'New name',
+        target: { index: 'other-backing-index', status: 'active' },
+      }),
+    ]);
 
     const link = screen.getByTestId('contextViewKiReferenceLink');
     expect(within(link).getByText('New name')).toBeInTheDocument();
+    expect(screen.queryByTestId('contextViewKiReferenceStatus')).not.toBeInTheDocument();
     fireEvent.click(link);
     expect(mockSelectKi).toHaveBeenCalledWith({ id: 'target-ki', index: 'other-backing-index' });
   });
 
-  it('renders KIs that are deleted or not found as plain text', () => {
-    renderSection(
-      {
-        references: [
-          { uri: 'ki://gone', relation: 'supersedes', description: 'Gone fact' },
-          { uri: 'ki://missing', relation: 'supersedes', description: 'Missing fact' },
-        ],
-      },
-      {
-        'ki://gone': { index: 'my-index', title: 'Gone fact', status: 'deleted' },
-      }
-    );
+  it('links a deleted KI and marks it deleted', () => {
+    renderSection([
+      kiReference('gone', 'supersedes', {
+        label: 'Gone fact',
+        target: { index: 'my-index', status: 'deleted' },
+      }),
+    ]);
 
-    expect(screen.getByText('Gone fact')).toBeInTheDocument();
-    expect(screen.getByText('Missing fact')).toBeInTheDocument();
-    expect(screen.queryByTestId('contextViewKiReferenceLink')).not.toBeInTheDocument();
+    const link = screen.getByTestId('contextViewKiReferenceLink');
+    expect(within(link).getByText('Gone fact')).toBeInTheDocument();
+    expect(screen.getByTestId('contextViewKiReferenceStatus')).toHaveTextContent('deleted');
+    fireEvent.click(link);
+    expect(mockSelectKi).toHaveBeenCalledWith({ id: 'gone', index: 'my-index' });
   });
 
-  it('shows a session turn labelled with a date as a conversation turn', () => {
-    renderSection({
-      references: [
-        {
-          uri: 'session://s1/turn-1',
-          relation: 'derived_from',
-          description: '2026-01-15T12:00:00.000Z',
-        },
-      ],
-    });
+  it('renders a KI that was not found as plain text', () => {
+    renderSection([kiReference('missing', 'supersedes', { label: 'Missing fact', target: null })]);
+
+    expect(screen.getByText('Missing fact')).toBeInTheDocument();
+    expect(screen.queryByTestId('contextViewKiReferenceLink')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('contextViewKiReferenceStatus')).not.toBeInTheDocument();
+  });
+
+  it('shows a session turn as a conversation turn with its date', () => {
+    renderSection([
+      {
+        uri: 'session://s1/turn-1',
+        relation: 'derived_from',
+        kind: 'session_turn',
+        date: '2026-01-15T12:00:00.000Z',
+      },
+    ]);
 
     const turn = screen.getByTestId('contextViewKiReferenceSessionTurn');
     expect(turn).toHaveTextContent(/^Conversation turn /);
@@ -223,35 +217,21 @@ describe('ViewKiReferencesSection', () => {
     expect(screen.queryByText('2026-01-15T12:00:00.000Z')).not.toBeInTheDocument();
   });
 
-  it.each(['hello', 'Turn 3'])('shows the uri of a session turn labelled %p', (description) => {
-    renderSection({
-      references: [{ uri: 'session://s1/turn-1', relation: 'derived_from', description }],
-    });
-
-    expect(screen.queryByTestId('contextViewKiReferenceSessionTurn')).not.toBeInTheDocument();
-    expect(screen.queryByText(description)).not.toBeInTheDocument();
-    expect(screen.getByText('s1/turn-1')).toBeInTheDocument();
-  });
-
-  it('falls back to the id when the description is empty', () => {
-    renderSection({
-      references: [{ uri: 'ki://target-ki', relation: 'relates_to', description: '' }],
-    });
+  it('falls back to the id when a KI has no label', () => {
+    renderSection([kiReference('target-ki', 'relates_to')]);
 
     expect(
       within(screen.getByTestId('contextViewKiReferenceLink')).getByText('target-ki')
     ).toBeInTheDocument();
   });
 
-  it('renders the same uri under different custom relations in Other', () => {
+  it('renders the same uri twice in Other without key clashes', () => {
     const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
 
-    renderSection({
-      references: [
-        { uri: 'index://logs-*', relation: 'first' },
-        { uri: 'index://logs-*', relation: 'second' },
-      ],
-    });
+    renderSection([
+      otherReference('index://logs-*', 'other'),
+      otherReference('index://logs-*', 'other'),
+    ]);
 
     expect(
       within(screen.getByTestId('contextViewKiReferencesList')).getAllByText('logs-*')
@@ -263,12 +243,10 @@ describe('ViewKiReferencesSection', () => {
   });
 
   it('shows references without a known relation under Other', () => {
-    renderSection({
-      references: [
-        { uri: 'index://logs-*' },
-        { uri: 'ki://b', relation: 'custom', description: 'custom related' },
-      ],
-    });
+    renderSection([
+      otherReference('index://logs-*', 'other'),
+      kiReference('b', 'other', { label: 'custom related' }),
+    ]);
 
     const list = screen.getByTestId('contextViewKiReferencesList');
     expect(within(list).getByText('Other')).toBeInTheDocument();
@@ -278,9 +256,7 @@ describe('ViewKiReferencesSection', () => {
   });
 
   it('renders non-ki uris as plain text in relates_to', () => {
-    renderSection({
-      references: [{ uri: 'index://logs-*', relation: 'relates_to' }],
-    });
+    renderSection([otherReference('index://logs-*', 'relates_to')]);
 
     const list = screen.getByTestId('contextViewKiReferencesList');
     expect(within(list).getByText('index')).toBeInTheDocument();
@@ -289,12 +265,7 @@ describe('ViewKiReferencesSection', () => {
   });
 
   it('shows the first 3 sources and expands the rest on demand', () => {
-    renderSection({
-      references: ['a', 'b', 'c', 'd', 'e'].map((id) => ({
-        uri: `ki://${id}`,
-        relation: 'derived_from',
-      })),
-    });
+    renderSection(['a', 'b', 'c', 'd', 'e'].map((id) => kiReference(id, 'derived_from')));
 
     expect(screen.getAllByTestId('contextViewKiReferenceLink')).toHaveLength(3);
 
@@ -306,32 +277,15 @@ describe('ViewKiReferencesSection', () => {
   });
 
   it('has no toggle with 3 sources or fewer', () => {
-    renderSection({
-      references: ['a', 'b', 'c'].map((id) => ({ uri: `ki://${id}`, relation: 'derived_from' })),
-    });
+    renderSection(['a', 'b', 'c'].map((id) => kiReference(id, 'derived_from')));
 
     expect(screen.queryByTestId('contextViewKiReferencesToggle')).not.toBeInTheDocument();
   });
 
   it('renders nothing when there are no references', () => {
-    const { container } = renderSection({});
+    const { container } = renderSection([]);
 
     expect(screen.queryByTestId('contextViewKiReferencesSection')).not.toBeInTheDocument();
     expect(container).toBeEmptyDOMElement();
-  });
-
-  it('renders plain text for ki uris when there is no selected index', () => {
-    mockUseSelectedKi.mockReturnValue({
-      selectedKi: { kiId: 'current', index: '' },
-      selectKi: mockSelectKi,
-      clearSelectedKi: jest.fn(),
-    });
-
-    renderSection({
-      references: [{ uri: 'ki://other', relation: 'supersedes' }],
-    });
-
-    expect(screen.getByText('other')).toBeInTheDocument();
-    expect(screen.queryByTestId('contextViewKiReferenceLink')).not.toBeInTheDocument();
   });
 });

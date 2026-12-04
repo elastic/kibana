@@ -110,9 +110,9 @@ describe('findReferenceTargets', () => {
       })
     );
     expect(targets).toEqual({
-      'ki://legacy-1': { index: 'ai-index-idx-a', title: 'Legacy one' },
-      'ki://legacy-2': { index: 'ai-index-idx-a', title: 'Legacy two' },
-      'ki://fact-1': { index: 'ai-index-idx-a', title: 'A fact', status: 'deleted' },
+      'ki://legacy-1': { index: 'ai-index-idx-a', status: 'active', title: 'Legacy one' },
+      'ki://legacy-2': { index: 'ai-index-idx-a', status: 'active', title: 'Legacy two' },
+      'ki://fact-1': { index: 'ai-index-idx-a', status: 'deleted', title: 'A fact' },
     });
   });
 
@@ -131,7 +131,35 @@ describe('findReferenceTargets', () => {
       preferredIndex: 'ai-index-idx-b',
     });
 
-    expect(targets).toEqual({ 'ki://fact-1': { index: 'ai-index-idx-b', title: 'In b' } });
+    expect(targets).toEqual({
+      'ki://fact-1': { index: 'ai-index-idx-b', status: 'active', title: 'In b' },
+    });
+  });
+
+  it('marks an active KI past its expiry as expired', async () => {
+    esClient.search.mockResolvedValue(
+      searchResponse([
+        {
+          _id: 'fact-1',
+          _index: 'ai-index-idx-a',
+          _source: { id: 'fact-1', title: 'Old fact', expires_at: '2000-01-01T00:00:00.000Z' },
+        },
+      ])
+    );
+
+    const targets = await findReferenceTargets(esClient, {
+      dest: INDEX_DEST,
+      spaceId: 'default',
+      references: [{ uri: 'ki://fact-1', relation: 'relates_to' }],
+    });
+
+    expect(esClient.search).toHaveBeenCalledWith(
+      expect.objectContaining({ _source: expect.arrayContaining(['expires_at']) }),
+      expect.anything()
+    );
+    expect(targets).toEqual({
+      'ki://fact-1': { index: 'ai-index-idx-a', status: 'expired', title: 'Old fact' },
+    });
   });
 
   it('collapses data stream revisions by id and picks the current one of each', async () => {
@@ -216,8 +244,16 @@ describe('findReferenceTargets', () => {
     );
     expect(esClient.msearch).not.toHaveBeenCalled();
     expect(targets).toEqual({
-      'ki://entity-a': { index: '.ds-ai-index-ds-sample-000002', title: 'New name' },
-      'ki://entity-b': { index: '.ds-ai-index-ds-sample-000001', title: 'Entity B' },
+      'ki://entity-a': {
+        index: '.ds-ai-index-ds-sample-000002',
+        status: 'active',
+        title: 'New name',
+      },
+      'ki://entity-b': {
+        index: '.ds-ai-index-ds-sample-000001',
+        status: 'active',
+        title: 'Entity B',
+      },
     });
   });
 
@@ -279,8 +315,16 @@ describe('findReferenceTargets', () => {
       })
     );
     expect(targets).toEqual({
-      'ki://entity-a': { index: '.ds-ai-index-ds-sample-000002', title: 'New name' },
-      'ki://legacy-b': { index: '.ds-ai-index-ds-sample-000001', title: 'Entity B' },
+      'ki://entity-a': {
+        index: '.ds-ai-index-ds-sample-000002',
+        status: 'active',
+        title: 'New name',
+      },
+      'ki://legacy-b': {
+        index: '.ds-ai-index-ds-sample-000001',
+        status: 'active',
+        title: 'Entity B',
+      },
     });
   });
 

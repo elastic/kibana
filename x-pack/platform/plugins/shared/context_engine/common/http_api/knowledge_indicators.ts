@@ -8,7 +8,7 @@
 import type { KiJsonValue } from '@kbn/context-engine-common';
 import type { KiStatus } from '../ki_lifecycle_status';
 import type { KiTypeCount } from './ai_indices';
-import type { KiLifecycleStatus, KiReferenceRelation } from '../step_types/ki';
+import type { KiReferenceRelation } from '../step_types/ki';
 
 export interface KiListItem {
   id: string;
@@ -117,22 +117,40 @@ export interface KiDocument {
   permissions?: KiDocumentPermissions;
 }
 
-/** A KI a `ki://` reference points at, as it is now. */
+/** The KI a `ki://` reference points at, as it is now. */
 export interface KiReferenceTarget {
   /** The backing index the KI is stored in. */
   index: string;
-  title?: string;
-  status?: KiLifecycleStatus;
+  status: KiStatus;
 }
+
+/** The stored relation, or `other` when it is missing or unknown. */
+export type KiReferenceViewRelation = KiReferenceRelation | 'other';
+
+interface KiReferenceViewBase {
+  uri: string;
+  relation: KiReferenceViewRelation;
+}
+
+/** A reference of a KI, ready to show. */
+export type KiReferenceView =
+  | (KiReferenceViewBase & {
+      kind: 'ki';
+      id: string;
+      label?: string;
+      /** Left out when the KI is missing or not visible in the current space. */
+      target?: KiReferenceTarget;
+    })
+  | (KiReferenceViewBase & { kind: 'conversation'; id: string; label?: string })
+  | (KiReferenceViewBase & { kind: 'session_turn'; date: string })
+  | (KiReferenceViewBase & { kind: 'other'; label?: string });
 
 export interface GetKiResponse {
   id: string;
+  /** The KI as stored. */
   document: KiDocument;
-  /**
-   * The KIs the document's `ki://` references point at, by URI. A KI that is missing or not
-   * visible in the current space is left out.
-   */
-  reference_targets?: Record<string, KiReferenceTarget>;
+  /** The document's references, in stored order, ready to show. */
+  references: KiReferenceView[];
 }
 
 export interface UpdateKiBody {

@@ -1938,7 +1938,7 @@ describe('ai indices routes', () => {
             type: 'playbook',
             governance: { lifecycle: { status: 'deleted' } },
           },
-          reference_targets: {},
+          references: [],
         },
       });
     });
@@ -1985,12 +1985,12 @@ describe('ai indices routes', () => {
             title: 'Refund playbook',
             content: 'Verify the order first.',
           },
-          reference_targets: {},
+          references: [],
         },
       });
     });
 
-    it('returns the KIs its ki:// references point at, as seen in the space', async () => {
+    it('returns its references labelled from the KIs they point at, as seen in the space', async () => {
       aiIndexService.get.mockResolvedValue(aiIndexItem);
       esSearch
         .mockResolvedValueOnce({
@@ -2053,9 +2053,17 @@ describe('ai indices routes', () => {
       );
       expect(response.ok).toHaveBeenCalledWith({
         body: expect.objectContaining({
-          reference_targets: {
-            'ki://entity-a': { index: 'other-backing-index', title: 'Team Search' },
-          },
+          references: [
+            {
+              uri: 'ki://entity-a',
+              relation: 'relates_to',
+              kind: 'ki',
+              id: 'entity-a',
+              label: 'Team Search',
+              target: { index: 'other-backing-index', status: 'active' },
+            },
+            { uri: 'session://conversation-1/turn-1', relation: 'derived_from', kind: 'other' },
+          ],
         }),
       });
     });
@@ -2111,7 +2119,16 @@ describe('ai indices routes', () => {
       expect(response.ok).toHaveBeenCalledWith({
         body: expect.objectContaining({
           id: 'relationship-1',
-          reference_targets: { 'ki://entity-a': { index: kiBackingIndex, title: 'Team Search' } },
+          references: [
+            {
+              uri: 'ki://entity-a',
+              relation: 'relates_to',
+              kind: 'ki',
+              id: 'entity-a',
+              label: 'Team Search',
+              target: { index: kiBackingIndex, status: 'active' },
+            },
+          ],
         }),
       });
     });
@@ -2147,7 +2164,7 @@ describe('ai indices routes', () => {
             type: 'playbook',
             governance: { lifecycle: { status: 'deleted' } },
           },
-          reference_targets: {},
+          references: [],
         },
       });
     });
