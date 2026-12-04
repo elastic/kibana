@@ -17,6 +17,7 @@ import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { KibanaRenderContextProvider } from '@kbn/react-kibana-context-render';
 import { isEqual } from 'lodash';
 import { RootDragDropProvider } from '@kbn/dom-drag-drop';
+import { apiPublishesResolvedTimeRange } from '@kbn/presentation-publishing';
 import type {
   TypedLensSerializedState,
   LensState,
@@ -238,6 +239,11 @@ const EditLensConfiguration: FC<
         ? datasourceState.initialContext
         : undefined,
     visualizationType: attributes.visualizationType,
+    // A parent that publishes a resolved range pins the session and its reference time. Starting a
+    // new session here would move "now" for every panel and break replayed dashboards.
+    isSearchSessionManagedByHost: () =>
+      apiPublishesResolvedTimeRange(parentApi) &&
+      parentApi.resolvedTimeRange$.getValue() !== undefined,
   };
   const lensStore: LensRootStore = makeConfigureStore(
     storeDeps,

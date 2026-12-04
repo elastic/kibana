@@ -1449,6 +1449,11 @@ export interface LensStoreDeps {
   initialStateFromLocator?: MainHistoryLocationState['payload'];
   embeddableEditorIncomingState?: EmbeddableEditorState;
   visualizationType?: string;
+  /**
+   * Returns true when the host owns the search session and its time range (e.g. a dashboard
+   * replaying cached results), so the store must not start a new session to refresh relative time.
+   */
+  isSearchSessionManagedByHost?: () => boolean;
 }
 
 export type TableInspectorAdapter = Record<string, Datatable>;

@@ -16,7 +16,7 @@ import {
   getLensInternalApiMock,
   makeEmbeddableServices,
 } from './mocks';
-import { BehaviorSubject, filter, firstValueFrom } from 'rxjs';
+import { BehaviorSubject, filter, firstValueFrom, skip } from 'rxjs';
 import type { AggregateQuery, Filter, Query, TimeRange } from '@kbn/es-query';
 import type {
   LensDocument,
@@ -80,6 +80,7 @@ async function expectRerenderOnDataLoader(
     parentApiOverrides,
     servicesOverrides,
     internalApiOverrides,
+    apiOverrides,
   }: {
     parentApiOverrides?: Partial<
       {
@@ -92,6 +93,7 @@ async function expectRerenderOnDataLoader(
     >;
     internalApiOverrides?: Partial<LensInternalApi>;
     servicesOverrides?: Partial<LensEmbeddableStartServices>;
+    apiOverrides?: Partial<LensApi>;
   } = {}
 ): Promise<void> {
   const parentApi = {
@@ -107,6 +109,7 @@ async function expectRerenderOnDataLoader(
   };
   const api: LensApi = {
     ...getLensApiMock(),
+    ...apiOverrides,
     parentApi,
   };
   const getState = jest.fn(() => runtimeState);
@@ -216,6 +219,67 @@ describe('Data Loader', () => {
       });
       return 'attributes';
     });
+  });
+
+  it('should use the parent resolved time range when reloading for an attributes change', async () => {
+    const resolvedTimeRange: TimeRange = {
+      from: '2026-01-01T00:00:00.000Z',
+      to: '2026-01-01T00:15:00.000Z',
+      mode: 'absolute',
+    };
+    await expectRerenderOnDataLoader(
+      async ({ internalApi }) => {
+        // only look at the params produced by the attributes reload, not the initial load
+        const timeRanges: Array<TimeRange | undefined> = [];
+        const subscription = internalApi.expressionParams$.pipe(skip(1)).subscribe((params) => {
+          timeRanges.push(params?.searchContext?.timeRange);
+        });
+        (internalApi.attributes$ as BehaviorSubject<LensDocument | undefined>).next({
+          ...internalApi.attributes$.getValue(),
+          title: faker.lorem.word(),
+        });
+        // the reload is debounced
+        jest.advanceTimersByTime(200);
+        await waitFor(() => expect(timeRanges.length).toBeGreaterThan(0));
+        subscription.unsubscribe();
+        expect(timeRanges).toEqual(timeRanges.map(() => resolvedTimeRange));
+        return 'attributes';
+      },
+      { attributes: getLensAttributesMock() },
+      {
+        parentApiOverrides: {
+          ...createUnifiedSearchApi(undefined, undefined, { from: 'now-15m', to: 'now' }),
+          resolvedTimeRange$: new BehaviorSubject<TimeRange | undefined>(resolvedTimeRange),
+        } as never,
+        // no panel-level range, so the parent's range applies
+        apiOverrides: { timeRange$: new BehaviorSubject<TimeRange | undefined>(undefined) },
+      }
+    );
+  });
+
+  it('should fall back to the parent time range when no resolved range is published', async () => {
+    const parentTimeRange: TimeRange = { from: 'now-15m', to: 'now' };
+    await expectRerenderOnDataLoader(
+      async ({ internalApi }) => {
+        (internalApi.attributes$ as BehaviorSubject<LensDocument | undefined>).next({
+          ...internalApi.attributes$.getValue(),
+          title: faker.lorem.word(),
+        });
+        // the reload is debounced
+        jest.advanceTimersByTime(200);
+        await waitFor(() =>
+          expect(internalApi.expressionParams$.getValue()?.searchContext).toEqual(
+            expect.objectContaining({ timeRange: parentTimeRange })
+          )
+        );
+        return 'attributes';
+      },
+      { attributes: getLensAttributesMock() },
+      {
+        parentApiOverrides: createUnifiedSearchApi(undefined, undefined, parentTimeRange),
+        apiOverrides: { timeRange$: new BehaviorSubject<TimeRange | undefined>(undefined) },
+      }
+    );
   });
 
   it('should re-render when dashboard view/edit mode changes if drilldowns are set', async () => {

@@ -22,8 +22,10 @@ import type { LensApi } from '@kbn/lens-common-2';
 import {
   apiPublishesApproximation,
   apiPublishesProjectRouting,
+  apiPublishesResolvedTimeRange,
   apiPublishesUnifiedSearch,
   fetch$,
+  selectTimeRange,
   type FetchContext,
 } from '@kbn/presentation-publishing';
 import fastIsEqual from 'fast-deep-equal';
@@ -111,7 +113,15 @@ function getSearchContext(parentApi: unknown) {
   return {
     filters: unifiedSearch$.filters$.getValue(),
     query: unifiedSearch$.query$.getValue(),
-    timeRange: unifiedSearch$.timeRange$.getValue(),
+    // Reloads that do not come from `fetch$` (attributes, refId, overrides, theme) must use the
+    // parent's resolved range too, or the panel drifts from its siblings during a replayed load.
+    timeRange: selectTimeRange({
+      local: undefined,
+      parent: unifiedSearch$.timeRange$.getValue(),
+      resolvedParent: apiPublishesResolvedTimeRange(parentApi)
+        ? parentApi.resolvedTimeRange$.getValue()
+        : undefined,
+    }),
     timeslice: unifiedSearch$.timeslice$?.getValue(),
     esqlVariables: apiPublishesESQLVariables(parentApi)
       ? parentApi.esqlVariables$.getValue()
