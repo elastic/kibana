@@ -155,6 +155,33 @@ describe('Calculate risk scores with ESQL', () => {
       );
     });
 
+    it.each([true, false])(
+      'selects available resolution inputs when findingsOnly=%s',
+      (findingsOnly) => {
+        const query = getResolutionScoreESQLByRange(
+          EntityType.user,
+          { upper: 'user:target' },
+          'run-1',
+          500,
+          100,
+          '.alerts-security.alerts-default',
+          'lookup-index',
+          {
+            spaceId: 'default',
+            ruleId: 'rule',
+            createdAt: '2026-01-01',
+            start: '2026-01-02',
+            end: '2026-01-03',
+            asOf: '2026-01-03',
+            findingsOnly,
+          }
+        );
+        expect(query).toContain('FROM .rule-events');
+        expect(query.includes('FROM .alerts-security.alerts-default')).toBe(!findingsOnly);
+        expect(query).toContain('LOOKUP JOIN lookup-index ON entity_id');
+      }
+    );
+
     it('omits the lower bound on the first page of resolution groups', () => {
       const query = getResolutionScoreESQLByRange(
         EntityType.user,

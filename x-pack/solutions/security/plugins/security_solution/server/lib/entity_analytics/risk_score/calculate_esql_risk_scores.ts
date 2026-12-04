@@ -316,6 +316,7 @@ export const getResolutionScoreESQLByIds = (
  * page's LIMIT from a current group.
  */
 export interface FindingRiskScope {
+  findingsOnly?: boolean;
   spaceId: string;
   ruleId: string;
   createdAt: string;
@@ -436,7 +437,7 @@ const buildResolutionScoreESQL = ({
              kibana.alert.uuid = _id, event.kind = "policy_finding"
       | KEEP entity_id, time, _index, kibana.alert.risk_score, kibana.alert.rule.name,
              kibana.alert.rule.uuid, kibana.alert.uuid, event.kind`;
-    source = `FROM (${nativeRows}), (${findings})`;
+    source = findingScope.findingsOnly ? findings : `FROM (${nativeRows}), (${findings})`;
   }
   const query = /* esql */ `
   SET unmapped_fields="nullify";

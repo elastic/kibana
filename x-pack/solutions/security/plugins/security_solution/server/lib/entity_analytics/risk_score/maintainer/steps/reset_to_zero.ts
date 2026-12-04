@@ -33,6 +33,7 @@ export interface ResetToZeroDependencies {
   crudClient: EntityUpdateClient;
   watchlistConfigs: Map<string, WatchlistObject>;
   calculationRunId: string;
+  resetBaseScores?: boolean;
   now: string;
 }
 
@@ -59,6 +60,7 @@ export const resetToZero = async ({
   crudClient,
   watchlistConfigs,
   calculationRunId,
+  resetBaseScores = true,
   now,
 }: ResetToZeroDependencies): Promise<ResetToZeroSummary> => {
   const { alias } = await getIndexPatternDataStream(spaceId);
@@ -123,7 +125,7 @@ export const resetToZero = async ({
     }, []);
   };
 
-  const baseEntityIds = await getStaleEntityIds('base');
+  const baseEntityIds = resetBaseScores ? await getStaleEntityIds('base') : [];
   const resolutionEntityIds = await getStaleEntityIds('resolution');
   const allEntityIds = [...new Set([...baseEntityIds, ...resolutionEntityIds])];
 

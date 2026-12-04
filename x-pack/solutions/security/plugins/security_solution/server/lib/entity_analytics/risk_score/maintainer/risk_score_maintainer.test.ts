@@ -57,20 +57,27 @@ describe('createRiskScoreMaintainer run', () => {
     entityCreationsFailed: 0,
   };
 
-  const runMaintainer = async () => {
+  const runMaintainer = async (aiPolicyFindingRisk = false) => {
     const getStartServices = jest.fn().mockResolvedValue([
       {
         elasticsearch: { client: { asInternalUser: esClient } },
         uiSettings: { asScopedToClient: jest.fn() },
       },
       {
+        alertingVTwo: {
+          getRulesClientWithRequestInSpace: jest.fn().mockResolvedValue({
+            getRules: jest
+              .fn()
+              .mockResolvedValue({ items: [{ created_at: '2026-01-01T00:00:00Z' }], errors: [] }),
+          }),
+        },
         licensing: { getLicense: jest.fn().mockResolvedValue({ hasAtLeast: () => true }) },
       },
     ]);
     const deps = {
       getStartServices,
       entityAnalyticsConfig: {},
-      experimentalFeatures: {},
+      experimentalFeatures: { aiPolicyFindingRisk },
       kibanaVersion: '9.6.0',
       logger,
       auditLogger: undefined,
@@ -82,6 +89,7 @@ describe('createRiskScoreMaintainer run', () => {
     await maintainer.run({
       status: { metadata: { namespace: 'default' }, state: {} },
       crudClient,
+      esClient,
       signal: abortController.signal,
       telemetry: { report: jest.fn() },
       setCustomTaskRunEventFields: jest.fn(),
@@ -136,6 +144,39 @@ describe('createRiskScoreMaintainer run', () => {
       callOrder.push(`refresh:${index}`);
       return {};
     }) as unknown as typeof esClient.indices.refresh);
+  });
+
+  describe('when the alerts index is missing', () => {
+    beforeEach(() => {
+      esClient.indices.exists.mockResolvedValue(false);
+      jest.mocked(getConfiguration).mockResolvedValue({
+        identifierType: 'user',
+        range: { start: 'now-30d', end: 'now' },
+      } as Awaited<ReturnType<typeof getConfiguration>>);
+    });
+
+    it('scores user resolution from findings and resets only resolution scores', async () => {
+      await runMaintainer(true);
+      expect(scoreBaseEntities).not.toHaveBeenCalled();
+      expect(runResolutionScoringStep).toHaveBeenCalledWith(
+        expect.objectContaining({ findingScope: expect.objectContaining({ findingsOnly: true }) })
+      );
+      expect(resetToZero).toHaveBeenCalledWith(expect.objectContaining({ resetBaseScores: false }));
+    });
+
+    it('leaves scores alone when finding risk is disabled', async () => {
+      await runMaintainer();
+      expect(scoreBaseEntities).not.toHaveBeenCalled();
+      expect(runResolutionScoringStep).not.toHaveBeenCalled();
+      expect(resetToZero).not.toHaveBeenCalled();
+    });
+
+    it('preserves scores if the findings-only query fails', async () => {
+      jest.mocked(runResolutionScoringStep).mockRejectedValueOnce(new Error('incomplete read'));
+      await runMaintainer(true);
+      expect(runResolutionScoringStep).toHaveBeenCalled();
+      expect(resetToZero).not.toHaveBeenCalled();
+    });
   });
 
   it('does not wait for entity store refreshes on base and resolution writes', async () => {

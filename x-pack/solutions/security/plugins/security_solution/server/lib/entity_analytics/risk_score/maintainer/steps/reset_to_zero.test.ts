@@ -54,6 +54,27 @@ describe('resetToZero (maintainer)', () => {
     jest.clearAllMocks();
   });
 
+  it('checks only stale resolution scores when the base pass was skipped', async () => {
+    const query = jest.mocked(esClient.esql.query);
+    query.mockResolvedValue({ columns: [], values: [], took: 0 });
+    await resetToZero({
+      esClient,
+      writer,
+      spaceId: 'default',
+      entityType: EntityType.user,
+      logger,
+      crudClient,
+      calculationRunId: 'run-id-1',
+      now,
+      watchlistConfigs: emptyWatchlistConfigs,
+      resetBaseScores: false,
+    });
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query).toHaveBeenCalledWith({
+      query: expect.stringContaining('WHERE score_type == "resolution"'),
+    });
+  });
+
   it('writes zero scores with entity.id identifier field', async () => {
     (esClient.esql.query as jest.Mock)
       .mockResolvedValueOnce({
