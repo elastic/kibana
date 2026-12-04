@@ -195,11 +195,11 @@ interface ConversationInputProps {
 }
 
 // A steer carries text only.
-const imageInSteerMessage = i18n.translate(
-  'xpack.agentBuilder.conversationInput.steer.imageNotSent',
+const fileInSteerMessage = i18n.translate(
+  'xpack.agentBuilder.conversationInput.steer.fileNotSent',
   {
     defaultMessage:
-      "Images can't be sent to a running agent. Remove the image, or wait for the agent to finish.",
+      "Files can't be sent to a running agent. Remove the file, or wait for the agent to finish.",
   }
 );
 const steerTooLongMessage = i18n.translate('xpack.agentBuilder.conversationInput.steer.tooLong', {
@@ -207,11 +207,11 @@ const steerTooLongMessage = i18n.translate('xpack.agentBuilder.conversationInput
     'A message to a running agent can be at most {max} characters. Shorten it, or wait for the agent to finish.',
   values: { max: STEER_MESSAGE_MAX_LENGTH },
 });
-const imagePasteWhileRunningMessage = i18n.translate(
-  'xpack.agentBuilder.conversationInput.steer.imagePasteRefused',
+const filePasteWhileRunningMessage = i18n.translate(
+  'xpack.agentBuilder.conversationInput.steer.filePasteRefused',
   {
     defaultMessage:
-      "Images can't be sent to a running agent. Wait for it to finish, then paste the image again.",
+      "Files can't be sent to a running agent. Wait for it to finish, then paste the file again.",
   }
 );
 
@@ -377,8 +377,8 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     addErrorToast,
     messageEditorController,
   });
-  const refuseImagePaste = (): undefined => {
-    addErrorToast(imagePasteWhileRunningMessage);
+  const refuseFilePaste = (): undefined => {
+    addErrorToast(filePasteWhileRunningMessage);
     return undefined;
   };
 
@@ -586,12 +586,12 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       lastEditorContentRef.current = unsent;
       messageEditorControllerRef.current?.setContent(unsent);
     };
-    // Both steer paths carry bounded text only; an image would travel as a bare reference.
+    // Both steer paths carry bounded text only; a file would travel as a bare reference.
     const steerRefusal =
       content.length > STEER_MESSAGE_MAX_LENGTH
         ? steerTooLongMessage
         : messageEditorController.getPlaceholderNames().length > 0
-          ? imageInSteerMessage
+          ? fileInSteerMessage
           : undefined;
 
     // Retry uncertain sends through steering, also after the run ends.
@@ -672,7 +672,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
           ariaLabel={messageEditorAriaLabel}
           data-test-subj="agentBuilderConversationInputEditor"
           onPasteFile={
-            upsertAttachments ? (willSteer ? refuseImagePaste : handlePasteFile) : undefined
+            upsertAttachments ? (willSteer ? refuseFilePaste : handlePasteFile) : undefined
           }
           onUnsupportedFile={upsertAttachments ? handleUnsupportedFile : undefined}
           acceptedFileMimeTypes={acceptedFileMimeTypes}
