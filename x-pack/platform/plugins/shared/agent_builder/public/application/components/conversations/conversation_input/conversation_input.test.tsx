@@ -432,6 +432,29 @@ describe('ConversationInput', () => {
     });
   });
 
+  it('does not steer a busy run with a send that carries a pasted PDF, and gives the text back', () => {
+    mockedUseConversationContext.mockReturnValue({
+      attachments: [{ type: 'binary', origin: 'file-1', description: 'invoice.pdf' }],
+      upsertAttachments: jest.fn(),
+      removeAttachment: jest.fn(),
+      resetAttachments: jest.fn(),
+      isEmbeddedContext: false,
+      conversationActions: {} as never,
+    } as never);
+    editorController.getPlaceholderNames.mockReturnValueOnce(['invoice.pdf']);
+    renderInput(<ConversationInput />);
+
+    fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+    expect(mockSteerIfBusy).toHaveBeenCalledWith('hello agent', {
+      onUnsent: expect.any(Function),
+      steerable: false,
+    });
+    const { onUnsent } = mockSteerIfBusy.mock.calls[0][1];
+    onUnsent('hello agent');
+    expect(editorController.setContent).toHaveBeenCalledWith('hello agent');
+  });
+
   it('retries an unanswered steer through the steer path once the run has ended', async () => {
     mockedUseConversationId.mockReturnValue('conv-1');
     mockIsUnansweredSteer.mockImplementation((message: string) => message === 'hello agent');
@@ -733,6 +756,33 @@ describe('ConversationInput', () => {
         expect(mockSendSteer).not.toHaveBeenCalled();
         expect(editorController.clear).not.toHaveBeenCalled();
         expect(addErrorToast).toHaveBeenCalledTimes(1);
+      });
+
+      it('refuses a PDF paste and says files cannot be sent to a running agent', () => {
+        renderInput(<ConversationInput />);
+
+        const pasted = mockMessageEditorProps.onPasteFile?.(
+          new File(['%PDF'], 'invoice.pdf', { type: 'application/pdf' })
+        );
+
+        expect(pasted).toBeUndefined();
+        expect(handlePasteBinary).not.toHaveBeenCalled();
+        expect(addErrorToast).toHaveBeenCalledWith(
+          "Files can't be sent to a running agent. Wait for it to finish, then paste the file again."
+        );
+      });
+
+      it('keeps the draft and refuses the steer when it holds a pasted PDF', () => {
+        editorController.getPlaceholderNames.mockReturnValueOnce(['invoice.pdf']);
+        renderInput(<ConversationInput />);
+
+        fireEvent.click(screen.getByTestId('mock-message-editor-submit'));
+
+        expect(mockSendSteer).not.toHaveBeenCalled();
+        expect(editorController.clear).not.toHaveBeenCalled();
+        expect(addErrorToast).toHaveBeenCalledWith(
+          "Files can't be sent to a running agent. Remove the file, or wait for the agent to finish."
+        );
       });
 
       it('still uploads a pasted image when skipping the agent', () => {

@@ -9,8 +9,9 @@ import { concat, lastValueFrom, of, switchMap, throwError, toArray } from 'rxjs'
 import type { Observable } from 'rxjs';
 import type { HttpSetup } from '@kbn/core-http-browser';
 import type { ChatEvent } from '@kbn/agent-builder-common';
-import { ChatEventType } from '@kbn/agent-builder-common';
+import { AgentBuilderErrorCode, ChatEventType } from '@kbn/agent-builder-common';
 import { internalApiPath } from '../../../common/constants';
+import { isConversationBusyRejection } from '../../application/hooks/steer_outcome';
 import { EventsService } from '../events';
 import { ChatService } from './chat_service';
 
@@ -151,6 +152,37 @@ describe('ChatService.chat', () => {
 
     expect(error.body).toEqual({ statusCode: 400, message: serverMessage });
     expect(error.response.status).toBe(400);
+    expect(http.post).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails with the busy code when a run holds the conversation, so the send can steer it', async () => {
+    const { http, service } = setup();
+    const busyBody = {
+      statusCode: 409,
+      error: 'Conflict',
+      message: 'Conversation conv-1 already has an execution in progress',
+      attributes: { code: AgentBuilderErrorCode.conversationBusy, active_execution_id: 'exec-0' },
+    };
+    const refused = Object.assign(new Error('Conflict'), {
+      request: {},
+      response: new Response(JSON.stringify(busyBody), { status: 409 }),
+      body: null,
+    });
+    // Core http does not read the body, so the busy code is not visible on the raw error.
+    expect(isConversationBusyRejection(refused)).toBe(false);
+    http.post.mockRejectedValueOnce(refused);
+
+    const error = await lastValueFrom(
+      service.chat({
+        agentId: 'agent-1',
+        conversationId: 'conv-1',
+        executionId: 'exec-1',
+        input: 'hello',
+      })
+    ).catch((e) => e);
+
+    expect(error.response.status).toBe(409);
+    expect(isConversationBusyRejection(error)).toBe(true);
     expect(http.post).toHaveBeenCalledTimes(1);
   });
 });

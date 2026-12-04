@@ -184,6 +184,21 @@ describe('useSendMessageMutation', () => {
     });
   });
 
+  it('removes a sent PDF from the composer and clears only its own stream when the run ends', async () => {
+    const { bindings, source, result } = setup();
+    mockGet.mockResolvedValue(savedConversation([savedUserMessage, started, terminated]));
+    const removeAttachments = jest.fn();
+    const pdf = { type: 'binary', origin: 'file-1', description: 'invoice.pdf' };
+
+    act(() => result.current.mutate({ ...vars, attachments: [pdf], removeAttachments }));
+    await waitFor(() => expect(mockChat).toHaveBeenCalled());
+    act(() => streamToCompletion(source));
+
+    await waitFor(() => expect(bindings.clearPendingMessage).toHaveBeenCalledWith(conversationId));
+    expect(removeAttachments).toHaveBeenCalledWith([pdf]);
+    expect(bindings.clearActiveStream).toHaveBeenCalledWith(conversationId, streamId);
+  });
+
   it('releases the pending message and live events once the refetch has their saved copies', async () => {
     const { bindings, source, result, conversationStreamService } = setup();
     mockGet.mockResolvedValue(savedConversation([savedUserMessage, started, terminated]));
