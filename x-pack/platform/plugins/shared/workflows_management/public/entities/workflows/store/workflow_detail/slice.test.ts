@@ -28,7 +28,7 @@ import {
 } from './slice';
 import { createMockStore } from '../__mocks__/store.mock';
 
-const workflowWithId = (id: string) => ({ id, yaml: 'name: x\nsteps: []\n' } as WorkflowDetailDto);
+const workflowWithId = (id: string) => ({ id, yaml: 'name: x\nsteps: []\n' }) as WorkflowDetailDto;
 
 describe('reference tree runs', () => {
   it('records runs newest last and dedupes by execution id', () => {

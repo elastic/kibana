@@ -303,8 +303,8 @@ export function KeyValueField({
         typed === 'objects'
           ? coerceJsonObject(normalized)
           : typed
-          ? coerceSingleWord(normalized)
-          : normalized,
+            ? coerceSingleWord(normalized)
+            : normalized,
     });
   }, []);
   const onRemove = useCallback((id: number) => {

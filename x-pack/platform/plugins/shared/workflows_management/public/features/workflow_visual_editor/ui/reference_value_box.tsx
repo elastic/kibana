@@ -121,16 +121,16 @@ export function ReferenceValueBox({
   const chipHint = !whole
     ? undefined
     : needsKeepType
-    ? i18n.translate('workflows.stepConfigPanel.referenceBox.textFormHint', {
-        defaultMessage: 'Written as text, so this becomes a string',
-      })
-    : whole.form === 'value'
-    ? i18n.translate('workflows.stepConfigPanel.referenceBox.valueFormHint', {
-        defaultMessage: 'Written as a value, so it keeps its type',
-      })
-    : i18n.translate('workflows.stepConfigPanel.referenceBox.textHint', {
-        defaultMessage: 'Written as text',
-      });
+      ? i18n.translate('workflows.stepConfigPanel.referenceBox.textFormHint', {
+          defaultMessage: 'Written as text, so this becomes a string',
+        })
+      : whole.form === 'value'
+        ? i18n.translate('workflows.stepConfigPanel.referenceBox.valueFormHint', {
+            defaultMessage: 'Written as a value, so it keeps its type',
+          })
+        : i18n.translate('workflows.stepConfigPanel.referenceBox.textHint', {
+            defaultMessage: 'Written as text',
+          });
 
   const content = whole ? (
     <ReferenceChip

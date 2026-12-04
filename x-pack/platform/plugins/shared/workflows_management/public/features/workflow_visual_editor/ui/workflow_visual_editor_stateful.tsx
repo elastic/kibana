@@ -1040,13 +1040,13 @@ export const WorkflowVisualEditorStateful: React.FC<WorkflowVisualEditorStateful
                 defaultMessage: 'Trigger deleted',
               })
             : isFallback
-            ? i18n.translate('workflows.visualEditor.errorRouteRemoved', {
-                defaultMessage: 'Error route removed',
-              })
-            : i18n.translate('workflows.visualEditor.stepDeleted', {
-                defaultMessage: 'Step "{name}" deleted',
-                values: { name: ref.stepName },
-              });
+              ? i18n.translate('workflows.visualEditor.errorRouteRemoved', {
+                  defaultMessage: 'Error route removed',
+                })
+              : i18n.translate('workflows.visualEditor.stepDeleted', {
+                  defaultMessage: 'Step "{name}" deleted',
+                  values: { name: ref.stepName },
+                });
         const toast = notifications.toasts.addSuccess(
           {
             title,

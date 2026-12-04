@@ -138,7 +138,7 @@ export function SettingsEntriesEditor<T extends SettingsEntry>({
 
   const requestDelete = useCallback(
     (field: T) => {
-      const steps = field.name.trim() ? findReferencingSteps?.(field.name.trim()) ?? [] : [];
+      const steps = field.name.trim() ? (findReferencingSteps?.(field.name.trim()) ?? []) : [];
       if (steps.length > 0) {
         setPendingDelete({ field, steps });
         return;

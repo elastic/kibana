@@ -84,7 +84,7 @@ describe('step_form_schema', () => {
           outputSchema: z.unknown(),
           summary: null,
           description: null,
-        } as unknown as ConnectorContractUnion);
+        }) as unknown as ConnectorContractUnion;
 
       it('is a JSON + Liquid code field that stays a string, promoted out of Advanced', () => {
         const source = getStepFormSchema('data.parseJson', [

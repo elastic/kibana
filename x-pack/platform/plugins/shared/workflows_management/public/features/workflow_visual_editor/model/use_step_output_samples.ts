@@ -145,8 +145,8 @@ export const useStepOutputSamples = ({
   const newestFullRun = newestFullRunIndex >= 0 ? runQueries[newestFullRunIndex] : undefined;
   const isFullRunInProgress = Boolean(
     newestFullRun &&
-      !newestFullRun.isError &&
-      (!newestFullRun.data || !isTerminalStatus(newestFullRun.data.status))
+    !newestFullRun.isError &&
+    (!newestFullRun.data || !isTerminalStatus(newestFullRun.data.status))
   );
 
   return { byStep, isFullRunInProgress };

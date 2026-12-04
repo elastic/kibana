@@ -53,7 +53,7 @@ const makeResult = (overrides: Partial<YamlValidationResult>): YamlValidationRes
     endColumn: 1,
     hoverMessage: null,
     ...overrides,
-  } as unknown as YamlValidationResult);
+  }) as unknown as YamlValidationResult;
 
 /** A fake `IStandaloneCodeEditor` exposing just `getModel`/`setModel`/`onDidDispose`. */
 const createFakeEditor = (

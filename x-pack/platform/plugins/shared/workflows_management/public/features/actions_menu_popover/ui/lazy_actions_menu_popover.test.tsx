@@ -32,7 +32,7 @@ const popoverProps = (overrides: Partial<ActionsMenuPopoverProps> = {}) =>
     onActionSelected: jest.fn(),
     insertionContext: { mode: 'step' },
     ...overrides,
-  } as ActionsMenuPopoverProps);
+  }) as ActionsMenuPopoverProps;
 
 const Warm = () => {
   useWarmActionsMenu();

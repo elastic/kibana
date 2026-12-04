@@ -842,8 +842,8 @@ export class WorkflowGraphAuthoringPage {
       const kind = Array.isArray(value)
         ? 'array'
         : value !== null && typeof value === 'object'
-        ? 'object'
-        : typeof value;
+          ? 'object'
+          : typeof value;
       if (kind !== 'string') await last('Type').selectOption(kind);
       // The value of every type is a text field; a boolean, number, array or object is written as its JSON.
       await this.fillInput(

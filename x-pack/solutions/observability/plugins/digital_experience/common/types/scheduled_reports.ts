@@ -57,11 +57,20 @@ export interface ScheduledReportInput {
   reportType: ReportType;
   name: string;
   environment?: string;
+  /** Encoded Overview filters (rison `Filter[]`, see `overview_filters_param.ts`). */
+  filters?: string;
+  /** KQL query narrowing the report's OTel documents. */
+  kuery?: string;
   lookbackDays: number;
   schedule: ScheduledReportSchedule;
   connectorId: string;
   recipients: string[];
   enabled: boolean;
+}
+
+export interface ScheduledReportUpdateInput extends ScheduledReportInput {
+  /** Document version loaded by the caller, rejected with 409 if modified concurrently. */
+  expectedVersion?: number;
 }
 
 export interface ScheduledReportLastRun {
@@ -72,6 +81,8 @@ export interface ScheduledReportLastRun {
 export interface ScheduledReport extends ScheduledReportInput {
   id: string;
   serviceName: string;
+  /** Workflow document version for optimistic concurrency on edit. */
+  version?: number;
   /** Display name of the email connector when it exists in the current space. */
   connectorName?: string;
   lastRun?: ScheduledReportLastRun;
@@ -93,12 +104,18 @@ export interface ScheduledReportsListResponse {
 export interface EmailConnectorsResponse {
   /** False when Workflows is not installed or licensed on this cluster. */
   available: boolean;
+  /** False when the `.email` connector type is disabled by Kibana configuration. */
+  emailEnabled: boolean;
   emailConnectors: EmailConnectorOption[];
 }
 
 export interface SetScheduledReportEnabledResponse {
   id: string;
   enabled: boolean;
+  /** Document version observed immediately before applying the toggle. */
+  previousVersion?: number;
+  /** Document version after applying the toggle. */
+  version?: number;
 }
 
 export interface RunScheduledReportResponse {

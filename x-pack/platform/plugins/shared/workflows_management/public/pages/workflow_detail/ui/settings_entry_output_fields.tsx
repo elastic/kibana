@@ -91,11 +91,11 @@ export const SettingsEntryOutputFields = ({
                 onUpdate({
                   ...field,
                   type,
-                  properties: type === 'object' ? field.properties ?? [] : undefined,
-                  itemType: type === 'array' ? field.itemType ?? 'string' : undefined,
+                  properties: type === 'object' ? (field.properties ?? []) : undefined,
+                  itemType: type === 'array' ? (field.itemType ?? 'string') : undefined,
                   itemProperties:
                     type === 'array' && (field.itemType ?? 'string') === 'object'
-                      ? field.itemProperties ?? []
+                      ? (field.itemProperties ?? [])
                       : undefined,
                 });
               }}
@@ -169,7 +169,7 @@ export const SettingsEntryOutputFields = ({
                 onUpdate({
                   ...field,
                   itemType,
-                  itemProperties: itemType === 'object' ? field.itemProperties ?? [] : undefined,
+                  itemProperties: itemType === 'object' ? (field.itemProperties ?? []) : undefined,
                 });
               }}
               data-test-subj={`workflowSettingsOutputItemType-${field.id}`}

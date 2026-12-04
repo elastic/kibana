@@ -1,5 +1,5 @@
 {
-  "sha1": "29fb9169c0ed10f2f66b361ec20e40d0c1d55529",
+  "sha1": "384eb296ce6e5b9260d7af8b4321ada91812bc1b",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -1298,8 +1298,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/onboarding/tutorial.spec.ts",
-        "line": 55,
-        "column": 60
+        "line": 70,
+        "column": 8
       }
     },
     {
@@ -1312,8 +1312,36 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/onboarding/tutorial.spec.ts",
-        "line": 61,
+        "line": 75,
         "column": 5
+      }
+    },
+    {
+      "id": "aa5fa6620320cc6-dc2f79ce1a7892f",
+      "title": "APM tutorial \"Learn more\" opens the APM get started docs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/onboarding/tutorial.spec.ts",
+        "line": 80,
+        "column": 99
+      }
+    },
+    {
+      "id": "aa5fa6620320cc6-eba0207c53adb21",
+      "title": "APM tutorial the RUM (JS) documentation link opens the RUM configuration docs",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/apm/test/scout/ui/parallel_tests/onboarding/tutorial.spec.ts",
+        "line": 87,
+        "column": 51
       }
     },
     {

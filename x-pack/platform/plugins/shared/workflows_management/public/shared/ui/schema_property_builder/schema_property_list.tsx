@@ -385,7 +385,7 @@ const PropertyEditor = ({
                       // Choosing an item type replaces whatever union of types the items had.
                       itemSchema: undefined,
                       itemProperties:
-                        itemType === 'object' ? field.itemProperties ?? [] : undefined,
+                        itemType === 'object' ? (field.itemProperties ?? []) : undefined,
                     });
                   }}
                   data-test-subj={`${dataTestSubjPrefix}-itemType-${field.id}`}
@@ -544,7 +544,7 @@ export function SchemaPropertyList({
 
   const requestDelete = useCallback(
     (field: SchemaPropertyField) => {
-      const steps = field.name.trim() ? findReferencingSteps?.(field.name.trim()) ?? [] : [];
+      const steps = field.name.trim() ? (findReferencingSteps?.(field.name.trim()) ?? []) : [];
       if (steps.length > 0) {
         setPendingDelete({ field, steps });
         return;

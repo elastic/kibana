@@ -545,7 +545,7 @@ steps:
       });
 
       it('rejects a case index that is out of range, negative included', () => {
-        const slot = (index: number) => ({ kind: 'case', index, match: 'a' } as const);
+        const slot = (index: number) => ({ kind: 'case', index, match: 'a' }) as const;
         expect(failureOf(insertStepIntoBranch(workflow, FRAGMENT, 'route', slot(3)))).toEqual({
           code: 'case-not-found',
           index: 3,

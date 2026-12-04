@@ -49,7 +49,7 @@ export function StepValidatedFormRow({
         {inlineDescription} {helpText}
       </>
     ) : (
-      inlineDescription ?? helpText
+      (inlineDescription ?? helpText)
     );
   const descriptionIcon =
     description && isLong ? (

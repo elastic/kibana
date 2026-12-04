@@ -331,11 +331,11 @@ export const applyTypeChange = (
     defaultValue: '',
     allowedValues: [],
     allowOtherValues: false,
-    properties: nextType === 'object' ? field.properties ?? [] : undefined,
-    itemType: nextType === 'array' ? field.itemType ?? 'string' : undefined,
+    properties: nextType === 'object' ? (field.properties ?? []) : undefined,
+    itemType: nextType === 'array' ? (field.itemType ?? 'string') : undefined,
     itemProperties:
       nextType === 'array' && (field.itemType ?? 'string') === 'object'
-        ? field.itemProperties ?? []
+        ? (field.itemProperties ?? [])
         : undefined,
     itemSchema: undefined,
   };

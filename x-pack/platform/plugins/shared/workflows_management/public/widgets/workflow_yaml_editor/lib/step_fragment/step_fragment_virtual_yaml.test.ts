@@ -205,7 +205,7 @@ describe('mapValidationResultsToFragment', () => {
       endColumn: 9,
       hoverMessage: null,
       ...overrides,
-    } as unknown as YamlValidationResult);
+    }) as unknown as YamlValidationResult;
 
   it('shifts a result inside the step into fragment coordinates', () => {
     const results = [makeResult({ startLineNumber: 6, startColumn: 5, endColumn: 9 })];

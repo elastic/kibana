@@ -185,8 +185,8 @@ export const compareWorkflows = (
       expectedValue === undefined || expectedValue === null
         ? 'extra'
         : builtValue === undefined || builtValue === null
-        ? 'missing'
-        : 'different';
+          ? 'missing'
+          : 'different';
     diffs.push({
       where,
       what,

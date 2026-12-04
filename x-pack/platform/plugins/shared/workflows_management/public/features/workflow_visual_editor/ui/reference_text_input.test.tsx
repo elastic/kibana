@@ -33,7 +33,7 @@ const bind = (value: string, overrides: Partial<ReferenceCapableBind> = {}): Ref
     registerSelection: () => undefined,
     registerEditRequester: () => undefined,
     ...overrides,
-  } as unknown as ReferenceCapableBind);
+  }) as unknown as ReferenceCapableBind;
 
 const renderInput = (
   onBlur: () => void,

@@ -242,7 +242,8 @@ const schemaToItems = (
       if (!node) {
         node = {
           path: built,
-          typeLabel: i === segments.length - 1 ? entry.displayType ?? String(entry.type) : 'object',
+          typeLabel:
+            i === segments.length - 1 ? (entry.displayType ?? String(entry.type)) : 'object',
           children: new Map(),
         };
         cursor.set(seg, node);
@@ -527,7 +528,7 @@ const leafTypeLabel = (schema: z.ZodType): string => {
   const entry = extractSchemaPropertyPaths(z.object({ value: schema }), {
     includeMetadata: true,
   }).find(({ path }) => path === 'value');
-  return entry ? entry.displayType ?? String(entry.type) : 'unknown';
+  return entry ? (entry.displayType ?? String(entry.type)) : 'unknown';
 };
 
 /**
@@ -641,8 +642,8 @@ export const buildDataReferenceCatalog = ({
     definition == null
       ? []
       : stepsScope === 'allSteps'
-      ? getAllDocumentOrderSteps(definition.steps)
-      : getDocumentOrderPredecessors(definition.steps, currentStepName);
+        ? getAllDocumentOrderSteps(definition.steps)
+        : getDocumentOrderPredecessors(definition.steps, currentStepName);
 
   groups.push({
     id: 'steps',

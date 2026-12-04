@@ -383,8 +383,8 @@ export function StepFieldRow({
         defaultMessage: 'Defined in YAML',
       })
     : fixedOnly
-    ? fixedOnlyHint
-    : undefined;
+      ? fixedOnlyHint
+      : undefined;
 
   if (!representable) {
     return (

@@ -46,7 +46,7 @@ const definitionWith = (container: Record<string, unknown>): WorkflowYaml =>
       { name: 'me', type: 'console', with: { message: 'hi' } },
       { name: 'owner', type: 'if', condition: 'true', steps: [], ...container },
     ],
-  } as unknown as WorkflowYaml);
+  }) as unknown as WorkflowYaml;
 
 const renderPanel = (
   workflowDefinition: WorkflowYaml,

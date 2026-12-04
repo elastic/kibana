@@ -191,8 +191,8 @@ export const parseOutputsToFields = (outputs: unknown): OutputField[] => {
           item.default === undefined || item.default === null
             ? ''
             : typeof item.default === 'string'
-            ? item.default
-            : JSON.stringify(item.default),
+              ? item.default
+              : JSON.stringify(item.default),
       });
     });
   }
