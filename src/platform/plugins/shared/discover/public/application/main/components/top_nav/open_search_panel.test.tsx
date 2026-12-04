@@ -10,23 +10,28 @@
 import React from 'react';
 import { OpenSearchPanel } from './open_search_panel';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { DISCOVER_SESSION_API_BASE_PATH } from '../../../../../common/constants';
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';
 
 jest.mock('../../../../hooks/use_discover_services');
 
 const useDiscoverServicesMock = jest.mocked(useDiscoverServices);
+const mockHttpPost = jest.fn();
 
 const mockUseDiscoverServicesMock = (capabilitiesOptions: object) => {
-  useDiscoverServicesMock.mockReturnValue({
+  const services = {
     addBasePath: (path: string) => path,
     application: { getUrlForApp: jest.fn() },
     capabilities: capabilitiesOptions,
     core: {},
+    http: { post: mockHttpPost },
     notifications: { toasts: { addSuccess: jest.fn() } },
     savedObjectsFinder: { Finder: jest.fn() },
-  } as unknown as ReturnType<typeof useDiscoverServices>);
+  } as unknown as ReturnType<typeof useDiscoverServices>;
+  useDiscoverServicesMock.mockReturnValue(services);
+  return services;
 };
 
 describe('OpenSearchPanel', () => {
@@ -70,5 +75,34 @@ describe('OpenSearchPanel', () => {
     expect(screen.getByRole('heading', { name: /import discover session/i })).toBeVisible();
     expect(screen.getByTestId('importDiscoverSessionJsonFilePicker')).toBeInTheDocument();
     expect(screen.queryByText(/open discover session/i)).not.toBeInTheDocument();
+  });
+
+  it('shows a success toast and opens the session after a successful import', async () => {
+    const sessionData = { title: 'My session', description: '', tabs: [] };
+    mockHttpPost.mockImplementation(async (path: string) =>
+      path === DISCOVER_SESSION_API_BASE_PATH
+        ? { id: 'new-id', data: sessionData }
+        : { data: sessionData }
+    );
+    const { notifications } = mockUseDiscoverServicesMock({ discover_v2: { save: true } });
+    const onClose = jest.fn();
+    const onOpenSavedSearch = jest.fn();
+
+    renderWithI18n(<OpenSearchPanel onClose={onClose} onOpenSavedSearch={onOpenSavedSearch} />);
+    await userEvent.click(await screen.findByTestId('importDiscoverSessionBtn'));
+    await userEvent.upload(
+      screen.getByTestId('importDiscoverSessionJsonFilePicker'),
+      new File([JSON.stringify(sessionData)], 'session.json', { type: 'application/json' })
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('importDiscoverSessionJsonImportButton')).toBeEnabled()
+    );
+    await userEvent.click(screen.getByTestId('importDiscoverSessionJsonImportButton'));
+
+    await waitFor(() => expect(onOpenSavedSearch).toHaveBeenCalledWith('new-id'));
+    expect(notifications.toasts.addSuccess).toHaveBeenCalledWith(
+      'Discover session "My session" imported successfully.'
+    );
+    expect(onClose).toHaveBeenCalled();
   });
 });
