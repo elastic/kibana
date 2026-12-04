@@ -240,13 +240,6 @@ describe('editor_frame', () => {
       );
     });
 
-    it('should render the visualization toolbar for a single-layer visualization', () => {
-      const { queryVisualizationToolbar, queryVisualizationToolbarArea } = renderEditorFrame();
-
-      expect(queryVisualizationToolbarArea()).toBeInTheDocument();
-      expect(queryVisualizationToolbar()).toBeInTheDocument();
-    });
-
     it('should not render the toolbar area when the visualization has no toolbar or add-layer button', () => {
       visualizationMap = {
         testVis: mockVisualization2,

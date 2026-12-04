@@ -42,7 +42,6 @@ export const FlyoutWrapper = ({
   children,
   toolbar,
   layerTabs,
-  hasLayerTabs,
   isInlineFlyoutVisible,
   isScrollable,
   displayFlyoutHeader,
@@ -163,7 +162,7 @@ export const FlyoutWrapper = ({
                 <EuiFlexItem grow={true} />
                 {toolbar ?? null}
               </EuiFlexGroup>
-              {hasLayerTabs ? null : <EuiSpacer size="m" />}
+              {layerTabs ? null : <EuiSpacer size="m" />}
             </>
           )}
           {/* Header row 3: Layer tabs */}

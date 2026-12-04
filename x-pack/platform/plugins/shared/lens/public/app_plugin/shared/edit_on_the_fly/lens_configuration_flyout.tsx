@@ -550,8 +550,7 @@ export function LensEditConfigurationFlyout({
           applyButtonLabel={applyButtonLabel}
           applyButtonDisabledTooltip={applyButtonDisabledTooltip}
           toolbar={toolbar}
-          layerTabs={layerTabs}
-          hasLayerTabs={hasMultipleVisibleLayers}
+          layerTabs={hasMultipleVisibleLayers ? layerTabs : undefined}
         >
           <LayerConfiguration
             // TODO: remove this once we support switching to any chart in Discover
@@ -590,8 +589,7 @@ export function LensEditConfigurationFlyout({
         applyButtonLabel={applyButtonLabel}
         applyButtonDisabledTooltip={applyButtonDisabledTooltip}
         toolbar={toolbar}
-        layerTabs={layerTabs}
-        hasLayerTabs={hasMultipleVisibleLayers}
+        layerTabs={hasMultipleVisibleLayers ? layerTabs : undefined}
       >
         <>
           {/* Flex container for the flyout content layout.
