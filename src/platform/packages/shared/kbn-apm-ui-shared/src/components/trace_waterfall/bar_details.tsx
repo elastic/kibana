@@ -82,9 +82,10 @@ export function BarDetails({ item, left }: { item: TraceWaterfallItem; left: num
           max-width: 100%;
           overflow-x: auto;
           margin-top: ${theme.euiTheme.size.xxs};
+          /* Wrapping would make this group taller than its row and push its scrollbar under the next row. */
+          white-space: nowrap;
           & > div:last-child {
             margin-right: ${theme.euiTheme.size.s};
-            white-space: nowrap;
           }
         `}
       >
