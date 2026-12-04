@@ -123,7 +123,13 @@ export function ReplayDurationButton({
   compact?: boolean;
 }) {
   const { euiTheme } = useEuiTheme();
-  const [snapshot, setSnapshot] = useState<ReplayThumbnailSnapshot | null>();
+  // Keyed by the session it was read for, so that the button is safe to reuse for another one.
+  const sessionKey = `${serviceName}:${sessionId}`;
+  const [cached, setCached] = useState<{
+    key: string;
+    snapshot: ReplayThumbnailSnapshot | null;
+  }>();
+  const snapshot = cached?.key === sessionKey ? cached.snapshot : undefined;
 
   return (
     <EuiToolTip
@@ -134,7 +140,7 @@ export function ReplayDurationButton({
           serviceName={serviceName}
           sessionId={sessionId}
           loaded={snapshot}
-          onLoaded={setSnapshot}
+          onLoaded={(loadedSnapshot) => setCached({ key: sessionKey, snapshot: loadedSnapshot })}
         />
       }
     >
