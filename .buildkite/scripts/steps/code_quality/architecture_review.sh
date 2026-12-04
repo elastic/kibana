@@ -14,6 +14,7 @@ PR_LABELS="Team:Search & ML UX,release_note:skip,backport:skip"
 PROMPT_FILE="$(dirname "${BASH_SOURCE[0]}")/architecture_review_prompt.md"
 RUN_TIMEOUT_MINUTES="${ARCHITECTURE_REVIEW_TIMEOUT_MINUTES:-150}"
 POLL_SECONDS=30
+MAX_POLL_FAILURES=10
 MAX_EARLIER_COMMENTS=8
 MAX_EARLIER_CHARS=60000
 TODAY="$(date -u +%Y-%m-%d)"
@@ -45,10 +46,10 @@ river() {
 }
 
 earlier_reports() {
-  local reports
-  reports="$(gh api --paginate "repos/$TRACKING_REPO/issues/$TRACKING_ISSUE/comments?per_page=100" --jq '.[]' |
-    jq -rs --argjson max "$MAX_EARLIER_COMMENTS" \
-      '.[-$max:] | map("#### \(.created_at) by \(.user.login)\n\n\(.body)") | join("\n\n")')"
+  local comments reports
+  comments="$(gh api --paginate "repos/$TRACKING_REPO/issues/$TRACKING_ISSUE/comments?per_page=100" --jq '.[]')" || return
+  reports="$(jq -rs --argjson max "$MAX_EARLIER_COMMENTS" \
+    '.[-$max:] | map("#### \(.created_at) by \(.user.login)\n\n\(.body)") | join("\n\n")' <<<"$comments")" || return
   if [ -z "$reports" ]; then
     echo "None yet: this is the first run."
     return
@@ -60,11 +61,12 @@ earlier_reports() {
   printf '%s' "$reports"
 }
 
+# build_prompt earlier_reports
 build_prompt() {
   local template
   template="$(<"$PROMPT_FILE")"
   template="${template//\{\{DATE\}\}/$TODAY}"
-  printf '%s\n%s\n' "$template" "$(earlier_reports)"
+  printf '%s\n%s\n' "$template" "$1"
 }
 
 # The message goes into generated pipeline YAML, where Buildkite also expands `$`.
@@ -117,6 +119,13 @@ notify_slack() {
   rm -f "$notify_file"
 }
 
+echo "--- Read the earlier reports"
+# The agent's only memory, so a run without them would repeat rejected findings.
+earlier="$(earlier_reports)" || {
+  echo "Could not read the earlier reports from $TRACKING_REPO#$TRACKING_ISSUE." >&2
+  exit 1
+}
+
 echo "--- Start the River session"
 output_schema='{
   "type": "object",
@@ -127,10 +136,10 @@ output_schema='{
   "required": ["report", "slackSummary"],
   "additionalProperties": false
 }'
-request="$(jq -n --arg repo "$REPO" --arg prompt "$(build_prompt)" --argjson schema "$output_schema" \
+request="$(jq -n --arg repo "$REPO" --arg prompt "$(build_prompt "$earlier")" --argjson schema "$output_schema" \
   '{repo: $repo, initialPrompt: $prompt, outputSchema: $schema, lifecycle: {idleTimeoutMinutes: 60}}')"
-# A retried job gets the session its first attempt created.
-created="$(river POST /api/v1/sandboxes -H "Idempotency-Key: $BUILDKITE_BUILD_ID" -d "$request")" || {
+# The session is deleted when this job exits, so a retried job needs its own.
+created="$(river POST /api/v1/sandboxes -H "Idempotency-Key: $BUILDKITE_JOB_ID" -d "$request")" || {
   echo "River refused the session: $created" >&2
   exit 1
 }
@@ -149,15 +158,22 @@ echo "--- Wait for the review"
 deadline=$((SECONDS + RUN_TIMEOUT_MINUTES * 60))
 state="queued"
 run='{}'
+poll_failures=0
 while [ "$SECONDS" -lt "$deadline" ]; do
   if response="$(river GET "/api/v1/sandboxes/$sandbox_id/runs/$run_id")"; then
     run="$response"
+    poll_failures=0
     state="$(jq -r .run.state <<<"$run")"
     echo "$(date -u +%H:%M:%S) run state: $state"
     case "$state" in
       succeeded | failed | cancelled | waitingForUser) break ;;
     esac
   else
+    poll_failures=$((poll_failures + 1))
+    if [ "$poll_failures" -ge "$MAX_POLL_FAILURES" ]; then
+      echo "Could not read the run state $poll_failures times in a row, giving up: $response" >&2
+      exit 1
+    fi
     echo "Could not read the run state, trying again: $response" >&2
   fi
   sleep "$POLL_SECONDS"
