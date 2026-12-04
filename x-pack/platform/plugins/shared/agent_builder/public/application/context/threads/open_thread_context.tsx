@@ -14,8 +14,8 @@ import {
   useConversation,
   useConversationReadOnly,
   useHasPersistedConversation,
-  useIsThread,
 } from '../../hooks/use_conversation';
+import { useIsThread } from '../../hooks/threads/use_thread';
 import { useIsThreadsEnabled } from '../../hooks/threads/use_is_threads_enabled';
 import { useToasts } from '../../hooks/use_toasts';
 

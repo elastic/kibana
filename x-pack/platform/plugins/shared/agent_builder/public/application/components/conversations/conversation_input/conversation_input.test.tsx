@@ -22,8 +22,8 @@ import {
   useConversationTitle,
   useHasActiveConversation,
   useIsSharedConversation,
-  useIsThread,
 } from '../../../hooks/use_conversation';
+import { useIsThread } from '../../../hooks/threads/use_thread';
 import { useExperimentalFeatures } from '../../../hooks/use_experimental_features';
 import { useIsAwaitingPrompt } from '../../../hooks/use_is_awaiting_prompt';
 import { useConversationId } from '../../../context/conversation/use_conversation_id';
@@ -60,6 +60,8 @@ jest.mock('../../../hooks/use_conversation', () => ({
   useConversationTitle: jest.fn(),
   useHasActiveConversation: jest.fn(),
   useIsSharedConversation: jest.fn(),
+}));
+jest.mock('../../../hooks/threads/use_thread', () => ({
   useIsThread: jest.fn(),
 }));
 jest.mock('../../../hooks/use_experimental_features', () => ({

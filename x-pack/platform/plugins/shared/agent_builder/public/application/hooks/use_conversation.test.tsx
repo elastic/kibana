@@ -13,19 +13,13 @@ import type { Conversation, ConversationAccessControl } from '@kbn/agent-builder
 import {
   ConversationAccessControlMode,
   ConversationAccessControlRole,
-  ConversationParentRelation,
   ConversationRoundStatus,
 } from '@kbn/agent-builder-common';
 import { useConversationId } from '../context/conversation/use_conversation_id';
 import { useStreamingContext, useStreamRecord } from '../context/streaming/streaming_context';
 import { ConversationStreamService } from '../../services/events/conversation_stream_service';
 import { queryKeys } from '../query_keys';
-import {
-  useConversation,
-  useConversationPermissions,
-  useConversationReadOnly,
-  useIsThread,
-} from './use_conversation';
+import { useConversation, useConversationReadOnly } from './use_conversation';
 
 jest.mock('../context/conversation/use_conversation_id', () => ({
   useConversationId: jest.fn(),
@@ -317,61 +311,6 @@ describe('useConversation polling', () => {
     expect(result.current.conversation).toBe(firstConversation);
 
     queryClient.clear();
-  });
-});
-
-describe('threads', () => {
-  const allowed = { rename: true, delete: true, update_access_control: true };
-
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockUseConversationId.mockReturnValue(conversationId);
-    mockUseStreamRecord.mockReturnValue({});
-    mockUseStreamingContext.mockReturnValue({
-      activeStreams: new Map([[conversationId, { type: 'send', streamId: 'stream-1' }]]),
-      byConversationId: {},
-      conversationStreamService: stubConversationStreamService,
-      mutateSendMessage: jest.fn(),
-      mutateResumeRound: jest.fn(),
-      cancelStream: jest.fn(),
-      mutateAttach: jest.fn(),
-      detachAllStreams: jest.fn(),
-    });
-  });
-
-  const renderWithCached = <T,>(hook: () => T, conversation: Partial<Conversation>) => {
-    const { queryClient, Wrapper } = createWrapper();
-    queryClient.setQueryData(queryKeys.conversations.byId(conversationId), {
-      id: conversationId,
-      permissions: allowed,
-      ...conversation,
-    });
-    return renderHook(hook, { wrapper: Wrapper });
-  };
-
-  const thread: Partial<Conversation> = {
-    parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
-  };
-
-  it('reports a thread', () => {
-    expect(renderWithCached(() => useIsThread(), thread).result.current).toBe(true);
-  });
-
-  it('does not report a sub-agent conversation or a top-level one as a thread', () => {
-    const subagent: Partial<Conversation> = {
-      parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.subagent },
-    };
-    expect(renderWithCached(() => useIsThread(), subagent).result.current).toBe(false);
-    expect(renderWithCached(() => useIsThread(), {}).result.current).toBe(false);
-  });
-
-  it('passes the server permissions through unchanged for threads and top-level conversations', () => {
-    expect(renderWithCached(() => useConversationPermissions(), thread).result.current).toEqual(
-      allowed
-    );
-    expect(renderWithCached(() => useConversationPermissions(), {}).result.current).toEqual(
-      allowed
-    );
   });
 });
 

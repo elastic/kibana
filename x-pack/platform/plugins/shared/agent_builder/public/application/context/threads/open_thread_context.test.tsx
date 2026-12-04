@@ -15,8 +15,8 @@ import {
   useConversation,
   useConversationReadOnly,
   useHasPersistedConversation,
-  useIsThread,
 } from '../../hooks/use_conversation';
+import { useIsThread } from '../../hooks/threads/use_thread';
 import { useIsThreadsEnabled } from '../../hooks/threads/use_is_threads_enabled';
 import { useToasts } from '../../hooks/use_toasts';
 import { OpenThreadProvider, useOpenThread } from './open_thread_context';
@@ -26,8 +26,8 @@ jest.mock('../../hooks/use_conversation', () => ({
   useConversation: jest.fn(),
   useConversationReadOnly: jest.fn(),
   useHasPersistedConversation: jest.fn(),
-  useIsThread: jest.fn(),
 }));
+jest.mock('../../hooks/threads/use_thread', () => ({ useIsThread: jest.fn() }));
 jest.mock('../../hooks/threads/use_is_threads_enabled', () => ({ useIsThreadsEnabled: jest.fn() }));
 jest.mock('../../hooks/use_toasts', () => ({ useToasts: jest.fn() }));
 

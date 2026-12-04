@@ -15,8 +15,8 @@ import {
   useConversationReadOnly,
   useConversationTitle,
   useHasPersistedConversation,
-  useIsThread,
 } from '../../../hooks/use_conversation';
+import { useIsThread } from '../../../hooks/threads/use_thread';
 import { EmbeddableConversationTitle } from './embeddable_conversation_title';
 
 jest.mock('../../../hooks/use_conversation', () => ({
@@ -24,6 +24,9 @@ jest.mock('../../../hooks/use_conversation', () => ({
   useHasPersistedConversation: jest.fn(),
   useConversationPermissions: jest.fn(),
   useConversationReadOnly: jest.fn(),
+}));
+
+jest.mock('../../../hooks/threads/use_thread', () => ({
   useIsThread: jest.fn(),
 }));
 

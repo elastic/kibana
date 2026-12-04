@@ -23,7 +23,7 @@ import { EmbeddableMenuButton } from './embeddable_menu_button';
 import { useResolvedAgent } from '../../../hooks/agents/use_resolved_agent';
 import { useAgentId, useHasActiveConversation } from '../../../hooks/use_conversation';
 import { useConversationTemplateDisplay } from '../../../hooks/use_conversation_template_display';
-import { useThreadParent, type ThreadParent } from '../../../hooks/threads/use_thread_parent';
+import { useThreadParent, type ThreadParent } from '../../../hooks/threads/use_thread';
 
 const newConversationTitleLabel = i18n.translate(
   'xpack.agentBuilder.embeddableHeader.newConversation',

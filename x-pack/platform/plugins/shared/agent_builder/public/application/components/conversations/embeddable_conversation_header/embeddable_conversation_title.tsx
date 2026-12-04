@@ -26,8 +26,8 @@ import {
   useConversationReadOnly,
   useConversationTitle,
   useHasPersistedConversation,
-  useIsThread,
 } from '../../../hooks/use_conversation';
+import { useIsThread } from '../../../hooks/threads/use_thread';
 import { DeleteConversationModal } from '../delete_conversation_modal';
 import { RenameConversationModal } from '../rename_conversation_modal';
 

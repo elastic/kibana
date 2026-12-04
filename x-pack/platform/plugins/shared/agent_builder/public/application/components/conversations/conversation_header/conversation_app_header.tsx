@@ -27,9 +27,8 @@ import {
   useConversationPermissions,
   useConversationReadOnly,
   useHasPersistedConversation,
-  useIsThread,
 } from '../../../hooks/use_conversation';
-import { useThreadParent } from '../../../hooks/threads/use_thread_parent';
+import { useIsThread, useThreadParent } from '../../../hooks/threads/use_thread';
 import { useConversationTemplateDisplay } from '../../../hooks/use_conversation_template_display';
 import { useConversationListMutations } from '../../../hooks/use_conversation_list_mutations';
 import { useDownloadConversation } from '../../../hooks/use_download_conversation';

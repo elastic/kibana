@@ -10,7 +10,7 @@ import { EuiHorizontalRule, EuiLink, EuiText, type UseEuiTheme } from '@elastic/
 import { css } from '@emotion/react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { ThreadStartedEvent } from '@kbn/agent-builder-common';
-import { fallbackParentTitle, useThreadParent } from '../../../hooks/threads/use_thread_parent';
+import { fallbackParentTitle, useThreadParent } from '../../../hooks/threads/use_thread';
 import { formatDividerDate } from './conversation_date_divider';
 
 interface ThreadStartedDividerProps {

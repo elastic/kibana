@@ -6,7 +6,7 @@
  */
 
 import { useQuery } from '@kbn/react-query';
-import { isSharedConversation, isThread, type Conversation } from '@kbn/agent-builder-common';
+import { isSharedConversation, type Conversation } from '@kbn/agent-builder-common';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import type { ConversationPermissions } from '../../../common/http_api/conversations';
 import type { ErrorPromptType } from '../components/common/prompt/error_prompt';
@@ -81,11 +81,6 @@ export const useConversation = () => {
   });
 
   return { conversation, isLoading, isFetching, isFetched, isError, error };
-};
-
-export const useIsThread = (): boolean => {
-  const { conversation } = useConversation();
-  return conversation ? isThread(conversation) : false;
 };
 
 export const useConversationPermissions = (): ConversationPermissions => {

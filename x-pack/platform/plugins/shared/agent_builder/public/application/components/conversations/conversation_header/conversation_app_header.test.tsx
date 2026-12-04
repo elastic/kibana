@@ -25,9 +25,8 @@ import {
   useConversationPermissions,
   useConversationReadOnly,
   useHasPersistedConversation,
-  useIsThread,
 } from '../../../hooks/use_conversation';
-import { useThreadParent, type ThreadParent } from '../../../hooks/threads/use_thread_parent';
+import { useIsThread, useThreadParent, type ThreadParent } from '../../../hooks/threads/use_thread';
 import { useConversationListMutations } from '../../../hooks/use_conversation_list_mutations';
 import { useConversationTemplateDisplay } from '../../../hooks/use_conversation_template_display';
 import { useQueryState } from '../../../hooks/use_query_state';
@@ -43,10 +42,10 @@ jest.mock('../../../hooks/use_conversation', () => ({
   useConversationPermissions: jest.fn(),
   useConversationReadOnly: jest.fn(),
   useHasPersistedConversation: jest.fn(),
-  useIsThread: jest.fn(),
 }));
 
-jest.mock('../../../hooks/threads/use_thread_parent', () => ({
+jest.mock('../../../hooks/threads/use_thread', () => ({
+  useIsThread: jest.fn(),
   useThreadParent: jest.fn(),
 }));
 

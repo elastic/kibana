@@ -13,23 +13,23 @@ import { ConversationParentRelation, type Conversation } from '@kbn/agent-builde
 import { useConversationContext } from '../../context/conversation/conversation_context';
 import { queryKeys } from '../../query_keys';
 import { useAgentBuilderServices } from '../use_agent_builder_service';
-import { useConversation, useIsThread } from '../use_conversation';
+import { useConversation } from '../use_conversation';
 import { useNavigation } from '../use_navigation';
 import { useIsThreadsEnabled } from './use_is_threads_enabled';
-import { useThreadParent } from './use_thread_parent';
+import { useIsThread, useThreadParent } from './use_thread';
 
 jest.mock('../../context/conversation/conversation_context', () => ({
   useConversationContext: jest.fn(),
 }));
 jest.mock('../use_agent_builder_service', () => ({ useAgentBuilderServices: jest.fn() }));
-jest.mock('../use_conversation', () => ({ useConversation: jest.fn(), useIsThread: jest.fn() }));
+jest.mock('../use_conversation', () => ({ useConversation: jest.fn() }));
 jest.mock('./use_is_threads_enabled', () => ({ useIsThreadsEnabled: jest.fn() }));
 jest.mock('../use_navigation', () => ({ useNavigation: jest.fn() }));
 
 const setConversationId: (conversationId?: string) => void = jest.fn();
 const getConversation = jest.fn();
 
-const thread: Conversation = {
+const baseConversation: Conversation = {
   id: 'thread-1',
   agent_id: 'agent-1',
   user: { username: 'test' },
@@ -37,24 +37,32 @@ const thread: Conversation = {
   created_at: '2026-11-26T10:00:00.000Z',
   updated_at: '2026-11-26T10:00:00.000Z',
   rounds: [],
-  parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
   events: [],
 };
 
+const thread: Conversation = {
+  ...baseConversation,
+  parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+};
+
+const subagentConversation: Conversation = {
+  ...baseConversation,
+  parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.subagent },
+};
+
 const setState = ({
+  conversation = thread,
   isThreadsEnabled = true,
-  isThread = true,
   isEmbeddedContext = false,
 }: {
+  conversation?: Conversation;
   isThreadsEnabled?: boolean;
-  isThread?: boolean;
   isEmbeddedContext?: boolean;
 } = {}) => {
   jest.mocked(useConversation).mockReturnValue({
-    conversation: thread,
+    conversation,
     isLoading: false,
   } as ReturnType<typeof useConversation>);
-  jest.mocked(useIsThread).mockReturnValue(isThread);
   jest.mocked(useIsThreadsEnabled).mockReturnValue(isThreadsEnabled);
   jest.mocked(useConversationContext).mockReturnValue({
     isEmbeddedContext,
@@ -68,7 +76,7 @@ const setState = ({
   } as ReturnType<typeof useNavigation>);
 };
 
-const ParentLink = () => {
+const ParentLink: React.FC = () => {
   const parent = useThreadParent();
   return (
     <a href={parent?.href} onClick={parent?.onClick} data-test-subj="parentLink">
@@ -76,6 +84,33 @@ const ParentLink = () => {
     </a>
   );
 };
+
+describe('useIsThread', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('reports a thread', () => {
+    setState({ conversation: thread });
+    expect(renderHook(() => useIsThread()).result.current).toBe(true);
+  });
+
+  it('does not report a sub-agent conversation or a top-level one as a thread', () => {
+    setState({ conversation: subagentConversation });
+    expect(renderHook(() => useIsThread()).result.current).toBe(false);
+
+    setState({ conversation: baseConversation });
+    expect(renderHook(() => useIsThread()).result.current).toBe(false);
+  });
+
+  it('returns false when no conversation is loaded', () => {
+    jest.mocked(useConversation).mockReturnValue({
+      conversation: undefined,
+      isLoading: false,
+    } as ReturnType<typeof useConversation>);
+    expect(renderHook(() => useIsThread()).result.current).toBe(false);
+  });
+});
 
 describe('useThreadParent', () => {
   let queryClient: QueryClient;
@@ -151,7 +186,7 @@ describe('useThreadParent', () => {
   });
 
   it('returns nothing and loads nothing for a conversation that is not a thread', () => {
-    setState({ isThread: false });
+    setState({ conversation: baseConversation });
 
     expect(renderHook(() => useThreadParent(), { wrapper }).result.current).toBeUndefined();
     expect(getConversation).not.toHaveBeenCalled();

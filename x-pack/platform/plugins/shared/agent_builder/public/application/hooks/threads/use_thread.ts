@@ -10,11 +10,12 @@ import { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
+import { isThread } from '@kbn/agent-builder-common';
 import { useConversationContext } from '../../context/conversation/conversation_context';
 import { queryKeys } from '../../query_keys';
 import { appPaths } from '../../utils/app_paths';
 import { useAgentBuilderServices } from '../use_agent_builder_service';
-import { useConversation, useIsThread } from '../use_conversation';
+import { useConversation } from '../use_conversation';
 import { useNavigation } from '../use_navigation';
 import { useIsThreadsEnabled } from './use_is_threads_enabled';
 
@@ -32,9 +33,14 @@ export interface ThreadParent {
 const isModifiedClick = (event: React.MouseEvent): boolean =>
   event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
 
+export const useIsThread = (): boolean => {
+  const { conversation } = useConversation();
+  return conversation ? isThread(conversation) : false;
+};
+
 export const useThreadParent = (): ThreadParent | undefined => {
   const isThreadsEnabled = useIsThreadsEnabled();
-  const isThread = useIsThread();
+  const isCurrentConversationThread = useIsThread();
   const { conversation } = useConversation();
   const { isEmbeddedContext, setConversationId } = useConversationContext();
   const { createAgentBuilderUrl } = useNavigation();
@@ -45,7 +51,7 @@ export const useThreadParent = (): ThreadParent | undefined => {
 
   const { data: parentConversation } = useQuery({
     queryKey: queryKeys.conversations.byId(parentId ?? ''),
-    enabled: isThreadsEnabled && isThread && Boolean(parentId),
+    enabled: isThreadsEnabled && isCurrentConversationThread && Boolean(parentId),
     queryFn: () => {
       if (!parentId) {
         return Promise.reject(new Error('Invalid parent conversation id'));
@@ -66,7 +72,7 @@ export const useThreadParent = (): ThreadParent | undefined => {
   const parentTitle = parentConversation?.title;
 
   return useMemo(() => {
-    if (!isThreadsEnabled || !isThread || !parentId || !agentId) {
+    if (!isThreadsEnabled || !isCurrentConversationThread || !parentId || !agentId) {
       return undefined;
     }
     const parent: ThreadParent = {
@@ -91,7 +97,7 @@ export const useThreadParent = (): ThreadParent | undefined => {
     };
   }, [
     isThreadsEnabled,
-    isThread,
+    isCurrentConversationThread,
     parentId,
     agentId,
     parentTitle,
