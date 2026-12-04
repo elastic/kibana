@@ -696,17 +696,27 @@ export class NightshiftInvestigationsClient {
     let isFollowUp = false;
     let claimedNew = false;
     let createdConversation = false;
-    const abandon = async () => {
-      if (
-        claimedNew &&
-        !(createConversation && (await this.hasRecordedRun(conversations, investigationId)))
-      ) {
-        if (createdConversation) {
-          await this.deleteConversation(conversations, investigationId);
-        }
-        await this.releaseClaims(agenticInvestigations, newInvestigationId);
+    const removeNew = async (): Promise<boolean> => {
+      if (!claimedNew) {
+        return true;
       }
+      if (createConversation && (await this.hasRecordedRun(conversations, investigationId))) {
+        return false;
+      }
+      const conversationGone =
+        !createdConversation || (await this.deleteConversation(conversations, investigationId));
+      const claimsReleased = await this.releaseClaims(agenticInvestigations, newInvestigationId);
+      return conversationGone && claimsReleased;
+    };
+    const abandon = async () => {
+      await removeNew();
       await releaseBudgets();
+    };
+    // The charge is kept when the investigation could not be fully removed, since it stays live.
+    const release = async () => {
+      if (await removeNew()) {
+        await releaseBudgets();
+      }
     };
     let newSubjects: WorkflowSubjectInput[];
     try {
@@ -715,6 +725,7 @@ export class NightshiftInvestigationsClient {
         agenticInvestigations,
         subjects,
         newInvestigationId,
+        continueHeldClaim: createConversation,
         // Only a start that opens a new investigation counts against the daily quotas:
         // a follow-up adds a round to an investigation that was already paid for.
         assertCanOpenNew: async () => {
@@ -738,6 +749,9 @@ export class NightshiftInvestigationsClient {
       investigationId = resolvedId;
       isFollowUp = investigationId !== newInvestigationId;
       claimedNew = !isFollowUp;
+      if (isFollowUp) {
+        await releaseBudgets();
+      }
 
       // The `nightshift.ensureInvestigationAgent` workflow step is the general guarantee that the
       // agent exists wherever an investigation runs. This narrower install stays because the run
@@ -761,7 +775,7 @@ export class NightshiftInvestigationsClient {
         });
       }
     } catch (error) {
-      await abandon();
+      await (createConversation ? release() : abandon());
       throw error;
     }
 
@@ -817,7 +831,7 @@ export class NightshiftInvestigationsClient {
     return {
       investigationId,
       outcome: isFollowUp ? 'continued' : 'opened',
-      ...(isFollowUp ? {} : { release: abandon }),
+      ...(isFollowUp ? {} : { release }),
       isFollowUp,
       startedEvent,
       launch: {
@@ -938,30 +952,34 @@ export class NightshiftInvestigationsClient {
   private async deleteConversation(
     conversations: ConversationPublicClient,
     investigationId: string
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       await conversations.delete(investigationId);
+      return true;
     } catch (error) {
       this.logger.warn(
         `Could not remove the conversation of investigation "${investigationId}": ${
           error instanceof Error ? error.message : String(error)
         }`
       );
+      return false;
     }
   }
 
   private async releaseClaims(
     agenticInvestigations: AgenticInvestigationsPluginStart,
     investigationId: string
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       await agenticInvestigations.getSubjectsClient(this.request).releaseClaims(investigationId);
+      return true;
     } catch (error) {
       this.logger.warn(
         `Could not release the subject claims of investigation "${investigationId}": ${
           error instanceof Error ? error.message : String(error)
         }`
       );
+      return false;
     }
   }
 
@@ -1092,13 +1110,16 @@ export class NightshiftInvestigationsClient {
     agenticInvestigations,
     subjects,
     newInvestigationId,
+    continueHeldClaim,
     assertCanOpenNew,
   }: {
     conversations: ConversationPublicClient;
     agenticInvestigations: AgenticInvestigationsPluginStart;
     subjects: WorkflowSubjectInput[];
     newInvestigationId: string;
-    /** Throws when this start may not open a new investigation. */
+    /** Continues the holder of a subject's claim without charging, before any charge or claim. */
+    continueHeldClaim: boolean;
+    /** Throws when this start may not open a new investigation. Runs before any claim. */
     assertCanOpenNew: () => Promise<void>;
   }): Promise<{ id: string; recorded: StoredInvestigationSubject[] }> {
     const newInvestigation = { id: newInvestigationId, recorded: [] };
@@ -1142,46 +1163,57 @@ export class NightshiftInvestigationsClient {
       }
     }
 
-    // Claim first: a redelivery finding its claim held continues the holder uncharged, even at a full quota.
-    const chargeNew = async () => {
-      try {
-        await assertCanOpenNew();
-      } catch (error) {
-        await this.releaseClaims(agenticInvestigations, newInvestigationId);
-        throw error;
+    if (continueHeldClaim) {
+      // A redelivery of an open whose claim is held continues the holder uncharged, even at a full
+      // quota. A crash between the charge and the claim loses that charge (the retry charges
+      // again); accepted, since erring toward charging is safer for cost.
+      for (const key of keys) {
+        const heldBy = await subjectsClient.findClaimHolder(key);
+        if (!heldBy) {
+          continue;
+        }
+        const [holder] = await findInvestigationConversations(conversations, [heldBy]);
+        if (!holder) {
+          return { id: heldBy, recorded: [] };
+        }
+        const target = holder.status === 'open' ? await withRoom(heldBy) : undefined;
+        if (target) {
+          return target;
+        }
+        break;
       }
-      return newInvestigation;
-    };
-    const claimKeys = () =>
-      subjectsClient.claimSubjects({
-        conversationId: newInvestigationId,
-        subjects: keys,
-        isHolderOpen: async (conversationId) => {
-          const [holder] = await findInvestigationConversations(conversations, [conversationId]);
-          return holder?.status === 'open';
-        },
-      });
-    const claim = await claimKeys();
-    if (claim.claimed) {
-      return chargeNew();
     }
 
-    // The holder may not have its conversation yet: a start claimed the subjects and died, or is
-    // still creating it. Continuing it then is right, and the follow-up path creates it.
+    // Charged before the claim, so a denied start claims nothing. A start that then loses the
+    // claim to a concurrent one becomes a follow-up and releases both budgets. A failed claim
+    // attempt rolls back what it took, and the caller gives back both budgets.
+    await assertCanOpenNew();
+    const claim = await subjectsClient.claimSubjects({
+      conversationId: newInvestigationId,
+      subjects: keys,
+      isHolderOpen: async (conversationId) => {
+        const [holder] = await findInvestigationConversations(conversations, [conversationId]);
+        return holder?.status === 'open';
+      },
+    });
+    if (claim.claimed) {
+      return newInvestigation;
+    }
+
+    // The holder may not have its conversation yet: a concurrent start claimed the subjects and
+    // its workflow creates the conversation. Continuing it then is right, since that workflow
+    // runs before this one on the investigation's queue.
     const [holder] = await findInvestigationConversations(conversations, [claim.heldBy]);
     if (!holder) {
-      // A holder refused the quota releases its claims: claim again, or this start would run on
-      // an investigation that no longer holds a claim.
-      const retry = await claimKeys();
-      return retry.claimed ? chargeNew() : { id: retry.heldBy, recorded: [] };
+      return { id: claim.heldBy, recorded: [] };
     }
     if (holder.status === 'open') {
-      return (await withRoom(holder.id)) ?? chargeNew();
+      return (await withRoom(holder.id)) ?? newInvestigation;
     }
     this.logger.warn(
       `Investigation "${claim.heldBy}" holds a subject of this start but is closed; starting a new one`
     );
-    return chargeNew();
+    return newInvestigation;
   }
 
   /**
