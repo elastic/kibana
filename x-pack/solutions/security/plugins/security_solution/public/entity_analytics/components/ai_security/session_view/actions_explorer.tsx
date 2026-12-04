@@ -25,7 +25,7 @@ import type { SessionRecord } from '../sessions/session_records';
 import { rankSessionAlerts } from '../activity/notable_session';
 import { getAgentDisplayName } from '../utils';
 import { alertsByProcess } from './session_alerts';
-import { buildActionItems } from './action_model';
+import { buildActionItems, countOnAction } from './action_model';
 import { ActionPanel } from './action_panel';
 import { FindingEvidence } from '../policies/finding_flyout';
 import * as t from './action_translations';
@@ -70,6 +70,7 @@ export const ActionsExplorer = ({
   onSelect,
   requestedActionKey,
   initialAlertId,
+  onCountFindings,
 }: {
   agent: AgentIdentity;
   sessions: AgentSessions;
@@ -79,6 +80,8 @@ export const ActionsExplorer = ({
   /** The action a finding named. When no action has this key, the finding is shown with its evidence. */
   requestedActionKey?: string;
   initialAlertId?: string;
+  /** Told how many policy findings still match on this session's actions, for the flyout's header. */
+  onCountFindings?: (count: number) => void;
 }) => {
   const [session] = sessions.sessions;
   const detail = useAiAgentSessionDetail({ agent, sessions, session });
@@ -117,6 +120,15 @@ export const ActionsExplorer = ({
     });
   }, [detail.data, session, sessions.alerts, record.hostId, record.vendorSessionId, findings.data]);
 
+  // The header counts the findings the action list holds, so the two agree.
+  const matching = items.reduce(
+    (total, item) => total + item.policyFindings.filter(({ stillMatches }) => stillMatches).length,
+    0
+  );
+  useEffect(() => {
+    if (!detail.isLoading) onCountFindings?.(matching);
+  }, [matching, detail.isLoading, onCountFindings]);
+
   // The map picked a tool: select the first action that used it.
   useEffect(() => {
     if (!selection.fromMap || !selection.tool) return;
@@ -140,10 +152,7 @@ export const ActionsExplorer = ({
     const named = initialAlertId
       ? items.find(({ alerts }) => alerts.some(({ id }) => id === initialAlertId))
       : undefined;
-    const first =
-      named ??
-      items.find((item) => item.policyFindings.length + item.alerts.length > 0) ??
-      items[0];
+    const first = named ?? items.find((item) => countOnAction(item) > 0) ?? items[0];
     if (first) onSelect({ actionKey: first.key, tool: first.toolName });
   }, [
     items,
@@ -195,10 +204,8 @@ export const ActionsExplorer = ({
                 <EuiText size="xs" color="subdued">
                   {new Date(item.time).toLocaleTimeString()}
                 </EuiText>
-                {item.policyFindings.length + item.alerts.length > 0 && (
-                  <EuiBadge color="warning">
-                    {item.policyFindings.length + item.alerts.length}
-                  </EuiBadge>
+                {countOnAction(item) > 0 && (
+                  <EuiBadge color="warning">{countOnAction(item)}</EuiBadge>
                 )}
               </button>
             ))}

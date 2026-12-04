@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   EuiBadge,
   EuiButtonEmpty,
@@ -30,12 +30,14 @@ import {
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { useFindingEvidence } from '../hooks/use_policies';
 import { requestPolicyFocus } from '../policies/policy_focus';
+import { FindingRiskBadge } from '../policies/finding_risk_badge';
+import { useRequesterPeople, getRequesterKey } from '../hooks/use_requester_people';
 import { esqlRecords } from '../hooks/esql';
 import { SET_UNMAPPED_NULLIFY } from '../../home/entities_grid/queries/esql';
 import { getEndpointProcessIndex } from '../constants';
 import type { SessionRecord } from '../sessions/session_records';
 import { getAgentDisplayName } from '../utils';
-import { describeToolReport, type ActionItem } from './action_model';
+import { countOnAction, describeToolReport, type ActionItem } from './action_model';
 import * as t from './action_translations';
 
 export const ACTION_PANEL_TEST_ID = 'aiActionPanel';
@@ -71,7 +73,14 @@ const useProcessExitCode = (entityId: string | undefined) => {
   });
 };
 
-const PolicyFindingRow = ({ finding }: { finding: PolicyFinding }) => {
+const PolicyFindingRow = ({
+  finding,
+  entityNames,
+}: {
+  finding: PolicyFinding;
+  /** The entities whose latest risk score says whether the finding counted: the person or account, and the machine. */
+  entityNames: ReadonlyArray<string | undefined>;
+}) => {
   const { revision } = useFindingEvidence(finding);
   const snapshot = revision.data?.snapshot;
   const policy = getPolicy(finding.policyId);
@@ -94,11 +103,7 @@ const PolicyFindingRow = ({ finding }: { finding: PolicyFinding }) => {
           </EuiToolTip>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiToolTip content={t.NOT_IN_RISK_SCORE_WHY}>
-            <EuiBadge color="default" tabIndex={0}>
-              {t.NOT_IN_RISK_SCORE}
-            </EuiBadge>
-          </EuiToolTip>
+          <FindingRiskBadge finding={finding} entityNames={entityNames} />
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiText size="s">{policy?.name}</EuiText>
@@ -131,6 +136,18 @@ export const ActionPanel = ({ item, session }: { item: ActionItem; session: Sess
   const exit = useProcessExitCode(item.processEvent?.entityId);
   const open = (ref: { index: string; id: string }) =>
     openDocumentFlyoutFromIndexAsChild({ documentId: ref.id, indexName: ref.index });
+  // The person the account resolves to, whose score the finding counts in.
+  const accounts = useMemo(
+    () =>
+      session.requesterEmail
+        ? [{ toolName: session.agentName, accountEmail: session.requesterEmail }]
+        : [],
+    [session.agentName, session.requesterEmail]
+  );
+  const people = useRequesterPeople(accounts);
+  const stored = session.requesterEmail
+    ? people.data?.byAccount.get(getRequesterKey(session.agentName, session.requesterEmail))
+    : undefined;
   const requesterRole = session.requesterAuthenticated ? t.ROLE_AUTHENTICATED : t.ROLE_RECORDED;
   const actors = [
     ...(session.requesterEmail ? [{ role: requesterRole, name: session.requesterEmail }] : []),
@@ -213,7 +230,7 @@ export const ActionPanel = ({ item, session }: { item: ActionItem; session: Sess
       />
       <EuiSpacer size="s" />
       <EuiText size="xs">
-        <strong>{t.FINDINGS(item.policyFindings.length + item.alerts.length)}</strong>
+        <strong>{t.FINDINGS(countOnAction(item))}</strong>
       </EuiText>
       {item.policyFindings.length + item.alerts.length === 0 && (
         <EuiText size="xs" color="subdued">
@@ -221,7 +238,11 @@ export const ActionPanel = ({ item, session }: { item: ActionItem; session: Sess
         </EuiText>
       )}
       {item.policyFindings.map((finding) => (
-        <PolicyFindingRow key={`${finding.policyId}-${finding.actionKey}`} finding={finding} />
+        <PolicyFindingRow
+          key={`${finding.policyId}-${finding.actionKey}`}
+          finding={finding}
+          entityNames={[stored?.person?.entityId, stored?.accountEntityId]}
+        />
       ))}
       {item.alerts.map((alert) => (
         <div key={alert.id} data-test-subj="aiActionAlert">

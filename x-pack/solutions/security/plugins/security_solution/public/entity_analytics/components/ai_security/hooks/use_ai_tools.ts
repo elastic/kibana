@@ -106,6 +106,48 @@ export const useLatestRiskInputIds = (entityId: string | undefined) => {
   });
 };
 
+/** A policy finding in a risk score's inputs, by its rule and group. The rule event it names changes on each evaluation. */
+export const findingRiskKey = (ruleId: string, groupHash: string): string =>
+  `${ruleId}|${groupHash}`;
+
+/**
+ * Whether a finding is among the latest inputs of the score of any entity it names. The saved input points
+ * at the winning rule event, so this matches by rule and group. A finding that no longer matches, or that no
+ * score counted, is not in a score.
+ */
+export const useFindingInRiskScore = (
+  finding: { ruleId: string; groupHash: string; stillMatches: boolean } | undefined,
+  entityNames: ReadonlyArray<string | undefined>
+) => {
+  const { http } = useKibana().services;
+  const spaceId = useSpaceId();
+  const names = [...new Set(entityNames.filter((name): name is string => !!name))];
+  return useQuery({
+    queryKey: [AI_AGENTS_QUERY_KEYS.riskInputIds, spaceId, 'finding', names],
+    enabled: !!spaceId && names.length > 0 && !!finding?.stillMatches,
+    queryFn: async ({ signal }): Promise<ReadonlySet<string>> => {
+      const responses = await Promise.all(
+        names.map((entityName) =>
+          http.post<RiskInputsResponse>(AI_RISK_INPUTS_URL, {
+            version: API_VERSIONS.internal.v1,
+            body: JSON.stringify({ entityName }),
+            signal,
+          })
+        )
+      );
+      return new Set(
+        responses.flatMap(({ findings }) =>
+          (findings ?? []).map(({ ruleId, groupHash }) => findingRiskKey(ruleId, groupHash))
+        )
+      );
+    },
+    select: (keys) =>
+      !!finding &&
+      finding.stillMatches &&
+      keys.has(findingRiskKey(finding.ruleId, finding.groupHash)),
+  });
+};
+
 /** Keeps the dependency list of a filter stable between renders. */
 export const useStableFilter = (filter: SessionsFilter | undefined): SessionsFilter | undefined =>
   // eslint-disable-next-line react-hooks/exhaustive-deps

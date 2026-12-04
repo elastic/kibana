@@ -72,6 +72,8 @@ export const toFinding = ({
   revision,
   latestRevision,
   evaluations,
+  groupHash,
+  stillMatches,
 }: {
   policyId: AiPolicyId;
   spaceId: string;
@@ -79,11 +81,15 @@ export const toFinding = ({
   revision: number;
   latestRevision: number;
   evaluations: number;
+  groupHash: string;
+  stillMatches: boolean;
 }): PolicyFinding => ({
   policyId,
   ruleId: getPolicyRuleId(policyId, spaceId),
   revision,
   latestRevision,
   evaluations,
+  groupHash,
+  stillMatches,
   ...toActionFields(row),
 });

@@ -20,9 +20,7 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
-import { usePolicyFindings } from '../../../../entity_analytics/components/ai_security/hooks/use_policies';
 import { PolicyFindingBadge } from '../../../../entity_analytics/components/ai_security/components/agent_status_badges';
-import { findSessionOfFinding } from '../../../../entity_analytics/components/ai_security/sessions/policy_finding_counts';
 import { useAiAgentSession } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
 import type { AgentIdentity } from '../../../../entity_analytics/components/ai_security/types';
 import { getAgentDisplayName } from '../../../../entity_analytics/components/ai_security/utils';
@@ -79,11 +77,8 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
   const { data, record, state, notFound } = useAiAgentSession(sessionId);
   // The map and the actions share one selection. A finding opens it on the action it names.
   const [selection, setSelection] = useState<SessionSelection>({ actionKey });
-  const findings = usePolicyFindings();
-  const findingCount = record
-    ? (findings.data?.findings ?? []).filter((finding) => findSessionOfFinding(finding, [record]))
-        .length
-    : 0;
+  // The count the action list gives, so the header and the list agree.
+  const [findingCount, setFindingCount] = useState(0);
   if (state === 'loading') {
     return (
       <EuiFlyoutBody>
@@ -157,6 +152,7 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
           selection={selection}
           onSelect={setSelection}
           requestedActionKey={actionKey}
+          onCountFindings={setFindingCount}
           initialAlertId={alertId}
         />
         {/* The full timeline is built on Elastic Defend's processes, so a session no process source saw has none. */}

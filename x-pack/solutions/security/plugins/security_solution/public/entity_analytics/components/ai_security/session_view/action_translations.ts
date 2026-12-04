@@ -86,3 +86,5 @@ export const ACTION_MISSING_WHY = (key: string) =>
       "The finding names {key}, which this session's sources do not hold. Its own evidence is below.",
     values: { key },
   });
+export const IN_RISK_SCORE = t('inRiskScore', 'In latest risk score');
+export const NO_LONGER_MATCHES = t('noLongerMatches', 'No longer matches');

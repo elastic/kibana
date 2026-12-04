@@ -158,3 +158,28 @@ export const REVISION_IS_CURRENT = i18n.translate(`${ID}.revisionIsCurrent`, {
   defaultMessage: 'This is the current revision.',
 });
 export const NONE = i18n.translate(`${ID}.none`, { defaultMessage: 'none' });
+export const IN_RISK_SCORE = i18n.translate(`${ID}.inRiskScore`, {
+  defaultMessage: 'In latest risk score',
+});
+export const IN_RISK_SCORE_WHY = i18n.translate(`${ID}.inRiskScoreWhy`, {
+  defaultMessage:
+    'This finding is among the inputs of the latest risk score of the account or machine it names.',
+});
+export const NO_LONGER_MATCHES = i18n.translate(`${ID}.noLongerMatches`, {
+  defaultMessage: 'No longer matches',
+});
+export const NO_LONGER_MATCHES_WHY = i18n.translate(`${ID}.noLongerMatchesWhy`, {
+  defaultMessage:
+    'The latest evaluation of the policy for this action did not match, so it is in no count or risk score. It stays here as the record of an earlier match.',
+});
+export const SEVERITY = (severity: string) =>
+  i18n.translate(`${ID}.severity`, {
+    defaultMessage: 'Severity: {severity}',
+    values: { severity },
+  });
+export const SEVERITY_WHY = (score: number) =>
+  i18n.translate(`${ID}.severityWhy`, {
+    defaultMessage:
+      'A finding of this policy carries a risk score of {score}, which Security gives this severity. It counts in an entity risk score only where the space turns on Score AI policy findings.',
+    values: { score },
+  });

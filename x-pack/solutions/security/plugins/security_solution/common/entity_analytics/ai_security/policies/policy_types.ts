@@ -24,6 +24,11 @@ export const AI_RISK_INPUTS_URL = '/internal/security_solution/ai_security/risk_
 
 export interface RiskInputsResponse {
   readonly inputs: ReadonlyArray<{ readonly index: string; readonly id: string }>;
+  /**
+   * The policy findings among the inputs, each by its rule and group. An input names the rule event that won
+   * when the score was calculated, and its ID changes on each evaluation, so a finding matches by rule and group.
+   */
+  readonly findings: ReadonlyArray<{ readonly ruleId: string; readonly groupHash: string }>;
 }
 
 /** The index of every Universal Alerting rule event. It is shared by every space, so reads filter on the space. */
@@ -49,6 +54,13 @@ export interface PolicyFinding {
   readonly latestRevision: number;
   /** Rule events recorded for the action, repeat evaluations included. */
   readonly evaluations: number;
+  /** The engine's hash of the rule's group for this action. A rule event names its finding by rule and group. */
+  readonly groupHash: string;
+  /**
+   * The latest evaluation of the rule for this group is a breach. A finding that no longer matches is not in
+   * a count or in a risk score, and stays openable.
+   */
+  readonly stillMatches: boolean;
   readonly source: PolicySourceId;
   readonly sourceRef?: SourceRecordRef;
   /** When the action happened, as the source recorded it. */

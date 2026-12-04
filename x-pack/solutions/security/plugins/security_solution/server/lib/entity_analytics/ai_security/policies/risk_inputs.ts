@@ -6,7 +6,10 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import type { RiskInputsResponse } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
+import {
+  RULE_EVENTS_INDEX,
+  type RiskInputsResponse,
+} from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 
 interface RiskDoc {
   user?: { risk?: { inputs?: Array<{ id?: string; index?: string }> } };
@@ -41,8 +44,26 @@ export const readLatestRiskInputs = async ({
     _source: ['user.risk.inputs', 'host.risk.inputs'],
   });
   const doc = response.hits.hits[0]?._source;
-  const inputs = [...(doc?.user?.risk?.inputs ?? []), ...(doc?.host?.risk?.inputs ?? [])];
-  return {
-    inputs: inputs.flatMap(({ id, index }) => (id && index ? [{ id, index }] : [])),
-  };
+  const inputs = [...(doc?.user?.risk?.inputs ?? []), ...(doc?.host?.risk?.inputs ?? [])].flatMap(
+    ({ id, index }) => (id && index ? [{ id, index }] : [])
+  );
+  // A policy finding's input names the rule event that won, which a later evaluation replaces. Read those
+  // events for the rule and group they belong to.
+  const eventIds = inputs.filter(({ index }) => index.includes('rule-events')).map(({ id }) => id);
+  const events =
+    eventIds.length > 0
+      ? await esClient.search<{ rule?: { id?: string }; group_hash?: string }>({
+          index: RULE_EVENTS_INDEX,
+          ignore_unavailable: true,
+          size: eventIds.length,
+          query: { ids: { values: eventIds } },
+          _source: ['rule.id', 'group_hash'],
+        })
+      : undefined;
+  const findings = (events?.hits.hits ?? []).flatMap((hit) =>
+    hit._source?.rule?.id && hit._source.group_hash
+      ? [{ ruleId: hit._source.rule.id, groupHash: hit._source.group_hash }]
+      : []
+  );
+  return { inputs, findings };
 };

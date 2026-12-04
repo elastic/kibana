@@ -22,11 +22,15 @@ const PAGE = 500;
 const MAX_PAGES = 10;
 
 interface Bucket {
-  key: { rule: string; action: string };
+  key: { rule: string; group: string };
   doc_count: number;
-  first: { hits: { hits: Array<{ _source?: { data?: Record<string, unknown> } }> } };
-  first_revision: { value: number };
-  last_revision: { value: number };
+  breached: {
+    doc_count: number;
+    first: { hits: { hits: Array<{ _source?: { data?: Record<string, unknown> } }> } };
+    first_revision: { value: number };
+    last_revision: { value: number };
+  };
+  latest: { hits: { hits: Array<{ _source?: { status?: string } }> } };
 }
 
 /**
@@ -34,6 +38,10 @@ interface Bucket {
  * event on every evaluation, so a repeat run, or a record exported again, adds events and no
  * action. The read counts an action once per policy, takes the revision of its first match and the
  * source reference of that event, and groups for display on the page.
+ *
+ * A finding still matches while the latest evaluation of its rule and group is a breach. That is the rule the
+ * risk engine reads (finding_risk.ts), so the page and the score agree. A finding whose latest evaluation is
+ * a recovery is returned with `stillMatches` false: it stays openable and no count includes it.
  */
 export const readPolicyFindings = async ({
   esClient,
@@ -58,7 +66,10 @@ export const readPolicyFindings = async ({
       ignore_unavailable: true,
       query: {
         bool: {
-          filter: [{ term: { space_id: spaceId } }, { term: { status: 'breached' } }],
+          filter: [
+            { term: { space_id: spaceId } },
+            { terms: { status: ['breached', 'recovered'] } },
+          ],
           should: AI_POLICIES.map(({ id }) => {
             const ruleId = getPolicyRuleId(id, spaceId);
             return {
@@ -80,19 +91,36 @@ export const readPolicyFindings = async ({
             ...(after && { after }),
             sources: [
               { rule: { terms: { field: 'rule.id' } } },
-              { action: { terms: { field: 'data.action_key' } } },
+              { group: { terms: { field: 'group_hash' } } },
             ],
           },
           aggs: {
-            first: {
-              top_hits: {
-                size: 1,
-                sort: [{ 'rule.version': 'asc' }, { '@timestamp': 'asc' }],
-                _source: ['data'],
+            breached: {
+              filter: { term: { status: 'breached' } },
+              aggs: {
+                first: {
+                  top_hits: {
+                    size: 1,
+                    sort: [{ 'rule.version': 'asc' }, { '@timestamp': 'asc' }],
+                    _source: ['data'],
+                  },
+                },
+                first_revision: { min: { field: 'rule.version' } },
+                last_revision: { max: { field: 'rule.version' } },
               },
             },
-            first_revision: { min: { field: 'rule.version' } },
-            last_revision: { max: { field: 'rule.version' } },
+            // The latest evaluation, which a recovery wins over a breach scheduled at the same time.
+            latest: {
+              top_hits: {
+                size: 1,
+                sort: [
+                  { scheduled_timestamp: 'desc' },
+                  { '@timestamp': 'desc' },
+                  { status: 'desc' },
+                ],
+                _source: ['status'],
+              },
+            },
           },
         },
       },
@@ -105,17 +133,20 @@ export const readPolicyFindings = async ({
     if (!actions) break;
     for (const bucket of actions.buckets) {
       const policyId = getPolicyIdFromRuleId(bucket.key.rule, spaceId);
-      const data = bucket.first.hits.hits[0]?._source?.data;
+      const data = bucket.breached.first.hits.hits[0]?._source?.data;
+      // A group that only ever recovered has no action to show.
       if (policyId && data) {
-        ruleEvents += bucket.doc_count;
+        ruleEvents += bucket.breached.doc_count;
         findings.push(
           toFinding({
             policyId,
             spaceId,
             row: data,
-            revision: bucket.first_revision.value,
-            latestRevision: bucket.last_revision.value,
-            evaluations: bucket.doc_count,
+            revision: bucket.breached.first_revision.value,
+            latestRevision: bucket.breached.last_revision.value,
+            evaluations: bucket.breached.doc_count,
+            groupHash: bucket.key.group,
+            stillMatches: bucket.latest.hits.hits[0]?._source?.status === 'breached',
           })
         );
       }

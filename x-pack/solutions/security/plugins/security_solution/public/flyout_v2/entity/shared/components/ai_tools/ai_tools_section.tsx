@@ -26,6 +26,7 @@ import {
   useApprovedLists,
   usePolicyFindings,
 } from '../../../../../entity_analytics/components/ai_security/hooks/use_policies';
+import { FindingRiskBadge } from '../../../../../entity_analytics/components/ai_security/policies/finding_risk_badge';
 import { riskInputKey } from '../../../../../entity_analytics/components/ai_security/hooks/use_ai_tools';
 import { getPolicy } from '../../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import { useSessionAlerts } from '../../../../../entity_analytics/components/ai_security/sessions/use_session_alerts';
@@ -80,17 +81,6 @@ const IN_RISK = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.inR
 const FINDINGS_TITLE = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.findings', {
   defaultMessage: 'Policy findings on these accounts',
 });
-const FINDING_NOT_IN_RISK = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiTools.findingNotInRisk',
-  { defaultMessage: 'Not in risk score' }
-);
-const FINDING_NOT_IN_RISK_WHY = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiTools.findingNotInRiskWhy',
-  {
-    defaultMessage:
-      "Policy findings come from Universal Alerting. Risk scoring reads Security alerts, so a finding adds to no one's score.",
-  }
-);
 const NOT_IN_RISK = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.notInRisk', {
   defaultMessage: 'Not in the score’s returned inputs',
 });
@@ -112,6 +102,8 @@ export interface AiToolsSectionProps {
   readonly sessions: readonly SessionRecord[];
   /** The alerts in the latest risk score of the entity, as `index|id`. Absent where there is no score to compare. */
   readonly riskInputIds?: ReadonlySet<string>;
+  /** The entities whose latest risk score says whether a policy finding counted, by entity ID. */
+  readonly entityIds?: readonly string[];
   /** A line under the title: how the sessions were found. */
   readonly note?: string;
   readonly 'data-test-subj'?: string;
@@ -125,6 +117,7 @@ export interface AiToolsSectionProps {
 export const AiToolsSection = ({
   sessions,
   riskInputIds,
+  entityIds,
   note,
   'data-test-subj': dataTestSubj = AI_TOOLS_SECTION_TEST_ID,
 }: AiToolsSectionProps) => {
@@ -175,7 +168,7 @@ export const AiToolsSection = ({
     sessions.flatMap(({ requesterEmail }) => requesterEmail?.toLowerCase() ?? [])
   );
   const findings = (policyFindings.data?.findings ?? []).filter(
-    ({ account }) => !!account && emails.has(account.toLowerCase())
+    ({ account, stillMatches }) => stillMatches && !!account && emails.has(account.toLowerCase())
   );
 
   if (sessions.length === 0) return null;
@@ -339,15 +332,7 @@ export const AiToolsSection = ({
                   data-test-subj="aiToolsSectionFinding"
                 >
                   <EuiFlexItem grow={false}>
-                    <EuiToolTip content={FINDING_NOT_IN_RISK_WHY}>
-                      <EuiBadge
-                        color="default"
-                        tabIndex={0}
-                        data-test-subj="aiToolsSectionFindingNotInRisk"
-                      >
-                        {FINDING_NOT_IN_RISK}
-                      </EuiBadge>
-                    </EuiToolTip>
+                    <FindingRiskBadge finding={finding} entityNames={entityIds} />
                   </EuiFlexItem>
                   <EuiFlexItem grow={false}>
                     <EuiText size="s">{getPolicy(finding.policyId)?.name}</EuiText>

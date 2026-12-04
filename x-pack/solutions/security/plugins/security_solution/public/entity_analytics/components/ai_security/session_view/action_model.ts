@@ -49,6 +49,10 @@ export interface ActionItem {
   readonly isLaunch?: boolean;
 }
 
+/** What is on an action that still counts: its findings that still match, and its alerts. */
+export const countOnAction = ({ policyFindings, alerts }: ActionItem): number =>
+  policyFindings.filter(({ stillMatches }) => stillMatches).length + alerts.length;
+
 const MAX_TITLE = 90;
 
 const cut = (text: string, length: number): string =>

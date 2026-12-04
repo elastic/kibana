@@ -65,6 +65,10 @@ export const UserAiToolsSection = ({
     <AiToolsSection
       sessions={sessions.data ?? []}
       riskInputIds={storeOn ? riskOfPerson.data ?? risk.data : undefined}
+      entityIds={[
+        (entityRecord as { entity?: { id?: string } } | undefined)?.entity?.id ?? '',
+        target ?? '',
+      ].filter(Boolean)}
       note={storeOn ? MATCHED_BY_EMAIL : LOCAL_ONLY}
     />
   );
@@ -82,5 +86,11 @@ export const HostAiToolsSection = ({
     useMemo(() => (hostId || hostName ? { hostId, hostName } : undefined), [hostId, hostName])
   );
   const sessions = useAiToolSessions(filter);
-  return <AiToolsSection sessions={sessions.data ?? []} note={HOST_NOTE} />;
+  return (
+    <AiToolsSection
+      sessions={sessions.data ?? []}
+      entityIds={hostId ? [`host:${hostId}`] : undefined}
+      note={HOST_NOTE}
+    />
+  );
 };

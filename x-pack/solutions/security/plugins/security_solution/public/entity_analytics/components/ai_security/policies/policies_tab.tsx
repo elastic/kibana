@@ -28,6 +28,7 @@ import { KbnDangerCallout } from '@kbn/ui-callout';
 import {
   getApprovedFromTags,
   getPolicy,
+  getPolicyRiskScore,
   normalisePolicyValues,
   type AiPolicyDefinition,
 } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
@@ -44,6 +45,7 @@ import {
 } from '../hooks/use_policies';
 import type { PolicyFocus } from './policy_focus';
 import type { PolicyState } from './policies_api';
+import { FindingRiskBadge } from './finding_risk_badge';
 import * as i18n from './translations';
 
 export const POLICIES_TEST_IDS = {
@@ -115,11 +117,7 @@ const FindingsList = ({
                 </EuiText>
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
-                <EuiToolTip content={i18n.NOT_IN_RISK_SCORE_WHY}>
-                  <EuiBadge color="default" tabIndex={0}>
-                    {i18n.NOT_IN_RISK_SCORE}
-                  </EuiBadge>
-                </EuiToolTip>
+                <FindingRiskBadge finding={finding} />
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiLink onClick={() => onOpenFinding(finding)}>{i18n.OPEN_FINDING}</EuiLink>
@@ -262,6 +260,17 @@ const PolicyRow = ({
                 </EuiBadge>
               </EuiToolTip>
             </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiToolTip content={i18n.SEVERITY_WHY(getPolicyRiskScore(definition.severity))}>
+                <EuiBadge
+                  color="hollow"
+                  tabIndex={0}
+                  data-test-subj={`aiSecurityPolicySeverity-${definition.id}`}
+                >
+                  {i18n.SEVERITY(definition.severity)}
+                </EuiBadge>
+              </EuiToolTip>
+            </EuiFlexItem>
             {definition.sources.map((source) => (
               <EuiFlexItem grow={false} key={source}>
                 <EuiBadge color="hollow">{i18n.SOURCE_NAME(source)}</EuiBadge>
@@ -296,7 +305,7 @@ const PolicyRow = ({
               : i18n.NEVER_RAN}
           </EuiText>
           <EuiText size="xs" data-test-subj={`aiSecurityPolicyFindings-${definition.id}`}>
-            {i18n.FINDINGS_COUNT(findings.length)}
+            {i18n.FINDINGS_COUNT(findings.filter(({ stillMatches }) => stillMatches).length)}
           </EuiText>
           <EuiToolTip content={i18n.COULD_NOT_EVALUATE_WHY}>
             <EuiText

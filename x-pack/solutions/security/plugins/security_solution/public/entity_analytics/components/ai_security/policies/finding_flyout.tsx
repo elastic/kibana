@@ -19,7 +19,6 @@ import {
   EuiSpacer,
   EuiText,
   EuiTitle,
-  EuiToolTip,
 } from '@elastic/eui';
 import {
   getApprovedFromTags,
@@ -27,6 +26,7 @@ import {
 } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { useFindingEvidence } from '../hooks/use_policies';
+import { FindingRiskBadge } from './finding_risk_badge';
 import * as i18n from './translations';
 
 export const FINDING_FLYOUT_TEST_ID = 'aiSecurityFindingFlyout';
@@ -192,11 +192,7 @@ export const PolicyFindingFlyout = ({
             <EuiBadge color="hollow">{i18n.REVISION(finding.revision)}</EuiBadge>
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <EuiToolTip content={i18n.NOT_IN_RISK_SCORE_WHY}>
-              <EuiBadge color="default" tabIndex={0} data-test-subj="aiSecurityFindingNotInRisk">
-                {i18n.NOT_IN_RISK_SCORE}
-              </EuiBadge>
-            </EuiToolTip>
+            <FindingRiskBadge finding={finding} />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <EuiBadge color="hollow">{i18n.DETECT_ONLY}</EuiBadge>
