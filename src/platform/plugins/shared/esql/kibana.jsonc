@@ -14,18 +14,15 @@
       "fieldsMetadata",
       "usageCollection",
       "licensing",
-      "searchInferenceEndpoints"
+      "searchInferenceEndpoints",
+      "inference"
     ],
     "requiredPlugins": [
       "data",
       "dataViews",
       "uiActions",
       "contentManagement",
-      "share",
-      "fileUpload",
-      "fieldFormats",
-      "kql",
-      "inference"
+      "kql"
     ],
     "requiredBundles": [
       "kibanaReact",

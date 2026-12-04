@@ -20,7 +20,6 @@ import {
   type DestinationCreationFormData,
   type ElasticsearchDestinationFormData,
 } from '../types';
-import { composeStaticIndexesForAll } from '../destination_models';
 import {
   createDestinationsMachineImplementations,
   destinationsStateMachine,
@@ -71,9 +70,9 @@ describe('destinationsStateMachine', () => {
     },
   };
 
-  const createS3Destination = () => {
+  const createS3Destination = (destinationName = s3FormData.destinationName) => {
     actor.send({ type: 'modal.openCreate' });
-    actor.send({ type: 'destination.create', formData: s3FormData });
+    actor.send({ type: 'destination.create', formData: { ...s3FormData, destinationName } });
   };
 
   const remoteFormData = (apiKey = REMOTE_KEY): DestinationCreationFormData => ({
@@ -156,9 +155,52 @@ describe('destinationsStateMachine', () => {
 
     expect(fetch).toHaveBeenCalledWith(
       'GET /internal/streams/unit/{id}/_resolve_indices',
-      expect.objectContaining({ params: { path: { id: 'edge' } } })
+      expect.objectContaining({
+        params: {
+          path: { id: 'edge' },
+          query: { start: '1970-01-01T00:00:00.000Z', end: '1970-01-01T00:00:01.000Z' },
+        },
+      })
     );
     unitActor.stop();
+  });
+
+  const resolveIndicesCalls = () =>
+    fetch.mock.calls.filter(([endpoint]: [string]) => endpoint.includes('/_resolve_indices'));
+
+  it('resolves indices once at start, for the page time range', async () => {
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+
+    expect(resolveIndicesCalls()).toHaveLength(1);
+  });
+
+  it('resolves indices again for a new time range, and keeps the previous ones meanwhile', async () => {
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+    fetch.mockResolvedValueOnce({
+      destinations: { 'es-1': { indices: [{ name: 'logs-old', is_data_stream: false }] } },
+    });
+    actor.send({ type: 'resolvedIndices.reload' });
+    await waitFor(actor, (snapshot) => snapshot.context.resolvedIndicesByDestination.has('es-1'));
+    fetch.mockClear();
+
+    emitTimeState('shift', '1970-01-01T00:00:00.000Z', '1970-01-01T00:00:02.000Z');
+
+    expect(actor.getSnapshot().matches({ resolvedIndices: 'loading' })).toBe(true);
+    expect(actor.getSnapshot().context.resolvedIndicesByDestination.get('es-1')).toEqual([
+      { name: 'logs-old', is_data_stream: false },
+    ]);
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+    expect(resolveIndicesCalls()).toEqual([
+      [
+        'GET /internal/streams/unit/{id}/_resolve_indices',
+        expect.objectContaining({
+          params: expect.objectContaining({
+            query: { start: '1970-01-01T00:00:00.000Z', end: '1970-01-01T00:00:02.000Z' },
+          }),
+        }),
+      ],
+    ]);
+    expect(actor.getSnapshot().context.resolvedIndicesByDestination.size).toBe(0);
   });
 
   it('ignores an invalid form', () => {
@@ -216,7 +258,31 @@ describe('destinationsStateMachine', () => {
     expect(resolveCalls[0][1].signal).toBeInstanceOf(AbortSignal);
   });
 
-  it('clears resolved indices while refreshing', async () => {
+  it.each([
+    ['a refresh', () => ({ type: 'resolvedIndices.reload' as const })],
+    ['a later unit load', () => ({ type: 'unit.loaded' as const, unitDefinition })],
+  ])('keeps the previous indices while %s reloads them, like a range change', async (_, event) => {
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+    actor.send({ type: 'unit.loaded', unitDefinition });
+    fetch.mockResolvedValueOnce({
+      destinations: {
+        'es-1': { indices: [{ name: 'logs-old', is_data_stream: false }] },
+      },
+    });
+    actor.send({ type: 'resolvedIndices.reload' });
+    await waitFor(actor, (snapshot) => snapshot.context.resolvedIndicesByDestination.has('es-1'));
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+
+    fetch.mockResolvedValueOnce({ destinations: {} });
+    actor.send(event());
+
+    expect(actor.getSnapshot().matches({ resolvedIndices: 'loading' })).toBe(true);
+    expect(actor.getSnapshot().context.resolvedIndicesByDestination.has('es-1')).toBe(true);
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+    expect(actor.getSnapshot().context.resolvedIndicesByDestination.size).toBe(0);
+  });
+
+  it('drops the previous indices when the reload fails, as they are of another range', async () => {
     await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
     fetch.mockResolvedValueOnce({
       destinations: {
@@ -226,11 +292,12 @@ describe('destinationsStateMachine', () => {
     actor.send({ type: 'resolvedIndices.reload' });
     await waitFor(actor, (snapshot) => snapshot.context.resolvedIndicesByDestination.has('es-1'));
 
-    fetch.mockResolvedValueOnce({ destinations: {} });
+    fetch.mockRejectedValueOnce(new Error('timed out'));
     actor.send({ type: 'resolvedIndices.reload' });
 
+    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'unavailable' }));
     expect(actor.getSnapshot().context.resolvedIndicesByDestination.size).toBe(0);
-    await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+    expect(actor.getSnapshot().context.resolvedIndicesError?.message).toContain('timed out');
   });
 
   it('creates an S3 destination without minting an API key and sends the secrets to the parent', () => {
@@ -251,6 +318,79 @@ describe('destinationsStateMachine', () => {
     );
     expect(JSON.stringify(node)).not.toContain('AKIA');
     expect(JSON.stringify(node)).not.toContain('shh');
+  });
+
+  describe('creating after a staged deletion', () => {
+    const persistedUnitDefinition = {
+      ...unitDefinition,
+      unit: {
+        ...unitDefinition.unit,
+        destinations: [
+          ...unitDefinition.unit.destinations,
+          {
+            id: 'archive',
+            name: 'Archive',
+            type: 'elasticsearch',
+            supported_telemetry: ['logs' as const],
+          },
+        ],
+      },
+    };
+    const loadOnMap = (staged: typeof unitDefinition, reservedIds?: string[]) =>
+      actor.send({
+        type: 'unit.loaded',
+        unitDefinition: staged,
+        persistedUnitDefinition,
+        reservedIds,
+      });
+    const expectRefused = () => {
+      expect(parentSend).not.toHaveBeenCalled();
+      expect(actor.getSnapshot().matches({ configuring: 'supplyingConfiguration' })).toBe(true);
+      actor.send({ type: 'modal.closeCreate' });
+    };
+
+    beforeEach(() => loadOnMap(unitDefinition));
+
+    it('reuses the name of the removed destination with the next id', () => {
+      createS3Destination('Archive');
+
+      expect(parentSend).toHaveBeenCalledWith(
+        expect.objectContaining({ destinationIds: ['archive-2'] })
+      );
+      const [[{ unitDefinition: sent }]] = parentSend.mock.calls;
+      expect(
+        sent.unit.destinations
+          .filter(({ name }: UnitDestination) => name === 'Archive')
+          .map(({ id }: UnitDestination) => id)
+      ).toEqual(['archive-2']);
+    });
+
+    it('takes the name back on Undo and never reuses archive-2 after Redo', () => {
+      createS3Destination('Archive');
+      const [[{ unitDefinition: recreated }]] = parentSend.mock.calls;
+      actor.send({ type: 'unit.staged' });
+      parentSend.mockClear();
+      const reservedIds = ['archive', 'archive-2'];
+
+      // Undo the create, then the removal: the saved destination is back on the Map.
+      loadOnMap(unitDefinition, reservedIds);
+      loadOnMap(persistedUnitDefinition, reservedIds);
+      createS3Destination('Archive');
+      expectRefused();
+
+      // Redo both: the re-created destination is on the Map again.
+      loadOnMap(unitDefinition, reservedIds);
+      loadOnMap(recreated, reservedIds);
+      createS3Destination('Archive');
+      expectRefused();
+
+      // Undo the create once more: the name is free, but archive-2 stays taken.
+      loadOnMap(unitDefinition, reservedIds);
+      createS3Destination('Archive');
+      expect(parentSend).toHaveBeenCalledWith(
+        expect.objectContaining({ destinationIds: ['archive-3'] })
+      );
+    });
   });
 
   it.each(['unit.persisted', 'unit.persistenceFailed'] as const)(
@@ -308,13 +448,21 @@ describe('destinationsStateMachine', () => {
       'Fixed shared name plus a docs index',
       {
         auto: false,
-        ...composeStaticIndexesForAll('billing-default'),
+        staticNames: {
+          logs: { dataset: 'billing', namespace: 'default' },
+          metrics: { dataset: 'billing', namespace: 'default' },
+          traces: { dataset: 'billing', namespace: 'default' },
+        },
+        logsIndex: 'logs-billing.otel-default',
+        metricsIndex: 'metrics-billing.otel-default',
+        tracesIndex: 'traces-billing.otel-default',
         docsIndex: 'accounting-2026',
       },
       [
-        'logs-billing-default',
-        'metrics-billing-default',
-        'traces-billing-default',
+        'logs-billing.otel-default',
+        'metrics-billing.otel-default',
+        'metrics-billing.prometheus-default',
+        'traces-billing.otel-default',
         'accounting-2026',
       ],
     ],
@@ -447,6 +595,18 @@ describe('destinationsStateMachine', () => {
 
   it('reloads the shown destinations when the time range changes or is refreshed', async () => {
     await waitFor(actor, (snapshot) => snapshot.matches({ resolvedIndices: 'ready' }));
+    actor.send({
+      type: 'unit.loaded',
+      unitDefinition: {
+        ...unitDefinition,
+        unit: {
+          ...unitDefinition.unit,
+          destinations: [
+            { id: 'es-1', type: 'elasticsearch', supported_telemetry: ['logs' as const] },
+          ],
+        },
+      },
+    });
     actor.send({ type: 'destinationDetail.show', destinationId: 'es-1', viewerId: 'row' });
     const detailRef = actor.getSnapshot().context.destinationDetailRefs.get('es-1');
     if (!detailRef) {
@@ -456,13 +616,14 @@ describe('destinationsStateMachine', () => {
       waitFor(detailRef, (snapshot) => snapshot.matches({ indexStats: 'ready' }));
     await isReady();
 
+    // The stats wait for the indices of the new range, then load for it.
     emitTimeState('shift', '1970-01-01T00:00:00.000Z', '1970-01-01T00:00:02.000Z');
-    expect(detailRef.getSnapshot().matches({ indexStats: 'loading' })).toBe(true);
+    expect(detailRef.getSnapshot().matches({ indexStats: 'pending' })).toBe(true);
     expect(detailRef.getSnapshot().context.indexStatsTimeRange).toEqual({ start: 0, end: 2000 });
     await isReady();
 
     emitTimeState('override', '1970-01-01T00:00:00.000Z', '1970-01-01T00:00:02.000Z');
-    expect(detailRef.getSnapshot().matches({ indexStats: 'loading' })).toBe(true);
+    expect(detailRef.getSnapshot().matches({ indexStats: 'pending' })).toBe(true);
     await isReady();
   });
 

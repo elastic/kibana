@@ -43,7 +43,7 @@ const SUBMIT_ARGUMENTS_JSON_LIMIT = 100_000;
 
 /** The reinforcement round's Agent Builder trace, when tracing recorded one. */
 export const agentTraceId = (traceId: string | string[] | undefined): string | undefined => {
-  const ids = (typeof traceId === 'string' ? [traceId] : traceId ?? []).filter(
+  const ids = (typeof traceId === 'string' ? [traceId] : (traceId ?? [])).filter(
     (id) => id.length > 0
   );
   return ids.at(-1);
@@ -264,7 +264,8 @@ export const decisionTreeReinforceStepDefinition = ({
       try {
         // Wrapping `runAgent` in `withNightshiftBackgroundSpan` joins the entire reinforcement
         // sub-agent run (`invoke_agent` -> `chat <model>` -> `execute_tool nightshift_*`)
-        // under `T_background` in `traces-agent_builder.otel-<spaceId>`.
+        // to the investigator round's trace when it is known, so it shows in that round's trace
+        // flyout, and to `T_background` otherwise, in `traces-agent_builder.otel-<spaceId>`.
         const { result, sessionState } = await trackBackgroundActivity(
           {
             telemetry,

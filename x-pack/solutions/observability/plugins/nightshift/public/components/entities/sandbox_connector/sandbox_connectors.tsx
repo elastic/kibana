@@ -5,24 +5,33 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiBasicTable,
   EuiButtonIcon,
+  EuiContextMenuItem,
+  EuiContextMenuPanel,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
   EuiLink,
   EuiLoadingSpinner,
+  EuiPopover,
   EuiText,
   EuiToolTip,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { getEbtProps } from '@kbn/ebt-click';
 import { KbnInfoCallout } from '@kbn/ui-callout';
 import { NIGHTSHIFT_APP_ID } from '@kbn/deeplinks-observability';
 import type { SandboxConnector } from '@kbn/nightshift-investigations-plugin/common';
+import {
+  NIGHTSHIFT_EBT_ACTIONS,
+  NIGHTSHIFT_EBT_DETAILS,
+  NIGHTSHIFT_EBT_ELEMENTS,
+} from '../../../common/ebt_constants';
 import { isHttpNotFoundError } from '../../../common/http_error';
 import { useKibana } from '../../../hooks/use_kibana';
 import { useFetchSandboxConnectors } from '../../../data/sandbox_connectors/use_fetch_sandbox_connectors';
@@ -46,21 +55,57 @@ export const deleteNoPermissionTooltip = i18n.translate(
 
 const CONNECTORS_MANAGEMENT_PATH = '/insightsAndAlerting/triggersActionsConnectors';
 
-/** Link to the Stack Management connectors page, for users allowed to see connectors. */
-export function ManageConnectorsLink(): React.ReactElement | null {
+/** Actions menu linking to the Stack Management connectors page, for users allowed to see connectors. */
+export function ManageConnectorsMenu(): React.ReactElement | null {
   const { application } = useKibana().services;
+  const [isOpen, setIsOpen] = useState(false);
   if (!application.capabilities.actions?.show) return null;
+  const menuLabel = i18n.translate('xpack.nightshift.sandboxConnectors.menuLabel', {
+    defaultMessage: 'Connector actions',
+  });
   return (
-    <EuiLink
-      href={application.getUrlForApp('management', { path: CONNECTORS_MANAGEMENT_PATH })}
-      external
-      target="_blank"
-      data-test-subj="nightshiftManageConnectorsLink"
+    <EuiPopover
+      aria-label={menuLabel}
+      isOpen={isOpen}
+      closePopover={() => setIsOpen(false)}
+      panelPaddingSize="none"
+      anchorPosition="downRight"
+      button={
+        <EuiToolTip content={menuLabel} disableScreenReaderOutput>
+          <EuiButtonIcon
+            iconType="ellipsis"
+            color="text"
+            onClick={() => setIsOpen((open) => !open)}
+            aria-label={menuLabel}
+            data-test-subj="nightshiftConnectorsMenuButton"
+            {...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.OPEN_CONNECTORS_MENU,
+              element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+            })}
+          />
+        </EuiToolTip>
+      }
     >
-      {i18n.translate('xpack.nightshift.sandboxConnectors.manageLink', {
-        defaultMessage: 'Open in Stack Management',
-      })}
-    </EuiLink>
+      <EuiContextMenuPanel
+        items={[
+          <EuiContextMenuItem
+            key="manage"
+            href={application.getUrlForApp('management', { path: CONNECTORS_MANAGEMENT_PATH })}
+            target="_blank"
+            onClick={() => setIsOpen(false)}
+            data-test-subj="nightshiftManageConnectorsLink"
+            {...getEbtProps({
+              action: NIGHTSHIFT_EBT_ACTIONS.MANAGE_CONNECTORS,
+              element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+            })}
+          >
+            {i18n.translate('xpack.nightshift.sandboxConnectors.manageLink', {
+              defaultMessage: 'Open in Stack Management',
+            })}
+          </EuiContextMenuItem>,
+        ]}
+      />
+    </EuiPopover>
   );
 }
 
@@ -99,6 +144,10 @@ export function SandboxConnectorsTable(): React.ReactElement | null {
                 <EuiLink
                   onClick={() => openEdit(connector)}
                   data-test-subj={`nightshiftConnectorName-${connector.id}`}
+                  {...getEbtProps({
+                    action: NIGHTSHIFT_EBT_ACTIONS.EDIT_CONNECTOR,
+                    element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                  })}
                 >
                   {name}
                 </EuiLink>
@@ -156,6 +205,11 @@ export function SandboxConnectorsTable(): React.ReactElement | null {
                 isDisabled={!canEditAgent}
                 onClick={() => unassign(connector)}
                 data-test-subj={`nightshiftConnectorRemove-${connector.id}`}
+                {...getEbtProps({
+                  action: NIGHTSHIFT_EBT_ACTIONS.TOGGLE_SANDBOX_CONNECTOR,
+                  element: NIGHTSHIFT_EBT_ELEMENTS.SETTINGS,
+                  detail: NIGHTSHIFT_EBT_DETAILS.DISABLE,
+                })}
               />
             </EuiToolTip>
           );

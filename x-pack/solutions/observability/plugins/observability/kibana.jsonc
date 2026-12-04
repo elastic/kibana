@@ -43,6 +43,7 @@
       "kql",
     ],
     "optionalPlugins": [
+      "alertingVTwo",
       "observabilityAgentBuilder",
       "agentBuilder",
       "aiops",
@@ -58,7 +59,7 @@
       "observabilityAIAssistant",
       "investigate",
       "cps",
-      "ingestHub",
+      "fleet",
       "significantEvents",
       "nightshiftInvestigations",
       "entityInventoryApp",

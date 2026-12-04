@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { v4 as uuidv4 } from 'uuid';
 import type { IKibanaResponse, Logger } from '@kbn/core/server';
 import { buildSiemResponse } from '@kbn/lists-plugin/server/routes/utils';
 import { transformError } from '@kbn/securitysolution-es-utils';
@@ -109,7 +110,11 @@ export const createWatchlistRoute = (
               const createdSources = [];
               try {
                 for (const entitySourceInput of entitySourceInputs) {
-                  const entitySource = await sourceClient.create(entitySourceInput, request);
+                  const entitySource = await sourceClient.create(
+                    uuidv4(),
+                    entitySourceInput,
+                    request
+                  );
                   await watchlistClient.addEntitySourceReference(watchlistId, entitySource.id);
 
                   createdSources.push(entitySource);

@@ -9,8 +9,11 @@
   "kbn_references": [
     "@kbn/agent-builder-common",
     "@kbn/agent-builder-dashboards-common",
-    "@kbn/agent-builder-visualizations-common",
+    "@kbn/vega-constants",
+    "@kbn/vega-utils",
     "@kbn/as-code-dashboard-schema",
+    "@kbn/dashboard-constants",
+    "@kbn/ui-theme",
     "@kbn/controls-constants",
     "@kbn/custom-content-common",
     "@kbn/dashboard-markdown-schemas",

@@ -27,7 +27,6 @@ import { fetchDocuments } from './fetch_documents';
 import { fetchEsql } from './fetch_esql';
 import { buildDataTableRecord } from '@kbn/discover-utils';
 import { dataViewMock, esHitsMockWithSort } from '@kbn/discover-utils/src/__mocks__';
-import { searchResponseIncompleteWarningLocalCluster } from '@kbn/search-response-warnings/src/__mocks__/search_response_warnings';
 import { getDiscoverInternalStateMock } from '../../../__mocks__/discover_state.mock';
 import { internalStateActions, selectTabRuntimeState } from '../state_management/redux';
 import type { DataView } from '@kbn/data-views-plugin/common';
@@ -289,6 +288,69 @@ describe('test fetchAll', () => {
     ]);
   });
 
+  describe('ES|QL documents error', () => {
+    const error = new Error('This query failed');
+
+    const fetchAllEsql = () => {
+      deps.internalState.dispatch(
+        internalStateActions.updateAppState({
+          tabId: deps.getCurrentTab().id,
+          appState: { query: { esql: 'from foo' } },
+        })
+      );
+      mockfetchEsql.mockRejectedValue(error);
+      return fetchAll({ ...deps, esqlSource: createMockEsqlSource([], [], '@timestamp') });
+    };
+
+    // main$ is PARTIAL once a chart of the fetch is displayed
+    const showChart = () => subjects.main$.next({ fetchStatus: FetchStatus.PARTIAL });
+
+    test('should set main$ and totalHits$ to ERROR and resolve', async () => {
+      await fetchAllEsql();
+
+      expect(subjects.documents$.getValue()).toEqual(
+        expect.objectContaining({ fetchStatus: FetchStatus.ERROR, error })
+      );
+      expect(subjects.totalHits$.getValue()).toEqual({ fetchStatus: FetchStatus.ERROR, error });
+      expect(subjects.main$.getValue()).toEqual({ fetchStatus: FetchStatus.ERROR, error });
+    });
+
+    test('should complete main$ if a chart is already displayed', async () => {
+      const fetchPromise = fetchAllEsql();
+      showChart();
+      await fetchPromise;
+
+      // the error and its query still reach documents$, it is shown in place of the documents
+      expect(subjects.documents$.getValue()).toEqual(
+        expect.objectContaining({
+          fetchStatus: FetchStatus.ERROR,
+          error,
+          query: { esql: 'from foo' },
+        })
+      );
+      expect(subjects.totalHits$.getValue()).toEqual({ fetchStatus: FetchStatus.ERROR, error });
+      expect(subjects.main$.getValue()).toEqual({
+        fetchStatus: FetchStatus.COMPLETE,
+        foundDocuments: true,
+        error: undefined,
+      });
+    });
+
+    test('should set main$ to ERROR if the displayed chart was hidden in the meantime', async () => {
+      const fetchPromise = fetchAllEsql();
+      showChart();
+      deps.internalState.dispatch(
+        internalStateActions.updateAppState({
+          tabId: deps.getCurrentTab().id,
+          appState: { hideChart: true },
+        })
+      );
+      await fetchPromise;
+
+      expect(subjects.main$.getValue()).toEqual({ fetchStatus: FetchStatus.ERROR, error });
+    });
+  });
+
   test('finishes loading when ES|QL is canceled before returning results', async () => {
     const query = { esql: 'from foo' };
     setEsqlQuery(query);
@@ -333,47 +395,56 @@ describe('test fetchAll', () => {
     const initialRecords = [records[0], records[1]];
     const moreRecords = [records[2], records[3]];
 
-    const interceptedWarnings = [searchResponseIncompleteWarningLocalCluster];
-
-    test('should add more records using the original absolute time range', async () => {
+    test('should add more records', async () => {
       const collectDocuments = subjectCollector(subjects.documents$);
       const collectMain = subjectCollector(subjects.main$);
-      const timeRangeAbsolute = {
-        from: '2026-01-01T12:00:00.000Z',
-        to: '2026-01-01T13:00:00.000Z',
+
+      const nextPagination = {
+        hasNextPage: () => false,
+        nextPage: jest.fn(),
+        getAllPages: jest.fn(),
       };
-      deps.internalState.dispatch(
-        internalStateActions.setDataRequestParams({
-          tabId: deps.getCurrentTab().id,
-          dataRequestParams: { ...deps.getCurrentTab().dataRequestParams, timeRangeAbsolute },
-        })
-      );
-      mockFetchDocuments.mockResolvedValue({ records: moreRecords, interceptedWarnings });
+
+      const mockPagination = {
+        hasNextPage: () => true,
+        nextPage: jest.fn().mockResolvedValue({
+          rawResponse: {
+            hits: {
+              hits: esHitsMockWithSort.slice(2, 4),
+            },
+          },
+          pagination: nextPagination,
+        }),
+        getAllPages: jest.fn(),
+      };
+
       subjects.documents$.next({
         fetchStatus: FetchStatus.COMPLETE,
         result: initialRecords,
+        pagination: mockPagination,
       });
       fetchMoreDocuments(deps);
       await waitForNextTick();
 
-      expect(deps.services.data.query.timefilter.timefilter.createFilter).toHaveBeenLastCalledWith(
-        searchSource.getField('index'),
-        timeRangeAbsolute
-      );
+      // later pages continue the first request, so they keep its (absolute) time range
+      expect(mockPagination.nextPage).toHaveBeenCalledTimes(1);
       expect(await collectDocuments()).toEqual([
         { fetchStatus: FetchStatus.UNINITIALIZED },
         {
           fetchStatus: FetchStatus.COMPLETE,
           result: initialRecords,
+          pagination: mockPagination,
         },
         {
           fetchStatus: FetchStatus.LOADING_MORE,
           result: initialRecords,
+          pagination: mockPagination,
         },
         {
           fetchStatus: FetchStatus.COMPLETE,
           result: [...initialRecords, ...moreRecords],
-          interceptedWarnings,
+          interceptedWarnings: [],
+          pagination: nextPagination,
         },
       ]);
       expect(await collectMain()).toEqual([
@@ -383,43 +454,76 @@ describe('test fetchAll', () => {
       ]);
     });
 
-    test('should handle exceptions', async () => {
+    test('should keep loaded rows and toast when loading more fails', async () => {
       const collectDocuments = subjectCollector(subjects.documents$);
       const collectMain = subjectCollector(subjects.main$);
-      mockFetchDocuments.mockRejectedValue({ msg: 'This query failed' });
+      const error = new Error('This query failed');
+
+      const mockPagination = {
+        hasNextPage: () => true,
+        nextPage: jest.fn().mockRejectedValue(error),
+        getAllPages: jest.fn(),
+      };
+
       subjects.documents$.next({
         fetchStatus: FetchStatus.COMPLETE,
         result: initialRecords,
+        pagination: mockPagination,
       });
-      fetchMoreDocuments(deps);
-      await waitForNextTick();
+      await fetchMoreDocuments(deps);
 
       expect(await collectDocuments()).toEqual([
         { fetchStatus: FetchStatus.UNINITIALIZED },
         {
           fetchStatus: FetchStatus.COMPLETE,
           result: initialRecords,
+          pagination: mockPagination,
         },
         {
           fetchStatus: FetchStatus.LOADING_MORE,
           result: initialRecords,
+          pagination: mockPagination,
         },
         {
           fetchStatus: FetchStatus.COMPLETE,
           result: initialRecords,
+          interceptedWarnings: undefined,
+          pagination: mockPagination,
         },
       ]);
       expect(await collectMain()).toEqual([
         {
           fetchStatus: FetchStatus.UNINITIALIZED,
         },
-        {
-          error: {
-            msg: 'This query failed',
-          },
-          fetchStatus: 'error',
-        },
       ]);
+      expect(deps.services.data.search.showError).toHaveBeenCalledTimes(1);
+      expect(deps.services.data.search.showError).toHaveBeenCalledWith(error);
+    });
+
+    test('should keep loaded rows without an error toast when loading more is aborted', async () => {
+      const mockPagination = {
+        hasNextPage: () => true,
+        nextPage: jest.fn().mockRejectedValue(new Error('The query was canceled')),
+        getAllPages: jest.fn(),
+      };
+
+      subjects.documents$.next({
+        fetchStatus: FetchStatus.COMPLETE,
+        result: initialRecords,
+        pagination: mockPagination,
+      });
+
+      const fetching = fetchMoreDocuments(deps);
+      deps.abortController.abort(AbortReason.CANCELED);
+      await fetching;
+
+      expect(subjects.documents$.getValue()).toEqual({
+        fetchStatus: FetchStatus.COMPLETE,
+        result: initialRecords,
+        interceptedWarnings: undefined,
+        pagination: mockPagination,
+      });
+      expect(deps.services.data.search.showError).not.toHaveBeenCalled();
     });
 
     test('should swallow abort errors', async () => {
