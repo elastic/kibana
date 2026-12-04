@@ -8,7 +8,7 @@
  */
 
 import { ALERT_ANALYSIS_FIELDS } from './alert_analysis_caller_fields';
-import ALERT_ANALYSIS_YAML from '../alert_analysis/alert_analysis_workflow.yaml';
+import FLOOR_ALERT_ANALYSIS_YAML from './floor_alert_analysis.yaml';
 
 // Ends on a word character so the full stop of a comment sentence is not read as part of a path.
 const PATH = '[A-Za-z_@](?:[A-Za-z0-9_@.]*[A-Za-z0-9_])?';
@@ -41,11 +41,11 @@ const NOT_ALERT_FOREACH_FIELDS = [
 
 const readFields = (): Set<string> => {
   const found = READS.flatMap((pattern) =>
-    [...ALERT_ANALYSIS_YAML.matchAll(pattern)].map(
+    [...FLOOR_ALERT_ANALYSIS_YAML.matchAll(pattern)].map(
       ([, dotted, double, single]) => dotted ?? double ?? single
     )
   ).filter((path) => path !== '_id' && path !== '_index' && path !== 'size');
-  const foreachFound = [...ALERT_ANALYSIS_YAML.matchAll(FOREACH_ITEM)]
+  const foreachFound = [...FLOOR_ALERT_ANALYSIS_YAML.matchAll(FOREACH_ITEM)]
     .map(([, path]) => path)
     .filter((path) => !NOT_ALERT_FOREACH_FIELDS.includes(path));
   return new Set([...found, ...foreachFound]);
@@ -55,11 +55,11 @@ describe('ALERT_ANALYSIS_FIELDS', () => {
   const read = readFields();
 
   // A broken scan finds nothing and would pass the subset check below.
-  it('finds the prompt fields known today in the Alert Analysis workflow', () => {
+  it('finds the prompt fields known today in the floor alert analysis workflow', () => {
     expect(read.size).toBeGreaterThanOrEqual(40);
   });
 
-  it('lists every field the Alert Analysis workflow reads off a caller alert', () => {
+  it('lists every field the floor alert analysis workflow reads off a caller alert', () => {
     const missing = [...read].filter(
       (path) => !(ALERT_ANALYSIS_FIELDS as readonly string[]).includes(path)
     );
