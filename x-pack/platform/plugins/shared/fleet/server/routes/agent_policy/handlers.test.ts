@@ -149,7 +149,7 @@ describe('Agent policy API handlers', () => {
             overrides: { outputs: { default: { hosts: ['https://es.example:9200'] } } },
           },
         });
-        (request as any).authzResult = { 'fleet-agent-policies-all': true };
+        ((await context.fleet) as any).authz.fleet.allSettings = false;
 
         await expect(createAgentPolicyHandler(context, request, response)).rejects.toThrow(
           /requires Settings All privilege/
@@ -165,10 +165,7 @@ describe('Agent policy API handlers', () => {
             overrides: { outputs: { default: { hosts: ['https://es:9200'] } } },
           },
         });
-        (request as any).authzResult = {
-          'fleet-agent-policies-all': true,
-          'fleet-settings-all': true,
-        };
+        ((await context.fleet) as any).authz.fleet.allSettings = true;
 
         await createAgentPolicyHandler(context, request, response);
 
@@ -184,7 +181,7 @@ describe('Agent policy API handlers', () => {
             overrides: { 'agent.logging.level': 'debug' },
           },
         });
-        (request as any).authzResult = { 'fleet-agent-policies-all': true };
+        ((await context.fleet) as any).authz.fleet.allSettings = false;
 
         await createAgentPolicyHandler(context, request, response);
 
@@ -392,7 +389,7 @@ describe('Agent policy API handlers', () => {
             overrides: { fleet: { hosts: ['https://fleet.example:8220'] } },
           },
         });
-        (request as any).authzResult = { 'fleet-agent-policies-all': true };
+        ((await context.fleet) as any).authz.fleet.allSettings = false;
 
         await expect(updateAgentPolicyHandler(context, request, response)).rejects.toThrow(
           /requires Settings All privilege/
@@ -413,10 +410,7 @@ describe('Agent policy API handlers', () => {
             overrides: { fleet: { hosts: ['https://fleet:8220'] } },
           },
         });
-        (request as any).authzResult = {
-          'fleet-agent-policies-all': true,
-          'fleet-settings-all': true,
-        };
+        ((await context.fleet) as any).authz.fleet.allSettings = true;
 
         await updateAgentPolicyHandler(context, request, response);
 

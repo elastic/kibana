@@ -99,19 +99,15 @@ const deduplicateIds = (ids: string[]) => uniq(ids);
 
 /**
  * The outputs/fleet/agent.download override keys correspond to settings-managed configuration, so
- * over REST they require Settings: All on top of Agent policies: All. `SETTINGS.ALL` is declared as
- * an `extendedPrivileges` on these routes, so it is surfaced in `request.authzResult` without being
- * enforced for every request; we enforce it here only when one of those override keys is set.
- * Preconfiguration uses a different schema and is unaffected.
+ * over REST they require Settings: All on top of Agent policies: All. The route itself only
+ * requires Agent policies: All, so we enforce Settings: All here, and only when one of those
+ * override keys is set. Preconfiguration uses a different schema and is unaffected.
  */
 function assertCanSetGatedOverrides(
-  request: { authzResult?: Record<string, boolean> },
+  authzFleetAllSettings: boolean,
   overrides?: Record<string, unknown> | null
 ) {
-  if (
-    overridesRequireSettingsPrivilege(overrides) &&
-    request.authzResult?.[FLEET_API_PRIVILEGES.SETTINGS.ALL] !== true
-  ) {
+  if (overridesRequireSettingsPrivilege(overrides) && !authzFleetAllSettings) {
     throw new FleetUnauthorizedError(
       'Setting outputs, fleet, or agent.download agent policy overrides requires Settings All privilege'
     );
@@ -491,7 +487,7 @@ export const createAgentPolicyHandler: FleetRequestHandler<
 
   try {
     // Also covers the create-with-package-policies route, which delegates here with the same body.
-    assertCanSetGatedOverrides(request, request.body.overrides);
+    assertCanSetGatedOverrides(fleetContext.authz.fleet.allSettings, request.body.overrides);
 
     let authorizedSpaces: string[] | undefined;
     if (spaceIds?.length) {
@@ -703,7 +699,7 @@ export const updateAgentPolicyHandler: FleetRequestHandler<
   logger.debug(`updating policy [${request.params.agentPolicyId}] in space [${spaceId}]`);
 
   try {
-    assertCanSetGatedOverrides(request, data.overrides);
+    assertCanSetGatedOverrides(fleetContext.authz.fleet.allSettings, data.overrides);
 
     const authzFleetAgentsAll = fleetContext.authz.fleet.allAgents;
 
