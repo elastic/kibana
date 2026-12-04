@@ -41,6 +41,8 @@ import {
   MAX_KI_GROUPS,
   MAX_KI_PAGE_SIZE,
   MAX_KI_SEARCH_QUERY_LENGTH,
+  MAX_KI_TYPE_COUNTS,
+  MAX_KI_TYPE_COUNTS_PATTERNS,
   MAX_KI_TYPE_FILTER_LENGTH,
   MIN_FEEDBACK_ANALYSIS_INTERVAL_MINUTES,
 } from '../../../common/constants';
@@ -438,6 +440,51 @@ export const listKisQuerySchema = schema.object({
   sort: kiListSortQuerySchema,
   query: kiSearchQuerySchema,
 });
+
+const kiTypeCountResponseSchema = schema.object({
+  type: schema.string({
+    minLength: 1,
+    maxLength: MAX_KI_TYPE_FILTER_LENGTH,
+    meta: { description: 'A Knowledge Indicator type.' },
+  }),
+  count: schema.number({
+    meta: { description: 'How many Knowledge Indicators have this type.' },
+  }),
+});
+
+export const listKiTypeCountsQuerySchema = schema.object({
+  types: schema.maybe(
+    schema.oneOf(
+      [
+        kiTypeQuerySchema('A Knowledge Indicator type or pattern.'),
+        schema.arrayOf(kiTypeQuerySchema('A Knowledge Indicator type or pattern.'), {
+          maxSize: MAX_KI_TYPE_COUNTS_PATTERNS,
+        }),
+      ],
+      {
+        meta: {
+          description:
+            'When set, count only the types that match one of these. `*` matches any characters, so `entity.*` matches every type that starts with `entity.`. Without it, all types are counted.',
+        },
+      }
+    )
+  ),
+});
+
+export const listKiTypeCountsResponseSchema = () =>
+  schema.object({
+    types: schema.arrayOf(kiTypeCountResponseSchema, {
+      maxSize: MAX_KI_TYPE_COUNTS,
+      meta: {
+        description: 'Matching types, `count` descending, then `type` ascending.',
+      },
+    }),
+    truncated: schema.boolean({
+      meta: {
+        description: `Whether more distinct types exist than the ${MAX_KI_TYPE_COUNTS} returned.`,
+      },
+    }),
+  });
 
 export const listKiGroupsQuerySchema = schema.object({
   max_groups: schema.number({
