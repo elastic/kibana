@@ -28,7 +28,11 @@ import type {
 } from '@kbn/lens-common';
 import { LENS_DATASOURCE_ID, LENS_LAYER_TYPES, isTextBasedAttributes } from '@kbn/lens-common';
 import { buildExpression } from '../../../editor_frame_service/editor_frame/expression_helpers';
-import type { TextBasedQueryState } from '../../../editor_frame_service/editor_frame/config_panel/types';
+import type {
+  ESQLResultsFlyoutState,
+  TextBasedQueryState,
+} from '../../../editor_frame_service/editor_frame/config_panel/types';
+import { ESQLDataGridAccordion } from './esql_data_grid_accordion';
 import { getLensFeatureFlags } from '../../../get_feature_flags';
 import {
   useLensSelector,
@@ -98,6 +102,9 @@ export function LensEditConfigurationFlyout({
   const [isSuggestionsAccordionOpen, setIsSuggestionsAccordionOpen] = useState(false);
   const [isESQLResultsAccordionOpen, setIsESQLResultsAccordionOpen] = useState(false);
   const [esqlQueryState, setESQLQueryState] = useState<TextBasedQueryState | null>(null);
+  const [esqlResults, setEsqlResults] = useState<ESQLResultsFlyoutState>({
+    isApproximate: false,
+  });
 
   const { datasourceStates, visualization, isLoading, annotationGroups, searchSessionId } =
     useLensSelector((state) => state.lens);
@@ -337,7 +344,6 @@ export function LensEditConfigurationFlyout({
   });
 
   const [editorContainer, setEditorContainer] = useState<HTMLDivElement | null>(null);
-  const [resultsContainer, setResultsContainer] = useState<HTMLDivElement | null>(null);
 
   const isSaveable = useMemo(() => {
     if (!attributesChanged) {
@@ -520,8 +526,8 @@ export function LensEditConfigurationFlyout({
       parentApi={parentApi}
       panelId={panelId}
       editorContainer={editorContainer ?? undefined}
-      resultsContainer={resultsContainer ?? undefined}
       onTextBasedQueryStateChange={onTextBasedQueryStateChange}
+      onESQLResultsChange={setEsqlResults}
     />
   );
 
@@ -605,6 +611,7 @@ export function LensEditConfigurationFlyout({
               Enables proper scroll behavior where accordion headers stay fixed
               and only the accordion content areas scroll independently. */}
           <EuiFlexGroup
+            responsive={false}
             css={css`
               block-size: 100%;
               /* Reset min-block-size to allow flex items to shrink below content size */
@@ -659,18 +666,28 @@ export function LensEditConfigurationFlyout({
                 `}
                 gutterSize="none"
                 direction="column"
+                responsive={false}
                 ref={setEditorContainer}
               />
             </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiFlexGroup
-                gutterSize="none"
-                direction="column"
-                responsive={false}
-                ref={setResultsContainer}
-                css={accordionTitleInset}
+            {textBasedMode && (
+              <ESQLDataGridAccordion
+                dataGridAttrs={esqlResults.dataGridAttrs}
+                query={esqlResults.query}
+                isAccordionOpen={isESQLResultsAccordionOpen}
+                isTableView={visualization.activeId !== 'lnsDatatable'}
+                isApproximate={esqlResults.isApproximate}
+                setIsAccordionOpen={setIsESQLResultsAccordionOpen}
+                onAccordionToggleCb={(status) => {
+                  if (status && isSuggestionsAccordionOpen) {
+                    setIsSuggestionsAccordionOpen(!status);
+                  }
+                  if (status && isLayerAccordionOpen) {
+                    setIsLayerAccordionOpen(!status);
+                  }
+                }}
               />
-            </EuiFlexItem>
+            )}
             {/* Visualization parameters accordion - grows when open to fill available space */}
             <EuiFlexItem
               grow={isReferenceLineOrAnnotationLayer || isLayerAccordionOpen ? 1 : false}

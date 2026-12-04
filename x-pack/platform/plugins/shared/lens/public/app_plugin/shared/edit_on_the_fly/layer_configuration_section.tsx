@@ -32,8 +32,8 @@ export function LayerConfiguration({
   panelId,
   closeFlyout,
   editorContainer,
-  resultsContainer,
   onTextBasedQueryStateChange,
+  onESQLResultsChange,
 }: LayerConfigurationProps) {
   const dispatch = useLensDispatch();
   const { euiTheme } = useEuiTheme();
@@ -73,8 +73,8 @@ export function LayerConfiguration({
     panelId,
     closeFlyout,
     editorContainer,
-    resultsContainer,
     onTextBasedQueryStateChange,
+    onESQLResultsChange,
   };
   return (
     <div

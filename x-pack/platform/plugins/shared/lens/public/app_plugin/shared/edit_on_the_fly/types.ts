@@ -17,7 +17,10 @@ import type {
 } from '@kbn/lens-common';
 import type { DataViewSpec } from '@kbn/data-views-plugin/common';
 
-import type { TextBasedQueryState } from '../../../editor_frame_service/editor_frame/config_panel/types';
+import type {
+  ESQLResultsFlyoutState,
+  TextBasedQueryState,
+} from '../../../editor_frame_service/editor_frame/config_panel/types';
 import type { LensPluginStartDependencies } from '../../../plugin';
 
 export interface FlyoutWrapperProps {
@@ -126,10 +129,10 @@ export interface LayerConfigurationProps {
   panelId?: string;
   closeFlyout?: () => void;
   editorContainer?: HTMLElement;
-  /** Portal target for the ES|QL Query Results accordion, sibling of Visualization parameters. */
-  resultsContainer?: HTMLElement;
   /** Callback to report text-based query state changes */
   onTextBasedQueryStateChange?: (state: TextBasedQueryState) => void;
+  /** Inline flyout hosts Query Results; the editor reports grid attrs here. */
+  onESQLResultsChange?: (state: ESQLResultsFlyoutState) => void;
 }
 
 export interface LayerTabsProps {

@@ -22,8 +22,8 @@ import type { ESQLDataGridAttrs } from './helpers';
 
 interface ESQLDataGridAccordionProps {
   isAccordionOpen: boolean;
-  dataGridAttrs: ESQLDataGridAttrs;
-  query: AggregateQuery;
+  dataGridAttrs?: ESQLDataGridAttrs;
+  query?: AggregateQuery;
   isTableView: boolean;
   isApproximate: boolean;
   /** Set when rendered inside a padded panel, which already provides the content inset. */
@@ -71,19 +71,19 @@ export const ESQLDataGridAccordion = ({
               }
             `,
           css`
-          .euiAccordion__children {
-            display: flex;
-            flex-direction: column;
-            height: 100%;
-            padding: ${isEmbedded ? 0 : `0 ${euiTheme.size.base}`};
-          }
-          .euiDataGrid__virtualized {
-            /* Prevents the horizontal scrollbar from toggling on/off as the accordion's
+            .euiAccordion__children {
+              display: flex;
+              flex-direction: column;
+              height: 100%;
+              padding: ${isEmbedded ? 0 : `0 ${euiTheme.size.base}`};
+            }
+            .euiDataGrid__virtualized {
+              /* Prevents the horizontal scrollbar from toggling on/off as the accordion's
              * height-animating ancestor resizes, which otherwise feeds back into EUI's
              * column-width/ResizeObserver calculation and can hang the tab. */
-            overflow-x: scroll !important;
-          }
-        `,
+              overflow-x: scroll !important;
+            }
+          `,
         ]}
         buttonContent={
           <EuiTitle
@@ -108,16 +108,16 @@ export const ESQLDataGridAccordion = ({
         onToggle={onAccordionToggle}
         extraAction={
           <EuiNotificationBadge size="m" color="subdued">
-            {dataGridAttrs.rows.length}
+            {dataGridAttrs?.rows.length ?? 0}
           </EuiNotificationBadge>
         }
       >
-        {isAccordionOpen && (
+        {isAccordionOpen && dataGridAttrs && query && (
           <>
             <ESQLDataGrid
-              rows={dataGridAttrs?.rows}
-              columns={dataGridAttrs?.columns}
-              dataView={dataGridAttrs?.dataView}
+              rows={dataGridAttrs.rows}
+              columns={dataGridAttrs.columns}
+              dataView={dataGridAttrs.dataView}
               query={query}
               flyoutType="overlay"
               isTableView={isTableView}

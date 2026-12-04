@@ -68,12 +68,12 @@ export type ESQLEditorProps = Simplify<
     | 'closeFlyout'
     | 'data'
     | 'editorContainer'
-    | 'resultsContainer'
     | 'setCurrentAttributes'
     | 'updateSuggestion'
     | 'dataLoading$'
     | 'parentApi'
     | 'onTextBasedQueryStateChange'
+    | 'onESQLResultsChange'
   >
 >;
 
@@ -131,11 +131,11 @@ export function ESQLEditor({
   layerId,
   closeFlyout,
   editorContainer,
-  resultsContainer,
   dataLoading$,
   setCurrentAttributes,
   updateSuggestion,
   onTextBasedQueryStateChange,
+  onESQLResultsChange,
   layerQuery,
   onLayerQuerySubmit,
 }: ESQLEditorProps) {
@@ -411,6 +411,17 @@ export function ESQLEditor({
     });
   }, [query, submittedQuery, errors.length, onTextBasedQueryStateChange]);
 
+  useEffect(() => {
+    if (!onESQLResultsChange) {
+      return;
+    }
+    onESQLResultsChange({
+      dataGridAttrs,
+      query: isOfAggregateQueryType(query) ? query : undefined,
+      isApproximate,
+    });
+  }, [onESQLResultsChange, dataGridAttrs, query, isApproximate]);
+
   // Refresh the ES|QL results table for the last submitted query when inputs to the preview
   // request change without the user submitting again.
   useEffect(() => {
@@ -515,6 +526,10 @@ export function ESQLEditor({
       parentApi={parentApi}
     />
   );
+  if (editorContainer) {
+    return createPortal(editor, editorContainer);
+  }
+
   const results = dataGridAttrs ? (
     <ESQLDataGridAccordion
       dataGridAttrs={dataGridAttrs}
@@ -534,14 +549,6 @@ export function ESQLEditor({
     />
   ) : null;
 
-  if (editorContainer) {
-    return (
-      <>
-        {createPortal(editor, editorContainer)}
-        {results && resultsContainer ? createPortal(results, resultsContainer) : null}
-      </>
-    );
-  }
   return (
     <>
       {editor}

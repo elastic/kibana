@@ -10,6 +10,7 @@ import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import type { DragDropIdentifier, DropType } from '@kbn/dom-drag-drop';
 import type { PublishingSubject } from '@kbn/presentation-publishing';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
+import type { AggregateQuery } from '@kbn/es-query';
 import type {
   TypedLensSerializedState,
   Visualization,
@@ -24,12 +25,19 @@ import type {
   LensInspector,
 } from '@kbn/lens-common';
 import type { IndexPatternServiceAPI } from '../../../data_views_service/service';
+import type { ESQLDataGridAttrs } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
 
 export interface TextBasedQueryState {
   /** Whether the query has errors from the last run attempt */
   hasErrors: boolean;
   /** Whether the query has been modified but not yet submitted */
   isQueryPendingSubmit: boolean;
+}
+
+export interface ESQLResultsFlyoutState {
+  dataGridAttrs?: ESQLDataGridAttrs;
+  query?: AggregateQuery;
+  isApproximate: boolean;
 }
 
 export interface LensConfigPanelBaseProps {
@@ -52,10 +60,10 @@ export interface LensConfigPanelBaseProps {
   panelId?: string;
   closeFlyout?: () => void;
   editorContainer?: HTMLElement;
-  /** Portal target for the ES|QL Query Results accordion (inline flyout). */
-  resultsContainer?: HTMLElement;
   /** Callback to report text-based query state changes */
   onTextBasedQueryStateChange?: (state: TextBasedQueryState) => void;
+  /** Inline flyout hosts Query Results; the editor reports grid attrs here. */
+  onESQLResultsChange?: (state: ESQLResultsFlyoutState) => void;
 }
 
 export interface ConfigPanelWrapperProps extends LensConfigPanelBaseProps {
