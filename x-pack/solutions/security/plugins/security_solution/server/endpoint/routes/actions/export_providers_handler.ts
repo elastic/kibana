@@ -58,7 +58,7 @@ export const registerExportProvidersRoute = (
  * @param endpointContext - Endpoint app context
  * @returns Request handler for export providers
  */
-export const getExportProvidersRouteHandler = (
+const getExportProvidersRouteHandler = (
   endpointContext: EndpointAppContext
 ): RequestHandler<
   never,
