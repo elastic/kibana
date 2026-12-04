@@ -10,13 +10,13 @@ import type { ApiClientFixture, CookieHeader } from '@kbn/scout';
 import { expect } from '@kbn/scout/api';
 
 import { COMMON_HEADERS } from '../../../scout/api/fixtures/constants';
-import type { UiamApiKey } from '../lib/uiam_keys';
 import {
+  type UiamApiKey,
   getUiamKeyProfileId,
   grantInternalUiamKey,
   internalUiamKeyHeaders,
   revokeUiamKey,
-} from '../lib/uiam_keys';
+} from '../test_helpers/uiam_keys';
 
 // Registered by the security `test_endpoints` plugin (`server/background_profile.ts`): a rule type
 // that fires on every run, and a connector that records the profile ID Actions resolves for it.

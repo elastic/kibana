@@ -14,14 +14,14 @@ import { expect } from '@kbn/scout/api';
 import { apiTest } from '../fixtures';
 import { COMMON_HEADERS, TEST_TASK_TYPE } from '../fixtures/constants';
 import { deleteTaskManagerTaskSilently, readTaskAttributes, taskDocId } from '../lib/helpers';
-import { getUiamKeyCreator } from '../lib/uiam_key_store';
-import type { UiamApiKey } from '../lib/uiam_keys';
+import { getUiamKeyCreator } from '../test_helpers/uiam_key_store';
 import {
+  type UiamApiKey,
   EXTERNAL_UIAM_KEY_HEADERS,
   grantInternalUiamKey,
   internalUiamKeyHeaders,
   revokeUiamKey,
-} from '../lib/uiam_keys';
+} from '../test_helpers/uiam_keys';
 
 /**
  * Reads the id of the UIAM API key Task Manager keeps for a task. The key itself is stored

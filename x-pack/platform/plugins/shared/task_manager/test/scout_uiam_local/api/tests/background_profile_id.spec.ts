@@ -19,14 +19,14 @@ import {
   readTaskAttributes,
   taskDocId,
 } from '../lib/helpers';
-import type { UiamApiKey } from '../lib/uiam_keys';
 import {
+  type UiamApiKey,
   EXTERNAL_UIAM_KEY_HEADERS,
   getUiamKeyProfileId,
   grantInternalUiamKey,
   internalUiamKeyHeaders,
   revokeUiamKey,
-} from '../lib/uiam_keys';
+} from '../test_helpers/uiam_keys';
 
 const RUN_TIMEOUT_MS = 30_000;
 // A profile ID Elasticsearch derives for a Cloud user. The seeded external key is re-created by
