@@ -77,6 +77,11 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
     await test.step('shows the KPIs of every platform', async () => {
       await expect(digitalExperience.mobileKpiValue('Sessions')).toHaveText('4');
       await expect(digitalExperience.mobileKpiValue('Users')).toHaveText('3');
+      await expect(digitalExperience.mobileKpiValue('CrashRate')).toHaveText(/^\d+\.\d{2}%$/);
+      await expect(digitalExperience.mobileKpiValue('CrashFreeSessions')).toHaveText(
+        /^\d+\.\d{2}%$/
+      );
+      await expect(digitalExperience.mobileKpiValue('CrashFreeUsers')).toHaveText(/^\d+\.\d{2}%$/);
       await expect(digitalExperience.mobilePagePlatforms).toHaveText(['Android', 'iOS']);
     });
 
@@ -129,18 +134,17 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       ).toBeVisible();
     });
 
-    await test.step('draws both charts, the release in their legends', async () => {
+    await test.step('draws all three release charts and the stability crash rate chart', async () => {
+      for (const chart of [
+        digitalExperience.mobileReleaseCrashRateChart,
+        digitalExperience.mobileReleaseErrorRateChart,
+        digitalExperience.mobileReleaseAdoptionChart,
+      ]) {
+        await expect(digitalExperience.mobileChartSeries(chart, BUSY_RELEASE)).toBeVisible();
+      }
+      await expect(digitalExperience.mobileStability).toBeVisible();
       await expect(
-        digitalExperience.mobileChartSeries(
-          digitalExperience.mobileReleaseErrorRateChart,
-          BUSY_RELEASE
-        )
-      ).toBeVisible();
-      await expect(
-        digitalExperience.mobileChartSeries(
-          digitalExperience.mobileReleaseAdoptionChart,
-          BUSY_RELEASE
-        )
+        digitalExperience.mobileChartSeries(digitalExperience.mobileCrashRateChart, 'Crash rate')
       ).toBeVisible();
     });
 
@@ -172,6 +176,7 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
   });
 
   test('draws the ANRs and hangs over time in the Stability section', async ({
+    page,
     pageObjects: { digitalExperience },
   }) => {
     await digitalExperience.gotoApplication(MOBILE_APPS.freezesMobile, {
@@ -180,14 +185,36 @@ test.describe('Digital Experience mobile applications', { tag: DIGITAL_EXPERIENC
       applicationType: 'mobile',
     });
 
-    await expect(digitalExperience.mobileStability).toBeVisible();
-    // The series in each chart's legend: it drew its bars, not an empty frame
-    for (const [chart, series] of [
-      [digitalExperience.mobileAnrsChart, 'ANRs (Android)'],
-      [digitalExperience.mobileHangsChart, 'Hangs (iOS)'],
-    ] as const) {
-      await expect(digitalExperience.mobileChartSeries(chart, series)).toBeVisible();
-    }
+    await test.step('draws the ANRs and hangs over time', async () => {
+      await expect(digitalExperience.mobileStability).toBeVisible();
+      // The series in each chart's legend: it drew its bars, not an empty frame
+      for (const [chart, series] of [
+        [digitalExperience.mobileAnrsChart, 'ANRs (Android)'],
+        [digitalExperience.mobileHangsChart, 'Hangs (iOS)'],
+      ] as const) {
+        await expect(digitalExperience.mobileChartSeries(chart, series)).toBeVisible();
+      }
+    });
+
+    await test.step('shows the ANR rate, the hang shares and the hang durations', async () => {
+      // Three Android users and two iOS users and sessions, below the users and sessions a rate needs
+      for (const tile of [
+        digitalExperience.mobileAnrRate,
+        digitalExperience.mobileHangUserRate,
+        digitalExperience.mobileHangSessionRate,
+      ]) {
+        await expect(tile).toContainText('Not enough data');
+      }
+      await expect(digitalExperience.mobileHangDurationsChart).toBeVisible();
+      await expect(digitalExperience.mobileHangDurationsChart).not.toContainText(
+        'No hangs with a duration'
+      );
+    });
+
+    await test.step('has no accessibility violations with the freeze rates drawn', async () => {
+      const { violations } = await page.checkA11y({ include: ['main'] });
+      expect(violations).toHaveLength(0);
+    });
   });
 
   test('filters the page by a release from its table, and takes the filter off', async ({
