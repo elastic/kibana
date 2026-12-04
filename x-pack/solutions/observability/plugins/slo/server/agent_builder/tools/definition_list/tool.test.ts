@@ -57,15 +57,17 @@ describe('SLO definition list tool', () => {
     });
   });
 
-  it('returns an error result when the client fails', async () => {
+  it('returns an error result and logs a warning when the client fails unexpectedly', async () => {
     const sloClient = createSloClientMock();
     sloClient.findDefinitions.mockRejectedValue(new Error('boom'));
-    const tool = createSloDefinitionListTool(createSloToolDeps(sloClient));
+    const deps = createSloToolDeps(sloClient);
+    const tool = createSloDefinitionListTool(deps);
 
     const result = await tool.handler({}, createToolHandlerContext());
 
     expect(result).toEqual({
       results: [{ type: 'error', data: { message: 'Failed to list SLO definitions: boom' } }],
     });
+    expect(deps.logger.warn).toHaveBeenCalledWith('Failed to list SLO definitions: boom');
   });
 });
