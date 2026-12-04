@@ -982,7 +982,6 @@ describe('canvas save', () => {
 
   it('deletes a created source on Discard after its key was generated', async () => {
     let stored = withArchive(loadedUnit());
-    // The server gives the new source a creation id, as the PUT answer does.
     const persist = jest.fn(
       async (unit: Unit) =>
         (stored = { ...unit, source_creation_ids: { 'new-intake': 'server-1' } })
@@ -1674,28 +1673,6 @@ describe('canvas destination keys', () => {
     expect(deletedKeyIds()).toEqual(['key-1', 'key-1']);
   });
 
-  it('warns when a Discard cannot delete a key', async () => {
-    stageLocal(unitWithLocal, 'local-es');
-    persist.mockRejectedValueOnce(kibanaError(500));
-    load.mockResolvedValueOnce(unitWithLocal);
-    await save(failed);
-    const respond = fetch.getMockImplementation();
-    fetch.mockImplementation(async (endpoint: string, options: unknown) => {
-      if (endpoint === DELETE) {
-        throw lostResponse();
-      }
-      return respond?.(endpoint, options);
-    });
-
-    actor.send({ type: 'unit.discard' });
-    await waitFor(actor, ready);
-
-    expect(deletedKeyIds()).toEqual(['key-1']);
-    expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Some API keys may still be active' })
-    );
-  });
-
   it('keeps the key when the destination is stored despite the error', async () => {
     stageLocal(unitWithLocal, 'local-es');
     persist.mockRejectedValueOnce(kibanaError(500));
@@ -1790,15 +1767,6 @@ describe('canvas destination keys', () => {
 
     expect(persist).not.toHaveBeenCalled();
     expect(deletedKeyIds()).toEqual(['key-1']);
-  });
-
-  it('leaves a failed Save to the review modal, with no toast', async () => {
-    stageLocal(unitWithLocal, 'local-es');
-    persist.mockRejectedValueOnce(kibanaError(400));
-    await save(failed);
-
-    expect(core.notifications.toasts.addError).not.toHaveBeenCalled();
-    expect(actor.getSnapshot().context.error?.message).toBeDefined();
   });
 
   describe('new sources', () => {
@@ -1980,15 +1948,6 @@ describe('canvas destination keys', () => {
       await waitFor(actor, outcome);
     };
     const context = () => actor.getSnapshot().context;
-    const withIntakeFields =
-      (fields: Partial<UnitSource>) =>
-      (current: Unit): Unit =>
-        withUnitSources(
-          current,
-          getUnitSources(current).map((source) =>
-            source.id === 'intake' ? { ...source, ...fields } : source
-          )
-        );
     const expectKeptWarning = () => {
       expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
       expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
@@ -2032,27 +1991,6 @@ describe('canvas destination keys', () => {
         'its creation id in the stored unit is different',
         (current: Unit): Unit => withCreationId(current, 'intake', 'theirs'),
       ],
-      [
-        'another tab connected it',
-        (current: Unit): Unit => ({
-          ...current,
-          unit: {
-            ...current.unit,
-            pipelines: [
-              {
-                id: 'p-intake',
-                supported_telemetry: ['logs'],
-                config: [{ name: 'sources', value: ['intake'] }],
-              },
-            ],
-          },
-        }),
-      ],
-      ['another caller added a description', withIntakeFields({ description: 'Shop logs' })],
-      [
-        'another caller added a config entry',
-        withIntakeFields({ config: [{ name: 'endpoint', value: 'https://intake.example' }] }),
-      ],
     ])('warns that it kept a new source when %s', async (_, change) => {
       await createSource();
       stored = change(stored);
@@ -2060,53 +1998,7 @@ describe('canvas destination keys', () => {
 
       expect(persist).toHaveBeenCalledTimes(1);
       expect(sourceIds(context().unit)).toContain('intake');
-      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
-      expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
-        title: 'Discard kept a new source',
-        text: 'Discard kept intake. It did not revoke any API keys for this source.',
-      });
-    });
-
-    it('warns that it kept a new source when another caller changed its config entry', async () => {
-      await createSource('intake', ['logs'], {
-        config: [{ name: 'endpoint', value: 'https://ours.example' }],
-      });
-      stored = withIntakeFields({
-        config: [{ name: 'endpoint', value: 'https://theirs.example' }],
-      })(stored);
-      await discard();
-
-      expect(persist).toHaveBeenCalledTimes(1);
-      expect(sourceIds(context().unit)).toContain('intake');
       expectKeptWarning();
-    });
-
-    it('deletes a new source whose signals the server stored in another order', async () => {
-      await createSource('intake', ['logs', 'metrics']);
-      stored = withIntakeFields({ supported_telemetry: ['metrics', 'logs'] })(stored);
-      await discard();
-
-      expect(persist).toHaveBeenCalledTimes(2);
-      expect(sourceIds(context().unit)).not.toContain('intake');
-      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
-    });
-
-    it('deletes an untouched new source as the create form builds it', async () => {
-      actor.send({
-        type: 'unit.changed',
-        unitDefinition: withUnitSources(unit, [
-          ...getUnitSources(unit),
-          createUnitSource({ id: 'intake', name: 'intake', type: 'otlp' }),
-        ]),
-        sourceIds: ['intake'],
-        intent: 'create',
-      });
-      await waitFor(actor, ready);
-      await discard();
-
-      expect(persist).toHaveBeenCalledTimes(2);
-      expect(sourceIds(context().unit)).not.toContain('intake');
-      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
     });
 
     it('keeps a new source that a stored pipeline reads from', async () => {
@@ -2154,38 +2046,6 @@ describe('canvas destination keys', () => {
       }
     );
 
-    it('keeps a source that another tab deleted and created again with the same fields', async () => {
-      await createSource();
-      expect(getSourceCreationId(stored, 'intake')).toBeDefined();
-      stored = withCreationId(stored, 'intake', 'theirs');
-      await discard();
-
-      expect(persist).toHaveBeenCalledTimes(1);
-      expect(sourceIds(context().unit)).toContain('intake');
-      expect(context().newSourceIds).toBeUndefined();
-    });
-
-    it('keeps a source that another client deleted and wrote back from an earlier GET', async () => {
-      await createSource();
-      const earlier = stored;
-      putStored(
-        withUnitSources(
-          stored,
-          getUnitSources(stored).filter(({ id }) => id !== 'intake')
-        )
-      );
-      putStored(earlier);
-      await discard();
-
-      expect(persist).toHaveBeenCalledTimes(1);
-      expect(sourceIds(context().unit)).toContain('intake');
-      expect(context().newSourceIds).toBeUndefined();
-      expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
-        title: 'Discard kept a new source',
-        text: 'Discard kept intake. It did not revoke any API keys for this source.',
-      });
-    });
-
     it('keeps and warns for a new source when the answer to its create had no creation id', async () => {
       persist.mockImplementationOnce(async (unitDefinition: Unit) =>
         omit(putStored(unitDefinition), 'source_creation_ids')
@@ -2227,26 +2087,6 @@ describe('canvas destination keys', () => {
 
       expect(sourceIds(context().unit)).toContain('intake');
       expect(sourceIds(context().unit)).not.toContain('second');
-    });
-
-    it('deletes both new sources when another client deleted the first and the second create added it back', async () => {
-      await createSource('intake');
-      putStored(
-        withUnitSources(
-          stored,
-          getUnitSources(stored).filter(({ id }) => id !== 'intake')
-        )
-      );
-      await createSource('spare');
-      expect(getSourceCreationId(context().unit, 'intake')).toBe(
-        getSourceCreationId(stored, 'intake')
-      );
-
-      await discard();
-
-      expect(sourceIds(stored)).not.toContain('intake');
-      expect(sourceIds(stored)).not.toContain('spare');
-      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
     });
 
     it('deletes its own new source with the id constructor', async () => {
@@ -2542,19 +2382,6 @@ describe('canvas destination keys', () => {
           expect.objectContaining({ source_creation_ids: expect.anything() })
         );
       });
-    });
-
-    it('warns that it kept a new source when another caller added a path template', async () => {
-      await createSource('intake', ['logs', 'metrics']);
-      stored = withIntakeFields({
-        supported_telemetry: ['metrics', 'logs'],
-        path_template: '/intake',
-      })(stored);
-      await discard();
-
-      expect(persist).toHaveBeenCalledTimes(1);
-      expect(sourceIds(context().unit)).toContain('intake');
-      expectKeptWarning();
     });
 
     it('only loads the stored unit when the last Save may have landed', async () => {

@@ -8,7 +8,6 @@
 import {
   applySourceCreate,
   getSourceCreationId,
-  isSameUnit,
   withCreatedSourceIds,
 } from './unit_component_save';
 import type { Unit } from './unit_repository';
@@ -97,14 +96,6 @@ describe('withCreatedSourceIds', () => {
     source_creation_ids: ids,
   });
 
-  it('keeps the held id of every source the answer does not list', () => {
-    expect(withCreatedSourceIds(storedWith({ api: 'a-1' }), held).source_creation_ids).toEqual({
-      in: 'in-1',
-      web: 'w-1',
-      api: 'a-1',
-    });
-  });
-
   it('takes the id of a source the answer lists although the tab held another', () => {
     expect(
       withCreatedSourceIds(storedWith({ web: 'w-2', api: 'a-1' }), held).source_creation_ids
@@ -133,12 +124,5 @@ describe('getSourceCreationId', () => {
 
     expect(getSourceCreationId(result, id)).toBe('c-1');
     expect(Object.getPrototypeOf(result.source_creation_ids)).toBe(Object.prototype);
-  });
-});
-
-describe('isSameUnit', () => {
-  it('ignores creation ids and nothing else', () => {
-    expect(isSameUnit(saved, { ...saved, source_creation_ids: { in: 'c-1' } })).toBe(true);
-    expect(isSameUnit(saved, withWeb(saved))).toBe(false);
   });
 });

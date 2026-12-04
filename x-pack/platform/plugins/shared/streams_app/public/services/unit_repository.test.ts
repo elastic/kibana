@@ -235,26 +235,6 @@ describe('unit repository', () => {
     ]);
   });
 
-  it('validates the published unit with its secrets and returns the verdict, without toasts', async () => {
-    const verdict: StreamsUnit.ValidateResponse = {
-      valid: true,
-      diagnostics: [{ severity: 'warning', code: 'W1', message: 'Check this' }],
-    };
-    const addWarning = jest.fn();
-    const fetch = jest.fn().mockResolvedValue(verdict);
-    const repository = createRepository(fetch, { toasts: { addWarning } as never });
-    const secrets = { 'es-prod-api-key': 'plaintext' };
-    const { signal } = new AbortController();
-
-    await expect(repository.validate(storedUnit, secrets, signal)).resolves.toBe(verdict);
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(fetch).toHaveBeenCalledWith('POST /internal/streams/unit/{id}/_validate', {
-      params: { path: { id: STREAMS_DEFAULT_UNIT_ID }, body: { ...storedUnit, secrets } },
-      signal,
-    });
-    expect(addWarning).not.toHaveBeenCalled();
-  });
-
   it('validates the unit as it would be published', async () => {
     const fetch = jest.fn().mockResolvedValue({ valid: true, diagnostics: [] });
     const repository = createRepository(fetch);

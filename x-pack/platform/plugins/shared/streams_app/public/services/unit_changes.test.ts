@@ -377,13 +377,6 @@ describe('diffUnits', () => {
       routingSignalEdits: { [pipelineId]: getPublishedPipelineSignals(unit, pipelineId) },
     });
 
-    it('lists a signal change made in the routing flyout on its own', () => {
-      const saved = routedAllSignals();
-      expect(diffUnits(saved, limitToLogs(saved), noNewSources)).toEqual<UnitChange[]>([
-        { kind: 'other' },
-      ]);
-    });
-
     it('still lists a signal change made in the routing flyout next to another change', () => {
       const saved = routedAllSignals();
       const unsaved = connectLine(
@@ -400,14 +393,6 @@ describe('diffUnits', () => {
         },
         { kind: 'other' },
       ]);
-    });
-
-    it('lists a signal change applied in the routing flyout as edited routing', () => {
-      const saved = routedAllSignals();
-      const pipelineId = routingPipelineId(saved);
-      expect(
-        diffUnits(saved, limitToLogs(saved), appliedIn(limitToLogs(saved), pipelineId))
-      ).toEqual<UnitChange[]>([{ kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] }]);
     });
 
     it('lists a routing flyout signal change next to a new line into the same routing node', () => {

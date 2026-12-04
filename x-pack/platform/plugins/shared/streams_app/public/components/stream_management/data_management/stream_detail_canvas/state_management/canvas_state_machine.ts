@@ -1362,7 +1362,6 @@ function createDiscardUnitChangesActor({
       };
     }): Promise<CanvasDiscardResult> => {
       const base = await loadUnitDefinition();
-      // Another tab may have put a different source under the id of ours. That one stays.
       const ownSourceIds = newSourceIds.filter((id) => isOwnCreatedSource(base, created, id));
       const sourceIdsToDelete = new Set(getUnreferencedSourceIds(base, ownSourceIds));
       const storedSourceIds = new Set(getUnitSources(base).map(({ id }) => id));

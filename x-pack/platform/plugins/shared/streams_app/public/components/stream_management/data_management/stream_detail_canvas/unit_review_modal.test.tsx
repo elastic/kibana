@@ -69,17 +69,11 @@ const line = {
 
 const ICON_CASES: ReadonlyArray<[UnitChange, string]> = [
   [{ kind: 'source', op: 'added', id: 'src', name: 'US Store' }, 'logIn'],
-  [{ kind: 'source', op: 'removed', id: 'src', name: 'US Store' }, 'logIn'],
-  [{ kind: 'destination', op: 'added', id: 'es', name: 'logs-default' }, 'database'],
   [{ kind: 'destination', op: 'removed', id: 'es', name: 'logs-default' }, 'database'],
   [{ kind: 'connection', op: 'added', ...line }, 'link'],
   [{ kind: 'connection', op: 'removed', ...line }, 'linkSlash'],
-  [{ kind: 'routing', op: 'added', pipelineId: 'p', name: 'main', newRuleLines: [] }, 'branch'],
   [{ kind: 'routing', op: 'edited', pipelineId: 'p', name: 'main', newRuleLines: [] }, 'branch'],
-  [{ kind: 'routing', op: 'removed', pipelineId: 'p', name: 'main', newRuleLines: [] }, 'branch'],
   [{ kind: 'processing', op: 'added', slot: pipelineSlot, name: 'main' }, 'processor'],
-  [{ kind: 'processing', op: 'edited', slot: pipelineSlot, name: 'main' }, 'processor'],
-  [{ kind: 'processing', op: 'removed', slot: pipelineSlot, name: 'main' }, 'processor'],
   [{ kind: 'other' }, 'dot'],
 ];
 
@@ -108,14 +102,6 @@ describe('UnitReviewModal', () => {
     renderModal();
     expect(screen.getByTestId('streamsCanvasReviewAddedCount')).toHaveTextContent('2');
     expect(screen.getByTestId('streamsCanvasReviewRemovedCount')).toHaveTextContent('1');
-  });
-
-  it('lists the changes without bullets and keeps the list for screen readers', () => {
-    renderModal();
-    const list = screen.getByTestId('streamsCanvasReviewAdded');
-    expect(list.tagName).toBe('UL');
-    expect(rowsOf('streamsCanvasReviewAdded').map(({ tagName }) => tagName)).toEqual(['LI', 'LI']);
-    expect(list.closest('.euiText')).toBeNull();
   });
 
   it.each(

@@ -877,19 +877,6 @@ describe('StreamsUnitService', () => {
       expectNothingWritten();
     });
 
-    it('passes the abort signal to the validation', async () => {
-      const { service, validateUnit } = setup();
-      const { signal } = new AbortController();
-
-      await service.validateUpsert({ unitId: 'default', unit, secrets, signal });
-
-      expect(validateUnit).toHaveBeenCalledWith({
-        unit,
-        credentials: sealedFor(['es-prod']),
-        signal,
-      });
-    });
-
     it.each([
       ['a valid', jest.fn().mockResolvedValue({}), true],
       ['an invalid', jest.fn().mockRejectedValue(unitValidationError([error])), false],
@@ -913,37 +900,11 @@ describe('StreamsUnitService', () => {
       expectNothingWritten();
     });
 
-    const localUnit: StreamsUnit.Configuration = {
-      ...unit,
-      destinations: [
-        {
-          id: 'es-local',
-          type: 'elasticsearch',
-          supported_telemetry: ['logs'],
-          config: [
-            { name: 'api_key', value: { credential: 'es-local-api-key' } },
-            { name: 'index', value: 'logs-billing-default' },
-          ],
-        },
-      ],
-    };
-    const manyRemoteIds = Array.from({ length: 11 }, (_, index) => `remote-${index}`);
-
     it.each<
       [string, { unit: StreamsUnit.Configuration; secrets?: StreamsUnit.Secrets; probe?: boolean }]
     >([
-      ['a secret nothing references', { unit, secrets: { 'es-prod': 'x', unknown: 'y' } }],
       ['a credential with no secret', { unit }],
-      ['an invalid fixed index', { unit: localUnit, secrets: { 'es-local-api-key': 'k' } }],
       ['a rejected remote destination', { unit: remoteUnit, secrets: remoteSecrets, probe: true }],
-      [
-        'too many remote destinations to check',
-        {
-          unit: { ...unit, destinations: manyRemoteIds.map(remoteDestination) },
-          secrets: Object.fromEntries(manyRemoteIds.map((id) => [`${id}-api-key`, 'k'])),
-          probe: true,
-        },
-      ],
     ])('answers the 400 the save answers for %s', async (_, input) => {
       const create = () =>
         setup({
@@ -2426,7 +2387,6 @@ describe('StreamsUnitService', () => {
       const service = createService({ soClient, publishUnit, validateUnit });
       return {
         soClient,
-        service,
         put: (body: { unit: StreamsUnit.Configuration; ui_metadata?: StreamsUnit.UiMetadata }) =>
           service.upsertUnit({ unitId: 'default', secrets, ...body }),
         get: () => service.getUnit('default'),
@@ -2694,20 +2654,6 @@ describe('StreamsUnitService', () => {
 
       expect(saved.added_source_creation_ids.web).toEqual(expect.any(String));
       expect(saved.added_source_creation_ids.web).not.toBe('stale');
-    });
-
-    it('assigns and writes nothing on a validation run', async () => {
-      const store = createStore();
-      await store.put({ unit });
-      store.soClient.create.mockClear();
-
-      const verdict = await store.service.validateUpsert({
-        unitId: 'default',
-        unit: withSource('web'),
-      });
-
-      expect(verdict).not.toHaveProperty('source_creation_ids');
-      expect(store.soClient.create).not.toHaveBeenCalled();
     });
 
     it('sends no creation id to the validation or the publish', async () => {

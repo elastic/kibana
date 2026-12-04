@@ -251,7 +251,6 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     await expect(page).toHaveURL(/\/v2\/unit\/default\/map(\?|$)/);
     await expect(saveChanges).toBeEnabled();
 
-    // Save opens the review, and cancelling it stays on the map.
     await streams.clickStreamsLayoutTab('sources');
     await streams.canvasLeaveSave.click();
     await expect(leaveModal).toHaveCount(0);

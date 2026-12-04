@@ -33,7 +33,6 @@ type ChangedNode = Extract<UnitChange, { kind: 'routing' | 'processing' }>;
 const isChangedNode = (change: UnitChange): change is ChangedNode =>
   (change.kind === 'routing' || change.kind === 'processing') && change.op !== 'removed';
 
-/** Whether a line end sits on a routing or processing node that is new. */
 const touchesNewNode = (endpoint: UnitGraphEndpoint, change: ChangedNode): boolean => {
   if (change.kind === 'processing') {
     return (

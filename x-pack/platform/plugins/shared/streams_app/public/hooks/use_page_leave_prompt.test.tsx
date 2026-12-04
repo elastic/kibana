@@ -20,11 +20,8 @@ const APP_BASE_PATH = '/app/streams';
 const MAP_PATH = '/v2/unit/edge/map';
 const SOURCES_PATH = '/v2/unit/edge/sources';
 
-/**
- * Mimics core: the browser history's pathname excludes the Kibana base path and its createHref
- * adds it, while ScopedHistory strips the app scope from `location` but hands `block` callbacks
- * the parent-level location.
- */
+// Mimics core: pathnames exclude the Kibana base path, which createHref adds. ScopedHistory
+// strips the app scope from `location` but not from the location `block` callbacks get.
 const createScopedHistory = (kibanaBasePath: string): ScopedHistory => {
   const parent = createMemoryHistory({ initialEntries: [`${APP_BASE_PATH}${MAP_PATH}`] });
   const scoped = {
@@ -256,15 +253,6 @@ describe('usePageLeavePrompt', () => {
     const { history, core, rerender, props } = renderPrompt();
 
     rerender({ ...props, hasUnsavedChanges: false });
-    history.push(SOURCES_PATH);
-
-    expect(history.location.pathname).toBe(SOURCES_PATH);
-    expect(core.overlays.openModal).not.toHaveBeenCalled();
-  });
-
-  it('never asks without unsaved changes', () => {
-    const { history, core } = renderPrompt({ hasUnsavedChanges: false });
-
     history.push(SOURCES_PATH);
 
     expect(history.location.pathname).toBe(SOURCES_PATH);

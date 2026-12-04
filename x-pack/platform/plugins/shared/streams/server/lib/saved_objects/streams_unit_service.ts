@@ -57,13 +57,12 @@ const isConflictError = (error: unknown): boolean =>
 /** Attempts for writes that merge `api_keys` and retry on version conflicts. */
 const MAX_WRITE_ATTEMPTS = 5;
 
-/** The `api_keys` and version of a configuration write, for writes that must not drop keys. */
-/** The unit and creation ids of a document a write overwrites, undefined when it has no unit. */
 type OverwrittenSources = Pick<
   StreamsConfigurationSavedObjectAttributes,
   'unit' | 'source_creation_ids'
 >;
 
+/** The `api_keys` and version of a configuration write, for writes that must not drop keys. */
 interface WrittenApiKeys {
   apiKeys: UnitApiKey[];
   version?: string;
@@ -111,9 +110,8 @@ const pruneStaleNodeMetadata = (
 };
 
 /**
- * A source the overwritten document already has keeps its creation id. Any other source gets a new
- * one, so a source deleted and written back, even from an old GET response, gets a new id.
- * `added` holds the ids of the sources the stored unit does not have, the ones this write adds.
+ * Sources the overwritten document has keep their creation id, others get a new one, even when
+ * written back from an old GET response. `added` holds the ids of the sources this write adds.
  */
 const assignSourceCreationIds = (
   unit: StreamsUnit.Configuration,

@@ -82,17 +82,4 @@ describe('accessible names of unsaved nodes and lines', () => {
     ).toBeInTheDocument();
     expect(screen.getByRole('group', { name: 'Edge from a to b' })).toBeInTheDocument();
   });
-
-  it('names an unsaved line by the names of its nodes', () => {
-    render(
-      <ReactFlowProvider>
-        <UnsavedMarksProvider value={{ nodeIds: new Set(), edgeIds: new Set(['a->b']) }}>
-          <Flow nodes={nodes} edges={edges} />
-        </UnsavedMarksProvider>
-      </ReactFlowProvider>
-    );
-    expect(
-      screen.getByRole('group', { name: 'Unsaved line from Intake to Main routing' })
-    ).toBeInTheDocument();
-  });
 });

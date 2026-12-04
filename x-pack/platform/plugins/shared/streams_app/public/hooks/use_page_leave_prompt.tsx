@@ -15,10 +15,8 @@ import {
 } from '../components/stream_management/data_management/stream_detail_canvas/unit_leave_modal';
 import { useKibana } from './use_kibana';
 
-/**
- * `block` callbacks get the parent-level pathname, `history.location` the scoped one. createHref
- * brings both to the same form. It runs per transition because every push moves the location.
- */
+// `block` callbacks get the parent-level pathname and `history.location` the scoped one, so
+// createHref brings both to one form, on every transition since every push moves the location.
 const isCurrentPage = (history: ScopedHistory, pathname: string): boolean =>
   history.createHref({ pathname }, { prependBasePath: false }) ===
   history.createHref({ pathname: history.location.pathname });
@@ -77,7 +75,7 @@ const LiveUnitLeaveModal = ({
   return <UnitLeaveModal {...props} {...choices} />;
 };
 
-/** Navigation that keeps the pathname goes through. The browser prompt covers reload and close. */
+/** Asks before navigating to another pathname, leaving reload and close to the browser prompt. */
 export const usePageLeavePrompt = ({
   hasUnsavedChanges,
   ...choices

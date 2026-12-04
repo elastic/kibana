@@ -42,7 +42,6 @@ export const UNSAVED_LABEL = i18n.translate('xpack.streams.canvas.unsavedMark.la
   defaultMessage: 'Unsaved',
 });
 
-/** Dash pattern of unsaved lines, also drawn in the legend. */
 export const UNSAVED_EDGE_DASH = '4 3';
 
 const withUnsavedLabel = (label: string | undefined): string =>

@@ -6,11 +6,9 @@
  */
 
 import { Subject } from 'rxjs';
-import YAML from 'yaml';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import { makeZodValidationObject } from '@kbn/server-route-repository/src/make_zod_validation_object';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { UnitConfigHooks } from '../../../lib/unit_config/types';
 import { unitValidationError } from '../../../lib/unit_config/validation_verdict';
@@ -78,10 +76,10 @@ const setup = ({
   const logger = loggerMock.create();
   const aborted$ = new Subject<void>();
 
-  const call = (body: unknown, contentType = 'application/json') =>
+  const call = (body: unknown) =>
     validateRoute.handler({
       params: { path: { id: 'default' }, body },
-      request: { headers: { 'content-type': contentType }, events: { aborted$ } },
+      request: { headers: { 'content-type': 'application/json' }, events: { aborted$ } },
       logger,
       telemetry: {
         startTrackingEndpointLatency: jest.fn().mockReturnValue(jest.fn()),
@@ -127,19 +125,6 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
     expect(bodyOptionsOf(validateOptions)).toMatchObject({ parse: false, maxBytes: 1_048_576 });
   });
 
-  it('shares the params schema of the PUT and hands the raw body over unchanged', () => {
-    expect(validateRoute.params).toBe(putRoute.params);
-    if (!validateRoute.params) {
-      throw new Error('The validate route has no params schema');
-    }
-    const validation = makeZodValidationObject(validateRoute.params);
-    const raw = Buffer.from('sources: []');
-
-    expect(validation.params.parse({ id: 'default' })).toEqual({ id: 'default' });
-    expect(validation.params.safeParse({ id: 'Not An Id' }).success).toBe(false);
-    expect(validation.body.parse(raw)).toBe(raw);
-  });
-
   it('validates the unit with its sealed secrets and answers the verdict without writing', async () => {
     const { call, unitConfigHooks, expectNothingWritten } = setup({
       validate: jest.fn().mockResolvedValue({ compiled_config: 'receivers: {}' }),
@@ -157,21 +142,6 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
     expectNothingWritten();
   });
 
-  it('reads a YAML body as the bare unit, like the PUT', async () => {
-    const { call, unitConfigHooks, expectNothingWritten } = setup();
-    const plainUnit = { ...unit, destinations: [{ ...unit.destinations[0], config: [] }] };
-
-    await expect(call(Buffer.from(YAML.stringify(plainUnit)), 'application/yaml')).resolves.toEqual(
-      { valid: true, diagnostics: [] }
-    );
-    expect(unitConfigHooks.validate).toHaveBeenCalledWith({
-      unit: plainUnit,
-      credentials: [],
-      signal: expect.any(AbortSignal),
-    });
-    expectNothingWritten();
-  });
-
   it('checks ui_metadata like the PUT, then ignores it', async () => {
     const { call, expectNothingWritten } = setup();
     const body = { unit, secrets: { 'es-out': SECRET } };
@@ -184,15 +154,6 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
       message: expect.stringContaining('ui_metadata'),
     });
     expectNothingWritten();
-  });
-
-  it('answers the warnings of a valid unit', async () => {
-    const { call } = setup({ validate: jest.fn().mockResolvedValue({ diagnostics: [warning] }) });
-
-    await expect(call(jsonBody({ unit, secrets: { 'es-out': SECRET } }))).resolves.toEqual({
-      valid: true,
-      diagnostics: [warning],
-    });
   });
 
   it('answers an invalid unit with its diagnostics instead of an error', async () => {

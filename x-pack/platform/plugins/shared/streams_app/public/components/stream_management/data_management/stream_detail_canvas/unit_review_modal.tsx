@@ -81,7 +81,6 @@ const createEndpointNamer = (units: readonly Unit[]): EndpointNamer => {
 
 type PipelineChange = Extract<UnitChange, { kind: 'routing' | 'processing' }>;
 
-/** The one Map node next to the node of a change, or nothing when there is none or several. */
 type NeighbourNamer = (change: PipelineChange) => string | undefined;
 
 /**
@@ -227,7 +226,6 @@ const describeChange = (
   }
 };
 
-/** The icon of the Map node or line a change is about. */
 const changeIcon = (change: UnitChange): IconType => {
   switch (change.kind) {
     case 'source':

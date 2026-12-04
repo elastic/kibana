@@ -579,7 +579,6 @@ const ownerOf = (endpoint: UnitGraphEndpoint): UnitGraphEndpoint =>
     ? { kind: GRAPH_ENDPOINT_KIND.routing, pipelineId: endpoint.rule.pipelineId }
     : endpoint;
 
-/** Ids of the `kind` endpoints reached from `start` by following the lines of `graph`. */
 const reachEndpointIds = (
   { edges }: UnitGraph,
   start: readonly UnitGraphEndpoint[],

@@ -125,7 +125,6 @@ const readScopedRoutes = (config: PipelineConfig): ScopedRoute[] =>
       : []
   );
 
-/** What a rule does, without the processors of its slot. */
 const ruleContent = ({ route, entryTelemetry }: ScopedRoute) => {
   const { processors, ...rest } = route;
   return { ...rest, entryTelemetry };
