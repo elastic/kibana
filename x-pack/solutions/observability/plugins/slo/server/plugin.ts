@@ -237,8 +237,7 @@ export class SLOPlugin implements Plugin<
           sliRetention: this.config.sliRetention,
         },
         getScopedClients,
-        getSloClient: (request) =>
-          getSloClient(request, { enforcePrivileges: false, inspectEsQueries: true }),
+        getSloClient,
       },
       logger: this.logger,
       repository: getSloServerRouteRepository({
@@ -326,7 +325,7 @@ export class SLOPlugin implements Plugin<
           throw new Error('SLO client is not available before the SLO plugin setup');
         }
 
-        return this.getSloClient(request, { enforcePrivileges: true });
+        return this.getSloClient(request);
       },
     };
   }

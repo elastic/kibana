@@ -44,6 +44,50 @@ describe('assertSloPrivilege', () => {
     expect(atSpace).not.toHaveBeenCalled();
   });
 
+  it('allows the request when the route already authorized the privilege', async () => {
+    const { authz, atSpace } = setup({ useRbac: true, authorized: false });
+    const authorizedRequest = httpServerMock.createKibanaRequest({
+      kibanaRequestState: {
+        requestId: '123',
+        requestUuid: '123',
+        startTime: 0,
+        authzResult: { slo_write: true },
+      },
+    });
+
+    await expect(
+      assertSloPrivilege({
+        authz,
+        request: authorizedRequest,
+        spaceId: 'default',
+        privilege: 'slo_write',
+      })
+    ).resolves.toBeUndefined();
+    expect(atSpace).not.toHaveBeenCalled();
+  });
+
+  it('checks the privilege when the route authorized a different one', async () => {
+    const { authz, atSpace } = setup({ useRbac: true, authorized: true });
+    const readRequest = httpServerMock.createKibanaRequest({
+      kibanaRequestState: {
+        requestId: '123',
+        requestUuid: '123',
+        startTime: 0,
+        authzResult: { slo_read: true },
+      },
+    });
+
+    await expect(
+      assertSloPrivilege({
+        authz,
+        request: readRequest,
+        spaceId: 'default',
+        privilege: 'slo_write',
+      })
+    ).resolves.toBeUndefined();
+    expect(atSpace).toHaveBeenCalledWith('default', { kibana: ['api:slo_write'] });
+  });
+
   it('checks the requested privilege in the given space', async () => {
     const { authz, atSpace } = setup({ useRbac: true, authorized: true });
 

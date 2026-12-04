@@ -30,6 +30,6 @@ export const findSloDefinitionsRoute = createSloServerRoute({
   },
   handler: async ({ request, params, getSloClient }) => {
     const sloClient = await getSloClient(request);
-    return await sloClient.findDefinitions(params?.query ?? {});
+    return await sloClient.findDefinitions(params?.query);
   },
 });

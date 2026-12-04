@@ -53,14 +53,16 @@ const createParams = createSLOParams();
 describe('SloClient', () => {
   const setup = ({
     licenseType = 'platinum',
-    enforcePrivileges = true,
+    authzResult,
     authorized = true,
   }: {
     licenseType?: 'basic' | 'platinum';
-    enforcePrivileges?: boolean;
+    authzResult?: Record<string, boolean>;
     authorized?: boolean;
   } = {}) => {
-    const request = httpServerMock.createKibanaRequest();
+    const request = httpServerMock.createKibanaRequest({
+      kibanaRequestState: { requestId: '123', requestUuid: '123', startTime: 0, authzResult },
+    });
     const licensing = licensingMock.createStart();
     licensing.getLicense.mockResolvedValue(
       licenseMock.createLicense({ license: { type: licenseType } })
@@ -103,7 +105,6 @@ describe('SloClient', () => {
       authz,
       username: 'elastic',
       basePath: httpServiceMock.createBasePath(),
-      enforcePrivileges,
     });
 
     return { client, atSpace, getScopedClients, repository, resourceInstallState };
@@ -140,8 +141,8 @@ describe('SloClient', () => {
       expect(mockCreateExecute).not.toHaveBeenCalled();
     });
 
-    it('skips the privilege check when privileges are enforced by the caller', async () => {
-      const { client, atSpace } = setup({ enforcePrivileges: false, authorized: false });
+    it('skips the privilege check when the route already authorized the privilege', async () => {
+      const { client, atSpace } = setup({ authzResult: { slo_write: true }, authorized: false });
       mockCreateExecute.mockResolvedValue({ id: 'slo-id' });
 
       await expect(client.create(createParams)).resolves.toEqual({ id: 'slo-id' });

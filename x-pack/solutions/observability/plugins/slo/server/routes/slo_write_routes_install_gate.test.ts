@@ -48,7 +48,6 @@ describe.each(WRITE_ROUTES)('%s SLO route install gate', (_name, routes) => {
         resourceInstallState: { ensureInstalled },
         licensing,
         basePath: httpServiceMock.createBasePath(),
-        enforcePrivileges: false,
       });
     const resources = {
       request,

@@ -78,7 +78,6 @@ export interface CreateSloClientParams {
   authz?: SecurityPluginSetup['authz'];
   username?: string;
   basePath: IBasePath;
-  enforcePrivileges: boolean;
 }
 
 export const createSloClient = ({
@@ -94,9 +93,9 @@ export const createSloClient = ({
   authz,
   username,
   basePath,
-  enforcePrivileges,
 }: CreateSloClientParams): SloClient => {
   const settingsRepository = new DefaultSLOSettingsRepository(soClient);
+  const repository = new DefaultSLODefinitionRepository(soClient, logger);
 
   const getSummaryIndicesOnce = once(async () => {
     const settings = await settingsRepository.get();
@@ -116,9 +115,15 @@ export const createSloClient = ({
 
   const assertAccess = async (privilege: SloApiPrivilege) => {
     await assertSloLicense(licensing);
-    if (enforcePrivileges) {
-      await assertSloPrivilege({ authz, request, spaceId, privilege });
+    await assertSloPrivilege({ authz, request, spaceId, privilege });
+  };
+
+  const prepareWrite = async ({ install }: { install: boolean }) => {
+    await assertAccess('slo_write');
+    if (install) {
+      await resourceInstallState.ensureInstalled();
     }
+    return await getScopedClientsOnce();
   };
 
   return {
@@ -134,7 +139,6 @@ export const createSloClient = ({
 
     findSlos: async (params: FindSLOParams) => {
       const settings = await settingsRepository.get();
-      const repository = new DefaultSLODefinitionRepository(soClient, logger);
       const summarySearchClient = new DefaultSummarySearchClient(
         scopedClusterClient,
         logger,
@@ -148,7 +152,6 @@ export const createSloClient = ({
     getSlo: async (sloId: string, params: GetSLOParams = {}) => {
       await assertAccess('slo_read');
 
-      const repository = new DefaultSLODefinitionRepository(soClient, logger);
       const burnRatesClient = new DefaultBurnRatesClient(scopedClusterClient.asCurrentUser);
       const summaryClient = new DefaultSummaryClient(
         scopedClusterClient.asCurrentUser,
@@ -165,21 +168,18 @@ export const createSloClient = ({
     },
 
     create: async (params: CreateSLOParams) => {
-      await assertAccess('slo_write');
-      await resourceInstallState.ensureInstalled();
-
       const {
         scopedClusterClient: scopedClient,
         internalSoClient,
-        repository,
+        repository: writeRepository,
         transformManager,
         summaryTransformManager,
         telemetry,
-      } = await getScopedClientsOnce();
+      } = await prepareWrite({ install: true });
 
       const createSLO = new CreateSLO(
         scopedClient,
-        repository,
+        writeRepository,
         internalSoClient,
         transformManager,
         summaryTransformManager,
@@ -194,19 +194,16 @@ export const createSloClient = ({
     },
 
     update: async (sloId: string, params: UpdateSLOParams) => {
-      await assertAccess('slo_write');
-      await resourceInstallState.ensureInstalled();
-
       const {
         scopedClusterClient: scopedClient,
-        repository,
+        repository: writeRepository,
         transformManager,
         summaryTransformManager,
         telemetry,
-      } = await getScopedClientsOnce();
+      } = await prepareWrite({ install: true });
 
       const updateSLO = new UpdateSLO(
-        repository,
+        writeRepository,
         transformManager,
         summaryTransformManager,
         scopedClient,
@@ -221,19 +218,17 @@ export const createSloClient = ({
     },
 
     delete: async (sloId: string) => {
-      await assertAccess('slo_write');
-
       const {
         scopedClusterClient: scopedClient,
-        repository,
+        repository: writeRepository,
         transformManager,
         summaryTransformManager,
         rulesClient,
         telemetry,
-      } = await getScopedClientsOnce();
+      } = await prepareWrite({ install: false });
 
       const deleteSLO = new DeleteSLO(
-        repository,
+        writeRepository,
         transformManager,
         summaryTransformManager,
         scopedClient,
@@ -248,7 +243,6 @@ export const createSloClient = ({
     getDefinition: async (sloId: string) => {
       await assertAccess('slo_read');
 
-      const repository = new DefaultSLODefinitionRepository(soClient, logger);
       const definition = await repository.findById(sloId);
       return sloDefinitionResponseSchema.encode(definition);
     },
@@ -256,7 +250,6 @@ export const createSloClient = ({
     findDefinitions: async (params: FindSLODefinitionsParams = {}) => {
       await assertAccess('slo_read');
 
-      const repository = new DefaultSLODefinitionRepository(soClient, logger);
       const findSloDefinitions = new FindSLODefinitions(repository, scopedClusterClient, logger);
       return await findSloDefinitions.execute(params);
     },

@@ -6,6 +6,7 @@
  */
 
 import type { CoreSetup, KibanaRequest, Logger } from '@kbn/core/server';
+import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { SecurityPluginSetup } from '@kbn/security-plugin/server';
 import { getScopedClusterClientWithInspect } from '../lib/inspect/create_inspectable_scoped_cluster_client';
 import type { GetScopedClients } from '../routes/utils/types';
@@ -14,10 +15,7 @@ import type { SLOPluginStartDependencies } from '../types';
 import type { SloClient } from '.';
 import { createSloClient } from '.';
 
-export type SloClientFactory = (
-  request: KibanaRequest,
-  options: { enforcePrivileges: boolean; inspectEsQueries?: boolean }
-) => Promise<SloClient>;
+export type SloClientFactory = (request: KibanaRequest) => Promise<SloClient>;
 
 interface Params {
   core: CoreSetup<SLOPluginStartDependencies>;
@@ -36,20 +34,16 @@ export const createSloClientFactory = ({
   logger,
   isDev,
 }: Params): SloClientFactory => {
-  return async (request, { enforcePrivileges, inspectEsQueries = false }) => {
+  return async (request) => {
     const [coreStart, pluginsStart] = await core.getStartServices();
-    const spaceId =
-      (await pluginsStart.spaces?.spacesService.getActiveSpace(request))?.id ?? 'default';
+    const spaceId = pluginsStart.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
     const soClient = coreStart.savedObjects.getScopedClient(request);
-    const rawScopedClusterClient = coreStart.elasticsearch.client.asScoped(request);
-    const scopedClusterClient = inspectEsQueries
-      ? await getScopedClusterClientWithInspect({
-          scopedClusterClient: rawScopedClusterClient,
-          uiSettingsClient: coreStart.uiSettings.asScopedToClient(soClient),
-          request,
-          isDev,
-        })
-      : rawScopedClusterClient;
+    const scopedClusterClient = await getScopedClusterClientWithInspect({
+      scopedClusterClient: coreStart.elasticsearch.client.asScoped(request),
+      uiSettingsClient: coreStart.uiSettings.asScopedToClient(soClient),
+      request,
+      isDev,
+    });
 
     return createSloClient({
       request,
@@ -64,7 +58,6 @@ export const createSloClientFactory = ({
       authz,
       username: coreStart.security.authc.getCurrentUser(request)?.username,
       basePath: coreStart.http.basePath,
-      enforcePrivileges,
     });
   };
 };

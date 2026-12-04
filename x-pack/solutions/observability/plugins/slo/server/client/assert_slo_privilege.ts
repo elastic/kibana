@@ -24,6 +24,10 @@ export const assertSloPrivilege = async ({
   spaceId,
   privilege,
 }: Params): Promise<void> => {
+  if (request.authzResult?.[privilege] === true) {
+    return;
+  }
+
   if (!authz || !authz.mode.useRbacForRequest(request)) {
     return;
   }
