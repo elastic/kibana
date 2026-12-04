@@ -7,7 +7,11 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { lazySchema, z } from '@kbn/zod/v4';
-import { getLatestVersion, type VersionedAttachment } from '@kbn/agent-builder-common/attachments';
+import {
+  getLatestVersion,
+  type AttachmentRefActor,
+  type VersionedAttachment,
+} from '@kbn/agent-builder-common/attachments';
 import type { AttachmentStateManager } from '@kbn/agent-builder-server/attachments';
 import type { ActionPolicyAttachmentData, RuleAttachmentData } from '@kbn/alerting-v2-schemas';
 import {
@@ -64,14 +68,26 @@ export interface TypedAttachmentClient<TData> {
   list(): Array<AttachmentEntry<TData>>;
   /** Loads an attachment for editing; an unknown or omitted id yields a new, empty draft. */
   getDraft(attachmentId?: string): AttachmentDraft<TData>;
-  /** Adds or updates the draft's attachment with `data`. */
-  saveDraft(draft: AttachmentDraft<TData>, data: Partial<TData>): Promise<VersionedAttachment>;
+  /**
+   * Adds or updates the draft's attachment with `data`. A new attachment is linked to
+   * `draft.origin` when set. `actor` attributes the change; it defaults to the current caller.
+   */
+  saveDraft(
+    draft: AttachmentDraft<TData>,
+    data: Partial<TData>,
+    actor?: AttachmentRefActor
+  ): Promise<VersionedAttachment>;
 }
 
 export interface TypedAttachmentClientOptions<TData> {
   /** Human-readable type name used in the saved description (`<label>: <name>`) and errors. */
   label?: string;
   getName: (data: Partial<TData>) => string | undefined;
+  /**
+   * Fills in the id of the object a draft will be saved as when `data` has none, so clients can
+   * create it idempotently and a retry cannot duplicate it.
+   */
+  ensureId?: (data: Partial<TData>, draft: { origin?: string }) => Partial<TData>;
 }
 
 interface AttachmentDataSchema<TData> {
@@ -112,7 +128,7 @@ const createTypedAttachmentClient = <TData>(
   attachments: AttachmentStateManager,
   type: string,
   schema: AttachmentDataSchema<TData>,
-  { label, getName }: TypedAttachmentClientOptions<TData>
+  { label, getName, ensureId }: TypedAttachmentClientOptions<TData>
 ): TypedAttachmentClient<TData> => {
   const isData = parsedBy<TData>(schema);
   const isDraft = parsedBy<Partial<TData>>(schema.partial());
@@ -145,11 +161,14 @@ const createTypedAttachmentClient = <TData>(
         data: latest && isDraft(latest.data) ? latest.data : {},
       };
     },
-    saveDraft: async ({ attachmentId, isNew }, data) => {
+    saveDraft: async ({ attachmentId, isNew, origin }, draftData, actor) => {
+      const data = ensureId ? ensureId(draftData, { origin }) : draftData;
       const description = `${label ?? type}: ${getName(data) ?? attachmentId}`;
+      const addInput = { id: attachmentId, type, description, data, ...(origin && { origin }) };
+      const updateInput = label ? { data, description } : { data };
       const attachment = isNew
-        ? await attachments.add({ id: attachmentId, type, description, data })
-        : await attachments.update(attachmentId, label ? { data, description } : { data });
+        ? await attachments.add(addInput, actor)
+        : await attachments.update(attachmentId, updateInput, actor);
 
       if (!attachment) {
         throw new Error(
@@ -168,6 +187,7 @@ export const createAttachmentsClient = (
   rules: createTypedAttachmentClient(attachments, RULE_ATTACHMENT_TYPE, ruleAttachmentDataSchema, {
     label: 'Rule',
     getName: (data) => data.metadata?.name,
+    ensureId: (data, { origin }) => (data.id ? data : { ...data, id: origin ?? uuidv4() }),
   }),
   actionPolicies: createTypedAttachmentClient(
     attachments,

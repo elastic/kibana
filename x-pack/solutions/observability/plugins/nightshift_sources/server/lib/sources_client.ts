@@ -41,6 +41,13 @@ import { isEsqlUnknownIndexError, isEsqlVerificationError } from './es_errors';
 import type { EsqlViewsClient } from './esql_views_client';
 import type { SourceChange } from './source_change_emitter';
 import { validateSourceQuery } from './validate_source_query';
+import {
+  getSourceDataUncheckableMessage,
+  getSourceNotFoundMessage,
+  getSourceNotReadableMessage,
+  getSourceQueryUncheckableMessage,
+  getViewNameExhaustedMessage,
+} from './error_messages';
 
 // Every write sends the full attribute set, so a field the caller dropped (an optional
 // `description`) must be removed rather than merged over the stored value.
@@ -103,6 +110,9 @@ export class SourcesClient {
   /**
    * The checks create and update run on a new query, without writing. Returns the type to store,
    * and whether any index exists yet behind the query.
+   *
+   * Nothing here checks which indices the author can read. The routes that call this are gated
+   * behind manage and configure, and the service account's role decides what engines read.
    */
   async validateQuery({
     esql,
@@ -245,20 +255,20 @@ export class SourcesClient {
     try {
       targets = getSourceReadTargets(attributes.esql);
     } catch {
-      throw forbidden(`Cannot read source ${id}: its query cannot be checked`);
+      throw forbidden(getSourceQueryUncheckableMessage(id));
     }
     if (targets.indexPatterns.length === 0) {
       if (targets.hasRemote) {
         return;
       }
-      throw forbidden(`Cannot read source ${id}: its data cannot be checked for this user`);
+      throw forbidden(getSourceDataUncheckableMessage(id));
     }
 
     const response = await this.deps.dataEsClient.security.hasPrivileges({
       index: [{ names: targets.indexPatterns, privileges: ['read'] }],
     });
     if (!response.has_all_requested) {
-      throw forbidden(`Cannot read source ${id}`);
+      throw forbidden(getSourceNotReadableMessage(id));
     }
   }
 
@@ -438,7 +448,7 @@ export class SourcesClient {
       }
       return slug;
     }
-    throw badRequest('Could not allocate a unique source view name');
+    throw badRequest(getViewNameExhaustedMessage());
   }
 
   /**
@@ -491,7 +501,7 @@ export class SourcesClient {
       );
     } catch (error) {
       if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
-        throw notFound(`Source ${id} not found`);
+        throw notFound(getSourceNotFoundMessage(id));
       }
       throw error;
     }

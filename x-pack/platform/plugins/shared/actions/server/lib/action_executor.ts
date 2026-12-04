@@ -21,15 +21,24 @@ import type { SpaceId } from '@kbn/core-spaces-common';
 import type { IEventLogger } from '@kbn/event-log-plugin/server';
 import { SAVED_OBJECT_REL_PRIMARY } from '@kbn/event-log-plugin/server';
 import { createTaskRunError, TaskErrorSource } from '@kbn/task-manager-plugin/server';
-import { getErrorSource as getTaskManagerErrorSource } from '@kbn/task-manager-plugin/server/task_running';
-import { EARS_AUTH_ID, isConnectorAuthorizationError } from '@kbn/connector-specs';
+import {
+  getErrorSource as getTaskManagerErrorSource,
+  isRetryableError,
+} from '@kbn/task-manager-plugin/server/task_running';
+import {
+  EARS_AUTH_ID,
+  isConnectorAuthorizationError,
+  isConnectorOutboundActionsEnabled,
+} from '@kbn/connector-specs';
 import { IN_MEMORY_CONNECTOR_REVISION } from './single_file_connectors/build_client_lease_key';
 import { GEN_AI_TOKEN_COUNT_EVENT } from './event_based_telemetry';
 import { logEarsEvent } from './ears/log_ears_event';
 import { ConnectorUsageCollector } from '../usage/connector_usage_collector';
 import type { ConnectorExecuteErrorType } from './connector_metrics';
 import {
+  DEFAULT_SUB_ACTION,
   getConnectorAuthType,
+  getConnectorExecuteOrigin,
   recordConnectorAuth,
   recordConnectorExecute,
 } from './connector_metrics';
@@ -65,6 +74,7 @@ import type { ActionExecutionSource, ActionExecutionSourceType } from './action_
 import type { RelatedSavedObjects } from './related_saved_objects';
 import { createActionEventLogRecordObject } from './create_action_event_log_record_object';
 import { ActionExecutionError, ActionExecutionErrorReason } from './errors/action_execution_error';
+import { OUTBOUND_ACTIONS_DISABLED_MESSAGE } from './outbound_actions_enabled';
 import type { ActionsAuthorization } from '../authorization/actions_authorization';
 import type { ConnectorRateLimiter } from './connector_rate_limiter';
 
@@ -444,6 +454,7 @@ export class ActionExecutor {
         const connectorUsageCollector = new ConnectorUsageCollector({
           logger,
           connectorId: actionId,
+          connectorTypeId: actionTypeId,
         });
 
         if (!this.actionInfo || this.actionInfo.actionId !== actionId) {
@@ -453,6 +464,8 @@ export class ActionExecutor {
         if (this.connectorRateLimiter.isRateLimited(actionTypeId)) {
           recordConnectorExecute({
             connectorType: actionTypeId,
+            specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+            origin: getConnectorExecuteOrigin(source?.type),
             errorType: 'rate_limited',
             errorSource: 'user',
           });
@@ -475,6 +488,8 @@ export class ActionExecutor {
           } catch (e) {
             recordConnectorExecute({
               connectorType: actionTypeId,
+              specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+              origin: getConnectorExecuteOrigin(source?.type),
               errorType: 'disabled',
               errorSource: 'framework',
             });
@@ -559,10 +574,17 @@ export class ActionExecutor {
 
         eventLogger.logEvent(startEvent);
 
+        // Only types with `specVersions` get a version. Other types see no change.
+        const resolvedSpecVersion = actionType.specVersions?.resolveExecutionVersion(
+          rawAction.specVersion
+        );
+        const specVersionFields = resolvedSpecVersion ? { specVersion: resolvedSpecVersion } : {};
+
         let validatedParams: Record<string, unknown>;
         let validatedConfig: Record<string, unknown>;
         let validatedSecrets: Record<string, unknown>;
         try {
+          ensureOutboundActionsEnabled({ actionId, actionTypeId, config });
           const validationResult = validateAction(
             {
               actionId,
@@ -572,7 +594,7 @@ export class ActionExecutor {
               secrets,
               taskInfo,
             },
-            { configurationUtilities }
+            { configurationUtilities, ...specVersionFields }
           );
           validatedParams = validationResult.validatedParams;
           validatedConfig = validationResult.validatedConfig;
@@ -595,6 +617,8 @@ export class ActionExecutor {
           eventLogger.logEvent(event);
           recordConnectorExecute({
             connectorType: actionTypeId,
+            specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+            origin: getConnectorExecuteOrigin(source?.type),
             errorType: 'invalid',
             errorSource: err.result?.errorSource === TaskErrorSource.USER ? 'user' : 'framework',
           });
@@ -633,6 +657,7 @@ export class ActionExecutor {
             authMode,
             profileUid,
             connectorVersion: isInMemory ? IN_MEMORY_CONNECTOR_REVISION : connectorVersion,
+            ...specVersionFields,
           });
 
           if (rawResult && rawResult.status === 'error') {
@@ -673,7 +698,7 @@ export class ActionExecutor {
               message: 'an error occurred while running the action',
               serviceMessage: err.message,
               error: err,
-              retry: true,
+              retry: isRetryableError(err) ?? true,
               errorSource,
             };
           }
@@ -690,8 +715,11 @@ export class ActionExecutor {
         const { subAction } = validatedParams;
         recordConnectorExecute({
           connectorType: actionTypeId,
+          specBased: actionTypeRegistry.isSpecActionType(actionTypeId),
+          origin: getConnectorExecuteOrigin(source?.type),
           // Validated against the connector's params schema, so the value is bounded.
-          ...(typeof subAction === 'string' ? { subAction } : {}),
+          // Connectors without sub-actions have a single operation, reported as "default".
+          subAction: typeof subAction === 'string' ? subAction : DEFAULT_SUB_ACTION,
           ...(result.status === 'ok'
             ? {}
             : {
@@ -908,6 +936,32 @@ function actionErrorToMessage(result: ActionTypeExecutorRawResult<unknown>): str
   }
 
   return message;
+}
+
+/** A dual connector with outbound off cannot run or test actions. This runs before any schema validation. */
+function ensureOutboundActionsEnabled({
+  actionId,
+  actionTypeId,
+  config,
+}: {
+  actionId: string;
+  actionTypeId: string;
+  config: Record<string, unknown>;
+}): void {
+  if (isConnectorOutboundActionsEnabled({ actionTypeId, config })) {
+    return;
+  }
+  throw new ActionExecutionError(
+    OUTBOUND_ACTIONS_DISABLED_MESSAGE,
+    ActionExecutionErrorReason.Validation,
+    {
+      actionId,
+      status: 'error',
+      message: OUTBOUND_ACTIONS_DISABLED_MESSAGE,
+      retry: false,
+      errorSource: TaskErrorSource.USER,
+    }
+  );
 }
 
 interface ValidateActionOpts {

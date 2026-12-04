@@ -70,7 +70,6 @@ dependsOn:
   - '@kbn/ingest-pipelines-plugin'
   - '@kbn/io-ts-utils'
   - '@kbn/kibana-react-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/language-documentation'
   - '@kbn/licensing-plugin'
   - '@kbn/logging'
@@ -118,6 +117,8 @@ dependsOn:
   - '@kbn/xstate-utils'
   - '@kbn/zod'
   - '@kbn/ui-callout'
+  - '@kbn/kibana-utils-browser'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod
@@ -133,6 +134,7 @@ fileGroups:
     - server/**/*
     - .storybook/**/*
     - test/scout/**/*
+    - test/scout_streams_v2/**/*
     - '!target/**/*'
     - '!.storybook/**/*.js'
 tasks: {}

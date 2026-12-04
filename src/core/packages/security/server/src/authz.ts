@@ -9,9 +9,24 @@
 
 import type { AllRequiredCondition, AnyRequiredCondition, Privileges } from '@kbn/core-http-server';
 
+import type { CoreUiamAuthorizationService } from './uiam';
+
+/**
+ * Core's authorization service contract.
+ */
+export interface CoreAuthorizationService {
+  /** Cloud privileges evaluated by UIAM, or `null` when Kibana isn't configured to use UIAM. */
+  uiam: CoreUiamAuthorizationService | null;
+}
+
 export enum AuthzOptOutReason {
   DelegateToESClient = 'Route delegates authorization to the scoped ES client',
   DelegateToSOClient = 'Route delegates authorization to the scoped SO client',
+  /**
+   * The route handler checks the access policy of the type and the feature privileges of the
+   * caller through the object-level security (OLS) service.
+   */
+  DelegateToOls = 'Route delegates authorization to the object-level security (OLS) service',
   ServeStaticFiles = 'Route serves static files that do not require authorization',
 }
 
@@ -29,11 +44,16 @@ export class AuthzDisabled {
   static readonly delegateToSOClient = AuthzDisabled.fromReason(
     AuthzOptOutReason.DelegateToSOClient
   );
+  /**
+   * The route handler checks the access policy of the type and the feature privileges of the
+   * caller through the object-level security (OLS) service.
+   */
+  static readonly delegateToOls = AuthzDisabled.fromReason(AuthzOptOutReason.DelegateToOls);
   static readonly serveStaticFiles = AuthzDisabled.fromReason(AuthzOptOutReason.ServeStaticFiles);
 }
 
 export const unwindNestedSecurityPrivileges = <
-  T extends Array<string | { allOf?: string[]; anyOf?: string[] }>
+  T extends Array<string | { allOf?: string[]; anyOf?: string[] }>,
 >(
   privileges: T
 ): string[] =>

@@ -24,6 +24,7 @@ import * as addMonitorBulk from '../../routes/monitor_cruds/bulk_cruds/add_monit
 import { mockEncryptedSO } from '../utils/mocks';
 import type { SyntheticsServerSetup } from '../../types';
 import { MonitorConfigRepository } from '../../services/monitor_config_repository';
+import { SCHEDULE_INTERVAL_FIELD } from '../../../common/lib/schedule_to_time';
 
 jest.mock('@kbn/fleet-plugin/server/services/package_policy', () => ({
   getPackagePolicySavedObjectType: jest.fn().mockResolvedValue('fleet-package-policies'),
@@ -167,7 +168,7 @@ describe('ProjectMonitorFormatter', () => {
       ({
         publicLocations,
         privateLocations,
-      } as any)
+      }) as any
   );
 
   it('should return validation errors errors', async () => {
@@ -449,6 +450,7 @@ describe('ProjectMonitorFormatter', () => {
             [ConfigKey.NAMESPACE]: 'default',
             [ConfigKey.MONITOR_QUERY_ID]: expect.any(String),
             [ConfigKey.CONFIG_ID]: expect.any(String),
+            [SCHEDULE_INTERVAL_FIELD]: 180,
           },
         }),
         expect.objectContaining({
@@ -457,6 +459,7 @@ describe('ProjectMonitorFormatter', () => {
             ...soData[1].attributes,
             [ConfigKey.MONITOR_QUERY_ID]: expect.any(String),
             [ConfigKey.CONFIG_ID]: expect.any(String),
+            [SCHEDULE_INTERVAL_FIELD]: 180,
           },
         }),
       ])
@@ -535,6 +538,78 @@ describe('ProjectMonitorFormatter', () => {
 
       expect(result).not.toBeNull();
       expect(pushMonitorFormatter.failedMonitors).toEqual([]);
+    });
+  });
+
+  describe('HTTP monitors with Kerberos or NTLM', () => {
+    const httpMonitor = {
+      type: MonitorTypeEnum.HTTP,
+      id: 'intranet-health',
+      name: 'Intranet health',
+      schedule: 5,
+      urls: 'https://intranet.example.com',
+    };
+    const kerberos = {
+      enabled: true,
+      auth_type: 'password',
+      realm: 'CORP.LOCAL',
+      username: 'svc',
+      password: 'secret',
+      krb5_conf: '[libdefaults]\n  default_realm = CORP.LOCAL\n',
+    };
+    const ntlm = { enabled: true, username: 'ntlm-user', password: 'ntlm-pass' };
+
+    const validate = async (monitor: Record<string, unknown>) => {
+      const pushMonitorFormatter = new ProjectMonitorFormatter({
+        projectId: 'test-project',
+        spaceId: 'default-space',
+        monitors: [],
+        routeContext,
+      });
+      pushMonitorFormatter.getProjectMonitorsForProject = jest.fn().mockResolvedValue([]);
+      await pushMonitorFormatter.init();
+
+      const result = pushMonitorFormatter.validateProjectMonitor({
+        monitor: monitor as typeof httpMonitor,
+        publicLocations,
+        privateLocations,
+        isNewMonitor: true,
+      });
+      return { result, failedMonitors: pushMonitorFormatter.failedMonitors };
+    };
+
+    it.each([
+      ['Kerberos', { kerberos }],
+      ['NTLM', { ntlm }],
+    ])('rejects %s on an Elastic managed location', async (_name, auth) => {
+      const { result, failedMonitors } = await validate({
+        ...httpMonitor,
+        ...auth,
+        locations: ['loc-0'],
+      });
+
+      expect(result).toBeNull();
+      expect(failedMonitors).toEqual([
+        expect.objectContaining({
+          id: 'intranet-health',
+          reason: 'Monitor authentication configuration is invalid',
+          details: expect.stringContaining('only supported on private locations'),
+        }),
+      ]);
+    });
+
+    it.each([
+      ['Kerberos', { kerberos }],
+      ['NTLM', { ntlm }],
+    ])('allows %s on a private location', async (_name, auth) => {
+      const { result, failedMonitors } = await validate({
+        ...httpMonitor,
+        ...auth,
+        privateLocations: ['Test private location'],
+      });
+
+      expect(result).not.toBeNull();
+      expect(failedMonitors).toEqual([]);
     });
   });
 });

@@ -9,6 +9,8 @@ import React from 'react';
 import { waitFor, act, fireEvent } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 
+import { AwsIdentityFederationSetup } from '../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup';
+import { useGetCloudConnectors } from '../../../../../../../components/cloud_connector/hooks/use_get_cloud_connectors';
 import { useSpaceSettingsContext } from '../../../../../../../hooks/use_space_settings_context';
 import { getInheritedNamespace } from '../../../../../../../../common/services';
 
@@ -20,13 +22,29 @@ import { useGetPackagePoliciesQuery, useGetIlmPoliciesQuery } from '../../../../
 
 import { useOutputs } from './components/hooks';
 
-import { StepDefinePackagePolicy } from './step_define_package_policy';
+import { StepDefinePackagePolicy as StepDefinePackagePolicyView } from './step_define_package_policy';
+import { usePackagePolicyVarGroups } from './components/hooks';
+
+jest.mock(
+  '../../../../../../../components/cloud_connector/aws_connect_setup/aws_identity_federation_setup',
+  () => ({
+    AwsIdentityFederationSetup: jest.fn(() => (
+      <div data-test-subj="sharedAwsIdentityFederationSetup" />
+    )),
+  })
+);
+
+jest.mock('../../../../../../../components/cloud_connector/hooks/use_get_cloud_connectors');
+const mockUseGetCloudConnectors = useGetCloudConnectors as jest.MockedFunction<
+  typeof useGetCloudConnectors
+>;
 
 jest.mock('./components/hooks', () => ({
   ...jest.requireActual('./components/hooks'),
   useOutputs: jest.fn().mockReturnValue({
     isLoading: false,
     canUseOutputPerIntegration: true,
+    isLicenseKnown: true,
     allowedOutputs: [{ id: 'output-1', name: 'Default output', type: 'elasticsearch' }],
   }),
 }));
@@ -47,6 +65,34 @@ jest.mock('../../../../../../../hooks/use_space_settings_context', () => ({
     defaultNamespace: 'default',
   }),
 }));
+
+const roleArn = 'arn:aws:iam::123456789012:role/ElasticFederatedIdentity';
+const awsConnectors = [
+  {
+    id: 'connector-1',
+    name: 'First',
+    cloudProvider: 'aws',
+    accountType: 'single-account',
+    vars: { role_arn: { type: 'text', value: roleArn } },
+    packagePolicyCount: 0,
+    created_at: '2026-11-26T10:00:00.000Z',
+    updated_at: '2026-11-26T10:00:00.000Z',
+  },
+];
+
+// The create and edit pages own the var-group hook and pass its state down; this does the same.
+const StepDefinePackagePolicy = (
+  props: Omit<React.ComponentProps<typeof StepDefinePackagePolicyView>, 'packageVarGroups'>
+) => {
+  const packageVarGroups = usePackagePolicyVarGroups({
+    varGroups: props.packageInfo.var_groups,
+    isAgentlessEnabled: props.isAgentlessSelected ?? false,
+    onSelectionsChange: props.updatePackagePolicy,
+    packagePolicy: props.packagePolicy,
+    isEditPage: props.isEditPage,
+  });
+  return <StepDefinePackagePolicyView {...props} packageVarGroups={packageVarGroups} />;
+};
 
 describe('StepDefinePackagePolicy', () => {
   const packageInfo: PackageInfo = {
@@ -129,6 +175,10 @@ describe('StepDefinePackagePolicy', () => {
     ));
 
   beforeEach(() => {
+    mockUseGetCloudConnectors.mockReturnValue({
+      data: awsConnectors,
+      isLoading: false,
+    } as unknown as ReturnType<typeof useGetCloudConnectors>);
     packagePolicy = {
       name: '',
       description: 'desc',
@@ -352,6 +402,7 @@ describe('StepDefinePackagePolicy', () => {
         mockUseOutputs.mockReturnValue({
           isLoading: false,
           canUseOutputPerIntegration: true,
+          isLicenseKnown: true,
           allowedOutputs: [
             { id: 'output-1', name: 'Default output', type: 'elasticsearch' },
           ] as any,
@@ -375,6 +426,7 @@ describe('StepDefinePackagePolicy', () => {
         mockUseOutputs.mockReturnValue({
           isLoading: false,
           canUseOutputPerIntegration: true,
+          isLicenseKnown: true,
           allowedOutputs: [
             { id: 'output-1', name: 'Default output', type: 'elasticsearch' },
           ] as any,
@@ -516,6 +568,194 @@ describe('StepDefinePackagePolicy', () => {
       });
       expect(mockUpdatePackagePolicy).toHaveBeenCalledWith(
         expect.objectContaining({ condition: "host.os.type == 'linux'" })
+      );
+    });
+  });
+
+  it('hosts the AWS setup with the current enabled inputs on the create package policy page', () => {
+    const awsPackage: PackageInfo = {
+      ...packageInfo,
+      name: 'aws',
+      version: '8.17.0',
+      var_groups: [
+        {
+          name: 'credential_type',
+          title: 'Setup Access',
+          selector_title: 'Preferred method',
+          options: [
+            {
+              name: 'identity_federation',
+              title: 'Identity Federation',
+              provider: 'aws',
+              vars: ['role_arn'],
+            },
+          ],
+        },
+      ],
+    };
+    const awsPolicy: NewPackagePolicy = {
+      ...packagePolicy,
+      supports_agentless: true,
+      var_group_selections: { credential_type: 'identity_federation' },
+      inputs: [
+        { type: 'httpjson', enabled: true, policy_template: 'guardduty', streams: [] },
+        { type: 'aws-s3', enabled: false, policy_template: 'guardduty', streams: [] },
+      ],
+    };
+    const onReadyChange = jest.fn();
+    const step = (policy: NewPackagePolicy) => (
+      <StepDefinePackagePolicy
+        packageInfo={awsPackage}
+        packagePolicy={policy}
+        updatePackagePolicy={mockUpdatePackagePolicy}
+        validationResults={validationResults}
+        submitAttempted={false}
+        isAgentlessSelected
+        identityFederation={{ provider: 'aws', onReadyChange }}
+      />
+    );
+
+    renderResult = testRenderer.render(step(awsPolicy));
+
+    expect(renderResult.getByTestId('sharedAwsIdentityFederationSetup')).toBeInTheDocument();
+    expect(jest.mocked(AwsIdentityFederationSetup).mock.lastCall?.[0]).toEqual(
+      expect.objectContaining({
+        onReadyChange,
+        onIacTemplateRecorded: expect.any(Function),
+        integrations: [
+          { name: 'aws', policyTemplates: [{ name: 'guardduty', enabledInputs: ['httpjson'] }] },
+        ],
+      })
+    );
+
+    const firstMount = renderResult.getByTestId('sharedAwsIdentityFederationSetup');
+    renderResult.rerender(step({ ...awsPolicy }));
+    expect(renderResult.getByTestId('sharedAwsIdentityFederationSetup')).toBe(firstMount);
+
+    renderResult.rerender(
+      step({ ...awsPolicy, inputs: awsPolicy.inputs.map((input) => ({ ...input, enabled: true })) })
+    );
+    expect(renderResult.getByTestId('sharedAwsIdentityFederationSetup')).not.toBe(firstMount);
+
+    expect(jest.mocked(AwsIdentityFederationSetup).mock.lastCall?.[0]).toEqual(
+      expect.objectContaining({
+        integrations: [
+          {
+            name: 'aws',
+            policyTemplates: [{ name: 'guardduty', enabledInputs: ['aws-s3', 'httpjson'] }],
+          },
+        ],
+      })
+    );
+  });
+
+  describe('attaching the AWS identity the shared setup reports', () => {
+    const awsPackage: PackageInfo = {
+      ...packageInfo,
+      name: 'aws',
+      version: '8.17.0',
+      vars: [{ name: 'role_arn', type: 'text', title: 'Role ARN' }],
+      var_groups: [
+        {
+          name: 'credential_type',
+          title: 'Setup Access',
+          selector_title: 'Preferred method',
+          required: true,
+          options: [
+            {
+              name: 'identity_federation',
+              title: 'Identity Federation',
+              provider: 'aws',
+              vars: ['role_arn'],
+            },
+          ],
+        },
+      ],
+    };
+    const awsPolicy: NewPackagePolicy = {
+      ...packagePolicy,
+      supports_agentless: true,
+      var_group_selections: { credential_type: 'identity_federation' },
+      vars: { role_arn: { type: 'text', value: undefined } },
+      inputs: [{ type: 'httpjson', enabled: true, policy_template: 'guardduty', streams: [] }],
+    };
+
+    const renderAwsStep = (policy: NewPackagePolicy) =>
+      testRenderer.render(
+        <StepDefinePackagePolicy
+          packageInfo={awsPackage}
+          packagePolicy={policy}
+          updatePackagePolicy={mockUpdatePackagePolicy}
+          validationResults={validationResults}
+          submitAttempted={false}
+          isAgentlessSelected
+          identityFederation={{ provider: 'aws', onReadyChange: jest.fn() }}
+        />
+      );
+
+    it('writes the selected identity and its role ARN onto the policy', () => {
+      renderResult = renderAwsStep(awsPolicy);
+      mockUpdatePackagePolicy.mockClear();
+
+      act(() => {
+        jest
+          .mocked(AwsIdentityFederationSetup)
+          .mock.lastCall?.[0].onConnectorIdChange?.('connector-1', 'First');
+      });
+
+      expect(mockUpdatePackagePolicy).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          cloud_connector_id: 'connector-1',
+          vars: { role_arn: { type: 'text', value: roleArn } },
+        })
+      );
+    });
+
+    it('removes the identity and its role ARN from the policy when the selection clears', () => {
+      renderResult = renderAwsStep({
+        ...awsPolicy,
+        cloud_connector_id: 'connector-1',
+        vars: { role_arn: { type: 'text', value: roleArn } },
+      });
+      mockUpdatePackagePolicy.mockClear();
+
+      act(() => {
+        jest.mocked(AwsIdentityFederationSetup).mock.lastCall?.[0].onConnectorIdChange?.(undefined);
+      });
+
+      const update = mockUpdatePackagePolicy.mock.lastCall?.[0];
+      expect(update).toHaveProperty('cloud_connector_id', undefined);
+      expect(update?.vars?.role_arn?.value).toBeUndefined();
+    });
+
+    it('hands stack-update template details to the page that saves the policy', () => {
+      const onIacTemplateRecorded = jest.fn();
+      renderResult = testRenderer.render(
+        <StepDefinePackagePolicy
+          packageInfo={awsPackage}
+          packagePolicy={awsPolicy}
+          updatePackagePolicy={mockUpdatePackagePolicy}
+          validationResults={validationResults}
+          submitAttempted={false}
+          isAgentlessSelected
+          identityFederation={{ provider: 'aws', onReadyChange: jest.fn(), onIacTemplateRecorded }}
+        />
+      );
+      const template = { iac_key: 'sha256:updated-template' };
+      const launchedFor = { cloudConnectorId: 'connector-1', integrations: [] };
+
+      jest
+        .mocked(AwsIdentityFederationSetup)
+        .mock.lastCall?.[0].onIacTemplateRecorded?.(template, launchedFor);
+
+      expect(onIacTemplateRecorded).toHaveBeenCalledWith(template, launchedFor);
+    });
+
+    it('passes the policy identity to a remounted setup so it stays selected', () => {
+      renderResult = renderAwsStep({ ...awsPolicy, cloud_connector_id: 'connector-1' });
+
+      expect(jest.mocked(AwsIdentityFederationSetup).mock.lastCall?.[0]).toEqual(
+        expect.objectContaining({ initialConnectorId: 'connector-1' })
       );
     });
   });
