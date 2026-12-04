@@ -79,13 +79,13 @@ export const buildListQuery = ({
   const { engine, filter, metrics } = plan;
   const { groupingFields, presenceFilter, idEvaluation, rawIdentityColumns } = identity;
 
-  // One source becomes two plans that together read every index behind the pattern exactly once.
-  // Both name the pattern as the author wrote it, so Elasticsearch applies index privileges, alias
-  // filters and routing itself; naming an alias's backing indices would bypass its filter, and no
-  // metadata call is needed to learn them.
-  // - `TS <pattern>` resolves only `index.mode: time_series` indices and silently skips the rest.
-  //   It is built only when the probe found a readable time-series index (see probe_query.ts),
-  //   because over a pattern with none `TS ... | STATS` fails verification.
+  // One source becomes up to two plans that together read every index behind the pattern exactly
+  // once. Both name the pattern as the author wrote it, so Elasticsearch applies index privileges,
+  // alias filters and routing itself; naming an alias's backing indices would bypass its filter,
+  // and no metadata call is needed to learn them. The probe decides which of the two exist
+  // (see probe_query.ts).
+  // - `TS <pattern>` resolves only `index.mode: time_series` indices and silently skips the rest;
+  //   over a pattern with none `TS ... | STATS` fails verification.
   // - `FROM <pattern> METADATA _index_mode | WHERE _index_mode != "time_series"` reads the rest.
   //   `_index_mode` is per-index metadata (`standard`, `time_series`, `logsdb`, `lookup`), so the
   //   predicate is resolved at planning and time-series shards are never opened; verified with the

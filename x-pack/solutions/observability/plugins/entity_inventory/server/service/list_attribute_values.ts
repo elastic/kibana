@@ -9,7 +9,13 @@ import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { RegisteredEntityDefinition } from '@kbn/entity-store/server';
 import { InventoryRequestError } from '../inventory/errors/inventory_request_error';
 import { InventoryTypeDefinitionError } from '../inventory/errors/inventory_type_definition_error';
-import { executeEsql, planRowLimit, probeSources, toErrorDetail } from '../inventory/executor';
+import {
+  executeEsql,
+  planRowLimit,
+  probeSources,
+  toErrorDetail,
+  toSourceProbe,
+} from '../inventory/executor';
 import type { EsqlQueryResult } from '../inventory/executor';
 import {
   ATTRIBUTE_VALUE_COLUMN,
@@ -17,10 +23,15 @@ import {
   getDynamicBlock,
   LAST_SEEN_COLUMN,
   planSources,
+  probeFieldsByPattern,
   resolveIdentityPlan,
 } from '../inventory/generator';
 import type { GeneratedQuery, QueryPlan } from '../inventory/generator';
-import { noReadableIndexReason, partialValuesReason } from '../inventory/reasons';
+import {
+  noProbedDocumentReason,
+  noReadableIndexReason,
+  partialValuesReason,
+} from '../inventory/reasons';
 import type { ListAttributeValuesRequest } from '../inventory/types';
 import type { AttributeValuesResponse, AttributeValuesSourceError } from '../../common';
 
@@ -35,10 +46,10 @@ export interface AttributeValuesDependencies {
 /** What the values queries of one type are generated from. */
 interface AttributeValuesPlan {
   type: string;
-  /** The plans that can contribute and whose probe did not fail, with their queries in step. */
+  /** The plans that can contribute and that the probes allow, with their queries in step. */
   plans: QueryPlan[];
   queries: GeneratedQuery[];
-  /** One entry per source whose probe failed. */
+  /** One entry per probed pattern whose probe failed or found nothing readable. */
   probeErrors: AttributeValuesSourceError[];
 }
 
@@ -50,8 +61,8 @@ const uniqueErrors = (errors: AttributeValuesSourceError[]): AttributeValuesSour
  * Plans the values queries of every type in scope that suggests the attribute as a filter.
  * Throws `InventoryTypeNotFoundError` for a type that is not registered, and
  * `InventoryRequestError` when no type in scope suggests the attribute. A type that does not
- * suggest it is left out. A source whose probe failed runs no query and is reported in the
- * type's `probeErrors`.
+ * suggest it is left out. A source whose probe failed or found nothing readable runs no query and
+ * is reported in the type's `probeErrors`.
  */
 const planAttributeValues = async (
   { getDynamicDefinition, esClient, logger }: AttributeValuesDependencies,
@@ -75,47 +86,55 @@ const planAttributeValues = async (
         const { sources } = getDynamicBlock(definition);
         // Only a source that declares the attribute can give values, so no other source is probed.
         const identityFields = new Set(resolveIdentityPlan(definition).groupingFields);
-        const probes = await probeSources(
-          esClient,
+        const declaringPatterns = new Set(
           sources
             .filter(
               ({ attributes = [] }) =>
                 identityFields.has(attribute) || attributes.some(({ name }) => name === attribute)
             )
-            .map(({ indexPattern }) => indexPattern),
+            .map(({ indexPattern }) => indexPattern)
+        );
+        const probes = await probeSources(
+          esClient,
+          new Map(
+            [...probeFieldsByPattern(definition)].filter(([indexPattern]) =>
+              declaringPatterns.has(indexPattern)
+            )
+          ),
           { signal }
         );
-        const probeErrors: AttributeValuesSourceError[] = [];
-        probes.forEach((probe, indexPattern) => {
-          if (probe.failed) {
-            probeErrors.push({
-              indexPattern,
-              kind: 'failed',
-              status: probe.status,
-              reason: probe.reason,
-            });
+        const probeErrors = [...probes].flatMap(
+          ([indexPattern, probe]): AttributeValuesSourceError[] => {
+            if (probe.failed) {
+              const { status, reason } = probe;
+              return [{ indexPattern, kind: 'failed', status, reason }];
+            }
+            return probe.hasTimeSeries || probe.hasNonTimeSeries
+              ? []
+              : [
+                  {
+                    indexPattern,
+                    kind: 'noReadableIndex',
+                    status: null,
+                    reason: noProbedDocumentReason(indexPattern),
+                  },
+                ];
           }
-        });
-        const failedPatterns = new Set(probeErrors.map(({ indexPattern }) => indexPattern));
-
-        const allPlans = planSources(
-          definition,
-          sources.map(({ indexPattern }) => {
-            const probe = probes.get(indexPattern);
-            return { hasTimeSeries: probe !== undefined && !probe.failed && probe.hasTimeSeries };
-          })
         );
-        const allQueries = generateAttributeValuesQueries(definition, allPlans, {
+
+        const plans = planSources(
+          definition,
+          sources.map(({ indexPattern }) => toSourceProbe(probes.get(indexPattern)))
+        );
+        const queries = generateAttributeValuesQueries(definition, plans, {
           attribute,
           selections,
           window,
           limit,
         });
-        const runnable = allPlans.flatMap((plan, position) => {
-          const query = allQueries[position];
-          return query === undefined || failedPatterns.has(plan.indexPattern)
-            ? []
-            : [{ plan, query }];
+        const runnable = plans.flatMap((plan, position) => {
+          const query = queries[position];
+          return query === undefined ? [] : [{ plan, query }];
         });
         return {
           type: definition.type,
@@ -193,7 +212,7 @@ export const listAttributeValues = async (
       });
     }
     // `last_seen` is `MAX(@timestamp)`: typed `null` when no readable index behind the pattern maps
-    // it, which is the only signal for a pattern that matches nothing the user may read.
+    // it. The probe already left out such a pattern; this covers an index removed since.
     const lastSeen = outcome.value.columns.find(({ name }) => name === LAST_SEEN_COLUMN);
     if (lastSeen === undefined || lastSeen.type === 'null') {
       errors.push({

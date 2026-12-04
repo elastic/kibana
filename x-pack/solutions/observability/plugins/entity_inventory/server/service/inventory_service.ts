@@ -38,6 +38,7 @@ import {
   summarizeResults,
   toEsqlRequestBody,
   toErrorDetail,
+  toSourceProbe,
 } from '../inventory/executor';
 import type { EsqlQueryResult, EsqlStats, PlanResult, ProbeResult } from '../inventory/executor';
 import {
@@ -46,6 +47,7 @@ import {
   generateListQueries,
   getDynamicBlock,
   planSources,
+  probeFieldsByPattern,
   resolveIdentityPlan,
 } from '../inventory/generator';
 import type { GeneratedQuery, IdentityPlan, OutputColumn, QueryPlan } from '../inventory/generator';
@@ -58,7 +60,7 @@ import { toTypeColumns } from './type_columns';
 interface ListPlan {
   /** The probe of each distinct source pattern, in source order. */
   probes: Map<string, ProbeResult>;
-  /** The plans to run; a source whose probe failed has none here or in `queries`. */
+  /** The plans the probes allow, with their queries in `queries`; a failed probe allows none. */
   plans: QueryPlan[];
   identity: IdentityPlan;
   columns: OutputColumn[];
@@ -120,12 +122,17 @@ const toQueryDiagnostic = (
   return { ...base, ...toExecutionStats(stats), rowCount: stats.rowCount, isPartial };
 };
 
-const toProbeOutcome = (probe: ProbeResult): ListProbeDiagnostic['outcome'] => {
-  if (probe.failed) {
-    return 'failed';
-  }
-  return probe.hasTimeSeries ? 'time_series' : 'no_time_series';
-};
+// What the probe found, each null when it failed.
+const toProbeFindings = (
+  probe: ProbeResult
+): Pick<ListProbeDiagnostic, 'hasTimeSeries' | 'hasNonTimeSeries' | 'unmappedFields'> =>
+  probe.failed
+    ? { hasTimeSeries: null, hasNonTimeSeries: null, unmappedFields: null }
+    : {
+        hasTimeSeries: probe.hasTimeSeries,
+        hasNonTimeSeries: probe.hasNonTimeSeries,
+        unmappedFields: probe.unmappedFields,
+      };
 
 const toProbeError = (probe: ProbeResult): SourceError | null =>
   probe.failed ? { kind: 'failed', status: probe.status, reason: probe.reason } : null;
@@ -139,7 +146,7 @@ const toProbeDiagnostic = (indexPattern: string, probe: ProbeResult): ListProbeD
     indexPattern,
     esql,
     params,
-    outcome: toProbeOutcome(probe),
+    ...toProbeFindings(probe),
     ...toExecutionStats(stats),
     isPartial,
     error: toProbeError(probe),
@@ -199,8 +206,9 @@ export class InventoryService {
 
   /**
    * Lists the entities of a type seen in the window: probes every source pattern, then runs one
-   * query per plan concurrently (a `TS` plan beside the `FROM` plan of a source that has a
-   * time-series index) and merges the rows by `entity.id`, newest `last_seen` first.
+   * query per plan the probes allow concurrently (a `TS` plan for time-series data, a `FROM` plan
+   * for any other data, none for a source with neither) and merges the rows by `entity.id`, newest
+   * `last_seen` first.
    * Throws `InventoryTypeNotFoundError` when no `dynamic` definition is registered for the type and `InventoryTypeDefinitionError` when the definition cannot be turned into queries. A
    * source whose probe failed runs no plan, and a query that fails or reads nothing usable loses its
    * rows; each is reported in the `error` of its probe or query and never fails the request. A
@@ -302,7 +310,7 @@ export class InventoryService {
       probes: [...probes].map(([indexPattern, probe]) => ({
         indexPattern,
         request: toEsqlRequestBody(probe.query),
-        hasTimeSeries: probe.failed ? null : probe.hasTimeSeries,
+        ...toProbeFindings(probe),
         error: toProbeError(probe),
       })),
       queries: plans.map(({ indexPattern, engine }, position) => ({
@@ -334,10 +342,11 @@ export class InventoryService {
   };
 
   /**
-   * Probes every source pattern, then plans one `FROM` query per source and a `TS` query before it
-   * where the probe found a time-series index. The columns and queries come from every plan, so a
-   * definition error never depends on a probe; a source whose probe failed keeps its columns but
-   * runs no query, and its probe carries the error. Rethrows `InventoryDefinitionError` as
+   * Probes every source pattern, then plans a `TS` query for a source whose probe found time-series
+   * data and a `FROM` query for one whose probe found other data. The columns, and the errors they
+   * and the sources' filters raise, come from the definition, so they never depend on a probe; a
+   * source with no plan keeps its columns, and a failed probe carries the error. The plan budget
+   * (`MAX_QUERY_PLANS`) counts only the plans the probes allow, so whether it is exceeded can. Rethrows `InventoryDefinitionError` as
    * `InventoryTypeDefinitionError` after logging it at error level: a registered definition that
    * cannot be queried is a server bug, not a problem with the request.
    */
@@ -350,35 +359,22 @@ export class InventoryService {
     try {
       const { sources } = getDynamicBlock(definition);
       const probesStartedAtMs = performance.now();
-      const probes = await probeSources(
-        this.esClient,
-        sources.map(({ indexPattern }) => indexPattern),
-        { signal }
-      );
+      const probes = await probeSources(this.esClient, probeFieldsByPattern(definition), {
+        signal,
+      });
       const probesMs = performance.now() - probesStartedAtMs;
-      const failedPatterns = new Set(
-        [...probes].flatMap(([indexPattern, { failed }]) => (failed ? [indexPattern] : []))
-      );
 
-      const allPlans = planSources(
+      const plans = planSources(
         definition,
-        sources.map(({ indexPattern }) => {
-          const probe = probes.get(indexPattern);
-          return { hasTimeSeries: probe !== undefined && !probe.failed && probe.hasTimeSeries };
-        })
+        sources.map(({ indexPattern }) => toSourceProbe(probes.get(indexPattern)))
       );
       const identity = resolveIdentityPlan(definition);
-      const columns = buildColumns(definition, allPlans, identity);
-      const allQueries = generateListQueries(definition, allPlans, window, planRowLimit(limit));
-      const runnable = allPlans.flatMap((plan, position) =>
-        failedPatterns.has(plan.indexPattern) ? [] : [{ plan, query: allQueries[position] }]
-      );
       return {
         probes,
-        plans: runnable.map(({ plan }) => plan),
+        plans,
         identity,
-        columns,
-        queries: runnable.map(({ query }) => query),
+        columns: buildColumns(definition, plans, identity),
+        queries: generateListQueries(definition, plans, window, planRowLimit(limit)),
         probesMs,
       };
     } catch (error) {

@@ -20,8 +20,9 @@ import { MAX_QUERY_PLANS } from './types';
 
 /**
  * Turns the sources of a definition into validated query plans, with `probes[i]` the probe result
- * for source `i`. Each source expands by metric-filter group, then by engine (`TS` when the probe
- * found time-series indices, always `FROM`). Attributes ride on every group of the source.
+ * for source `i`. Each source expands by metric-filter group, then by engine: `TS` when the probe
+ * found time-series data, then `FROM` when it found other data, and no plan when it found neither.
+ * Attributes ride on every group of the source.
  */
 export const planSources = (
   definition: EntityDefinitionWithoutId,
@@ -45,7 +46,11 @@ export const planSources = (
 
   const plans = sources
     .flatMap(({ indexPattern, attributes = [], metrics = [] }, sourceIndex) => {
-      const engines: QueryEngine[] = probes[sourceIndex].hasTimeSeries ? ['TS', 'FROM'] : ['FROM'];
+      const { hasTimeSeries, hasNonTimeSeries } = probes[sourceIndex];
+      const engines: QueryEngine[] = [
+        ...(hasTimeSeries ? (['TS'] as const) : []),
+        ...(hasNonTimeSeries ? (['FROM'] as const) : []),
+      ];
       const metricFilterGroups = groupSourceMetricsByFilterForPlans(metrics, indexPattern);
       const sourceFilter = canonicalSourceFilters[sourceIndex];
       return metricFilterGroups.flatMap(({ canonicalMetricFilter, metrics: metricsInGroup }) => {

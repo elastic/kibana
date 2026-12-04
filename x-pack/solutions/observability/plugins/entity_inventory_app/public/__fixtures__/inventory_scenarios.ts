@@ -52,9 +52,11 @@ const probe = (
   isPartial = false
 ): ListProbeDiagnostic => ({
   indexPattern,
-  esql: `TS ${indexPattern} | LIMIT 1`,
+  esql: `FROM ${indexPattern} METADATA _index_mode | FORK (...) (...) | KEEP _fork, _index_mode`,
   params: [],
-  outcome: error ? 'failed' : 'no_time_series',
+  hasTimeSeries: error ? null : false,
+  hasNonTimeSeries: error ? null : true,
+  unmappedFields: error ? null : [],
   ...NO_STATS,
   isPartial: error ? null : isPartial,
   error,
