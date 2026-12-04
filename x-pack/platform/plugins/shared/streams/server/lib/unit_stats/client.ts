@@ -192,12 +192,10 @@ export class UnitStatsClient {
   async getUnitLiveness({
     unitId,
     firstPublishedAt,
-    canReport,
     now = new Date(),
   }: {
     unitId: string;
     firstPublishedAt: string | undefined;
-    canReport: boolean;
     now?: Date;
   }): Promise<StreamsUnit.HealthResponse['liveness']> {
     const what = 'unit heartbeat';
@@ -207,7 +205,7 @@ export class UnitStatsClient {
         ? readHeartbeatLastSeen(await this.runQuery(buildUnitHeartbeatQuery({ unitId, now })))
         : null;
 
-      return toUnitLiveness({ lastSeen, firstPublishedAt, canReport, now });
+      return toUnitLiveness({ lastSeen, firstPublishedAt, now });
     } catch (error) {
       const failure = toSearchError(error, what);
       this.logFailure(failure, { unitId, what });

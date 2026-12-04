@@ -50,23 +50,19 @@ describe('GET /internal/streams/unit/{id}/_health handler', () => {
     mockGetUnitLiveness.mockReset().mockResolvedValue(liveness);
   });
 
-  it('returns the liveness of the unit, given when it was first published and that it can report', async () => {
+  it('returns the liveness of the unit, given when it was first published', async () => {
     const response = await callHandler();
 
-    expect(mockGetUnitLiveness).toHaveBeenCalledWith({
-      unitId: 'default',
-      firstPublishedAt,
-      canReport: true,
-    });
+    expect(mockGetUnitLiveness).toHaveBeenCalledWith({ unitId: 'default', firstPublishedAt });
     expect(response).toEqual({ liveness });
   });
 
-  it('says the unit cannot report when it has no local Elasticsearch destination', async () => {
-    mockGetUnit.mockResolvedValue(storedUnit([{ id: 's3', type: 's3' }]));
+  it('reads the liveness of a unit with no local Elasticsearch destination like any other', async () => {
+    mockGetUnit.mockResolvedValue(storedUnit([{ id: 'debug', type: 'debug' }]));
 
     await callHandler();
 
-    expect(mockGetUnitLiveness).toHaveBeenCalledWith(expect.objectContaining({ canReport: false }));
+    expect(mockGetUnitLiveness).toHaveBeenCalledWith({ unitId: 'default', firstPublishedAt });
   });
 
   it('is a 404 when the canvas setting is off', async () => {

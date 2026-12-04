@@ -5,34 +5,34 @@
  * 2.0.
  */
 
-import type { StreamsUnit } from '@kbn/streams-schema';
-import { streamsUnitIdentifierSchema } from '@kbn/streams-schema';
-import { z } from '@kbn/zod/v4';
-import { STREAMS_V2_API_PRIVILEGES } from '../../../../common/constants';
-import { StreamsUnitService } from '../../../lib/saved_objects/streams_unit_service';
-import { isApiKeyOfRemovedComponent } from '../../../lib/unit_config/unit_api_keys';
-import type { RemoteDestinationUnverified } from '../../../lib/unit_config/types';
-import { createServerRoute } from '../../create_server_route';
-import { assertStreamsCanvasEnabled } from './assert_streams_canvas_enabled';
-import { indexMetadataRoute } from './index_metadata';
-import { assertUnitPutEnvelope, parseUnitPutBody } from './parse_unit_put_body';
-import { unitPreviewRoutes } from './preview_route';
-import { unitHealthRoutes } from './health_route';
-import { resolveUnitIndicesRoute } from './resolve_indices';
-import { unitStatsRoutes } from './stats_route';
+import type { StreamsUnit } from "@kbn/streams-schema";
+import { streamsUnitIdentifierSchema } from "@kbn/streams-schema";
+import { z, lazySchema } from "@kbn/zod/v4";
+import { STREAMS_V2_API_PRIVILEGES } from "../../../../common/constants";
+import { StreamsUnitService } from "../../../lib/saved_objects/streams_unit_service";
+import { isApiKeyOfRemovedComponent } from "../../../lib/unit_config/unit_api_keys";
+import type { RemoteDestinationUnverified } from "../../../lib/unit_config/types";
+import { createServerRoute } from "../../create_server_route";
+import { assertStreamsCanvasEnabled } from "./assert_streams_canvas_enabled";
+import { indexMetadataRoute } from "./index_metadata";
+import { assertUnitPutEnvelope, parseUnitPutBody } from "./parse_unit_put_body";
+import { unitPreviewRoutes } from "./preview_route";
+import { unitHealthRoutes } from "./health_route";
+import { resolveUnitIndicesRoute } from "./resolve_indices";
+import { unitStatsRoutes } from "./stats_route";
 
 const UNIT_PUT_MAX_BYTES = 1_048_576;
 
-const unitPathSchema = z.object({
+const unitPathSchema = lazySchema(() => z.object({
   path: z.object({
-    id: streamsUnitIdentifierSchema.describe('The unit id.'),
+    id: streamsUnitIdentifierSchema.describe("The unit id."),
   }),
-});
+}));
 
 export const getStreamsUnitRoute = createServerRoute({
-  endpoint: 'GET /internal/streams/unit/{id}',
+  endpoint: "GET /internal/streams/unit/{id}",
   options: {
-    access: 'internal',
+    access: "internal",
   },
   security: {
     authz: {
@@ -46,7 +46,9 @@ export const getStreamsUnitRoute = createServerRoute({
     getScopedClients,
     logger,
   }): Promise<StreamsUnit.GetResponse> => {
-    const { unitSoClient, uiSettingsClient } = await getScopedClients({ request });
+    const { unitSoClient, uiSettingsClient } = await getScopedClients({
+      request,
+    });
 
     await assertStreamsCanvasEnabled(uiSettingsClient);
 
@@ -55,30 +57,32 @@ export const getStreamsUnitRoute = createServerRoute({
       logger,
     });
 
-    const { unit, ui_metadata: uiMetadata } = await streamsUnitService.getUnit(params.path.id);
+    const { unit, ui_metadata: uiMetadata } = await streamsUnitService.getUnit(
+      params.path.id
+    );
 
     return { unit, ui_metadata: uiMetadata };
   },
 });
 
 export const putStreamsUnitRoute = createServerRoute({
-  endpoint: 'PUT /internal/streams/unit/{id}',
+  endpoint: "PUT /internal/streams/unit/{id}",
   options: {
-    access: 'internal',
+    access: "internal",
     body: {
       accepts: [
-        'application/json',
-        'application/*+json',
-        'application/yaml',
-        'application/x-yaml',
-        'text/yaml',
-        'text/x-yaml',
-        'text/*',
-        'application/octet-stream',
-        'application/x-www-form-urlencoded',
+        "application/json",
+        "application/*+json",
+        "application/yaml",
+        "application/x-yaml",
+        "text/yaml",
+        "text/x-yaml",
+        "text/*",
+        "application/octet-stream",
+        "application/x-www-form-urlencoded",
       ],
       parse: false,
-      output: 'data',
+      output: "data",
       maxBytes: UNIT_PUT_MAX_BYTES,
     },
   },
@@ -87,15 +91,15 @@ export const putStreamsUnitRoute = createServerRoute({
       requiredPrivileges: [STREAMS_V2_API_PRIVILEGES.manage],
     },
   },
-  params: z.object({
+  params: lazySchema(() => z.object({
     path: z.object({
-      id: streamsUnitIdentifierSchema.describe('The unit id.'),
+      id: streamsUnitIdentifierSchema.describe("The unit id."),
     }),
     // parse:false yields a Buffer. The check always succeeds so the route
     // framework does not schema-validate the unit; the config distributor does.
     // The generic keeps repository-client PUTs typed as StreamsUnit.UpsertRequest.
     body: z.custom<StreamsUnit.UpsertRequest | Buffer>(() => true),
-  }),
+  })),
   handler: async ({
     params,
     request,
@@ -121,7 +125,7 @@ export const putStreamsUnitRoute = createServerRoute({
 
     const parsed = parseUnitPutBody({
       body: params.body,
-      contentType: request.headers['content-type'],
+      contentType: request.headers["content-type"],
     });
 
     const { ui_metadata: uiMetadata, secrets } = assertUnitPutEnvelope(parsed);
@@ -156,7 +160,9 @@ export const putStreamsUnitRoute = createServerRoute({
           ));
         } catch (error) {
           // The unit is already published; report the leftover keys instead of failing the PUT.
-          logger.error(`Failed to revoke API keys of removed Streams components: ${error}`);
+          logger.error(
+            `Failed to revoke API keys of removed Streams components: ${error}`
+          );
           apiKeysMayRemain = true;
         }
       },
@@ -164,7 +170,9 @@ export const putStreamsUnitRoute = createServerRoute({
 
     return {
       acknowledged: true,
-      ...(compiledConfig !== undefined ? { compiled_config: compiledConfig } : {}),
+      ...(compiledConfig !== undefined
+        ? { compiled_config: compiledConfig }
+        : {}),
       ...(apiKeysMayRemain ? { api_keys_may_remain: true } : {}),
       ...(uiMetadataNotPersisted ? { ui_metadata_not_persisted: true } : {}),
       ...(remoteDestinationsUnverified
@@ -175,12 +183,12 @@ export const putStreamsUnitRoute = createServerRoute({
 });
 
 export const resetStreamsUnitRoute = createServerRoute({
-  endpoint: 'POST /internal/streams/unit/{id}/_reset',
+  endpoint: "POST /internal/streams/unit/{id}/_reset",
   options: {
-    access: 'internal',
-    summary: 'Reset a Streams unit',
+    access: "internal",
+    summary: "Reset a Streams unit",
     description:
-      'Deletes the stored unit configuration and UI metadata so the next GET is empty. Dev/WIP helper; does not notify config-distributor.',
+      "Deletes the stored unit configuration and UI metadata so the next GET is empty. Dev/WIP helper; does not notify config-distributor.",
   },
   security: {
     authz: {
@@ -205,11 +213,17 @@ export const resetStreamsUnitRoute = createServerRoute({
       invalidateApiKeys: invalidateApiKeysAsInternalUser,
     });
 
-    const { apiKeysMayRemain } = await streamsUnitService.revokeApiKeys(params.path.id, () => true);
+    const { apiKeysMayRemain } = await streamsUnitService.revokeApiKeys(
+      params.path.id,
+      () => true
+    );
 
     await streamsUnitService.resetUnit(params.path.id);
 
-    return { acknowledged: true, ...(apiKeysMayRemain ? { api_keys_may_remain: true } : {}) };
+    return {
+      acknowledged: true,
+      ...(apiKeysMayRemain ? { api_keys_may_remain: true } : {}),
+    };
   },
 });
 
@@ -220,9 +234,6 @@ export const unitRoutes = {
   ...resolveUnitIndicesRoute,
   ...indexMetadataRoute,
   ...unitStatsRoutes,
-<<<<<<< HEAD
   ...unitPreviewRoutes,
-=======
   ...unitHealthRoutes,
->>>>>>> 62e29312e947 (Add unit health route, relocate schema defs)
 };

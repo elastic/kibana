@@ -7,7 +7,6 @@
 
 import { streamsUnitIdentifierSchema, type StreamsUnit } from '@kbn/streams-schema';
 import { lazySchema, z } from '@kbn/zod/v4';
-import { canUnitReport } from '../../../../common';
 import { STREAMS_V2_API_PRIVILEGES } from '../../../../common/constants';
 import { StreamsUnitService } from '../../../lib/saved_objects/streams_unit_service';
 import { createServerRoute } from '../../create_server_route';
@@ -45,7 +44,7 @@ export const getStreamsUnitHealthRoute = createServerRoute({
     await assertStreamsCanvasEnabled(uiSettingsClient);
 
     // A unit that was never saved is a 404, and has no health to report.
-    const { unit, metadata } = await new StreamsUnitService({
+    const { metadata } = await new StreamsUnitService({
       soClient: unitSoClient,
       logger,
     }).getUnit(params.path.id);
@@ -54,7 +53,6 @@ export const getStreamsUnitHealthRoute = createServerRoute({
       liveness: await unitStatsClient.getUnitLiveness({
         unitId: params.path.id,
         firstPublishedAt: metadata.first_published_at,
-        canReport: canUnitReport(unit),
       }),
     };
   },

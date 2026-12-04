@@ -52,7 +52,6 @@ export {
 export type { ResolvedIndexPatternMatches } from './resolve_index_patterns';
 
 export { matchesIndexPattern } from './matches_index_pattern';
-export { canUnitReport } from './can_unit_report';
 export type {
   IndexMetadataResponse,
   ResolvedDestinationIndex,

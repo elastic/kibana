@@ -14,7 +14,11 @@ import {
   type StreamsUnit,
 } from '@kbn/streams-schema';
 import { UnitStatsClient } from './client';
-import { NEW_UNIT_COME_UP_PERIOD_MS, UNIT_HEARTBEAT_DOWN_THRESHOLD_MS } from './constants';
+import {
+  NEW_UNIT_COME_UP_PERIOD_MS,
+  UNIT_HEARTBEAT_DOWN_THRESHOLD_MS,
+  UNIT_HEARTBEAT_LOOKBACK_MS,
+} from './constants';
 
 const unit: StreamsUnit.Configuration = {
   sources: [{ id: 'otlp-input', type: 'otlp', supported_telemetry: ['logs'] }],
@@ -1308,13 +1312,13 @@ describe('UnitStatsClient.getUnitLiveness', () => {
     jest.fn(async ({ query }: { query: string }) => (isProbe(query) ? responses.probe : respond()));
 
   const oldFirstPublishedAt = new Date(
-    now.getTime() - NEW_UNIT_COME_UP_PERIOD_MS * 100
+    now.getTime() - UNIT_HEARTBEAT_LOOKBACK_MS * 2
   ).toISOString();
 
   const getLiveness = (
     esql: jest.Mock,
     logger = loggingSystemMock.createLogger(),
-    { firstPublishedAt = oldFirstPublishedAt, canReport = true } = {}
+    { firstPublishedAt = oldFirstPublishedAt } = {}
   ) =>
     new UnitStatsClient({
       esClient: {
@@ -1322,7 +1326,7 @@ describe('UnitStatsClient.getUnitLiveness', () => {
         security: { hasPrivileges },
       } as unknown as ElasticsearchClient,
       logger,
-    }).getUnitLiveness({ unitId: 'default', firstPublishedAt, canReport, now });
+    }).getUnitLiveness({ unitId: 'default', firstPublishedAt, now });
 
   beforeEach(() => {
     hasPrivileges.mockReset().mockResolvedValue({ has_all_requested: true });
@@ -1375,14 +1379,18 @@ describe('UnitStatsClient.getUnitLiveness', () => {
     });
   });
 
-  it('is no heartbeat for a unit that cannot report and has no heartbeat', async () => {
+  it('is down, with no last seen, for a unit with no heartbeat that was first published after the come-up period', async () => {
+    const firstPublishedAt = new Date(
+      now.getTime() - (NEW_UNIT_COME_UP_PERIOD_MS + 1_000)
+    ).toISOString();
+
     await expect(
       getLiveness(
         heartbeatEsql(() => heartbeatAgo(null)),
         undefined,
-        { canReport: false }
+        { firstPublishedAt }
       )
-    ).resolves.toEqual({ state: 'no_heartbeat', last_seen: null });
+    ).resolves.toEqual({ state: 'down', last_seen: null });
   });
 
   it('is no heartbeat, with no heartbeat query, while the stats stream does not exist', async () => {
@@ -1391,6 +1399,21 @@ describe('UnitStatsClient.getUnitLiveness', () => {
     });
 
     await expect(getLiveness(esql)).resolves.toEqual({ state: 'no_heartbeat', last_seen: null });
+    expect(esql).toHaveBeenCalledTimes(1);
+  });
+
+  it('is down, with no heartbeat query, while the stats stream does not exist for a unit that never came up', async () => {
+    const esql = jest.fn(async () => {
+      throw unknownIndexError();
+    });
+    const firstPublishedAt = new Date(
+      now.getTime() - (NEW_UNIT_COME_UP_PERIOD_MS + 1_000)
+    ).toISOString();
+
+    await expect(getLiveness(esql, undefined, { firstPublishedAt })).resolves.toEqual({
+      state: 'down',
+      last_seen: null,
+    });
     expect(esql).toHaveBeenCalledTimes(1);
   });
 

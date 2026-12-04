@@ -445,10 +445,11 @@ export const streamsUnitStatsResponseSchema = lazySchema(() =>
  * Whether a unit is up, from the heartbeat its collector reports. It is read relative to now, so it
  * does not depend on a time range or a config hash.
  * - `up`: the newest heartbeat is recent.
- * - `down`: a heartbeat exists in the lookback, but it is too old, and the unit is not new.
- *   `last_seen` is that heartbeat.
- * - `no_heartbeat`: not `down`. The unit may be new and still coming up, may have been silent
- *   longer than the lookback, or may not be able to report metrics at all.
+ * - `down`: the unit is not new and its newest heartbeat is too old, and `last_seen` is that
+ *   heartbeat. It is also `down` with a null `last_seen` when the unit was first published within
+ *   the lookback and never sent a heartbeat.
+ * - `no_heartbeat`: not `down`. The unit may be new and still coming up, or may have been silent
+ *   longer than the lookback, or may never have been published.
  */
 export const streamsUnitHealthResponseSchema = lazySchema(() =>
   z.object({
