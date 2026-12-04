@@ -57,7 +57,7 @@ export const GcpServiceAccountAuth: AuthTypeSpec<AuthSchemaType> = {
   id: 'gcp_service_account',
   schema: authSchema,
   configure: async (
-    ctx: AuthContext,
+    _ctx: AuthContext,
     axiosInstance: AxiosInstance,
     secret: AuthSchemaType
   ): Promise<AxiosInstance> => {
@@ -68,7 +68,7 @@ export const GcpServiceAccountAuth: AuthTypeSpec<AuthSchemaType> = {
       serviceAccount.client_email,
       serviceAccount.private_key,
       scope,
-      ctx.fetchTestOnly
+      axiosInstance
     );
 
     axiosInstance.defaults.headers.common.Authorization = `Bearer ${accessToken}`;
