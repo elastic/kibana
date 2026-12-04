@@ -179,7 +179,7 @@ describe('ReasonField', () => {
       expect(setModelMarkers).toHaveBeenLastCalledWith(model, 'alertingV2ReasonTemplate', []);
 
       const [onChange] = mockEditor.onDidChangeModelContent.mock.calls[0] as unknown as [
-        () => void
+        () => void,
       ];
       jest.useFakeTimers();
       model.value = '   ';
@@ -196,7 +196,7 @@ describe('ReasonField', () => {
       setModelMarkers.mockClear();
 
       const [onChange] = mockEditor.onDidChangeModelContent.mock.calls[0] as unknown as [
-        () => void
+        () => void,
       ];
       jest.useFakeTimers();
       model.value = 'CPU on {{ data.host.name';
@@ -217,7 +217,7 @@ describe('ReasonField', () => {
       setModelMarkers.mockClear();
 
       const [onChange] = mockEditor.onDidChangeModelContent.mock.calls[0] as unknown as [
-        () => void
+        () => void,
       ];
       jest.useFakeTimers();
       model.value = '{{ data.x';
