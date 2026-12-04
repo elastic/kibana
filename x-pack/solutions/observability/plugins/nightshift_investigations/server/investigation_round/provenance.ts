@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { APPLIED_WRITE_STORES, type AppliedWriteStore } from '@kbn/nightshift-shared';
 import { z, lazySchema } from '@kbn/zod/v4';
 
 export interface WriteProvenance {
@@ -12,15 +13,6 @@ export interface WriteProvenance {
   roundId?: string;
   workflowExecutionId?: string;
 }
-
-export const APPLIED_WRITE_STORES = [
-  'wiki',
-  'semantic_memory',
-  'decision_tree',
-  'decision_tree_learning',
-] as const;
-
-export type AppliedWriteStore = (typeof APPLIED_WRITE_STORES)[number];
 
 export interface AppliedWriteRecord {
   store: AppliedWriteStore;
