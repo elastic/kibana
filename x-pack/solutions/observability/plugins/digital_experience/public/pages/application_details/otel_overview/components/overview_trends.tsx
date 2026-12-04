@@ -211,7 +211,7 @@ function TrendChart({
 }
 
 /** One metric of the Trends panel: its label and value over the range, above its chart. */
-function TrendRow({
+export function TrendRow({
   label,
   hint,
   discoverHref,
@@ -227,7 +227,8 @@ function TrendRow({
   hint: string;
   /** Opens the events behind the metric in Discover. */
   discoverHref: string | undefined;
-  value: ReactNode;
+  /** The metric over the whole range, when it has a figure to show. */
+  value?: ReactNode;
   isLoading: boolean;
   hasData: boolean;
   emptyMessage: string;
@@ -265,7 +266,7 @@ function TrendRow({
             />
           </EuiFlexItem>
         )}
-        {!isLoading && (
+        {!isLoading && value !== undefined && (
           <EuiFlexItem grow={false}>
             <EuiText size="m">
               <strong>{value}</strong>
@@ -300,6 +301,7 @@ export function OverviewTrends({
   discoverHrefs,
   isLoading,
   onTimeRangeSelect,
+  children,
 }: {
   points: OverviewTrendPoint[];
   /** The buckets of the points; `undefined` until the first response. */
@@ -315,6 +317,8 @@ export function OverviewTrends({
   discoverHrefs: OverviewDiscoverHrefs;
   isLoading: boolean;
   onTimeRangeSelect: TimeRangeSelect;
+  /** More rows under the load time, e.g. a chart with a query of its own. */
+  children?: ReactNode;
 }) {
   const { euiTheme } = useEuiTheme();
   const { formatNumber, timeZone } = useFormatters();
@@ -432,6 +436,7 @@ export function OverviewTrends({
           formatValue={formatDurationMs}
         />
       </TrendRow>
+      {children}
     </EuiPanel>
   );
 }

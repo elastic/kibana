@@ -5,22 +5,16 @@
  * 2.0.
  */
 
-import { TriggerInvestigationStepId } from '../../../common/workflows/steps/trigger_investigation';
+import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import { registerInvestigationsWorkflowSteps } from '.';
 
-type Loader = () => Promise<{ id: string }>;
-
 describe('registerInvestigationsWorkflowSteps', () => {
-  it('registers the trigger investigation step as a lazy loader with an icon', async () => {
-    const registerStepDefinition = jest.fn();
-    registerInvestigationsWorkflowSteps({ registerStepDefinition });
+  it('registers every step with one loader', () => {
+    const workflowsExtensions = workflowsExtensionsMock.createSetup();
+    registerInvestigationsWorkflowSteps(workflowsExtensions);
 
-    expect(registerStepDefinition).toHaveBeenCalledTimes(1);
-    const [loader]: [Loader] = registerStepDefinition.mock.calls[0];
-    expect(typeof loader).toBe('function');
-    const definition = await loader();
-    expect(definition.id).toBe(TriggerInvestigationStepId);
-    expect(definition).toHaveProperty('icon');
+    expect(workflowsExtensions.registerStepDefinition).not.toHaveBeenCalled();
+    expect(workflowsExtensions.registerStepDefinitions).toHaveBeenCalledTimes(1);
   });
 
   it('does nothing when workflowsExtensions is unavailable', () => {

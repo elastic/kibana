@@ -23,6 +23,7 @@ import {
   useHasActiveConversation,
   useIsSharedConversation,
 } from '../../../hooks/use_conversation';
+import { useIsThread } from '../../../hooks/threads/use_thread';
 import { useExperimentalFeatures } from '../../../hooks/use_experimental_features';
 import { useIsAwaitingPrompt } from '../../../hooks/use_is_awaiting_prompt';
 import { useConversationId } from '../../../context/conversation/use_conversation_id';
@@ -60,6 +61,9 @@ jest.mock('../../../hooks/use_conversation', () => ({
   useHasActiveConversation: jest.fn(),
   useIsSharedConversation: jest.fn(),
 }));
+jest.mock('../../../hooks/threads/use_thread', () => ({
+  useIsThread: jest.fn(),
+}));
 jest.mock('../../../hooks/use_experimental_features', () => ({
   useExperimentalFeatures: jest.fn(),
 }));
@@ -94,17 +98,23 @@ jest.mock('../../../hooks/use_toasts', () => ({
 }));
 const steerIfBusyHandler = jest.fn();
 const mockOnEditorRender = jest.fn();
-const mockEditorProps: { onPasteFile?: (file: File) => string | undefined } = {};
+const mockEditorProps: {
+  ariaLabel?: string;
+  onPasteFile?: (file: File) => string | undefined;
+} = {};
 jest.mock('./message_editor', () => ({
   useMessageEditor: jest.fn(),
   MessageEditor: ({
+    ariaLabel,
     onSubmit,
     onPasteFile,
   }: {
+    ariaLabel?: string;
     onSubmit: () => void;
     onPasteFile?: (file: File) => string | undefined;
   }) => {
     mockOnEditorRender();
+    mockEditorProps.ariaLabel = ariaLabel;
     mockEditorProps.onPasteFile = onPasteFile;
     return (
       <button data-test-subj="mock-message-editor-submit" type="button" onClick={onSubmit}>
@@ -224,6 +234,7 @@ const mockedUseConversationReadOnly = jest.mocked(useConversationReadOnly);
 const mockedUseConversationTitle = jest.mocked(useConversationTitle);
 const mockedUseHasActiveConversation = jest.mocked(useHasActiveConversation);
 const mockedUseIsSharedConversation = jest.mocked(useIsSharedConversation);
+const mockedUseIsThread = jest.mocked(useIsThread);
 const mockedUseExperimentalFeatures = jest.mocked(useExperimentalFeatures);
 const mockedUseIsAwaitingPrompt = jest.mocked(useIsAwaitingPrompt);
 const mockedUseConversationId = jest.mocked(useConversationId);
@@ -284,6 +295,7 @@ describe('ConversationInput', () => {
     mockedUseConversationTitle.mockReturnValue({ title: '', isLoading: false } as never);
     mockedUseHasActiveConversation.mockReturnValue(false);
     mockedUseIsSharedConversation.mockReturnValue(false);
+    mockedUseIsThread.mockReturnValue(false);
     mockedUseExperimentalFeatures.mockReturnValue(false);
     mockedUseIsAwaitingPrompt.mockReturnValue(false);
     mockedUseConversationId.mockReturnValue(undefined);
@@ -332,6 +344,26 @@ describe('ConversationInput', () => {
     expect(onSubmitOverride).toHaveBeenCalledWith('hello agent');
     expect(submitMessage).not.toHaveBeenCalled();
     expect(editorController.clear).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses "New thread, Message input" as the editor label for an untitled thread', () => {
+    mockedUseConversationId.mockReturnValue('thread-1');
+    mockedUseIsThread.mockReturnValue(true);
+    mockedUseConversationTitle.mockReturnValue({ title: '', isLoading: false });
+
+    renderInput(<ConversationInput />);
+
+    expect(mockEditorProps.ariaLabel).toBe('New thread, Message input');
+  });
+
+  it('uses "New conversation, Message input" as the editor label for a saved conversation without a title', () => {
+    mockedUseConversationId.mockReturnValue('conv-1');
+    mockedUseIsThread.mockReturnValue(false);
+    mockedUseConversationTitle.mockReturnValue({ title: '', isLoading: false });
+
+    renderInput(<ConversationInput />);
+
+    expect(mockEditorProps.ariaLabel).toBe('New conversation, Message input');
   });
 
   it('routes to submitMessage when no override is provided', () => {
