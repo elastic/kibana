@@ -9,7 +9,7 @@
 
 import { mapEsqlUnknownIndex } from './mappers/esql_unknown_index_mapper';
 import { mapMissingDataSource } from './mappers/missing_data_source_mapper';
-import type { PanelMessageMapper } from './mappers/types';
+import type { PanelMessageContext, PanelMessageMapper } from './mappers/types';
 import { isPresentationPanelError } from './errors/presentation_panel_error';
 import type { PanelMessageProps } from './types';
 
@@ -25,11 +25,14 @@ const PANEL_MESSAGE_MAPPERS: readonly PanelMessageMapper[] = [
  * 2. the standard message from the first mapper that recognizes the error
  * 3. `undefined`, so the caller keeps its existing error rendering
  */
-export const resolvePanelMessage = (error: Error): PanelMessageProps | undefined => {
+export const resolvePanelMessage = (
+  error: Error,
+  context?: PanelMessageContext
+): PanelMessageProps | undefined => {
   if (isPresentationPanelError(error)) return error.panelMessage;
 
   for (const mapper of PANEL_MESSAGE_MAPPERS) {
-    const panelMessage = mapper(error);
+    const panelMessage = mapper(error, context);
     if (panelMessage) return panelMessage;
   }
   return undefined;

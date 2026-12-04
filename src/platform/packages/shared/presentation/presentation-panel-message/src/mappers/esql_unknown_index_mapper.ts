@@ -11,11 +11,12 @@ import { EsqlUnknownIndexError } from '@kbn/search-errors';
 import { MissingDataSourceError } from '../errors/missing_data_source_error';
 import type { PanelMessageProps } from '../types';
 import { mapMissingDataSource } from './missing_data_source_mapper';
-import type { PanelMessageMapper } from './types';
+import type { PanelMessageContext, PanelMessageMapper } from './types';
 
 /** Shows an ES|QL query over missing data sources as the standard missing data source message. */
 export const mapEsqlUnknownIndex: PanelMessageMapper = (
-  error: Error
+  error: Error,
+  context?: PanelMessageContext
 ): PanelMessageProps | undefined => {
   const unknownIndexError = [error, error.cause].find(
     (candidate): candidate is EsqlUnknownIndexError => candidate instanceof EsqlUnknownIndexError
@@ -26,7 +27,8 @@ export const mapEsqlUnknownIndex: PanelMessageMapper = (
     new MissingDataSourceError(
       { kind: 'index', names: unknownIndexError.indexNames },
       { cause: unknownIndexError }
-    )
+    ),
+    context
   );
   if (!panelMessage) return undefined;
 

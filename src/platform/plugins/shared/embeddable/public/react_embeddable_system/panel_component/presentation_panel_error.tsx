@@ -33,7 +33,7 @@ import { PanelMessage, resolvePanelMessage } from '@kbn/presentation-panel-messa
 
 import { ON_OPEN_PANEL_MENU } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import { triggers } from '@kbn/ui-actions-plugin/public';
-import { uiActions } from '../../kibana_services';
+import { core, uiActions } from '../../kibana_services';
 import { ACTION_EDIT_PANEL } from '../../ui_actions/edit_panel_action/constants';
 import { executeEditPanelAction } from '../../ui_actions/edit_panel_action/execute_edit_action';
 import type { DefaultPresentationPanelApi } from './types';
@@ -145,7 +145,7 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
   }, [api]);
 
   const panelMessage = useMemo(() => {
-    const resolved = resolvePanelMessage(error);
+    const resolved = resolvePanelMessage(error, { application: core.application });
     if (!resolved || resolved.onViewDetails) return resolved;
     // Offer "View details" when the message was built from an Elasticsearch error.
     return error.cause instanceof EsError

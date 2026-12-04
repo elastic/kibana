@@ -14,17 +14,36 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { MissingDataSourceError } from '../errors/missing_data_source_error';
 import { openStackTraceModal } from '../utils/open_stack_trace_modal';
-import type { PanelMessageProps } from '../types';
-import type { PanelMessageMapper } from './types';
+import type { PanelMessageAction, PanelMessageProps } from '../types';
+import type { PanelMessageContext, PanelMessageMapper } from './types';
 
 const MAX_VISIBLE_NAMES = 2;
 
+const DATA_VIEWS_MANAGEMENT_PATH = '/kibana/dataViews';
+
+/** Links to data views management, or is undefined when the user cannot manage data views. */
+const getManageDataViewsAction = ({
+  application,
+}: PanelMessageContext): PanelMessageAction | undefined => {
+  if (!application?.capabilities.management?.kibana?.indexPatterns) return undefined;
+
+  return {
+    label: i18n.translate('presentationPanelMessage.missingDataSource.manageDataViews', {
+      defaultMessage: 'Manage data views',
+    }),
+    href: application.getUrlForApp('management', { path: DATA_VIEWS_MANAGEMENT_PATH }),
+    onClick: () => application.navigateToApp('management', { path: DATA_VIEWS_MANAGEMENT_PATH }),
+    'data-test-subj': 'dataSourceNotFoundManageDataViews',
+  };
+};
+
 export const mapMissingDataSource: PanelMessageMapper = (
-  error: Error
+  error: Error,
+  context: PanelMessageContext = {}
 ): PanelMessageProps | undefined => {
   if (!(error instanceof MissingDataSourceError)) return undefined;
 
-  const { names } = error;
+  const { names, kind } = error;
   const count = names.length;
   return {
     severity: 'warning',
@@ -38,6 +57,8 @@ export const mapMissingDataSource: PanelMessageMapper = (
         values={{ count, names: <DataSourceNames names={names} /> }}
       />
     ),
+    // Index names are not managed there, so only missing data views get the action.
+    primaryAction: kind === 'dataView' ? getManageDataViewsAction(context) : undefined,
     onViewDetails: () => openStackTraceModal(error),
     'data-test-subj': 'dataSourceNotFoundMessage',
   };

@@ -9,6 +9,7 @@
 
 export { PanelMessage } from './src/panel_message';
 export type { PanelMessageAction, PanelMessageProps, PanelMessageSeverity } from './src/types';
+export type { PanelMessageContext } from './src/mappers/types';
 export {
   PresentationPanelError,
   isPresentationPanelError,
