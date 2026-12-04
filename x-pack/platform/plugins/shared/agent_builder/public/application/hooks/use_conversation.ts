@@ -6,7 +6,7 @@
  */
 
 import { useQuery } from '@kbn/react-query';
-import { isSharedConversation, type Conversation } from '@kbn/agent-builder-common';
+import { isSharedConversation, isThread, type Conversation } from '@kbn/agent-builder-common';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import type { ConversationPermissions } from '../../../common/http_api/conversations';
 import type { ErrorPromptType } from '../components/common/prompt/error_prompt';
@@ -83,13 +83,23 @@ export const useConversation = () => {
   return { conversation, isLoading, isFetching, isFetched, isError, error };
 };
 
+const isThreadConversation = (conversation?: Conversation): boolean =>
+  conversation ? isThread(conversation) : false;
+
+export const useIsThread = (): boolean => {
+  const { conversation } = useConversation();
+  return isThreadConversation(conversation);
+};
+
 export const useConversationPermissions = (): ConversationPermissions => {
   const { conversation } = useConversation();
+  const isConversationThread = isThreadConversation(conversation);
 
   return {
     rename: conversation?.permissions.rename ?? false,
-    delete: conversation?.permissions.delete ?? false,
-    update_access_control: conversation?.permissions.update_access_control ?? false,
+    delete: !isConversationThread && (conversation?.permissions.delete ?? false),
+    update_access_control:
+      !isConversationThread && (conversation?.permissions.update_access_control ?? false),
   };
 };
 

@@ -1,0 +1,162 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import type { PropsWithChildren } from 'react';
+import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { ConversationParentRelation, type Conversation } from '@kbn/agent-builder-common';
+import { useConversationContext } from '../context/conversation/conversation_context';
+import { queryKeys } from '../query_keys';
+import { useAgentBuilderServices } from './use_agent_builder_service';
+import { useConversation, useIsThread } from './use_conversation';
+import { useIsThreadsEnabled } from './use_is_threads_enabled';
+import { useNavigation } from './use_navigation';
+import { useThreadParent } from './use_thread_parent';
+
+jest.mock('../context/conversation/conversation_context', () => ({
+  useConversationContext: jest.fn(),
+}));
+jest.mock('./use_agent_builder_service', () => ({ useAgentBuilderServices: jest.fn() }));
+jest.mock('./use_conversation', () => ({ useConversation: jest.fn(), useIsThread: jest.fn() }));
+jest.mock('./use_is_threads_enabled', () => ({ useIsThreadsEnabled: jest.fn() }));
+jest.mock('./use_navigation', () => ({ useNavigation: jest.fn() }));
+
+const setConversationId: (conversationId?: string) => void = jest.fn();
+const getConversation = jest.fn();
+
+const thread: Conversation = {
+  id: 'thread-1',
+  agent_id: 'agent-1',
+  user: { username: 'test' },
+  title: 'Thread',
+  created_at: '2026-11-26T10:00:00.000Z',
+  updated_at: '2026-11-26T10:00:00.000Z',
+  rounds: [],
+  parent_conversation: { id: 'parent-1', relation: ConversationParentRelation.thread },
+  events: [],
+};
+
+const setState = ({
+  isThreadsEnabled = true,
+  isThread = true,
+  isEmbeddedContext = false,
+}: {
+  isThreadsEnabled?: boolean;
+  isThread?: boolean;
+  isEmbeddedContext?: boolean;
+} = {}) => {
+  jest.mocked(useConversation).mockReturnValue({
+    conversation: thread,
+    isLoading: false,
+  } as ReturnType<typeof useConversation>);
+  jest.mocked(useIsThread).mockReturnValue(isThread);
+  jest.mocked(useIsThreadsEnabled).mockReturnValue(isThreadsEnabled);
+  jest.mocked(useConversationContext).mockReturnValue({
+    isEmbeddedContext,
+    setConversationId,
+  } as ReturnType<typeof useConversationContext>);
+  jest.mocked(useAgentBuilderServices).mockReturnValue({
+    conversationsService: { get: getConversation },
+  } as never);
+  jest.mocked(useNavigation).mockReturnValue({
+    createAgentBuilderUrl: (path: string) => `/app/agent_builder${path}`,
+  } as ReturnType<typeof useNavigation>);
+};
+
+const ParentLink: React.FC = () => {
+  const parent = useThreadParent();
+  return (
+    <a href={parent?.href} onClick={parent?.onClick} data-test-subj="parentLink">
+      {parent?.title}
+    </a>
+  );
+};
+
+describe('useThreadParent', () => {
+  let queryClient: QueryClient;
+  const wrapper = ({ children }: PropsWithChildren) => (
+    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  );
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    queryClient = new QueryClient({
+      logger: { log: jest.fn(), warn: jest.fn(), error: jest.fn() },
+    });
+    getConversation.mockResolvedValue({ id: 'parent-1', title: 'Polishing ESQL Query' });
+  });
+
+  it("links to the parent with the parent's current title", async () => {
+    setState();
+    const { result } = renderHook(() => useThreadParent(), { wrapper });
+
+    await waitFor(() => expect(result.current?.title).toBe('Polishing ESQL Query'));
+    expect(getConversation).toHaveBeenCalledWith({ conversationId: 'parent-1' });
+    expect(result.current).toEqual({
+      id: 'parent-1',
+      title: 'Polishing ESQL Query',
+      href: '/app/agent_builder/agents/agent-1/conversations/parent-1',
+    });
+  });
+
+  it('names the parent generically while it loads', () => {
+    setState();
+    getConversation.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useThreadParent(), { wrapper });
+
+    expect(result.current?.title).toBe('Parent conversation');
+  });
+
+  it('names the parent generically when it cannot be read, without retrying', async () => {
+    setState();
+    getConversation.mockRejectedValue({ response: { status: 404 } });
+    const { result } = renderHook(() => useThreadParent(), { wrapper });
+
+    await waitFor(() =>
+      expect(queryClient.getQueryState(queryKeys.conversations.byId('parent-1'))?.status).toBe(
+        'error'
+      )
+    );
+    expect(getConversation).toHaveBeenCalledTimes(1);
+    expect(result.current?.title).toBe('Parent conversation');
+  });
+
+  it('returns nothing and loads nothing when threads are off', () => {
+    setState({ isThreadsEnabled: false });
+
+    expect(renderHook(() => useThreadParent(), { wrapper }).result.current).toBeUndefined();
+    expect(getConversation).not.toHaveBeenCalled();
+  });
+
+  it('returns nothing and loads nothing for a conversation that is not a thread', () => {
+    setState({ isThread: false });
+
+    expect(renderHook(() => useThreadParent(), { wrapper }).result.current).toBeUndefined();
+    expect(getConversation).not.toHaveBeenCalled();
+  });
+
+  it('switches to the parent in place when embedded', () => {
+    setState({ isEmbeddedContext: true });
+    render(<ParentLink />, { wrapper });
+
+    const isDefaultAllowed = fireEvent.click(screen.getByTestId('parentLink'));
+
+    expect(isDefaultAllowed).toBe(false);
+    expect(setConversationId).toHaveBeenCalledWith('parent-1');
+  });
+
+  it('leaves a modified click to the browser when embedded', () => {
+    setState({ isEmbeddedContext: true });
+    render(<ParentLink />, { wrapper });
+
+    const isDefaultAllowed = fireEvent.click(screen.getByTestId('parentLink'), { metaKey: true });
+
+    expect(isDefaultAllowed).toBe(true);
+    expect(setConversationId).not.toHaveBeenCalled();
+  });
+});

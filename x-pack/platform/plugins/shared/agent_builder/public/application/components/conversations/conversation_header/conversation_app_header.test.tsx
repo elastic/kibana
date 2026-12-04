@@ -25,7 +25,9 @@ import {
   useConversationPermissions,
   useConversationReadOnly,
   useHasPersistedConversation,
+  useIsThread,
 } from '../../../hooks/use_conversation';
+import { useThreadParent, type ThreadParent } from '../../../hooks/use_thread_parent';
 import { useConversationListMutations } from '../../../hooks/use_conversation_list_mutations';
 import { useConversationTemplateDisplay } from '../../../hooks/use_conversation_template_display';
 import { useQueryState } from '../../../hooks/use_query_state';
@@ -41,6 +43,11 @@ jest.mock('../../../hooks/use_conversation', () => ({
   useConversationPermissions: jest.fn(),
   useConversationReadOnly: jest.fn(),
   useHasPersistedConversation: jest.fn(),
+  useIsThread: jest.fn(),
+}));
+
+jest.mock('../../../hooks/use_thread_parent', () => ({
+  useThreadParent: jest.fn(),
 }));
 
 jest.mock('../../../hooks/use_conversation_list_mutations', () => ({
@@ -143,6 +150,8 @@ const setUp = ({
   templateName,
   summaryParam = null,
   hasActivity = true,
+  isThread = false,
+  threadParent,
 }: {
   conversation?: Conversation | null;
   isPersisted?: boolean;
@@ -151,7 +160,11 @@ const setUp = ({
   templateName?: string;
   summaryParam?: string | null;
   hasActivity?: boolean;
+  isThread?: boolean;
+  threadParent?: ThreadParent;
 } = {}) => {
+  jest.mocked(useIsThread).mockReturnValue(isThread);
+  jest.mocked(useThreadParent).mockReturnValue(threadParent);
   mockUseConversation.mockReturnValue({
     conversation: conversation ?? undefined,
     isLoading: false,
@@ -499,6 +512,89 @@ describe('ConversationAppHeader', () => {
     await user.click(screen.getByTestId('agentBuilderConversationDownloadButton'));
 
     expect(mockDownloadConversation).toHaveBeenCalled();
+  });
+
+  describe('on a thread', () => {
+    const threadParent: ThreadParent = {
+      id: 'parent-1',
+      title: 'Polishing ESQL Query',
+      href: '/app/agent_builder/agents/agent-1/conversations/parent-1',
+    };
+    const threadPermissions = { rename: true, delete: false, update_access_control: false };
+
+    it('links back to the parent, labelled with its title', () => {
+      setUp({ isThread: true, threadParent, can: threadPermissions });
+      renderHeader();
+
+      const back = screen.getByTestId(APP_HEADER_TEST_SUBJECTS.back);
+      expect(back).toHaveAttribute('href', threadParent.href);
+      expect(back).toHaveAccessibleName('Back to Polishing ESQL Query');
+    });
+
+    it('shows "New thread" until the thread has a generated title', () => {
+      setUp({
+        conversation: { ...baseConversation, title: '' } as Conversation,
+        isThread: true,
+        threadParent,
+        can: threadPermissions,
+      });
+      renderHeader();
+
+      expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.title)).toHaveTextContent('New thread');
+    });
+
+    it('offers no pin, visibility badge, chat details, share or delete, but keeps rename', async () => {
+      setUp({
+        conversation: {
+          ...baseConversation,
+          access_control: {
+            access_mode: ConversationAccessControlMode.Private,
+            entries: [
+              {
+                id: 'other-user',
+                type: 'user',
+                role: ConversationAccessControlRole.Member,
+                added_at: '2026-01-01T00:00:00.000Z',
+              },
+            ],
+          },
+        } as Conversation,
+        isThread: true,
+        threadParent,
+        can: threadPermissions,
+      });
+      renderHeader();
+
+      expect(screen.queryByTestId(APP_HEADER_TEST_SUBJECTS.favorite)).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId('agentBuilderConversationVisibilityBadge')
+      ).not.toBeInTheDocument();
+      expect(screen.getByTestId(APP_HEADER_TEST_SUBJECTS.titleButton)).toBeInTheDocument();
+
+      await openAppMenuOverflow();
+      expect(
+        screen.queryByTestId('agentBuilderConversationChatDetailsButton')
+      ).not.toBeInTheDocument();
+      expect(screen.queryByTestId('agentBuilderConversationShareButton')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('agentBuilderConversationDeleteButton')).not.toBeInTheDocument();
+      expect(screen.getByTestId('agentBuilderActivityLogMenuItem')).toBeInTheDocument();
+      expect(screen.getByTestId('agentBuilderConversationDownloadButton')).toBeInTheDocument();
+    });
+
+    it('still hides the thread actions without a back target when threads are off', () => {
+      setUp({ isThread: true, can: threadPermissions });
+      renderHeader();
+
+      expect(screen.queryByTestId(APP_HEADER_TEST_SUBJECTS.back)).not.toBeInTheDocument();
+      expect(screen.queryByTestId(APP_HEADER_TEST_SUBJECTS.favorite)).not.toBeInTheDocument();
+    });
+
+    it('shows no back target on a conversation that is not a thread', () => {
+      setUp();
+      renderHeader();
+
+      expect(screen.queryByTestId(APP_HEADER_TEST_SUBJECTS.back)).not.toBeInTheDocument();
+    });
   });
 
   it('disables the activity log when nothing has been recorded', async () => {

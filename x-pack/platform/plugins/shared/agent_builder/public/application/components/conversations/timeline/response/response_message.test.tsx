@@ -53,6 +53,31 @@ describe('ResponseMessage', () => {
     );
   });
 
+  it('offers a thread that starts just after the completed turn', () => {
+    render(
+      <ResponseMessage
+        response={{ message: 'hi' }}
+        steps={[]}
+        isLoading={false}
+        executionTerminatedEvent={terminated}
+      />
+    );
+
+    expect(responseActionsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ threadCut: { cutEventId: terminated.id } }),
+      expect.anything()
+    );
+  });
+
+  it('offers no thread when the turn has no terminated event', () => {
+    render(<ResponseMessage response={{ message: 'hi' }} steps={[]} isLoading={false} />);
+
+    expect(responseActionsMock).toHaveBeenCalledWith(
+      expect.objectContaining({ threadCut: undefined }),
+      expect.anything()
+    );
+  });
+
   it('does not render response actions when there is no message (e.g. an answered pause)', () => {
     render(
       <ResponseMessage

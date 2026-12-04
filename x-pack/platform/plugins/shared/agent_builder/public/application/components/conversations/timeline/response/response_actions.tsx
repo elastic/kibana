@@ -5,7 +5,13 @@
  * 2.0.
  */
 
-import { EuiButtonIcon, EuiFlexGroup, EuiFlexItem, EuiToolTip, useEuiTheme } from '@elastic/eui';
+import {
+  EuiButtonIcon,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiToolTip,
+  type UseEuiTheme,
+} from '@elastic/eui';
 import { css } from '@emotion/react';
 import copy from 'copy-to-clipboard';
 import React, { useCallback, useMemo } from 'react';
@@ -17,9 +23,11 @@ import { useToasts } from '../../../../hooks/use_toasts';
 import { useTracingEnabled } from '../../../../hooks/use_tracing_enabled';
 import { useAgentId } from '../../../../hooks/use_conversation';
 import { useConversationId } from '../../../../context/conversation/use_conversation_id';
+import { useOpenThread, type ThreadCut } from '../../../../context/open_thread/open_thread_context';
 import { ExecutionMetadataPopover } from './execution_metadata_popover';
 import { TraceButton } from './trace_button';
 import { FeedbackActions } from './feedback_actions';
+import { OpenThreadButton } from './open_thread_button';
 
 const copyLabels = {
   response: {
@@ -40,6 +48,18 @@ const copyLabels = {
   },
 } as const;
 
+const actionsStyles =
+  (isVisible: boolean) =>
+  ({ euiTheme }: UseEuiTheme) =>
+    css`
+      opacity: ${isVisible ? 1 : 0};
+      transition: opacity 0.2s ease;
+      .euiButtonIcon,
+      .euiButtonEmpty {
+        color: ${euiTheme.colors.textDisabled};
+      }
+    `;
+
 interface ResponseActionsProps {
   content: string;
   isVisible: boolean;
@@ -50,6 +70,8 @@ interface ResponseActionsProps {
   copyTarget?: keyof typeof copyLabels;
   /** When set, renders the thumbs up/down feedback buttons. */
   executionId?: string;
+  /** When set, renders the open-thread button for this cut. */
+  threadCut?: ThreadCut;
 }
 
 export const ResponseActions: React.FC<ResponseActionsProps> = ({
@@ -59,12 +81,13 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
   steps,
   copyTarget = 'response',
   executionId,
+  threadCut,
 }) => {
   const { addSuccessToast } = useToasts();
-  const { euiTheme } = useEuiTheme();
   const isTracingEnabled = useTracingEnabled();
   const conversationId = useConversationId();
   const agentId = useAgentId();
+  const openThreadState = useOpenThread();
 
   const { action: copyLabel, success: copySuccessLabel } = copyLabels[copyTarget];
 
@@ -84,6 +107,8 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
   }, [executionTerminatedEvent?.data.trace_id]);
 
   const showTraceButton = isTracingEnabled && Boolean(traceId);
+  const isOpeningThreadHere =
+    threadCut !== undefined && openThreadState?.pendingCutEventId === threadCut.cutEventId;
 
   return (
     <EuiFlexGroup
@@ -92,14 +117,7 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
       gutterSize="xs"
       alignItems="center"
       responsive={false}
-      css={css`
-        opacity: ${isVisible ? 1 : 0};
-        transition: opacity 0.2s ease;
-        .euiButtonIcon,
-        .euiButtonEmpty {
-          color: ${euiTheme.colors.textDisabled};
-        }
-      `}
+      css={actionsStyles(isVisible || isOpeningThreadHere)}
     >
       <EuiFlexItem grow={false}>
         <EuiToolTip content={copyLabel} disableScreenReaderOutput>
@@ -130,6 +148,11 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
             conversationId={conversationId}
             agentId={agentId}
           />
+        </EuiFlexItem>
+      )}
+      {threadCut && openThreadState?.canStartThreadAt(threadCut.cutEventId) && (
+        <EuiFlexItem grow={false}>
+          <OpenThreadButton cut={threadCut} openThreadState={openThreadState} />
         </EuiFlexItem>
       )}
       {executionId && (

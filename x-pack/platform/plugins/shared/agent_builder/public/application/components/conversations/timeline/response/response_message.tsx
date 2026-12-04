@@ -97,6 +97,9 @@ export const ResponseMessage: React.FC<ResponseMessageProps> = ({
             executionTerminatedEvent={executionTerminatedEvent}
             steps={steps}
             executionId={executionId}
+            threadCut={
+              executionTerminatedEvent ? { cutEventId: executionTerminatedEvent.id } : undefined
+            }
           />
         </EuiFlexItem>
       )}

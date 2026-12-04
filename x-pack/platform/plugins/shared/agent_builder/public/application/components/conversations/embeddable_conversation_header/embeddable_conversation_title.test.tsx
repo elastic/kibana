@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { EuiProvider } from '@elastic/eui';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import type { ConversationPermissions } from '../../../../../common/http_api/conversations';
@@ -14,6 +15,7 @@ import {
   useConversationReadOnly,
   useConversationTitle,
   useHasPersistedConversation,
+  useIsThread,
 } from '../../../hooks/use_conversation';
 import { EmbeddableConversationTitle } from './embeddable_conversation_title';
 
@@ -22,6 +24,7 @@ jest.mock('../../../hooks/use_conversation', () => ({
   useHasPersistedConversation: jest.fn(),
   useConversationPermissions: jest.fn(),
   useConversationReadOnly: jest.fn(),
+  useIsThread: jest.fn(),
 }));
 
 jest.mock('../rename_conversation_modal', () => ({
@@ -40,11 +43,16 @@ const mockUseConversationReadOnly = jest.mocked(useConversationReadOnly);
 const renderTitle = ({
   permissions,
   isReadOnly = false,
+  isThread = false,
+  title = 'My conversation',
 }: {
   permissions: Partial<ConversationPermissions>;
   isReadOnly?: boolean;
+  isThread?: boolean;
+  title?: string;
 }) => {
-  mockUseConversationTitle.mockReturnValue({ title: 'My conversation', isLoading: false });
+  jest.mocked(useIsThread).mockReturnValue(isThread);
+  mockUseConversationTitle.mockReturnValue({ title, isLoading: false });
   mockUseHasPersistedConversation.mockReturnValue(true);
   mockUseConversationPermissions.mockReturnValue({
     rename: false,
@@ -55,9 +63,11 @@ const renderTitle = ({
   mockUseConversationReadOnly.mockReturnValue({ isReadOnly, isLoading: false });
 
   render(
-    <IntlProvider locale="en">
-      <EmbeddableConversationTitle />
-    </IntlProvider>
+    <EuiProvider>
+      <IntlProvider locale="en">
+        <EmbeddableConversationTitle />
+      </IntlProvider>
+    </EuiProvider>
   );
 };
 
@@ -93,6 +103,12 @@ describe('EmbeddableConversationTitle', () => {
     expect(screen.getByTestId('agentBuilderConversationTitle')).toHaveTextContent(
       'My conversation'
     );
+  });
+
+  it('shows "New thread" until a thread has a generated title', () => {
+    renderTitle({ permissions: {}, isThread: true, title: '' });
+
+    expect(screen.getByTestId('agentBuilderConversationTitle')).toHaveTextContent('New thread');
   });
 
   it('renders an icon-only read-only badge for read-only conversations', () => {
