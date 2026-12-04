@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { tags } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 import { spaceTest } from '../fixtures';
 
@@ -15,7 +14,8 @@ import { spaceTest } from '../fixtures';
  */
 spaceTest.describe(
   'Fleet access on Security Complete with Endpoint Complete as admin',
-  { tag: tags.serverless.security.complete },
+  // Local serverless only, like the @skipInServerlessMKI Cypress test it replaces; not verified on MKI.
+  { tag: ['@local-serverless-security_complete'] },
   () => {
     spaceTest.beforeEach(async ({ browserAuth }) => {
       await browserAuth.loginAsSecurityRole('admin');

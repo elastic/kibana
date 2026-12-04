@@ -1,5 +1,5 @@
 {
-  "sha1": "d573990f7237c387c84b5274746f1a718f3f9742",
+  "sha1": "694132b54a371cdea5712b8f4681538c8d769214",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -345,13 +345,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as endpoint_operations_analyst allows isolate past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -359,13 +358,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as endpoint_operations_analyst allows unisolate past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -373,13 +371,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as endpoint_operations_analyst allows kill-process past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -387,13 +384,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as endpoint_operations_analyst allows suspend-process past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -401,13 +397,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as endpoint_operations_analyst allows running-processes past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -415,13 +410,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as endpoint_operations_analyst allows get-file past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -429,13 +423,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as endpoint_operations_analyst allows execute past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -443,13 +436,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as endpoint_operations_analyst allows upload past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -457,13 +449,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as endpoint_operations_analyst allows scan past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -471,13 +462,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as endpoint_operations_analyst allows runscript past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -485,13 +475,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as endpoint_operations_analyst allows cancel past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -499,13 +488,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as endpoint_operations_analyst allows memory-dump past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -513,13 +501,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as admin allows isolate past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -527,13 +514,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as admin allows unisolate past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -541,13 +527,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as admin allows kill-process past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -555,13 +540,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as admin allows suspend-process past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -569,13 +553,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as admin allows running-processes past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -583,13 +566,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as admin allows get-file past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -597,13 +579,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as admin allows execute past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -611,13 +592,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as admin allows upload past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -625,13 +605,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as admin allows scan past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -639,13 +618,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as admin allows runscript past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -653,13 +631,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as admin allows cancel past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {
@@ -667,13 +644,12 @@
       "title": "Response action APIs on Security Complete with Endpoint Complete as admin allows memory-dump past the authz check",
       "expectedStatus": "passed",
       "tags": [
-        "@local-serverless-security_complete",
-        "@cloud-serverless-security_complete"
+        "@local-serverless-security_complete"
       ],
       "location": {
         "file": "x-pack/solutions/security/plugins/security_solution/test/scout/edr_rbac/api/tests/response_actions_tier_access.spec.ts",
-        "line": 99,
-        "column": 37
+        "line": 101,
+        "column": 18
       }
     },
     {

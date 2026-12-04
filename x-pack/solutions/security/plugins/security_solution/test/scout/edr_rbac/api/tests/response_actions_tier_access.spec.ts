@@ -10,7 +10,7 @@ import { getFileDataIndexName, getFileMetadataIndexName } from '@kbn/fleet-plugi
 import { PUBLIC_API_HEADERS } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/api';
 import type { ResponseActionsApiCommandNames } from '../../../../../common/endpoint/service/response_actions/constants';
-import { apiTest, responseActionRequests, tags } from '../fixtures';
+import { apiTest, responseActionRequests } from '../fixtures';
 
 interface PostAuthzResponse {
   readonly statusCode: number;
@@ -58,7 +58,8 @@ const requests = responseActionRequests(endpointId);
 for (const role of ROLES) {
   apiTest.describe(
     `Response action APIs on Security Complete with Endpoint Complete as ${role}`,
-    { tag: tags.serverless.security.complete },
+    // Local serverless only, like the @skipInServerlessMKI Cypress test it replaces; not verified on MKI.
+    { tag: ['@local-serverless-security_complete'] },
     () => {
       let authHeaders: Record<string, string> = {};
 
