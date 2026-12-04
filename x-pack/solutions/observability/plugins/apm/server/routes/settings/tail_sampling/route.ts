@@ -202,9 +202,7 @@ const disableTailSamplingRoute = createApmServerRoute({
       resources.logger.warn(`Tail sampling: deactivate failed: ${error.message}`);
     }
 
-    return toResponse(
-      await recordPolicyState({ store, stored: disabled, policyState, resources })
-    );
+    return toResponse(await recordPolicyState({ store, stored: disabled, policyState, resources }));
   },
 });
 
