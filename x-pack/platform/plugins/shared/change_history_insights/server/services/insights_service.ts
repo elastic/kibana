@@ -95,15 +95,19 @@ export class InsightsService {
       objectTitle: authorized.title,
       metricDefinitions: provider.metrics,
       versions: attachComparisons(
-        entries.map(({ document, previousDocument, window }) => ({
-          window,
-          action: document.event.action,
-          actor: { username: document.user.name, fullName: document.user.full_name },
-          changeSummary:
-            provider.summarizeChange?.(document, previousDocument) ??
-            formatFallbackSummary(document),
-          metrics: computeMetrics(provider.metrics, window, rawMetrics[window.versionId]),
-        })),
+        entries.map(({ document, previousDocument, window }) => {
+          const changes = provider.describeChanges?.(document, previousDocument);
+          return {
+            window,
+            action: document.event.action,
+            actor: { username: document.user.name, fullName: document.user.full_name },
+            changeSummary:
+              provider.summarizeChange?.(document, previousDocument) ??
+              formatFallbackSummary(document),
+            ...(changes && changes.length > 0 ? { changes } : {}),
+            metrics: computeMetrics(provider.metrics, window, rawMetrics[window.versionId]),
+          };
+        }),
         provider.metrics
       ),
       hasMore,

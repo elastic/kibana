@@ -146,6 +146,95 @@ describe('createAlertingInsightsProvider', () => {
     });
   });
 
+  describe('describeChanges', () => {
+    it('returns undefined when there is no previous version', () => {
+      const { provider } = setup();
+
+      expect(
+        provider.describeChanges?.(docWithSnapshot({ query: { base: 'FROM logs' } }))
+      ).toBeUndefined();
+    });
+
+    it('returns leaf before/after diffs while skipping bookkeeping fields', () => {
+      const { provider } = setup();
+      const previous = docWithSnapshot({
+        version: 1,
+        updated_at: '2026-01-01T00:00:00.000Z',
+        query: { base: 'FROM logs', breach: { segment: '| WHERE cpu >= 90' } },
+        schedule: { every: '5m', lookback: '15m' },
+        metadata: { name: 'CPU rule', description: 'old' },
+      });
+      const current = docWithSnapshot({
+        version: 2,
+        updated_at: '2026-01-02T00:00:00.000Z',
+        query: { base: 'FROM logs', breach: { segment: '| WHERE cpu >= 30' } },
+        schedule: { every: '1m', lookback: '15m' },
+        metadata: { name: 'CPU rule', tags: ['prod'] },
+      });
+
+      expect(provider.describeChanges?.(current, previous)).toEqual([
+        {
+          path: 'query.breach.segment',
+          before: '| WHERE cpu >= 90',
+          after: '| WHERE cpu >= 30',
+        },
+        {
+          path: 'schedule.every',
+          before: '5m',
+          after: '1m',
+        },
+        {
+          path: 'metadata.tags',
+          after: '["prod"]',
+        },
+        {
+          path: 'metadata.description',
+          before: 'old',
+        },
+      ]);
+    });
+
+    it('excludes hashed and redacted paths from diffs', () => {
+      const { provider } = setup();
+      const previous = docWithSnapshot({
+        query: { base: 'FROM logs-a' },
+        secretToken: 'hash-old',
+        auth: { password: '[redacted]' },
+      });
+      previous.object.fields = { hashed: ['secretToken'], redacted: ['auth.password'] };
+
+      const current = docWithSnapshot({
+        query: { base: 'FROM logs-b' },
+        secretToken: 'hash-new',
+        auth: { password: '[redacted]' },
+      });
+      current.object.fields = { hashed: ['secretToken'], redacted: ['auth.password'] };
+
+      expect(provider.describeChanges?.(current, previous)).toEqual([
+        { path: 'query.base', before: 'FROM logs-a', after: 'FROM logs-b' },
+      ]);
+    });
+
+    it('caps the number of field changes and truncates long values', () => {
+      const { provider } = setup();
+      const previousSnapshot: Record<string, unknown> = {};
+      const currentSnapshot: Record<string, unknown> = {};
+      for (let i = 0; i < 15; i++) {
+        previousSnapshot[`field_${i}`] = 'a'.repeat(250);
+        currentSnapshot[`field_${i}`] = 'b'.repeat(250);
+      }
+
+      const changes = provider.describeChanges?.(
+        docWithSnapshot(currentSnapshot),
+        docWithSnapshot(previousSnapshot)
+      );
+
+      expect(changes).toHaveLength(10);
+      expect(changes?.[0].before).toBe(`${'a'.repeat(200)}…`);
+      expect(changes?.[0].after).toBe(`${'b'.repeat(200)}…`);
+    });
+  });
+
   describe('isInactiveVersion', () => {
     it.each([
       ['with enabled: false', { enabled: false }, true],

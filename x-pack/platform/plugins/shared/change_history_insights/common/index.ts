@@ -22,6 +22,7 @@ export type {
   MetricFormat,
   MetricValue,
   ObjectInsightsResponse,
+  VersionFieldChange,
   VersionInsight,
   VersionWindow,
   VersionWindowState,

@@ -61,6 +61,12 @@ export interface MetricValue {
   readonly comparison?: MetricComparison;
 }
 
+export interface VersionFieldChange {
+  readonly path: string;
+  readonly before?: string;
+  readonly after?: string;
+}
+
 export interface VersionInsight {
   readonly window: VersionWindow;
   /** The nearest older `active` version, set only on `active` versions that have one. */
@@ -68,6 +74,8 @@ export interface VersionInsight {
   readonly action: string;
   readonly actor: { readonly username: string; readonly fullName?: string };
   readonly changeSummary?: string;
+  /** Capped before/after field diffs between this version and its predecessor, excluding sensitive fields. */
+  readonly changes?: readonly VersionFieldChange[];
   /** Keyed by `MetricDefinition.id`. */
   readonly metrics: Readonly<Record<string, MetricValue>>;
 }

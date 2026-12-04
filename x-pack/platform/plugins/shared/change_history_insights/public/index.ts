@@ -26,5 +26,6 @@ export type {
   MetricComparisonDirection,
   MetricComparisonVerdict,
   ObjectInsightsResponse,
+  VersionFieldChange,
   VersionInsight,
 } from '../common';

@@ -13,7 +13,12 @@ import type {
 } from '@kbn/core/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
-import type { MetricDefinition, ObjectInsightsResponse, VersionWindow } from '../common';
+import type {
+  MetricDefinition,
+  ObjectInsightsResponse,
+  VersionFieldChange,
+  VersionWindow,
+} from '../common';
 
 /** The `(module, dataset, objectType)` tuple that locates an object's history in `.kibana_change_history`. */
 export interface ChangeHistoryScope {
@@ -48,6 +53,11 @@ interface InsightsProviderBase {
     current: ChangeHistoryDocument,
     previous?: ChangeHistoryDocument
   ): string | undefined;
+  /** Optional capped list of before/after field diffs between consecutive snapshots, excluding sensitive fields. */
+  describeChanges?(
+    current: ChangeHistoryDocument,
+    previous?: ChangeHistoryDocument
+  ): readonly VersionFieldChange[] | undefined;
   /** Marks a version that was live but switched off, so its counts are reported without a daily rate or comparison. */
   isInactiveVersion?(document: ChangeHistoryDocument): boolean;
 }

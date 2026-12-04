@@ -32,6 +32,7 @@ export type {
   MetricDefinition,
   MetricFormat,
   ObjectInsightsResponse,
+  VersionFieldChange,
   VersionWindow,
   VersionWindowState,
 } from '../common';

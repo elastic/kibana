@@ -399,6 +399,32 @@ describe('InsightsService', () => {
       expect(versions[0].window.state).toBe('deleted');
     });
 
+    it('attaches field-level changes from describeChanges and omits them when empty', async () => {
+      const describeChanges = jest.fn((current, previous) =>
+        previous ? [{ path: 'query.breach.segment', before: '>= 90', after: '>= 30' }] : []
+      );
+      const { service, ctx } = setup({
+        documents: [
+          createDocument('v2', '2026-01-09T00:00:00.000Z'),
+          createDocument('v1', '2026-01-07T00:00:00.000Z', {
+            action: 'rule_create',
+            type: 'creation',
+          }),
+        ],
+        providers: [createProvider({ describeChanges })],
+      });
+
+      const { versions } = await service.getObjectInsights(ctx, {
+        providerId: 'rules',
+        objectId: 'rule-1',
+      });
+
+      expect(versions[0].changes).toEqual([
+        { path: 'query.breach.segment', before: '>= 90', after: '>= 30' },
+      ]);
+      expect(versions[1]).not.toHaveProperty('changes');
+    });
+
     it('reports the change history as unavailable when it cannot be initialized', async () => {
       const { service, ctx, createClient } = setup();
       createClient.mockReturnValueOnce({
