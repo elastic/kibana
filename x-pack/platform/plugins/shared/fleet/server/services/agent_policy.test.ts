@@ -840,6 +840,113 @@ describe('Agent policy', () => {
         savedObjectType: AGENT_POLICY_SAVED_OBJECT_TYPE,
       });
     });
+
+    describe('withPackagePolicies', () => {
+      const mockBulkGet = (soClient: ReturnType<typeof createSavedObjectClientMock>) =>
+        soClient.bulkGet.mockResolvedValueOnce({
+          saved_objects: [
+            {
+              id: 'test-agent-policy-1',
+              attributes: { name: 'Test 1' },
+              references: [],
+              type: AGENT_POLICY_SAVED_OBJECT_TYPE,
+            },
+            {
+              id: 'test-agent-policy-2',
+              attributes: { name: 'Test 2' },
+              references: [],
+              type: AGENT_POLICY_SAVED_OBJECT_TYPE,
+            },
+          ],
+        });
+
+      it('should load package policies from the requested space', async () => {
+        const soClient = createSavedObjectClientMock();
+        mockBulkGet(soClient);
+
+        await agentPolicyService.getByIds(
+          soClient,
+          ['test-agent-policy-1', 'test-agent-policy-2'],
+          {
+            withPackagePolicies: true,
+            spaceId: '*',
+          }
+        );
+
+        expect(mockedPackagePolicyService.findAllForAgentPolicy).toHaveBeenCalledWith(
+          soClient,
+          'test-agent-policy-1',
+          { spaceIds: ['*'] }
+        );
+        expect(mockedPackagePolicyService.findAllForAgentPolicy).toHaveBeenCalledWith(
+          soClient,
+          'test-agent-policy-2',
+          { spaceIds: ['*'] }
+        );
+      });
+
+      it('should load package policies from the space of each agent policy', async () => {
+        const soClient = createSavedObjectClientMock();
+        mockBulkGet(soClient);
+
+        await agentPolicyService.getByIds(
+          soClient,
+          [{ id: 'test-agent-policy-1', spaceId: 'space-1' }, { id: 'test-agent-policy-2' }],
+          { withPackagePolicies: true, spaceId: 'space-2' }
+        );
+
+        expect(mockedPackagePolicyService.findAllForAgentPolicy).toHaveBeenCalledWith(
+          soClient,
+          'test-agent-policy-1',
+          { spaceIds: ['space-1'] }
+        );
+        expect(mockedPackagePolicyService.findAllForAgentPolicy).toHaveBeenCalledWith(
+          soClient,
+          'test-agent-policy-2',
+          { spaceIds: ['space-2'] }
+        );
+      });
+
+      it('should load package policies from the client space when no space is requested', async () => {
+        const soClient = createSavedObjectClientMock();
+        mockBulkGet(soClient);
+
+        await agentPolicyService.getByIds(
+          soClient,
+          ['test-agent-policy-1', 'test-agent-policy-2'],
+          {
+            withPackagePolicies: true,
+          }
+        );
+
+        expect(mockedPackagePolicyService.findAllForAgentPolicy).toHaveBeenCalledWith(
+          soClient,
+          'test-agent-policy-1',
+          {}
+        );
+      });
+
+      it('should not pass a space when space awareness is disabled', async () => {
+        jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(false);
+        const soClient = createSavedObjectClientMock();
+        mockBulkGet(soClient);
+
+        await agentPolicyService.getByIds(
+          soClient,
+          ['test-agent-policy-1', 'test-agent-policy-2'],
+          {
+            withPackagePolicies: true,
+            spaceId: '*',
+          }
+        );
+
+        expect(mockedPackagePolicyService.findAllForAgentPolicy).toHaveBeenCalledWith(
+          soClient,
+          'test-agent-policy-1',
+          {}
+        );
+      });
+    });
   });
 
   describe('list', () => {
@@ -2937,6 +3044,124 @@ describe('Agent policy', () => {
 
       expect(getByIdsSpy.mock.calls[0][2]?.spaceId).toBeUndefined();
       expect(getFullAgentPolicySpy.mock.calls[0][2]?.spaceId).toBeUndefined();
+    });
+
+    // https://github.com/elastic/kibana/issues/307864
+    describe('returned policy ids', () => {
+      const systemInput = { id: 'system-logs', type: 'logfile' };
+
+      const deployWithResult = async ({
+        options,
+        policyAttributes,
+        fullAgentPolicy,
+        bulkResponse = { errors: false, items: [] },
+      }: {
+        options?: Parameters<typeof agentPolicyService.deployPolicies>[3];
+        policyAttributes?: Record<string, unknown>;
+        fullAgentPolicy?: Record<string, unknown>;
+        bulkResponse?: Record<string, unknown>;
+      }) => {
+        const soClient = createSavedObjectClientMock();
+        const esClient = elasticsearchServiceMock.createClusterClient().asInternalUser;
+        esClient.bulk.mockResolvedValue(bulkResponse as any);
+        const ensureScheduled = jest.fn();
+        mockedAppContextService.getTaskManagerStart.mockReturnValue({ ensureScheduled } as any);
+        esClient.search.mockResolvedValue({ hits: { hits: [] }, aggregations: {} } as any);
+        mockedAppContextService.getInternalUserESClient.mockReturnValue(esClient);
+        mockedAppContextService.getExperimentalFeatures.mockReturnValue({
+          enableVersionSpecificPolicies: true,
+        } as any);
+        mockedOutputService.getDefaultDataOutputId.mockResolvedValue('default-output');
+        mockedGetFullAgentPolicy.mockResolvedValue({
+          id: 'policy-1',
+          revision: 2,
+          namespaces: ['default'],
+          inputs: [],
+          ...fullAgentPolicy,
+        } as any);
+        soClient.bulkGet.mockResolvedValue({
+          saved_objects: [
+            {
+              id: 'policy-1',
+              type: AGENT_POLICY_SAVED_OBJECT_TYPE,
+              attributes: {
+                name: 'Policy 1',
+                revision: 2,
+                has_agent_version_conditions: false,
+                is_default_fleet_server: true,
+                schema_version: '99.0.0',
+                ...policyAttributes,
+              },
+              references: [],
+            },
+          ],
+        });
+        jest
+          .spyOn(agentlessAgentService, 'createAgentlessAgent')
+          .mockResolvedValue(undefined as any);
+
+        const result = await agentPolicyService.deployPolicies(
+          soClient,
+          ['policy-1'],
+          undefined,
+          options
+        );
+
+        const docs = esClient.bulk.mock.calls.flatMap(([request]) =>
+          (request.operations as any[]).filter((op) => op.policy_id)
+        );
+        const scheduledPolicyIds = ensureScheduled.mock.calls.map(
+          ([task]) => task.params.versionSpecificAgentPolicyIds
+        );
+        return { docs, result, scheduledPolicyIds };
+      };
+
+      it('returns the ids of the written policies', async () => {
+        const { docs, result } = await deployWithResult({
+          options: { spaceId: '*' },
+        });
+
+        expect(docs.map((doc) => doc.policy_id)).toEqual(['policy-1']);
+        expect(result).toEqual(['policy-1']);
+      });
+
+      it('returns the ids of the written version-specific policies', async () => {
+        const { result, scheduledPolicyIds } = await deployWithResult({
+          options: { agentVersions: ['9.4', '9.5'], spaceId: '*' },
+          policyAttributes: { has_agent_version_conditions: true },
+          fullAgentPolicy: { inputs: [systemInput] },
+        });
+
+        expect(result).toEqual(['policy-1#9.4', 'policy-1#9.5']);
+        expect(scheduledPolicyIds).toEqual([['policy-1#9.4', 'policy-1#9.5']]);
+      });
+
+      it('does not return the ids of policies that failed to index', async () => {
+        const { result, scheduledPolicyIds } = await deployWithResult({
+          options: { agentVersions: ['9.4', '9.5'], spaceId: '*' },
+          policyAttributes: { has_agent_version_conditions: true },
+          fullAgentPolicy: { inputs: [systemInput] },
+          bulkResponse: {
+            errors: true,
+            items: [
+              { index: { status: 201 } },
+              { index: { status: 500, error: { type: 'error', reason: 'failed' } } },
+            ],
+          },
+        });
+
+        expect(result).toEqual(['policy-1#9.4']);
+        // Agents are only reassigned to the version-specific policy that was written
+        expect(scheduledPolicyIds).toEqual([['policy-1#9.4']]);
+      });
+
+      it('returns no ids when the deployment is canceled', async () => {
+        mockedOutputService.getDefaultDataOutputId.mockResolvedValue(null);
+
+        await expect(
+          agentPolicyService.deployPolicies(createSavedObjectClientMock(), ['policy-1'])
+        ).resolves.toEqual([]);
+      });
     });
   });
 
