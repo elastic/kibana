@@ -261,7 +261,7 @@ export interface PlanResponse {
 export interface AttributeValuesResponse {
   /** The distinct values as the list shows them, sorted, at most the limit. */
   values: string[];
-  /** The selected values that are not among the values offered. */
+  /** The selected values that are not among the values offered; empty when the request has a search. */
   invalidSelections: string[];
   /** True only when the limit left values out; a failed source is reported in `errors`. */
   truncated: boolean;

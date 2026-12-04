@@ -155,7 +155,13 @@ describe('buildAttributeValuesQuery', () => {
       expect(query?.params).toContainEqual({ search: 'a*b?c\\d' });
     });
 
-    it.each([undefined, ''])('adds nothing for the search %p', (search) => {
+    it('trims the text, as the client does, so every caller searches the same way', () => {
+      const query = build(0, 'cluster', {}, '  Prod ');
+
+      expect(query?.params).toContainEqual({ search: 'prod' });
+    });
+
+    it.each([undefined, '', '   '])('adds nothing for the search %p', (search) => {
       const query = build(0, 'cluster', {}, search);
 
       expect(query?.esql).not.toContain('?search');

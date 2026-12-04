@@ -98,7 +98,7 @@ export const buildAttributeValuesQuery = ({
     ...(attributePredicate.predicate !== undefined ? [attributePredicate.predicate] : []),
   ];
 
-  const searchText = search?.toLowerCase();
+  const searchText = search?.trim().toLowerCase();
   const searchPredicate = searchText ? ` AND CONTAINS(TO_LOWER(${VALUE}), ?search)` : '';
 
   // The aggregation keeps the query valid under `TS`, which needs one beside `BY`.
