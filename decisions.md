@@ -13,3 +13,12 @@ Validation (all Node commands used the .nvmrc PATH prefix):
 - Final: `node scripts/jest --config x-pack/platform/plugins/shared/osquery/jest.config.js x-pack/platform/plugins/shared/osquery/common/workflows/step_types/run_pack/run_pack_common.test.ts --runInBand` passed all 23 tests; the touched Jest file ran once in full at the end.
 - `node scripts/lint --fix` and `node scripts/oxfmt`, each with the five changed TypeScript files as explicit arguments, passed. Lint emitted an existing React-version configuration warning.
 - `git diff --check` passed. No full verify, type check, approval test or Scout execution was run in this slice.
+
+Task 2.1 (server slice):
+
+- Adopt revision 3 D4 and the recorded human approval; implement only resolver support and its tests, building on task 1.1 above. The existing revision, picker and E.5 decisions still apply.
+- `resolvePack` now accepts `pack_id`, skips name search for it, preserves the supplied id, and reuses the space-scoped read, path guard and query validation. Blank rendered ids and missing ids use the exact D4 errors.
+- Before implementation, the filtered `resolving a pack by pack_id` cases in `resolve_pack.test.ts` failed all eight tests because the input fell through to prebuilt resolution.
+- Final validation: `node scripts/jest --config x-pack/platform/plugins/shared/osquery/jest.config.js x-pack/platform/plugins/shared/osquery/server/workflows/lib/resolve_pack.test.ts --runInBand` passed all 53 tests, running the touched test file once in full at the end. Both Jest commands used the .nvmrc PATH prefix; the initial command added `--testNamePattern='resolving a pack by pack_id'`.
+- Scoped `node scripts/lint --fix` and `node scripts/oxfmt` on the two changed TypeScript files passed using the same PATH prefix. Lint emitted the existing React-version configuration warning. `git diff --check` passed.
+- No full verify, broader suite, type check, approval update or external file edit was performed. No additional design assumptions were needed.

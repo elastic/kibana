@@ -38,6 +38,59 @@ const notFoundWithReason = (reason: string) =>
   });
 
 describe('resolvePack', () => {
+  describe('resolving a pack by pack_id', () => {
+    it('reads the pack directly without a name search', async () => {
+      const contextManager = createContextManager({ [READ_PACK]: () => PACK });
+
+      await expect(resolvePack(contextManager, { pack_id: 'pack-so-id' })).resolves.toEqual({
+        packId: 'pack-so-id',
+      });
+      expect(contextManager.callKibanaApi).toHaveBeenCalledTimes(1);
+      expect(contextManager.callKibanaApi).toHaveBeenCalledWith({
+        method: 'GET',
+        path: '/api/osquery/packs/pack-so-id',
+        headers: { 'elastic-api-version': '2023-10-31' },
+      });
+    });
+
+    it('reports the missing id when the read answers 404', async () => {
+      const contextManager = createContextManager({
+        'GET /api/osquery/packs/missing': () => apiError(404),
+      });
+
+      await expect(resolvePack(contextManager, { pack_id: 'missing' })).rejects.toMatchObject({
+        type: 'NotFoundError',
+        details: { code: 'PACK_NOT_FOUND' },
+        message: 'Pack "missing" was not found in this space.',
+      });
+      expect(contextManager.callKibanaApi).toHaveBeenCalledTimes(1);
+    });
+
+    it('rejects a blank id after template rendering without any API call', async () => {
+      const contextManager = createContextManager({});
+
+      await expect(resolvePack(contextManager, { pack_id: '  ' })).rejects.toMatchObject({
+        type: 'NotFoundError',
+        details: { code: 'PACK_NOT_FOUND' },
+        message: 'pack_id is empty after rendering the workflow templates.',
+      });
+      expect(contextManager.callKibanaApi).not.toHaveBeenCalled();
+    });
+
+    it.each(['a/b', 'a%2Fb', 'a\\b', '.', '..'])(
+      'rejects invalid pack_id path segment %s without any API call',
+      async (packId) => {
+        const contextManager = createContextManager({});
+
+        await expect(resolvePack(contextManager, { pack_id: packId })).rejects.toMatchObject({
+          type: 'ValidationError',
+          details: { code: 'INVALID_INPUT' },
+        });
+        expect(contextManager.callKibanaApi).not.toHaveBeenCalled();
+      }
+    );
+  });
+
   it('finds the pack by name, validates it and returns only its id', async () => {
     const contextManager = createContextManager({
       [FIND_PACKS]: () => FIND_ONE,
