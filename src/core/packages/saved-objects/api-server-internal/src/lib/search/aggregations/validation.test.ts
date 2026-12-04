@@ -717,6 +717,8 @@ describe('validateAndConvertAggregations with the _find rules', () => {
     it.each([
       ['at the root', topHits({ explain: true })],
       ['under a nested', underNested(topHits({ explain: true }))],
+      ['as a string at the root', topHits({ explain: 'true' })],
+      ['as a string under a nested', underNested(topHits({ explain: 'TRUE' }))],
     ])('is refused %s when restricting', (_, aggs) => {
       expect(() => validate(aggs, restricting)).toThrow('explain is not supported');
     });

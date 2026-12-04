@@ -31,7 +31,8 @@ interface TopHitsContext {
  * `docvalue_fields`, `stored_fields`, and `highlight.fields` entries that name one are refused too.
  * Patterns such as `*` stay accepted, as before, and `find` removes the values they return (see
  * `removeHiddenFieldsFromTopHits`). The `_find` rules also refuse `highlight`, which takes its own
- * queries, and when they hide `namespaces`, `explain`, which can print the values a query matched.
+ * queries, and when they hide `namespaces`, any `explain` but `false`, which can print the values a
+ * query matched. The schema and Elasticsearch both accept `explain` as the string `"true"`.
  */
 export const hideFromTopHits = (
   topHits: Record<string, any>,
@@ -80,7 +81,7 @@ const rejectUnsupportedOptions = (
   if (rules && 'highlight' in topHits) {
     throw new Error(`[${path}] highlight is not supported`);
   }
-  if (rules?.namespaces && topHits.explain === true) {
+  if (rules?.namespaces && topHits.explain !== undefined && topHits.explain !== false) {
     throw new Error(`[${path}] explain is not supported`);
   }
 };

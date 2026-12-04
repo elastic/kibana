@@ -180,6 +180,7 @@ describe('Saved Objects find aggregations on _find calls', () => {
         'Invalid attribute path: namespaces',
       ],
       ['explain', { explain: true }, 'explain is not supported'],
+      ['explain as a string', { explain: 'true' }, 'explain is not supported'],
       [
         'highlight',
         { highlight: { fields: { [`${TYPE}.title`]: {} } } },
