@@ -259,9 +259,9 @@ interface EntityMaintainerRunSummaryBreakdown {
   count: number;
   /** Relationship ids written for this breakdown entry; omitted when not applicable */
   links?: number;
-  /** Relationship ids written that the stored lists did not hold; omitted when not known for every write */
+  /** Relationship ids written that the stored lists did not already hold; omitted when not known for every write */
   linksAdded?: number;
-  /** Relationship ids the stored lists held that the writes left out; omitted when not known for every write */
+  /** Relationship ids the stored lists held that the are not written this run; omitted when not known for every write */
   linksRemoved?: number;
 }
 

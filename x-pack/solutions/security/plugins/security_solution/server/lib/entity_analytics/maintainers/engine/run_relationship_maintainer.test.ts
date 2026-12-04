@@ -1712,7 +1712,7 @@ describe('runRelationshipMaintainer', () => {
         });
       });
 
-      it('leaves out a relationship type whose lists a pre-run reset cleared, without reading them', async () => {
+      it('leaves out the ids added and removed for a relationship type whose lists a pre-run reset cleared, without reading them', async () => {
         const { esClient, search, esql } = makeEsClient();
         const { crudClient, entityMetadataClient, relationshipsClient, listEntities } =
           makeClients();
