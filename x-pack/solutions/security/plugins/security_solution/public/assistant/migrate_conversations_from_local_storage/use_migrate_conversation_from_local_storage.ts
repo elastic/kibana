@@ -5,9 +5,11 @@
  * 2.0.
  */
 
-import { once } from 'lodash';
+import { isEmpty, once } from 'lodash';
 import { useEffect } from 'react';
 import { getUserConversationsExist, useAssistantContext } from '@kbn/elastic-assistant';
+import { APP_ID } from '../../../common';
+import { LOCAL_STORAGE_KEY } from '../helpers';
 import { createConversations } from './create_conversation';
 import { useKibana } from '../../common/lib/kibana';
 import { licenseService } from '../../common/hooks/use_license';
@@ -19,6 +21,9 @@ export const useMigrateConversationsFromLocalStorage = () => {
 
   useEffect(() => {
     const migrateConversationsFromLocalStorage = once(async () => {
+      if (isEmpty(storage.get(`${APP_ID}.${LOCAL_STORAGE_KEY}`))) {
+        return;
+      }
       if (
         hasEnterpriseLicense &&
         assistantAvailability.isAssistantEnabled &&
