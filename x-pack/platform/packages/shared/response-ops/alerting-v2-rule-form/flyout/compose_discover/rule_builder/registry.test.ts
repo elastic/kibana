@@ -100,6 +100,30 @@ describe('RuleBuilderRegistry', () => {
   });
 });
 
+describe('threshold builder clearRecovery', () => {
+  const { clearRecovery } = thresholdRuleBuilder;
+
+  it('drops the recovery config and keeps everything else', () => {
+    const cleared = clearRecovery!(
+      makeValues({
+        recovery: {
+          conditions: [
+            { id: 'rec-1', metric: 'count', comparator: Comparator.LT, threshold: [10] },
+          ],
+          conditionOperator: 'AND',
+        },
+      })
+    );
+
+    expect(cleared).toEqual(makeValues());
+    expect(cleared).not.toHaveProperty('recovery');
+  });
+
+  it('is a no-op for values that carry no recovery config', () => {
+    expect(clearRecovery!(makeValues())).toEqual(makeValues());
+  });
+});
+
 describe('threshold builder validate', () => {
   const { validate } = thresholdRuleBuilder;
 

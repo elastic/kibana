@@ -24,7 +24,7 @@ import type { RuleFormServices } from '../../form/contexts/rule_form_context';
 import type { FormValues, RuleQuery, RuleRecovery } from '../../form/types';
 import { createTestQueryClient } from '../../test_utils';
 import { ComposeDiscoverFlyout } from './compose_discover_flyout';
-import { RuleBuilderRegistry } from './rule_builder';
+import { RuleBuilderRegistry, type RuleBuilderDefinition } from './rule_builder';
 import type { ComposeDiscoverFlyoutProps } from './compose_discover_flyout';
 import type { ComposeDiscoverForm } from './compose_discover_form';
 import type { QueryTab } from './types';
@@ -2456,14 +2456,48 @@ describe('ComposeDiscoverFlyout', () => {
       expect(readRecovery?.()).toEqual({ strategy: 'no_breach' });
     });
 
+    const registerBuilder = (overrides: Partial<RuleBuilderDefinition>) => {
+      const ruleBuilderRegistry = new RuleBuilderRegistry();
+      ruleBuilderRegistry.register({
+        type: 'custom-builder',
+        stepTitle: 'Custom',
+        createDefaultState: () => ({}),
+        renderStep: () => null,
+        renderRecoveryStep: () => null,
+        parseState: () => null,
+        ...overrides,
+      });
+      return ruleBuilderRegistry;
+    };
+
+    it('applies the state a builder returns from clearRecovery', () => {
+      renderFlyout({
+        mode: 'create',
+        ruleBuilderRegistry: registerBuilder({
+          clearRecovery: (state) => ({ clearedFrom: state }),
+        }),
+        builderType: 'custom-builder',
+        initialBuilderState: { recovery: 'mine' },
+      });
+
+      act(() => {
+        getLatestFormProps().onRecoveryTypeChange('manual');
+      });
+
+      expect(screen.getByTestId('mockBuilderState')).toHaveTextContent(
+        '{"clearedFrom":{"recovery":"mine"}}'
+      );
+    });
+
     it.each([
       ['an array', [{ fn: 'count' }], '[{"fn":"count"}]'],
       ['an object holding its own recovery', { recovery: 'mine' }, '{"recovery":"mine"}'],
     ])(
-      'leaves %s builder state untouched when a non-threshold builder clears recovery',
+      'leaves %s untouched when the builder does not implement clearRecovery',
       (_, initialBuilderState, serialized) => {
         renderFlyout({
           mode: 'create',
+          ruleBuilderRegistry: registerBuilder({}),
           builderType: 'custom-builder',
           initialBuilderState,
         });
