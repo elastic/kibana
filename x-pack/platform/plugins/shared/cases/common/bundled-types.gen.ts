@@ -1274,7 +1274,7 @@ export const ObservableTypesRequest = lazySchema(() =>
 export type ObservableTypesRequest = z.infer<typeof ObservableTypesRequest>;
 
 /**
-  * The auto-extract settings for preset and custom observable types, one entry per type key. If you send this array, it replaces all existing settings, and any type you leave out reverts to its default settings.
+  * The auto-extract settings for preset and custom observable types, one entry per type key. If you send this array, it replaces all existing settings, and any type you leave out reverts to its default settings. A create request without this array removes all existing settings. Only owners that support automatic observable extraction can set it.
 
   */
 export const ObservableTypeSettingsRequest = lazySchema(() =>
