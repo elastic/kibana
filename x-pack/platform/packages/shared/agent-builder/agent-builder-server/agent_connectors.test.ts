@@ -6,6 +6,7 @@
  */
 
 import { listAgentConnectors } from './agent_connectors';
+import { createPackageConnectorSpecProvider } from './connector_spec_provider';
 
 describe('agent connectors', () => {
   const buildClient = (
@@ -30,15 +31,19 @@ describe('agent connectors', () => {
     isOutboundActionsEnabled: false,
   };
 
+  const specProvider = createPackageConnectorSpecProvider();
+
   describe('listAgentConnectors', () => {
     it('lists a connector with outbound on', async () => {
-      const result = await listAgentConnectors(buildClient([onConnector]), {});
+      const result = await listAgentConnectors(buildClient([onConnector]), { specProvider });
 
       expect(result.map(({ id }) => id)).toEqual(['on']);
     });
 
     it('does not list a connector with outbound off', async () => {
-      const result = await listAgentConnectors(buildClient([onConnector, offConnector]), {});
+      const result = await listAgentConnectors(buildClient([onConnector, offConnector]), {
+        specProvider,
+      });
 
       expect(result.map(({ id }) => id)).toEqual(['on']);
     });

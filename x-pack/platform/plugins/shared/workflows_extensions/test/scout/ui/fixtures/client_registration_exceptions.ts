@@ -14,40 +14,7 @@
  * Tracked in https://github.com/elastic/kibana/issues/305608
  */
 export const CLIENT_REGISTRATION_EXCEPTIONS: readonly string[] = [
-  // @elastic/nightshift — nightshift_investigations
-  'nightshift.composeHydrateNotifications',
-  'nightshift.decisionTreeHydrate',
-  'nightshift.decisionTreePrepare',
-  'nightshift.decisionTreeReinforce',
-  'nightshift.ensureInvestigationAgent',
-  'nightshift.followUpRecoveredAlert',
-  'nightshift.handleInvestigationFailure',
-  'nightshift.memoryMaterializeToSandbox',
-  'nightshift.memoryOptimize',
-  'nightshift.obtainSandbox',
-  'nightshift.onlineEvals.classifyRound',
-  'nightshift.onlineEvals.score',
-  'nightshift.onlineEvals.scoreMemory',
-  'nightshift.renderSlackMessage',
-  'nightshift.resolveModel',
-  'nightshift.sendNotifications',
-  'nightshift.sweepInvestigationFailures',
-  'nightshift.wikiHydrate',
-  'nightshift.wikiOptimize',
-
   // @elastic/nightshift — significant_events
   'significantEvents.classifyDetections',
   'significantEvents.resolveModel',
-
-  // @elastic/context-eng — context_engine
-  'context-engine.applyDreamChanges',
-  'context-engine.applyDreamRelationships',
-  'context-engine.createKi',
-  'context-engine.deleteKi',
-  'context-engine.getDreamingStatus',
-  'context-engine.getFeedbackContext',
-  'context-engine.readSessionMemories',
-  'context-engine.readSessionTranscripts',
-  'context-engine.recordImprovements',
-  'context-engine.updateKi',
 ];

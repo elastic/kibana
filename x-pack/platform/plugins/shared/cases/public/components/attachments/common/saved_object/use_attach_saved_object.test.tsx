@@ -40,7 +40,7 @@ describe('useAttachSavedObject', () => {
   const onAttached = jest.fn();
   const addSuccess = jest.fn();
   const findById = jest.fn();
-  const cmGet = jest.fn();
+  const getMap = jest.fn();
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -49,7 +49,7 @@ describe('useAttachSavedObject', () => {
     useKibanaMock.mockReturnValue({
       services: {
         dashboard: { findDashboardsService: jest.fn().mockResolvedValue({ findById }) },
-        contentManagement: { client: { get: cmGet } },
+        maps: { getMap },
       },
     });
   });
@@ -149,7 +149,7 @@ describe('useAttachSavedObject', () => {
 
   it('degrades a map to title-only when the snapshot is too large to embed', async () => {
     const oversizeLayer = { id: 'big', payload: 'x'.repeat(250_000) };
-    cmGet.mockResolvedValue({ item: { attributes: { layers: [oversizeLayer] } } });
+    getMap.mockResolvedValue({ layers: [oversizeLayer] });
     const { result } = render();
     await act(async () => {
       await result.current.attach(buildSO({ id: 'map-1', type: 'map' }));
@@ -168,7 +168,7 @@ describe('useAttachSavedObject', () => {
   });
 
   it('snapshots map attributes into the payload', async () => {
-    cmGet.mockResolvedValue({ item: { attributes: { layers: [{ id: 'l1' }] } } });
+    getMap.mockResolvedValue({ layers: [{ id: 'l1' }] });
     const { result } = render();
     await act(async () => {
       await result.current.attach(buildSO({ id: 'map-1', type: 'map' }));
