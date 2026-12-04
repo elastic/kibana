@@ -46,7 +46,6 @@ import {
 import {
   DefaultResourceInstaller,
   DefaultSLODefinitionRepository,
-  DefaultSummaryTransformManager,
   DefaultTransformManager,
   ResourceInstallState,
 } from './services';
@@ -63,7 +62,10 @@ import { ResourcesReconcileTask } from './services/tasks/resources_reconcile_tas
 import { SliRetentionTask } from './services/tasks/sli_retention_task/sli_retention_task';
 import { StaleInstancesCleanupTask } from './services/tasks/stale_instances_cleanup_task/stale_instances_cleanup_task';
 import { TempSummaryCleanupTask } from './services/tasks/temp_summary_cleanup_task/temp_summary_cleanup_task';
-import { createTransformGenerators } from './services/transform_generators';
+import {
+  createTransformGenerators,
+  RollupTransformGenerator,
+} from './services/transform_generators';
 import { DEFAULT_RETRY_OPTIONS, REQUEST_RETRY_OPTIONS } from './utils/retry';
 import type {
   SLOConfig,
@@ -271,16 +273,27 @@ export class SLOPlugin implements Plugin<
           const templateRepository = new DefaultSLOTemplateRepository(soClient);
 
           const transformManager = new DefaultTransformManager(
-            createTransformGenerators(spaceId, dataViewsService, this.isServerless, isCpsAvailable),
+            new RollupTransformGenerator(
+              createTransformGenerators(
+                spaceId,
+                dataViewsService,
+                this.isServerless,
+                isCpsAvailable
+              )
+            ),
             scopedClusterClient,
             logger,
-            { retryOptions: REQUEST_RETRY_OPTIONS }
+            {
+              transformType: 'rollup',
+              retryOptions: REQUEST_RETRY_OPTIONS,
+              scheduleNowOnStart: true,
+            }
           );
-          const summaryTransformManager = new DefaultSummaryTransformManager(
+          const summaryTransformManager = new DefaultTransformManager(
             new DefaultSummaryTransformGenerator(this.isServerless, isCpsAvailable),
             scopedClusterClient,
             logger,
-            { retryOptions: REQUEST_RETRY_OPTIONS }
+            { transformType: 'summary', retryOptions: REQUEST_RETRY_OPTIONS }
           );
 
           return {

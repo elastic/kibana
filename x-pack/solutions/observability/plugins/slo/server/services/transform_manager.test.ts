@@ -19,8 +19,11 @@ import { DefaultTransformManager } from './transform_manager';
 import type { TransformManagerOptions } from './transform_manager';
 import {
   ApmTransactionErrorRateTransformGenerator,
+  RollupTransformGenerator,
   TransformGenerator,
 } from './transform_generators';
+import { DefaultSummaryTransformGenerator } from './summary_transform_generator/summary_transform_generator';
+import { getSLOSummaryTransformId } from '../../common/constants';
 import { createTransformGenerators } from './transform_generators/transform_generators_factory';
 import type { SLODefinition, IndicatorTypes } from '../domain/models';
 import {
@@ -30,6 +33,11 @@ import {
 } from './fixtures/slo';
 import { dataViewsService } from '@kbn/data-views-plugin/server/mocks';
 import type { DataViewsService } from '@kbn/data-views-plugin/common';
+
+const ROLLUP_OPTIONS: TransformManagerOptions = {
+  transformType: 'rollup',
+  scheduleNowOnStart: true,
+};
 
 describe('TransformManager', () => {
   let scopedClusterClientMock: ScopedClusterClientMock;
@@ -50,9 +58,10 @@ describe('TransformManager', () => {
           'sli.apm.transactionDuration': new DummyTransformGenerator(spaceId, dataViewsService),
         };
         const service = new DefaultTransformManager(
-          generators,
+          new RollupTransformGenerator(generators),
           scopedClusterClientMock,
-          loggerMock
+          loggerMock,
+          ROLLUP_OPTIONS
         );
 
         await expect(
@@ -68,9 +77,10 @@ describe('TransformManager', () => {
           'sli.apm.transactionDuration': new FailTransformGenerator(spaceId, dataViewsService),
         };
         const transformManager = new DefaultTransformManager(
-          generators,
+          new RollupTransformGenerator(generators),
           scopedClusterClientMock,
-          loggerMock
+          loggerMock,
+          ROLLUP_OPTIONS
         );
 
         await expect(
@@ -92,9 +102,10 @@ describe('TransformManager', () => {
         ),
       };
       const transformManager = new DefaultTransformManager(
-        generators,
+        new RollupTransformGenerator(generators),
         scopedClusterClientMock,
-        loggerMock
+        loggerMock,
+        ROLLUP_OPTIONS
       );
       const slo = createSLO({ indicator: createAPMTransactionErrorRateIndicator() });
 
@@ -121,9 +132,10 @@ describe('TransformManager', () => {
     );
     const createManager = () =>
       new DefaultTransformManager(
-        createTransformGenerators(spaceId, dataViewsService, false),
+        new RollupTransformGenerator(createTransformGenerators(spaceId, dataViewsService, false)),
         scopedClusterClientMock,
-        loggerMock
+        loggerMock,
+        ROLLUP_OPTIONS
       );
 
     it('succeeds when a retry finds the transform created by a timed out attempt', async () => {
@@ -153,12 +165,12 @@ describe('TransformManager', () => {
     });
   });
 
-  const createDefaultManager = (options?: TransformManagerOptions) =>
+  const createDefaultManager = (options?: Partial<TransformManagerOptions>) =>
     new DefaultTransformManager(
-      createTransformGenerators(spaceId, dataViewsService, false),
+      new RollupTransformGenerator(createTransformGenerators(spaceId, dataViewsService, false)),
       scopedClusterClientMock,
       loggerMock,
-      options
+      { ...ROLLUP_OPTIONS, ...options }
     );
 
   describe('Abort signal', () => {
@@ -188,7 +200,6 @@ describe('TransformManager', () => {
       ['start', 'startTransform'],
       ['stop', 'stopTransform'],
       ['uninstall', 'deleteTransform'],
-      ['preview', 'previewTransform'],
     ] as const)('forwards the call signal from %s to %s', async (method, esMethod) => {
       await createDefaultManager()[method]('slo-transform-id', { signal });
 
@@ -229,30 +240,6 @@ describe('TransformManager', () => {
     });
   });
 
-  describe('Preview', () => {
-    it('previews the transform', async () => {
-      // @ts-ignore defining only a subset of the possible SLI
-      const generators: Record<IndicatorTypes, TransformGenerator> = {
-        'sli.apm.transactionErrorRate': new ApmTransactionErrorRateTransformGenerator(
-          spaceId,
-          dataViewsService,
-          false
-        ),
-      };
-      const transformManager = new DefaultTransformManager(
-        generators,
-        scopedClusterClientMock,
-        loggerMock
-      );
-
-      await transformManager.preview('slo-transform-id', { signal });
-
-      expect(
-        scopedClusterClientMock.asSecondaryAuthUser.transform.previewTransform
-      ).toHaveBeenCalledTimes(1);
-    });
-  });
-
   describe('Start', () => {
     it('starts the transform', async () => {
       // @ts-ignore defining only a subset of the possible SLI
@@ -264,9 +251,10 @@ describe('TransformManager', () => {
         ),
       };
       const transformManager = new DefaultTransformManager(
-        generators,
+        new RollupTransformGenerator(generators),
         scopedClusterClientMock,
-        loggerMock
+        loggerMock,
+        ROLLUP_OPTIONS
       );
 
       await transformManager.start('slo-transform-id', { signal });
@@ -288,9 +276,10 @@ describe('TransformManager', () => {
         ),
       };
       const transformManager = new DefaultTransformManager(
-        generators,
+        new RollupTransformGenerator(generators),
         scopedClusterClientMock,
-        loggerMock
+        loggerMock,
+        ROLLUP_OPTIONS
       );
 
       await transformManager.stop('slo-transform-id', { signal });
@@ -312,9 +301,10 @@ describe('TransformManager', () => {
         ),
       };
       const transformManager = new DefaultTransformManager(
-        generators,
+        new RollupTransformGenerator(generators),
         scopedClusterClientMock,
-        loggerMock
+        loggerMock,
+        ROLLUP_OPTIONS
       );
 
       await transformManager.uninstall('slo-transform-id', { signal });
@@ -337,9 +327,10 @@ describe('TransformManager', () => {
         ),
       };
       const transformManager = new DefaultTransformManager(
-        generators,
+        new RollupTransformGenerator(generators),
         scopedClusterClientMock,
-        loggerMock
+        loggerMock,
+        ROLLUP_OPTIONS
       );
 
       await transformManager.uninstall('slo-transform-id', { signal });
@@ -361,9 +352,10 @@ describe('TransformManager', () => {
         ),
       };
       const transformManager = new DefaultTransformManager(
-        generators,
+        new RollupTransformGenerator(generators),
         scopedClusterClientMock,
-        loggerMock
+        loggerMock,
+        ROLLUP_OPTIONS
       );
 
       scopedClusterClientMock.asSecondaryAuthUser.transform.getTransform.mockRejectedValue({
@@ -385,9 +377,10 @@ describe('TransformManager', () => {
         ),
       };
       const transformManager = new DefaultTransformManager(
-        generators,
+        new RollupTransformGenerator(generators),
         scopedClusterClientMock,
-        loggerMock
+        loggerMock,
+        ROLLUP_OPTIONS
       );
 
       scopedClusterClientMock.asSecondaryAuthUser.transform.getTransform.mockResolvedValue({
@@ -420,9 +413,10 @@ describe('TransformManager', () => {
         ),
       };
       const transformManager = new DefaultTransformManager(
-        generators,
+        new RollupTransformGenerator(generators),
         scopedClusterClientMock,
-        loggerMock
+        loggerMock,
+        ROLLUP_OPTIONS
       );
 
       scopedClusterClientMock.asSecondaryAuthUser.transform.getTransform.mockResolvedValue({
@@ -443,6 +437,78 @@ describe('TransformManager', () => {
       const version = await transformManager.getVersion('slo-id-1', { signal });
 
       expect(version).toBe(3.4);
+    });
+  });
+
+  describe('Summary transform', () => {
+    const alreadyExistsError = new EsErrors.ResponseError(
+      elasticsearchClientMock.createApiResponse({
+        statusCode: 400,
+        body: {
+          error: {
+            type: 'resource_already_exists_exception',
+            reason: 'Transform with id [slo-summary-id-1] already exists',
+          },
+        },
+      })
+    );
+    const createSummaryManager = (options?: Partial<TransformManagerOptions>) =>
+      new DefaultTransformManager(
+        new DefaultSummaryTransformGenerator(false),
+        scopedClusterClientMock,
+        loggerMock,
+        { transformType: 'summary', ...options }
+      );
+    const slo = createSLO({ indicator: createAPMTransactionErrorRateIndicator() });
+
+    it('succeeds when a retry finds the transform created by a timed out attempt', async () => {
+      scopedClusterClientMock.asSecondaryAuthUser.transform.putTransform
+        .mockRejectedValueOnce(new EsErrors.TimeoutError('timeout'))
+        .mockRejectedValueOnce(alreadyExistsError);
+
+      await expect(createSummaryManager().install(slo, { signal })).resolves.toBe(
+        getSLOSummaryTransformId(slo.id, slo.revision)
+      );
+      expect(
+        scopedClusterClientMock.asSecondaryAuthUser.transform.putTransform
+      ).toHaveBeenCalledTimes(2);
+    });
+
+    it('forwards the call signal to putTransform', async () => {
+      const controller = new AbortController();
+
+      await createSummaryManager().install(slo, { signal: controller.signal });
+
+      const [[, options]] =
+        scopedClusterClientMock.asSecondaryAuthUser.transform.putTransform.mock.calls;
+      expect(options?.signal).toBe(controller.signal);
+    });
+
+    it('uses the retry options given to the constructor', async () => {
+      scopedClusterClientMock.asSecondaryAuthUser.transform.deleteTransform.mockRejectedValue(
+        new EsErrors.ConnectionError('irrelevant')
+      );
+
+      await expect(
+        createSummaryManager({ retryOptions: REQUEST_RETRY_OPTIONS }).uninstall(
+          'slo-summary-transform-id',
+          { signal }
+        )
+      ).rejects.toThrow('irrelevant');
+      expect(
+        scopedClusterClientMock.asSecondaryAuthUser.transform.deleteTransform
+      ).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not schedule the transform now on start', async () => {
+      await createSummaryManager().start('slo-summary-transform-id', { signal });
+
+      expect(
+        scopedClusterClientMock.asSecondaryAuthUser.transform.startTransform
+      ).toHaveBeenCalledTimes(1);
+      expect(
+        scopedClusterClientMock.asSecondaryAuthUser.transform.scheduleNowTransform
+      ).not.toHaveBeenCalled();
     });
   });
 });

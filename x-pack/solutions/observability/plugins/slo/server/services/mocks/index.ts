@@ -23,7 +23,6 @@ const createResourceInstallerMock = (): jest.Mocked<ResourceInstaller> => {
 const createTransformManagerMock = (): jest.Mocked<TransformManager> => {
   return {
     install: jest.fn(),
-    preview: jest.fn(),
     uninstall: jest.fn(),
     start: jest.fn(),
     stop: jest.fn(),
@@ -32,17 +31,7 @@ const createTransformManagerMock = (): jest.Mocked<TransformManager> => {
   };
 };
 
-const createSummaryTransformManagerMock = (): jest.Mocked<TransformManager> => {
-  return {
-    install: jest.fn(),
-    preview: jest.fn(),
-    uninstall: jest.fn(),
-    start: jest.fn(),
-    stop: jest.fn(),
-    inspect: jest.fn(),
-    getVersion: jest.fn(),
-  };
-};
+const createSummaryTransformManagerMock = createTransformManagerMock;
 
 const createSLODefinitionRepositoryMock = (): jest.Mocked<SLODefinitionRepository> => {
   return {

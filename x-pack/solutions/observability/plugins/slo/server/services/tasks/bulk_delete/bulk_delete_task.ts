@@ -15,8 +15,8 @@ import type { SLOPluginStartDependencies } from '../../../types';
 import { DeleteSLO } from '../../delete_slo';
 import { DefaultSLODefinitionRepository } from '../../slo_definition_repository';
 import { DefaultSummaryTransformGenerator } from '../../summary_transform_generator/summary_transform_generator';
-import { DefaultSummaryTransformManager } from '../../summay_transform_manager';
 import type { TransformGenerator } from '../../transform_generators';
+import { RollupTransformGenerator } from '../../transform_generators';
 import { DefaultTransformManager } from '../../transform_manager';
 import { runBulkDelete } from './run_bulk_delete';
 
@@ -74,14 +74,16 @@ export class BulkDeleteTask {
 
               const repository = new DefaultSLODefinitionRepository(scopedSoClient, this.logger);
               const transformManager = new DefaultTransformManager(
-                {} as Record<IndicatorTypes, TransformGenerator>,
+                new RollupTransformGenerator({} as Record<IndicatorTypes, TransformGenerator>),
                 scopedClusterClient,
-                this.logger
+                this.logger,
+                { transformType: 'rollup', scheduleNowOnStart: true }
               );
-              const summaryTransformManager = new DefaultSummaryTransformManager(
+              const summaryTransformManager = new DefaultTransformManager(
                 new DefaultSummaryTransformGenerator(false),
                 scopedClusterClient,
-                this.logger
+                this.logger,
+                { transformType: 'summary' }
               );
 
               const params = taskInstance.params as BulkDeleteTaskParams;
