@@ -6,13 +6,12 @@
  */
 
 import React from 'react';
-import { EuiButtonIcon, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/eui';
+import { EuiButton, EuiButtonIcon, EuiFlexGroup, EuiFlexItem, EuiToolTip } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { EndpointUrl } from '@kbn/shared-components';
 import { openWiredConnectionDetails } from '@kbn/cloud/connection_details';
 import { useTelemetryId } from '../context';
 import { useElasticsearchUrl } from '../hooks/use_elasticsearch_url';
-import { CreateApiKeyButton } from './create_api_key_button';
 import { endpointUrlItem } from './connection_details_styles';
 
 export const ConnectionDetails = () => {
@@ -36,12 +35,20 @@ export const ConnectionDetails = () => {
         </EuiFlexItem>
       )}
       <EuiFlexItem grow={false}>
-        <CreateApiKeyButton
+        <EuiButton
+          color="text"
           iconType="plusCircle"
           size="s"
+          onClick={() =>
+            openWiredConnectionDetails({ props: { options: { defaultTabId: 'apiKeys' } } })
+          }
           data-test-subj="elasticsearchHomeGenerateApiKeyButton"
-          telemetryId={getTelemetryId('connectionDetails-apiKeys')}
-        />
+          data-telemetry-id={getTelemetryId('connectionDetails-apiKeys')}
+        >
+          {i18n.translate('xpack.elasticsearchHome.home.connectionDetails.generateApiKey', {
+            defaultMessage: 'Generate API key',
+          })}
+        </EuiButton>
       </EuiFlexItem>
       <EuiFlexItem grow={false}>
         <EuiToolTip
