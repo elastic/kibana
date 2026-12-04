@@ -41,7 +41,7 @@ describe('POST comment route', () => {
     addAndGetCase.mockResolvedValue({ id: 'case-1' });
   });
 
-  it.each(['alert', 'event'])(
+  it.each(['user', 'alert', 'event', 'actions', 'externalReference', 'persistableState', 'comment'])(
     'reports `%s` as sent on the attachmentsAdded trigger',
     async (type) => {
       await post({ type, owner: 'securitySolution' });
@@ -51,17 +51,6 @@ describe('POST comment route', () => {
         comment: { type: `unified.${type}`, owner: 'securitySolution' },
         triggerAttachmentType: type,
       });
-    }
-  );
-
-  it.each(['user', 'externalReference'])(
-    'does not override the trigger attachment type for `%s`',
-    async (type) => {
-      await post({ type, owner: 'securitySolution' });
-
-      expect(addAndGetCase).toHaveBeenCalledWith(
-        expect.objectContaining({ triggerAttachmentType: undefined })
-      );
     }
   );
 });
