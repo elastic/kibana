@@ -11,6 +11,7 @@ import { expect } from '@kbn/scout-security/api';
 import { getPlaywrightTagsFor } from '@kbn/scout-security';
 import { apiTest, testData } from '../fixtures';
 import {
+  ALERTZERO_FLOOR_TARGET,
   ORIGINAL_TARGET,
   createContractContext,
   readSettings,
@@ -23,11 +24,11 @@ import type { MockModel } from '../fixtures/alert_analysis/mock_model';
 import { CONTRACT_SCENARIOS } from '../fixtures/alert_analysis/scenarios';
 
 /**
- * The workflows that this suite checks. The original is the reference. PR 2 and PR 3 add the
- * workflow that AlertZero owns and the library workflow here, and both must match the same
- * expected results as the original.
+ * The workflows that this suite checks. The original is the reference: it alone records the
+ * expected results. The workflow that AlertZero owns (PR 2) and the library workflow (PR 3) must
+ * match the same expected results as the original, on the paths they have.
  */
-const TARGETS: ContractTarget[] = [ORIGINAL_TARGET];
+const TARGETS: ContractTarget[] = [ORIGINAL_TARGET, ALERTZERO_FLOOR_TARGET];
 
 const EXPECTED_FILE = path.join(__dirname, '../fixtures/alert_analysis/contract_expected.json');
 const UPDATE_EXPECTED = process.env.UPDATE_ALERT_ANALYSIS_CONTRACT === '1';
@@ -82,7 +83,9 @@ apiTest.describe(
     });
 
     for (const target of TARGETS) {
-      for (const scenario of CONTRACT_SCENARIOS) {
+      for (const scenario of CONTRACT_SCENARIOS.filter(
+        ({ id }) => !target.excludedScenarioIds?.includes(id)
+      )) {
         for (const contractPath of scenario.paths.filter((p) => target.paths.includes(p))) {
           const key = `${contractPath}/${scenario.id}`;
 
@@ -97,7 +100,9 @@ apiTest.describe(
                 scenario,
               });
 
-              if (UPDATE_EXPECTED) {
+              // Only the original records. A copy shares the original's keys, so letting it record
+              // would overwrite the reference with its own result instead of checking against it.
+              if (UPDATE_EXPECTED && target === ORIGINAL_TARGET) {
                 recorded[key] = result;
                 return;
               }
