@@ -20,6 +20,12 @@ import type {
 import { isRetryableEsClientError } from '@kbn/core-elasticsearch-server-utils';
 import type { Owner } from '../../../../common/constants/types';
 import { type CAISyncType, SYNCHRONIZATION_QUERIES_DICTIONARY } from '../../constants';
+import { CAI_CASES_INDEX_SCRIPT_ID } from '../../cases_index/painless_scripts';
+import {
+  reindexCasesWithObservables,
+  type CaseReindexCursor,
+} from '../../cases_index/reindex_with_observables';
+import { repairObservablePreviews } from '../../cases_index/repair_observable_previews';
 
 const LOOKBACK_WINDOW = 5 * 60 * 1000;
 
@@ -28,6 +34,8 @@ interface SynchronizationTaskState {
   lastSyncAttempt?: Date | undefined;
   esReindexTaskId?: TaskId | undefined;
   syncType?: CAISyncType;
+  observablePreviewAfter?: string;
+  caseReindex?: CaseReindexCursor;
 }
 
 enum ReindexStatus {
@@ -49,9 +57,15 @@ export class SynchronizationSubTaskRunner {
   private readonly esReindexTaskId: TaskId | undefined;
   private lastSyncSuccess: Date | undefined;
   private lastSyncAttempt: Date | undefined;
+  private readonly observablePreviewAfter?: string;
+  private readonly caseReindex?: CaseReindexCursor;
+  private readonly signal: AbortSignal;
 
   constructor({
     esReindexTaskId,
+    observablePreviewAfter,
+    caseReindex,
+    signal,
     lastSyncSuccess,
     lastSyncAttempt,
     sourceIndex,
@@ -63,6 +77,9 @@ export class SynchronizationSubTaskRunner {
     logger,
   }: {
     esReindexTaskId?: TaskId;
+    observablePreviewAfter?: string;
+    caseReindex?: CaseReindexCursor;
+    signal: AbortSignal;
     lastSyncSuccess?: string;
     lastSyncAttempt?: string;
     sourceIndex: string;
@@ -76,6 +93,9 @@ export class SynchronizationSubTaskRunner {
     if (lastSyncSuccess) this.lastSyncSuccess = new Date(lastSyncSuccess);
     if (lastSyncAttempt) this.lastSyncAttempt = new Date(lastSyncAttempt);
     this.esReindexTaskId = esReindexTaskId;
+    this.observablePreviewAfter = observablePreviewAfter;
+    this.caseReindex = caseReindex;
+    this.signal = signal;
     this.sourceIndex = sourceIndex;
     this.destIndex = destIndex;
     this.owner = owner;
@@ -89,7 +109,6 @@ export class SynchronizationSubTaskRunner {
     const esClient = this.esClient;
 
     try {
-      // Parent task
       const destIndexExists = await esClient.indices.exists({ index: this.destIndex });
 
       if (!destIndexExists) {
@@ -99,69 +118,17 @@ export class SynchronizationSubTaskRunner {
 
       const previousReindexStatus = await this.getPreviousReindexStatus(esClient);
       this.logDebug(`Previous synchronization task status: "${previousReindexStatus}".`);
-      // Break down previousReindexStatus into status for each sub task. Broken down by syncType.
-      // </Parent task>
-
-      // Sub task
       if (previousReindexStatus === ReindexStatus.RUNNING) {
-        /*
-         * If the reindex task is still running we return the
-         * same state and the next run will cover any missing
-         * updates.
-         **/
-        return this.getSyncState() as Record<string, unknown>;
+        return this.getSyncState();
       }
 
-      if (previousReindexStatus === ReindexStatus.COMPLETED) {
-        /*
-         * If the previous reindex task is completed we reindex
-         * with a new time window.
-         **/
-        await this.isIndexAvailable(esClient);
-
-        this.updateLastSyncTimes({ updateSuccessTime: true });
-
-        const esReindexTaskId = await this.synchronizeIndex({ esClient });
-
-        return {
-          lastSyncSuccess: this.lastSyncSuccess,
-          lastSyncAttempt: this.lastSyncAttempt,
-          syncType: this.syncType,
-          esReindexTaskId,
-        };
+      await this.isIndexAvailable(esClient);
+      if (!this.caseReindex) {
+        this.updateLastSyncTimes({
+          updateSuccessTime: previousReindexStatus === ReindexStatus.COMPLETED,
+        });
       }
-
-      if (
-        /*
-         * A missing task id can only happen if this is
-         * the first task execution.
-         **/
-        previousReindexStatus === ReindexStatus.MISSING_TASK_ID ||
-        previousReindexStatus === ReindexStatus.FAILED
-      ) {
-        await this.isIndexAvailable(esClient);
-
-        /*
-         * There are two possible scenarios here:
-         * 1. If the previous task failed (ReindexStatus.FAILED)
-         * 2. If the state is missing
-         *
-         * In both cases we try to reindex without updating lastSyncSuccess.
-         * This will ensure the reindex query is built with the correct value.
-         **/
-        this.updateLastSyncTimes({ updateSuccessTime: false });
-
-        const esReindexTaskId = await this.synchronizeIndex({ esClient });
-
-        return {
-          lastSyncSuccess: this.lastSyncSuccess,
-          lastSyncAttempt: this.lastSyncAttempt,
-          syncType: this.syncType,
-          esReindexTaskId,
-        };
-      }
-
-      throw new Error('Invalid task state.');
+      return await this.synchronizeIndex({ esClient });
     } catch (e) {
       if (isRetryableEsClientError(e)) {
         throwRetryableError(
@@ -184,22 +151,52 @@ export class SynchronizationSubTaskRunner {
     this.lastSyncAttempt = new Date();
   }
 
-  /**
-   * This method does a call to elasticsearch that reindexes from this.destIndex
-   * to this.sourceIndex. The query used takes into account the lastSyncSuccess
-   * and lastSyncAttempt values in the class.
-   *
-   * @returns {SynchronizationTaskState} The updated task state
-   */
   private async synchronizeIndex({
     esClient,
   }: {
     esClient: ElasticsearchClient;
-  }): Promise<TaskId | undefined> {
+  }): Promise<SynchronizationTaskState> {
     const painlessScript = await this.getPainlessScript(esClient);
 
     if (painlessScript.found) {
       this.logDebug(`Synchronizing with ${this.sourceIndex}.`);
+
+      if (painlessScript._id === CAI_CASES_INDEX_SCRIPT_ID) {
+        const scope = {
+          esClient,
+          sourceIndex: this.sourceIndex,
+          destIndex: this.destIndex,
+          signal: this.signal,
+        };
+        const caseReindex = await reindexCasesWithObservables({
+          ...scope,
+          sourceQuery: this.buildSourceQuery(),
+          scriptId: painlessScript._id,
+          cursor: this.caseReindex,
+        });
+        if (caseReindex) {
+          return {
+            syncType: this.syncType,
+            lastSyncSuccess: this.lastSyncSuccess,
+            lastSyncAttempt: this.lastSyncAttempt,
+            caseReindex,
+            observablePreviewAfter: this.observablePreviewAfter,
+          };
+        }
+        const observablePreviewAfter = await repairObservablePreviews({
+          ...scope,
+          spaceId: this.spaceId,
+          owner: this.owner,
+          after: this.observablePreviewAfter,
+        });
+        // Both writes have finished; there is no asynchronous ES task to poll next time.
+        return {
+          syncType: this.syncType,
+          lastSyncSuccess: this.lastSyncAttempt,
+          lastSyncAttempt: this.lastSyncAttempt,
+          observablePreviewAfter,
+        };
+      }
 
       const reindexResponse = await esClient.reindex({
         source: {
@@ -216,7 +213,12 @@ export class SynchronizationSubTaskRunner {
         wait_for_completion: false,
       });
 
-      return reindexResponse.task;
+      return {
+        syncType: this.syncType,
+        lastSyncSuccess: this.lastSyncSuccess,
+        lastSyncAttempt: this.lastSyncAttempt,
+        esReindexTaskId: reindexResponse.task,
+      };
     } else {
       throw createTaskRunError(
         new Error(this.handleErrorMessage('Painless script not found.')),
@@ -247,7 +249,8 @@ export class SynchronizationSubTaskRunner {
 
   private buildSourceQuery(): QueryDslQueryContainer {
     return SYNCHRONIZATION_QUERIES_DICTIONARY[this.syncType](
-      new Date(this.lastSyncSuccess ? this.lastSyncSuccess : Date.now() - LOOKBACK_WINDOW),
+      this.lastSyncSuccess ??
+        new Date((this.lastSyncAttempt?.getTime() ?? Date.now()) - LOOKBACK_WINDOW),
       this.spaceId,
       this.owner
     );

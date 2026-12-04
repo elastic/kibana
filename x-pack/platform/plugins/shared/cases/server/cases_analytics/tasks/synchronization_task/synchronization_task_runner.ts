@@ -14,10 +14,13 @@ import type { ConfigType } from '../../../config';
 import {
   type CAISyncType,
   CAISyncTypes,
+  CAI_SYNC_INTERVAL_MINUTES,
   sourceIndexBySyncType,
   destinationIndexBySyncType,
 } from '../../constants';
 import { SynchronizationSubTaskRunner } from './synchronization_sub_task';
+import type { CaseReindexCursor } from '../../cases_index/reindex_with_observables';
+import { CAI_CASES_SYNC_TYPE } from '../../cases_index/constants';
 
 interface SynchronizationTaskRunnerFactoryConstructorParams {
   taskInstance: ConcreteTaskInstance;
@@ -32,6 +35,8 @@ interface SynchronizationTaskState {
   lastSyncSuccess?: string;
   lastSyncAttempt?: string;
   esReindexTaskId?: TaskId;
+  observablePreviewAfter?: string;
+  caseReindex?: CaseReindexCursor;
 }
 
 export class SynchronizationTaskRunner implements CancellableTask {
@@ -42,6 +47,7 @@ export class SynchronizationTaskRunner implements CancellableTask {
   private readonly logger: Logger;
 
   private readonly analyticsConfig: ConfigType['analytics'];
+  private readonly abortController = new AbortController();
 
   constructor({
     taskInstance,
@@ -74,9 +80,21 @@ export class SynchronizationTaskRunner implements CancellableTask {
       const stateForSyncType = this.previousTaskState
         ? this.previousTaskState[syncType]
         : undefined;
+      // Immediate case-page continuations must not launch the other three five-minute jobs.
+      if (
+        this.previousTaskState?.[CAI_CASES_SYNC_TYPE]?.caseReindex &&
+        syncType !== CAI_CASES_SYNC_TYPE &&
+        stateForSyncType?.lastSyncAttempt &&
+        Date.now() - new Date(stateForSyncType.lastSyncAttempt).getTime() <
+          CAI_SYNC_INTERVAL_MINUTES * 60_000
+      )
+        return undefined;
 
       return new SynchronizationSubTaskRunner({
         esReindexTaskId: stateForSyncType?.esReindexTaskId,
+        observablePreviewAfter: stateForSyncType?.observablePreviewAfter,
+        caseReindex: stateForSyncType?.caseReindex,
+        signal: this.abortController.signal,
         lastSyncSuccess: stateForSyncType?.lastSyncSuccess,
         lastSyncAttempt: stateForSyncType?.lastSyncAttempt,
         sourceIndex: sourceIndexBySyncType(syncType),
@@ -104,6 +122,7 @@ export class SynchronizationTaskRunner implements CancellableTask {
     );
 
     return {
+      ...(results.some((result) => result?.caseReindex) && { runAt: new Date() }),
       state: {
         ...this.previousTaskState,
         ...newTaskState,
@@ -111,5 +130,7 @@ export class SynchronizationTaskRunner implements CancellableTask {
     };
   }
 
-  public async cancel() {}
+  public async cancel() {
+    this.abortController.abort();
+  }
 }

@@ -18,8 +18,9 @@ import { ANALYTICS_SYNCHRONIZATION_TASK_TYPE } from '../../../../common/constant
 import type { Owner } from '../../../../common/constants/types';
 import type { CasesServerStartDependencies } from '../../../types';
 import { AnalyticsIndexSynchronizationTaskFactory } from './synchronization_task_factory';
+import { CAI_SYNC_INTERVAL_MINUTES } from '../../constants';
 
-const SCHEDULE: IntervalSchedule = { interval: '5m' };
+const SCHEDULE: IntervalSchedule = { interval: `${CAI_SYNC_INTERVAL_MINUTES}m` };
 
 export function registerCAISynchronizationTask({
   taskManager,

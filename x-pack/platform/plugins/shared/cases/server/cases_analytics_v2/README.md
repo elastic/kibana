@@ -7,10 +7,15 @@ Replaces the per-(space × owner) reindex pipeline at `server/cases_analytics/`.
 ## Status
 
 v2 is enabled by default (`xpack.cases.analyticsV2.enabled`). The opt-in v1
-pipeline (`xpack.cases.analytics.index.enabled`) runs independently. Its
-Painless reindex transforms one case document at a time and cannot look up
-related `cases-observables` objects. v1 therefore continues to report only
-observables embedded in the case; use v2 for the combined preview.
+pipeline (`xpack.cases.analytics.index.enabled`) runs independently. Both
+include embedded observables first, then the oldest standalone observables
+that fit in the case preview. v1 keeps its existing `observables` array of
+`type`/`value` entries; v2 groups the values by type. Both report the
+case's stored `total_observables` counter independently of the preview length.
+v1 updates its preview during backfill and scheduled sync, not during the
+case write. Each sync also checks a bounded batch of cases for child-only
+changes, so an edit or deletion without a parent update can take multiple
+syncs to appear.
 
 v2 ships three surfaces: the **`case` surface** (`.cases`), the
 **`activity` surface** (`.cases-activity`), and the
