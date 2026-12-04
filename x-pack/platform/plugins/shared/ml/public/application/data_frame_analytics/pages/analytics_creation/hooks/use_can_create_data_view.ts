@@ -18,7 +18,7 @@ export const useCanCreateDataView = () => {
 
   return useMemo(
     () =>
-      capabilities.savedObjectsManagement.edit === true || capabilities.indexPatterns.save === true,
+      capabilities.savedObjectsManagement?.edit === true || capabilities.indexPatterns?.save === true,
     [capabilities]
   );
 };

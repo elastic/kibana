@@ -6,7 +6,7 @@
  */
 
 import type { FC } from 'react';
-import React, { useState, Fragment, useEffect, useCallback } from 'react';
+import React, { useState, Fragment, useEffect, useCallback, useMemo } from 'react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { i18n } from '@kbn/i18n';
 import { EuiTitle, EuiFlexItem, EuiFlexGroup, EuiSpacer, EuiPanel, EuiText } from '@elastic/eui';
@@ -31,8 +31,9 @@ import type { JobId } from '@kbn/ml-common-types/anomaly_detection_jobs/job';
 import { ML_PAGES } from '@kbn/ml-common-types/locator_ml_pages';
 import { useMlKibana, useMlLocator } from '../../../contexts/kibana';
 import { useDataSource } from '../../../contexts/ml';
+import { getUnwritableKibanaObjectTypes } from './kibana_objects_permissions';
 import { CreateResultCallout } from './components/create_result_callout';
-import { KibanaObjectList } from './components/kibana_objects';
+import { getKibanaObjectLabels, KibanaObjectList } from './components/kibana_objects';
 import { ModuleJobs } from './components/module_jobs';
 import type { JobSettingsFormValues } from './components/job_settings_form';
 import { JobSettingsForm } from './components/job_settings_form';
@@ -65,6 +66,7 @@ export enum SAVE_STATE {
 export const Page: FC<PageProps> = ({ moduleId, existingGroupIds }) => {
   const {
     services: {
+      application: { capabilities },
       notifications,
       mlServices: {
         mlApi: { getTimeFieldRange, setupDataRecognizerConfig, getDataRecognizerModule },
@@ -82,6 +84,10 @@ export const Page: FC<PageProps> = ({ moduleId, existingGroupIds }) => {
   const [resultsUrl, setResultsUrl] = useState<string>('');
   const [existingGroups, setExistingGroups] = useState(existingGroupIds);
   const [jobsAwaitingNodeCount, setJobsAwaitingNodeCount] = useState(0);
+  const unwritableKibanaObjectTypes = useMemo(
+    () => getUnwritableKibanaObjectTypes(kibanaObjects, capabilities),
+    [kibanaObjects, capabilities]
+  );
 
   const {
     selectedSavedSearch,
@@ -372,6 +378,31 @@ export const Page: FC<PageProps> = ({ moduleId, existingGroupIds }) => {
             <>
               <EuiSpacer size="m" />
               <EuiPanel grow={false} hasShadow={false} hasBorder>
+                {unwritableKibanaObjectTypes.length > 0 && (
+                  <>
+                    <KbnWarningCallout
+                      data-test-subj="mlModuleSetupKibanaSavedObjectsPermissionWarning"
+                      title={
+                        <FormattedMessage
+                          id="xpack.ml.newJob.recognize.kibanaSavedObjectsPermissionTitle"
+                          defaultMessage="Dashboards, visualizations and saved Discover sessions will not be created"
+                        />
+                      }
+                      text={
+                        <FormattedMessage
+                          id="xpack.ml.newJob.recognize.kibanaSavedObjectsPermissionDescription"
+                          defaultMessage="You don't have permission to create some of this module's objects ({objectTypes}). The jobs will be created, but none of the module's dashboards, visualizations or saved Discover sessions will be saved."
+                          values={{
+                            objectTypes: unwritableKibanaObjectTypes
+                              .map((objectType) => getKibanaObjectLabels()[objectType] ?? objectType)
+                              .join(', '),
+                          }}
+                        />
+                      }
+                    />
+                    <EuiSpacer size="s" />
+                  </>
+                )}
                 {Object.keys(kibanaObjects).map((objectType, i) => (
                   <Fragment key={objectType}>
                     <KibanaObjectList
