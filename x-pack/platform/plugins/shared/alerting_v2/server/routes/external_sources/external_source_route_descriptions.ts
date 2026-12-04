@@ -5,4 +5,5 @@
  * 2.0.
  */
 
-export { pageObjects } from '../functional_search/page_objects';
+export const EXTERNAL_SOURCE_NOT_FOUND_DESCRIPTION =
+  'Indicates an external source with the given ID does not exist.';

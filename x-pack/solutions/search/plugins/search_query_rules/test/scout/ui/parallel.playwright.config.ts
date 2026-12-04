@@ -5,10 +5,8 @@
  * 2.0.
  */
 
-import { services as kibanaA11yServices } from '@kbn/test-suites-src/accessibility/services';
-import { services as functionalServices } from '../functional_search/services';
+import { createPlaywrightConfig } from '@kbn/scout-search';
 
-export const services = {
-  ...kibanaA11yServices,
-  ...functionalServices,
-};
+export default createPlaywrightConfig({
+  testDir: './parallel_tests',
+});

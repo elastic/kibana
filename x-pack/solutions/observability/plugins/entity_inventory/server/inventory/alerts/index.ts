@@ -5,9 +5,9 @@
  * 2.0.
  */
 
-import type { GenericFtrProviderContext } from '@kbn/test';
-
-import type { pageObjects } from './page_objects';
-import type { services } from './services';
-
-export type FtrProviderContext = GenericFtrProviderContext<typeof services, typeof pageObjects>;
+export {
+  buildClassicAlertCountQuery,
+  CLASSIC_ALERT_INDICES,
+  MAX_ALERT_COUNT_ROWS,
+  ALERT_COUNT_COLUMN,
+} from './classic_alert_count_query';
