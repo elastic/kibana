@@ -236,6 +236,7 @@ export const buildPalettes = (theme: CoreTheme): Record<string, PaletteDefinitio
     },
     [KbnPalette.ElasticLineOptimizedLegacy]: {
       title: kbnPalettes.get(KbnPalette.ElasticLineOptimizedLegacy).name,
+      tag: kbnPalettes.get(KbnPalette.ElasticLineOptimizedLegacy).tag,
       internal: true,
       ...buildRoundRobinCategoricalWithMappedColors(
         KbnPalette.ElasticLineOptimizedLegacy,

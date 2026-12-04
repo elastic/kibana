@@ -30,6 +30,7 @@ const categorical = {
   Default: DEFAULT_FALLBACK_PALETTE,
   /**
    * Variant of Default palette optimized for line charts: dark tones first, red/yellow swapped.
+   * The original `elastic_line_optimized` id belongs to `ElasticLineOptimizedLegacy`.
    */
   ElasticLineOptimized: 'elastic_line_optimized_extended' as const,
   /**

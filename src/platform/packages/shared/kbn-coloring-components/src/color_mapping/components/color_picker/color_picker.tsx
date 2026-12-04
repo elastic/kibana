@@ -13,8 +13,11 @@ import { i18n } from '@kbn/i18n';
 import type { IKbnPalette, KbnPalettes } from '@kbn/palettes';
 import { KbnPalette } from '@kbn/palettes';
 import type { ColorMapping } from '@kbn/coloring';
-import { PaletteColors, getPaletteSwatchesPerRow } from './palette_colors';
+import { PaletteColors } from './palette_colors';
 import { RGBPicker } from './rgb_picker';
+
+const getPaletteSwatchesPerRow = (colorCount: number): number =>
+  colorCount <= 6 ? colorCount : Math.ceil(colorCount / 2);
 
 export function ColorPicker({
   color,
@@ -44,7 +47,6 @@ export function ColorPicker({
   return (
     <div
       css={({ euiTheme }) => ({
-        // swatch (size.l) × columns + gutters + horizontal padding
         width: `calc(${euiTheme.size.l} * ${columns} + ${euiTheme.size.s} * ${columns + 1})`,
         position: 'relative',
       })}

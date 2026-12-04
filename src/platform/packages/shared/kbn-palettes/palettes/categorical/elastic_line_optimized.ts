@@ -90,6 +90,9 @@ export const elasticLineOptimizedPalette = new KbnColorFnPalette({
   name: i18n.translate('palettes.elasticLineOptimized.name', {
     defaultMessage: 'Elastic (line optimized)',
   }),
+  tag: i18n.translate('palettes.elasticLineOptimized.tag', {
+    defaultMessage: 'Legacy',
+  }),
   colorFn: (n) =>
     repeatColors(
       getLineOptimizedColors(euiPaletteColorBlind().slice(0, LEGACY_LINE_OPTIMIZED_PALETTE_SIZE)),

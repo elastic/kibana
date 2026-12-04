@@ -52,13 +52,10 @@ describe('reorderDarkFirst', () => {
 
   it('preserves relative order within dark and light groups', () => {
     const result = reorderDarkFirst(BASE, visPaletteSize);
-    const lastDarkIndex = visPaletteSize - 2;
-    const lastLightIndex = visPaletteSize - 1;
-    const darkCount = visPaletteSize / 2;
     expect(result[0]).toBe(BASE[0]); // first dark
-    expect(result[darkCount - 1]).toBe(BASE[lastDarkIndex]); // last dark
-    expect(result[darkCount]).toBe(BASE[1]); // first light
-    expect(result[visPaletteSize - 1]).toBe(BASE[lastLightIndex]); // last light
+    expect(result[visPaletteSize / 2 - 1]).toBe(BASE[visPaletteSize - 2]); // last dark
+    expect(result[visPaletteSize / 2]).toBe(BASE[1]); // first light
+    expect(result[visPaletteSize - 1]).toBe(BASE[visPaletteSize - 1]); // last light
   });
 });
 

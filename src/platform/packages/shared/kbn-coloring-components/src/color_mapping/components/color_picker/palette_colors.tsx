@@ -24,13 +24,6 @@ import { KbnPalette } from '@kbn/palettes';
 import type { ColorMapping } from '@kbn/coloring';
 import { isSameColor } from '@kbn/coloring';
 
-export function getPaletteSwatchesPerRow(colorCount: number): number {
-  if (colorCount <= 6) {
-    return colorCount;
-  }
-  return Math.ceil(colorCount / 2);
-}
-
 export function PaletteColors({
   palette,
   palettes,
@@ -46,7 +39,6 @@ export function PaletteColors({
   const colors = Array.from({ length: palette.colorCount }, (d, i) => {
     return palette.getColor(i);
   });
-  const swatchesPerRow = getPaletteSwatchesPerRow(colors.length);
   const neutralPalette = palettes.get(KbnPalette.Neutral);
   const neutralColors = Array.from({ length: neutralPalette.colorCount }, (d, i) => {
     return neutralPalette.getColor(i);
@@ -74,25 +66,26 @@ export function PaletteColors({
             </h6>
           </EuiTitle>
           <EuiSpacer size="s" />
-          <div
-            css={{
-              display: 'grid',
-              gridTemplateColumns: `repeat(${swatchesPerRow}, auto)`,
-              gap: euiTheme.size.s,
-            }}
+          <EuiFlexGroup
+            direction="row"
+            gutterSize="s"
+            wrap={true}
+            alignItems="center"
+            justifyContent="flexStart"
           >
             {colors.map((c, index) => (
-              <EuiColorPickerSwatch
-                key={`${c}-${index}`}
-                data-test-subj={`lns-colorMapping-colorPicker-staticColor-${index}`}
-                css={isSameColor(c, originalColor) ? selectedColorSwatchStyle : undefined}
-                color={c}
-                onClick={() =>
-                  selectColor({ type: 'categorical', paletteId: palette.id, colorIndex: index })
-                }
-              />
+              <EuiFlexItem key={`${c}-${index}`} grow={0}>
+                <EuiColorPickerSwatch
+                  data-test-subj={`lns-colorMapping-colorPicker-staticColor-${index}`}
+                  css={isSameColor(c, originalColor) ? selectedColorSwatchStyle : undefined}
+                  color={c}
+                  onClick={() =>
+                    selectColor({ type: 'categorical', paletteId: palette.id, colorIndex: index })
+                  }
+                />
+              </EuiFlexItem>
             ))}
-          </div>
+          </EuiFlexGroup>
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiHorizontalRule margin="xs" />

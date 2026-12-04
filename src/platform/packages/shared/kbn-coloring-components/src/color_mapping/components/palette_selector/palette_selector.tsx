@@ -94,11 +94,21 @@ export function PaletteSelector({ palettes }: { palettes: KbnPalettes }) {
   );
 
   // standalone palettes are only listed when already in use
-  const selectablePalettes = useMemo(() => {
+  const paletteOptions = useMemo(() => {
     const categoricalPalettes = palettes.getAll().filter((d) => d.type === 'categorical');
-    return currentPalette?.standalone
+    const selectablePalettes = currentPalette.standalone
       ? [...categoricalPalettes, currentPalette]
       : categoricalPalettes;
+    return selectablePalettes.map((palette) => ({
+      'data-test-subj': `kbnColoring_ColorMapping_Palette-${palette.id}`,
+      value: palette.id,
+      title: palette.name,
+      append: getAppendedTag(palette.tag),
+      palette: Array.from({ length: palette.colorCount }, (_, i) => {
+        return palette.getColor(i);
+      }),
+      type: 'fixed' as const,
+    }));
   }, [currentPalette, palettes]);
 
   return (
@@ -113,16 +123,7 @@ export function PaletteSelector({ palettes }: { palettes: KbnPalettes }) {
         <EuiColorPalettePicker
           data-test-subj="kbnColoring_ColorMapping_PalettePicker"
           fullWidth
-          palettes={selectablePalettes.map((palette) => ({
-            'data-test-subj': `kbnColoring_ColorMapping_Palette-${palette.id}`,
-            value: palette.id,
-            title: palette.name,
-            append: getAppendedTag(palette.tag),
-            palette: Array.from({ length: palette.colorCount }, (_, i) => {
-              return palette.getColor(i);
-            }),
-            type: 'fixed',
-          }))}
+          palettes={paletteOptions}
           onChange={(selectedPaletteId) => {
             const paletteId = selectedPaletteId as KbnPaletteId;
             if (hasCustomColors(model, palettes)) {
