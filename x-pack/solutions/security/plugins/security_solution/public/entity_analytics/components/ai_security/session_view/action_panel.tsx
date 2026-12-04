@@ -263,7 +263,6 @@ export const ActionPanel = ({ item, session }: { item: ActionItem; session: Sess
             language="bash"
             fontSize="s"
             paddingSize="m"
-            lineHeight="relaxed"
             whiteSpace="pre-wrap"
             isCopyable
           >

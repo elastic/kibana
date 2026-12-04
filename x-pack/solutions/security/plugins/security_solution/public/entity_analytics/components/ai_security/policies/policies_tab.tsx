@@ -69,18 +69,6 @@ const SEVERITY_COLOR: Record<string, 'default' | 'warning' | 'danger' | 'accent'
 const same = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
 
-/** Findings grouped for display: a Claude Code conversation holds its tool calls, and a launch stands alone. */
-const groupFindings = (findings: readonly PolicyFinding[]) => {
-  const groups = new Map<string, PolicyFinding[]>();
-  findings.forEach((finding) => {
-    const key = finding.conversationId
-      ? `conversation:${finding.conversationId}`
-      : `action:${finding.actionKey}`;
-    groups.set(key, [...(groups.get(key) ?? []), finding]);
-  });
-  return [...groups.entries()].map(([key, items]) => ({ key, items }));
-};
-
 const findingTitle = (finding: PolicyFinding): string =>
   finding.source === 'claude_code'
     ? i18n.TOOL_CALL(finding.toolName ?? 'Tool')
@@ -95,7 +83,7 @@ const byRevision = (findings: readonly PolicyFinding[]) =>
       items: findings.filter((finding) => finding.revision === revision),
     }));
 
-const COLUMN = { lifecycle: 120, risk: 200, open: 48 } as const;
+const COLUMN = { lifecycle: 120, risk: 250, open: 48 } as const;
 
 const FindingsList = ({
   findings,
