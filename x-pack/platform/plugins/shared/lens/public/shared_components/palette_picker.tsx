@@ -12,7 +12,8 @@ import type { EuiColorPalettePickerPaletteProps } from '@elastic/eui';
 import { EuiColorPalettePicker } from '@elastic/eui';
 import { EuiFormRow } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { getAppendedTag } from '@kbn/palettes-components';
+import { getAppendedTag, useKbnPalettes } from '@kbn/palettes-components';
+import { getPaletteColorCount } from './coloring/utils';
 
 interface PalettePickerProps<T> {
   palettes: PaletteRegistry;
@@ -21,6 +22,7 @@ interface PalettePickerProps<T> {
 }
 
 export function PalettePicker<T>({ palettes, activePalette, setPalette }: PalettePickerProps<T>) {
+  const kbnPalettes = useKbnPalettes();
   const paletteName = getActivePaletteName(activePalette?.name);
   const palettesToShow: EuiColorPalettePickerPaletteProps[] = palettes
     .getAll()
@@ -31,7 +33,10 @@ export function PalettePicker<T>({ palettes, activePalette, setPalette }: Palett
         title,
         append: getAppendedTag(tag),
         type: 'fixed',
-        palette: getCategoricalColors(10, id === paletteName ? activePalette?.params : undefined),
+        palette: getCategoricalColors(
+          getPaletteColorCount(kbnPalettes, id),
+          id === paletteName ? activePalette?.params : undefined
+        ),
       };
     });
 

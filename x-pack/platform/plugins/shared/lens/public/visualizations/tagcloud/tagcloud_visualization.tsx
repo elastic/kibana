@@ -15,7 +15,6 @@ import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import type { ExpressionFunctionTheme } from '@kbn/expressions-plugin/common';
 import { buildExpression, buildExpressionFunction } from '@kbn/expressions-plugin/common';
 import type { PaletteRegistry } from '@kbn/coloring';
-import { getColorsFromMapping } from '@kbn/coloring';
 import { IconChartTagcloud } from '@kbn/chart-icons';
 import type { SystemPaletteExpressionFunctionDefinition } from '@kbn/charts-plugin/common';
 import useObservable from 'react-use/lib/useObservable';
@@ -31,6 +30,7 @@ import { DEFAULT_STATE, TAGCLOUD_LABEL } from './constants';
 import { getColorMappingTelemetryEvents } from '../../lens_ui_telemetry/color_telemetry_helpers';
 import { convertToRuntimeState } from './runtime_state';
 import { FlyoutToolbar } from '../../shared_components/flyout_toolbar';
+import { getPaletteDisplayColors } from '../../shared_components/coloring/utils';
 import { TagcloudAppearanceSettings } from './tagcloud_toolbar';
 
 const TAG_GROUP_ID = 'tags';
@@ -126,22 +126,14 @@ export const getTagcloudVisualization = ({
   },
 
   getConfiguration({ state }) {
-    const canUseColorMapping = state.colorMapping ? true : false;
-    let colors: string[] = [];
-    if (canUseColorMapping) {
-      kibanaTheme.theme$
-        .subscribe({
-          next(theme) {
-            const palettes = getKbnPalettes(theme);
-            colors = getColorsFromMapping(palettes, theme.darkMode, state.colorMapping);
-          },
-        })
-        .unsubscribe();
-    } else {
-      colors = paletteService
-        .get(state.palette?.name || 'default')
-        .getCategoricalColors(10, state.palette?.params);
-    }
+    const theme = kibanaTheme.getTheme();
+    const colors = getPaletteDisplayColors(
+      paletteService,
+      getKbnPalettes(theme),
+      theme.darkMode,
+      state.palette,
+      state.colorMapping
+    );
     return {
       groups: [
         {

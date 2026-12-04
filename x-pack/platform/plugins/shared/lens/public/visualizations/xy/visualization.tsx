@@ -30,9 +30,8 @@ import type { SavedObjectTaggingPluginStart } from '@kbn/saved-objects-tagging-p
 import type { EventAnnotationGroupConfig } from '@kbn/event-annotation-common';
 import { type AccessorConfig, DimensionTrigger } from '@kbn/visualization-ui-components';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
-import { getColorsFromMapping } from '@kbn/coloring';
 import { ToolbarButton } from '@kbn/shared-ux-button-toolbar';
-import { getKbnPalettes, KbnPalette } from '@kbn/palettes';
+import { getKbnPalettes, KbnPalette, type KbnPalettes } from '@kbn/palettes';
 import { useKbnPalettes } from '@kbn/palettes-components';
 
 import { useKibanaIsDarkMode } from '@kbn/react-kibana-context-theme';
@@ -154,6 +153,10 @@ import { AnnotationsPanel } from './xy_config_panel/annotations_config_panel/ann
 import { ReferenceLinePanel } from './xy_config_panel/reference_line_config_panel/reference_line_panel';
 import { convertToRuntimeState } from './runtime_state';
 import { FlyoutToolbar } from '../../shared_components/flyout_toolbar';
+import {
+  getPaletteColorCount,
+  getPaletteDisplayColors,
+} from '../../shared_components/coloring/utils';
 import { XyStyleSettings, XyLegendSettings, updateLayer } from './toolbar';
 
 const XY_ID = 'lnsXY';
@@ -506,23 +509,13 @@ export const getXyVisualization = ({
         }
       ).length < 2;
 
-    const canUseColorMapping = layer.colorMapping ? true : false;
-    let colors: string[] = [];
-    if (canUseColorMapping) {
-      kibanaTheme.theme$
-        .subscribe({
-          next(theme) {
-            const palettes = getKbnPalettes(theme);
-            colors = getColorsFromMapping(palettes, theme.darkMode, layer.colorMapping);
-          },
-        })
-        .unsubscribe();
-    } else {
-      const palette = paletteService.get(
-        dataLayer.palette?.name || getDefaultPalette(dataLayer.seriesType)
-      );
-      colors = palette.getCategoricalColors(10, dataLayer.palette?.params);
-    }
+    const colors = getPaletteDisplayColors(
+      paletteService,
+      getKbnPalettes(kibanaTheme.getTheme()),
+      isDarkMode,
+      dataLayer.palette ?? { type: 'palette', name: getDefaultPalette(dataLayer.seriesType) },
+      layer.colorMapping
+    );
 
     return {
       groups: [
@@ -1247,12 +1240,14 @@ export const getXyVisualization = ({
         });
     }
 
+    const theme = kibanaTheme.getTheme();
     const info = getNotifiableFeatures(
       state,
       frame,
       paletteService,
+      getKbnPalettes(theme),
       fieldFormats,
-      kibanaTheme.getTheme().darkMode
+      theme.darkMode
     );
 
     return errors.concat(warnings, info);
@@ -1308,12 +1303,14 @@ export const getXyVisualization = ({
   },
 
   getVisualizationInfo(state, frame) {
+    const theme = kibanaTheme.getTheme();
     return getVisualizationInfo(
       state,
       frame,
       paletteService,
+      getKbnPalettes(theme),
       fieldFormats,
-      kibanaTheme.getTheme().darkMode
+      theme.darkMode
     );
   },
 
@@ -1448,6 +1445,7 @@ function getVisualizationInfo(
   state: XYVisualizationState,
   frame: Partial<FramePublicAPI> | undefined,
   paletteService: PaletteRegistry,
+  palettes: KbnPalettes,
   fieldFormats: FieldFormatsStart,
   isDarkMode = false
 ): VisualizationInfo {
@@ -1511,7 +1509,12 @@ function getVisualizationInfo(
         if (!layer.collapseFn) {
           const paletteDefinition =
             paletteService.get(getLayerPaletteName(layer)) ?? paletteService.get('default');
-          palette.push(...paletteDefinition.getCategoricalColors(10, layer.palette?.params));
+          palette.push(
+            ...paletteDefinition.getCategoricalColors(
+              getPaletteColorCount(palettes, paletteDefinition.id),
+              layer.palette?.params
+            )
+          );
         }
       }
     }
@@ -1586,6 +1589,7 @@ function getNotifiableFeatures(
   state: XYVisualizationState,
   frame: Pick<FramePublicAPI, 'dataViews'> & Partial<FramePublicAPI>,
   paletteService: PaletteRegistry,
+  palettes: KbnPalettes,
   fieldFormats: FieldFormatsStart,
   isDarkMode = false
 ): UserMessage[] {
@@ -1602,6 +1606,7 @@ function getNotifiableFeatures(
     state,
     frame,
     paletteService,
+    palettes,
     fieldFormats,
     isDarkMode
   );

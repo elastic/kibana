@@ -35,6 +35,12 @@ import type { DataType, DatasourcePublicAPI, OperationDescriptor } from '@kbn/le
 export const isDataTypeNumeric = (dataType?: string): boolean => dataType === 'number';
 
 /**
+ * Returns the number of base colors in the given palette
+ */
+export const getPaletteColorCount = (palettes: KbnPalettes, paletteName: string): number =>
+  palettes.query(paletteName)?.colorCount ?? 10;
+
+/**
  * Returns array of colors for provided palette or colorMapping
  */
 export function getPaletteDisplayColors(
@@ -44,13 +50,16 @@ export function getPaletteDisplayColors(
   palette?: PaletteOutput<CustomPaletteParams>,
   colorMapping?: ColorMapping.Config
 ): string[] {
+  const paletteName = palette?.name || DEFAULT_FALLBACK_PALETTE;
   return colorMapping
     ? getColorsFromMapping(palettes, isDarkMode, colorMapping)
     : palette?.name === CUSTOM_PALETTE
       ? (palette?.params?.stops?.map(({ color }) => color) ?? [])
       : paletteService
-          .get(palette?.name || DEFAULT_FALLBACK_PALETTE)
-          .getCategoricalColors(palette?.params?.steps || 10, palette);
+          .get(paletteName)
+          .getCategoricalColors(
+            palette?.params?.steps || getPaletteColorCount(palettes, paletteName)
+          );
 }
 
 export function getAccessorTypeFromOperation(
