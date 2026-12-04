@@ -301,6 +301,8 @@ export {
   type KnowledgePurgePreview,
   type KnowledgePurgeResult,
   type KnowledgePurgeScope,
+  type KnowledgePurgeStatus,
+  KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES,
 } from './purge';
 
 export {

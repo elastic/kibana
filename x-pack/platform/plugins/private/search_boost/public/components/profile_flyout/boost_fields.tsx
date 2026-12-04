@@ -31,6 +31,7 @@ import type { BoostLimits, MaxAgeUnit } from '../../../common/profile_validation
 import {
   MAX_AGE_MAX_VALUES,
   MAX_AGE_UNITS,
+  getBoostInputBounds,
   getHighestAcceptableMaxBoost,
   validateMaxAge,
   validateMaxBoost,
@@ -271,6 +272,9 @@ const BoostRangeFields = ({ control, name, limits, isDisabled }: BoostRangeField
 
   // Only bounds the stepper: a typed value above it stays, for validation to report.
   const highestMaxBoost = getHighestAcceptableMaxBoost(parseNumber(minField.value), limits);
+  const integersOnly = limits.integersOnly ?? false;
+  const minStepper = getBoostInputBounds(integersOnly, limits.minBoost, limits.maxBoost);
+  const maxStepper = getBoostInputBounds(integersOnly, limits.minBoost, highestMaxBoost);
 
   return (
     <EuiFlexGroup gutterSize="s" alignItems="flexStart" responsive={false}>
@@ -279,8 +283,9 @@ const BoostRangeFields = ({ control, name, limits, isDisabled }: BoostRangeField
           label={MIN_BOOST_LABEL}
           value={minField.value}
           error={minState.error?.message}
-          min={limits.minBoost}
-          max={limits.maxBoost}
+          min={minStepper.min}
+          max={minStepper.max}
+          step={minStepper.step}
           isDisabled={isDisabled}
           inputRef={minField.ref}
           onChange={minField.onChange}
@@ -293,8 +298,9 @@ const BoostRangeFields = ({ control, name, limits, isDisabled }: BoostRangeField
           label={MAX_BOOST_LABEL}
           value={maxField.value}
           error={maxState.error?.message}
-          min={limits.minBoost}
-          max={highestMaxBoost}
+          min={maxStepper.min}
+          max={maxStepper.max}
+          step={maxStepper.step}
           isDisabled={isDisabled}
           inputRef={maxField.ref}
           onChange={maxField.onChange}

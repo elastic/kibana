@@ -6,7 +6,12 @@
  */
 
 import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
-import { getBoostProfiles, getBoostRules } from './boost_client';
+import {
+  deleteBoostProfile,
+  deleteBoostRule,
+  getBoostProfiles,
+  getBoostRules,
+} from './boost_client';
 
 describe('boost client', () => {
   it('lists the profiles, with `prewarm` and `pinned` as booleans', async () => {
@@ -82,5 +87,21 @@ describe('boost client', () => {
 
     expect(await getBoostRules(client)).toEqual([rule]);
     expect(client.transport.request).toHaveBeenCalledWith({ method: 'GET', path: '/_boost/rule' });
+  });
+
+  it('deletes a rule and a profile, encoding their names', async () => {
+    const client = elasticsearchServiceMock.createElasticsearchClient();
+
+    await deleteBoostRule(client, 'logs/#1');
+    await deleteBoostProfile(client, 'recent');
+
+    expect(client.transport.request).toHaveBeenCalledWith({
+      method: 'DELETE',
+      path: '/_boost/rule/logs%2F%231',
+    });
+    expect(client.transport.request).toHaveBeenCalledWith({
+      method: 'DELETE',
+      path: '/_boost/profile/recent',
+    });
   });
 });
