@@ -23,10 +23,10 @@ import {
 
 export const SESSION_TURN_TYPE = 'session.turn';
 
-const TURN_LOAD_CONCURRENCY = 10;
-const MAX_TURN_EVENTS = 1000;
+export const TURN_LOAD_CONCURRENCY = 10;
+export const MAX_TURN_EVENTS = 1000;
 
-interface SessionTurn {
+export interface SessionTurn {
   sessionId: string;
   turnId: string;
   endedAt: string;
@@ -81,7 +81,7 @@ export const buildTurnTranscript = (events: readonly StoredSessionEvent[]): stri
   return spoken && lines.length > 0 ? capRound(lines.join('\n')) : undefined;
 };
 
-const toMemory = (
+export const toMemory = (
   { sessionId, turnId, endedAt }: SessionTurn,
   transcript: string,
   spaceId: string

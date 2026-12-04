@@ -20,7 +20,6 @@ export const registerAiIndices = ({
   for (const { id, description, dest } of aiIndices) {
     contextEngine.registerAiIndex(id, {
       description,
-      memory_enabled: false,
       dest: dest ?? getAiIndexDest('index', id),
       automations: [],
       sources: [],

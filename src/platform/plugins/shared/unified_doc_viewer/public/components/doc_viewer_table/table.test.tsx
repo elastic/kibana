@@ -9,7 +9,7 @@
 
 import React from 'react';
 import { screen, within } from '@testing-library/react';
-import { render } from '@elastic/eui/lib/test/rtl';
+import { render } from '@elastic/eui/es/test/rtl';
 import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { buildDataTableRecord, KBN_DATA_GRID_ENABLED_FEATURE_FLAG_KEY } from '@kbn/discover-utils';
 import { EsqlSource } from '@kbn/data-source';
