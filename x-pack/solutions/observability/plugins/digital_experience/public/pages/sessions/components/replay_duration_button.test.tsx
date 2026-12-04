@@ -9,6 +9,7 @@ import React from 'react';
 import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ReplayDurationButton } from './replay_duration_button';
+import { clearCachedPreviews } from './replay_preview_cache';
 
 const mockFetch = jest.fn();
 // One client for every render, as the hook gives, so effects that depend on it do not rerun.
@@ -41,6 +42,7 @@ const hover = () => fireEvent.mouseOver(screen.getByTestId('digitalExperienceSes
 
 describe('ReplayDurationButton', () => {
   beforeEach(() => {
+    clearCachedPreviews();
     mockFetch.mockReset().mockResolvedValue({ events: [{ type: 4 }], nextCursor: undefined });
     mockExtract.mockReset().mockReturnValue(SNAPSHOT);
   });
@@ -130,6 +132,19 @@ describe('ReplayDurationButton', () => {
     hover();
 
     expect(await screen.findByTestId('thumbnail')).toBeInTheDocument();
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads nothing for a session another button already read', async () => {
+    const first = renderButton();
+    hover();
+    await screen.findByTestId('thumbnail');
+    first.unmount();
+
+    renderButton();
+    hover();
+
+    expect(await screen.findByTestId('thumbnail')).toHaveAttribute('data-drawn', 'true');
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 

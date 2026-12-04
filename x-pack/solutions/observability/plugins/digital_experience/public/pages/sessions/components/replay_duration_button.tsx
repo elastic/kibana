@@ -18,6 +18,7 @@ import {
 import type { ReplayThumbnailSnapshot } from '@kbn/session-replay-player';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, SESSIONS_EBT_ELEMENTS } from '../../../ebt_constants';
 import { useApiClient } from '../../../hooks/use_api_client';
+import { cachePreview, getCachedPreview } from './replay_preview_cache';
 
 const PREVIEW_WIDTH_PX = 360;
 const PREVIEW_HEIGHT_PX = 225;
@@ -142,11 +143,13 @@ export function ReplayDurationButton({
     key: string;
     snapshot: ReplayThumbnailSnapshot | null;
   }>();
-  const snapshot = cached?.key === sessionKey ? cached.snapshot : undefined;
+  // Frames read by any row are shared, so paging the table and coming back reads nothing again.
+  const snapshot = cached?.key === sessionKey ? cached.snapshot : getCachedPreview(sessionKey);
   // Stable between renders: the preview's request depends on it, and a new function would abort and
   // restart a read that is still in flight.
   const onLoaded = useCallback(
     (loadedSnapshot: ReplayThumbnailSnapshot | null) => {
+      cachePreview(sessionKey, loadedSnapshot);
       setCached({ key: sessionKey, snapshot: loadedSnapshot });
     },
     [sessionKey]
