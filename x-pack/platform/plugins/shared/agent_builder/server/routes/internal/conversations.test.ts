@@ -622,12 +622,12 @@ describe('registerInternalConversationRoutes - threads', () => {
   it('creates the thread without starting a run', async () => {
     const response = await routeHandler(
       createMockContext() as any,
-      createRequest({ cut_event_id: 'r1::user_message' }),
+      createRequest({ cut_event_id: 'r1::execution_terminated' }),
       kibanaResponseFactory
     );
 
     expect(createThread).toHaveBeenCalledWith(
-      { parentId: 'parent-1', threadId: THREAD_ID, cutEventId: 'r1::user_message' },
+      { parentId: 'parent-1', threadId: THREAD_ID, cutEventId: 'r1::execution_terminated' },
       { source: 'http_api' }
     );
     expect(executeAgent).not.toHaveBeenCalled();

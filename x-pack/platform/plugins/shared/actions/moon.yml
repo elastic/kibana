@@ -62,7 +62,6 @@ dependsOn:
   - '@kbn/core-http-server-utils'
   - '@kbn/es-errors'
   - '@kbn/storage-adapter'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/licensing-types'
   - '@kbn/lazy-object'
   - '@kbn/zod'
@@ -75,6 +74,7 @@ dependsOn:
   - '@kbn/core-security-common'
   - '@kbn/core-security-server'
   - '@kbn/core-test-helpers-model-versions'
+  - '@kbn/kibana-utils-common'
 tags:
   - plugin
   - prod
