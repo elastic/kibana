@@ -133,6 +133,8 @@ export function ReplayDurationButton({
 
   return (
     <EuiToolTip
+      // The button's own label describes it; the tooltip is a picture.
+      disableScreenReaderOutput
       position={compact ? 'left' : 'right'}
       css={{ '&&': { maxInlineSize: TOOLTIP_MAX_WIDTH_PX } }}
       content={
