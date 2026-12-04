@@ -26,6 +26,7 @@ import { AttackDetailsRightPanelPage } from './attack_details_right_panel';
 import { ServerlessProjectChromePage } from './serverless_project_chrome_page';
 import { GraphFlyoutPage } from './graph_flyout_page';
 import { DocumentFlyout } from './flyout_v2/document/main/document_flyout';
+import { AttackFlyout } from './flyout_v2/attack/main/attack_flyout';
 import { RuleFlyout } from './flyout_v2/rule/rule_flyout';
 import { NetworkFlyout } from './flyout_v2/network/network_flyout';
 import { HostFlyout } from './flyout_v2/entity/host_flyout';
@@ -77,6 +78,8 @@ export interface SecurityPageObjects extends PageObjects {
   graphFlyoutPage: GraphFlyoutPage;
   /** v2 document flyout (alert / event) — opened from the alerts table or Timeline. */
   documentFlyout: DocumentFlyout;
+  /** v2 attack flyout (attack discovery document) and its correlations / entities tools. */
+  attackFlyout: AttackFlyout;
   /** v2 rule flyout — opened from the alerts table rule column or the document flyout About section. */
   ruleFlyout: RuleFlyout;
   /** v2 network flyout — opened from an IP value (alerts table source.ip cell / document flyout IP field). */
@@ -139,6 +142,7 @@ export function extendPageObjects(
     serverlessProjectChromePage: createLazyPageObject(ServerlessProjectChromePage, page),
     graphFlyoutPage: createLazyPageObject(GraphFlyoutPage, page),
     documentFlyout: createLazyPageObject(DocumentFlyout, page),
+    attackFlyout: createLazyPageObject(AttackFlyout, page),
     ruleFlyout: createLazyPageObject(RuleFlyout, page),
     networkFlyout: createLazyPageObject(NetworkFlyout, page),
     hostFlyout: createLazyPageObject(HostFlyout, page),
