@@ -25,7 +25,7 @@ import {
   buildPolicyIdOrVariantsKuery,
 } from '../../../common/services/version_specific_policies_utils';
 
-import { fullAgentPolicyToYaml } from '../../../common/services';
+import { fullAgentPolicyToYaml, overridesRequireSettingsPrivilege } from '../../../common/services';
 import { redactProxySecretsFromPolicy } from '../../services/agent_policies/full_agent_policy';
 import { listFleetProxies } from '../../services/fleet_proxies';
 import {
@@ -96,6 +96,23 @@ import { createPackagePolicyHandler } from '../package_policy/handlers';
 import { getLatestAgentAvailableDockerImageVersion } from '../../services/agents';
 
 const deduplicateIds = (ids: string[]) => uniq(ids);
+
+/**
+ * The outputs/fleet/agent.download override keys correspond to settings-managed configuration, so
+ * over REST they require Settings: All on top of Agent policies: All. The route itself only
+ * requires Agent policies: All, so we enforce Settings: All here, and only when one of those
+ * override keys is set. Preconfiguration uses a different schema and is unaffected.
+ */
+function assertCanSetGatedOverrides(
+  authzFleetAllSettings: boolean,
+  overrides?: Record<string, unknown> | null
+) {
+  if (overridesRequireSettingsPrivilege(overrides) && !authzFleetAllSettings) {
+    throw new FleetUnauthorizedError(
+      'Setting outputs, fleet, or agent.download agent policy overrides requires Settings All privilege'
+    );
+  }
+}
 
 interface AssignedAgentsCountAggregation {
   buckets: Record<
@@ -469,6 +486,9 @@ export const createAgentPolicyHandler: FleetRequestHandler<
   logger.debug(`Creating agent policy [${newPolicy.name}]`);
 
   try {
+    // Also covers the create-with-package-policies route, which delegates here with the same body.
+    assertCanSetGatedOverrides(fleetContext.authz.fleet.allSettings, request.body.overrides);
+
     let authorizedSpaces: string[] | undefined;
     if (spaceIds?.length) {
       logger.debug(`Checking privileges for spaces [${spaceIds.join(', ')}] `);
@@ -679,6 +699,8 @@ export const updateAgentPolicyHandler: FleetRequestHandler<
   logger.debug(`updating policy [${request.params.agentPolicyId}] in space [${spaceId}]`);
 
   try {
+    assertCanSetGatedOverrides(fleetContext.authz.fleet.allSettings, data.overrides);
+
     const authzFleetAgentsAll = fleetContext.authz.fleet.allAgents;
 
     const requestSpaceId = spaceId;
