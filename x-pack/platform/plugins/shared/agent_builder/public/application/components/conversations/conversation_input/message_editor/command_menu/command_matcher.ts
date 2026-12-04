@@ -24,6 +24,8 @@ const INACTIVE_RESULT: TextMatch = {
   activeCommand: null,
 };
 
+const isOnlyWhitespaceOrZeroWidth = (text: string): boolean => /^[\s\u200B]*$/.test(text);
+
 /**
  * Given the text preceding the cursor, finds the command whose trigger
  * sequence (e.g. "@", "/") is closest to the cursor at a word boundary.
@@ -54,6 +56,7 @@ export const matchCommand = (
       best = {
         command,
         commandStartOffset: lastIndex,
+        isAtStart: isOnlyWhitespaceOrZeroWidth(textBeforeCursor.slice(0, lastIndex)),
         query: textBeforeCursor.substring(lastIndex + sequence.length),
       };
     }
