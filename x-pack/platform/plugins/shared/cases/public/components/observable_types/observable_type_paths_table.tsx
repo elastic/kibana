@@ -67,7 +67,7 @@ const ExcludedValuesField: React.FC<ExcludedValuesFieldProps> = ({
   const [error, setError] = useState<string | undefined>();
 
   const onCreateOption = useCallback(
-    (value: string) => {
+    (value: string): boolean | void => {
       // Extraction compares excluded values exactly, so the value keeps its spaces.
       if (value.trim().length === 0) {
         setError(undefined);
@@ -75,11 +75,12 @@ const ExcludedValuesField: React.FC<ExcludedValuesFieldProps> = ({
       }
       if (value.length > MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH) {
         setError(i18n.EXCLUDED_VALUE_TOO_LONG(MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH));
-        return;
+        // Returning false keeps the typed text in the input, so the user can edit it.
+        return false;
       }
       if (excludedValues.length >= MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES) {
         setError(i18n.EXCLUDED_VALUES_LIMIT(MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES));
-        return;
+        return false;
       }
       setError(undefined);
       onChange(path, [...excludedValues, value]);
@@ -98,7 +99,7 @@ const ExcludedValuesField: React.FC<ExcludedValuesFieldProps> = ({
         isInvalid={error !== undefined}
         noSuggestions
         isCaseSensitive
-        selectedOptions={excludedValues.map((value) => ({ label: value }))}
+        selectedOptions={excludedValues.map((value) => ({ label: value, key: value }))}
         onChange={(options) => {
           setError(undefined);
           onChange(
