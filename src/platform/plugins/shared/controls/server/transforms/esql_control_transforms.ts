@@ -55,6 +55,7 @@ export const registerESQLControlTransforms = (embeddable: EmbeddableSetup) => {
           variable_name: variable_name ?? '',
           variable_type: variable_type as OptionsListESQLControlState['variable_type'],
           ...(title && { title }),
+          ...(state.allow_any && { allow_any: true }),
         };
         return control_type === EsqlControlType.STATIC_VALUES
           ? {

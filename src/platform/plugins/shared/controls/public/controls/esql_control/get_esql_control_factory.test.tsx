@@ -207,6 +207,59 @@ describe('ESQLControlApi', () => {
     });
   });
 
+  describe('allow_any', () => {
+    const buildControl = (overrides: Partial<OptionsListESQLControlState>) =>
+      factory.buildEmbeddable({
+        initializeDrilldownsManager: jest.fn(),
+        initialState: {
+          ...DEFAULT_ESQL_OPTIONS_LIST_STATE,
+          selected_options: ['option1'],
+          available_options: ['option1', 'option2'],
+          variable_name: 'variable1',
+          variable_type: 'values',
+          control_type: 'STATIC_VALUES',
+          ...overrides,
+        } as OptionsListESQLControlState,
+        finalizeApi,
+        uuid,
+        parentApi: dashboardApi,
+      });
+
+    test('should deselect the selected option of a single-select control', async () => {
+      const { Component, api } = await buildControl({ allow_any: true });
+
+      const { findByTestId, findByTitle } = render(<Component />);
+      fireEvent.click(await findByTestId('optionsListSelections'));
+      fireEvent.click(await findByTitle('option1'));
+
+      await waitFor(() => {
+        expect(api.esqlVariable$.value.value).toBe('__ANY__');
+      });
+    });
+
+    test('should keep the selected option of a single-select control when "Any" is not allowed', async () => {
+      const { Component, api } = await buildControl({});
+
+      const { findByTestId, findByTitle } = render(<Component />);
+      fireEvent.click(await findByTestId('optionsListSelections'));
+      fireEvent.click(await findByTitle('option1'));
+
+      expect(api.esqlVariable$.value.value).toBe('option1');
+    });
+
+    test('should deselect the last option of a multi-select control', async () => {
+      const { Component, api } = await buildControl({ allow_any: true, single_select: false });
+
+      const { findByTestId, findByTitle } = render(<Component />);
+      fireEvent.click(await findByTestId('optionsListSelections'));
+      fireEvent.click(await findByTitle('option1'));
+
+      await waitFor(() => {
+        expect(api.esqlVariable$.value.value).toBe('__ANY__');
+      });
+    });
+  });
+
   describe('unsaved changes', () => {
     test('should have unsaved changes when there are changes', async () => {
       const lastSavedState = optionsListESQLControlSchema.parse({

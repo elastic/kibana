@@ -127,6 +127,26 @@ describe('extractEsqlVariables', () => {
     control_type: EsqlControlType.STATIC_VALUES,
   });
 
+  it('should extract the "Any" value from a control that allows it and has no selection', () => {
+    const panels: ControlPanelsState<OptionsListESQLControlState> = {
+      panel1: {
+        ...createMockESQLControlPanel('anyVar', ESQLVariableType.VALUES, []),
+        allow_any: true,
+      },
+      panel2: createMockESQLControlPanel('emptyVar', ESQLVariableType.VALUES, []),
+    };
+
+    expect(extractEsqlVariables(panels)).toEqual([
+      {
+        key: 'anyVar',
+        type: ESQLVariableType.VALUES,
+        value: '__ANY__',
+        meta: { allowsAny: true },
+      },
+      { key: 'emptyVar', type: ESQLVariableType.VALUES, value: '' },
+    ]);
+  });
+
   it('should extract variables from control panels', () => {
     const panels: ControlPanelsState<OptionsListESQLControlState> = {
       panel1: createMockESQLControlPanel(
@@ -154,7 +174,7 @@ describe('extractEsqlVariables', () => {
       {
         key: 'multiVar',
         type: ESQLVariableType.MULTI_VALUES,
-        value: ['1', '2', '3'],
+        value: [1, 2, 3],
       },
     ]);
   });

@@ -319,6 +319,10 @@ export interface ValidationErrors {
     message: string;
     type: { name: string | number };
   };
+  anyParamUnsupported: {
+    message: string;
+    type: { name: string };
+  };
   unknownFunction: {
     message: string;
     type: { name: string };

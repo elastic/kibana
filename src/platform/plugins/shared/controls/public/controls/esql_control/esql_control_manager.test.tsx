@@ -176,6 +176,74 @@ describe('initializeESQLControlManager', () => {
     });
   });
 
+  describe('allow_any', () => {
+    const getState = (overrides: Partial<OptionsListESQLControlState>) =>
+      ({
+        ...DEFAULT_ESQL_OPTIONS_LIST_STATE,
+        available_options: ['option1', 'option2'],
+        variable_name: 'myVariable',
+        variable_type: 'values',
+        control_type: EsqlControlType.STATIC_VALUES,
+        ...overrides,
+      }) as OptionsListESQLControlState;
+
+    test('should emit the "Any" value when nothing is selected', () => {
+      const selections = initializeESQLControlManager(
+        uuid,
+        dashboardApi,
+        getState({ allow_any: true, selected_options: [] }),
+        jest.fn()
+      );
+      expect(selections.api.esqlVariable$.getValue()).toMatchObject({
+        value: '__ANY__',
+        meta: { allowsAny: true },
+      });
+      expect(selections.api.hasSelections$.getValue()).toBe(false);
+      expect(selections.getLatestState().allow_any).toBe(true);
+    });
+
+    test('should emit the "Any" value for an empty multi-select', () => {
+      const selections = initializeESQLControlManager(
+        uuid,
+        dashboardApi,
+        getState({ allow_any: true, single_select: false, selected_options: [] }),
+        jest.fn()
+      );
+      expect(selections.api.esqlVariable$.getValue().value).toBe('__ANY__');
+    });
+
+    test('should go back to "Any" when the selections are cleared', async () => {
+      const selections = initializeESQLControlManager(
+        uuid,
+        dashboardApi,
+        getState({ allow_any: true, selected_options: ['option1'] }),
+        jest.fn()
+      );
+      expect(selections.api.esqlVariable$.getValue().value).toBe('option1');
+      expect(selections.api.hasSelections$.getValue()).toBe(true);
+
+      selections.api.clearSelections();
+
+      expect(selections.api.esqlVariable$.getValue().value).toBe('__ANY__');
+      expect(selections.api.hasSelections$.getValue()).toBe(false);
+    });
+
+    test('should not be clearable and should not send "Any" when it is not allowed', () => {
+      const selections = initializeESQLControlManager(
+        uuid,
+        dashboardApi,
+        getState({ selected_options: [] }),
+        jest.fn()
+      );
+      expect(selections.api.esqlVariable$.getValue().value).toBe('');
+      expect(selections.api.hasSelections$.getValue()).toBe(false);
+      expect('allow_any' in selections.getLatestState()).toBe(false);
+
+      selections.internalApi.setSelectedOptions(['option1']);
+      expect(selections.api.hasSelections$.getValue()).toBe(false);
+    });
+  });
+
   describe('chaining variables controls', () => {
     test('should refetch values when the query variables change', async () => {
       const initialState = {

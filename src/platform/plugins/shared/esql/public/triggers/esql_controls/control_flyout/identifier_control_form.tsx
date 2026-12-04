@@ -21,8 +21,8 @@ import type { OptionsListESQLControlState } from '@kbn/controls-schemas';
 import { DEFAULT_ESQL_OPTIONS_LIST_STATE } from '@kbn/controls-constants';
 import { aggFunctionDefinitions } from '@kbn/esql-language/src/commands/definitions/generated/aggregation_functions';
 import { getESQLQueryColumnsRaw } from '@kbn/esql-utils';
-import { ControlLabel } from './shared_form_components';
-import { getQueryForFields } from './helpers';
+import { AllowAny, ControlLabel } from './shared_form_components';
+import { getQueryForFields, getSelectedOptions, useAllowAny } from './helpers';
 
 interface IdentifierControlFormProps {
   search: ISearchGeneric;
@@ -34,6 +34,8 @@ interface IdentifierControlFormProps {
   cursorPosition?: monaco.Position;
   initialState?: OptionsListESQLControlState;
   currentApp?: string;
+  /** `undefined` when the control is not created from a position in a query. */
+  isAnySupportedInQuery?: boolean;
 }
 
 export function IdentifierControlForm({
@@ -46,6 +48,7 @@ export function IdentifierControlForm({
   currentApp,
   setControlState,
   search,
+  isAnySupportedInQuery,
 }: IdentifierControlFormProps) {
   const isMounted = useMountedState();
   const { available_options: initialAvailableOptions } = { available_options: [], ...initialState };
@@ -64,6 +67,14 @@ export function IdentifierControlForm({
     })
   );
   const [label, setLabel] = useState(initialState?.title ?? '');
+  const supportsAny = variableType === ESQLVariableType.FIELDS;
+  const { allowAny, isAllowAnyDisabled, setAllowAny } = useAllowAny({
+    isSupported: supportsAny,
+    isSupportedInQuery: isAnySupportedInQuery,
+    // A field takes "Any" only as a STATS grouping key, which is known only from a query
+    defaultValue: Boolean(isAnySupportedInQuery),
+    initialState,
+  });
 
   useEffect(
     function initAvailableIdentifiersOptions() {
@@ -152,7 +163,8 @@ export function IdentifierControlForm({
     const state = {
       ...DEFAULT_ESQL_OPTIONS_LIST_STATE,
       available_options: availableOptions,
-      selected_options: [availableOptions[0]],
+      selected_options: getSelectedOptions(availableOptions, allowAny, true, initialState),
+      ...(allowAny && { allow_any: true }),
       title: label || variableNameWithoutQuestionmark,
       variable_name: variableNameWithoutQuestionmark,
       variable_type: variableType,
@@ -162,6 +174,7 @@ export function IdentifierControlForm({
       setControlState(state);
     }
   }, [
+    allowAny,
     initialState,
     label,
     queryString,
@@ -204,6 +217,14 @@ export function IdentifierControlForm({
       </EuiFormRow>
 
       <ControlLabel label={label} onLabelChange={onLabelChange} />
+      {supportsAny && (
+        <AllowAny
+          allowAny={allowAny}
+          variableType={variableType}
+          isDisabled={isAllowAnyDisabled}
+          onAllowAnyChange={setAllowAny}
+        />
+      )}
     </>
   );
 }

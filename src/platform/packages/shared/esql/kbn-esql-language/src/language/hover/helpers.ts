@@ -6,6 +6,8 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
+import { i18n } from '@kbn/i18n';
+import { ESQL_ANY_VALUE } from '@kbn/esql-types';
 import type { ESQLCallbacks, ESQLControlVariable } from '@kbn/esql-types';
 import { Walker, within, type WalkerAstNode } from '@elastic/esql';
 import type { PromQLFunction, PromQLLiteral, PromQLSelector } from '@elastic/esql';
@@ -22,7 +24,11 @@ const buildVariablesHoverContent = (
   if (usedVariables?.length) {
     usedVariables.forEach((variable) => {
       hoverContents.push({
-        value: `**${variable.key}**: ${variable.value}`,
+        value: `**${variable.key}**: ${
+          variable.value === ESQL_ANY_VALUE
+            ? i18n.translate('esqlLanguage.esql.hover.anyVariableValue', { defaultMessage: 'Any' })
+            : variable.value
+        }`,
       });
     });
   }

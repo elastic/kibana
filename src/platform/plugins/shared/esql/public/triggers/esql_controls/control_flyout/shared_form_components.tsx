@@ -11,7 +11,7 @@ import React, { useCallback } from 'react';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
 import type { ESQLControlVariable } from '@kbn/esql-types';
-import { EsqlControlType } from '@kbn/esql-types';
+import { EsqlControlType, ESQLVariableType } from '@kbn/esql-types';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { TooltipWrapper } from '@kbn/visualization-utils';
 import {
@@ -397,6 +397,53 @@ export function ControlSelectionType({
           </EuiCallOut>
         </>
       ) : null}
+    </>
+  );
+}
+
+export function AllowAny({
+  allowAny,
+  variableType,
+  isDisabled,
+  onAllowAnyChange,
+}: {
+  allowAny: boolean;
+  variableType: ESQLVariableType;
+  isDisabled: boolean;
+  onAllowAnyChange: (allowAny: boolean) => void;
+}) {
+  return (
+    <>
+      <EuiSpacer size="m" />
+      <EuiFormRow
+        fullWidth
+        helpText={
+          isDisabled
+            ? i18n.translate('esql.flyout.allowAny.unsupportedHelpText', {
+                defaultMessage: 'Not supported where this variable is used in the query.',
+              })
+            : variableType === ESQLVariableType.FIELDS
+              ? i18n.translate('esql.flyout.allowAny.fieldsHelpText', {
+                  defaultMessage:
+                    'With no selection, the variable is removed from the STATS ... BY grouping.',
+                })
+              : i18n.translate('esql.flyout.allowAny.valuesHelpText', {
+                  defaultMessage:
+                    'With no selection, conditions on the variable match everything. Works with ==, IN, MV_CONTAINS and MV_INTERSECTS in a WHERE command.',
+                })
+        }
+      >
+        <EuiSwitch
+          compressed
+          label={i18n.translate('esql.flyout.allowAny.label', {
+            defaultMessage: 'Allow "Any"',
+          })}
+          checked={allowAny}
+          disabled={isDisabled}
+          onChange={(e) => onAllowAnyChange(e.target.checked)}
+          data-test-subj="esqlControlAllowAny"
+        />
+      </EuiFormRow>
     </>
   );
 }

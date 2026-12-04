@@ -211,8 +211,8 @@ export const CascadedDocumentsLayout = React.memo(
     const styles = useMemo(() => cascadedDocumentsStyles({ euiTheme }), [euiTheme]);
 
     const queryMeta = useMemo(() => {
-      return getESQLStatsQueryMeta(esqlQuery.esql);
-    }, [esqlQuery]);
+      return getESQLStatsQueryMeta(esqlQuery.esql, esqlVariables);
+    }, [esqlQuery, esqlVariables]);
 
     const statsCommandBeingOperatedOn = useMemo(() => {
       const parsedQuery = EsqlQuery.fromSrc(esqlQuery.esql);

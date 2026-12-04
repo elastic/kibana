@@ -66,6 +66,16 @@ function getMessageAndTypeFromId<K extends ErrorTypes>({
         type: 'warning',
         underlinedWarning: true,
       };
+    case 'anyParamUnsupported':
+      return {
+        message: i18n.translate('esqlLanguage.esql.validation.anyParamUnsupported', {
+          defaultMessage:
+            'The control of {name} allows "Any", which is not supported here. The query fails when nothing is selected.\n"Any" works with ==, IN, MV_CONTAINS and MV_INTERSECTS in WHERE, and as a STATS ... BY key.',
+          values: { name: out.name },
+        }),
+        type: 'warning',
+        underlinedWarning: true,
+      };
     case 'unknownIndex':
       return {
         message: i18n.translate('esqlLanguage.esql.validation.unknownIndex', {

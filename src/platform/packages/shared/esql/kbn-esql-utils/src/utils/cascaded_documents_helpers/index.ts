@@ -33,6 +33,7 @@ import type {
   ESQLProperNode,
 } from '@elastic/esql/types';
 import type { DataView } from '@kbn/data-views-plugin/public';
+import { ESQL_ANY_VALUE } from '@kbn/esql-types';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import type { FieldSummary } from '@kbn/esql-language/src/commands/registry/types';
 import { getUsedFields, getFieldTerminals, getFieldDefinitionFromArg } from '../esql_fields_utils';
@@ -103,9 +104,12 @@ const getStatsGroupingField = (
  * if a valid STATS command is found information about the group by fields and applied functions is returned.
  * This method will exclude queries contain commands that are not valid for the cascade experience,
  */
-export const getESQLStatsQueryMeta = (queryString: string): ESQLStatsQueryMeta => {
+export const getESQLStatsQueryMeta = (
+  queryString: string,
+  esqlVariables?: ESQLControlVariable[]
+): ESQLStatsQueryMeta => {
   try {
-    return computeESQLStatsQueryMeta(queryString);
+    return computeESQLStatsQueryMeta(queryString, esqlVariables);
   } catch (error) {
     // Unexpected AST/parse failures must not take down Discover (or other callers).
     // eslint-disable-next-line no-console
@@ -114,7 +118,16 @@ export const getESQLStatsQueryMeta = (queryString: string): ESQLStatsQueryMeta =
   }
 };
 
-const computeESQLStatsQueryMeta = (queryString: string): ESQLStatsQueryMeta => {
+// Elasticsearch drops a grouping key whose variable holds the "Any" value, so the results have no such group
+const isDroppedGroup = (group: FieldSummary, esqlVariables: ESQLControlVariable[] = []): boolean =>
+  Walker.params(group.arg).some((param) =>
+    esqlVariables.some(({ key, value }) => key === param.value && value === ESQL_ANY_VALUE)
+  );
+
+const computeESQLStatsQueryMeta = (
+  queryString: string,
+  esqlVariables?: ESQLControlVariable[]
+): ESQLStatsQueryMeta => {
   const groupByFields: ESQLStatsQueryMeta['groupByFields'] = [];
   const appliedFunctions: ESQLStatsQueryMeta['appliedFunctions'] = [];
 
@@ -141,7 +154,9 @@ const computeESQLStatsQueryMeta = (queryString: string): ESQLStatsQueryMeta => {
     return { groupByFields, appliedFunctions };
   }
 
-  const grouping = Object.values(summarizedStatsCommand.grouping);
+  const grouping = Object.values(summarizedStatsCommand.grouping).filter(
+    (group) => !isDroppedGroup(group, esqlVariables)
+  );
 
   for (let j = 0; j < grouping.length; j++) {
     const group = grouping[j];

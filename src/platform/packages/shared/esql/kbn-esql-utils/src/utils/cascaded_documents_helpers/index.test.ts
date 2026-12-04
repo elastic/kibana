@@ -183,6 +183,18 @@ describe('cascaded documents helpers utils', () => {
       }
     });
 
+    it('should leave out a group whose variable holds the "Any" value', () => {
+      const query = 'FROM kibana_sample_data_logs | STATS count = COUNT(*) BY ??field, clientip';
+      const getGroups = (value: string) =>
+        getESQLStatsQueryMeta(query, [
+          { key: 'field', value, type: ESQLVariableType.FIELDS },
+        ]).groupByFields.map(({ field }) => field);
+
+      expect(getGroups('machine.os')).toEqual(['??field', 'clientip']);
+      expect(getGroups('__ANY__')).toEqual(['clientip']);
+      expect(getESQLStatsQueryMeta(query).groupByFields).toHaveLength(2);
+    });
+
     it('should return a single group by field when a where command follows a single-group STATS', () => {
       const queryString = `
      FROM kibana_sample_data_logs

@@ -389,6 +389,129 @@ describe('ValueControlForm', () => {
       });
     });
 
+    describe('Allow "Any"', () => {
+      const renderValuesFlyout = (
+        props: Partial<React.ComponentProps<typeof ESQLControlsFlyout>>
+      ) =>
+        render(
+          <KibanaContextProvider services={services}>
+            <IntlProvider locale="en">
+              <ESQLControlsFlyout
+                {...defaultProps}
+                initialVariableType={ESQLVariableType.VALUES}
+                queryString="FROM foo | WHERE field =="
+                {...props}
+              />
+            </IntlProvider>
+          </KibanaContextProvider>
+        );
+
+      it('should be on for a new control, which starts with no selection', async () => {
+        const onSaveControl = jest.fn();
+        const { findByTestId } = renderValuesFlyout({ onSaveControl });
+
+        expect(await findByTestId('esqlControlAllowAny')).toBeChecked();
+        await findByTestId('esqlValuesPreviewStrings');
+        const saveButton = await findByTestId('saveEsqlControlsFlyoutButton');
+        await waitFor(() => expect(saveButton).not.toBeDisabled());
+        fireEvent.click(saveButton);
+
+        await waitFor(() => expect(onSaveControl).toHaveBeenCalled());
+        expect(onSaveControl.mock.calls[0][0]).toMatchObject({
+          allow_any: true,
+          selected_options: [],
+        });
+      });
+
+      it('should select the first value when it is turned off', async () => {
+        const onSaveControl = jest.fn();
+        const { findByTestId } = renderValuesFlyout({ onSaveControl });
+
+        fireEvent.click(await findByTestId('esqlControlAllowAny'));
+        await findByTestId('esqlValuesPreviewStrings');
+        const saveButton = await findByTestId('saveEsqlControlsFlyoutButton');
+        await waitFor(() => expect(saveButton).not.toBeDisabled());
+        fireEvent.click(saveButton);
+
+        await waitFor(() => expect(onSaveControl).toHaveBeenCalled());
+        const [savedState] = onSaveControl.mock.calls[0];
+        expect(savedState.selected_options).toEqual(['v1']);
+        expect('allow_any' in savedState).toBe(false);
+      });
+
+      it('should be off for an existing control and keep its selection when turned on', async () => {
+        const onSaveControl = jest.fn();
+        const initialState = {
+          ...DEFAULT_ESQL_OPTIONS_LIST_STATE,
+          selected_options: ['v2'],
+          variable_name: 'field',
+          variable_type: ESQLVariableType.VALUES,
+          esql_query: 'FROM foo | STATS BY field',
+          control_type: EsqlControlType.VALUES_FROM_QUERY,
+        } as OptionsListESQLControlState;
+        const { findByTestId } = renderValuesFlyout({ onSaveControl, initialState });
+
+        const allowAnySwitch = await findByTestId('esqlControlAllowAny');
+        expect(allowAnySwitch).not.toBeChecked();
+        fireEvent.click(allowAnySwitch);
+        await findByTestId('esqlValuesPreviewStrings');
+        const saveButton = await findByTestId('saveEsqlControlsFlyoutButton');
+        await waitFor(() => expect(saveButton).not.toBeDisabled());
+        fireEvent.click(saveButton);
+
+        await waitFor(() => expect(onSaveControl).toHaveBeenCalled());
+        expect(onSaveControl.mock.calls[0][0]).toMatchObject({
+          allow_any: true,
+          selected_options: ['v2'],
+        });
+      });
+
+      it('should be off and disabled when the variable is created where "Any" is not supported', async () => {
+        const onSaveControl = jest.fn();
+        const { findByTestId } = renderValuesFlyout({
+          onSaveControl,
+          queryString: 'FROM foo | WHERE field != ',
+          cursorPosition: { lineNumber: 1, column: 27 } as monaco.Position,
+        });
+
+        const allowAnySwitch = await findByTestId('esqlControlAllowAny');
+        expect(allowAnySwitch).not.toBeChecked();
+        expect(allowAnySwitch).toBeDisabled();
+        await findByTestId('esqlValuesPreviewStrings');
+        const saveButton = await findByTestId('saveEsqlControlsFlyoutButton');
+        await waitFor(() => expect(saveButton).not.toBeDisabled());
+        fireEvent.click(saveButton);
+
+        await waitFor(() => expect(onSaveControl).toHaveBeenCalled());
+        const [savedState] = onSaveControl.mock.calls[0];
+        expect(savedState.selected_options).toEqual(['v1']);
+        expect('allow_any' in savedState).toBe(false);
+      });
+
+      it('should be on when the variable is created where "Any" is supported', async () => {
+        const { findByTestId } = renderValuesFlyout({
+          queryString: 'FROM foo | WHERE field == ',
+          cursorPosition: { lineNumber: 1, column: 27 } as monaco.Position,
+        });
+
+        const allowAnySwitch = await findByTestId('esqlControlAllowAny');
+        expect(allowAnySwitch).toBeChecked();
+        expect(allowAnySwitch).not.toBeDisabled();
+      });
+
+      it('should not be offered for a time interval', async () => {
+        const { findByTestId, queryByTestId } = render(
+          <IntlProvider locale="en">
+            <KibanaContextProvider services={services}>
+              <ESQLControlsFlyout {...defaultProps} />
+            </KibanaContextProvider>
+          </IntlProvider>
+        );
+        await findByTestId('esqlControlSelectionType');
+        expect(queryByTestId('esqlControlAllowAny')).not.toBeInTheDocument();
+      });
+    });
+
     describe('Multi values type', () => {
       it('should default to "Values from a query" and enable the type dropdown for MULTI_VALUES', async () => {
         const { findByTestId } = render(
