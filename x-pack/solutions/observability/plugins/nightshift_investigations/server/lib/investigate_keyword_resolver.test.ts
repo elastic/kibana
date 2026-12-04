@@ -18,11 +18,22 @@ const origin = {
   external_conversation_id: 'slack:T1:C1:1.1',
 };
 
+const startedEvent = {
+  investigation_id: 'inv-1',
+  trigger_type: 'manual',
+  entry_point: 'slack',
+  subject_type: 'slack_thread',
+  is_follow_up: false,
+} as const;
+
 const setup = ({
   available = true,
-  open = jest
-    .fn()
-    .mockResolvedValue({ investigationId: 'inv-1', outcome: 'opened', release: jest.fn() }),
+  open = jest.fn().mockResolvedValue({
+    investigationId: 'inv-1',
+    outcome: 'opened',
+    startedEvent,
+    release: jest.fn(),
+  }),
 }: { available?: boolean; open?: jest.Mock } = {}) => {
   const emitter = jest.fn();
   const telemetry = { reportInvestigationStarted: jest.fn() };
@@ -129,9 +140,12 @@ describe('createInvestigateKeywordResolver', () => {
     async (outcome, emits, hasRelease) => {
       const release = jest.fn();
       const { run, emitter, telemetry } = setup({
-        open: jest
-          .fn()
-          .mockResolvedValue({ investigationId: 'inv-1', outcome, ...(emits ? { release } : {}) }),
+        open: jest.fn().mockResolvedValue({
+          investigationId: 'inv-1',
+          outcome,
+          startedEvent,
+          ...(emits ? { release } : {}),
+        }),
       });
 
       const resolved = await run('investigate checkout');
@@ -146,13 +160,7 @@ describe('createInvestigateKeywordResolver', () => {
             status: 'running',
           })
         );
-        expect(telemetry.reportInvestigationStarted).toHaveBeenCalledWith({
-          investigation_id: 'inv-1',
-          trigger_type: 'manual',
-          entry_point: 'slack',
-          subject_type: 'slack_thread',
-          is_follow_up: false,
-        });
+        expect(telemetry.reportInvestigationStarted).toHaveBeenCalledWith(startedEvent);
         await resolved?.release?.();
         expect(release).toHaveBeenCalledTimes(1);
       } else {

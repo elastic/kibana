@@ -30,7 +30,7 @@ interface InvestigateKeywordClient {
   ) => Promise<OpenedInvestigation>;
 }
 
-/** Opens an Investigation for a Slack mention that starts with `investigate`; any other mention stays an Ask. */
+/** Opens an Investigation for an `investigate` Slack mention, else stays an Ask; a thread already holding one is resolved by the agentic_investigations thread resolver first, so a keyword there continues it (closed included) as a plain turn. */
 export const createInvestigateKeywordResolver =
   ({
     getClient,
@@ -89,13 +89,7 @@ export const createInvestigateKeywordResolver =
       started_at: new Date().toISOString(),
       status: 'running',
     });
-    telemetry?.reportInvestigationStarted({
-      investigation_id: opened.investigationId,
-      trigger_type: 'manual',
-      entry_point: 'slack',
-      subject_type: subject.type,
-      is_follow_up: false,
-    });
+    telemetry?.reportInvestigationStarted(opened.startedEvent);
     logger.info(`Opened investigation "${opened.investigationId}" for ${subject.id}`);
     return {
       conversationId: opened.investigationId,
