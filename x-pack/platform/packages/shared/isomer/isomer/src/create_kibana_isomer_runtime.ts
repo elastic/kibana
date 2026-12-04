@@ -26,6 +26,8 @@ export type KibanaIsomerRuntime<THostContext = unknown> = IsomerRuntime<
  * wrap in the `.isomer` root, and the packs' `distillery` writes the CSS they use to the
  * document. Browser code must load it lazily, because the runtime imports `react-dom/server`.
  */
+// TODO(elastic/isomer#523): build on `@elastic/isomer-runtime/core`, with `html` and `snapshot`
+// passed in by server code, so browser code can import this eagerly.
 export const createKibanaIsomerRuntime = <THostContext = unknown>({
   react,
   ...options
