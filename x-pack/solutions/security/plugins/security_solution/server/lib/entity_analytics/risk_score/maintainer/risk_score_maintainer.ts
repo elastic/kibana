@@ -5,6 +5,10 @@
  * 2.0.
  */
 
+import { asSpaceId } from '@kbn/core-spaces-common';
+import { getPolicyRuleId } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
+import type { FindingRiskScope } from '../calculate_esql_risk_scores';
+import { convertRangeToISO } from '../tasks/helpers';
 import type { AnalyticsServiceSetup, Logger } from '@kbn/core/server';
 import type { AuditLogger } from '@kbn/security-plugin-types-server';
 import type { RegisterEntityMaintainerConfig } from '@kbn/entity-store/server';
@@ -157,6 +161,8 @@ export const createRiskScoreMaintainer = ({
       return status.state;
     },
     run: async ({
+      fakeRequest,
+      esClient: taskClient,
       status,
       crudClient,
       signal,
@@ -198,6 +204,44 @@ export const createRiskScoreMaintainer = ({
 
           const calculationRunId = uuidv4();
           const runNow = new Date().toISOString();
+          let findingScope: FindingRiskScope | undefined;
+          if (experimentalFeatures.aiPolicyFindingRisk) {
+            const spaceId = runContext.namespace;
+            const alerting = runContext.pluginsStart.alertingVTwo;
+            if (!alerting) throw new Error('Finding risk requires alerting v2');
+            const client = await alerting.getRulesClientWithRequestInSpace(
+              fakeRequest,
+              asSpaceId(spaceId)
+            );
+            const ruleId = getPolicyRuleId('tool-not-approved', spaceId);
+            const { items, errors } = await client.getRules([ruleId]);
+            if (errors.some(({ error }) => error.code !== 'RULE_NOT_FOUND')) {
+              throw new Error(
+                `Finding risk rule read failed: ${errors.map(({ error }) => error.code).join(', ')}`
+              );
+            }
+            if (items.length) {
+              await taskClient.search({
+                index: '.rule-events',
+                size: 0,
+                query: {
+                  bool: {
+                    filter: [{ term: { space_id: spaceId } }, { term: { 'rule.id': ruleId } }],
+                  },
+                },
+              });
+              const { start, end } = convertRangeToISO(runConfig.configuration.range);
+              findingScope = {
+                spaceId,
+                ruleId,
+                createdAt: items[0].created_at,
+                start,
+                end,
+                asOf: runNow,
+              };
+              logger.info(`Finding risk scoped rule and event reads passed for ${spaceId}`);
+            }
+          }
           const maintainerRunStartedAtMs = Date.now();
           const metricsTracker = createRunMetricsTracker();
           const runHealth = runHealthTracker.start();
@@ -314,6 +358,7 @@ export const createRiskScoreMaintainer = ({
                         runConfig,
                         calculationRunId,
                         runNow,
+                        findingScope,
                         instrumentation,
                         markStage: (stage) => runHealth.mark(`${entityType}.${stage}`),
                       }),
@@ -540,6 +585,7 @@ const executeEntityTypeRun = async ({
   runConfig,
   calculationRunId,
   runNow,
+  findingScope,
   markStage,
   instrumentation,
 }: {
@@ -557,6 +603,7 @@ const executeEntityTypeRun = async ({
   runConfig: LoadedRunConfig;
   calculationRunId: string;
   runNow: string;
+  findingScope?: FindingRiskScope;
   markStage: (stage: RiskScoreFrameworkStageSummary['name']) => void;
   instrumentation: RunInstrumentation;
 }): Promise<'success' | 'error' | 'aborted' | undefined> => {
@@ -708,6 +755,7 @@ const executeEntityTypeRun = async ({
         attributes: { 'entity_analytics.entity_type': entityType },
         cb: () =>
           runResolutionScoringStep({
+            findingScope: entityType === 'user' ? findingScope : undefined,
             esClient: runContext.esClient,
             crudClient,
             logger: runLogger,

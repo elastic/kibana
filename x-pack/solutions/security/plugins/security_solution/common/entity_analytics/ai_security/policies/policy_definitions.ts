@@ -11,6 +11,10 @@
  * of every action it evaluates. The rule's version is the policy's revision.
  */
 
+import { defaultRiskScoreBySeverity } from '../../../detection_engine/constants';
+
+const toolPolicySeverity = 'low' as const;
+
 export type AiPolicyId =
   | 'claude-code-outside-domain'
   | 'launch-outside-domain'
@@ -202,6 +206,7 @@ const getQueryParts = (id: AiPolicyId, space: string): PolicyQueryParts => {
           `| WHERE ${ENDPOINT_LAUNCH} OR event.action == "tool_result"`,
           '| EVAL source = CASE(process.ai_agent.name IS NOT NULL, "endpoint", "claude_code")',
           '| EVAL tool = CASE(source == "endpoint", TO_LOWER(process.ai_agent.name), "claude_code")',
+          `| EVAL severity = "${toolPolicySeverity}", risk_score = ${defaultRiskScoreBySeverity[toolPolicySeverity]}`,
           '| EVAL usable = tool IS NOT NULL AND tool != ""',
           `| EVAL action_key = CASE(source == "endpoint", CONCAT(host.id, "|", process.entity_id), ${CLAUDE_ACTION_KEY})`,
         ],
@@ -221,6 +226,10 @@ const getQueryParts = (id: AiPolicyId, space: string): PolicyQueryParts => {
           'host.name',
           'user.name',
           'tool',
+          'process.ai_agent.email',
+          'user.email',
+          'severity',
+          'risk_score',
         ],
       };
   }

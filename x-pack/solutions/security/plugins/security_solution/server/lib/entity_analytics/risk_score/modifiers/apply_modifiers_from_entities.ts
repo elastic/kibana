@@ -238,7 +238,10 @@ const v2RiskScoreDocFactory =
       inputs: score.risk_inputs.map((riskInput) => ({
         id: riskInput.id,
         index: riskInput.index,
-        description: `Alert from Rule: ${riskInput.rule_name ?? 'RULE_NOT_FOUND'}`,
+        description:
+          riskInput.category === 'policy_finding'
+            ? `Policy finding from ${riskInput.rule_name}`
+            : `Alert from Rule: ${riskInput.rule_name ?? 'RULE_NOT_FOUND'}`,
         category: RiskCategories.category_1,
         risk_score: riskInput.score,
         timestamp: riskInput.time,

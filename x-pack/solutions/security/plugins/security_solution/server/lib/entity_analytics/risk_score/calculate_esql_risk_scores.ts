@@ -315,6 +315,15 @@ export const getResolutionScoreESQLByIds = (
  * and without the run filter it would be scored again as a group of one, taking a slot under the
  * page's LIMIT from a current group.
  */
+export interface FindingRiskScope {
+  spaceId: string;
+  ruleId: string;
+  createdAt: string;
+  start: string;
+  end: string;
+  asOf: string;
+}
+
 export const getResolutionScoreESQLByRange = (
   entityType: EntityType,
   bounds: { lower?: string; upper: string },
@@ -322,7 +331,8 @@ export const getResolutionScoreESQLByRange = (
   sampleSize: number,
   pageSize: number,
   alertsIndex: string,
-  lookupIndex: string
+  lookupIndex: string,
+  findingScope?: FindingRiskScope
 ): string => {
   assertEsqlInterpolatableIds(
     [bounds.lower, bounds.upper, calculationRunId].filter(
@@ -339,6 +349,7 @@ export const getResolutionScoreESQLByRange = (
 
   return buildResolutionScoreESQL({
     entityType,
+    findingScope,
     // Alerts with no lookup row have a null run ID after the join, so this also drops them.
     membershipClause: `| WHERE calculation_run_id == "${escapeEsqlStringLiteral(
       calculationRunId
@@ -353,6 +364,7 @@ export const getResolutionScoreESQLByRange = (
 const buildResolutionScoreESQL = ({
   entityType,
   membershipClause,
+  findingScope,
   sampleSize,
   pageSize,
   alertsIndex,
@@ -361,6 +373,7 @@ const buildResolutionScoreESQL = ({
   entityType: EntityType;
   /** Filters joined alert rows down to the page's resolution groups. */
   membershipClause: string;
+  findingScope?: FindingRiskScope;
   sampleSize: number;
   pageSize: number;
   alertsIndex: string;
@@ -389,14 +402,45 @@ const buildResolutionScoreESQL = ({
   // happens for alerts that belong to the page's groups.
   // The alert timestamp is renamed before the join because lookup rows have their own
   // @timestamp, which would otherwise replace the alert's (and null it on unmatched rows).
-  const query = /* esql */ `
-  SET unmapped_fields="nullify";
-  FROM ${alertsIndex} METADATA _index
+  const nativeRows = `FROM ${alertsIndex} METADATA _index
     ${alertsWithEuidClause}
     ${fieldEvalsClause}
     ${euidEvalClause}
     ${storedEuidClause}
     | RENAME @timestamp as time
+    | KEEP entity_id, time, _index, kibana.alert.risk_score, kibana.alert.rule.name,
+           kibana.alert.rule.uuid, kibana.alert.uuid, event.kind`;
+  let source = nativeRows;
+  if (findingScope) {
+    const { ruleId, spaceId, createdAt, start, end, asOf } = findingScope;
+    assertEsqlInterpolatableIds([ruleId, spaceId, createdAt, start, end, asOf]);
+    const literal = (value: string) => `"${escapeEsqlStringLiteral(value)}"`;
+    const findings = `FROM .rule-events METADATA _index, _id
+      | WHERE space_id == ${literal(spaceId)} AND rule.id == ${literal(ruleId)}
+          AND @timestamp >= TO_DATETIME(${literal(
+            createdAt
+          )}) AND @timestamp <= TO_DATETIME(${literal(asOf)})
+          AND status IN ("breached", "recovered")
+      | EVAL ord = CONCAT(TO_STRING(TO_LONG(scheduled_timestamp)), "|", TO_STRING(TO_LONG(@timestamp)), "|", CASE(status == "recovered","1","0"), "|", _id)
+      | INLINE STATS winner = TOP(ord, 1, "desc") BY space_id, rule.id, group_hash
+      | WHERE ord == winner AND status == "breached"
+      | EVAL time = TO_DATETIME(TO_LONG(data.@timestamp)),
+             event.module = data.tool, user.email = COALESCE(data.process.ai_agent.email, data.user.email),
+             kibana.alert.risk_score = TO_DOUBLE(data.risk_score)
+      | WHERE time >= TO_DATETIME(${literal(start)}) AND time <= TO_DATETIME(${literal(end)})
+          AND kibana.alert.risk_score IS NOT NULL AND event.module IN ("cursor", "claude_code")
+          AND (${containsIdFilter})
+      ${euidEvalClause}
+      | WHERE entity_id IS NOT NULL
+      | EVAL kibana.alert.rule.name = rule.id, kibana.alert.rule.uuid = rule.id,
+             kibana.alert.uuid = _id, event.kind = "policy_finding"
+      | KEEP entity_id, time, _index, kibana.alert.risk_score, kibana.alert.rule.name,
+             kibana.alert.rule.uuid, kibana.alert.uuid, event.kind`;
+    source = `FROM (${nativeRows}), (${findings})`;
+  }
+  const query = /* esql */ `
+  SET unmapped_fields="nullify";
+  ${source}
     | LOOKUP JOIN ${lookupIndex} ON entity_id
     ${membershipClause}
     | RENAME kibana.alert.risk_score as risk_score,
