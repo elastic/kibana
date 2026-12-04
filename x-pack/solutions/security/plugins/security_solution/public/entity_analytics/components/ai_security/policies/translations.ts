@@ -130,6 +130,11 @@ export const FLYOUT_ACTION = i18n.translate(`${ID}.flyoutAction`, { defaultMessa
 export const FLYOUT_REVISION = i18n.translate(`${ID}.flyoutRevision`, {
   defaultMessage: 'The policy revision that raised it',
 });
+export const FLYOUT_MATCH_REVISION = (version: number) =>
+  i18n.translate(`${ID}.flyoutMatchRevision`, {
+    defaultMessage: 'Latest match at revision {version}',
+    values: { version },
+  });
 export const FLYOUT_RECORD_MISSING = i18n.translate(`${ID}.flyoutRecordMissing`, {
   defaultMessage: 'The source record is no longer there, or you cannot read it.',
 });

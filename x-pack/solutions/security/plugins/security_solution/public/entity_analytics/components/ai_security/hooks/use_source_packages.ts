@@ -8,9 +8,11 @@
 import { useMemo } from 'react';
 import type { PackageListItem } from '@kbn/fleet-plugin/common';
 import { useGetPackagesQuery } from '@kbn/fleet-plugin/public';
+import { useKibana } from '../../../../common/lib/kibana';
 import { SOURCE_PACKAGE_NAMES } from '../components/source_badge_config';
+import { AI_SECURITY_SOURCES } from '../queries/source_queries';
 
-/** The Fleet packages behind the sources the page names, by package name, for their icons. */
+/** The Fleet packages behind the sources the page names, by package name. */
 export const useSourcePackages = (): ReadonlyMap<string, PackageListItem> => {
   const { data } = useGetPackagesQuery({ prerelease: true });
   return useMemo(
@@ -22,4 +24,17 @@ export const useSourcePackages = (): ReadonlyMap<string, PackageListItem> => {
       ),
     [data]
   );
+};
+
+/** The overview of a package found in the Fleet catalogue, in the current space. */
+export const useSourceIntegrationUrl = (): ((source: string) => string | undefined) => {
+  const { application } = useKibana().services;
+  const packages = useSourcePackages();
+  return (source) => {
+    const packageName = AI_SECURITY_SOURCES.find((name) => name === source);
+    const integration = packageName && packages.get(packageName);
+    return integration
+      ? application.getUrlForApp('integrations', { path: `/detail/${integration.name}/overview` })
+      : undefined;
+  };
 };

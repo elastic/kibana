@@ -47,7 +47,7 @@ export const AiPolicyFlyout = ({ policyId, revision }: AiPolicyFlyoutProps) => {
   const [standaloneFinding, setStandaloneFinding] = useState<PolicyFinding>();
   const lookupId = openingFinding?.conversationId ?? openingFinding?.processEntityId ?? '';
   const session = useSessionById(lookupId);
-  const { openAiAgentSessionFlyout } = useFlyoutApi();
+  const { openAiAgentSessionFlyoutAsChild } = useFlyoutApi();
   const { data: sessionData, isSuccess: sessionRead, isError: sessionError } = session;
 
   useEffect(() => {
@@ -56,16 +56,17 @@ export const AiPolicyFlyout = ({ policyId, revision }: AiPolicyFlyoutProps) => {
     const record = findSessionOfFinding(openingFinding, candidate ? [candidate] : []);
     setOpeningFinding(undefined);
     if (record) {
-      openAiAgentSessionFlyout({
+      openAiAgentSessionFlyoutAsChild({
         sessionId: record.id,
         entityName: getAgentDisplayName(record.agentName),
         scopeId: AI_SECURITY_SCOPE_ID,
         actionKey: openingFinding.actionKey,
+        initialFinding: openingFinding,
       });
     } else {
       setStandaloneFinding(openingFinding);
     }
-  }, [openingFinding, lookupId, sessionRead, sessionError, sessionData, openAiAgentSessionFlyout]);
+  }, [openingFinding, lookupId, sessionRead, sessionError, sessionData, openAiAgentSessionFlyoutAsChild]);
 
   if (isLoading) {
     return (

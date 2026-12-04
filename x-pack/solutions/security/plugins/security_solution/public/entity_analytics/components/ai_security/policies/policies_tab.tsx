@@ -32,6 +32,7 @@ import { usePolicies, usePolicyCoverage, usePolicyFindings } from '../hooks/use_
 import { useOpenPolicy } from './policy_focus';
 import type { PolicyState } from './policies_api';
 import { PolicyMetadata } from './policy_metadata';
+import { policyConditionSummary } from './policy_condition';
 import { POLICIES_TEST_IDS } from './test_ids';
 import * as i18n from './translations';
 
@@ -77,7 +78,7 @@ const PolicyRow = ({
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiText size="s" color="subdued">
-        {definition.purpose}
+        {policyConditionSummary(definition)}
       </EuiText>
       <EuiSpacer size="xs" />
       <PolicyMetadata definition={definition} rule={rule}>

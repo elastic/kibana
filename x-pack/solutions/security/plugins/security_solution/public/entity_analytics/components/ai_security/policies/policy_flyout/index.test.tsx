@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { I18nProvider } from '@kbn/i18n-react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { useFlyoutApi } from '../../../../../flyout_v2/use_flyout_api';
@@ -19,7 +20,7 @@ import {
 } from '../../hooks/use_policies';
 import { useSessionById } from '../../hooks/use_scoped_sessions';
 import type { PolicyRule } from '../policies_api';
-import { AiPolicyFlyout } from './index';
+import { AiPolicyFlyout } from '.';
 
 jest.mock('../../../../../flyout_v2/use_flyout_api', () => ({ useFlyoutApi: jest.fn() }));
 jest.mock('../../../../../common/lib/kibana', () => ({ useKibana: jest.fn() }));
@@ -60,7 +61,7 @@ const finding: PolicyFinding = {
   conversationId: 'conversation-1',
 };
 const preview = jest.fn();
-const openAiAgentSessionFlyout = jest.fn();
+const openAiAgentSessionFlyoutAsChild = jest.fn();
 const get = jest.fn();
 
 beforeEach(() => {
@@ -75,7 +76,9 @@ beforeEach(() => {
     .mockReturnValue({ services: { http: { get } } } as unknown as ReturnType<typeof useKibana>);
   jest
     .mocked(useFlyoutApi)
-    .mockReturnValue({ openAiAgentSessionFlyout } as unknown as ReturnType<typeof useFlyoutApi>);
+    .mockReturnValue({ openAiAgentSessionFlyoutAsChild } as unknown as ReturnType<
+      typeof useFlyoutApi
+    >);
   jest.mocked(usePolicies).mockReturnValue({
     policies: [{ policyId, rule, approved: ['example.org'] }],
     publish: { isLoading: false },
@@ -85,7 +88,25 @@ beforeEach(() => {
   } as unknown as ReturnType<typeof usePolicyFindings>);
   jest.mocked(usePolicyPreview).mockReturnValue({
     mutate: preview,
-    data: { counts: { match: 2, approved: 3, cannot_evaluate: 4 }, actions: [], truncated: false },
+    variables: { policyId, approved: ['example.net'] },
+    data: {
+      counts: { match: 2, approved: 3, cannot_evaluate: 4 },
+      actions: [
+        {
+          actionKey: 'evaluated',
+          evaluation: 'match',
+          source: 'claude_code',
+          domain: 'example.org',
+        },
+        {
+          actionKey: 'missing',
+          evaluation: 'cannot_evaluate',
+          source: 'claude_code',
+          domain: 'invalid',
+        },
+      ],
+      truncated: false,
+    },
   } as unknown as ReturnType<typeof usePolicyPreview>);
   jest.mocked(usePolicyRevision).mockImplementation(
     (_policy, revision) =>
@@ -114,7 +135,9 @@ const renderPolicy = (revision?: number) =>
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <AiPolicyFlyout policyId={policyId} revision={revision} />
+      <I18nProvider>
+        <AiPolicyFlyout policyId={policyId} revision={revision} />
+      </I18nProvider>
     </QueryClientProvider>
   );
 
@@ -135,6 +158,13 @@ it('shows the policy state, approved values, preview counts, revisions and group
   expect(screen.getByText('Would match: 2')).toBeInTheDocument();
   expect(screen.getByText('Approved: 3')).toBeInTheDocument();
   expect(screen.getByText("Couldn't evaluate: 4")).toBeInTheDocument();
+  expect(screen.getAllByText('user.email')).toHaveLength(2);
+  expect(screen.getAllByText('Outside approved domains')).toHaveLength(2);
+  expect(screen.getByText('example.net')).toBeInTheDocument();
+  expect(screen.getByTestId('aiSecurityPreview-cannot_evaluate')).toHaveTextContent(
+    'Cannot evaluate'
+  );
+  expect(screen.queryByText('invalid')).not.toBeInTheDocument();
   await screen.findByRole('option', { name: /^Revision 1/ });
 });
 
@@ -145,7 +175,9 @@ it('selects an older revision without changing the current editor', async () => 
   expect(
     screen.getByText(/Approved values at revision 1: old.example.org/, { selector: 'p' })
   ).toBeInTheDocument();
-  expect(screen.getByText('example.org')).toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: /Remove example\.org from selection/ })
+  ).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Publish' })).toBeDisabled();
 });
 
@@ -163,7 +195,7 @@ it('looks up the session on Open and passes the exact action key', async () => {
   expect(useSessionById).toHaveBeenCalledWith('');
   fireEvent.click(screen.getByRole('button', { name: 'Open Bash call' }));
   expect(useSessionById).toHaveBeenCalledWith('conversation-1');
-  expect(openAiAgentSessionFlyout).toHaveBeenCalledWith(
+  expect(openAiAgentSessionFlyoutAsChild).toHaveBeenCalledWith(
     expect.objectContaining({
       sessionId: 'conversation-1',
       actionKey: 'call-1',
@@ -195,6 +227,6 @@ it('opens the evidence when a launch lookup returns a different host', async () 
   fireEvent.click(screen.getByRole('button', { name: 'Open Launch · cursor' }));
   expect(useSessionById).toHaveBeenCalledWith('process-1');
   await waitFor(() => expect(screen.getByText('Finding evidence')).toBeInTheDocument());
-  expect(openAiAgentSessionFlyout).not.toHaveBeenCalled();
+  expect(openAiAgentSessionFlyoutAsChild).not.toHaveBeenCalled();
   await screen.findByRole('option', { name: /^Revision 1/ });
 });

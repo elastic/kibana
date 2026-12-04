@@ -23,14 +23,24 @@ import {
 import type { PolicyPreviewResponse } from '../../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { usePolicyPreview } from '../../hooks/use_policies';
 import type { PolicyRule, PolicyState } from '../policies_api';
+import { OBSERVED_VALUE, ObservedPolicyValue, PolicyCondition } from '../policy_condition';
 import { POLICIES_TEST_IDS } from '../test_ids';
 import * as i18n from '../translations';
 
 const same = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
 
-const PreviewResult = ({ preview }: { preview: PolicyPreviewResponse }) => (
+const PreviewResult = ({
+  definition,
+  approved,
+  preview,
+}: {
+  definition: AiPolicyDefinition;
+  approved: readonly string[];
+  preview: PolicyPreviewResponse;
+}) => (
   <>
+    <PolicyCondition definition={definition} approved={approved.join(', ') || i18n.NONE} />
     <EuiText size="xs" color="subdued">
       {i18n.PREVIEW_WINDOW}
     </EuiText>
@@ -54,7 +64,12 @@ const PreviewResult = ({ preview }: { preview: PolicyPreviewResponse }) => (
             <EuiText size="xs" color="subdued" key={`${evaluation}-${action.actionKey}`}>
               {action.time ? new Date(action.time).toLocaleString() : '-'} ·{' '}
               {action.toolName ?? action.tool ?? ''}{' '}
-              {action.account ? i18n.THROUGH_ACCOUNT(action.account) : ''}
+              {action.account ? i18n.THROUGH_ACCOUNT(action.account) : ''} ·{' '}
+              {i18n.SOURCE_NAME(action.source)} · {OBSERVED_VALUE}{' '}
+              <ObservedPolicyValue
+                value={action[definition.valueKind]}
+                cannotEvaluate={evaluation === 'cannot_evaluate'}
+              />
             </EuiText>
           ))}
       </div>
@@ -88,19 +103,24 @@ export const ApprovedValues = ({
         <h3>{i18n.EDIT_VALUES}</h3>
       </EuiTitle>
       <EuiSpacer size="s" />
-      <EuiComboBox
-        fullWidth
-        aria-label={definition.valuesLabel}
-        placeholder={
-          definition.valueKind === 'domain'
-            ? i18n.VALUES_PLACEHOLDER_DOMAIN
-            : i18n.VALUES_PLACEHOLDER_TOOL
+      <PolicyCondition
+        definition={definition}
+        approved={
+          <EuiComboBox
+            fullWidth
+            aria-label={definition.valuesLabel}
+            placeholder={
+              definition.valueKind === 'domain'
+                ? i18n.VALUES_PLACEHOLDER_DOMAIN
+                : i18n.VALUES_PLACEHOLDER_TOOL
+            }
+            selectedOptions={options}
+            onCreateOption={(value) => setValues([...edited, value])}
+            onChange={(selected) => setValues(selected.map(({ label }) => label))}
+            noSuggestions
+            data-test-subj={POLICIES_TEST_IDS.values(definition.id)}
+          />
         }
-        selectedOptions={options}
-        onCreateOption={(value) => setValues([...edited, value])}
-        onChange={(selected) => setValues(selected.map(({ label }) => label))}
-        noSuggestions
-        data-test-subj={POLICIES_TEST_IDS.values(definition.id)}
       />
       <EuiSpacer size="s" />
       <EuiFlexGroup gutterSize="s" responsive={false} alignItems="center">
@@ -108,7 +128,12 @@ export const ApprovedValues = ({
           <EuiButton
             size="s"
             isLoading={preview.isLoading}
-            onClick={() => preview.mutate({ policyId: definition.id, approved: edited })}
+            onClick={() =>
+              preview.mutate({
+                policyId: definition.id,
+                approved: normalisePolicyValues(definition.valueKind, edited),
+              })
+            }
             data-test-subj={POLICIES_TEST_IDS.preview(definition.id)}
           >
             {i18n.PREVIEW_BUTTON}
@@ -142,10 +167,14 @@ export const ApprovedValues = ({
       </EuiFlexGroup>
       {preview.isError && <KbnDangerCallout announceOnMount title={i18n.PREVIEW_ERROR} />}
       {publishError && <KbnDangerCallout announceOnMount title={i18n.PUBLISH_ERROR} />}
-      {preview.data && (
+      {preview.data && preview.variables && (
         <>
           <EuiSpacer size="s" />
-          <PreviewResult preview={preview.data} />
+          <PreviewResult
+            definition={definition}
+            approved={preview.variables.approved}
+            preview={preview.data}
+          />
         </>
       )}
     </section>

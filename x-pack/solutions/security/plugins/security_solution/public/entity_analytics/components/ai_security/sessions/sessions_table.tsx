@@ -139,66 +139,6 @@ export const SessionsTable = memo(
           ),
         },
         {
-          name: COLUMN_DETECTION,
-          width: '26%',
-          truncateText: true,
-          render: ({ detection }: SessionListRow) =>
-            detection ? (
-              <EuiFlexGroup
-                direction="column"
-                gutterSize="xs"
-                responsive={false}
-                css={{ minWidth: 0, padding: '4px 0' }}
-              >
-                <EuiFlexItem grow={false}>
-                  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
-                    <EuiFlexItem grow={false}>
-                      <DetectionSeverityBadge severity={detection.severity} />
-                    </EuiFlexItem>
-                    <EuiFlexItem css={{ minWidth: 0 }}>
-                      <EuiText
-                        size="s"
-                        className="eui-textTruncate"
-                        title={detection.evidence ?? detection.rule}
-                        data-test-subj="aiSecuritySessionsWhy"
-                      >
-                        {/* What happened and the command lead. The rule that fired is second. */}
-                        <strong>{detection.evidence ?? getShortRuleName(detection.rule)}</strong>
-                      </EuiText>
-                    </EuiFlexItem>
-                    {detection.alertCount > 1 && (
-                      <EuiFlexItem grow={false}>
-                        <EuiBadge color="hollow">
-                          {WHY_MORE_ALERTS(detection.alertCount - 1)}
-                        </EuiBadge>
-                      </EuiFlexItem>
-                    )}
-                    {detection.openAlerts === 0 && (
-                      <EuiFlexItem grow={false}>
-                        <EuiBadge color="default">{WHY_CLOSED}</EuiBadge>
-                      </EuiFlexItem>
-                    )}
-                  </EuiFlexGroup>
-                </EuiFlexItem>
-                {detection.evidence && (
-                  <EuiFlexItem grow={false}>
-                    <EuiText
-                      size="xs"
-                      color="subdued"
-                      className="eui-textTruncate"
-                      title={detection.rule}
-                      data-test-subj="aiSecuritySessionsEvidence"
-                    >
-                      {getShortRuleName(detection.rule)}
-                    </EuiText>
-                  </EuiFlexItem>
-                )}
-              </EuiFlexGroup>
-            ) : (
-              <EmptyReason text={NO_ALERT_IN_SESSION} />
-            ),
-        },
-        {
           name: COLUMN_AGENT,
           width: '22%',
           truncateText: true,
@@ -284,6 +224,66 @@ export const SessionsTable = memo(
           ),
         },
         {
+          name: COLUMN_DETECTION,
+          width: '26%',
+          truncateText: true,
+          render: ({ detection }: SessionListRow) =>
+            detection ? (
+              <EuiFlexGroup
+                direction="column"
+                gutterSize="xs"
+                responsive={false}
+                css={{ minWidth: 0, padding: '4px 0' }}
+              >
+                <EuiFlexItem grow={false}>
+                  <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap={false}>
+                    <EuiFlexItem grow={false}>
+                      <DetectionSeverityBadge severity={detection.severity} />
+                    </EuiFlexItem>
+                    <EuiFlexItem css={{ minWidth: 0 }}>
+                      <EuiText
+                        size="s"
+                        className="eui-textTruncate"
+                        title={detection.evidence ?? detection.rule}
+                        data-test-subj="aiSecuritySessionsWhy"
+                      >
+                        {/* What happened and the command lead. The rule that fired is second. */}
+                        <strong>{detection.evidence ?? getShortRuleName(detection.rule)}</strong>
+                      </EuiText>
+                    </EuiFlexItem>
+                    {detection.alertCount > 1 && (
+                      <EuiFlexItem grow={false}>
+                        <EuiBadge color="hollow">
+                          {WHY_MORE_ALERTS(detection.alertCount - 1)}
+                        </EuiBadge>
+                      </EuiFlexItem>
+                    )}
+                    {detection.openAlerts === 0 && (
+                      <EuiFlexItem grow={false}>
+                        <EuiBadge color="default">{WHY_CLOSED}</EuiBadge>
+                      </EuiFlexItem>
+                    )}
+                  </EuiFlexGroup>
+                </EuiFlexItem>
+                {detection.evidence && (
+                  <EuiFlexItem grow={false}>
+                    <EuiText
+                      size="xs"
+                      color="subdued"
+                      className="eui-textTruncate"
+                      title={detection.rule}
+                      data-test-subj="aiSecuritySessionsEvidence"
+                    >
+                      {getShortRuleName(detection.rule)}
+                    </EuiText>
+                  </EuiFlexItem>
+                )}
+              </EuiFlexGroup>
+            ) : (
+              <EmptyReason text={NO_ALERT_IN_SESSION} />
+            ),
+        },
+        {
           name: COLUMN_FIRST_PROMPT,
           width: '16%',
           truncateText: true,
@@ -310,7 +310,7 @@ export const SessionsTable = memo(
         },
         {
           name: COLUMN_COMMANDS,
-          width: '7%',
+          width: '90px',
           render: ({ session }: SessionListRow) =>
             session.commands === undefined ? (
               <span>{'-'}</span>

@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { EuiCard, EuiFlexGroup, EuiFlexItem, EuiHealth, EuiTitle } from '@elastic/eui';
-import { useKibana } from '../../../../common/lib/kibana';
+import { useSourceIntegrationUrl } from '../hooks/use_source_packages';
 import type { AiSecuritySource } from '../queries/source_queries';
 import { AI_SECURITY_SOURCES } from '../queries/source_queries';
 import {
@@ -38,7 +38,7 @@ export interface IntegrationCardsProps {
 
 /** The three integrations that feed the page, what each adds, and whether this space has data from it. */
 export const IntegrationCards = ({ sendingData }: IntegrationCardsProps) => {
-  const { application } = useKibana().services;
+  const integrationUrl = useSourceIntegrationUrl();
   return (
     <div data-test-subj={INTEGRATION_CARDS_TEST_ID}>
       <EuiTitle size="xs">
@@ -49,6 +49,7 @@ export const IntegrationCards = ({ sendingData }: IntegrationCardsProps) => {
           const { name } = SOURCE_CONFIG[source];
           const adds = SOURCE_ADDS[source];
           const sending = sendingData.get(source);
+          const href = integrationUrl(source);
           return (
             <EuiFlexItem key={source} css={{ minWidth: 260 }}>
               <EuiCard
@@ -58,9 +59,7 @@ export const IntegrationCards = ({ sendingData }: IntegrationCardsProps) => {
                 icon={<SourceIcon source={source} size="l" />}
                 title={name}
                 description={adds}
-                href={application.getUrlForApp('integrations', {
-                  path: `/detail/${source}/overview`,
-                })}
+                href={href}
                 footer={
                   sending === undefined ? undefined : (
                     <EuiHealth color={sending ? 'success' : 'subdued'} textSize="xs">
@@ -68,7 +67,7 @@ export const IntegrationCards = ({ sendingData }: IntegrationCardsProps) => {
                     </EuiHealth>
                   )
                 }
-                aria-label={`${name}. ${OPEN_INTEGRATION}`}
+                aria-label={href ? `${name}. ${OPEN_INTEGRATION}` : undefined}
                 data-test-subj={`aiSecurityIntegrationCard-${source}`}
               />
             </EuiFlexItem>

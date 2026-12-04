@@ -25,8 +25,10 @@ import {
   getPolicy,
 } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
-import { useFindingEvidence } from '../hooks/use_policies';
+import { useFindingEvidence, usePolicyRevision } from '../hooks/use_policies';
 import { FindingRiskBadge } from './finding_risk_badge';
+import type { PolicyRule } from './policies_api';
+import { PolicyCondition } from './policy_condition';
 import * as i18n from './translations';
 
 export const FINDING_FLYOUT_TEST_ID = 'aiSecurityFindingFlyout';
@@ -52,15 +54,63 @@ const pickCommand = (source: Record<string, unknown> | undefined): string | unde
   return candidates.find((value): value is string => typeof value === 'string' && value !== '');
 };
 
+const FindingPolicyCondition = ({
+  finding,
+  snapshot,
+  isLoading,
+}: {
+  finding: PolicyFinding;
+  snapshot: PolicyRule | undefined;
+  isLoading: boolean;
+}) => {
+  const policy = getPolicy(finding.policyId);
+  // The finding carries the observed value from its newest breach.
+  const hasLaterBreach = finding.latestRevision > finding.revision;
+  const laterRevision = usePolicyRevision(
+    finding.policyId,
+    hasLaterBreach ? finding.latestRevision : undefined
+  );
+  const evaluatedRevision = hasLaterBreach ? finding.latestRevision : finding.revision;
+  const evaluatedSnapshot = hasLaterBreach ? laterRevision.data : snapshot;
+  const isEvaluatedSnapshotLoading = hasLaterBreach ? laterRevision.isLoading : isLoading;
+  if (!policy) return null;
+  return (
+    <>
+      <EuiTitle size="xs">
+        <h3>{i18n.FLYOUT_MATCH_REVISION(evaluatedRevision)}</h3>
+      </EuiTitle>
+      <EuiSpacer size="s" />
+      <PolicyCondition
+        definition={policy}
+        approved={
+          isEvaluatedSnapshotLoading ? (
+            <EuiLoadingSpinner size="m" />
+          ) : evaluatedSnapshot ? (
+            getApprovedFromTags(evaluatedSnapshot.metadata.tags).join(', ') || i18n.NONE
+          ) : (
+            i18n.FLYOUT_SNAPSHOT_MISSING
+          )
+        }
+        observation={{ source: finding.source, value: finding[policy.valueKind] }}
+      />
+      <EuiSpacer size="l" />
+    </>
+  );
+};
+
 /** The action a finding is on, from the source record its rule event names, and the policy at the revision that raised it. */
 export const FindingEvidence = ({ finding }: { finding: PolicyFinding }) => {
   const policy = getPolicy(finding.policyId);
   const { record, revision } = useFindingEvidence(finding);
   const command = pickCommand(record.data?.source);
   const snapshot = revision.data?.snapshot;
-  const approved = getApprovedFromTags(snapshot?.metadata.tags);
   return (
     <>
+      <FindingPolicyCondition
+        finding={finding}
+        snapshot={snapshot}
+        isLoading={revision.isLoading}
+      />
       <EuiTitle size="xs">
         <h3>{i18n.FLYOUT_ACTION}</h3>
       </EuiTitle>
@@ -139,7 +189,7 @@ export const FindingEvidence = ({ finding }: { finding: PolicyFinding }) => {
               { title: 'Revision', description: String(snapshot.version) },
               {
                 title: policy?.valuesLabel ?? 'Approved',
-                description: approved.join(', ') || 'None',
+                description: getApprovedFromTags(snapshot.metadata.tags).join(', ') || i18n.NONE,
               },
               {
                 title: 'Reads every',

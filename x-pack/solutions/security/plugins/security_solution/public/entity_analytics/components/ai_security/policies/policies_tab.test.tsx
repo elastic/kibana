@@ -60,10 +60,16 @@ it('lists each policy once with its state, coverage and findings, and opens it b
     AI_POLICIES.length
   );
 
-  AI_POLICIES.forEach(({ id, name, purpose, severity }) => {
+  AI_POLICIES.forEach(({ id, name, valueKind, severity }) => {
     const row = within(screen.getByTestId(POLICIES_TEST_IDS.row(id)));
     expect(row.getByRole('button', { name })).toBeInTheDocument();
-    expect(row.getByText(purpose)).toBeInTheDocument();
+    expect(
+      row.getByText(
+        valueKind === 'domain'
+          ? 'Recorded account domain outside approved domains'
+          : 'AI tool outside approved tools'
+      )
+    ).toBeInTheDocument();
     expect(row.getByText(`Severity: ${severity}`)).toBeInTheDocument();
     expect(row.getByText(/Revision 2/)).toBeInTheDocument();
     expect(row.getByText(/Last ran/)).toBeInTheDocument();

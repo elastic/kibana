@@ -9,6 +9,7 @@ import React, { useMemo } from 'react';
 import {
   EuiBasicTable,
   EuiHealth,
+  EuiLink,
   EuiLoadingSpinner,
   EuiText,
   EuiTitle,
@@ -22,6 +23,8 @@ import {
 } from '../../../../../common/entity_analytics/ai_security/sessions/source_capabilities';
 import { useSessionsRead } from '../hooks/use_session_summaries';
 import { useSourceData, type SourceProbe } from '../hooks/use_source_data';
+
+import { useSourceIntegrationUrl } from '../hooks/use_source_packages';
 
 const ID = 'xpack.securitySolution.entityAnalytics.aiSecurity.sourcesTab';
 const t = (id: string, defaultMessage: string) => i18n.translate(`${ID}.${id}`, { defaultMessage });
@@ -53,6 +56,7 @@ type SourceRow = Readonly<{
  * cannot. Whether the session list is read from the sources or from stored summaries is said above the table.
  */
 export const SourcesTab = () => {
+  const integrationUrl = useSourceIntegrationUrl();
   const read = useSessionsRead();
   const probes = useSourceData();
   const stored = read.data?.mode === 'stored';
@@ -85,7 +89,16 @@ export const SourcesTab = () => {
   const columns: Array<EuiBasicTableColumn<SourceRow>> = [
     {
       name: t('column.source', 'Source'),
-      render: ({ capabilities }: SourceRow) => <strong>{capabilities.label}</strong>,
+      render: ({ capabilities }: SourceRow) => {
+        const href = integrationUrl(capabilities.source);
+        return href ? (
+          <EuiLink href={href}>
+            <strong>{capabilities.label}</strong>
+          </EuiLink>
+        ) : (
+          <strong>{capabilities.label}</strong>
+        );
+      },
       width: '14%',
     },
     {

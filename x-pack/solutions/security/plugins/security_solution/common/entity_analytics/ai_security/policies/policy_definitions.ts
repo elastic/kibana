@@ -23,6 +23,13 @@ export type PolicyValueKind = 'domain' | 'tool';
 
 export type PolicySourceId = 'claude_code' | 'endpoint';
 
+type PolicyMatchInput = { readonly field: string } | { readonly value: string };
+
+const CLAUDE_ACCOUNT = 'user.email';
+const ENDPOINT_ACCOUNT = 'process.ai_agent.email';
+const ENDPOINT_TOOL = 'process.ai_agent.name';
+const CLAUDE_TOOL = 'claude_code';
+
 export interface AiPolicyDefinition {
   readonly id: AiPolicyId;
   readonly name: string;
@@ -31,6 +38,7 @@ export interface AiPolicyDefinition {
   readonly valueKind: PolicyValueKind;
   /** The sources the policy reads, as the Policies tab names them. */
   readonly sources: readonly PolicySourceId[];
+  readonly matchInputs: Readonly<Partial<Record<PolicySourceId, PolicyMatchInput>>>;
   /** What one action is, for this policy. */
   readonly unit: 'tool call' | 'launch' | 'tool call or launch';
   /** What the approved values are called on the page. */
@@ -58,6 +66,7 @@ export const AI_POLICIES: readonly AiPolicyDefinition[] = [
       'A Claude Code tool call, whether it succeeded or failed, made through an account whose email domain is not approved.',
     valueKind: 'domain',
     sources: ['claude_code'],
+    matchInputs: { claude_code: { field: CLAUDE_ACCOUNT } },
     unit: 'tool call',
     valuesLabel: 'Approved domains',
     defaultApproved: ['example.org'],
@@ -70,6 +79,7 @@ export const AI_POLICIES: readonly AiPolicyDefinition[] = [
       'An AI tool Elastic Defend saw launched through an account whose email domain is not approved.',
     valueKind: 'domain',
     sources: ['endpoint'],
+    matchInputs: { endpoint: { field: ENDPOINT_ACCOUNT } },
     unit: 'launch',
     valuesLabel: 'Approved domains',
     defaultApproved: ['example.org'],
@@ -82,6 +92,7 @@ export const AI_POLICIES: readonly AiPolicyDefinition[] = [
       'An AI tool launched on a machine, or a Claude Code tool call, where the tool is not on the approved list.',
     valueKind: 'tool',
     sources: ['endpoint', 'claude_code'],
+    matchInputs: { endpoint: { field: ENDPOINT_TOOL }, claude_code: { value: CLAUDE_TOOL } },
     unit: 'tool call or launch',
     valuesLabel: 'Approved tools',
     defaultApproved: ['claude_code'],
@@ -180,7 +191,7 @@ const getQueryParts = (id: AiPolicyId, space: string): PolicyQueryParts => {
         source: [
           CLAUDE_CODE_FROM(space),
           '| WHERE event.action == "tool_result"',
-          ...emailParts('user.email'),
+          ...emailParts(CLAUDE_ACCOUNT),
           `| EVAL action_key = ${CLAUDE_ACTION_KEY}`,
           '| EVAL source = "claude_code"',
           ...riskEvals(id, '"claude_code"'),
@@ -208,7 +219,7 @@ const getQueryParts = (id: AiPolicyId, space: string): PolicyQueryParts => {
         source: [
           ENDPOINT_FROM(space),
           `| WHERE ${ENDPOINT_LAUNCH}`,
-          ...emailParts('process.ai_agent.email'),
+          ...emailParts(ENDPOINT_ACCOUNT),
           '| EVAL action_key = CONCAT(host.id, "|", process.entity_id)',
           '| EVAL source = "endpoint"',
           ...riskEvals(id, 'TO_LOWER(process.ai_agent.name)', 'process.ai_agent.email'),
@@ -239,7 +250,7 @@ const getQueryParts = (id: AiPolicyId, space: string): PolicyQueryParts => {
           `FROM logs-endpoint*.events.process-${space}, logs-claude_code.events*-${space} METADATA _index, _id`,
           `| WHERE ${ENDPOINT_LAUNCH} OR event.action == "tool_result"`,
           '| EVAL source = CASE(process.ai_agent.name IS NOT NULL, "endpoint", "claude_code")',
-          '| EVAL tool = CASE(source == "endpoint", TO_LOWER(process.ai_agent.name), "claude_code")',
+          `| EVAL tool = CASE(source == "endpoint", TO_LOWER(${ENDPOINT_TOOL}), "${CLAUDE_TOOL}")`,
           ...riskEvals(id, 'tool', 'COALESCE(process.ai_agent.email, user.email)'),
           '| EVAL os_user = CASE(source == "endpoint", user.name, NULL)',
           '| EVAL usable = tool IS NOT NULL AND tool != ""',
