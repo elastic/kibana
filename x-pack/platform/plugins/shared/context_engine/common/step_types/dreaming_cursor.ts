@@ -108,6 +108,7 @@ export const getDreamingCursorStepCommonDefinition: CommonStepDefinition<
   }),
   category: StepCategory.Kibana,
   stability: 'tech_preview',
+  exposure: 'managed_only',
   inputSchema: getDreamingCursorInputSchema,
   outputSchema: getDreamingCursorOutputSchema,
   documentation: {
@@ -136,6 +137,7 @@ export const setDreamingCursorStepCommonDefinition: CommonStepDefinition<
   }),
   category: StepCategory.Kibana,
   stability: 'tech_preview',
+  exposure: 'managed_only',
   inputSchema: setDreamingCursorInputSchema,
   outputSchema: setDreamingCursorOutputSchema,
   documentation: {

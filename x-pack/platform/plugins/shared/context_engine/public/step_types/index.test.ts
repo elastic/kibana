@@ -19,6 +19,8 @@ const MANAGED_WORKFLOW_STEP_IDS = [
   'context-engine.loadSessionTranscripts',
   'context-engine.applyDreamChanges',
   'context-engine.applyDreamRelationships',
+  'context-engine.getDreamingCursor',
+  'context-engine.setDreamingCursor',
 ];
 
 const loadDefinitions = async () => {
@@ -44,8 +46,6 @@ describe('registerContextEngineStepDefinitions', () => {
       'context-engine.applyMaintenanceChanges',
       'context-engine.recordMaintenanceRun',
       ...MANAGED_WORKFLOW_STEP_IDS,
-      'context-engine.getDreamingCursor',
-      'context-engine.setDreamingCursor',
     ]);
   });
 
