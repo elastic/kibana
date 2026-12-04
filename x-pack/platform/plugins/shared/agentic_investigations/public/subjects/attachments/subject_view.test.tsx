@@ -6,7 +6,6 @@
  */
 
 import React from 'react';
-import moment from 'moment';
 import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
@@ -189,16 +188,16 @@ describe('SubjectView', () => {
   it('expands a question title in place without opening a flyout', () => {
     const longQuestion =
       'Investigate why shipping GetQuote is failing. Use platform.core.execute and check APM traces.';
-    // jsdom has no text layout: title box is narrow, body probe reports full text width.
+    // jsdom has no text layout: make the title report as truncated (scrollWidth > clientWidth).
     jest
       .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
       .mockImplementation(function (this: HTMLElement) {
         return this.getAttribute('data-test-subj') === 'investigationSubjectTitle' ? 80 : 0;
       });
     jest
-      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .spyOn(HTMLElement.prototype, 'scrollWidth', 'get')
       .mockImplementation(function (this: HTMLElement) {
-        return this.getAttribute('data-title-overflow-probe') === 'true' ? 240 : 0;
+        return this.getAttribute('data-test-subj') === 'investigationSubjectTitle' ? 240 : 0;
       });
 
     renderView({
@@ -665,14 +664,22 @@ describe('SubjectList', () => {
       '/app/observability/alerts/a-3',
     ]);
     // Alerts of one rule share a name, so each nested row also says when that alert started.
+    // Match FormattedTime (Intl), not moment — importing the common package can change moment's default zone.
+    const formatAlertStart = (iso: string): string =>
+      new Intl.DateTimeFormat('en', {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+      }).format(new Date(iso));
     expect(
       screen
         .getAllByTestId('investigationSubject-alert')
         .map((row) => within(row).getByTestId('investigationSubjectTrigger').textContent)
     ).toEqual(
-      ['a-1', 'a-2', 'a-3'].map(
-        (id) => `Trigger · Alert · ${moment(alertStart(id)).format('MMM D, HH:mm:ss')}`
-      )
+      ['a-1', 'a-2', 'a-3'].map((id) => `Trigger · Alert · ${formatAlertStart(alertStart(id))}`)
     );
 
     fireEvent.click(summary);

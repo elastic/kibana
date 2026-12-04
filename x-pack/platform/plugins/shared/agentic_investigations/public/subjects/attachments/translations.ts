@@ -100,11 +100,7 @@ export const alertsCountLabel = (count: number): string =>
     values: { count },
   });
 
-export const TRIGGER_LABEL = i18n.translate('xpack.agenticInvestigations.subjects.trigger', {
-  defaultMessage: 'Trigger',
-});
-
-/** The subdued line under a "via" automation row's title. */
+/** Fallback name in the View automation menu when the subject has no via label. */
 export const AUTOMATION_LABEL = i18n.translate('xpack.agenticInvestigations.subjects.automation', {
   defaultMessage: 'Automation',
 });

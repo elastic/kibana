@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { isEqual } from 'lodash';
 import { FormattedMessage, FormattedTime } from '@kbn/i18n-react';
 import { css } from '@emotion/react';
@@ -23,6 +23,7 @@ import {
   euiTextTruncate,
   useEuiTheme,
 } from '@elastic/eui';
+import { useIsTextTruncated } from '@kbn/agentic-investigations-common';
 import type {
   InvestigationSubject,
   InvestigationSubjectType,
@@ -116,7 +117,6 @@ const SubjectOverflowMenu: React.FC<{
   via: SubjectVia;
   openAction?: SubjectOpenAction;
 }> = ({ via, openAction }) => {
-  const { euiTheme } = useEuiTheme();
   const [isOpen, setIsOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const { href: automationHref, onClick: onAutomationClick } = useViaLink(via.locator);
@@ -204,11 +204,6 @@ const SubjectOverflowMenu: React.FC<{
         data-test-subj="investigationSubjectMore"
         css={css`
           flex-shrink: 0;
-          &:not(:hover):not(:focus-visible):not(:disabled) .euiIcon,
-          &:not(:hover):not(:focus-visible):not(:disabled) .euiIcon [fill]:not([fill='none']) {
-            fill: ${euiTheme.colors.textSubdued} !important;
-            color: ${euiTheme.colors.textSubdued} !important;
-          }
         `}
       />
     </EuiToolTip>
@@ -221,7 +216,12 @@ const SubjectOverflowMenu: React.FC<{
         // “View automation” after the menu item's own navigation.
         event.stopPropagation();
       }}
-      onKeyDown={(event) => event.stopPropagation()}
+      onKeyDown={(event) => {
+        // Let Escape bubble so EuiPopover can close; stop other keys from the parent row.
+        if (event.key !== 'Escape') {
+          event.stopPropagation();
+        }
+      }}
       css={css`
         display: inline-flex;
       `}
@@ -265,7 +265,7 @@ interface CompactRowProps {
   /** Indents a row shown under a summary row, so its icon lines up with the summary's title. */
   isNested?: boolean;
   /**
-   * Replaces the trailing maximize/external hint with a ⋯ menu (automated triggers). Primary
+   * Replaces the trailing flyout/external hint with a ⋯ menu (automated triggers). Primary
    * open moves into the menu; the row itself stays non-interactive for navigation.
    */
   overflowMenu?: React.ReactNode;
@@ -294,9 +294,13 @@ const CompactRow = ({
   'data-test-subj': dataTestSubj,
 }: CompactRowProps) => {
   const { euiTheme } = useEuiTheme();
-  const titleRef = useRef<HTMLSpanElement>(null);
-  const [isTitleTruncated, setIsTitleTruncated] = useState(false);
   const canExpandTitle = onExpandTitle !== undefined;
+  // Callback ref so remounting the row between <div> and <button> re-subscribes truncation.
+  const [titleElement, setTitleElement] = useState<HTMLSpanElement | null>(null);
+  const isTitleTruncated = useIsTextTruncated(
+    canExpandTitle && !isTitleExpanded ? titleElement : null,
+    title
+  );
   // Icon only when the title is actually ellipsized (or expanded, so it can collapse).
   const showTitleExpand = canExpandTitle && (isTitleExpanded || isTitleTruncated);
   const hasOverflowMenu = overflowMenu !== undefined;
@@ -310,66 +314,6 @@ const CompactRow = ({
   const isTrailingHoverOnly = onToggle === undefined && !hasOverflowMenu && !showTitleExpand;
   const toggleIcon = isExpanded ? 'chevronSingleUp' : 'chevronSingleDown';
   const expandIcon = isTitleExpanded ? 'chevronSingleUp' : 'chevronSingleDown';
-
-  useLayoutEffect(() => {
-    if (!canExpandTitle) {
-      setIsTitleTruncated(false);
-      return;
-    }
-    if (isTitleExpanded) {
-      return;
-    }
-    const box = titleRef.current;
-    if (!box) {
-      return;
-    }
-
-    const updateTruncation = () => {
-      const available = box.clientWidth;
-      if (available <= 0) {
-        return;
-      }
-      // Measure an unconstrained nowrap copy on document.body so ellipsis/overflow on the
-      // visible node cannot clip the result (scrollWidth / in-tree probes are unreliable).
-      const style = window.getComputedStyle(box);
-      const probe = document.createElement('span');
-      probe.setAttribute('data-title-overflow-probe', 'true');
-      probe.textContent = title;
-      probe.style.cssText = [
-        'position: absolute',
-        'left: -99999px',
-        'top: 0',
-        'visibility: hidden',
-        'pointer-events: none',
-        'white-space: nowrap',
-        `font-family: ${style.fontFamily}`,
-        `font-size: ${style.fontSize}`,
-        `font-weight: ${style.fontWeight}`,
-        `font-style: ${style.fontStyle}`,
-        `letter-spacing: ${style.letterSpacing}`,
-      ].join(';');
-      document.body.appendChild(probe);
-      const fullWidth = probe.offsetWidth;
-      document.body.removeChild(probe);
-      setIsTitleTruncated(fullWidth > available + 1);
-    };
-
-    updateTruncation();
-    const fontsReady = document.fonts?.ready.then(updateTruncation);
-    if (typeof ResizeObserver === 'undefined') {
-      return () => {
-        fontsReady?.catch(() => undefined);
-      };
-    }
-    const observer = new ResizeObserver(updateTruncation);
-    observer.observe(box);
-    return () => {
-      observer.disconnect();
-      fontsReady?.catch(() => undefined);
-    };
-    // `showTitleExpand` remounts the row between <div> and <button>, replacing the title node —
-    // re-observe that new node so resize still updates truncation after expand/collapse.
-  }, [canExpandTitle, isTitleExpanded, showTitleExpand, title]);
 
   const rowStyles = css`
     display: grid;
@@ -443,14 +387,14 @@ const CompactRow = ({
       <span css={textStyles}>
         <EuiText
           size="s"
-          component="div"
+          component="span"
           css={css`
             display: block;
             min-inline-size: 0;
           `}
         >
           <span
-            ref={titleRef}
+            ref={setTitleElement}
             title={isTitleExpanded ? undefined : title}
             css={titleStyles}
             data-test-subj="investigationSubjectTitle"
