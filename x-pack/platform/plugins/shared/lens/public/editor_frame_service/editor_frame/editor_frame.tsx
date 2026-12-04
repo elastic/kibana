@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useRef } from 'react';
+import React, { useCallback, useMemo, useRef } from 'react';
 import { css } from '@emotion/react';
 
 import { EuiSpacer } from '@elastic/eui';
@@ -75,8 +75,18 @@ export function EditorFrame(props: EditorFrameProps) {
   const styles = useMemoCss(componentStyles);
 
   const isVisualizationLoaded = !!visualization.state;
-  const visualizationTypeIsKnown = Boolean(
-    visualization.activeId && visualizationMap[visualization.activeId]
+  const activeVisualization = visualization.activeId
+    ? visualizationMap[visualization.activeId]
+    : undefined;
+  const visualizationTypeIsKnown = Boolean(activeVisualization);
+  const hasLayerTabs = useMemo(
+    () =>
+      Boolean(
+        activeVisualization &&
+        visualization.state &&
+        activeVisualization.getLayerIds(visualization.state).length > 1
+      ),
+    [activeVisualization, visualization.state]
   );
 
   const framePublicAPI: FramePublicAPI = useLensSelector((state) =>
@@ -200,25 +210,34 @@ export function EditorFrame(props: EditorFrameProps) {
                   The toolbar and layer tabs remain fixed at the top while the
                   ConfigPanelWrapper content area scrolls independently. */}
               <div css={styles.configPanelFlexContainer}>
-                {/* Toolbar area - fixed height, doesn't shrink */}
-                <div css={styles.toolbarArea}>
-                  <EuiFlexGroup
-                    gutterSize="s"
-                    css={styles.visualizationToolbar}
-                    justifyContent="flexEnd"
-                    responsive={false}
-                    wrap={true}
+                {(addLayerButton !== null || activeVisualization?.FlyoutToolbarComponent) && (
+                  <div
+                    data-test-subj="lnsVisualizationToolbarArea"
+                    css={styles.toolbarArea}
                   >
-                    <EuiFlexItem grow={false} data-test-subj="lnsVisualizationToolbar">
-                      <VisualizationToolbarWrapper
-                        framePublicAPI={framePublicAPI}
-                        isInlineEditing={true}
-                      />
-                    </EuiFlexItem>
-                    <EuiFlexItem grow={false}>{addLayerButton}</EuiFlexItem>
-                  </EuiFlexGroup>
-                  <EuiSpacer size="s" />
-                </div>
+                    <EuiFlexGroup
+                      gutterSize="s"
+                      css={[
+                        styles.visualizationToolbar,
+                        hasLayerTabs && styles.visualizationToolbarWithTabs,
+                      ]}
+                      justifyContent="flexEnd"
+                      responsive={false}
+                      wrap={true}
+                    >
+                      <EuiFlexItem grow={false} data-test-subj="lnsVisualizationToolbar">
+                        <VisualizationToolbarWrapper
+                          framePublicAPI={framePublicAPI}
+                          isInlineEditing={true}
+                        />
+                      </EuiFlexItem>
+                      {addLayerButton ? (
+                        <EuiFlexItem grow={false}>{addLayerButton}</EuiFlexItem>
+                      ) : null}
+                    </EuiFlexGroup>
+                    {hasLayerTabs ? <EuiSpacer size="s" /> : null}
+                  </div>
+                )}
                 {/* Layer tabs - fixed height via its own styling */}
                 <LayerTabsWrapper
                   coreStart={props.core}
@@ -289,11 +308,9 @@ const componentStyles = {
       flexDirection: 'column',
       height: '100%',
     }),
-  toolbarArea: ({ euiTheme }: UseEuiTheme) =>
+  toolbarArea: () =>
     css({
       flexShrink: 0,
-      backgroundColor: euiTheme.colors.backgroundBaseHighlighted,
-      borderBottom: euiTheme.border.thin,
     }),
   scrollableConfigPanel: ({ euiTheme }: UseEuiTheme) =>
     css({
@@ -308,6 +325,10 @@ const componentStyles = {
       marginLeft: -DRAG_DROP_EXTRA_TARGETS_PADDING,
     }),
   visualizationToolbar: ({ euiTheme }: UseEuiTheme) =>
+    css({
+      margin: `${euiTheme.size.s} ${euiTheme.size.base}`,
+    }),
+  visualizationToolbarWithTabs: ({ euiTheme }: UseEuiTheme) =>
     css({
       margin: `${euiTheme.size.base} ${euiTheme.size.base} ${euiTheme.size.s} ${euiTheme.size.base}`,
     }),
