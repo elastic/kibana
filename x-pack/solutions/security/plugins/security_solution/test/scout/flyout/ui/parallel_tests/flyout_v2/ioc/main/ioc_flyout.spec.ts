@@ -7,9 +7,12 @@
 
 import { spaceTest, tags, THREAT_INDICATOR_IP } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
+import { getFlyoutV2Kinds } from '../../../../fixtures/alerts';
 
 const THREAT_INDEX_SETTING = 'securitySolution:defaultThreatIndex';
 const TIMELINE_OPEN_TIMEOUT_MS = 15_000;
+// The case page fetches the attached indicator before it renders its name.
+const CASE_ATTACHMENT_TIMEOUT_MS = 20_000;
 
 // `endgame-*` is readable by the platform engineer and is in the default security data view.
 const indicatorIndex = (spaceId: string) =>
@@ -76,11 +79,29 @@ spaceTest.describe(
       }
     );
 
-    spaceTest('Add to case attaches the indicator to a new case', async ({ pageObjects }) => {
-      const { iocFlyout } = pageObjects;
-      const caseTitle = `Scout IOC case ${Date.now()}`;
-      await iocFlyout.addToNewCase(caseTitle);
-      await expect(iocFlyout.caseAttachedToast).toContainText(caseTitle);
-    });
+    spaceTest(
+      'Add to case attaches the indicator to a new case, whose attachment reopens the IOC flyout',
+      async ({ apiServices, page, pageObjects, scoutSpace }) => {
+        const { iocFlyout } = pageObjects;
+        const caseTitle = `Scout IOC case ${Date.now()}`;
+        await iocFlyout.addToNewCase(caseTitle);
+        await expect(iocFlyout.caseAttachedToast).toContainText(caseTitle);
+
+        const { data: cases } = await apiServices.cases.find(
+          { search: caseTitle, searchFields: ['title'] },
+          scoutSpace.id
+        );
+        expect(cases).toHaveLength(1);
+        await iocFlyout.navigateToCase(cases[0].id);
+
+        await expect(iocFlyout.caseAttachmentIndicatorName).toHaveText(THREAT_INDICATOR_IP, {
+          timeout: CASE_ATTACHMENT_TIMEOUT_MS,
+        });
+        await iocFlyout.caseAttachmentIndicatorName.click();
+        await expect(iocFlyout.indicatorName).toHaveText(THREAT_INDICATOR_IP);
+        await expect(iocFlyout.root).toContainText(feedName(scoutSpace.id));
+        await expect.poll(() => getFlyoutV2Kinds(page.url())).toStrictEqual(['ioc']);
+      }
+    );
   }
 );

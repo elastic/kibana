@@ -157,5 +157,28 @@ spaceTest.describe(
         // `document/main/history.spec.ts`). Assert ['network'] once the Back write is fixed.
       }
     );
+
+    spaceTest(
+      'the source.ip value in the document flyout Table tab opens the network flyout, and Back returns to the document',
+      async ({ page, pageObjects }) => {
+        const { documentFlyout, networkFlyout } = pageObjects;
+        await documentFlyout.openForRule(ruleName);
+        await documentFlyout.tableTab.click();
+        await expect(documentFlyout.documentTable).toBeVisible();
+        // The search filters on key events, which `fill` doesn't send.
+        await documentFlyout.documentTableSearchInput.pressSequentially('source.ip');
+        await documentFlyout.documentTableSearchInput.press('Enter');
+
+        await documentFlyout.documentTableFieldLink('source.ip').click();
+        await networkFlyout.waitForNetworkFlyout();
+        await expect(networkFlyout.title).toContainText(NETWORK_SOURCE_IP);
+        // The network flyout opens as a new root of the document flyout's history group.
+        await expect.poll(() => getFlyoutV2Kinds(page.url())).toStrictEqual(['network']);
+
+        await networkFlyout.backButton.click();
+        await expect(networkFlyout.title).toBeHidden();
+        await expect(documentFlyout.title).toContainText(ruleName);
+      }
+    );
   }
 );

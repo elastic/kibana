@@ -30,6 +30,8 @@ export class IocFlyout {
   public readonly addToCaseItem: Locator;
   /** Toast shown once the indicator is attached to a case. */
   public readonly caseAttachedToast: Locator;
+  /** Indicator name link of a `security.indicator` attachment on a case page. */
+  public readonly caseAttachmentIndicatorName: Locator;
 
   private readonly page: ScoutPage;
 
@@ -44,6 +46,7 @@ export class IocFlyout {
     );
     this.addToCaseItem = page.testSubj.locator('tiIndicatorFlyoutAddToCaseContextMenu');
     this.caseAttachedToast = page.testSubj.locator('cases-toast-success-attach');
+    this.caseAttachmentIndicatorName = page.testSubj.locator('tiCasesIndicatorName');
   }
 
   /** "View details" button of the indicators table row that contains the given text. */
@@ -83,5 +86,10 @@ export class IocFlyout {
       .locator('[data-test-subj="caseDescription"] textarea')
       .fill('Created by the Scout IOC flyout specs.');
     await createCaseFlyout.locator('[data-test-subj="create-case-submit"]').click();
+  }
+
+  /** Open a case's page in the Security app. */
+  async navigateToCase(caseId: string) {
+    await this.page.gotoApp(`security/cases/${caseId}`);
   }
 }

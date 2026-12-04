@@ -24,6 +24,8 @@ export class HostFlyout {
   public readonly alertsInsightLink: Locator;
   /** Root of the stacked Alerts insight tool flyout. */
   public readonly alertsInsightsTool: Locator;
+  /** Title of the Alerts insight tool's header; it opens the host flyout. */
+  public readonly alertsInsightsToolTitle: Locator;
   /** Alerts table rendered inside the Alerts insight tool. */
   public readonly alertsInsightsToolTable: Locator;
   /** "Copy link to Entity Analytics" button in the header actions. */
@@ -52,6 +54,9 @@ export class HostFlyout {
     );
     this.alertsInsightLink = page.testSubj.locator('securitySolutionFlyoutInsightsAlertsTitleLink');
     this.alertsInsightsTool = page.testSubj.locator('alertsInsightsTool');
+    this.alertsInsightsToolTitle = page
+      .locator(euiSelectors.flyout.ROOT_SELECTOR, { has: this.alertsInsightsTool })
+      .getByTestId('securitySolutionFlyoutToolsFlyoutHeaderTitle');
     this.alertsInsightsToolTable = page.testSubj.locator(
       'securitySolutionFlyoutAlertsFindingsTable'
     );

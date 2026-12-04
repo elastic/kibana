@@ -98,6 +98,54 @@ spaceTest.describe(
     );
 
     spaceTest(
+      'a legacy host link with the alerts tab opens the alerts tool as root and the host as its child',
+      async ({ page, pageObjects }) => {
+        const { hostFlyout } = pageObjects;
+        const params = `hostName:${HOST_NAME},scopeId:alerts-page`;
+        await page.gotoApp(ALERTS_APP, {
+          params: {
+            [LEGACY_FLYOUT_URL_PARAM]: `(left:(id:host_details,params:(${params},path:(tab:csp_insights,subTab:alertsTabId))),right:(id:host-panel,params:(${params})))`,
+          },
+        });
+
+        await expect(hostFlyout.alertsInsightsTool).toBeVisible({
+          timeout: FLYOUT_OPEN_TIMEOUT_MS,
+        });
+        await expect(hostFlyout.title).toHaveText(HOST_NAME);
+        await expect
+          .poll(() => new URL(page.url()).searchParams.has(LEGACY_FLYOUT_URL_PARAM))
+          .toBe(false);
+        // FIXME: this left + right legacy link doesn't write `flyoutV2` (the URL has none once the
+        // legacy param is dropped), so a reload loses both flyouts. Likely the same interop gap as
+        // the right-only links (#309316). Assert ['entityAlertsInsights', 'host'] once it's fixed.
+      }
+    );
+
+    spaceTest(
+      'a restored host alerts tool opens the host flyout from its title',
+      async ({ page, pageObjects }) => {
+        const { hostFlyout } = pageObjects;
+        await page.gotoApp(ALERTS_APP, {
+          params: {
+            [FLYOUT_V2_URL_PARAM]: encodeFlyoutV2([
+              { kind: 'entityAlertsInsights', entityType: 'host', value: HOST_NAME },
+            ]),
+          },
+        });
+        await expect(hostFlyout.alertsInsightsTool).toBeVisible({
+          timeout: FLYOUT_OPEN_TIMEOUT_MS,
+        });
+        await expect(hostFlyout.header).toBeHidden();
+
+        await hostFlyout.alertsInsightsToolTitle.click();
+        await expect(hostFlyout.title).toHaveText(HOST_NAME);
+        await expect
+          .poll(() => getFlyoutV2Kinds(page.url()))
+          .toStrictEqual(['entityAlertsInsights', 'host']);
+      }
+    );
+
+    spaceTest(
       'a user flyoutV2 URL opens the user flyout, restored on reload',
       async ({ page, pageObjects }) => {
         const { userFlyout } = pageObjects;

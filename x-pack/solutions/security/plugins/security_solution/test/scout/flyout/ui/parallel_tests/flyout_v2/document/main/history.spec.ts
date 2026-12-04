@@ -11,6 +11,8 @@ import { getFlyoutV2Kinds } from '../../../../fixtures/alerts';
 
 // The tools flyout can be slow to mount under parallel load.
 const TOOL_FLYOUT_TIMEOUT_MS = 20_000;
+// A reload restores the flyouts once the whole page has loaded and the documents are fetched.
+const URL_RESTORE_TIMEOUT_MS = 30_000;
 
 /**
  * Flyouts opened from the document flyout share its history group: a tool opens as a new root
@@ -111,6 +113,35 @@ spaceTest.describe(
         await expect(correlationsTool.toolsFlyoutHeader).toBeHidden();
         await expect(documentFlyout.title).toBeHidden();
         await expect.poll(() => getFlyoutV2Kinds(page.url())).toStrictEqual([]);
+      }
+    );
+
+    spaceTest(
+      'a tool with a child document is restored from the URL on reload',
+      async ({ page, pageObjects }) => {
+        const { documentFlyout, correlationsTool } = pageObjects;
+
+        await documentFlyout.openForRule(ruleName);
+        await documentFlyout.expandInsightsSection();
+        await correlationsTool.titleLink.click();
+        await expect(correlationsTool.toolsFlyoutHeader).toBeVisible({
+          timeout: TOOL_FLYOUT_TIMEOUT_MS,
+        });
+        await expect(correlationsTool.sameSourceAlertsSectionTable).toBeVisible();
+        await correlationsTool.sameSourceAlertsSectionFirstPreviewButton.click();
+        await documentFlyout.waitForChildDocumentFlyout();
+        await expect
+          .poll(() => getFlyoutV2Kinds(page.url()))
+          .toStrictEqual(['documentCorrelations', 'document']);
+
+        await page.reload();
+        await expect(correlationsTool.toolsFlyoutHeader).toBeVisible({
+          timeout: URL_RESTORE_TIMEOUT_MS,
+        });
+        await expect(documentFlyout.childDocumentAlertTitle).toContainText(ruleName, {
+          timeout: URL_RESTORE_TIMEOUT_MS,
+        });
+        expect(getFlyoutV2Kinds(page.url())).toStrictEqual(['documentCorrelations', 'document']);
       }
     );
   }

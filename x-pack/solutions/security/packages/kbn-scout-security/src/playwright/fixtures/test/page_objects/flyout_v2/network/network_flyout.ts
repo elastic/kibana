@@ -17,10 +17,13 @@ export class NetworkFlyout {
   public readonly title: Locator;
   /** The whole network flyout (header and IP overview). */
   public readonly root: Locator;
+  /** EUI "Back" button, shown when the network flyout replaced another flyout of its group. */
+  public readonly backButton: Locator;
 
   constructor(page: ScoutPage) {
     this.title = page.testSubj.locator('network-details-flyout-headerText');
     this.root = page.locator(euiSelectors.flyout.ROOT_SELECTOR, { has: this.title });
+    this.backButton = this.root.locator(page.testSubj.locator('euiFlyoutMenuBackButton'));
   }
 
   /** Link in the overview's "Host name" row that opens the host flyout as a child. */

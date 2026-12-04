@@ -332,6 +332,13 @@ export class DocumentFlyout {
     await this.takeActionMenu.locator(`[data-test-subj="${testSubj}"]`).click();
   }
 
+  /** The flyout link of a field's value in the Table tab (IP addresses, host and user names, …). */
+  documentTableFieldLink(field: string): Locator {
+    return this.documentTable
+      .locator(`[data-test-subj="flyout-table-row-${field}"]`)
+      .locator('[data-test-subj="securitySolutionFlyoutOpenFlyoutLink"]');
+  }
+
   /**
    * Returns the child-flyout link rendered for a supported highlighted field, scoped to that
    * field's row in the Highlighted fields table. Supported fields include IP addresses, host and

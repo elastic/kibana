@@ -49,10 +49,14 @@ spaceTest.describe(
 
       await documentFlyout.tableTab.click();
       await expect(documentFlyout.documentTable).toBeVisible();
-      await documentFlyout.documentTableSearchInput.fill('host.name');
+      // The search filters on key events, which `fill` doesn't send.
+      await documentFlyout.documentTableSearchInput.pressSequentially('host.name');
+      await documentFlyout.documentTableSearchInput.press('Enter');
 
       const hostNameRow = page.testSubj.locator('flyout-table-row-host.name');
       await expect(hostNameRow).toBeVisible();
+      // `@timestamp` is the unfiltered table's first row, so hiding it shows the search applied.
+      await expect(page.testSubj.locator('flyout-table-row-@timestamp')).toBeHidden();
       await expect(page.testSubj.locator('flyout-table-row-user.name')).toBeHidden();
       await expect(hostNameRow).toContainText(PREVALENCE_HOST_NAME);
     });
