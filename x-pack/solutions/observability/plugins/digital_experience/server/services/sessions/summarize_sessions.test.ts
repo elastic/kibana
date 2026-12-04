@@ -782,6 +782,41 @@ describe('summarizeSessions', () => {
     );
   });
 
+  it('keeps the summaries when clearing a stranded copy finds no index, as there was none', async () => {
+    const esClient = setUp();
+    const ownLogger = loggingSystemMock.createLogger();
+    // A session that straddles a week clears the later one, which no session may have started yet.
+    const items: BulkAnswer['items'] = [
+      {
+        delete: {
+          status: 404,
+          error: { type: 'index_not_found_exception', reason: 'no such index' },
+        },
+      },
+      { index: { status: 201 } },
+      { index: { status: 201 } },
+    ];
+    answerBulks(esClient, async () => ({ errors: true, items }));
+
+    await expect(run(esClient, { logger: ownLogger })).resolves.toEqual(
+      expect.objectContaining({ caughtUp: true, sessions: 2 })
+    );
+    expect(ownLogger.warn).not.toHaveBeenCalled();
+  });
+
+  it('fails the window when clearing a stranded copy fails for any other reason', async () => {
+    const esClient = setUp();
+    const items: BulkAnswer['items'] = [
+      { delete: { status: 403, error: { type: 'security_exception', reason: 'no delete' } } },
+      { index: { status: 201 } },
+    ];
+    answerBulks(esClient, async () => ({ errors: true, items }));
+
+    await expect(run(esClient)).rejects.toThrow(
+      'Writing session summaries failed: security_exception: no delete'
+    );
+  });
+
   it('fails the window when a 400 is the index, not the documents', async () => {
     const esClient = setUp();
     // A closed index answers 400 for every item; dropping them would lose the window silently.

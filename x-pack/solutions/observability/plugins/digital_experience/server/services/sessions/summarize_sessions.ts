@@ -212,6 +212,14 @@ const isRetryable = ({ status, error }: BulkItem): boolean =>
   status !== 400 || !DOCUMENT_ERRORS.has(error?.type ?? '');
 
 /**
+ * Whether a delete had nothing to clear. A session that straddles a week clears the copy stranded
+ * under the later week, which no session may have started yet: its index is then missing, and
+ * there was never a copy. A delete that fails for any other reason is worth another run.
+ */
+const isNothingToClear = ({ error }: BulkItem): boolean =>
+  error?.type === 'index_not_found_exception';
+
+/**
  * Writes a batch's summaries in one bulk request, and returns how many: on serverless a bulk waits
  * about 0.15 to 0.4s for durability whatever its size, so 5,000 summaries in bulks of 2,000 waited
  * three times as long. A batch holds at most one ES|QL response's rows (`esqlMaxRows`, 10,000), and
@@ -249,7 +257,12 @@ const writeSessions = async (
   if (!response.errors) {
     return written.summaries;
   }
-  const failures = response.items.flatMap((item) => (item.index?.error ? [item.index] : []));
+  const failures = response.items.flatMap((item) => {
+    if (item.index?.error) {
+      return [item.index];
+    }
+    return item.delete?.error && !isNothingToClear(item.delete) ? [item.delete] : [];
+  });
   const retryable = failures.find(isRetryable);
   if (retryable) {
     const { type, reason } = retryable.error ?? {};
