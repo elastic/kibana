@@ -1,0 +1,95 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { useHistory, useLocation } from 'react-router-dom';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { I18nProvider } from '@kbn/i18n-react';
+
+import { allowedExperimentalValues } from '../../../common/experimental_features';
+import { useConfig, useKibanaVersion, useStartServices } from '../../hooks';
+import { createConfigurationMock } from '../../mock/plugin_configuration';
+import { createStartServices } from '../../mock/fleet_start_services';
+import { ExperimentalFeaturesService } from '../../services/experimental_features';
+import { setFleetAppServices } from '../../services/fleet_app_services';
+
+import { EmbeddedIntegrationsProvider } from './embedded_provider';
+
+const FleetProbe = () => {
+  const { agents } = useConfig();
+  const kibanaVersion = useKibanaVersion();
+  const { authz } = useStartServices();
+  const { pathname } = useLocation();
+  const history = useHistory();
+
+  return (
+    <div>
+      <span data-test-subj="pathname">{pathname}</span>
+      <span data-test-subj="agentsEnabled">{String(agents.enabled)}</span>
+      <span data-test-subj="kibanaVersion">{kibanaVersion}</span>
+      <span data-test-subj="canInstall">{String(authz.integrations.installPackages)}</span>
+      <button data-test-subj="navigate" onClick={() => history.push('/detail/nginx/overview')}>
+        navigate
+      </button>
+    </div>
+  );
+};
+
+describe('EmbeddedIntegrationsProvider', () => {
+  const startServices = createStartServices();
+
+  beforeEach(() => {
+    ExperimentalFeaturesService.init(allowedExperimentalValues);
+    setFleetAppServices({
+      startServices,
+      config: createConfigurationMock(),
+      kibanaVersion: '9.4.0',
+      extensions: {},
+    });
+  });
+
+  afterEach(() => {
+    jest.clearAllMocks();
+  });
+
+  // Rendered under a bare I18nProvider, as a host would, with no Integrations app context.
+  const renderInHost = (initialPath?: string) =>
+    render(
+      <I18nProvider>
+        <EmbeddedIntegrationsProvider initialPath={initialPath}>
+          <FleetProbe />
+        </EmbeddedIntegrationsProvider>
+      </I18nProvider>
+    );
+
+  it('renders a Fleet component with Fleet services outside the Integrations app', () => {
+    renderInHost();
+
+    expect(screen.getByTestId('pathname')).toHaveTextContent(/^\/$/);
+    expect(screen.getByTestId('agentsEnabled')).toHaveTextContent('true');
+    expect(screen.getByTestId('kibanaVersion')).toHaveTextContent('9.4.0');
+    expect(screen.getByTestId('canInstall')).toHaveTextContent('true');
+  });
+
+  it('starts on the given initial path', () => {
+    renderInHost('/browse');
+
+    expect(screen.getByTestId('pathname')).toHaveTextContent('/browse');
+  });
+
+  it('navigates inside the provider without changing the host URL', () => {
+    const hostHref = window.location.href;
+    renderInHost();
+
+    fireEvent.click(screen.getByTestId('navigate'));
+
+    expect(screen.getByTestId('pathname')).toHaveTextContent('/detail/nginx/overview');
+    expect(window.location.href).toBe(hostHref);
+    expect(startServices.application.navigateToUrl).not.toHaveBeenCalled();
+    expect(startServices.application.navigateToApp).not.toHaveBeenCalled();
+  });
+});

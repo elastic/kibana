@@ -14,8 +14,10 @@ import type { GlobalSearchResultProvider } from '@kbn/global-search-plugin/publi
 import { allowedExperimentalValues } from '../common/experimental_features';
 
 import { FleetPlugin } from './plugin';
-import type { FleetSetupDeps } from './plugin';
+import type { FleetSetupDeps, FleetStartDeps } from './plugin';
 import { ExperimentalFeaturesService } from './services/experimental_features';
+import { getFleetAppServices } from './services/fleet_app_services';
+import { createSetupDepsMock, createStartDepsMock } from './mock/plugin_dependencies';
 
 jest.mock('./hooks/use_request/epm', () => {
   return {
@@ -107,5 +109,32 @@ describe('FleetPlugin global search', () => {
     expect(results.map(({ id, title }) => ({ id, title }))).toEqual([
       { id: 'nginx', title: 'Nginx' },
     ]);
+  });
+});
+
+describe('FleetPlugin start', () => {
+  it('makes its start services available to embedded Fleet UI', () => {
+    const setupDeps = createSetupDepsMock();
+    const startDeps = createStartDepsMock();
+    const coreSetup = coreMock.createSetup();
+    const coreStart = coreMock.createStart();
+    (coreStart.featureFlags.getBooleanValue$ as jest.Mock).mockReturnValue(of(false));
+    coreStart.application.capabilities = {
+      ...coreStart.application.capabilities,
+      fleetv2: { all: true },
+      fleet: { all: true, read: true },
+      transform: {},
+    };
+
+    const plugin = new FleetPlugin(coreMock.createPluginInitializerContext({}));
+    plugin.setup(coreSetup as any, setupDeps as unknown as FleetSetupDeps);
+    const fleetStart = plugin.start(coreStart, startDeps as unknown as FleetStartDeps);
+
+    const { startServices, config } = getFleetAppServices();
+    expect(startServices.http).toBe(coreStart.http);
+    expect(startServices.customIntegrations).toBe(startDeps.customIntegrations);
+    expect(startServices.cloud).toEqual({ ...setupDeps.cloud, ...startDeps.cloud });
+    expect(startServices.authz).toBe(fleetStart.authz);
+    expect(config).toBe(fleetStart.config);
   });
 });
