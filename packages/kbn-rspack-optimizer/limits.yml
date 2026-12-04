@@ -56,7 +56,7 @@ pageLoadAssetSize:
   devTools: 4281
   digitalExperience: 10586
   discover: 21958
-  discoverEnhanced: 1359
+  discoverEnhanced: 5265
   discoveries: 31528
   discoverShared: 1070
   elasticAssistant: 136070
@@ -239,4 +239,4 @@ pageLoadAssetSize:
   visualizations: 1147
   watcher: 5497
   workflowsExtensions: 38186
-  workflowsManagement: 41727
+  workflowsManagement: 41800
