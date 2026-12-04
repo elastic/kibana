@@ -31,7 +31,7 @@ apiTest.describe(
 
     apiTest(
       'should extend cookie on every successful non-system API call',
-      async ({ apiClient }) => {
+      async ({ apiClient, config }) => {
         const apiResponseOne = await getCurrentUser(apiClient, sessionCookie);
 
         expect(apiResponseOne).toHaveStatusCode(200);
@@ -40,7 +40,7 @@ apiTest.describe(
 
         expect(sessionCookieOne.value).not.toBe('');
         expect(sessionCookieOne.value).not.toBe(sessionCookie.value);
-        assertStandardSessionCookieProps(sessionCookieOne);
+        assertStandardSessionCookieProps(sessionCookieOne, config);
 
         const apiResponseTwo = await getCurrentUser(apiClient, sessionCookie);
 
@@ -50,7 +50,7 @@ apiTest.describe(
 
         expect(sessionCookieTwo.value).not.toBe('');
         expect(sessionCookieTwo.value).not.toBe(sessionCookieOne.value);
-        assertStandardSessionCookieProps(sessionCookieTwo);
+        assertStandardSessionCookieProps(sessionCookieTwo, config);
       }
     );
 

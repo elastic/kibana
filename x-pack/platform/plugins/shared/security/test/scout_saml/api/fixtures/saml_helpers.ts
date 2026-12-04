@@ -138,19 +138,32 @@ export function getCurrentUser(apiClient: ApiClientFixture, cookie: Cookie) {
   });
 }
 
-/** Scout only runs this suite over TLS (`http2: true`), so the cookie attributes are the HTTPS ones. */
-export function assertStandardSessionCookieProps(cookie: Cookie) {
+/**
+ * The specs run over TLS with HTTP/2 (`scout_saml`) and over plain HTTP (`scout_saml_http`). The cookie
+ * attributes follow the protocol, so the assertions below read it from the Kibana URL the tests call.
+ */
+function isHttps({ hosts }: ScoutTestConfig) {
+  return new URL(hosts.kibana).protocol === 'https:';
+}
+
+/** A session cookie is `Secure` over HTTPS only, and it never sets `SameSite`. */
+export function assertStandardSessionCookieProps(cookie: Cookie, config: ScoutTestConfig) {
   expect(cookie.sameSite).toBeUndefined();
-  expect(cookie.secure).toBe(true);
+  expect(cookie.secure).toBe(isHttps(config));
 }
 
 /**
  * Over HTTPS the SAML provider overrides the cookie attributes of the handshake cookie so the IdP
- * redirect can set it cross-site (`SameSite=None; Secure`).
+ * redirect can set it cross-site (`SameSite=None; Secure`). Over plain HTTP it keeps the defaults,
+ * because browsers drop a `Secure` cookie there.
  */
-export function assertIntermediateSessionCookieProps(cookie: Cookie) {
-  expect(cookie.sameSite).toBe('none');
-  expect(cookie.secure).toBe(true);
+export function assertIntermediateSessionCookieProps(cookie: Cookie, config: ScoutTestConfig) {
+  if (isHttps(config)) {
+    expect(cookie.sameSite).toBe('none');
+  } else {
+    expect(cookie.sameSite).toBeUndefined();
+  }
+  expect(cookie.secure).toBe(isHttps(config));
 }
 
 /** Asserts that `cookie` is a new, live `sid` cookie that differs from `originalCookie`. */
@@ -163,13 +176,13 @@ export function assertNewSessionCookie(cookie: Cookie, originalCookie: Cookie) {
 }
 
 /** Asserts that `cookie` is a removal cookie (the response to a logout). */
-export function assertSessionCookieRemoved(cookie: Cookie) {
+export function assertSessionCookieRemoved(cookie: Cookie, config: ScoutTestConfig) {
   expect(cookie.key).toBe('sid');
   expect(cookie.value).toBe('');
   expect(cookie.path).toBe('/');
   expect(cookie.httpOnly).toBe(true);
   expect(cookie.maxAge).toBe(0);
-  assertStandardSessionCookieProps(cookie);
+  assertStandardSessionCookieProps(cookie, config);
 }
 
 /** Asserts that `cookie` is a live session cookie and that it authenticates `username` through `saml`. */

@@ -37,13 +37,16 @@ apiTest.describe(
 
     apiTest(
       'should redirect user to a page that would capture URL fragment',
-      async ({ apiClient }) => {
+      async ({ apiClient, config }) => {
         const handshakeResponse = await apiClient.get(HANDSHAKE_URL, {
           headers: { Cookie: sessionCookie.cookieString() },
         });
 
         expect(handshakeResponse).toHaveStatusCode(302);
-        assertSessionCookieRemoved(findSessionCookie(handshakeResponse.headers['set-cookie']));
+        assertSessionCookieRemoved(
+          findSessionCookie(handshakeResponse.headers['set-cookie']),
+          config
+        );
         expect(handshakeResponse.headers.location).toBe(
           '/internal/security/capture-url?next=%2Fabc%2Fxyz%2Fhandshake%3Fone%3Dtwo%2Bthree%26auth_provider_hint%3Dsaml'
         );

@@ -32,23 +32,26 @@ apiTest.describe('SAML authentication: logging out', { tag: ['@local-stateful-cl
     }));
   });
 
-  apiTest('should redirect to IdP with SAML request to complete logout', async ({ apiClient }) => {
-    const logoutResponse = await apiClient.get('/api/security/logout', {
-      headers: { Cookie: sessionCookie.cookieString() },
-    });
+  apiTest(
+    'should redirect to IdP with SAML request to complete logout',
+    async ({ apiClient, config }) => {
+      const logoutResponse = await apiClient.get('/api/security/logout', {
+        headers: { Cookie: sessionCookie.cookieString() },
+      });
 
-    expect(logoutResponse).toHaveStatusCode(302);
-    assertSessionCookieRemoved(findSessionCookie(logoutResponse.headers['set-cookie']));
-    assertIdPRedirect(
-      logoutResponse.headers.location,
-      'https://elastic.co/slo/saml',
-      'SAMLRequest'
-    );
+      expect(logoutResponse).toHaveStatusCode(302);
+      assertSessionCookieRemoved(findSessionCookie(logoutResponse.headers['set-cookie']), config);
+      assertIdPRedirect(
+        logoutResponse.headers.location,
+        'https://elastic.co/slo/saml',
+        'SAMLRequest'
+      );
 
-    // Session should be invalidated and old session cookie should not allow API access.
-    const apiResponse = await getCurrentUser(apiClient, sessionCookie);
-    expect(apiResponse).toHaveStatusCode(401);
-  });
+      // Session should be invalidated and old session cookie should not allow API access.
+      const apiResponse = await getCurrentUser(apiClient, sessionCookie);
+      expect(apiResponse).toHaveStatusCode(401);
+    }
+  );
 
   apiTest(
     'should redirect to `logged_out` page if session cookie is not provided',
@@ -86,7 +89,7 @@ apiTest.describe('SAML authentication: logging out', { tag: ['@local-stateful-cl
       );
 
       expect(logoutResponse).toHaveStatusCode(302);
-      assertSessionCookieRemoved(findSessionCookie(logoutResponse.headers['set-cookie']));
+      assertSessionCookieRemoved(findSessionCookie(logoutResponse.headers['set-cookie']), config);
       assertIdPRedirect(
         logoutResponse.headers.location,
         'https://elastic.co/slo/saml',

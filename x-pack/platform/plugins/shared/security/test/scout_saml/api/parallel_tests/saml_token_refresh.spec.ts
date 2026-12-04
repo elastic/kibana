@@ -29,37 +29,40 @@ apiTest.describe(
       ({ cookie: sessionCookie } = await loginSPInitiated(apiClient, config));
     });
 
-    apiTest('expired access token should be automatically refreshed', async ({ apiClient }) => {
-      // Access token expiration is set to 15s for these tests.
-      // Let's wait for 20s to make sure token expires.
-      await setTimeoutAsync(20000);
+    apiTest(
+      'expired access token should be automatically refreshed',
+      async ({ apiClient, config }) => {
+        // Access token expiration is set to 15s for these tests.
+        // Let's wait for 20s to make sure token expires.
+        await setTimeoutAsync(20000);
 
-      // This api call should succeed and automatically refresh token. Returned cookie will contain
-      // the new access and refresh token pair.
-      const firstResponse = await getCurrentUser(apiClient, sessionCookie);
-      expect(firstResponse).toHaveStatusCode(200);
+        // This api call should succeed and automatically refresh token. Returned cookie will contain
+        // the new access and refresh token pair.
+        const firstResponse = await getCurrentUser(apiClient, sessionCookie);
+        expect(firstResponse).toHaveStatusCode(200);
 
-      const firstNewCookie = findSessionCookie(firstResponse.headers['set-cookie']);
-      assertNewSessionCookie(firstNewCookie, sessionCookie);
-      assertStandardSessionCookieProps(firstNewCookie);
+        const firstNewCookie = findSessionCookie(firstResponse.headers['set-cookie']);
+        assertNewSessionCookie(firstNewCookie, sessionCookie);
+        assertStandardSessionCookieProps(firstNewCookie, config);
 
-      // Request with old cookie should reuse the same refresh token if within 60 seconds.
-      // Returned cookie will contain the same new access and refresh token pairs as the first request
-      const secondResponse = await getCurrentUser(apiClient, sessionCookie);
-      expect(secondResponse).toHaveStatusCode(200);
+        // Request with old cookie should reuse the same refresh token if within 60 seconds.
+        // Returned cookie will contain the same new access and refresh token pairs as the first request
+        const secondResponse = await getCurrentUser(apiClient, sessionCookie);
+        expect(secondResponse).toHaveStatusCode(200);
 
-      const secondNewCookie = findSessionCookie(secondResponse.headers['set-cookie']);
-      assertNewSessionCookie(secondNewCookie, sessionCookie);
-      assertStandardSessionCookieProps(secondNewCookie);
+        const secondNewCookie = findSessionCookie(secondResponse.headers['set-cookie']);
+        assertNewSessionCookie(secondNewCookie, sessionCookie);
+        assertStandardSessionCookieProps(secondNewCookie, config);
 
-      expect(firstNewCookie.value).not.toBe(secondNewCookie.value);
+        expect(firstNewCookie.value).not.toBe(secondNewCookie.value);
 
-      // The first new cookie with fresh pair of access and refresh tokens should work.
-      expect(await getCurrentUser(apiClient, firstNewCookie)).toHaveStatusCode(200);
+        // The first new cookie with fresh pair of access and refresh tokens should work.
+        expect(await getCurrentUser(apiClient, firstNewCookie)).toHaveStatusCode(200);
 
-      // The second new cookie with fresh pair of access and refresh tokens should work.
-      expect(await getCurrentUser(apiClient, secondNewCookie)).toHaveStatusCode(200);
-    });
+        // The second new cookie with fresh pair of access and refresh tokens should work.
+        expect(await getCurrentUser(apiClient, secondNewCookie)).toHaveStatusCode(200);
+      }
+    );
 
     apiTest(
       'should refresh access token even if multiple concurrent requests try to refresh it',

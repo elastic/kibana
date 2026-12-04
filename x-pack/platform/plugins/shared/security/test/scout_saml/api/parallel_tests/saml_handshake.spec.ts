@@ -33,17 +33,20 @@ apiTest.describe(
       }
     );
 
-    apiTest('should properly set cookie and redirect user to IdP', async ({ apiClient }) => {
-      const { response, cookie: handshakeCookie } = await startHandshake(apiClient);
+    apiTest(
+      'should properly set cookie and redirect user to IdP',
+      async ({ apiClient, config }) => {
+        const { response, cookie: handshakeCookie } = await startHandshake(apiClient);
 
-      expect(handshakeCookie.key).toBe('sid');
-      expect(handshakeCookie.value).not.toBe('');
-      expect(handshakeCookie.path).toBe('/');
-      expect(handshakeCookie.httpOnly).toBe(true);
-      assertIntermediateSessionCookieProps(handshakeCookie);
+        expect(handshakeCookie.key).toBe('sid');
+        expect(handshakeCookie.value).not.toBe('');
+        expect(handshakeCookie.path).toBe('/');
+        expect(handshakeCookie.httpOnly).toBe(true);
+        assertIntermediateSessionCookieProps(handshakeCookie, config);
 
-      assertIdPRedirect(response.headers.location, 'https://elastic.co/sso/saml', 'SAMLRequest');
-    });
+        assertIdPRedirect(response.headers.location, 'https://elastic.co/sso/saml', 'SAMLRequest');
+      }
+    );
 
     apiTest(
       'should not allow access to the API with the handshake cookie',

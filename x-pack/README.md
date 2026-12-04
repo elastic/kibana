@@ -88,6 +88,8 @@ node scripts/scout run-tests --arch stateful --domain classic --config x-pack/pl
 
 The tests that delete token documents or read the audit log run on their own, with `x-pack/platform/plugins/shared/security/test/scout_saml/api/playwright.config.ts`.
 
+Kibana supports plain HTTP as well as TLS, and the cookie attributes follow the protocol. The configs above start Kibana with TLS and HTTP/2. The same specs run over plain HTTP with the two configs in `x-pack/platform/plugins/shared/security/test/scout_saml_http/api`, which use the `saml_http` server set. Both folders share the specs in `scout_saml`.
+
 #### Running Jest integration tests
 
 Jest integration tests can be used to test behavior with Elasticsearch and the Kibana server.

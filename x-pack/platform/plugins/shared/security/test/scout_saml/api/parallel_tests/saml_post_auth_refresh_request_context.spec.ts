@@ -37,7 +37,7 @@ apiTest.describe(
 
     apiTest(
       `expired access token should be automatically refreshed by the ${CLIENT} client`,
-      async ({ apiClient }) => {
+      async ({ apiClient, config }) => {
         // Access token expiration is set to 15s for these tests. The test endpoint waits 30s after
         // authentication and then makes a request to Elasticsearch, which triggers token refresh logic.
         const { cookie: newSessionCookie } = await refreshWithSlowRequest(
@@ -48,7 +48,7 @@ apiTest.describe(
 
         assertNewSessionCookie(newSessionCookie, sessionCookie);
         await assertSAMLSession(apiClient, newSessionCookie);
-        assertStandardSessionCookieProps(newSessionCookie);
+        assertStandardSessionCookieProps(newSessionCookie, config);
 
         // The new cookie with fresh pair of access and refresh tokens should work.
         expect(await getCurrentUser(apiClient, newSessionCookie)).toHaveStatusCode(200);

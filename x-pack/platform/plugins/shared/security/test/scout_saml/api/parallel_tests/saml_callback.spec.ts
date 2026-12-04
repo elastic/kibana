@@ -63,7 +63,7 @@ apiTest.describe(
           samlAuthenticationResponse.headers['set-cookie']
         );
         await assertSAMLSession(apiClient, authenticatedCookie);
-        assertStandardSessionCookieProps(authenticatedCookie);
+        assertStandardSessionCookieProps(authenticatedCookie, config);
       }
     );
 
@@ -95,7 +95,7 @@ apiTest.describe(
       expect(response.headers.location).toBe('/');
 
       await assertSAMLSession(apiClient, authenticatedCookie);
-      assertStandardSessionCookieProps(authenticatedCookie);
+      assertStandardSessionCookieProps(authenticatedCookie, config);
     });
 
     apiTest('should fail if SAML response is not valid', async ({ apiClient, config }) => {
