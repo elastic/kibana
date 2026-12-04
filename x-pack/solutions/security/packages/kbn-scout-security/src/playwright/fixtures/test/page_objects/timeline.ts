@@ -39,6 +39,8 @@ export class TimelinePage {
   readonly addToFavoritesButton: Locator;
   /** Data providers area of the query tab (e.g. filled by an "Investigate in Timeline" action). */
   readonly dataProviders: Locator;
+  /** Expand button of the Timeline row; unique when the query matches a single event. */
+  readonly rowExpandButton: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.panel = this.page.testSubj.locator('timeline-modal-header-panel');
@@ -64,6 +66,9 @@ export class TimelinePage {
     this.kqlTextarea = this.queryInput;
     this.searchContainer = this.page.testSubj.locator('timeline-search-or-filter-search-container');
     this.dataProviders = this.page.testSubj.locator('dataProviders');
+    this.rowExpandButton = this.page.testSubj
+      .locator('timeline-container')
+      .locator('[data-test-subj="docTableExpandToggleColumn"]');
     this.saveButtonTooltipAnchor = this.page.locator(
       'span:has([data-test-subj="timeline-modal-save-timeline"])'
     );

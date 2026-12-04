@@ -45,9 +45,15 @@ export const getAlertDocument = async (
   return { id: hit._id, index: hit._index, timestamp: hit._source['@timestamp'] };
 };
 
-/** Decodes the `flyoutV2` URL param into its descriptor kinds (root first, then child). */
-export const getFlyoutV2Kinds = (url: string): string[] => {
-  const raw = new URL(url).searchParams.get(FLYOUT_V2_URL_PARAM);
+/** URL param of the flyouts opened above Timeline (Timeline's own history group). */
+export const FLYOUT_V2_TIMELINE_URL_PARAM = 'flyoutV2Timeline';
+
+/**
+ * Decodes a flyout URL param (`flyoutV2` by default, or `flyoutV2Timeline`) into its descriptor
+ * kinds (root first, then child).
+ */
+export const getFlyoutV2Kinds = (url: string, param: string = FLYOUT_V2_URL_PARAM): string[] => {
+  const raw = new URL(url).searchParams.get(param);
   if (!raw) return [];
   const decoded = decode(raw) as Array<{ kind: string }> | null;
   return (decoded ?? []).map(({ kind }) => kind);
