@@ -119,7 +119,14 @@ export class PolicySettingsPage {
     );
   }
 
-  private async closeSuccessToast(): Promise<void> {
+  /**
+   * Fails with the status, body and policy readback unless the save returned 200, then closes the
+   * success toast.
+   */
+  private async finishSave(response: SaveResponse): Promise<void> {
+    if (response.status() !== 200) {
+      throw new Error(await this.describeFailedSave(response));
+    }
     await this.successToast.waitFor({ state: 'visible' });
     // The toast can cover the form; close it so later actions and reads are not blocked.
     await this.successToast.getByTestId('toastCloseButton').click();
@@ -128,11 +135,7 @@ export class PolicySettingsPage {
 
   /** Saves the form through the confirm modal and waits for the success toast, then closes it. */
   async save(): Promise<void> {
-    const response = await this.submitSave();
-    if (response.status() !== 200) {
-      throw new Error(await this.describeFailedSave(response));
-    }
-    await this.closeSuccessToast();
+    await this.finishSave(await this.submitSave());
   }
 
   /**
@@ -143,20 +146,17 @@ export class PolicySettingsPage {
   async saveAndRedoOnConflict(policyId: string, redoEdit: () => Promise<void>): Promise<void> {
     const response = await this.submitSave();
     if (response.status() === 409) {
-      const conflict = await this.describeFailedSave(response);
       // Keep the evidence even when the second save passes.
-      spaceTest.info().annotations.push({ type: 'policy-save-conflict', description: conflict });
-      // eslint-disable-next-line no-console
-      console.warn(`[policy save conflict] ${conflict}`);
+      spaceTest.info().annotations.push({
+        type: 'policy-save-conflict',
+        description: await this.describeFailedSave(response),
+      });
       await this.goto(policyId);
       await redoEdit();
       await this.save();
       return;
     }
-    if (response.status() !== 200) {
-      throw new Error(await this.describeFailedSave(response));
-    }
-    await this.closeSuccessToast();
+    await this.finishSave(response);
   }
 
   async openProtectionUpdatesTab(): Promise<void> {
