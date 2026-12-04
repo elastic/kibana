@@ -129,7 +129,7 @@ describe('utils', () => {
       expect(convertSimilarCasesToCamel(similarCasesSnake)).toEqual(similarCases);
     });
 
-    it('converts the total relation, the skipped count and the shared counts', () => {
+    it('converts the total relation and the shared counts', () => {
       const [snakeCase] = similarCasesSnake.cases;
 
       expect(
@@ -142,12 +142,10 @@ describe('utils', () => {
             },
           ],
           total_relation: 'gte',
-          skipped_common_observables: 2,
         })
       ).toMatchObject({
         cases: [{ similarities: { totalObservables: 61 } }],
         totalRelation: 'gte',
-        skippedCommonObservables: 2,
       });
     });
   });

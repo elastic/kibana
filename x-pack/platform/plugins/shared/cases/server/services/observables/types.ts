@@ -80,15 +80,12 @@ export interface FindObservablesPageArgs {
   search?: string;
 }
 
-export interface CountCasesByKeysArgs {
+export interface FindCasesByKeysArgs {
   keys: ObservableKey[];
   /** Only objects of these owners count, so none do when it is empty. Every owner when not given. */
   owners?: string[];
   /** A case whose objects do not count, such as the case a search starts from. */
   excludeCaseId?: string;
-}
-
-export interface FindCasesByKeysArgs extends CountCasesByKeysArgs {
   /** Most cases kept. */
   size: number;
 }

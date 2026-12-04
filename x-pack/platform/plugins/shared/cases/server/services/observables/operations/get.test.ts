@@ -149,12 +149,6 @@ describe('ObservableGetter', () => {
       () => getter.findCaseIdsByValuePrefix({ prefix: '10.0', owners: [], size: 1_000 }),
       [],
     ],
-    ['countCasesByKeys without keys', () => getter.countCasesByKeys({ keys: [] }), []],
-    [
-      'countCasesByKeys without an owner',
-      () => getter.countCasesByKeys({ keys: [IPV4_KEY, HOST_KEY], owners: [] }),
-      [0, 0],
-    ],
     [
       'findCasesByKeys without keys',
       () => getter.findCasesByKeys({ keys: [], size: 10 }),
@@ -739,106 +733,6 @@ describe('ObservableGetter', () => {
       );
 
       await expect(getter.getKeysForCase(CASE_ID)).resolves.toEqual([]);
-    });
-  });
-
-  describe('countCasesByKeys', () => {
-    const notTheCase = { must_not: [caseReferenceQuery([CASE_ID])] };
-
-    it('counts the objects holding each key in key order, outside the excluded case', async () => {
-      unsecuredSavedObjectsClient.search.mockResolvedValueOnce(
-        searchResponse({
-          aggregations: {
-            type0: { values: { buckets: [{ key: 'host-1', doc_count: 1 }] } },
-            type1: { values: { buckets: [{ key: '10.0.0.8', doc_count: 3 }] } },
-          },
-        })
-      );
-
-      await expect(
-        getter.countCasesByKeys({
-          keys: [HOST_KEY, IPV4_KEY, { typeKey: IPV4_KEY.typeKey, value: '10.0.0.9' }],
-          owners: ['securitySolution'],
-          excludeCaseId: CASE_ID,
-        })
-      ).resolves.toEqual([1, 3, 0]);
-      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledWith({
-        type: CASE_OBSERVABLE_SAVED_OBJECT,
-        namespaces: [NAMESPACE],
-        size: 0,
-        query: {
-          bool: {
-            filter: [
-              {
-                bool: {
-                  should: [
-                    keyClause(HOST_KEY.typeKey, ['host-1']),
-                    keyClause(IPV4_KEY.typeKey, ['10.0.0.8', '10.0.0.9']),
-                  ],
-                  minimum_should_match: 1,
-                },
-              },
-              { terms: { 'cases-observables.owner': ['securitySolution'] } },
-            ],
-            ...notTheCase,
-          },
-        },
-        aggs: {
-          type0: {
-            filter: { term: { 'cases-observables.type_key': HOST_KEY.typeKey } },
-            aggs: {
-              values: {
-                terms: { field: 'cases-observables.value', include: ['host-1'], size: 1 },
-              },
-            },
-          },
-          type1: {
-            filter: { term: { 'cases-observables.type_key': IPV4_KEY.typeKey } },
-            aggs: {
-              values: {
-                terms: {
-                  field: 'cases-observables.value',
-                  include: ['10.0.0.8', '10.0.0.9'],
-                  size: 2,
-                },
-              },
-            },
-          },
-        },
-      });
-    });
-
-    it('counts 1,000 keys per search', async () => {
-      const keys = Array.from({ length: 2_001 }, (_, index) => ({
-        typeKey: IPV4_KEY.typeKey,
-        value: `value-${index}`,
-      }));
-      unsecuredSavedObjectsClient.search.mockResolvedValue(
-        searchResponse({
-          aggregations: {
-            type0: { values: { buckets: [{ key: 'value-2000', doc_count: 2 }] } },
-          },
-        })
-      );
-
-      const counts = await getter.countCasesByKeys({ keys });
-
-      expect(unsecuredSavedObjectsClient.search).toHaveBeenCalledTimes(3);
-      expect(counts).toHaveLength(2_001);
-      expect(counts[2_000]).toBe(2);
-      expect(counts[0]).toBe(0);
-      unsecuredSavedObjectsClient.search.mockReset();
-    });
-
-    it('rejects and logs when a search fails', async () => {
-      const error = new Error('search failed');
-      unsecuredSavedObjectsClient.search.mockRejectedValueOnce(error);
-
-      await expect(getter.countCasesByKeys({ keys: [IPV4_KEY] })).rejects.toBe(error);
-      expect(log.error).toHaveBeenCalledWith(
-        'Failed to count the cases holding each of 1 observables: Error: search failed',
-        { error }
-      );
     });
   });
 

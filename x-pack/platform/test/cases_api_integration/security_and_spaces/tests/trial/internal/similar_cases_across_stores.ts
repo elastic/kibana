@@ -7,11 +7,7 @@
 
 import expect from '@kbn/expect';
 
-import {
-  MAX_SIMILAR_OBSERVABLE_CASES,
-  OBSERVABLE_TYPE_HOSTNAME,
-  OBSERVABLE_TYPE_IPV4,
-} from '@kbn/cases-plugin/common/constants';
+import { OBSERVABLE_TYPE_HOSTNAME, OBSERVABLE_TYPE_IPV4 } from '@kbn/cases-plugin/common/constants';
 import type { CasesSimilarResponse } from '@kbn/cases-plugin/common/types/api';
 import type { Case } from '@kbn/cases-plugin/common/types/domain';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
@@ -84,7 +80,7 @@ export default ({ getService }: FtrProviderContext): void => {
     return theCase;
   };
 
-  /** Objects holding `key` in `count` other cases, which need not exist to be counted. */
+  /** Objects holding `key` in `count` other cases, which do not exist. */
   const seedHolders = async (
     key: Key,
     count: number,
@@ -136,7 +132,6 @@ export default ({ getService }: FtrProviderContext): void => {
       });
       expect(res).to.have.property('total', 1);
       expect(res).to.have.property('total_relation', 'eq');
-      expect(res).to.have.property('skipped_common_observables', 0);
     });
 
     it("finds a case holding as an object an observable of the source's field", async () => {
@@ -173,32 +168,18 @@ export default ({ getService }: FtrProviderContext): void => {
       expect(similarCase.observables.map(({ value }) => value)).to.eql(['host-1', '10.0.0.8']);
     });
 
-    it('skips an observable more than the threshold of other cases hold, and reports it', async () => {
-      const common = ip('8.8.8.8');
-      const source = await createCaseWithObservables({ inField: [common, host('host-1')] });
-      await createCaseWithObservables({ inField: [common] });
-      const rare = await createCaseWithObservables({ inType: [host('host-1'), common] });
-      await seedHolders(common, MAX_SIMILAR_OBSERVABLE_CASES);
-
-      const res = await findSimilar(source.id);
-
-      expect(res.cases.map(({ id }) => id)).to.eql([rare.id]);
-      expect(res.skipped_common_observables).to.be(1);
-      // The common observable is still listed for a case matched on another one.
-      expect(res.cases[0].similarities.total_observables).to.be(2);
-    });
-
-    it('finds nothing and reports the skip when every source observable is common', async () => {
+    it('finds the cases sharing only a value more than 1,000 other cases hold', async () => {
       const common = ip('8.8.8.8');
       const source = await createCaseWithObservables({ inField: [common] });
-      await createCaseWithObservables({ inField: [common] });
-      await seedHolders(common, MAX_SIMILAR_OBSERVABLE_CASES);
+      const inField = await createCaseWithObservables({ inField: [common] });
+      const inType = await createCaseWithObservables({ inType: [common] });
+      await seedHolders(common, 1_000);
 
       const res = await findSimilar(source.id);
 
-      expect(res.cases).to.eql([]);
-      expect(res.total).to.be(0);
-      expect(res.skipped_common_observables).to.be(1);
+      expect(res.cases.map(({ id }) => id).sort()).to.eql([inField.id, inType.id].sort());
+      expect(res.total).to.be(2);
+      expect(res.total_relation).to.be('eq');
     });
 
     it('counts similar cases for the case view badge without returning them', async () => {
@@ -215,18 +196,6 @@ export default ({ getService }: FtrProviderContext): void => {
     });
 
     describe('owners and spaces', () => {
-      it("does not count another owner's objects toward a common value", async () => {
-        const value = ip('8.8.8.8');
-        const source = await createCaseWithObservables({ inField: [value] });
-        const other = await createCaseWithObservables({ inType: [value] });
-        await seedHolders(value, MAX_SIMILAR_OBSERVABLE_CASES, { owner: 'observabilityFixture' });
-
-        const res = await findSimilar(source.id);
-
-        expect(res.cases.map(({ id }) => id)).to.eql([other.id]);
-        expect(res.skipped_common_observables).to.be(0);
-      });
-
       it('does not return a case of another owner through its objects', async () => {
         const source = await createCaseWithObservables({ inField: [ip('10.0.0.8')] });
         await createCaseWithObservables({
@@ -239,19 +208,17 @@ export default ({ getService }: FtrProviderContext): void => {
         expect(res.cases).to.eql([]);
       });
 
-      it("counts and returns only the cases and objects of the source case's space", async () => {
+      it("returns only the cases of the source case's space, through either store", async () => {
         const value = ip('8.8.8.8');
         const source = await createCaseWithObservables({ inField: [value] });
         const other = await createCaseWithObservables({ inType: [value] });
-        // Counted in space1, these would make the value common and hide `other`.
         await createCaseWithObservables({ inField: [value], space: OTHER_SPACE });
-        await seedHolders(value, MAX_SIMILAR_OBSERVABLE_CASES, { space: OTHER_SPACE });
+        await createCaseWithObservables({ inType: [value], space: OTHER_SPACE });
 
         const res = await findSimilar(source.id);
 
         expect(res.cases.map(({ id }) => id)).to.eql([other.id]);
         expect(res.total).to.be(1);
-        expect(res.skipped_common_observables).to.be(0);
       });
     });
 
@@ -267,7 +234,6 @@ export default ({ getService }: FtrProviderContext): void => {
 
         expect(res.cases).to.eql([]);
         expect(res.total).to.be(0);
-        expect(res.skipped_common_observables).to.be(0);
       });
     });
   });
