@@ -1,0 +1,161 @@
+{
+  "verdict": "pass",
+  "summary": "Reviewed 105 pull requests merged into pinned main, including 15 Nightshift-titled changes and adjacent Agent Builder, Actions, Saved Objects, and Task Manager changes. Four end-to-end charters passed: a real ORCA investigation, source and onboarding changes, detection refusal accounting, and background knowledge purge. The investigation returned a concrete flagd cause grounded in remote telemetry; no product failure was observed in the paths exercised. Slack delivery and deeper detection strategies remain outside this sandbox check.",
+  "approach": "Ranked four risk areas by a Nightshift user’s likely path. (1) Investigation and ORCA: #305440, #308598, #309126, #307688, #306746, #308593 and the Nightshift investigation changes could affect agent setup, model execution, connector access, and conversation persistence. Check the EIS endpoint and connector, start a manual question from onboarding, then inspect the completed Agent Builder conversation and its connector tool results; pass means a substantive model answer with real ORCA data and no authentication failure. (2) Sources and onboarding: #309105 and #306696 change source validation and suggestion freshness; create and read a valid source, reject TS and a disallowed update, complete onboarding suggestions, then change and restore the investigator’s connector assignment; pass means the source stays intact after rejection and needs_refresh follows connector assignment. (3) Detection admission: #309053 and #309052 change tick handling; request a tick in a new space without the detection account and read its run history; pass means 503 with a matching persisted refused summary. (4) Knowledge purge: #309217 moves deletion to Task Manager; preview a disposable Wiki page and test investigation, submit PURGE, poll status, and read both objects afterward; pass means running then completed with exact deletion counts and 404 reads.",
+  "setup": [
+    "Pinned all testing to 2a84a1b559afd1c8041df01f7ad8bc87b4d3bf71. Listed nightshift-e2e/* tips and checked their GitHub committer dates; deleted 0 branches because none were older than three days.",
+    "Started observability serverless Elasticsearch, EIS, Kibana, and the ORCA connector with /tmp/stack-up.sh. All eight setup steps passed on the first run. The connector helper briefly printed a missing-log grep race before its log appeared; it completed and the availability route returned available:true.",
+    "Used the mock IdP as numeric user 12345 with admin role at a 1280×800 viewport. Kibana API checks used elastic_serverless basic auth and internal-origin/XSRF headers.",
+    "Created one disposable source, one test space, one Wiki page, and one manual investigation. The source and space were deleted; the Wiki page and investigation were removed by the tested purge. Restored orcabench-es to the investigator after checking onboarding freshness."
+  ],
+  "checks": [
+    {
+      "title": "Investigation and ORCA — model, connector, and availability",
+      "status": "pass",
+      "via": [
+        "es",
+        "api"
+      ],
+      "details": "GET /_inference returned 163 endpoints including .anthropic-claude-5.5-sonnet-chat_completion. Nightshift availability returned available:true, and sandbox_connectors listed orcabench-es as an External Elasticsearch connector.",
+      "evidence": "163 EIS endpoints; available:true; connector id orcabench-es"
+    },
+    {
+      "title": "Investigation and ORCA — start from onboarding UI",
+      "status": "pass",
+      "via": [
+        "ui",
+        "api"
+      ],
+      "details": "Logged in through the mock IdP, proceeded from Add data to Try first investigation, entered a checkout question for 2026-04-22 20:22 UTC, and clicked Investigate. The UI showed “Success: Investigation started” and an in-progress card; Agent Builder created conversation c5a1bbcc-bd07-49c2-9c96-f3086d3f10c1.",
+      "evidence": "Success: Investigation started; New investigation — In progress"
+    },
+    {
+      "title": "Investigation and ORCA — answer uses real telemetry",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "Polled GET /api/agent_builder/conversations/c5a1bbcc-bd07-49c2-9c96-f3086d3f10c1 until one round held a 1,859-character answer and the title became “Checkout Service Incident Investigation”. Ten tool_call steps used params.connector_id=orcabench-es; data queries returned checkout, payment, and flagd rows. The answer cited a 20:22:42 flagSync, productCatalogFailure turning off at 20:23:10, paymentFailure at 10% at 20:23:01, and a first payment Charge failure at 20:27:53. Those statements match the captured tool output. The agent’s /_remote/info call received the known expected 403; no data query returned 401 or a connection error.",
+      "evidence": "16 GetProduct/PlaceOrder errors from 19:32:45–20:21:15; 10 Charge/PlaceOrder failures from 20:27:53–20:58:33; flag variants at 20:23:01 and 20:23:10."
+    },
+    {
+      "title": "Sources and onboarding — query validation",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "POST /internal/nightshift/sources/_validate accepted FROM logs-nightshift-e2e-47366995170-* as a logs source with index_exists:false, and rejected TS metrics-nightshift-e2e-* with “Metrics sources can’t use TS yet. Use FROM instead.” Creating the TS source returned 400 with the same message.",
+      "evidence": "FROM: {\"valid\":true,\"type\":\"logs\",\"index_exists\":false}; TS: {\"valid\":false,\"error\":\"Metrics sources can't use TS yet. Use FROM instead.\"}"
+    },
+    {
+      "title": "Sources and onboarding — persistence and rejected update",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "Created the valid source, read it back with health:ok, and attempted a PUT containing STATS. PUT returned 400; a second GET retained the original FROM query. Deleted the source and verified GET returned 404. This also exercised ordinary saved-object persistence after #306746 and #307688.",
+      "evidence": "Source id 3ee7c58e-e235-4671-a279-c8273a14ef27; rejected PUT: Command \"STATS\" is not allowed; original ES|QL retained."
+    },
+    {
+      "title": "Sources and onboarding — suggestions complete",
+      "status": "pass",
+      "via": [
+        "ui",
+        "api"
+      ],
+      "details": "The UI advanced through Connect other sources to Try first investigation and displayed “Gathering and triaging signals”. GET /internal/nightshift/onboarding later reported status:succeeded and six concrete ORCA suggestions covering checkout, recommendation, ad latency, flagd streams, load generator errors, and smaller service errors.",
+      "evidence": "execution 37d64e35-e578-4855-be09-3b82da8da237: succeeded; suggestions: 6; needs_refresh:false"
+    },
+    {
+      "title": "Sources and onboarding — connector change refreshes suggestions",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "Removed orcabench-es from the investigator’s connector_ids through the Agent Builder agent API; onboarding changed needs_refresh from false to true. Restored orcabench-es; needs_refresh returned false, and a read-back showed the connector assigned.",
+      "evidence": "connector_ids [] => needs_refresh:true; connector_ids [\"orcabench-es\"] => needs_refresh:false"
+    },
+    {
+      "title": "Detection admission — unconfigured space is refused",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "Created space nightshift-e2e-47366995170 and POSTed an empty body to its detection _tick route without a detection service account. The route returned 503 naming the missing setup, as expected.",
+      "evidence": "HTTP 503: Nightshift is not set up in this space; POST /internal/nightshift/detection/service_account/_enable"
+    },
+    {
+      "title": "Detection admission — refusal is recorded",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "Polled the space’s detection _debug/runs route. It returned one run with status:refused, the same error text as the tick response, and strategies:[]. Deleted the temporary space afterward.",
+      "evidence": "run_id 9efe1443-4998-4215-956b-56b9e1b7e68f; status refused; strategies []"
+    },
+    {
+      "title": "Knowledge purge — preview and idle status",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "In the default space, GET purge/status returned 404 before any purge. Created a disposable service Wiki page and previewed a cutoff before it; the preview counted one Wiki page and the completed test investigation. A first attempt to start purge in the temporary nondefault space returned the expected 400 restriction, so the actual purge check used the supported default space.",
+      "evidence": "Preview: wiki_pages:1, investigations:1; no prior status: HTTP 404; nondefault start: Nightshift is only available in the \"default\" space."
+    },
+    {
+      "title": "Knowledge purge — background task completes",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "POSTed the previewed cutoff and confirmation PURGE in default space. The response returned status:running. Polling GET purge/status reached status:completed with deleted wiki_pages:1 and investigations:1, all other counts zero, and failures:[].",
+      "evidence": "{\"status\":\"completed\",\"result\":{\"deleted\":{\"memory_pages\":0,\"wiki_pages\":1,\"decision_trees\":0,\"investigations\":1},\"failures\":[]}}"
+    },
+    {
+      "title": "Knowledge purge — deleted objects stay gone",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "The disposable Wiki page and test Agent Builder conversation both returned 404 after the task completed. A new preview for the same cutoff counted zero objects in all four scopes.",
+      "evidence": "Wiki HTTP 404; conversation HTTP 404; preview counts all zero."
+    }
+  ],
+  "findings": [
+    {
+      "kind": "positive",
+      "title": "ORCA investigation completed with evidence",
+      "details": "The real model produced a substantive checkout incident analysis using ten orcabench-es tool calls. Remote ES|QL results support the cited flag transitions and checkout/payment failures; the expected /_remote/info privilege 403 did not prevent data access.",
+      "area": "investigations",
+      "suspectedPrs": [
+        305440,
+        308598,
+        307688
+      ]
+    },
+    {
+      "kind": "positive",
+      "title": "Background purge deleted its previewed objects",
+      "details": "Task Manager moved from running to completed, reported one Wiki page and one investigation deleted with no failures, and both objects were unavailable afterward.",
+      "area": "knowledge purge",
+      "suspectedPrs": [
+        309217
+      ]
+    }
+  ],
+  "environmentChanges": [
+    "Serverless Elasticsearch, Kibana, and the River proxy remain running in the background; logs are under /tmp/stack.",
+    "The Nightshift local-dev configuration block, default-space service account bindings, orcabench-es connector, ORCA source context, github.com sandbox egress allowance, and completed onboarding suggestions execution remain from setup. The temporary source, space, Wiki page, and investigation were removed."
+  ],
+  "notCovered": [
+    "Slack connector delivery, installed-app polling, and thread edit/dedup behavior in #309267, #309194, #308593, and #309000: no Slack connector or workspace is configured and slack.com is blocked.",
+    "Actual detection strategy execution, normal-baseline comparisons, account-space rule reads, exact series identity, and per-minute rule cap in #309080, #309084, #309186, #309231, and #309052: this charter exercised admission/refusal without a configured detection account or seeded detection telemetry.",
+    "Source-cleanup Task Manager conflict retry in #309302 and significant-events inference backoff in #301295: neither contention nor backoff was induced in this run.",
+    "Actions outbound-disabled credentials, HTTP redirect forwarding, and connector spec version pin in #308598, #309159, and #309150: the configured ORCA connector exercised the enabled path, not those special cases.",
+    "Agent Builder thread creation and recall changes in #309126, #308969, #309257, #309252, and #308580: no thread or memory recall scenario was run.",
+    "Cross-space object-level access policy behavior in #306746 and #307688: normal source and conversation persistence worked, but separate restricted roles were not exercised.",
+    "Offline ORCA evaluation and judge registration in #308712 and #308401: the remote evals dataset is unavailable; the live investigation was judged from its answer and tool evidence instead.",
+    "Other merged PRs outside the Nightshift runtime dependency paths, including Fleet #308957, Digital Experience #308960, Lens #308547, Maps #306779, and Discover #309124, were triaged as unrelated and not exercised."
+  ],
+  "smoke": false
+}
