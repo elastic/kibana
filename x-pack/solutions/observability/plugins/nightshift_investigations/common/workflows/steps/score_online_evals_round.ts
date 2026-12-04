@@ -103,7 +103,7 @@ export const scoreOnlineEvalsRoundStepCommonDefinition: CommonStepDefinition<
   category: StepCategory.Ai,
   description:
     'Runs judges on one investigation round and sends the scores as a telemetry event. Never fails: judge failures are reported in the score event, and a round that cannot be read, or any other failure, as a step failure event.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: scoreOnlineEvalsRoundStepInputSchema,
   outputSchema: scoreOnlineEvalsRoundStepOutputSchema,
 };

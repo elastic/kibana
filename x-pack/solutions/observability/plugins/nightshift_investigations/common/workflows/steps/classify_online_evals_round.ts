@@ -64,7 +64,7 @@ export const classifyOnlineEvalsRoundStepCommonDefinition: CommonStepDefinition<
   category: StepCategory.Ai,
   description:
     'Decides whether the round this investigation run created has anything to score: an initial round, or an alert recovery. Makes no LLM call, and never fails: a failure is reported as telemetry and the round is not scored.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: classifyOnlineEvalsRoundStepInputSchema,
   outputSchema: classifyOnlineEvalsRoundStepOutputSchema,
 };

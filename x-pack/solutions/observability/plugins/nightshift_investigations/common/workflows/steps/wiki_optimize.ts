@@ -69,7 +69,7 @@ export const wikiOptimizeStepCommonDefinition: CommonStepDefinition<
     'Proposes Wiki edits from a completed investigation round and writes them ' +
     'to the Context Engine AI index. sandbox_id identifies the workspace this round used; ' +
     'the optimizer currently reads the transcript, not the sandbox files.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: wikiOptimizeStepInputSchema,
   outputSchema: wikiOptimizeStepOutputSchema,
 };

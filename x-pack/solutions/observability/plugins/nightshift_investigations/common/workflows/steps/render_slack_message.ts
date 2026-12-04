@@ -36,7 +36,7 @@ export const renderSlackMessageStepCommonDefinition: CommonStepDefinition<
   category: StepCategory.Ai,
   description:
     'Renders an investigation lifecycle message as Slack Block Kit blocks with fallback text.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: renderSlackMessageStepInputSchema,
   outputSchema: renderSlackMessageStepOutputSchema,
 };

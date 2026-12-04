@@ -65,7 +65,7 @@ export const decisionTreeHydrateStepCommonDefinition: CommonStepDefinition<
     'Writes the stored decision trees into /workspace/decision-trees for the sandbox obtained ' +
     'earlier in this workflow. Does not allocate; writes to the sandbox_id it is given so every ' +
     'writer addresses the same workspace.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: decisionTreeHydrateStepInputSchema,
   outputSchema: decisionTreeHydrateStepOutputSchema,
 };

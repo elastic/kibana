@@ -140,7 +140,7 @@ export const scoreMemoryOnlineEvalsStepCommonDefinition: CommonStepDefinition<
   category: StepCategory.Ai,
   description:
     'Runs the registered memory read and write evaluators on the completed agent_optimize outputs and sends the scores as a telemetry event.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: scoreMemoryOnlineEvalsStepInputSchema,
   outputSchema: scoreMemoryOnlineEvalsStepOutputSchema,
 };

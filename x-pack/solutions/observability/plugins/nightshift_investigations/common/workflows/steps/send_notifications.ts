@@ -41,7 +41,7 @@ export const sendNotificationsStepCommonDefinition: CommonStepDefinition<
   category: StepCategory.Ai,
   description:
     'Sends investigation lifecycle messages and records their delivery in the notification routing attachment.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: sendNotificationsStepInputSchema,
   outputSchema: sendNotificationsStepOutputSchema,
 };

@@ -41,7 +41,7 @@ export const sweepInvestigationFailuresStepCommonDefinition: CommonStepDefinitio
   id: 'nightshift.sweepInvestigationFailures',
   label: 'Reconcile nightshift investigation failures',
   description: 'Reports persisted failed, timed-out and cancelled investigation executions.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   category: StepCategory.Ai,
   inputSchema: sweepInvestigationFailuresStepInputSchema,
   outputSchema: sweepInvestigationFailuresStepOutputSchema,

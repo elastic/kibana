@@ -47,7 +47,7 @@ export const obtainSandboxStepCommonDefinition: CommonStepDefinition<
   description:
     'Allocates the conversation sandbox and returns the space-scoped sandbox_id ' +
     'that hydrate, agent tools, and optimize must share.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: obtainSandboxStepInputSchema,
   outputSchema: obtainSandboxStepOutputSchema,
 };

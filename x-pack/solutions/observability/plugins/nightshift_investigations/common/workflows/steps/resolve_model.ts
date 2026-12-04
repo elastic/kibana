@@ -32,7 +32,7 @@ export const resolveModelStepCommonDefinition: CommonStepDefinition<
   label: 'Resolve nightshift model',
   category: StepCategory.Ai,
   description: 'Validates and resolves the model used by a nightshift investigation step.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: resolveModelStepInputSchema,
   outputSchema: resolveModelStepOutputSchema,
 };

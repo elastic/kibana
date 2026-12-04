@@ -61,7 +61,7 @@ export const memoryMaterializeToSandboxStepCommonDefinition: CommonStepDefinitio
   description:
     'Writes ranked Semantic Memory pages into /workspace/memories for the sandbox obtained ' +
     'earlier in this workflow. Does not allocate; uses sandbox_id as-is.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: memoryMaterializeToSandboxStepInputSchema,
   outputSchema: memoryMaterializeToSandboxStepOutputSchema,
 };

@@ -54,13 +54,13 @@ describe('registerInvestigationsWorkflowSteps', () => {
     ]);
   });
 
-  it('marks the steps only managed workflows use as managed_only', async () => {
+  it('marks the steps only managed workflows use as internal', async () => {
     const definitions = await loadDefinitions();
     const exposureOf = (stepId: string) => definitions.find(({ id }) => id === stepId)?.exposure;
 
     expect(OPEN_STEP_IDS.map(exposureOf)).toEqual(OPEN_STEP_IDS.map(() => undefined));
     expect(MANAGED_WORKFLOW_STEP_IDS.map(exposureOf)).toEqual(
-      MANAGED_WORKFLOW_STEP_IDS.map(() => 'managed_only')
+      MANAGED_WORKFLOW_STEP_IDS.map(() => 'internal')
     );
   });
 

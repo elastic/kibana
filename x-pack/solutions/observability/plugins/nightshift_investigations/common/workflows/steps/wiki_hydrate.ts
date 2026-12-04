@@ -62,7 +62,7 @@ export const wikiHydrateStepCommonDefinition: CommonStepDefinition<
   description:
     'Writes the current Wiki into /workspace/wiki for the sandbox obtained ' +
     'earlier in this workflow. Does not allocate; accepts its sandbox_id or a legacy conversation_id.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: wikiHydrateStepInputSchema,
   outputSchema: wikiHydrateStepOutputSchema,
 };

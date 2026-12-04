@@ -80,7 +80,7 @@ export const memoryOptimizeStepCommonDefinition: CommonStepDefinition<
   description:
     'Labels recalled Semantic Memory pages from a completed investigation round and ' +
     'extracts durable customer-environment facts into the Semantic Memory index.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: memoryOptimizeStepInputSchema,
   outputSchema: memoryOptimizeStepOutputSchema,
 };

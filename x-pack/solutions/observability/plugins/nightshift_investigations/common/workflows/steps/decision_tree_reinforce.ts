@@ -82,7 +82,7 @@ export const decisionTreeReinforceStepCommonDefinition: CommonStepDefinition<
   description:
     "Runs the reinforcement agent with the investigator's round as conversation history (its " +
     'tool calls and their results as real tool messages), followed by the prepared turn message.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: decisionTreeReinforceStepInputSchema,
   outputSchema: decisionTreeReinforceStepOutputSchema,
 };

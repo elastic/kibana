@@ -69,7 +69,7 @@ export const composeHydrateNotificationsStepCommonDefinition: CommonStepDefiniti
     'Builds model-only <system_update> context from the workspace writers. Reports new files, ' +
     'and reports a directory as possibly incomplete when its writer failed or never reported. ' +
     'Does not wrap individual fragments. Omits model_context when there is nothing to report.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: composeHydrateNotificationsStepInputSchema,
   outputSchema: composeHydrateNotificationsStepOutputSchema,
 };

@@ -31,7 +31,7 @@ export const handleInvestigationFailureStepCommonDefinition: CommonStepDefinitio
   category: StepCategory.Ai,
   description:
     'Records an investigation run and reports its failure through lifecycle notifications.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: handleInvestigationFailureStepInputSchema,
   outputSchema: handleInvestigationFailureStepOutputSchema,
 };

@@ -40,7 +40,7 @@ export const ensureInvestigationAgentStepCommonDefinition: CommonStepDefinition<
   category: StepCategory.Ai,
   description:
     'Installs an investigation agent in the space this workflow runs in, so any caller can start an investigation without installing it first. Idempotent: an existing agent is left untouched.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: ensureInvestigationAgentStepInputSchema,
   outputSchema: ensureInvestigationAgentStepOutputSchema,
 };

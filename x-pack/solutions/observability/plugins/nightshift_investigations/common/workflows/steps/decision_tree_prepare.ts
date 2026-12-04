@@ -95,7 +95,7 @@ export const decisionTreePrepareStepCommonDefinition: CommonStepDefinition<
     'round only edits the trees of its own investigation, and is skipped when there are none. ' +
     'A follow-up that has trees gets one LLM causal check: only a cause the investigation data ' +
     'shows reinforces a path.',
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: decisionTreePrepareStepInputSchema,
   outputSchema: decisionTreePrepareStepOutputSchema,
 };
