@@ -12,6 +12,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiLink,
+  EuiPanel,
   EuiSpacer,
   EuiText,
   useEuiTheme,
@@ -32,13 +33,11 @@ export const ConversationAlert = ({
   alert,
   action,
   onLocateAction,
-  primary = false,
   showAssociation = false,
 }: {
   alert: RunAlertRecord;
   action?: ActionItem;
   onLocateAction?: (key: string) => void;
-  primary?: boolean;
   showAssociation?: boolean;
 }) => {
   const { euiTheme } = useEuiTheme();
@@ -47,7 +46,13 @@ export const ConversationAlert = ({
   const severity = alert.severity?.toLowerCase();
   const { id, index, ruleName, timestamp } = alert;
   return (
-    <div css={{ overflowWrap: 'anywhere' }} data-test-subj="aiConversationAlert">
+    <EuiPanel
+      hasBorder
+      hasShadow={false}
+      paddingSize="s"
+      css={{ overflowWrap: 'anywhere' }}
+      data-test-subj="aiConversationAlert"
+    >
       <EuiFlexGroup gutterSize="s" responsive={false} alignItems="center" wrap>
         <EuiFlexItem grow={false}>
           <EuiText size="s">
@@ -90,7 +95,6 @@ export const ConversationAlert = ({
           {index ? (
             <EuiButton
               size="s"
-              fill={primary}
               onClick={(event: React.MouseEvent<HTMLElement>) =>
                 returnToTrigger(
                   openDocumentFlyoutFromIndexAsChild(
@@ -130,6 +134,6 @@ export const ConversationAlert = ({
           </EuiFlexItem>
         )}
       </EuiFlexGroup>
-    </div>
+    </EuiPanel>
   );
 };

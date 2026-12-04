@@ -112,7 +112,7 @@ const SessionGraph = ({
         const select = () => onSelectAction(action.key);
         const toolbarItemsFn: NonNullable<EventNodeViewModel['toolbarItemsFn']> = () => [
           {
-            iconType: 'crosshairs',
+            iconType: 'crosshair',
             label: t.SELECT_ACTION(node.label ?? action.title),
             onClick: select,
             testSubject: 'aiSessionMapSelectAction',

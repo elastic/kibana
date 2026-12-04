@@ -44,7 +44,7 @@ beforeEach(() => {
 it('opens the exact record for each occurrence and links separately to their shared rule', () => {
   render(
     <>
-      <ConversationAlert alert={alert} primary />
+      <ConversationAlert alert={alert} />
       <ConversationAlert alert={{ ...alert, id: 'second-alert', index: '.alerts-000002' }} />
     </>
   );

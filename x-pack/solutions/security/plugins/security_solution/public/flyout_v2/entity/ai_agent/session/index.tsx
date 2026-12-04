@@ -18,6 +18,7 @@ import {
   useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { css } from '@emotion/react';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { useAiAgentSession } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
 import type { AgentIdentity } from '../../../../entity_analytics/components/ai_security/types';
@@ -43,6 +44,12 @@ const LOAD_ERROR = i18n.translate('xpack.securitySolution.flyout.entity.aiAgentS
   defaultMessage: 'The session could not be loaded',
 });
 const EXCERPT_LIMIT = 220;
+const headerFactsStyles = css`
+  @media (max-width: 767px), (max-height: 480px) {
+    max-height: 40dvh;
+    overflow-y: auto;
+  }
+`;
 
 const FirstPrompt = ({ prompt }: { prompt?: string }) => {
   const [isExpanded, setExpanded] = useState(false);
@@ -128,7 +135,7 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
         {initialAlert && (
           <>
             <EuiSpacer size="m" />
-            <ConversationAlert alert={initialAlert} primary showAssociation />
+            <ConversationAlert alert={initialAlert} showAssociation />
           </>
         )}
       </EuiFlyoutBody>
@@ -141,46 +148,47 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
     userName: record.userName ?? '',
   };
   return (
-    <>
-      <EuiFlyoutHeader hasBorder data-test-subj={AI_AGENT_SESSION_TEST_IDS.root}>
-        <ConversationHeader record={record} session={data.sessions[0]} scopeId={scopeId} />
-      </EuiFlyoutHeader>
-      <EuiFlyoutBody>
-        <ActionsExplorer
-          key={JSON.stringify([
-            sessionId,
-            actionKey,
-            initialFinding?.policyId,
-            initialFinding?.actionKey,
-            initialAlert?.id ?? alertId,
-          ])}
-          agent={identity}
-          sessions={data}
-          record={record}
-          partial={partial}
-          scopeId={scopeId}
-          requestedActionKey={actionKey}
-          initialAlertId={alertId}
-          initialAlert={initialAlert}
-          initialFinding={initialFinding}
-          overviewIntro={
+    <ActionsExplorer
+      renderHeader={(tabs) => (
+        <EuiFlyoutHeader data-test-subj={AI_AGENT_SESSION_TEST_IDS.root}>
+          <div css={headerFactsStyles}>
+            <ConversationHeader record={record} session={data.sessions[0]} scopeId={scopeId} />
+          </div>
+          {tabs}
+        </EuiFlyoutHeader>
+      )}
+      key={JSON.stringify([
+        sessionId,
+        actionKey,
+        initialFinding?.policyId,
+        initialFinding?.actionKey,
+        initialAlert?.id ?? alertId,
+      ])}
+      agent={identity}
+      sessions={data}
+      record={record}
+      partial={partial}
+      scopeId={scopeId}
+      requestedActionKey={actionKey}
+      initialAlertId={alertId}
+      initialAlert={initialAlert}
+      initialFinding={initialFinding}
+      overviewIntro={
+        <>
+          {partial && (
             <>
-              {partial && (
-                <>
-                  <KbnWarningCallout
-                    announceOnMount
-                    size="s"
-                    title={t.PARTIAL}
-                    data-test-subj={AI_AGENT_SESSION_TEST_IDS.partial}
-                  />
-                  <EuiSpacer size="m" />
-                </>
-              )}
-              <FirstPrompt prompt={record.firstPrompt} />
+              <KbnWarningCallout
+                announceOnMount
+                size="s"
+                title={t.PARTIAL}
+                data-test-subj={AI_AGENT_SESSION_TEST_IDS.partial}
+              />
+              <EuiSpacer size="m" />
             </>
-          }
-        />
-      </EuiFlyoutBody>
-    </>
+          )}
+          <FirstPrompt prompt={record.firstPrompt} />
+        </>
+      }
+    />
   );
 });

@@ -6,18 +6,11 @@
  */
 
 import React, { useMemo } from 'react';
-import {
-  EuiDescriptionList,
-  EuiFlexGrid,
-  EuiFlexItem,
-  EuiLink,
-  EuiSpacer,
-  EuiText,
-  EuiTitle,
-} from '@elastic/eui';
+import { EuiLink, EuiSpacer, EuiText, EuiTitle, useEuiTheme } from '@elastic/eui';
 import { buildDataTableRecord } from '@kbn/discover-utils';
 import { PreferenceFormattedDate } from '../../../../common/components/formatted_date';
 import { useFlyoutApi } from '../../../use_flyout_api';
+import { FlyoutHeaderBlock } from '../../../shared/components/flyout_header_block';
 import type { AgentSession } from '../../../../entity_analytics/components/ai_security/activity/types';
 import {
   getRequesterKey,
@@ -71,6 +64,83 @@ export const ConversationHeader = ({
     returnToTrigger(openHostFlyoutAsChild(props, { useMainHistory: true }), trigger);
   const launch =
     session.launchMode && session.launchMode !== 'unknown' ? getLaunchLabel(session) : undefined;
+  const { euiTheme } = useEuiTheme();
+  const fields = [
+    {
+      title: t.RECORDED_ACCOUNT,
+      description: requesterEmail ? (
+        <>
+          {accountEntityId ? (
+            <EuiLink
+              onClick={(event: React.MouseEvent<HTMLElement>) =>
+                openUser(event.currentTarget, {
+                  userName: requesterEmail,
+                  entityId: accountEntityId,
+                  scopeId,
+                })
+              }
+            >
+              {requesterEmail}
+            </EuiLink>
+          ) : (
+            requesterEmail
+          )}
+          <EuiText size="xs" color="subdued">
+            {requesterAuthenticated === true ? t.AUTHENTICATED : t.AUTHENTICATION_UNVERIFIED}
+          </EuiText>
+        </>
+      ) : (
+        t.NOT_RECORDED
+      ),
+    },
+    {
+      title: t.RESOLVED_PERSON,
+      description: person ? (
+        <EuiLink
+          onClick={(event: React.MouseEvent<HTMLElement>) =>
+            openUser(event.currentTarget, {
+              userName: person.name,
+              entityId: person.entityId,
+              mode: 'resolved',
+              scopeId,
+            })
+          }
+        >
+          {person.name}
+        </EuiLink>
+      ) : people.isError ? (
+        t.UNAVAILABLE
+      ) : people.isLoading && requesterEmail ? (
+        '…'
+      ) : (
+        t.UNRESOLVED
+      ),
+    },
+    {
+      title: t.HOST,
+      description:
+        hostId && host ? (
+          <EuiLink
+            onClick={(event: React.MouseEvent<HTMLElement>) =>
+              openHost(event.currentTarget, {
+                hostName: host,
+                hit: buildDataTableRecord({
+                  _id: id,
+                  _index: '',
+                  _source: { host: { id: hostId, name: hostName } },
+                }),
+                scopeId,
+              })
+            }
+          >
+            {host}
+          </EuiLink>
+        ) : (
+          host ?? t.NOT_RECORDED
+        ),
+    },
+    { title: t.LOCAL_ACCOUNT, description: userName ?? t.NOT_RECORDED },
+  ];
   return (
     <>
       <EuiTitle size="s">
@@ -94,99 +164,28 @@ export const ConversationHeader = ({
             ))}
         </EuiText>
       )}
-      <EuiSpacer size="s" />
-      <EuiFlexGrid columns={2} gutterSize="s">
-        <EuiFlexItem css={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-          <EuiDescriptionList
-            compressed
-            listItems={[
-              {
-                title: t.RECORDED_ACCOUNT,
-                description: requesterEmail ? (
-                  <>
-                    {accountEntityId ? (
-                      <EuiLink
-                        onClick={(event: React.MouseEvent<HTMLElement>) =>
-                          openUser(event.currentTarget, {
-                            userName: requesterEmail,
-                            entityId: accountEntityId,
-                            scopeId,
-                          })
-                        }
-                      >
-                        {requesterEmail}
-                      </EuiLink>
-                    ) : (
-                      requesterEmail
-                    )}
-                    <EuiText size="xs" color="subdued">
-                      {requesterAuthenticated === true
-                        ? t.AUTHENTICATED
-                        : t.AUTHENTICATION_UNVERIFIED}
-                    </EuiText>
-                  </>
-                ) : (
-                  t.NOT_RECORDED
-                ),
-              },
-              {
-                title: t.RESOLVED_PERSON,
-                description: person ? (
-                  <EuiLink
-                    onClick={(event: React.MouseEvent<HTMLElement>) =>
-                      openUser(event.currentTarget, {
-                        userName: person.name,
-                        entityId: person.entityId,
-                        mode: 'resolved',
-                        scopeId,
-                      })
-                    }
-                  >
-                    {person.name}
-                  </EuiLink>
-                ) : people.isError ? (
-                  t.UNAVAILABLE
-                ) : people.isLoading && requesterEmail ? (
-                  '…'
-                ) : (
-                  t.UNRESOLVED
-                ),
-              },
-            ]}
-          />
-        </EuiFlexItem>
-        <EuiFlexItem css={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-          <EuiDescriptionList
-            compressed
-            listItems={[
-              {
-                title: t.HOST,
-                description:
-                  hostId && host ? (
-                    <EuiLink
-                      onClick={(event: React.MouseEvent<HTMLElement>) =>
-                        openHost(event.currentTarget, {
-                          hostName: host,
-                          hit: buildDataTableRecord({
-                            _id: id,
-                            _index: '',
-                            _source: { host: { id: hostId, name: hostName } },
-                          }),
-                          scopeId,
-                        })
-                      }
-                    >
-                      {host}
-                    </EuiLink>
-                  ) : (
-                    host ?? t.NOT_RECORDED
-                  ),
-              },
-              { title: t.LOCAL_ACCOUNT, description: userName ?? t.NOT_RECORDED },
-            ]}
-          />
-        </EuiFlexItem>
-      </EuiFlexGrid>
+      <EuiSpacer size="m" />
+      <div css={{ containerType: 'inline-size' }}>
+        <div
+          data-test-subj="aiConversationHeaderFacts"
+          css={{
+            display: 'grid',
+            gap: euiTheme.size.s,
+            gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)',
+            '@container (min-width: 36rem)': {
+              gridTemplateColumns:
+                'minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1.15fr)',
+            },
+            '& > *': { minWidth: 0, overflowWrap: 'anywhere' },
+          }}
+        >
+          {fields.map(({ title, description }) => (
+            <FlyoutHeaderBlock key={title} title={<>{title}</>} hasBorder gutterSize="xs">
+              <EuiText size="s">{description}</EuiText>
+            </FlyoutHeaderBlock>
+          ))}
+        </div>
+      </div>
     </>
   );
 };

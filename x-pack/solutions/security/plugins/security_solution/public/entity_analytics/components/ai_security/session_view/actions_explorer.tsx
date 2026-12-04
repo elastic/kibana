@@ -10,11 +10,11 @@ import {
   EuiAccordion,
   EuiBadge,
   EuiButtonEmpty,
-  EuiFlexGroup,
-  EuiFlexItem,
-  EuiPanel,
+  EuiFlyoutBody,
   EuiSkeletonText,
   EuiSpacer,
+  EuiTab,
+  EuiTabs,
   EuiText,
   EuiTitle,
   useEuiTheme,
@@ -140,7 +140,11 @@ const ActionRow = ({
   );
 };
 
-type View = { kind: 'timeline' } | { kind: 'map' } | { kind: 'finding'; finding: PolicyFinding };
+type Tab = 'overview' | 'timeline' | 'map';
+type View =
+  | { kind: 'overview' }
+  | { kind: 'timeline' | 'map'; locateAction?: boolean }
+  | { kind: 'finding'; finding: PolicyFinding };
 
 export const ActionsExplorer = ({
   agent,
@@ -153,6 +157,7 @@ export const ActionsExplorer = ({
   initialAlert,
   initialFinding,
   overviewIntro,
+  renderHeader,
 }: {
   agent: AgentIdentity;
   sessions: AgentSessions;
@@ -164,22 +169,23 @@ export const ActionsExplorer = ({
   initialAlert?: RunAlertRecord;
   initialFinding?: PolicyFinding;
   overviewIntro?: React.ReactNode;
+  renderHeader: (tabs: React.ReactNode) => React.ReactNode;
 }) => {
   const [session] = sessions.sessions;
   const detail = useAiAgentSessionDetail({ agent, sessions, session });
   const findings = usePolicyFindings();
   const canOpenMap = useHasGraphVisualizationLicense();
   const moreAlertsId = useGeneratedHtmlId({ prefix: 'aiConversationMoreAlerts' });
+  const tabsId = useGeneratedHtmlId({ prefix: 'aiConversationTabs' });
+  const [showAllAlerts, setShowAllAlerts] = useState(false);
   const [disclosures, setDisclosures] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [pickedActionKey, setPickedActionKey] = useState<string>();
-  const [view, setView] = useState<View>();
-  const detailHeading = useRef<HTMLHeadingElement>(null);
+  const [view, setView] = useState<View>({ kind: 'overview' });
+  const body = useRef<HTMLDivElement>(null);
+  const findingHeading = useRef<HTMLHeadingElement>(null);
+  const mapPanel = useRef<HTMLDivElement>(null);
   const actionButtons = useRef(new Map<string, string>());
-  const returnTo = useRef<{
-    trigger: HTMLElement;
-    scrollContainer?: HTMLElement;
-    scrollTop?: number;
-  }>();
+  const returnTo = useRef<{ trigger?: HTMLElement; scrollTop: number }>();
 
   const alertId = initialAlert?.id ?? initialAlertId;
   const findingKey = initialFinding?.actionKey ?? requestedActionKey;
@@ -264,7 +270,7 @@ export const ActionsExplorer = ({
     });
   }, [steps, record.hostId, record.vendorSessionId, alertSteps, findings.data, originFinding]);
 
-  const leadAlert = findingKey ? undefined : alertId ? originAlert : rankedAlerts[0];
+  const leadAlert = alertId ? originAlert : rankedAlerts[0];
   const observedFinding =
     !alertId && !findingKey && !leadAlert
       ? items
@@ -305,207 +311,226 @@ export const ActionsExplorer = ({
     const id = actionButtons.current.get(key);
     if (id) document.getElementById(id)?.focus();
   };
-  const openView = (trigger: HTMLElement, nextView: View) => {
-    const scrollContainer = seekScrollContainer(trigger);
-    returnTo.current = { trigger, scrollContainer, scrollTop: scrollContainer?.scrollTop };
+  const openView = (nextView: View, trigger?: HTMLElement) => {
+    if (view.kind === nextView.kind) return;
+    if (view.kind === 'overview' && body.current) {
+      const scroll = seekScrollContainer(body.current);
+      returnTo.current = { trigger, scrollTop: scroll?.scrollTop ?? 0 };
+    }
     setView(nextView);
   };
   const locateInView = (trigger: HTMLElement, kind: 'timeline' | 'map', key: string) => {
     selectAction(key);
-    openView(trigger, { kind });
+    openView({ kind, locateAction: true }, trigger);
   };
   const openFinding = (trigger: HTMLElement, finding: PolicyFinding) =>
-    openView(trigger, { kind: 'finding', finding });
+    openView({ kind: 'finding', finding }, trigger);
 
   useLayoutEffect(() => {
-    if (view) {
-      // The selected timeline row takes focus when present.
-      if (view.kind !== 'timeline' || !selectedActionKey) detailHeading.current?.focus();
-      return;
-    }
-    const restore = returnTo.current;
-    if (restore) {
-      restore.trigger.focus({ preventScroll: true });
-      if (restore.scrollContainer && restore.scrollTop !== undefined) {
-        restore.scrollContainer.scrollTop = restore.scrollTop;
-      }
+    const scroll = body.current ? seekScrollContainer(body.current) : undefined;
+    if (view.kind === 'overview') {
+      if (scroll) scroll.scrollTop = returnTo.current?.scrollTop ?? 0;
+      returnTo.current?.trigger?.focus({ preventScroll: true });
       returnTo.current = undefined;
+    } else {
+      if (scroll) scroll.scrollTop = 0;
+      if (view.kind === 'finding') findingHeading.current?.focus({ preventScroll: true });
+      if (view.kind === 'map' && view.locateAction)
+        mapPanel.current?.focus({ preventScroll: true });
     }
-  }, [view, selectedActionKey]);
+  }, [view]);
 
-  const renderAlert = (alert: RunAlertRecord, primary = false) => (
+  const activeTab = view.kind === 'finding' ? 'overview' : view.kind;
+  const tabs: Array<{ id: Tab; label: string; testId: string }> = [
+    { id: 'overview', label: t.OVERVIEW, testId: 'aiSessionOverview' },
+    { id: 'timeline', label: t.TIMELINE, testId: 'aiSessionTimeline' },
+    ...(canOpenMap ? [{ id: 'map' as const, label: t.MAP, testId: 'aiSessionMapTab' }] : []),
+  ];
+
+  const renderAlert = (alert: RunAlertRecord) => (
     <ConversationAlert
+      key={`${alert.index ?? ''}:${alert.id}`}
       alert={alert}
       action={actionForAlert(items, alert)}
       onLocateAction={locateAction}
       showAssociation={!detail.isLoading}
-      primary={primary}
     />
   );
 
   return (
     <>
-      <div hidden={!!view} data-test-subj={ACTIONS_EXPLORER_TEST_ID}>
-        {overviewIntro}
-        {partialDetail && !partial && (
-          <>
-            <KbnWarningCallout announceOnMount size="s" title={t.PARTIAL} />
-            <EuiSpacer size="m" />
-          </>
-        )}
-        {(findingKey || leadFinding) && (
-          <>
-            <EuiTitle size="xs">
-              <h3>{t.POLICY_FINDING}</h3>
-            </EuiTitle>
-            <EuiSpacer size="s" />
-            {leadFinding ? (
-              <ConversationFinding
-                finding={leadFinding}
-                action={requestedAction ?? observedFinding?.action}
-                onOpenFinding={openFinding}
-                onLocateAction={detail.isLoading ? undefined : locateAction}
-              />
-            ) : findings.isLoading ? (
-              <EuiSkeletonText lines={2} />
-            ) : (
-              <EuiText size="s">{t.FINDING_UNAVAILABLE}</EuiText>
-            )}
-            <EuiSpacer size="m" />
-          </>
-        )}
-        {(leadAlert || alertId || otherAlerts.length > 0) && (
-          <>
-            <EuiTitle size="xs">
-              <h3>{t.SESSION_ALERTS}</h3>
-            </EuiTitle>
-            <EuiSpacer size="s" />
-            {leadAlert ? (
-              <EuiPanel hasBorder hasShadow={false} paddingSize="s">
-                {renderAlert(leadAlert, true)}
-              </EuiPanel>
-            ) : alertId && !findingKey ? (
-              <EuiText size="s">{t.ALERT_RECORD_UNAVAILABLE}</EuiText>
-            ) : null}
-            {otherAlerts.length > 0 && (
+      {renderHeader(
+        <>
+          <EuiSpacer size="s" />
+          <EuiTabs aria-label={t.VIEWS} size="s">
+            {tabs.map(({ id, label, testId }) => (
+              <EuiTab
+                key={id}
+                id={`${tabsId}-${id}`}
+                aria-controls={`${tabsId}-panel`}
+                isSelected={activeTab === id}
+                onClick={() => openView({ kind: id })}
+                data-test-subj={testId}
+              >
+                {label}
+              </EuiTab>
+            ))}
+          </EuiTabs>
+        </>
+      )}
+      <EuiFlyoutBody>
+        <div
+          ref={body}
+          id={`${tabsId}-panel`}
+          role="tabpanel"
+          aria-labelledby={`${tabsId}-${activeTab}`}
+          tabIndex={0}
+        >
+          <div hidden={view.kind !== 'overview'} data-test-subj={ACTIONS_EXPLORER_TEST_ID}>
+            {overviewIntro}
+            {partialDetail && !partial && (
               <>
-                <EuiSpacer size="s" />
-                <EuiAccordion
-                  id={moreAlertsId}
-                  buttonContent={leadAlert ? t.MORE_ALERTS(otherAlerts.length) : t.SESSION_ALERTS}
-                >
-                  {otherAlerts.map((alert) => (
-                    <React.Fragment key={`${alert.index ?? ''}:${alert.id}`}>
-                      <EuiSpacer size="s" />
-                      {renderAlert(alert)}
-                    </React.Fragment>
-                  ))}
-                </EuiAccordion>
+                <KbnWarningCallout announceOnMount size="s" title={t.PARTIAL} />
+                <EuiSpacer size="m" />
               </>
             )}
-            <EuiSpacer size="m" />
-          </>
-        )}
-        <EuiTitle size="xs">
-          <h3>{t.ACTIVITY}</h3>
-        </EuiTitle>
-        <EuiSpacer size="s" />
-        {detail.isLoading ? (
-          <EuiSkeletonText lines={4} />
-        ) : detail.isError ? (
-          <KbnDangerCallout announceOnMount size="s" title={t.ACTIONS_UNAVAILABLE} />
-        ) : items.length > 0 ? (
-          items.map((item) => (
-            <ActionRow
-              key={item.key}
-              item={item}
-              isOpen={disclosures.get(item.key) ?? item.key === requestedAction?.key}
-              selected={item.key === selectedActionKey}
-              canOpenMap={canOpenMap}
-              onToggle={(isOpen) =>
-                setDisclosures((current) => new Map(current).set(item.key, isOpen))
-              }
-              onLocate={locateInView}
-              onOpenFinding={openFinding}
-              onRegister={registerAction}
-            />
-          ))
-        ) : (
-          <EuiText size="s" color="subdued">
-            {partial || partialDetail ? t.ACTIONS_UNAVAILABLE : t.NO_ACTIONS}
-          </EuiText>
-        )}
-        <EuiSpacer size="s" />
-        <EuiFlexGroup gutterSize="s" responsive={false} wrap>
-          {!detail.isLoading && !detail.isError && (
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty
-                size="s"
-                onClick={(event: React.MouseEvent<HTMLElement>) =>
-                  openView(event.currentTarget, { kind: 'timeline' })
-                }
-                data-test-subj="aiSessionTimeline"
-              >
-                {t.TIMELINE}
-              </EuiButtonEmpty>
-            </EuiFlexItem>
+            {(findingKey || leadFinding) && (
+              <>
+                <EuiTitle size="xs">
+                  <h3>{t.POLICY_FINDING}</h3>
+                </EuiTitle>
+                <EuiSpacer size="s" />
+                {leadFinding ? (
+                  <ConversationFinding
+                    finding={leadFinding}
+                    action={requestedAction ?? observedFinding?.action}
+                    onOpenFinding={openFinding}
+                    onLocateAction={detail.isLoading ? undefined : locateAction}
+                  />
+                ) : findings.isLoading ? (
+                  <EuiSkeletonText lines={2} />
+                ) : (
+                  <EuiText size="s">{t.FINDING_UNAVAILABLE}</EuiText>
+                )}
+                <EuiSpacer size="m" />
+              </>
+            )}
+            {(leadAlert || alertId || otherAlerts.length > 0) && (
+              <section aria-labelledby={`${moreAlertsId}-title`}>
+                <EuiTitle size="xs">
+                  <h3 id={`${moreAlertsId}-title`}>{t.SESSION_ALERTS}</h3>
+                </EuiTitle>
+                <EuiSpacer size="s" />
+                {leadAlert
+                  ? renderAlert(leadAlert)
+                  : alertId && <EuiText size="s">{t.ALERT_RECORD_UNAVAILABLE}</EuiText>}
+                {otherAlerts.length > 0 && (
+                  <>
+                    <div id={moreAlertsId} hidden={!showAllAlerts}>
+                      {showAllAlerts &&
+                        otherAlerts.map((alert) => (
+                          <React.Fragment key={`${alert.index ?? ''}:${alert.id}`}>
+                            <EuiSpacer size="s" />
+                            {renderAlert(alert)}
+                          </React.Fragment>
+                        ))}
+                    </div>
+                    <EuiSpacer size="xs" />
+                    <EuiButtonEmpty
+                      size="s"
+                      flush="left"
+                      aria-expanded={showAllAlerts}
+                      aria-controls={moreAlertsId}
+                      onClick={() => setShowAllAlerts((shown) => !shown)}
+                    >
+                      {showAllAlerts ? t.HIDE_ALERTS : t.SHOW_MORE_ALERTS(otherAlerts.length)}
+                    </EuiButtonEmpty>
+                  </>
+                )}
+                <EuiSpacer size="m" />
+              </section>
+            )}
+            <EuiTitle size="xs">
+              <h3>{t.ACTIVITY}</h3>
+            </EuiTitle>
+            <EuiSpacer size="s" />
+            {detail.isLoading ? (
+              <EuiSkeletonText lines={4} />
+            ) : detail.isError ? (
+              <KbnDangerCallout announceOnMount size="s" title={t.ACTIONS_UNAVAILABLE} />
+            ) : items.length > 0 ? (
+              items.map((item) => (
+                <ActionRow
+                  key={item.key}
+                  item={item}
+                  isOpen={disclosures.get(item.key) ?? item.key === requestedAction?.key}
+                  selected={item.key === selectedActionKey}
+                  canOpenMap={canOpenMap}
+                  onToggle={(isOpen) =>
+                    setDisclosures((current) => new Map(current).set(item.key, isOpen))
+                  }
+                  onLocate={locateInView}
+                  onOpenFinding={openFinding}
+                  onRegister={registerAction}
+                />
+              ))
+            ) : (
+              <EuiText size="s" color="subdued">
+                {partial || partialDetail ? t.ACTIONS_UNAVAILABLE : t.NO_ACTIONS}
+              </EuiText>
+            )}
+          </div>
+          {view.kind === 'timeline' &&
+            (detail.isLoading ? (
+              <EuiSkeletonText lines={4} />
+            ) : detail.isError ? (
+              <KbnDangerCallout announceOnMount size="s" title={t.ACTIONS_UNAVAILABLE} />
+            ) : (
+              <ConversationTimeline
+                steps={steps}
+                hostId={record.hostId}
+                conversationId={record.vendorSessionId}
+                selectedActionKey={selectedActionKey}
+                locateAction={view.locateAction}
+                alertSteps={alertSteps}
+              />
+            ))}
+          {view.kind === 'map' && (
+            <div ref={mapPanel} tabIndex={-1} aria-label={t.MAP}>
+              <SessionMap
+                session={record}
+                actions={items}
+                selectedActionKey={selectedActionKey}
+                onSelectAction={selectAction}
+                partial={partial || partialDetail || detail.isError}
+                scopeId={scopeId}
+              />
+            </div>
           )}
-          {canOpenMap && !detail.isLoading && (
-            <EuiFlexItem grow={false}>
-              <EuiButtonEmpty
-                size="s"
-                onClick={(event: React.MouseEvent<HTMLElement>) =>
-                  openView(event.currentTarget, { kind: 'map' })
-                }
-              >
-                {t.MAP}
-              </EuiButtonEmpty>
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-      </div>
-      {view && (
-        <div>
-          <EuiButtonEmpty iconType="arrowLeft" size="s" onClick={() => setView(undefined)}>
-            {t.BACK}
-          </EuiButtonEmpty>
-          <EuiSpacer size="s" />
-          <EuiTitle size="s">
-            <h3 tabIndex={-1} ref={detailHeading}>
-              {view.kind === 'timeline'
-                ? t.TIMELINE
-                : view.kind === 'map'
-                ? t.MAP
-                : t.POLICY_FINDING}
-            </h3>
-          </EuiTitle>
-          <EuiSpacer size="s" />
-          {view.kind === 'timeline' ? (
-            <ConversationTimeline
-              steps={steps}
-              hostId={record.hostId}
-              conversationId={record.vendorSessionId}
-              selectedActionKey={selectedActionKey}
-              alertSteps={alertSteps}
-            />
-          ) : view.kind === 'map' ? (
-            <SessionMap
-              session={record}
-              actions={items}
-              selectedActionKey={selectedActionKey}
-              onSelectAction={selectAction}
-              partial={partial || partialDetail || detail.isError}
-              scopeId={scopeId}
-            />
-          ) : (
+          {view.kind === 'finding' && (
             <>
+              <EuiButtonEmpty
+                iconType="chevronSingleLeft"
+                size="s"
+                flush="left"
+                onClick={() => openView({ kind: 'overview' })}
+              >
+                {t.BACK}
+              </EuiButtonEmpty>
+              <EuiSpacer size="s" />
+              <EuiTitle size="s">
+                <h3 tabIndex={-1} ref={findingHeading}>
+                  {t.POLICY_FINDING}
+                </h3>
+              </EuiTitle>
+              <EuiSpacer size="s" />
               <ConversationFinding finding={view.finding} />
               <EuiSpacer size="m" />
               <FindingEvidence finding={view.finding} />
             </>
           )}
         </div>
-      )}
+      </EuiFlyoutBody>
     </>
   );
 };

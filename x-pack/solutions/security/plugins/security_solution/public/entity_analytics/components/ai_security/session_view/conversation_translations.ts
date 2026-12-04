@@ -117,7 +117,7 @@ export const PARTIAL = i18n.translate(
 );
 export const TIMELINE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.timeline',
-  { defaultMessage: 'Full timeline' }
+  { defaultMessage: 'Timeline' }
 );
 export const NO_TIMELINE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.noTimeline',
@@ -147,9 +147,9 @@ export const EXIT_NOT_RECORDED = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.exitNotRecorded',
   { defaultMessage: 'Exit code not recorded' }
 );
-export const MORE_ALERTS = (count: number) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.conversation.moreAlerts', {
-    defaultMessage: '{count, plural, one {# more alert} other {# more alerts}}',
+export const SHOW_MORE_ALERTS = (count: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.conversation.showMoreAlerts', {
+    defaultMessage: 'Show {count} more',
     values: { count },
   });
 export const VIEW_REVISION = (revision: number) =>
@@ -214,3 +214,15 @@ export const RAN_COMMAND = (command: string) =>
     defaultMessage: 'Ran {command}',
     values: { command },
   });
+export const HIDE_ALERTS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.hideAlerts',
+  { defaultMessage: 'Hide' }
+);
+export const OVERVIEW = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.overview',
+  { defaultMessage: 'Overview' }
+);
+export const VIEWS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.conversation.views',
+  { defaultMessage: 'Conversation views' }
+);

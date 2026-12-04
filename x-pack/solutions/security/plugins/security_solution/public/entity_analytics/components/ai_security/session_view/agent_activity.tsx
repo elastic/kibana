@@ -1514,12 +1514,14 @@ SingleSession.displayName = 'SingleSession';
 export const ConversationTimeline = ({
   steps,
   selectedActionKey,
+  locateAction = false,
   hostId,
   conversationId,
   alertSteps,
 }: {
   steps: readonly ActivityStep[];
   selectedActionKey?: string;
+  locateAction?: boolean;
   hostId?: string;
   conversationId?: string;
   alertSteps: React.ContextType<typeof StepAlertsContext>;
@@ -1528,9 +1530,8 @@ export const ConversationTimeline = ({
   const rows = useMemo(() => buildActivityRows(steps), [steps]);
   const selectedRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!selectedActionKey) return;
-    selectedRef.current?.focus();
-  }, [selectedActionKey]);
+    if (locateAction && selectedActionKey) selectedRef.current?.focus();
+  }, [locateAction, selectedActionKey]);
 
   if (rows.length === 0) return <EuiText size="s">{conversation.NO_TIMELINE}</EuiText>;
 

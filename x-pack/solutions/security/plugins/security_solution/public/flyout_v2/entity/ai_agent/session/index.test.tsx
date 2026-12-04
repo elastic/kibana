@@ -42,17 +42,22 @@ jest.mock(
       initialAlertId,
       scopeId,
       overviewIntro,
+      renderHeader,
     }: {
       partial: boolean;
       requestedActionKey?: string;
       initialAlertId?: string;
       scopeId: string;
       overviewIntro?: ReactNode;
+      renderHeader: (tabs: ReactNode) => ReactNode;
     }) => (
-      <div data-test-subj="mockActionsExplorer">
-        {JSON.stringify({ partial, requestedActionKey, initialAlertId, scopeId })}
-        {overviewIntro}
-      </div>
+      <>
+        {renderHeader(null)}
+        <div data-test-subj="mockActionsExplorer">
+          {JSON.stringify({ partial, requestedActionKey, initialAlertId, scopeId })}
+          {overviewIntro}
+        </div>
+      </>
     ),
   })
 );
