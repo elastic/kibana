@@ -110,7 +110,7 @@ export interface ServiceAccountsBackend {
 
   /**
    * Looks up a service account with Kibana's own access, for the stale binding cleanup. Never
-   * rejects: a failed lookup is `unknown`.
+   * rejects: a failed lookup is `unknown`, and so is one that `signal` aborts.
    */
   lookupAccountAsInternalUser(
     id: string,

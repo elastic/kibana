@@ -1572,6 +1572,19 @@ describe('EsServiceAccounts', () => {
       ).resolves.toEqual({ status: 'unknown' });
     });
 
+    it('reports unknown when the signal aborts while the credential is being read', async () => {
+      const controller = new AbortController();
+      clusterClient.asInternalUser.transport.request.mockResolvedValueOnce(accountEntry());
+      credentialStore.getDecrypted.mockImplementation(async () => {
+        controller.abort();
+        return staleCredential();
+      });
+
+      await expect(
+        serviceAccounts.lookupAccountAsInternalUser(ACCOUNT_ID, { signal: controller.signal })
+      ).resolves.toEqual({ status: 'unknown' });
+    });
+
     it.each(['not-an-id', 'elastic/fleet-server'])(
       'reports [%s] as missing, because no workload can run as it',
       async (id) => {

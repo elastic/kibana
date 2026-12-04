@@ -782,6 +782,9 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
 
       // Read the same way the exchange reads it, so the creation time is authenticated.
       const credential = await this.credentialStore.getDecrypted(id);
+      // The saved objects client takes no signal, so the read above runs to the end. An answer
+      // that arrives after the caller gave up is dropped here instead of reaching the cleanup.
+      signal?.throwIfAborted();
       if (!credential) {
         return { status: 'present' };
       }
@@ -1255,8 +1258,9 @@ export class EsServiceAccounts implements ServiceAccountsBackend {
    *
    * `strict` resolves `undefined` only for the empty object Elasticsearch answers an unknown
    * principal with. A 404, which a proxy in front of Elasticsearch can send too, any other answer
-   * that leaves the account out, and an entry that is not user-managed all throw instead. It is for callers that remove bindings when an account is
-   * absent, where a wrong "absent" is the costly mistake.
+   * that leaves the account out, and an entry that is not user-managed all throw instead. It is
+   * for callers that remove bindings when an account is absent, where a wrong "absent" is the
+   * costly mistake.
    */
   private async readAccount(
     esClient: ElasticsearchClient,
