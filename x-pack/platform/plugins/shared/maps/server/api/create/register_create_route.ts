@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { writeErrorHandler } from '@kbn/as-code-utils';
 import type { VersionedRouter } from '@kbn/core-http-server';
 import type { Logger, RequestHandlerContext } from '@kbn/core/server';
 import { MAP_API_VERSION, MAPS_API_PATH } from '../../../common/constants';
@@ -48,11 +49,7 @@ export function registerCreateRoute(
           const body = await create(core.savedObjects.client, req.body);
           return res.created({ body });
         } catch (e) {
-          if (e.isBoom && e.output.statusCode === 403) {
-            return res.forbidden({ body: { message: e.message } });
-          }
-          logger.error(e.stack ?? e.message);
-          throw e;
+          return writeErrorHandler(e, res, logger, req);
         }
       }
     );
