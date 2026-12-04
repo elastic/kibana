@@ -578,7 +578,9 @@ describe('edotBrowser.replaySession', () => {
     };
 
     it('wraps filler cards in a padded container with unique node ids on every synthetic page', () => {
-      const pages = Object.keys(REPLAY_PAGE_SNAPSHOTS) as ReplayPageName[];
+      const pages = (Object.keys(REPLAY_PAGE_SNAPSHOTS) as ReplayPageName[]).filter(
+        (page) => !('skipFillerPadding' in REPLAY_PAGE_SNAPSHOTS[page])
+      );
 
       pages.forEach((page) => {
         const events = buildSegmentEvents({
@@ -646,6 +648,59 @@ describe('edotBrowser.replaySession', () => {
       const fillerSection = (body?.childNodes ?? []).find((child) => child.tagName === 'section');
 
       expect(fillerSection).toBeUndefined();
+    });
+  });
+
+  describe('elastic demo snapshots', () => {
+    it('routes elastic.example pages to their recorded synthetic snapshots without filler padding', () => {
+      const elasticSite: EdotBrowserSite = {
+        origin: 'https://www.elastic.example',
+        resources: [],
+        pages: [
+          { path: '/' },
+          { path: '/observability' },
+          { path: '/pricing' },
+          { path: '/security' },
+          { path: '/elasticsearch' },
+          { path: '/cloud' },
+        ],
+      };
+      const elasticApp = edotBrowser.app({
+        serviceName: 'elastic-co-web',
+        environment: 'production',
+      });
+      const client = elasticApp.client(edotBrowser.browserProfiles.chromeMacos, {
+        sessionId: SESSION_ID,
+        tabId: TAB_ID,
+      });
+      const { documents } = edotBrowser.sessionWithDocuments({
+        client,
+        site: elasticSite,
+        health: edotBrowser.healthProfiles.healthy,
+        random: createSeededRandom('elastic-co-replay-test'),
+        pageViews: 8,
+        hardNavigationRate: 1,
+        end: END,
+      });
+      const docs = edotBrowser
+        .replaySession({
+          visits: [{ client, documents }],
+          trigger: 'sampled',
+          size: 'typical',
+          random: createSeededRandom('elastic-co-replay-content'),
+        })
+        .map((event) => event.serialize()[0] as OtelLogDocument);
+
+      const segments = reassemble(docs);
+      expect(segments).toHaveLength(documents.length);
+      segments.forEach(({ events }) => {
+        const meta = events[0].event!;
+        const snapshot = events[1].event!;
+        expect(meta.data.href).toMatch(/^https:\/\/www\.elastic\.example\//);
+        const snapshotJson = JSON.stringify(snapshot.data.node);
+        expect(snapshotJson).toContain('Elastic');
+        expect(snapshotJson).not.toContain('Lorem ipsum');
+      });
     });
   });
 });

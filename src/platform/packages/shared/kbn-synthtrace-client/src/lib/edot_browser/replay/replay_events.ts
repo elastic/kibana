@@ -9,7 +9,11 @@
 
 import { deflateSync } from 'zlib';
 import { between, pick, pickWeighted } from '../../edot_shared/random';
-import { REPLAY_PAGE_SNAPSHOTS, type ReplayPageName } from './replay_page_snapshots';
+import {
+  REPLAY_PAGE_SNAPSHOTS,
+  type ReplayPageName,
+  type ReplayPageSnapshot,
+} from './replay_page_snapshots';
 
 /** rrweb's `EventType`. */
 export const RRWEB_EVENT_TYPE = {
@@ -315,8 +319,11 @@ export const buildSegmentEvents = ({
   const profile = SIZE_PROFILES[size];
   const [minBytes, maxBytes] = profile.snapshotBytes;
   const variant = Math.floor(random() * SNAPSHOT_VARIANTS);
+  const pageSnapshot: ReplayPageSnapshot = REPLAY_PAGE_SNAPSHOTS[page];
   const targetBytes = Math.max(
-    Math.round(minBytes + ((maxBytes - minBytes) * variant) / (SNAPSHOT_VARIANTS - 1)),
+    pageSnapshot.skipFillerPadding
+      ? 0
+      : Math.round(minBytes + ((maxBytes - minBytes) * variant) / (SNAPSHOT_VARIANTS - 1)),
     minSnapshotBytes
   );
   const snapshot = getPageSnapshot(page, targetBytes);
