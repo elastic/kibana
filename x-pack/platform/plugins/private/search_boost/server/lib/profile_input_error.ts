@@ -10,13 +10,9 @@ import {
   validateMaxAge,
   validateMaxBoost,
   validateMinBoost,
+  type BoostLimits,
 } from '../../common/profile_validation';
-import type {
-  BoostLimits,
-  BoostLimitsByType,
-  BoostPeriod,
-  BoostProfileInput,
-} from '../../common/types';
+import type { BoostLimitsByType, BoostPeriod, BoostProfileInput } from '../../common/types';
 
 export interface ProfileInputError {
   /** The path of the field, such as `recent.max_boost`. */

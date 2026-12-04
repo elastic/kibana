@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { MaxAge, MaxAgeUnit } from '../../../common/profile_validation';
+import type { BoostLimits, MaxAge, MaxAgeUnit } from '../../../common/profile_validation';
 import {
   formatMaxAge,
   getHighestAcceptableMaxBoost,
@@ -14,7 +14,6 @@ import {
 } from '../../../common/profile_validation';
 import type {
   BoostAgedPeriod,
-  BoostLimits,
   BoostPeriod,
   BoostProfile,
   BoostProfileType,

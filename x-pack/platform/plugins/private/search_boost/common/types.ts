@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { BoostLimits } from './profile_validation';
+
 // Profiles and rules mirror the Elasticsearch `_boost` API responses.
 
 export type BoostProfileType = 'indices' | 'data_streams';
@@ -64,13 +66,6 @@ export type BoostRuleInput = Pick<
 >;
 
 // Computed by Kibana, not returned by the `_boost` API.
-
-/** Operator limits on the boost range of custom profiles, which Elasticsearch enforces on save. */
-export interface BoostLimits {
-  minBoost: number;
-  maxBoost: number;
-  maxRatio?: number;
-}
 
 /** Elasticsearch has separate boost limits for indices and data streams profiles. */
 export type BoostLimitsByType = Readonly<Record<BoostProfileType, BoostLimits>>;

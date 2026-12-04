@@ -6,7 +6,8 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
-import type { BoostLimits, BoostLimitsByType, BoostProfileType } from '../../common/types';
+import type { BoostLimits } from '../../common/profile_validation';
+import type { BoostLimitsByType, BoostProfileType } from '../../common/types';
 
 /** What Elasticsearch applies when the operator sets no limit. */
 const DEFAULT_LIMITS: BoostLimits = { minBoost: 0, maxBoost: 5000 };

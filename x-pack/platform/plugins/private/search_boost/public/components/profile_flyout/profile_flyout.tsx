@@ -28,12 +28,9 @@ import {
 import { css } from '@emotion/react';
 import { useController, useForm } from 'react-hook-form';
 
-import type {
-  BoostLimits,
-  BoostProfile,
-  BoostProfileType,
-  BoostRuleMatch,
-} from '../../../common/types';
+import type { BoostLimits } from '../../../common/profile_validation';
+import { getBoostInputBounds } from '../../../common/profile_validation';
+import type { BoostProfile, BoostProfileType, BoostRuleMatch } from '../../../common/types';
 import { validateName } from '../../../common/validation';
 import { CANCEL_BUTTON_LABEL, PROFILE_TYPE_LABELS } from '../../translations';
 import { AppliesToFooter } from '../applies_to_footer/applies_to_footer';
@@ -177,12 +174,23 @@ export const ProfileFlyoutContent = ({
       onSave(toProfileInput({ ...submitted, name: profile?.name ?? submitted.name }));
     });
 
+  const defaultMinBoost = getDefaultMinBoost(limits);
+  const { min: describedMin, max: describedMax } = getBoostInputBounds(
+    limits.integersOnly ?? false,
+    limits.minBoost,
+    limits.maxBoost
+  );
+  // A fractional default can't be entered when the fields step by whole numbers.
+  const describedDefaultMin =
+    limits.integersOnly && !Number.isInteger(defaultMinBoost) ? describedMin : defaultMinBoost;
+
   const boostDescription = (
     <>
       {getBoostDescription({
-        defaultMin: getDefaultMinBoost(limits),
-        min: limits.minBoost,
-        max: limits.maxBoost,
+        defaultMin: describedDefaultMin,
+        min: describedMin,
+        max: describedMax,
+        integersOnly: limits.integersOnly,
       })}
       {docsUrl ? (
         <>
