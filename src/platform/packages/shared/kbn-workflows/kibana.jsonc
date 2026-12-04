@@ -29,6 +29,7 @@
       "!managed/definitions/nightshift_investigations/agent_optimize/agent_optimize_workflow.yaml",
       "!managed/definitions/nightshift_investigations/decision_tree_hydrate/decision_tree_hydrate_workflow.yaml",
       "!managed/definitions/nightshift_investigations/investigation/bound_investigation_workflow.yaml",
+      "!managed/definitions/nightshift_investigations/round_updated/round_updated_workflow.yaml",
       "!managed/definitions/nightshift_investigations/sandbox_materialize_workspace/sandbox_materialize_workspace_workflow.yaml",
       "!managed/definitions/nightshift_investigations/slack_thread/slack_thread_workflow.yaml",
       "!managed/definitions/significant_events/scheduled_detection.yaml",

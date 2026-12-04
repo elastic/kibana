@@ -27,6 +27,7 @@ import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extens
 import type { InvestigationAttachmentDocService } from '@kbn/agentic-investigations-plugin/server';
 import { resolveNightshiftModelForRequest } from '@kbn/nightshift-ai';
 import { LockManagerService } from '@kbn/lock-manager';
+import { INVESTIGATION_TEMPLATE_ID } from '@kbn/agentic-investigations-plugin/common';
 import type { NightshiftInvestigationsConfig } from './config';
 import {
   InvestigationLocatorDefinition,
@@ -60,6 +61,7 @@ import { sendNotificationsStepDefinition } from './step_definitions/send_notific
 import { handleInvestigationFailureStepDefinition } from './step_definitions/handle_investigation_failure';
 import { renderSlackMessageStepDefinition } from './step_definitions/render_slack_message';
 import { triggerInvestigationStepDefinition } from './step_definitions/trigger_investigation';
+import { investigationRoundAttributionStepDefinition } from './step_definitions/investigation_round_attribution';
 import { followUpRecoveredAlertStepDefinition } from './step_definitions/follow_up_recovered_alert';
 import { classifyOnlineEvalsRoundStepDefinition } from './step_definitions/classify_online_evals_round';
 import { scoreOnlineEvalsRoundStepDefinition } from './step_definitions/score_online_evals_round';
@@ -390,6 +392,19 @@ export class NightshiftInvestigationsPlugin implements Plugin<
           logger: this.logger,
         })
       );
+      plugins.agentBuilder.conversations.enableUpdatedTrigger({
+        templateIds: [INVESTIGATION_TEMPLATE_ID],
+        isEnabled: async (request) => {
+          const spaceId = this.spaces?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
+          const [{ savedObjects, uiSettings }] = await core.getStartServices();
+          const { status } = await this.getInvestigationAvailability().handler({
+            request,
+            spaceId,
+            uiSettings: uiSettings.asScopedToClient(savedObjects.getScopedClient(request)),
+          });
+          return status === 'available';
+        },
+      });
       const config = this.ctx.config.get();
       const nightshiftAgentOptions: NightshiftAgentTypeOptions = {
         sandboxEnabled: plugins.sandbox?.isAvailable ?? false,
@@ -581,6 +596,12 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             settingsLocator,
             telemetry
           )
+        );
+        plugins.workflowsExtensions.registerStepDefinition(
+          investigationRoundAttributionStepDefinition({
+            getAgentBuilder: () => this.agentBuilder,
+            getWorkflowsManagement: () => this.workflowsManagement,
+          })
         );
         plugins.workflowsExtensions.registerStepDefinition(
           followUpRecoveredAlertStepDefinition(this.getInvestigationsClient)

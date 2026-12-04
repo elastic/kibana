@@ -21,6 +21,14 @@ const inputSchema = lazySchema(() =>
       .max(100)
       .optional()
       .describe('`inputs.context.follow_up` of the run; `alert_recovered` for a recovery round.'),
+    round_id: z
+      .string()
+      .min(1)
+      .max(1024)
+      .optional()
+      .describe(
+        'The round to classify. Without it, the latest round is the run created, which a chat turn after the run makes wrong.'
+      ),
     investigation_started_at: z
       .string()
       .max(100)
@@ -121,8 +129,10 @@ export const classifyOnlineEvalsRoundStepDefinition = ({
             );
           });
 
-        // Runs after the agent's round, so the latest round is the one this run created.
+        // Without a round id, the step runs after the agent's round, so the latest round is the one
+        // this run created.
         const resolution = resolveRound(conversation, {
+          roundId: input.round_id,
           followUp: input.follow_up || undefined,
           runStartedAt: input.investigation_started_at,
         });
