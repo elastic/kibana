@@ -19,14 +19,12 @@ const RELAY_URL_SETTING = `${RELAY_SETTING_PREFIX}.url`;
 /** The settings a local Kibana needs to run Nightshift investigations in the eval sandbox. */
 export interface RelaySettings {
   url: string;
-  /** The Kibana URL the Relay calls back; `localhost` would be the container itself. */
-  kibanaUrl?: string;
   /** On Serverless the Relay authenticates Kibana through UIAM, with Kibana's UIAM certificate. */
   uiam?: { certificate: string; key: string };
 }
 
 export const getLocalDevSettings = (
-  { host, port, apiKey }: SandboxConnection,
+  { host, port, apiKey, certificateAuthorities }: SandboxConnection,
   relay?: RelaySettings
 ): Record<string, SettingValue> => ({
   // Nightshift itself: the feature flag gates the app and every investigation route.
@@ -40,8 +38,10 @@ export const getLocalDevSettings = (
   'xpack.sandbox.host': host,
   'xpack.sandbox.port': port,
   [SANDBOX_API_KEY_SETTING]: apiKey,
+  ...(certificateAuthorities
+    ? { 'xpack.sandbox.ssl.certificate_authorities': certificateAuthorities }
+    : {}),
   ...(relay ? { [RELAY_URL_SETTING]: relay.url } : {}),
-  ...(relay?.kibanaUrl ? { [`${RELAY_SETTING_PREFIX}.kibanaUrl`]: relay.kibanaUrl } : {}),
   ...(relay?.uiam
     ? {
         [`${RELAY_SETTING_PREFIX}.uiam.enabled`]: true,

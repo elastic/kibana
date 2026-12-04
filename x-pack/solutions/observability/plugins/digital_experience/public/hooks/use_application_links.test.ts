@@ -8,7 +8,7 @@
 import { renderHook } from '@testing-library/react';
 import { useLocation } from 'react-router-dom';
 import { encodeOverviewFilters } from '../../common/overview_filters_param';
-import { digitalExperienceRouter } from '../routes';
+import { digitalExperienceLinkRouter as digitalExperienceRouter } from '../route_definitions';
 import { useApplicationLinks } from './use_application_links';
 import { useDigitalExperienceParams } from './use_digital_experience_params';
 import { useDigitalExperienceRouter } from './use_digital_experience_router';
@@ -87,6 +87,21 @@ describe('useApplicationLinks', () => {
     expect(
       new URL(result.current.overviewHref, 'http://localhost').searchParams.get('compare')
     ).toBe('true');
+  });
+
+  it("keeps a mobile application's crash kind, so the Crashes tab still groups the freezes on the way back", () => {
+    jest
+      .mocked(useListQuery)
+      .mockReturnValue({ rangeFrom: 'now-15m', rangeTo: 'now', applicationType: 'mobile' });
+    mockSearch('?source=otel&applicationType=mobile&crashKind=freezes');
+    mockRouteQuery({ source: 'otel', applicationType: 'mobile', crashKind: 'freezes' });
+
+    const { result } = renderHook(() => useApplicationLinks('shop-mobile', 'otel'));
+    const { overviewHref, crashesHref } = result.current;
+
+    [overviewHref, crashesHref].forEach((href) => {
+      expect(new URL(href, 'http://localhost').searchParams.get('crashKind')).toBe('freezes');
+    });
   });
 
   it('leaves the OS and release out of the links of a web application', () => {

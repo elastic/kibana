@@ -23,11 +23,17 @@ import {
 } from './constants';
 
 const UIAM_LABEL = 'nightshift.relay.uiam';
+const KIBANA_PORT_LABEL = 'nightshift.relay.kibana-port';
 const CONTAINER_CERTS_DIR = '/certs';
 const READY_TIMEOUT_MS = 60_000;
 const READY_POLL_INTERVAL_MS = 1_000;
 
-export const getRelayDevRunArgs = ({ uiam }: { uiam: boolean }): string[] => [
+interface RelayDevOptions {
+  uiam: boolean;
+  kibanaPort: number;
+}
+
+export const getRelayDevRunArgs = ({ uiam, kibanaPort }: RelayDevOptions): string[] => [
   'run',
   // '--pull',
   // 'always',
@@ -41,6 +47,10 @@ export const getRelayDevRunArgs = ({ uiam }: { uiam: boolean }): string[] => [
   '3100:3100',
   '--label',
   `${UIAM_LABEL}=${uiam}`,
+  '--label',
+  `${KIBANA_PORT_LABEL}=${kibanaPort}`,
+  '-e',
+  `DEV_HOST_FORWARD_PORTS=${kibanaPort}`,
   '-e',
   'RELAY_DEV_SLACK_STUB=true',
   '-e',
@@ -82,15 +92,19 @@ const isRunning = async (): Promise<boolean> => {
   return stdout.trim().length > 0;
 };
 
-const runsWithUiam = async (): Promise<boolean> => {
+const getLabel = async (label: string): Promise<string> => {
   const { stdout } = await execa('docker', [
     'inspect',
     '--format',
-    `{{ index .Config.Labels "${UIAM_LABEL}" }}`,
+    `{{ index .Config.Labels "${label}" }}`,
     RELAY_DEV_CONTAINER_NAME,
   ]);
-  return stdout.trim() === 'true';
+  return stdout.trim();
 };
+
+const runsWith = async ({ uiam, kibanaPort }: RelayDevOptions): Promise<boolean> =>
+  (await getLabel(UIAM_LABEL)) === String(uiam) &&
+  (await getLabel(KIBANA_PORT_LABEL)) === String(kibanaPort);
 
 const isAnswering = async (): Promise<boolean> => {
   const signal = timeoutSignal(2_000);
@@ -118,23 +132,20 @@ const waitUntilAnswering = async (): Promise<void> => {
 };
 
 /** Starts the Relay dev container, or reuses the running one. */
-export const startRelayDev = async (
-  log: ToolingLog,
-  { uiam }: { uiam: boolean }
-): Promise<void> => {
+export const startRelayDev = async (log: ToolingLog, options: RelayDevOptions): Promise<void> => {
   try {
     if (await isRunning()) {
-      if ((await runsWithUiam()) === uiam) {
+      if (await runsWith(options)) {
         log.success(
           `The Relay (${RELAY_DEV_CONTAINER_NAME}) is already running on ${RELAY_DEV_URL}`
         );
         return;
       }
-      log.info('Restarting the Relay: it runs with another UIAM setting');
+      log.info('Restarting the Relay: it runs with another UIAM or Kibana port setting');
       await execa('docker', ['stop', RELAY_DEV_CONTAINER_NAME]);
     }
     log.info(`Starting the Relay dev container (${RELAY_DEV_IMAGE})...`);
-    await execa('docker', getRelayDevRunArgs({ uiam }));
+    await execa('docker', getRelayDevRunArgs(options));
   } catch (error) {
     const { shortMessage, stderr } = error as { shortMessage?: string; stderr?: string };
     throw new Error(

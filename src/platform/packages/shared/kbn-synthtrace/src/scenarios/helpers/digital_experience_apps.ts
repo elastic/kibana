@@ -155,8 +155,9 @@ export interface DigitalExperienceScenarioOpts {
   replaySize: ReplaySize;
   /**
    * How long sessions run: `typical` (1 to 5 page views, seconds to a few minutes), `long` (15 to
-   * 40 page views, mostly 15 to 40 minutes) or `marathon` (60 to 120 page views, mostly 30 minutes
-   * to 2 hours). A session ends at the time it is generated for, so a range shorter than the
+   * 40 page views, mostly 15 to 40 minutes) `marathon` (60 to 120 page views, mostly 30 minutes
+   * to 2 hours) or `day` (500 to 700 page views over 8 to 24 hours, with more events than the
+   * session page shows). A session ends at the time it is generated for, so a range shorter than the
    * session cuts off its start, and replay leaves out the page loads that started before the range.
    * A session's replay is built in memory before it is written: with `marathon` its bodies weigh
    * about 2 MB (`light`), 15 MB (`typical`) or 90 MB (`heavy`) at the median, and up to 175 MB.
@@ -190,6 +191,13 @@ export interface DigitalExperienceScenarioOpts {
    * default. Like users, they need sessions: with `withSessionId` off, there are none.
    */
   frustration: boolean;
+  /**
+   * Let the tab of an expired session send background requests with no session ID before the user
+   * returns, which EDOT Browser does and no session can claim. Turn off for data where every
+   * request belongs to a session, e.g. to compare the session summaries with the raw events. Like
+   * users, they need sessions: with `withSessionId` off, there are none.
+   */
+  idleRequests: boolean;
 }
 
 const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
@@ -207,6 +215,7 @@ const DEFAULT_SCENARIO_OPTS: Omit<DigitalExperienceScenarioOpts, 'seed'> = {
   scale: 1,
   signedInRate: undefined,
   frustration: true,
+  idleRequests: true,
 };
 
 export const PRODUCTION_ENVIRONMENT = 'production';
@@ -1435,7 +1444,8 @@ type BooleanOptKey =
   | 'geo'
   | 'edgeCases'
   | 'ongoingSessions'
-  | 'frustration';
+  | 'frustration'
+  | 'idleRequests';
 
 /** Parses a boolean scenario option given as a boolean or a `true`/`false` string. */
 export const parseBooleanOption = (key: string, value: unknown, defaultValue: boolean): boolean => {
@@ -1498,6 +1508,14 @@ const SESSION_LENGTHS = {
     maxPageViews: 120,
     dwell: { median: 40_000, sigma: 0.8 },
     maxDuration: 5 * HOUR_MS,
+  },
+  // A tab left open all day: more events than the session page shows (1,000 journey events, 2,000
+  // requests), over most of the 24 hours a session can last.
+  day: {
+    minPageViews: 500,
+    maxPageViews: 700,
+    dwell: { median: 60_000, sigma: 1 },
+    maxDuration: 30 * HOUR_MS,
   },
 } as const;
 
@@ -1585,6 +1603,7 @@ export const parseDigitalExperienceScenarioOpts = (
         ? undefined
         : parseRate('signedInRate', opts.signedInRate, 0),
     frustration: parseBooleanOpt(opts, 'frustration'),
+    idleRequests: parseBooleanOpt(opts, 'idleRequests'),
   };
 };
 
@@ -1960,6 +1979,7 @@ export const generateEdotBrowserSessions = (
     seed,
     signedInRate,
     frustration,
+    idleRequests,
   } = opts;
   const { minPageViews, maxPageViews, dwell, maxDuration } = SESSION_LENGTHS[sessionLength];
   // Every option changes the sessions, so ongoing sessions are kept apart for each set of them
@@ -2276,18 +2296,20 @@ export const generateEdotBrowserSessions = (
             const requestInterval = Math.floor(
               (expiredFor - SESSION_IDLE_TIMEOUT_MS) / IDLE_REQUEST_COUNT
             );
-            const idleRequests = edotBrowser.idleTab({
-              client: client({ tabId }),
-              site,
-              health: sessionHealth,
-              networkSlowdowns,
-              random,
-              start: returnedAt - expiredFor + SESSION_IDLE_TIMEOUT_MS,
-              requestCount: IDLE_REQUEST_COUNT,
-              intervalMs: requestInterval,
-              ...reporting,
-            });
-            return withReplay(keep([...expiredVisit, ...idleRequests, ...visit]));
+            const idleTabRequests = idleRequests
+              ? edotBrowser.idleTab({
+                  client: client({ tabId }),
+                  site,
+                  health: sessionHealth,
+                  networkSlowdowns,
+                  random,
+                  start: returnedAt - expiredFor + SESSION_IDLE_TIMEOUT_MS,
+                  requestCount: IDLE_REQUEST_COUNT,
+                  intervalMs: requestInterval,
+                  ...reporting,
+                })
+              : [];
+            return withReplay(keep([...expiredVisit, ...idleTabRequests, ...visit]));
           }
 
           return withReplay(

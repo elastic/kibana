@@ -101,16 +101,6 @@ describe('relay settings', () => {
     expect(planManagedBlock('', settings).content).not.toContain('xpack.actions.relay');
   });
 
-  it('sets the Kibana URL the Relay calls back', () => {
-    const { content } = planManagedBlock(
-      '',
-      getLocalDevSettings(sandbox, { ...relay, kibanaUrl: 'http://host.docker.internal:5601' })
-    );
-    expect(parse(content)['xpack.actions.relay.kibanaUrl']).toBe(
-      'http://host.docker.internal:5601'
-    );
-  });
-
   it('enables UIAM with the certificate Relay needs for it, when asked', () => {
     const { content } = planManagedBlock('', getLocalDevSettings(sandbox, { ...relay, uiam }));
     expect(parse(content)).toMatchObject({
@@ -129,5 +119,24 @@ describe('relay settings', () => {
 
     const { content } = planManagedBlock('', getLocalDevSettings(sandbox, { ...relay, uiam }));
     expect(hasRelayConfig(content)).toBe(false);
+  });
+});
+
+describe('getLocalDevSettings', () => {
+  it('trusts the given CA only when one is set, as for the River proxy', () => {
+    expect(settings).not.toHaveProperty('xpack.sandbox.ssl.certificate_authorities');
+    expect(
+      getLocalDevSettings({
+        host: 'sandbox.example',
+        port: 9090,
+        apiKey: 'river-relay',
+        certificateAuthorities: '/home/user/.cache/river/proxy-ca.pem',
+      })
+    ).toMatchObject({
+      'xpack.sandbox.host': 'sandbox.example',
+      'xpack.sandbox.port': 9090,
+      'xpack.sandbox.api_key': 'river-relay',
+      'xpack.sandbox.ssl.certificate_authorities': '/home/user/.cache/river/proxy-ca.pem',
+    });
   });
 });

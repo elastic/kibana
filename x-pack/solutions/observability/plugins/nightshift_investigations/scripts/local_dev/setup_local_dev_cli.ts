@@ -6,6 +6,7 @@
  */
 
 import Path from 'path';
+import { execFileSync } from 'child_process';
 import { chmod, readFile, writeFile } from 'fs/promises';
 import { existsSync } from 'fs';
 import { run } from '@kbn/dev-cli-runner';
@@ -17,13 +18,17 @@ import { ensureVaultAuth, getKbnEvalsVaultPath, readVaultSecret } from '@kbn/eva
 import {
   DEFAULT_KIBANA_AUTH,
   LOCAL_DEV_VAULT_SECRET,
+  EVAL_SANDBOX_HOST,
+  EVAL_SANDBOX_PORT,
   ORCA_CONNECTOR_ID,
   ORCA_INDEX_PATTERNS,
   ORCA_SANDBOX_ALLOWED_HOSTS,
+  ORCA_URL,
   ORCA_VAULT_SECRET,
-  RELAY_DEV_HOST_NAME,
   RELAY_DEV_URL,
   RELAY_UIAM_PROJECT_TYPE,
+  RIVER_ORCA_KEY_PLACEHOLDER,
+  RIVER_SANDBOX_API_KEY_PLACEHOLDER,
 } from './constants';
 import {
   getLocalDevSettings,
@@ -67,6 +72,9 @@ interface Flags {
   esUrl: string;
   kibanaConfig: string;
   skipRelay: boolean;
+  /** Use River's relay and placeholders instead of reading real credentials from Vault. */
+  river: boolean;
+  orcaUrl: string;
 }
 
 const getKibanaAuths = ({ kibanaAuth }: Flags): readonly string[] =>
@@ -86,6 +94,60 @@ const readSecrets = async (
   return { sandbox, orca };
 };
 
+/**
+ * Reads the proxy URL and certificate bundle from `river proxy`, which prints them as
+ * `export NAME=value` lines.
+ */
+const readRiverProxy = (): { url: string; certificateAuthorities: string } => {
+  let output: string;
+  try {
+    output = execFileSync('river', ['proxy'], { encoding: 'utf-8' });
+  } catch (error) {
+    throw new Error(
+      `\`river proxy\` failed (${
+        error instanceof Error ? error.message : String(error)
+      }). --river only works in a River session.`
+    );
+  }
+  const read = (name: string) => output.match(new RegExp(`^export ${name}=(.+)$`, 'm'))?.[1];
+  const url = read('RIVER_PROXY_URL');
+  const certificateAuthorities = read('RIVER_PROXY_CA');
+  if (!url || !certificateAuthorities) {
+    throw new Error('`river proxy` did not print RIVER_PROXY_URL and RIVER_PROXY_CA.');
+  }
+  return { url, certificateAuthorities };
+};
+
+/**
+ * The connections of a River session, which hold no credential: Kibana reaches sandbox-api at its
+ * real address through the River daemon's HTTPS proxy, and River's control plane attaches the real
+ * sandbox-api key and replaces the ORCA placeholder in a command's environment, only for the ORCA
+ * hosts.
+ */
+const getRiverConnections = (
+  log: ToolingLog,
+  orcaUrl: string
+): { sandbox: SandboxConnection; orca: OrcaConnection } => {
+  const proxy = readRiverProxy();
+  // grpc-js reads this when it opens a channel, so the probe below goes through River too. Kibana
+  // itself must be started with the same grpc_proxy.
+  process.env.grpc_proxy = proxy.url;
+  log.info('River session: using the River proxy and placeholders, no credentials are read');
+  return {
+    sandbox: {
+      host: EVAL_SANDBOX_HOST,
+      port: EVAL_SANDBOX_PORT,
+      apiKey: RIVER_SANDBOX_API_KEY_PLACEHOLDER,
+      certificateAuthorities: proxy.certificateAuthorities,
+    },
+    orca: {
+      url: orcaUrl.replace(/\/+$/, ''),
+      apiKey: RIVER_ORCA_KEY_PLACEHOLDER,
+      placeholder: true,
+    },
+  };
+};
+
 const readConfigFile = async (path: string): Promise<string> =>
   existsSync(path) ? readFile(path, 'utf-8') : '';
 
@@ -97,19 +159,13 @@ const writeConfigFile = async (path: string, content: string): Promise<void> => 
 
 interface RelayMode {
   uiam: boolean;
-  kibanaUrl: string;
+  kibanaPort: number;
 }
 
-/**
- * Kibana's URL, with the Docker host name in place of localhost. Kibana sends it to the Relay when
- * Slack is connected (`xpack.actions.relay.kibanaUrl`), and the Relay calls it back from inside its
- * container.
- */
-const getKibanaUrlForRelay = async ({ kibanaUrl }: Flags): Promise<string> => {
+const getKibanaPort = async ({ kibanaUrl }: Flags): Promise<number> => {
   const base = await resolveKibanaBaseUrl(kibanaUrl).catch(() => kibanaUrl);
-  const url = new URL(base);
-  url.hostname = RELAY_DEV_HOST_NAME;
-  return url.href.replace(/\/+$/, '');
+  const { port, protocol } = new URL(base);
+  return Number(port || (protocol === 'https:' ? 443 : 80));
 };
 
 /**
@@ -124,13 +180,13 @@ const getRelayMode = async (
 ): Promise<RelayMode | undefined> => {
   if (flags.skipRelay) return undefined;
   const uiam = await isServerlessKibana(flags, redactor);
-  const kibanaUrl = await getKibanaUrlForRelay(flags);
+  const kibanaPort = await getKibanaPort(flags);
   log.info(
     uiam
       ? 'Kibana is Serverless: the Relay will authenticate it with UIAM'
       : 'No Serverless Kibana found on the Kibana URL: the Relay will use API keys (start Kibana first and re-run for UIAM)'
   );
-  return { uiam, kibanaUrl };
+  return { uiam, kibanaPort };
 };
 
 const getUiamSettings = (uiam: boolean) => {
@@ -174,7 +230,6 @@ const writeKibanaConfig = async (
       relay && !relayConfigured
         ? {
             url: RELAY_DEV_URL,
-            kibanaUrl: relay.kibanaUrl,
             uiam: getUiamSettings(relay.uiam),
           }
         : undefined
@@ -196,13 +251,19 @@ const writeKibanaConfig = async (
   return true;
 };
 
-const checkSandboxCredential = async (log: ToolingLog, sandbox: SandboxConnection) => {
+const checkSandboxCredential = async (
+  log: ToolingLog,
+  sandbox: SandboxConnection,
+  { river }: { river: boolean }
+) => {
   const result = await probeSandboxCredential(sandbox);
   if (result === 'authenticated') {
     log.success(`The sandbox credential works on ${sandbox.host}:${sandbox.port}`);
   } else if (result === 'unauthenticated') {
     throw new Error(
-      'sandbox-api rejects the credential in Vault (Unauthenticated). A maintainer must rotate it with rotate_local_dev_sandbox_credential.js.'
+      river
+        ? 'sandbox-api rejects the call through River (Unauthenticated). River is not configured with a sandbox-api key for this repository, or its key was rotated; ask a River maintainer.'
+        : 'sandbox-api rejects the credential in Vault (Unauthenticated). A maintainer must rotate it with rotate_local_dev_sandbox_credential.js.'
     );
   } else {
     log.warning(
@@ -293,7 +354,9 @@ const setUpKibana = async ({
       `  - connector ${ORCA_CONNECTOR_ID} on the investigator, reading ${ORCA_INDEX_PATTERNS.join(
         ', '
       )}`,
-      `  - ${orcaLogCount} ORCA log documents readable`,
+      orcaLogCount === 'skipped'
+        ? '  - the ORCA key is a River placeholder, usable only from the sandbox'
+        : `  - ${orcaLogCount} ORCA log documents readable`,
       `  - ORCA source code context and ${ORCA_SANDBOX_ALLOWED_HOSTS.join(
         ', '
       )} egress in the space`,
@@ -363,6 +426,8 @@ run(
       esUrl: String(rawFlags['es-url']),
       kibanaConfig: Path.resolve(String(rawFlags['kibana-config'])),
       skipRelay: Boolean(rawFlags['skip-relay']),
+      river: Boolean(rawFlags.river),
+      orcaUrl: String(rawFlags['orca-url']),
     };
     const redactor = createRedactor();
     if (flags.kibanaAuth) redactor.add(flags.kibanaAuth);
@@ -371,14 +436,16 @@ run(
         await remove({ log, flags, redactor });
         return;
       }
-      const { sandbox, orca } = await readSecrets(log, redactor);
+      const { sandbox, orca } = flags.river
+        ? getRiverConnections(log, flags.orcaUrl)
+        : await readSecrets(log, redactor);
       if (rawFlags['dry-run']) {
         const relay = await getRelayMode(log, flags, redactor);
         await writeKibanaConfig(log, flags.kibanaConfig, sandbox, { dryRun: true, relay });
         if (relay) log.info(`Would run: docker ${getRelayDevRunArgs(relay).join(' ')}`);
         return;
       }
-      await checkSandboxCredential(log, sandbox);
+      await checkSandboxCredential(log, sandbox, { river: flags.river });
 
       let configChangedAt: number | undefined;
       if (!rawFlags['connector-only']) {
@@ -413,12 +480,14 @@ run(
       unless xpack.actions.relay is already configured, then connects the stub's Slack workspace and
       binds its #general channel.
       On a local Serverless project it binds the space as an admin of the mock IdP.
-      Re-run it to pick up a rotated credential.
+      Re-run it to pick up a rotated credential. In a River session, --river reads nothing from Vault
+      and points Kibana at sandbox-api through River's proxy with credential placeholders.
     `,
     flags: {
-      boolean: ['dry-run', 'skip-connector', 'connector-only', 'remove', 'skip-relay'],
-      string: ['kibana-url', 'kibana-auth', 'es-url', 'kibana-config'],
+      boolean: ['dry-run', 'skip-connector', 'connector-only', 'remove', 'skip-relay', 'river'],
+      string: ['kibana-url', 'kibana-auth', 'es-url', 'kibana-config', 'orca-url'],
       default: {
+        'orca-url': ORCA_URL,
         'kibana-url': 'http://localhost:5601',
         'es-url': 'http://localhost:9200',
         'kibana-config': DEFAULT_KIBANA_CONFIG,
@@ -433,6 +502,8 @@ run(
         --kibana-auth     user:password of a superuser (default: elastic:changeme, then elastic_serverless:changeme)
         --es-url          Elasticsearch URL, for the service account roles (default: http://localhost:9200)
         --kibana-config   Kibana config to write (default: config/kibana.dev.yml)
+        --river           In a River session: use River's proxy and credential placeholders, read nothing from Vault
+        --orca-url        ORCA cluster URL for --river (default: ${ORCA_URL})
       `,
     },
   }
