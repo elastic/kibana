@@ -37,9 +37,34 @@ describe('action items', () => {
       findings,
       alertsByProcess: new Map(),
     });
-    expect(action.title).toBe('Ran aws s3 rm s3://bucket --recursive');
+    expect(action.title).toBe('Requested aws s3 rm s3://bucket --recursive');
     expect(action.policyFindings).toHaveLength(1);
     expect(action.sourceRecord).toEqual({ index: call().index, id: 'doc-1' });
+  });
+
+  it('says a command ran when a matching process was observed', () => {
+    const requested = call({ commandLine: 'ls reports' });
+    const observed: ProcessStep = {
+      kind: 'process',
+      timestamp: requested.timestamp,
+      isAgentProcess: false,
+      isSetup: false,
+      process: {
+        timestamp: requested.timestamp,
+        entityId: 'process-1',
+        commandLine: requested.commandLine,
+        ancestry: [],
+        unorderedArgs: [],
+        isDescendant: true,
+        hasExec: true,
+      },
+    };
+    const [action] = buildActionItems({
+      steps: [requested, observed],
+      findings: [],
+      alertsByProcess: new Map(),
+    });
+    expect(action.title).toBe('Ran ls reports');
   });
 
   describe('the launch of an AI tool', () => {

@@ -5,9 +5,11 @@
  * 2.0.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
+  EuiAccordion,
   EuiBadge,
+  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
   EuiPanel,
@@ -15,43 +17,131 @@ import {
   EuiSpacer,
   EuiText,
   EuiTitle,
+  useEuiTheme,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
+import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { PreferenceFormattedDate } from '../../../../common/components/formatted_date';
+import { useHasGraphVisualizationLicense } from '../../../../common/hooks/use_has_graph_visualization_license';
+import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
+import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { useAiAgentSessionDetail } from '../hooks/use_ai_agent_sessions';
 import { usePolicyFindings } from '../hooks/use_policies';
-import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import type { AgentIdentity } from '../types';
-import type { AgentSessions } from '../activity/types';
+import type { ActivityStep, AgentSessions, RunAlertRecord } from '../activity/types';
 import type { SessionRecord } from '../sessions/session_records';
 import { rankSessionAlerts } from '../activity/notable_session';
-import { getAgentDisplayName } from '../utils';
-import { alertsByProcess } from './session_alerts';
-import { buildActionItems, countOnAction } from './action_model';
-import { ActionPanel } from './action_panel';
-import { SessionMap } from './session_map';
 import { FindingEvidence } from '../policies/finding_flyout';
-import * as t from './action_translations';
+import { alertsByProcess } from './session_alerts';
+import {
+  buildActionItems,
+  countOnAction,
+  describeToolReport,
+  type ActionItem,
+} from './action_model';
+import { ActionPanel } from './action_panel';
+import { ConversationAlert } from './conversation_alert';
+import { ConversationFinding } from './conversation_finding';
+import { ConversationTimeline } from './agent_activity';
+import { SessionMap } from './session_map';
+import * as t from './conversation_translations';
 
 export const ACTIONS_EXPLORER_TEST_ID = 'aiActionsExplorer';
 
-/** A finding names an action this session's sources don't hold, so the finding is shown with its own evidence. */
-const MissingAction = ({ actionKey, finding }: { actionKey: string; finding?: PolicyFinding }) => (
-  <div data-test-subj="aiActionMissing">
-    <EuiText size="s">
-      <strong>{t.ACTION_MISSING}</strong>
-    </EuiText>
-    <EuiText size="xs" color="subdued">
-      {t.ACTION_MISSING_WHY(actionKey)}
-    </EuiText>
-    <EuiSpacer size="s" />
-    {finding ? <FindingEvidence finding={finding} /> : null}
-  </div>
-);
+const SEVERITY = ['critical', 'high', 'medium', 'low'];
+const severityRank = (severity?: string) => {
+  const rank = SEVERITY.indexOf(severity?.toLowerCase() ?? '');
+  return rank === -1 ? SEVERITY.length : rank;
+};
 
-/**
- * A session's actions as navigation on the left and the selected action on the right, in the
- * flyout's width. Opening a session from a finding or an alert selects the action it is on. Only
- * what its sources supplied is here: a session no process source saw has no process to open.
- */
+const actionForAlert = (
+  items: readonly ActionItem[],
+  alert: RunAlertRecord
+): ActionItem | undefined => {
+  const matches = items.filter(({ alerts }) =>
+    alerts.some(
+      ({ id, index }) => id === alert.id && (!alert.index || !index || index === alert.index)
+    )
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+};
+
+const seekScrollContainer = (trigger: HTMLElement): HTMLElement | undefined => {
+  let parent = trigger.parentElement;
+  while (parent) {
+    if (/auto|scroll/.test(getComputedStyle(parent).overflowY)) return parent;
+    parent = parent.parentElement;
+  }
+};
+
+const ActionRow = ({
+  item,
+  isOpen,
+  selected,
+  canOpenMap,
+  onToggle,
+  onLocate,
+  onOpenFinding,
+  onRegister,
+}: {
+  item: ActionItem;
+  isOpen: boolean;
+  selected: boolean;
+  canOpenMap: boolean;
+  onToggle: (isOpen: boolean) => void;
+  onLocate: (trigger: HTMLElement, view: 'timeline' | 'map', key: string) => void;
+  onOpenFinding: (trigger: HTMLElement, finding: PolicyFinding) => void;
+  onRegister: (key: string, id: string) => () => void;
+}) => {
+  const id = useGeneratedHtmlId({ prefix: 'aiConversationAction' });
+  const { euiTheme } = useEuiTheme();
+  const count = countOnAction(item);
+  const buttonId = `${id}-trigger`;
+  useLayoutEffect(() => onRegister(item.key, buttonId), [item.key, buttonId, onRegister]);
+  return (
+    <EuiAccordion
+      id={id}
+      forceState={isOpen ? 'open' : 'closed'}
+      onToggle={onToggle}
+      buttonProps={{ id: buttonId, 'aria-current': selected || undefined }}
+      css={{
+        padding: `${euiTheme.size.s} ${euiTheme.size.xs}`,
+        borderTop: `1px solid ${euiTheme.colors.borderBaseSubdued}`,
+        background: selected ? euiTheme.colors.backgroundBaseHighlighted : undefined,
+      }}
+      data-test-subj={`aiActionStep-${item.key}`}
+      buttonContent={
+        <span css={{ display: 'block', minWidth: 0, overflowWrap: 'anywhere' }}>
+          <EuiText size="xs" component="span" color="subdued">
+            <PreferenceFormattedDate value={new Date(item.time)} dateFormat="HH:mm:ss" />
+          </EuiText>{' '}
+          <strong>{item.title}</strong>
+          {item.kind === 'tool_call' && (
+            <EuiText size="xs" component="span" color="subdued" css={{ display: 'block' }}>
+              {describeToolReport(item.report)}
+            </EuiText>
+          )}
+        </span>
+      }
+      extraAction={count > 0 ? <EuiBadge color="warning">{count}</EuiBadge> : undefined}
+    >
+      {isOpen && (
+        <>
+          <EuiSpacer size="s" />
+          <ActionPanel
+            item={item}
+            canOpenMap={canOpenMap}
+            onLocate={onLocate}
+            onOpenFinding={onOpenFinding}
+          />
+        </>
+      )}
+    </EuiAccordion>
+  );
+};
+
+type View = { kind: 'timeline' } | { kind: 'map' } | { kind: 'finding'; finding: PolicyFinding };
+
 export const ActionsExplorer = ({
   agent,
   sessions,
@@ -60,158 +150,362 @@ export const ActionsExplorer = ({
   scopeId,
   requestedActionKey,
   initialAlertId,
-  onCountFindings,
+  initialAlert,
+  initialFinding,
+  overviewIntro,
 }: {
   agent: AgentIdentity;
   sessions: AgentSessions;
   record: SessionRecord;
   partial: boolean;
   scopeId: string;
-  /** The action a finding named. When no action has this key, the finding is shown with its evidence. */
   requestedActionKey?: string;
   initialAlertId?: string;
-  /** Told how many policy findings still match on this session's actions, for the flyout's header. */
-  onCountFindings?: (count: number) => void;
+  initialAlert?: RunAlertRecord;
+  initialFinding?: PolicyFinding;
+  overviewIntro?: React.ReactNode;
 }) => {
   const [session] = sessions.sessions;
   const detail = useAiAgentSessionDetail({ agent, sessions, session });
   const findings = usePolicyFindings();
+  const canOpenMap = useHasGraphVisualizationLicense();
+  const moreAlertsId = useGeneratedHtmlId({ prefix: 'aiConversationMoreAlerts' });
+  const [disclosures, setDisclosures] = useState<ReadonlyMap<string, boolean>>(new Map());
   const [pickedActionKey, setPickedActionKey] = useState<string>();
-  const items = useMemo(() => {
-    if (!detail.data) return [];
-    const steps = [
-      ...(detail.data.run?.sections.flatMap((section) => section.steps) ?? []),
-      ...detail.data.unplacedSteps,
+  const [view, setView] = useState<View>();
+  const detailHeading = useRef<HTMLHeadingElement>(null);
+  const actionButtons = useRef(new Map<string, string>());
+  const returnTo = useRef<{
+    trigger: HTMLElement;
+    scrollContainer?: HTMLElement;
+    scrollTop?: number;
+  }>();
+
+  const alertId = initialAlert?.id ?? initialAlertId;
+  const findingKey = initialFinding?.actionKey ?? requestedActionKey;
+  const originAlert = useMemo(() => {
+    const recorded = alertId
+      ? sessions.alerts.find(
+          ({ id, index }) =>
+            id === alertId && (!initialAlert?.index || index === initialAlert.index)
+        )
+      : undefined;
+    return initialAlert
+      ? {
+          ...initialAlert,
+          index: initialAlert.index ?? recorded?.index,
+          ruleName: initialAlert.ruleName ?? recorded?.ruleName,
+          ruleUuid: initialAlert.ruleUuid ?? recorded?.ruleUuid,
+          processEntityId: initialAlert.processEntityId ?? recorded?.processEntityId,
+          severity: initialAlert.severity ?? recorded?.severity,
+        }
+      : recorded;
+  }, [alertId, initialAlert, sessions.alerts]);
+  const originFinding =
+    initialFinding ??
+    (findingKey
+      ? findings.data?.findings.find(({ actionKey }) => actionKey === findingKey)
+      : undefined);
+  const steps = useMemo(() => {
+    const run = detail.data?.run;
+    const activity = [
+      ...(run?.sections.flatMap((section) => section.steps) ?? []),
+      ...(detail.data?.unplacedSteps ?? []),
     ];
-    // The tool's own launch is the run's root, which no section holds. It becomes an action only when a finding is keyed to it.
-    const { root } = detail.data.run ?? {};
+    const root = run?.root;
     if (
-      root &&
-      !steps.some((step) => step.kind === 'process' && step.process.entityId === root.entityId)
+      root?.documentId &&
+      !activity.some((step) => step.kind === 'process' && step.process.entityId === root.entityId)
     ) {
-      steps.unshift({
+      const launch: ActivityStep = {
         kind: 'process',
         timestamp: root.timestamp,
         process: root,
         isAgentProcess: true,
         isSetup: false,
-      });
+      };
+      activity.unshift(launch);
     }
-    const alerts = rankSessionAlerts(
-      [...new Set([...session.alertIds, ...(detail.data.run?.alertIds ?? [])])],
+    return activity.sort((left, right) => left.timestamp.localeCompare(right.timestamp));
+  }, [detail.data]);
+
+  const rankedAlerts = useMemo(() => {
+    const visible = rankSessionAlerts(
+      [...session.alertIds, ...(detail.data?.run?.alertIds ?? [])],
       sessions.alerts
     ).alerts;
+    return [
+      ...new Map(
+        [...visible, ...(originAlert ? [originAlert] : [])].map((alert) => [
+          `${alert.index ?? ''}:${alert.id}`,
+          alert,
+        ])
+      ).values(),
+    ].sort((left, right) => severityRank(left.severity) - severityRank(right.severity));
+  }, [session.alertIds, detail.data?.run?.alertIds, sessions.alerts, originAlert]);
+  const alertSteps = useMemo(() => alertsByProcess(rankedAlerts), [rankedAlerts]);
+  const items = useMemo(() => {
+    const currentFindings = findings.data?.findings ?? [];
+    const matchingFindings = originFinding
+      ? [
+          ...currentFindings.filter(
+            ({ policyId, actionKey }) =>
+              policyId !== originFinding.policyId || actionKey !== originFinding.actionKey
+          ),
+          originFinding,
+        ]
+      : currentFindings;
     return buildActionItems({
       steps,
       hostId: record.hostId,
       conversationId: record.vendorSessionId,
-      findings: findings.data?.findings ?? [],
-      alertsByProcess: alertsByProcess(alerts),
+      findings: matchingFindings,
+      alertsByProcess: alertSteps,
     });
-  }, [detail.data, session, sessions.alerts, record.hostId, record.vendorSessionId, findings.data]);
+  }, [steps, record.hostId, record.vendorSessionId, alertSteps, findings.data, originFinding]);
 
-  // The header counts the findings the action list holds, so the two agree.
-  const matching = items.reduce(
-    (total, item) => total + item.policyFindings.filter(({ stillMatches }) => stillMatches).length,
-    0
+  const leadAlert = findingKey ? undefined : alertId ? originAlert : rankedAlerts[0];
+  const observedFinding =
+    !alertId && !findingKey && !leadAlert
+      ? items
+          .flatMap((action) =>
+            action.policyFindings
+              .filter(({ stillMatches }) => stillMatches)
+              .map((finding) => ({ action, finding }))
+          )
+          .sort(
+            (left, right) =>
+              severityRank(getPolicy(left.finding.policyId)?.severity) -
+              severityRank(getPolicy(right.finding.policyId)?.severity)
+          )[0]
+      : undefined;
+  const leadFinding = originFinding ?? observedFinding?.finding;
+  const otherAlerts = rankedAlerts.filter((alert) => alert !== leadAlert);
+  const requestedAction = findingKey
+    ? items.find(({ key }) => key === findingKey)
+    : originAlert
+    ? actionForAlert(items, originAlert)
+    : undefined;
+  const selectedActionKey = pickedActionKey ?? requestedAction?.key;
+  const partialDetail =
+    detail.data?.otelFailed === true || detail.data?.truncated === true || findings.isError;
+
+  const registerAction = useCallback((key: string, id: string) => {
+    actionButtons.current.set(key, id);
+    return () => {
+      actionButtons.current.delete(key);
+    };
+  }, []);
+  const selectAction = (key: string) => {
+    setPickedActionKey(key);
+    setDisclosures((current) => new Map(current).set(key, true));
+  };
+  const locateAction = (key: string) => {
+    selectAction(key);
+    const id = actionButtons.current.get(key);
+    if (id) document.getElementById(id)?.focus();
+  };
+  const openView = (trigger: HTMLElement, nextView: View) => {
+    const scrollContainer = seekScrollContainer(trigger);
+    returnTo.current = { trigger, scrollContainer, scrollTop: scrollContainer?.scrollTop };
+    setView(nextView);
+  };
+  const locateInView = (trigger: HTMLElement, kind: 'timeline' | 'map', key: string) => {
+    selectAction(key);
+    openView(trigger, { kind });
+  };
+  const openFinding = (trigger: HTMLElement, finding: PolicyFinding) =>
+    openView(trigger, { kind: 'finding', finding });
+
+  useLayoutEffect(() => {
+    if (view) {
+      // The selected timeline row takes focus when present.
+      if (view.kind !== 'timeline' || !selectedActionKey) detailHeading.current?.focus();
+      return;
+    }
+    const restore = returnTo.current;
+    if (restore) {
+      restore.trigger.focus({ preventScroll: true });
+      if (restore.scrollContainer && restore.scrollTop !== undefined) {
+        restore.scrollContainer.scrollTop = restore.scrollTop;
+      }
+      returnTo.current = undefined;
+    }
+  }, [view, selectedActionKey]);
+
+  const renderAlert = (alert: RunAlertRecord, primary = false) => (
+    <ConversationAlert
+      alert={alert}
+      action={actionForAlert(items, alert)}
+      onLocateAction={locateAction}
+      showAssociation={!detail.isLoading}
+      primary={primary}
+    />
   );
-  useEffect(() => {
-    if (!detail.isLoading) onCountFindings?.(matching);
-  }, [matching, detail.isLoading, onCountFindings]);
 
-  if (detail.isLoading) return <EuiSkeletonText lines={4} />;
-
-  // A named finding or alert keeps its place even when its action is missing from the source read.
-  const requested = requestedActionKey
-    ? items.find(({ key }) => key === requestedActionKey)
-    : initialAlertId
-    ? items.find(({ alerts }) => alerts.some(({ id }) => id === initialAlertId))
-    : items.find((item) => countOnAction(item) > 0) ?? items[0];
-  const current = pickedActionKey ? items.find(({ key }) => key === pickedActionKey) : requested;
-  const selected = current?.key;
-  const missingAction =
-    requestedActionKey && !current ? (
-      <MissingAction
-        actionKey={requestedActionKey}
-        finding={findings.data?.findings.find(({ actionKey }) => actionKey === requestedActionKey)}
-      />
-    ) : null;
   return (
     <>
-      <EuiPanel hasBorder paddingSize="m" data-test-subj={ACTIONS_EXPLORER_TEST_ID}>
-        <EuiTitle size="xxs">
-          <h4>{t.STEPS}</h4>
-        </EuiTitle>
-        {items.length === 0 ? (
-          missingAction ?? (
-            <EuiText size="s" color="subdued">
-              {t.NO_ACTIONS(getAgentDisplayName(record.agentName))}
-            </EuiText>
-          )
-        ) : (
-          <EuiFlexGroup gutterSize="m" alignItems="flexStart" responsive={false}>
-            <EuiFlexItem grow={false} style={{ width: 280, maxHeight: 520, overflowY: 'auto' }}>
-              {items.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => setPickedActionKey(item.key)}
-                  data-test-subj={`aiActionStep-${item.key}`}
-                  aria-current={item.key === selected}
-                  style={{
-                    display: 'block',
-                    width: '100%',
-                    textAlign: 'left',
-                    padding: 8,
-                    border: 'none',
-                    borderLeft: `3px solid ${item.key === selected ? '#0B64DD' : 'transparent'}`,
-                    background: item.key === selected ? 'rgba(11,100,221,0.08)' : 'transparent',
-                    cursor: 'pointer',
-                    font: 'inherit',
-                    color: 'inherit',
-                  }}
-                >
-                  <EuiText size="xs">
-                    <strong>{item.title}</strong>
-                  </EuiText>
-                  <EuiText size="xs" color="subdued">
-                    {new Date(item.time).toLocaleTimeString()}
-                  </EuiText>
-                  {countOnAction(item) > 0 && (
-                    <EuiBadge color="warning">{countOnAction(item)}</EuiBadge>
-                  )}
-                </button>
-              ))}
-            </EuiFlexItem>
-            <EuiFlexItem>
-              {current ? (
-                <ActionPanel item={current} session={record} />
-              ) : (
-                missingAction ?? (
-                  <EuiText size="s" color="subdued">
-                    {t.SELECT_ACTION}
-                  </EuiText>
-                )
-              )}
-            </EuiFlexItem>
-          </EuiFlexGroup>
+      <div hidden={!!view} data-test-subj={ACTIONS_EXPLORER_TEST_ID}>
+        {overviewIntro}
+        {partialDetail && !partial && (
+          <>
+            <KbnWarningCallout announceOnMount size="s" title={t.PARTIAL} />
+            <EuiSpacer size="m" />
+          </>
         )}
-      </EuiPanel>
-      <EuiSpacer size="m" />
-      <SessionMap
-        session={record}
-        actions={items}
-        selectedActionKey={selected}
-        onSelectAction={setPickedActionKey}
-        partial={
-          partial ||
-          detail.isError ||
-          detail.data?.otelFailed === true ||
-          detail.data?.truncated === true ||
-          findings.isError
-        }
-        scopeId={scopeId}
-      />
+        {(findingKey || leadFinding) && (
+          <>
+            <EuiTitle size="xs">
+              <h3>{t.POLICY_FINDING}</h3>
+            </EuiTitle>
+            <EuiSpacer size="s" />
+            {leadFinding ? (
+              <ConversationFinding
+                finding={leadFinding}
+                action={requestedAction ?? observedFinding?.action}
+                onOpenFinding={openFinding}
+                onLocateAction={detail.isLoading ? undefined : locateAction}
+              />
+            ) : findings.isLoading ? (
+              <EuiSkeletonText lines={2} />
+            ) : (
+              <EuiText size="s">{t.FINDING_UNAVAILABLE}</EuiText>
+            )}
+            <EuiSpacer size="m" />
+          </>
+        )}
+        {(leadAlert || alertId || otherAlerts.length > 0) && (
+          <>
+            <EuiTitle size="xs">
+              <h3>{t.SESSION_ALERTS}</h3>
+            </EuiTitle>
+            <EuiSpacer size="s" />
+            {leadAlert ? (
+              <EuiPanel hasBorder hasShadow={false} paddingSize="s">
+                {renderAlert(leadAlert, true)}
+              </EuiPanel>
+            ) : alertId && !findingKey ? (
+              <EuiText size="s">{t.ALERT_RECORD_UNAVAILABLE}</EuiText>
+            ) : null}
+            {otherAlerts.length > 0 && (
+              <>
+                <EuiSpacer size="s" />
+                <EuiAccordion
+                  id={moreAlertsId}
+                  buttonContent={leadAlert ? t.MORE_ALERTS(otherAlerts.length) : t.SESSION_ALERTS}
+                >
+                  {otherAlerts.map((alert) => (
+                    <React.Fragment key={`${alert.index ?? ''}:${alert.id}`}>
+                      <EuiSpacer size="s" />
+                      {renderAlert(alert)}
+                    </React.Fragment>
+                  ))}
+                </EuiAccordion>
+              </>
+            )}
+            <EuiSpacer size="m" />
+          </>
+        )}
+        <EuiTitle size="xs">
+          <h3>{t.ACTIVITY}</h3>
+        </EuiTitle>
+        <EuiSpacer size="s" />
+        {detail.isLoading ? (
+          <EuiSkeletonText lines={4} />
+        ) : detail.isError ? (
+          <KbnDangerCallout announceOnMount size="s" title={t.ACTIONS_UNAVAILABLE} />
+        ) : items.length > 0 ? (
+          items.map((item) => (
+            <ActionRow
+              key={item.key}
+              item={item}
+              isOpen={disclosures.get(item.key) ?? item.key === requestedAction?.key}
+              selected={item.key === selectedActionKey}
+              canOpenMap={canOpenMap}
+              onToggle={(isOpen) =>
+                setDisclosures((current) => new Map(current).set(item.key, isOpen))
+              }
+              onLocate={locateInView}
+              onOpenFinding={openFinding}
+              onRegister={registerAction}
+            />
+          ))
+        ) : (
+          <EuiText size="s" color="subdued">
+            {partial || partialDetail ? t.ACTIONS_UNAVAILABLE : t.NO_ACTIONS}
+          </EuiText>
+        )}
+        <EuiSpacer size="s" />
+        <EuiFlexGroup gutterSize="s" responsive={false} wrap>
+          {!detail.isLoading && !detail.isError && (
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="s"
+                onClick={(event: React.MouseEvent<HTMLElement>) =>
+                  openView(event.currentTarget, { kind: 'timeline' })
+                }
+                data-test-subj="aiSessionTimeline"
+              >
+                {t.TIMELINE}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          )}
+          {canOpenMap && !detail.isLoading && (
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="s"
+                onClick={(event: React.MouseEvent<HTMLElement>) =>
+                  openView(event.currentTarget, { kind: 'map' })
+                }
+              >
+                {t.MAP}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          )}
+        </EuiFlexGroup>
+      </div>
+      {view && (
+        <div>
+          <EuiButtonEmpty iconType="arrowLeft" size="s" onClick={() => setView(undefined)}>
+            {t.BACK}
+          </EuiButtonEmpty>
+          <EuiSpacer size="s" />
+          <EuiTitle size="s">
+            <h3 tabIndex={-1} ref={detailHeading}>
+              {view.kind === 'timeline'
+                ? t.TIMELINE
+                : view.kind === 'map'
+                ? t.MAP
+                : t.POLICY_FINDING}
+            </h3>
+          </EuiTitle>
+          <EuiSpacer size="s" />
+          {view.kind === 'timeline' ? (
+            <ConversationTimeline
+              steps={steps}
+              hostId={record.hostId}
+              conversationId={record.vendorSessionId}
+              selectedActionKey={selectedActionKey}
+              alertSteps={alertSteps}
+            />
+          ) : view.kind === 'map' ? (
+            <SessionMap
+              session={record}
+              actions={items}
+              selectedActionKey={selectedActionKey}
+              onSelectAction={selectAction}
+              partial={partial || partialDetail || detail.isError}
+              scopeId={scopeId}
+            />
+          ) : (
+            <>
+              <ConversationFinding finding={view.finding} />
+              <EuiSpacer size="m" />
+              <FindingEvidence finding={view.finding} />
+            </>
+          )}
+        </div>
+      )}
     </>
   );
 };

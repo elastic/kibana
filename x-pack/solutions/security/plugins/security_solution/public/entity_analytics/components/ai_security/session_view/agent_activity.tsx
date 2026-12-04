@@ -49,6 +49,9 @@ import type {
 import type { AgentIdentity } from '../types';
 import { getToolShellCommand, normaliseToolCommand } from '../utils';
 import { buildActivityRows, getRootCommandLabel, type ActivityRow } from './activity_rows';
+import { processKey, toolCallKey } from './action_model';
+import * as conversation from './conversation_translations';
+import { returnToTrigger } from './return_to_trigger';
 import { AskAiAboutRun } from './ask_ai_about_run';
 import { formatSessionDuration, formatSessionStart, getLaunchLabel } from './session_labels';
 import type { SessionCommands } from '../activity/session_commands';
@@ -116,7 +119,7 @@ const getModelUsageLabel = ({ models, requests, inputTokens, outputTokens }: Mod
     .filter(Boolean)
     .join(' · ');
 
-type OpenProcessTree = (step: ProcessStep) => void;
+type OpenProcessTree = (step: ProcessStep, trigger: HTMLElement) => void;
 
 /**
  * A command line in monospace at body size. `intent` is what the agent asked to run (a tool call)
@@ -287,7 +290,7 @@ const ProcessStepRow = memo(
                 iconType="commandLine"
                 size="xs"
                 aria-label={SESSION_VIEW_LINK}
-                onClick={() => onOpenProcessTree(step)}
+                onClick={(event) => onOpenProcessTree(step, event.currentTarget)}
                 data-test-subj={AI_AGENT_TEST_IDS.sessionViewLink}
               />
             </EuiToolTip>
@@ -1462,17 +1465,19 @@ SessionRow.displayName = 'SessionRow';
  * Opens the process event of a step. Session View was the link here, and it rendered nothing for these
  * events, so the link opens the event's own details, which hold the executable, arguments and exit code.
  */
-const useOpenProcessTree = () => {
+const useOpenProcessTree = (useMainHistory = false) => {
   const { openDocumentFlyoutFromIndexAsChild } = useFlyoutApi();
   return useCallback(
-    ({ process }: ProcessStep) => {
+    ({ process }: ProcessStep, trigger: HTMLElement) => {
       if (!process.documentId || !process.index) return;
-      openDocumentFlyoutFromIndexAsChild({
-        documentId: process.documentId,
-        indexName: process.index,
-      });
+      const ref = { documentId: process.documentId, indexName: process.index };
+      if (useMainHistory) {
+        returnToTrigger(openDocumentFlyoutFromIndexAsChild(ref, { useMainHistory }), trigger);
+      } else {
+        openDocumentFlyoutFromIndexAsChild(ref);
+      }
     },
-    [openDocumentFlyoutFromIndexAsChild]
+    [openDocumentFlyoutFromIndexAsChild, useMainHistory]
   );
 };
 
@@ -1502,3 +1507,57 @@ export const SingleSession = memo(
   }
 );
 SingleSession.displayName = 'SingleSession';
+
+/** All recorded steps in conversation order, including prompts, setup, and the launch. */
+export const ConversationTimeline = ({
+  steps,
+  selectedActionKey,
+  hostId,
+  conversationId,
+  alertSteps,
+}: {
+  steps: readonly ActivityStep[];
+  selectedActionKey?: string;
+  hostId?: string;
+  conversationId?: string;
+  alertSteps: React.ContextType<typeof StepAlertsContext>;
+}) => {
+  const onOpenProcessTree = useOpenProcessTree(true);
+  const rows = useMemo(() => buildActivityRows(steps), [steps]);
+  const selectedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!selectedActionKey) return;
+    selectedRef.current?.focus();
+  }, [selectedActionKey]);
+
+  if (rows.length === 0) return <EuiText size="s">{conversation.NO_TIMELINE}</EuiText>;
+
+  return (
+    <StepAlertsContext.Provider value={alertSteps}>
+      {rows.map((row, index) => {
+        const { step } = row;
+        const key =
+          step.kind === 'tool_call'
+            ? toolCallKey(
+                { ...step, conversationId: step.conversationId ?? conversationId },
+                hostId
+              )
+            : step.kind === 'process'
+            ? processKey(step, hostId)
+            : undefined;
+        const selected = selectedActionKey !== undefined && selectedActionKey === key;
+        return (
+          <div
+            key={`${step.kind}-${step.timestamp}-${index}`}
+            ref={selected ? selectedRef : undefined}
+            tabIndex={selected ? -1 : undefined}
+            aria-current={selected || undefined}
+            data-test-subj={selected ? 'aiConversationTimelineSelected' : undefined}
+          >
+            <RowView row={row} onOpenProcessTree={onOpenProcessTree} />
+          </div>
+        );
+      })}
+    </StepAlertsContext.Provider>
+  );
+};

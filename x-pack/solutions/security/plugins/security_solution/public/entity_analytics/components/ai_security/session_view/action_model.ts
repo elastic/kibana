@@ -15,6 +15,7 @@ import type {
 } from '../activity/types';
 import { getToolShellCommand } from '../utils';
 import { buildActivityRows } from './activity_rows';
+import { RAN_COMMAND, REQUESTED_COMMAND } from './conversation_translations';
 
 /** The exact record an action's evidence comes from. */
 export interface RecordRef {
@@ -41,16 +42,19 @@ export interface ActionItem {
   /** The vendor's record of the call. */
   readonly sourceRecord?: RecordRef;
   /** The Defend process event: the action itself for a command, or the process the call ran (inferred). */
-  readonly processEvent?: RecordRef & {
-    readonly entityId: string;
-    readonly name?: string;
-    readonly inferred: boolean;
-  };
+  readonly processEvent?: ActionProcessRef;
+  readonly processEvents?: readonly ActionProcessRef[];
   readonly policyFindings: readonly PolicyFinding[];
   readonly alerts: readonly RunAlertRecord[];
   readonly isMock: boolean;
   /** The AI tool's own launch process. It is an action only when a policy finding is keyed to it. */
   readonly isLaunch?: boolean;
+}
+
+interface ActionProcessRef extends RecordRef {
+  readonly entityId: string;
+  readonly name?: string;
+  readonly inferred: boolean;
 }
 
 /** What is on an action that still counts: its findings that still match, and its alerts. */
@@ -69,12 +73,17 @@ export const getActionTitle = ({
   toolName,
   command,
   mcpServer,
+  observedProcess = false,
 }: {
   toolName?: string;
   command?: string;
   mcpServer?: string;
+  observedProcess?: boolean;
 }): string => {
-  if (command) return `Ran ${cut(oneLine(command), MAX_TITLE)}`;
+  if (command) {
+    const title = cut(oneLine(command), MAX_TITLE);
+    return observedProcess ? RAN_COMMAND(title) : REQUESTED_COMMAND(title);
+  }
   if (mcpServer) return `Called ${toolName ?? 'a tool'} on the ${mcpServer} MCP server`;
   return toolName ? `${toolName} call` : 'Tool call';
 };
@@ -151,6 +160,7 @@ export const buildActionItems = ({
             toolName: step.toolName,
             command: step.commandLine,
             mcpServer: step.mcpServer,
+            observedProcess: processes.length > 0,
           }),
           time: step.timestamp,
           toolName: step.toolName,
@@ -166,6 +176,10 @@ export const buildActionItems = ({
           sourceRecord:
             step.documentId && step.index ? { index: step.index, id: step.documentId } : undefined,
           processEvent: ref ? { ...ref, inferred: true } : undefined,
+          processEvents: processes.flatMap((processStep) => {
+            const processRecord = processRef(processStep);
+            return processRecord ? [{ ...processRecord, inferred: true }] : [];
+          }),
           policyFindings: findingsByKey.get(key) ?? [],
           alerts: alertsOf(processes),
           isMock: step.isMock,
@@ -205,12 +219,10 @@ export const buildActionItems = ({
       {
         key,
         kind: 'process',
-        title: getActionTitle({ command }),
+        title: getActionTitle({ command, observedProcess: true }),
         time: step.timestamp,
         argumentsText: step.process.commandLine,
-        processEvent: processRef(step) && {
-          ...(processRef(step) as RecordRef & { entityId: string; inferred: boolean }),
-        },
+        processEvent: processRef(step),
         policyFindings: findingsByKey.get(key) ?? [],
         alerts: alertsOf([step]),
         isMock: false,

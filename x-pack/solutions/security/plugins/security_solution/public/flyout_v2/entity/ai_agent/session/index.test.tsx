@@ -5,20 +5,33 @@
  * 2.0.
  */
 
+import type { ReactNode } from 'react';
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { AiAgentSession, AI_AGENT_SESSION_TEST_IDS } from '.';
 import { useAiAgentSession } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
 
 jest.mock('../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions');
+jest.mock('./header', () => ({
+  ConversationHeader: () => <h2>Conversation · Claude Code</h2>,
+}));
 jest.mock(
-  '../../../../entity_analytics/components/ai_security/session_view/agent_activity',
+  '../../../../entity_analytics/components/ai_security/session_view/conversation_alert',
   () => ({
-    SingleSession: ({ agent }: { agent: { entityId: string; agentName: string } }) => (
-      <div data-test-subj="mockSingleSession">{`${agent.agentName} ${agent.entityId}`}</div>
+    ConversationAlert: ({ alert }: { alert: { id: string } }) => (
+      <div data-test-subj="mockConversationAlert">{alert.id}</div>
     ),
   })
 );
+jest.mock(
+  '../../../../entity_analytics/components/ai_security/session_view/conversation_finding',
+  () => ({
+    ConversationFinding: () => null,
+  })
+);
+jest.mock('../../../../entity_analytics/components/ai_security/policies/finding_flyout', () => ({
+  FindingEvidence: () => null,
+}));
 
 jest.mock(
   '../../../../entity_analytics/components/ai_security/session_view/actions_explorer',
@@ -28,14 +41,17 @@ jest.mock(
       requestedActionKey,
       initialAlertId,
       scopeId,
+      overviewIntro,
     }: {
       partial: boolean;
       requestedActionKey?: string;
       initialAlertId?: string;
       scopeId: string;
+      overviewIntro?: ReactNode;
     }) => (
       <div data-test-subj="mockActionsExplorer">
         {JSON.stringify({ partial, requestedActionKey, initialAlertId, scopeId })}
+        {overviewIntro}
       </div>
     ),
   })
@@ -48,10 +64,11 @@ const record = {
   agentId: undefined,
   hostId: 'host-1',
   userName: undefined,
+  firstPrompt: 'Start with the first line.\nThis is the rest of the prompt.',
 };
 
 describe('AiAgentSession', () => {
-  it('passes the source context to the actions and shows the timeline without an agent or account', () => {
+  it('passes the source context to the actions without an agent or account', () => {
     jest.mocked(useAiAgentSession).mockReturnValue({
       data: { sessions: [{ id: 'vendor-session-1' }] },
       record,
@@ -73,9 +90,13 @@ describe('AiAgentSession', () => {
     expect(screen.getByTestId('mockActionsExplorer')).toHaveTextContent(
       '{"partial":false,"requestedActionKey":"call-1","initialAlertId":"alert-1","scopeId":"scope"}'
     );
-    expect(screen.getByTestId('mockSingleSession')).toHaveTextContent(
-      'claude_code session:vendor-session-1'
-    );
+    const prompt = screen.getByTestId('aiSessionPrompt');
+    expect(prompt).toHaveTextContent('Start with the first line.');
+    expect(prompt).not.toHaveTextContent('This is the rest');
+    fireEvent.click(screen.getByRole('button', { name: 'Show captured prompt' }));
+    expect(prompt).toHaveTextContent('This is the rest of the prompt.');
+    fireEvent.click(screen.getByRole('button', { name: 'Show excerpt' }));
+    expect(prompt).not.toHaveTextContent('This is the rest');
   });
 
   it('says so when the session is not in the summaries', () => {
@@ -87,6 +108,26 @@ describe('AiAgentSession', () => {
     } as unknown as ReturnType<typeof useAiAgentSession>);
     render(<AiAgentSession sessionId="gone" scopeId="scope" />);
     expect(screen.getByTestId(AI_AGENT_SESSION_TEST_IDS.notFound)).toBeInTheDocument();
+  });
+
+  it('retains the originating alert when the summary is unavailable', () => {
+    jest.mocked(useAiAgentSession).mockReturnValue({
+      state: 'error',
+      notFound: false,
+    } as unknown as ReturnType<typeof useAiAgentSession>);
+    render(
+      <AiAgentSession
+        sessionId="gone"
+        scopeId="scope"
+        initialAlert={{
+          id: 'original',
+          index: '.alerts-sec',
+          timestamp: '2026-12-03T12:00:00Z',
+          ancestry: [],
+        }}
+      />
+    );
+    expect(screen.getByTestId('mockConversationAlert')).toHaveTextContent('original');
   });
 
   it('says the session could not be confirmed when the records read do not give it', () => {
@@ -115,6 +156,6 @@ describe('AiAgentSession', () => {
     expect(screen.getByTestId(AI_AGENT_SESSION_TEST_IDS.partial)).toHaveTextContent(
       'Some source records could not be read. Results and counts may be incomplete.'
     );
-    expect(screen.getByTestId('mockSingleSession')).toBeInTheDocument();
+    expect(screen.getByTestId('mockActionsExplorer')).toBeInTheDocument();
   });
 });

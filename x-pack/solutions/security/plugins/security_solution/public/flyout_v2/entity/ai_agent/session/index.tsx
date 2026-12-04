@@ -8,25 +8,27 @@
 import type { FC } from 'react';
 import React, { memo, useState } from 'react';
 import {
-  EuiAccordion,
-  EuiFlexGroup,
-  EuiFlexItem,
+  EuiButtonEmpty,
   EuiFlyoutBody,
   EuiFlyoutHeader,
   EuiSkeletonText,
   EuiSpacer,
   EuiText,
   EuiTitle,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
-import { PolicyFindingBadge } from '../../../../entity_analytics/components/ai_security/components/agent_status_badges';
 import { useAiAgentSession } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
 import type { AgentIdentity } from '../../../../entity_analytics/components/ai_security/types';
-import { getAgentDisplayName } from '../../../../entity_analytics/components/ai_security/utils';
-import { getSessionKindTitle } from '../../../../entity_analytics/components/ai_security/session_view/session_kind_labels';
-import { SingleSession } from '../../../../entity_analytics/components/ai_security/session_view/agent_activity';
+import type { RunAlertRecord } from '../../../../entity_analytics/components/ai_security/activity/types';
+import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { ActionsExplorer } from '../../../../entity_analytics/components/ai_security/session_view/actions_explorer';
+import { ConversationAlert } from '../../../../entity_analytics/components/ai_security/session_view/conversation_alert';
+import { ConversationFinding } from '../../../../entity_analytics/components/ai_security/session_view/conversation_finding';
+import { FindingEvidence } from '../../../../entity_analytics/components/ai_security/policies/finding_flyout';
+import * as t from '../../../../entity_analytics/components/ai_security/session_view/conversation_translations';
+import { ConversationHeader } from './header';
 
 export const AI_AGENT_SESSION_TEST_IDS = {
   root: 'aiAgentSessionFlyout',
@@ -34,50 +36,70 @@ export const AI_AGENT_SESSION_TEST_IDS = {
   partial: 'aiAgentSessionFlyoutPartial',
 } as const;
 
-const PROMPT = i18n.translate('xpack.securitySolution.flyout.entity.aiAgentSession.prompt', {
-  defaultMessage: 'First prompt:',
-});
 const NOT_FOUND = i18n.translate('xpack.securitySolution.flyout.entity.aiAgentSession.notFound', {
   defaultMessage: 'Session could not be confirmed from the records read.',
 });
-const PARTIAL = i18n.translate('xpack.securitySolution.flyout.entity.aiAgentSession.partial', {
-  defaultMessage: 'Some source records could not be read. Results and counts may be incomplete.',
-});
-const FULL_TIMELINE = i18n.translate(
-  'xpack.securitySolution.flyout.entity.aiAgentSession.fullTimeline',
-  {
-    defaultMessage: 'Full timeline, with prompts and every process',
-  }
-);
 const LOAD_ERROR = i18n.translate('xpack.securitySolution.flyout.entity.aiAgentSession.error', {
   defaultMessage: 'The session could not be loaded',
 });
+const EXCERPT_LIMIT = 220;
+
+const FirstPrompt = ({ prompt }: { prompt?: string }) => {
+  const [isExpanded, setExpanded] = useState(false);
+  const id = useGeneratedHtmlId({ prefix: 'aiConversationPrompt' });
+  const line = prompt?.split(/\r?\n/, 1)[0];
+  const excerpt = line?.slice(0, EXCERPT_LIMIT);
+  const canExpand = !!excerpt && excerpt.length < (prompt?.length ?? 0);
+  return (
+    <>
+      <EuiTitle size="xs">
+        <h3>{t.FIRST_PROMPT}</h3>
+      </EuiTitle>
+      <EuiSpacer size="xs" />
+      <EuiText
+        size="s"
+        id={id}
+        css={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}
+        data-test-subj="aiSessionPrompt"
+      >
+        {prompt ? (isExpanded || !canExpand ? prompt : `${excerpt}…`) : t.NO_PROMPT}
+      </EuiText>
+      {canExpand && (
+        <EuiButtonEmpty
+          size="xs"
+          onClick={() => setExpanded((previous) => !previous)}
+          aria-expanded={isExpanded}
+          aria-controls={id}
+        >
+          {isExpanded ? t.HIDE_PROMPT : t.SHOW_PROMPT}
+        </EuiButtonEmpty>
+      )}
+      <EuiSpacer size="m" />
+    </>
+  );
+};
 
 export interface AiAgentSessionProps {
   /** The session's summary ID: the tool and the vendor's session ID, or the tool and the launch's process. */
   sessionId: string;
-  /** The action to open on, by the key the policies use: a finding or an alert names it. */
   actionKey?: string;
-  /** Select the action a Security alert fired on, when the alert is the way in. */
   alertId?: string;
+  initialAlert?: RunAlertRecord;
+  initialFinding?: PolicyFinding;
   /** Display name, used in the flyout history title. */
   entityName?: string;
   scopeId: string;
 }
 
-/**
- * One session on its own, with its header from the summary and its timeline from the source events.
- * It needs no agent and no account, so a session the vendor sent with no account opens here.
- */
 export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSession({
   sessionId,
   actionKey,
   alertId,
+  initialAlert,
+  initialFinding,
   scopeId,
 }) {
   const { data, record, state, notFound, partial } = useAiAgentSession(sessionId);
-  // The count the action list gives, so the header and the list agree.
-  const [findingCount, setFindingCount] = useState(0);
   if (state === 'loading') {
     return (
       <EuiFlyoutBody>
@@ -85,23 +107,33 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
       </EuiFlyoutBody>
     );
   }
-  if (state === 'error') {
+  if (!data || !record || notFound || state === 'error') {
     return (
       <EuiFlyoutBody>
-        <KbnDangerCallout announceOnMount title={LOAD_ERROR} />
+        {state === 'error' ? (
+          <KbnDangerCallout announceOnMount title={LOAD_ERROR} />
+        ) : (
+          <EuiText size="s" data-test-subj={AI_AGENT_SESSION_TEST_IDS.notFound}>
+            {NOT_FOUND}
+          </EuiText>
+        )}
+        {initialFinding && (
+          <>
+            <EuiSpacer size="m" />
+            <ConversationFinding finding={initialFinding} />
+            <EuiSpacer size="m" />
+            <FindingEvidence finding={initialFinding} />
+          </>
+        )}
+        {initialAlert && (
+          <>
+            <EuiSpacer size="m" />
+            <ConversationAlert alert={initialAlert} primary showAssociation />
+          </>
+        )}
       </EuiFlyoutBody>
     );
   }
-  if (!data || !record || notFound) {
-    return (
-      <EuiFlyoutBody>
-        <EuiText size="s" data-test-subj={AI_AGENT_SESSION_TEST_IDS.notFound}>
-          {NOT_FOUND}
-        </EuiText>
-      </EuiFlyoutBody>
-    );
-  }
-  // There may be no agent. The identity here is only what the timeline's reads need: the tool, and the machine where there is one.
   const identity: AgentIdentity = {
     entityId: record.agentId ?? `session:${record.id}`,
     agentName: record.agentName,
@@ -111,70 +143,43 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
   return (
     <>
       <EuiFlyoutHeader hasBorder data-test-subj={AI_AGENT_SESSION_TEST_IDS.root}>
-        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
-          <EuiFlexItem grow={false}>
-            <EuiTitle size="s">
-              <h2>{`${getSessionKindTitle(record.kind)} · ${getAgentDisplayName(
-                record.agentName
-              )}`}</h2>
-            </EuiTitle>
-          </EuiFlexItem>
-          {findingCount > 0 && (
-            <EuiFlexItem grow={false}>
-              <PolicyFindingBadge
-                count={findingCount}
-                data-test-subj="aiAgentSessionPolicyFinding"
-              />
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
+        <ConversationHeader record={record} session={data.sessions[0]} scopeId={scopeId} />
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        {partial && (
-          <>
-            <KbnWarningCallout
-              announceOnMount
-              size="s"
-              title={PARTIAL}
-              data-test-subj={AI_AGENT_SESSION_TEST_IDS.partial}
-            />
-            <EuiSpacer size="m" />
-          </>
-        )}
         <ActionsExplorer
-          key={JSON.stringify([sessionId, actionKey, alertId])}
+          key={JSON.stringify([
+            sessionId,
+            actionKey,
+            initialFinding?.policyId,
+            initialFinding?.actionKey,
+            initialAlert?.id ?? alertId,
+          ])}
           agent={identity}
           sessions={data}
           record={record}
           partial={partial}
           scopeId={scopeId}
           requestedActionKey={actionKey}
-          onCountFindings={setFindingCount}
           initialAlertId={alertId}
+          initialAlert={initialAlert}
+          initialFinding={initialFinding}
+          overviewIntro={
+            <>
+              {partial && (
+                <>
+                  <KbnWarningCallout
+                    announceOnMount
+                    size="s"
+                    title={t.PARTIAL}
+                    data-test-subj={AI_AGENT_SESSION_TEST_IDS.partial}
+                  />
+                  <EuiSpacer size="m" />
+                </>
+              )}
+              <FirstPrompt prompt={record.firstPrompt} />
+            </>
+          }
         />
-        <EuiSpacer size="m" />
-        {record.firstPrompt && (
-          <>
-            <EuiText size="s" data-test-subj="aiSessionPrompt">
-              <strong>{PROMPT}</strong> {record.firstPrompt}
-            </EuiText>
-            <EuiSpacer size="m" />
-          </>
-        )}
-        {/* The full timeline is built on Elastic Defend's processes, so a session no process source saw has none. */}
-        {(record.processEntityId || record.hostId) && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiAccordion
-              id="aiSessionTimeline"
-              buttonContent={FULL_TIMELINE}
-              data-test-subj="aiSessionTimeline"
-            >
-              <EuiSpacer size="s" />
-              <SingleSession agent={identity} sessions={data} />
-            </EuiAccordion>
-          </>
-        )}
       </EuiFlyoutBody>
     </>
   );

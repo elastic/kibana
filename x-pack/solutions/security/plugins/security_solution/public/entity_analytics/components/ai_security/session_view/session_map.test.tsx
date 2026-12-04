@@ -107,10 +107,13 @@ describe('SessionMap', () => {
       .find(({ testSubject }) => testSubject === 'aiSessionMapOpenRecord');
     openRecord?.onClick();
     expect(onSelectAction).toHaveBeenLastCalledWith(second.key);
-    expect(openDocumentFlyoutFromIndexAsChild).toHaveBeenCalledWith({
-      documentId: 'doc-2',
-      indexName: 'logs-claude-code',
-    });
+    expect(openDocumentFlyoutFromIndexAsChild).toHaveBeenCalledWith(
+      {
+        documentId: 'doc-2',
+        indexName: 'logs-claude-code',
+      },
+      { useMainHistory: true }
+    );
   });
 
   it('marks partial reads and mock actions on the graph', () => {

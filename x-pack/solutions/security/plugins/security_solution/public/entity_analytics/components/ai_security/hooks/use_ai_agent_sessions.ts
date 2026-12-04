@@ -68,7 +68,7 @@ export const useAiAgentSession = (sessionId: string) => {
     record,
     state,
     notFound: state === 'ready' && !record,
-    partial: read.data?.partial === true,
+    partial: read.data?.partial === true || alerts.isError,
   };
 };
 

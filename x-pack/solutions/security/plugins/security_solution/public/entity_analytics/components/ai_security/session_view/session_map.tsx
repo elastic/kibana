@@ -29,6 +29,7 @@ import { useRequesterPeople, getRequesterKey } from '../hooks/use_requester_peop
 import type { SessionRecord } from '../sessions/session_records';
 import { MockBadge } from '../components/agent_status_badges';
 import type { ActionItem } from './action_model';
+import { returnToTrigger } from './return_to_trigger';
 import * as actionLabels from './action_translations';
 import {
   buildSessionGraph,
@@ -71,7 +72,7 @@ const SessionGraph = ({
   const [viewWholeMap, setViewWholeMap] = useState(false);
   const { openUserFlyoutAsChild, openHostFlyoutAsChild, openDocumentFlyoutFromIndexAsChild } =
     useFlyoutApi();
-  const { id, agentName, requesterEmail, hostId, hostName, userName } = session;
+  const { id, agentName, requesterEmail, hostId, hostName } = session;
   const accounts = useMemo(
     () => (requesterEmail ? [{ toolName: agentName, accountEmail: requesterEmail }] : []),
     [agentName, requesterEmail]
@@ -128,10 +129,15 @@ const SessionGraph = ({
                       : actionLabels.OPEN_SOURCE_RECORD,
                   onClick: () => {
                     select();
-                    openDocumentFlyoutFromIndexAsChild({
-                      documentId: record.id,
-                      indexName: record.index,
-                    });
+                    const trigger = document.activeElement;
+                    const child = openDocumentFlyoutFromIndexAsChild(
+                      {
+                        documentId: record.id,
+                        indexName: record.index,
+                      },
+                      { useMainHistory: true }
+                    );
+                    if (trigger instanceof HTMLElement) returnToTrigger(child, trigger);
                   },
                   testSubject: 'aiSessionMapOpenRecord',
                 },
@@ -142,39 +148,43 @@ const SessionGraph = ({
       }
 
       const host = hostName ?? hostId;
-      if (node.id === 'host' && host) {
-        const open = () =>
-          openHostFlyoutAsChild({
-            hostName: host,
-            hit: buildDataTableRecord({
-              _id: id,
-              _index: '',
-              _source: { host: { id: hostId, name: hostName } },
-            }),
-            scopeId,
-          });
+      if (node.id === 'host' && hostId && host) {
+        const open = () => {
+          const trigger = document.activeElement;
+          const child = openHostFlyoutAsChild(
+            {
+              hostName: host,
+              hit: buildDataTableRecord({
+                _id: id,
+                _index: '',
+                _source: { host: { id: hostId, name: hostName } },
+              }),
+              scopeId,
+            },
+            { useMainHistory: true }
+          );
+          if (trigger instanceof HTMLElement) returnToTrigger(child, trigger);
+        };
         return {
           ...node,
           nodeClick: open,
           toolbarItemsFn: () => [{ iconType: 'storage', label: t.OPEN_HOST, onClick: open }],
         };
       }
-      if (node.id === 'local' && userName) {
-        const open = () => openUserFlyoutAsChild({ userName, scopeId });
-        return {
-          ...node,
-          nodeClick: open,
-          toolbarItemsFn: () => [{ iconType: 'user', label: t.OPEN_LOCAL, onClick: open }],
-        };
-      }
       if (node.id === 'person' && person) {
-        const open = () =>
-          openUserFlyoutAsChild({
-            userName: person.name,
-            entityId: person.entityId,
-            mode: 'resolved',
-            scopeId,
-          });
+        const open = () => {
+          const trigger = document.activeElement;
+          const child = openUserFlyoutAsChild(
+            {
+              userName: person.name,
+              entityId: person.entityId,
+              mode: 'resolved',
+              scopeId,
+            },
+            { useMainHistory: true }
+          );
+          if (trigger instanceof HTMLElement) returnToTrigger(child, trigger);
+        };
         return {
           ...node,
           nodeClick: open,
@@ -195,7 +205,6 @@ const SessionGraph = ({
     person,
     scopeId,
     selectedNodeId,
-    userName,
     visible.nodes,
   ]);
 
