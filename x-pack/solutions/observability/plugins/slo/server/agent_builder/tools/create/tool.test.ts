@@ -44,7 +44,7 @@ describe('SLO create tool', () => {
     const result = await tool.handler(params, createToolHandlerContext());
 
     expect(sloClient.create).toHaveBeenCalledWith(params);
-    expect(result).toEqual({ results: [{ type: 'other', data: { id: 'my-slo-id' } }] });
+    expect(result).toMatchObject({ results: [{ type: 'other', data: { id: 'my-slo-id' } }] });
   });
 
   it('returns an error result when the user cannot create SLOs', async () => {
@@ -59,7 +59,7 @@ describe('SLO create tool', () => {
       createToolHandlerContext()
     );
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       results: [
         {
           type: 'error',

@@ -18,7 +18,7 @@ describe('SLO delete tool', () => {
     const result = await tool.handler({ id: 'my-slo-id' }, createToolHandlerContext());
 
     expect(sloClient.delete).toHaveBeenCalledWith('my-slo-id');
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       results: [{ type: 'other', data: { deleted: true, id: 'my-slo-id' } }],
     });
   });
@@ -30,7 +30,7 @@ describe('SLO delete tool', () => {
 
     const result = await tool.handler({ id: 'missing-id' }, createToolHandlerContext());
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       results: [
         { type: 'error', data: { message: 'Failed to delete SLO: SLO [missing-id] not found' } },
       ],

@@ -5,18 +5,16 @@
  * 2.0.
  */
 
+import { observabilitySloTools } from '@kbn/agent-builder-common/tools';
 import { defineSkillType } from '@kbn/agent-builder-server/skills/type_definition';
-import { SLO_TOOL_IDS } from '../../tools/tool_ids';
 import description from './description.text';
 import content from './skill.md.text';
 
-export const SLO_MANAGEMENT_SKILL_ID = 'observability.slo-management';
-
 export const sloManagementSkill = defineSkillType({
-  id: SLO_MANAGEMENT_SKILL_ID,
+  id: 'observability.slo-management',
   name: 'slo-management',
   basePath: 'skills/observability',
   description,
   content,
-  getRegistryTools: () => SLO_TOOL_IDS,
+  getRegistryTools: () => Object.values(observabilitySloTools),
 });

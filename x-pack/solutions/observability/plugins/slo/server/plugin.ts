@@ -198,15 +198,6 @@ export class SLOPlugin implements Plugin<
       logger: this.logger.get('nightshift'),
     });
 
-    if (plugins.agentBuilder) {
-      registerSloAgentBuilder({
-        agentBuilder: plugins.agentBuilder,
-        core,
-        authz: plugins.security?.authz,
-        logger: this.logger.get('agent-builder'),
-      });
-    }
-
     const resourceInstallState = new ResourceInstallState({
       installerFactory: async (retryOptions) => {
         const [coreStart] = await core.getStartServices();
@@ -248,6 +239,16 @@ export class SLOPlugin implements Plugin<
       logger: this.logger,
     });
     this.getSloClient = getSloClient;
+
+    if (plugins.agentBuilder) {
+      registerSloAgentBuilder({
+        agentBuilder: plugins.agentBuilder,
+        core,
+        getSloClient,
+        authz: plugins.security?.authz,
+        logger: this.logger.get('agent-builder'),
+      });
+    }
 
     registerServerRoutes({
       core,

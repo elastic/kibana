@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { observabilitySloTools } from '@kbn/agent-builder-common/tools';
 import { isAllowedBuiltinSkill, isAllowedBuiltinTool } from '@kbn/agent-builder-server/allow_lists';
 import { sloManagementSkill } from '.';
 
@@ -16,7 +17,7 @@ describe('SLO management skill', () => {
   it('only references allowed built-in tools', async () => {
     const toolIds = await sloManagementSkill.getRegistryTools?.();
 
-    expect(toolIds).toHaveLength(5);
+    expect(toolIds).toEqual(Object.values(observabilitySloTools));
     toolIds?.forEach((toolId) => expect(isAllowedBuiltinTool(toolId)).toBe(true));
   });
 });

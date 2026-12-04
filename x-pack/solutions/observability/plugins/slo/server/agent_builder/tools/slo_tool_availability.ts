@@ -11,14 +11,10 @@ import type { SloApiPrivilege } from '../../client/assert_slo_privilege';
 import { assertSloPrivilege } from '../../client/assert_slo_privilege';
 import type { SloToolDeps } from './types';
 
-export const createSloToolAvailability = ({
-  getLicensing,
-  authz,
-  logger,
-  privilege,
-}: Pick<SloToolDeps, 'getLicensing' | 'authz' | 'logger'> & {
-  privilege: SloApiPrivilege;
-}): ToolAvailabilityConfig => ({
+export const createSloToolAvailability = (
+  { getLicensing, authz, logger }: SloToolDeps,
+  privilege: SloApiPrivilege
+): ToolAvailabilityConfig => ({
   cacheMode: 'space-user',
   handler: async ({ request, spaceId }): Promise<ToolAvailabilityResult> => {
     try {

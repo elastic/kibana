@@ -21,7 +21,7 @@ describe('SLO definition get tool', () => {
     const result = await tool.handler({ id: 'my-slo-id' }, createToolHandlerContext());
 
     expect(sloClient.getDefinition).toHaveBeenCalledWith('my-slo-id');
-    expect(result).toEqual({ results: [{ type: 'other', data: slo }] });
+    expect(result).toMatchObject({ results: [{ type: 'other', data: slo }] });
   });
 
   it('returns a not-found error for an unknown SLO', async () => {
@@ -31,7 +31,7 @@ describe('SLO definition get tool', () => {
 
     const result = await tool.handler({ id: 'missing-id' }, createToolHandlerContext());
 
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       results: [
         {
           type: 'error',

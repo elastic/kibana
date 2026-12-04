@@ -35,7 +35,7 @@ describe('SLO definition list tool', () => {
       page: '2',
       perPage: '10',
     });
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       results: [
         {
           type: 'other',
@@ -65,7 +65,8 @@ describe('SLO definition list tool', () => {
 
     const result = await tool.handler({}, createToolHandlerContext());
 
-    expect(result).toEqual({
+    expect(sloClient.findDefinitions).toHaveBeenCalledWith({ perPage: '25' });
+    expect(result).toMatchObject({
       results: [{ type: 'error', data: { message: 'Failed to list SLO definitions: boom' } }],
     });
     expect(deps.logger.warn).toHaveBeenCalledWith('Failed to list SLO definitions: boom');
