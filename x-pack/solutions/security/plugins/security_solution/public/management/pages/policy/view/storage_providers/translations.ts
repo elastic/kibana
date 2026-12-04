@@ -184,6 +184,14 @@ export const DESTINATION_CHANGED_WARNING = i18n.translate(
   }
 );
 
+export const POLICY_CONFLICT_ERROR_MESSAGE = i18n.translate(
+  'xpack.securitySolution.endpoint.policy.storageProviders.policyConflictErrorMessage',
+  {
+    defaultMessage:
+      "This policy was changed elsewhere, so your change wasn't saved. The latest version is now loaded. Review it and try again.",
+  }
+);
+
 export const PROVIDER_CHANGED_ERROR_MESSAGE = i18n.translate(
   'xpack.securitySolution.endpoint.policy.storageProviders.providerChangedErrorMessage',
   { defaultMessage: 'This storage provider was changed or removed. Close and reopen it.' }

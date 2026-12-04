@@ -22,8 +22,9 @@ import type { IHttpFetchError } from '@kbn/core-http-browser';
 import { useDispatch } from 'react-redux-v7';
 import { cloneDeep, isEqual, isObject } from 'lodash';
 import { useUserPrivileges } from '../../../../../common/components/user_privileges';
-import { useToasts } from '../../../../../common/lib/kibana';
+import { useHttp, useToasts } from '../../../../../common/lib/kibana';
 import { useUpdateEndpointPolicy } from '../../../../hooks/policy/use_update_endpoint_policy';
+import { sendGetPackagePolicy } from '../../../../services/policies/ingest';
 import {
   getExportProviders,
   setExportProviders,
@@ -54,6 +55,7 @@ import {
   getEditSuccessMessage,
   MAX_PROVIDERS_TOOLTIP,
   NAME_COLUMN_LABEL,
+  POLICY_CONFLICT_ERROR_MESSAGE,
   PROVIDER_CHANGED_ERROR_MESSAGE,
   SAVE_ERROR_TITLE,
   SERVICE_URL_COLUMN_LABEL,
@@ -87,6 +89,7 @@ export interface StorageProvidersLayoutProps {
  * right away, with the same list for windows, mac and linux.
  */
 export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ policy }) => {
+  const http = useHttp();
   const toasts = useToasts();
   const dispatch = useDispatch();
   const { canWritePolicyManagement } = useUserPrivileges().endpointPrivileges;
@@ -99,9 +102,9 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
 
   const [flyoutState, setFlyoutState] = useState<FlyoutState | undefined>();
   const [providerToDelete, setProviderToDelete] = useState<ExportProvider | undefined>();
-  // The provider being edited or deleted is no longer in the latest policy (e.g. a rename that
-  // finished after the tab was left changed its id), so saving would change nothing
-  const [isProviderGone, setIsProviderGone] = useState(false);
+  // Shown in the open flyout or modal instead of the server's error: the provider changed since
+  // the dialog opened, or a version conflict loaded the latest policy
+  const [dialogError, setDialogError] = useState<string | undefined>();
 
   const providers = useMemo(
     () => getExportProviders(policy.inputs[0].config.policy.value),
@@ -109,7 +112,7 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
   );
   const isAtLimit = providers.length >= MAX_EXPORT_PROVIDERS_PER_POLICY;
   const saveErrorMessage = saveError ? getServerErrorMessage(saveError) : undefined;
-  const dialogErrorMessage = isProviderGone ? PROVIDER_CHANGED_ERROR_MESSAGE : saveErrorMessage;
+  const dialogErrorMessage = dialogError ?? saveErrorMessage;
 
   // Whether a flyout or modal is open to show an update's error; false once this tab unmounts
   const isDialogOpenRef = useRef(false);
@@ -133,6 +136,7 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
         nextProviders
       );
 
+      setDialogError(undefined);
       // Handled on the returned promise, not with `mutate`'s per-call `onSuccess`: that one doesn't
       // run once this tab unmounts, so the store would keep the old policy (and its `version`)
       sendPolicyUpdate({ policy: update })
@@ -145,19 +149,37 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
           dispatch({ type: 'serverReturnedPolicyDetailsData', payload: { policyItem } });
           onSuccess();
         })
-        .catch((error: IHttpFetchError) => {
-          // An open flyout or modal shows the error from the mutation state; without one (the tab
-          // was left while the request was pending), nothing would
-          if (!isDialogOpenRef.current) {
+        .catch(async (error: IHttpFetchError) => {
+          let conflictMessage: string | undefined;
+          // Fleet rejects an update based on an older policy `version` (the policy was saved
+          // elsewhere meanwhile). Without loading the latest policy, every retry would fail again.
+          if (error.response?.status === 409) {
+            try {
+              const { item: latestPolicy } = await sendGetPackagePolicy(http, policy.id);
+              dispatch({
+                type: 'serverReturnedPolicyDetailsData',
+                payload: { policyItem: latestPolicy },
+              });
+              conflictMessage = POLICY_CONFLICT_ERROR_MESSAGE;
+            } catch {
+              // Not reloaded: the server's error is shown
+            }
+          }
+
+          // An open flyout or modal shows the error; without one (the tab was left while the
+          // request was pending), nothing would
+          if (isDialogOpenRef.current) {
+            setDialogError(conflictMessage);
+          } else {
             toasts.addDanger({
               title: errorTitle,
-              text: getServerErrorMessage(error),
+              text: conflictMessage ?? getServerErrorMessage(error),
               'data-test-subj': 'storageProvidersSaveFailureToast',
             });
           }
         });
     },
-    [dispatch, policy, sendPolicyUpdate, toasts]
+    [dispatch, http, policy, sendPolicyUpdate, toasts]
   );
 
   const closeFlyout = useCallback(() => setFlyoutState(undefined), []);
@@ -165,7 +187,7 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
 
   const resetDialogErrors = useCallback(() => {
     resetSaveState();
-    setIsProviderGone(false);
+    setDialogError(undefined);
   }, [resetSaveState]);
 
   const openAddFlyout = useCallback(() => {
@@ -202,7 +224,7 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
             flyoutState.provider
           )
         ) {
-          setIsProviderGone(true);
+          setDialogError(PROVIDER_CHANGED_ERROR_MESSAGE);
           return;
         }
         saveProviders(
@@ -226,7 +248,7 @@ export const StorageProvidersLayout = memo<StorageProvidersLayoutProps>(({ polic
       return;
     }
     if (!providers.some(({ id }) => id === providerToDelete.id)) {
-      setIsProviderGone(true);
+      setDialogError(PROVIDER_CHANGED_ERROR_MESSAGE);
       return;
     }
     saveProviders(

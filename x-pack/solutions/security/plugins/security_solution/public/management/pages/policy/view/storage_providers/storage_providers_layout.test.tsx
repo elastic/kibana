@@ -45,9 +45,15 @@ const createProvider = (id: string, overrides: Partial<ExportProvider> = {}): Ex
   ...overrides,
 });
 
-const createPolicy = (id: string, providers: readonly ExportProvider[] = []): PolicyData => {
+const createPolicy = (
+  id: string,
+  providers: readonly ExportProvider[] = [],
+  // Fleet's saved object version; an update sent with an older one fails with a 409
+  version: string = 'WzEsMV0='
+): PolicyData => {
   const packagePolicy = new FleetPackagePolicyGenerator('seed').generateEndpointPackagePolicy({
     id,
+    version,
     // No agent policies: nothing to fetch besides the package policy
     policy_ids: [],
   });
@@ -57,6 +63,19 @@ const createPolicy = (id: string, providers: readonly ExportProvider[] = []): Po
   );
   return packagePolicy;
 };
+
+const createConflictError = () =>
+  Object.assign(new Error('Conflict'), {
+    response: { status: 409 },
+    body: {
+      statusCode: 409,
+      error: 'Conflict',
+      message: 'Saved object [ingest-package-policies/policy-a] conflict',
+    },
+  });
+
+const POLICY_CONFLICT_MESSAGE =
+  "This policy was changed elsewhere, so your change wasn't saved. The latest version is now loaded. Review it and try again.";
 
 /** Renders the layout with the policy from the store, like the policy details page does */
 const StoreBackedLayout = () => {
