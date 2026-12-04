@@ -264,7 +264,9 @@ export function storedPackagePoliciesToAgentPermissions(
                   ds.elasticsearch = {
                     ...(dynamicDataset ? { dynamic_dataset: dynamicDataset } : {}),
                     ...(dynamicNamespace ? { dynamic_namespace: dynamicNamespace } : {}),
-                    ...(indexPrivileges?.length ? { privileges: { indices: indexPrivileges } } : {}),
+                    ...(indexPrivileges?.length
+                      ? { privileges: { indices: indexPrivileges } }
+                      : {}),
                   };
                 }
 
