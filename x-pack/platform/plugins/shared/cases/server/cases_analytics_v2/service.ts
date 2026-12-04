@@ -408,6 +408,7 @@ export class CasesAnalyticsV2Service {
     if (caseBootstrap.status === 'fulfilled') {
       this.writer = new CasesAnalyticsV2Writer({
         esClient: deps.esClient,
+        savedObjectsClient: deps.internalSavedObjectsClient,
         logger: this.logger,
       });
     } else {
@@ -477,11 +478,8 @@ export class CasesAnalyticsV2Service {
    * Schedules a one-time full reset (backfill) of the analytics indices. Invoked once by the cases
    * templates migration when it finishes backfilling existing cases' `extended_fields`.
    *
-   * Why it's needed: that backfill writes `extended_fields` via a raw saved-objects `bulkUpdate`,
-   * which stamps only the SO-framework `updated_at` — NOT the case-domain `attributes.updated_at`
-   * that incremental reconciliation filters on (`runReconciliation`). So incremental ticks would
-   * never re-emit the backfilled cases on their own, and their `extended_fields` would be
-   * permanently missing from `.cases`. A single full walk after the backfill mirrors them reliably.
+   * A full walk covers the whole migration, including changes made on an older node before
+   * incremental reconciliation started tracking the SO-framework `updated_at`.
    *
    * Routes through the dedicated `cases.analyticsV2.fullReset` task (the same one the `/reset` route
    * schedules) rather than clearing the periodic reconciliation cursor. The reset task is

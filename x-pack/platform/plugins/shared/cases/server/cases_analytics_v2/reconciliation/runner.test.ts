@@ -7,9 +7,8 @@
 
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
-import type { KueryNode } from '@kbn/es-query';
-import { toKqlExpression } from '@kbn/es-query';
-import { makeCase, makeWriterMock, stubFindOnePage } from '../__test_helpers__';
+import { makeCase, makeWriterMock } from '../__test_helpers__';
+import { RECONCILIATION_PAGE_SIZE } from './constants';
 import { runReconciliation } from './runner';
 
 describe('runReconciliation', () => {
@@ -20,9 +19,23 @@ describe('runReconciliation', () => {
    * mock state never leak across tests. Templates / cases relevant to the
    * test are passed as the `cases` arg.
    */
-  const setup = (cases: Parameters<typeof stubFindOnePage>[1] = []) => {
+  const casePage = (cases: Array<ReturnType<typeof makeCase>>, pitId = 'new-pit') => ({
+    took: 1,
+    timed_out: false,
+    _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+    pit_id: pitId,
+    hits: {
+      hits: cases.map(({ id, type, attributes, namespaces, references }, i) => ({
+        _id: `cases:${id}`,
+        _index: '.kibana_alerting_cases',
+        _source: { type, cases: attributes, namespaces, references },
+        sort: [i],
+      })),
+    },
+  });
+  const setup = (cases: Array<ReturnType<typeof makeCase>> = []) => {
     const client = savedObjectsClientMock.create();
-    stubFindOnePage(client, cases);
+    client.search.mockResolvedValueOnce(casePage(cases)).mockResolvedValue(casePage([]));
     return { client, writer: makeWriterMock() };
   };
 
@@ -76,7 +89,7 @@ describe('runReconciliation', () => {
       lastRunAt: '2026-05-04T00:00:00.000Z',
     });
 
-    // The mocked `find` returns both cases regardless of the filter
+    // The mocked search returns both cases regardless of the filter
     // (filter evaluation is on the SO repository, not in the mock).
     // The runner forwards every returned doc to the writer, so this
     // assertion is necessarily structural-only — it is the companion
@@ -85,39 +98,33 @@ describe('runReconciliation', () => {
     expect(result.processed).toBe(2);
   });
 
-  /**
-   * Structural lock on the KQL the runner sends to the SO client.
-   * The mocked `find` doesn't apply the filter, so the production
-   * shape can only be verified via the serialized KQL. Loosening this
-   * to drop the `created_at > lastRunAt` guard on the null branch
-   * would re-introduce unbounded re-emission of every never-patched
-   * case on every tick.
-   */
-  it('serializes a filter whose null branch is gated on created_at', async () => {
+  it('covers the refresh window for SO-only edits, case edits and recently created cases', async () => {
     const { client, writer } = setup([]);
+    const lastRunAt = '2026-05-04T00:00:00.000Z';
+    const updatedSince = { gt: `${lastRunAt}||-30s` };
 
     await runReconciliation({
       savedObjectsClient: client,
       writer,
       logger,
-      lastRunAt: '2026-05-04T00:00:00.000Z',
+      lastRunAt,
     });
 
-    expect(client.find).toHaveBeenCalled();
-    const findArgs = client.find.mock.calls[0]?.[0] as { filter?: KueryNode };
-    expect(findArgs.filter).toBeDefined();
-    const kuery = toKqlExpression(findArgs.filter as KueryNode);
-    // KQL serializes the timestamp value either quoted
-    // (`"2026-05-04T00:00:00.000Z"`) or unquoted with colons
-    // backslash-escaped (`2026-05-04T00\:00\:00.000Z`); both are
-    // semantically identical at parse time. The regex tolerates
-    // either form.
-    const TS_PATTERN = /"?2026-05-04T00\\?:00\\?:00\.000Z"?/;
-    // Clause 1: cursor on updated_at.
-    expect(kuery).toMatch(new RegExp(`attributes\\.updated_at\\s*>\\s*${TS_PATTERN.source}`));
-    // Clause 2: missing-updated_at AND-ed with cursor on created_at.
-    expect(kuery).toMatch(/not\s+cases\.attributes\.updated_at\s*:\s*\*/i);
-    expect(kuery).toMatch(new RegExp(`attributes\\.created_at\\s*>\\s*${TS_PATTERN.source}`));
+    expect(client.search.mock.calls[0][0].query).toEqual({
+      bool: {
+        should: [
+          { range: { updated_at: updatedSince } },
+          { range: { 'cases.updated_at': updatedSince } },
+          {
+            bool: {
+              must_not: { exists: { field: 'cases.updated_at' } },
+              filter: { range: { 'cases.created_at': updatedSince } },
+            },
+          },
+        ],
+        minimum_should_match: 1,
+      },
+    });
   });
 
   it('walks every case when lastRunAt is undefined (first-ever run / post-reset)', async () => {
@@ -138,14 +145,9 @@ describe('runReconciliation', () => {
       lastRunAt: undefined,
     });
 
-    expect(client.find).toHaveBeenCalledWith(expect.objectContaining({ filter: undefined }));
-    // Sort is intentionally omitted — the SO API auto-uses
-    // `_shard_doc` with a PIT, which is the unique-per-doc sort that
-    // prevents `searchAfter` skips/dupes when many cases share the
-    // same timestamp (bulk imports).
-    const findArgs = client.find.mock.calls[0]?.[0] ?? {};
-    expect(findArgs).not.toHaveProperty('sortField');
-    expect(findArgs).not.toHaveProperty('sortOrder');
+    expect(client.search).toHaveBeenCalledWith(
+      expect.objectContaining({ query: undefined, sort: ['_shard_doc'] })
+    );
     // Both cases land in a single bulk dispatch (one page → one bulk).
     expect(writer.bulkUpsertCasesAwait).toHaveBeenCalledTimes(1);
     expect(writer.bulkUpsertCasesAwait).toHaveBeenCalledWith(
@@ -157,23 +159,10 @@ describe('runReconciliation', () => {
     expect(result.processed).toBe(2);
   });
 
-  /**
-   * The runner's SO client is the v2 internal client (unscoped, no
-   * spaces extension). The SO repository's `find` and
-   * `openPointInTimeForType` both default `options.namespaces` to
-   * `[DEFAULT_NAMESPACE_STRING]` when omitted, so leaving the param
-   * out silently restricts the walk to `default` even on an unscoped
-   * client. Passing `namespaces: ['*']` lifts the namespace filter
-   * (treated as the `ALL_NAMESPACES_STRING` sentinel by the search
-   * DSL builder) so the walk crosses every space.
-   */
-  it('passes namespaces: ["*"] to both the PIT open and every paged find so the walk crosses every space', async () => {
-    const { client, writer } = setup([
-      makeCase('case-default', {
-        createdAt: '2026-05-01T00:00:00.000Z',
-        updatedAt: '2026-05-02T00:00:00.000Z',
-      }),
-    ]);
+  it('pages across all spaces with the last sort value and latest PIT id', async () => {
+    const { client, writer } = setup(
+      Array.from({ length: RECONCILIATION_PAGE_SIZE }, (_, i) => makeCase(`case-${i}`))
+    );
 
     await runReconciliation({
       savedObjectsClient: client,
@@ -190,11 +179,13 @@ describe('runReconciliation', () => {
       'cases',
       expect.objectContaining({ namespaces: ['*'] })
     );
-    // And every paged find must opt into the same scope.
-    for (const call of (client.find as jest.Mock).mock.calls) {
-      const arg = call[0] as { namespaces?: string[] };
-      expect(arg.namespaces).toEqual(['*']);
-    }
+    expect(client.search).toHaveBeenCalledTimes(2);
+    for (const [request] of client.search.mock.calls) expect(request.namespaces).toEqual(['*']);
+    expect(client.search.mock.calls[1][0]).toMatchObject({
+      pit: { id: 'new-pit' },
+      search_after: [RECONCILIATION_PAGE_SIZE - 1],
+    });
+    expect(client.closePointInTime).toHaveBeenCalledWith('new-pit');
   });
 
   it('advances the cursor to tick start time on successful drain', async () => {
@@ -237,16 +228,16 @@ describe('runReconciliation', () => {
     ).rejects.toThrow(/aborted/);
 
     // Bailed before the page read + bulk dispatch — no docs mirrored.
-    expect(client.find).not.toHaveBeenCalled();
+    expect(client.search).not.toHaveBeenCalled();
     expect(writer.bulkUpsertCasesAwait).not.toHaveBeenCalled();
     // PIT is opened before the loop; the finally-close must still run.
     expect(client.closePointInTime).toHaveBeenCalledTimes(1);
   });
 
-  it('closes the PIT even if find throws', async () => {
+  it('closes the PIT even if the case search throws', async () => {
     const client = savedObjectsClientMock.create();
     const writer = makeWriterMock();
-    client.find.mockRejectedValue(new Error('boom'));
+    client.search.mockRejectedValue(new Error('boom'));
 
     await expect(
       runReconciliation({
@@ -260,5 +251,21 @@ describe('runReconciliation', () => {
     // PIT leak prevention — `closePointInTime` runs in `finally`.
     expect(client.closePointInTime).toHaveBeenCalledTimes(1);
     expect(client.closePointInTime).toHaveBeenCalledWith('some_pit_id');
+  });
+
+  it.each([
+    { timed_out: true },
+    { _shards: { total: 2, successful: 1, failed: 1 } },
+    { _shards: { total: 0, successful: 0, failed: 0 } },
+  ])('does not advance the cursor on an incomplete PIT search: %j', async (partial) => {
+    const client = savedObjectsClientMock.create();
+    const writer = makeWriterMock();
+    client.search.mockResolvedValue({ ...casePage([]), ...partial });
+
+    await expect(
+      runReconciliation({ savedObjectsClient: client, writer, logger, lastRunAt: undefined })
+    ).rejects.toThrow('Incomplete case reconciliation search');
+    expect(writer.bulkUpsertCasesAwait).not.toHaveBeenCalled();
+    expect(client.closePointInTime).toHaveBeenCalledWith('new-pit');
   });
 });

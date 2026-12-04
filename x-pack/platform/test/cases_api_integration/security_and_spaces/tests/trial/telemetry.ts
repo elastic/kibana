@@ -10,11 +10,13 @@ import { stringify as yamlStringify } from 'yaml';
 import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server/src/saved_objects_index_pattern';
 import {
   ATTACHMENT_WORKFLOW_ORIGIN_TYPE,
+  AUTO_EXTRACT_OBSERVABLE_DESCRIPTION,
   CASES_URL,
   CASE_TELEMETRY_SAVED_OBJECT,
   CASE_TEMPLATE_SAVED_OBJECT,
   CASE_WORKFLOW_ORIGIN_TYPE,
   INTERNAL_FIELD_DEFINITIONS_URL,
+  MAX_OBSERVABLES_PER_CASE,
   OBSERVABLE_TYPE_IPV4,
   OBSERVABLE_WORKFLOW_ORIGIN_TYPE,
   SECURITY_ALERT_ATTACHMENT_TYPE,
@@ -40,6 +42,7 @@ import {
   createWorkflow,
   deleteWorkflow,
   runCaseWorkflow,
+  seedObservables,
 } from '../../../common/lib/api';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
 import { superUser } from '../../../common/lib/authentication/users';
@@ -53,6 +56,16 @@ export default ({ getService }: FtrProviderContext): void => {
   const supertest = getService('supertest');
   const es = getService('es');
   const retry = getService('retry');
+
+  // The collector serves its last stored snapshot until the scheduled task has finished.
+  const deleteTelemetrySnapshot = () =>
+    es.deleteByQuery({
+      index: ALERTING_CASES_SAVED_OBJECT_INDEX,
+      q: `type:${CASE_TELEMETRY_SAVED_OBJECT}`,
+      wait_for_completion: true,
+      refresh: true,
+      conflicts: 'proceed',
+    });
 
   describe('Cases telemetry', () => {
     before(async () => {
@@ -267,6 +280,95 @@ export default ({ getService }: FtrProviderContext): void => {
       await es.indices.delete({ index: alertIndex, ignore_unavailable: true });
     });
 
+    it('counts observables across both stores and spaces, scoped by owner', async () => {
+      const auth = { user: superUser, space: 'space1' };
+      const mixed = await createCase(
+        supertest,
+        getPostCaseRequest({ owner: 'securitySolution' }),
+        200,
+        auth
+      );
+      const typeOnly = await createCase(supertest, getPostCaseRequest({ owner: 'cases' }), 200, {
+        user: superUser,
+        space: 'space2',
+      });
+
+      const createdAt = '2026-01-01T00:00:00.000Z';
+      const manualCustom = MAX_OBSERVABLES_PER_CASE - 2;
+      await seedObservables({
+        es,
+        caseId: mixed.id,
+        owner: mixed.owner,
+        space: auth.space,
+        observables: [
+          ...Array.from({ length: manualCustom }, (_, i) => ({
+            id: `manual-${i}`,
+            typeKey: `custom-type-${i}`,
+            value: `value-${i}`,
+            // Both a missing description and more than ten distinct descriptions must count.
+            description: i === 0 ? undefined : `description-${i}`,
+            createdAt,
+          })),
+          {
+            id: 'auto-custom',
+            typeKey: 'custom-type-0',
+            value: 'auto',
+            description: AUTO_EXTRACT_OBSERVABLE_DESCRIPTION,
+            createdAt,
+          },
+        ],
+      });
+      // The API adds one field observable and persists the combined count at the limit.
+      await addObservable({
+        supertest,
+        caseId: mixed.id,
+        auth,
+        params: {
+          observable: { typeKey: OBSERVABLE_TYPE_IPV4.key, value: '10.0.0.1', description: null },
+        },
+      });
+      await seedObservables({
+        es,
+        caseId: typeOnly.id,
+        owner: typeOnly.owner,
+        space: 'space2',
+        // This case also has 50 observables, but no case write updated its stored total.
+        observables: Array.from({ length: MAX_OBSERVABLES_PER_CASE }, (_, i) => ({
+          id: `auto-default-${i}`,
+          typeKey: OBSERVABLE_TYPE_IPV4.key,
+          value: `10.0.1.${i}`,
+          description: AUTO_EXTRACT_OBSERVABLE_DESCRIPTION,
+          createdAt,
+        })),
+      });
+
+      await deleteTelemetrySnapshot();
+      await runTelemetryTask(supertest);
+      await retry.try(async () => {
+        const { all, sec, main, obs } = getCasesTelemetry(await getTelemetry(supertest)).cases;
+        const manual = { default: 1, custom: manualCustom };
+        expect(sec.observables).toEqual({
+          manual,
+          auto: { default: 0, custom: 1 },
+          total: MAX_OBSERVABLES_PER_CASE,
+        });
+        expect(main.observables).toEqual({
+          manual: { default: 0, custom: 0 },
+          auto: { default: MAX_OBSERVABLES_PER_CASE, custom: 0 },
+          total: MAX_OBSERVABLES_PER_CASE,
+        });
+        expect(all.observables).toEqual({
+          manual,
+          auto: { default: MAX_OBSERVABLES_PER_CASE, custom: 1 },
+          total: 2 * MAX_OBSERVABLES_PER_CASE,
+        });
+        expect(obs.observables.total).toBe(0);
+        expect(all.totalWithMaxObservables).toBe(1);
+        expect(sec.totalWithMaxObservables).toBe(1);
+        expect(main.totalWithMaxObservables).toBe(0);
+      });
+    });
+
     describe('templates', () => {
       const TEMPLATES_URL = `${CASES_URL}/templates`;
       const OWNER = 'securitySolutionFixture';
@@ -295,22 +397,6 @@ export default ({ getService }: FtrProviderContext): void => {
 
       const request = (method: 'post' | 'put' | 'delete', path: string) =>
         supertest[method](path).set('kbn-xsrf', 'true').set('x-elastic-internal-origin', 'foo');
-
-      /**
-       * Drops the stored snapshot, which `deleteAllCaseItems` leaves behind and the collector
-       * serves verbatim. Without this the retry below can pass on the PREVIOUS run's snapshot
-       * before the task overwrites it, so the assertions would hold even against a broken
-       * query. Removing it first means the only payload that can satisfy them is a fresh one.
-       */
-      const deleteTelemetrySnapshot = async () => {
-        await es.deleteByQuery({
-          index: ALERTING_CASES_SAVED_OBJECT_INDEX,
-          q: `type:${CASE_TELEMETRY_SAVED_OBJECT}`,
-          wait_for_completion: true,
-          refresh: true,
-          conflicts: 'proceed',
-        });
-      };
 
       /**
        * Removes `isEnabled` from a template document. No API path can produce this shape,
@@ -528,21 +614,6 @@ export default ({ getService }: FtrProviderContext): void => {
           .expect(200);
       };
 
-      /**
-       * Drops the stored snapshot, which `deleteAllCaseItems` leaves behind and the collector
-       * serves verbatim. Without this the retry below can pass on the PREVIOUS run's snapshot
-       * before the task overwrites it, so the assertions would hold even against a broken query.
-       */
-      const deleteTelemetrySnapshot = async () => {
-        await es.deleteByQuery({
-          index: ALERTING_CASES_SAVED_OBJECT_INDEX,
-          q: `type:${CASE_TELEMETRY_SAVED_OBJECT}`,
-          wait_for_completion: true,
-          refresh: true,
-          conflicts: 'proceed',
-        });
-      };
-
       const zeroedScope = { total: 0, totalGlobal: 0, totalReusable: 0 };
 
       it('should report the field library snapshot', async () => {
@@ -614,21 +685,6 @@ steps:
         // running, and the runs below are still in flight when the suite ends.
         await retry.try(() => deleteWorkflow({ supertest, workflowId }));
       });
-
-      /**
-       * Drops the stored snapshot, which `deleteAllCaseItems` leaves behind and the collector
-       * serves verbatim. Without this the retry below can pass on the PREVIOUS run's snapshot
-       * before the task overwrites it, so the assertions would hold even against a broken query.
-       */
-      const deleteTelemetrySnapshot = async () => {
-        await es.deleteByQuery({
-          index: ALERTING_CASES_SAVED_OBJECT_INDEX,
-          q: `type:${CASE_TELEMETRY_SAVED_OBJECT}`,
-          wait_for_completion: true,
-          refresh: true,
-          conflicts: 'proceed',
-        });
-      };
 
       it('should report the workflows snapshot', async () => {
         // Registered owners, so the runs split across the `sec` and `main` scopes.

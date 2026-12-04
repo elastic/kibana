@@ -26,6 +26,7 @@ import type { DataViewsServerPluginStart } from '@kbn/data-views-plugin/server';
 import { stringify as stringifyYaml } from 'yaml';
 import {
   CASE_FIELD_DEFINITION_SAVED_OBJECT,
+  CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   CASE_TEMPLATE_SAVED_OBJECT,
   CASE_USER_ACTION_SAVED_OBJECT,
@@ -40,6 +41,39 @@ import type { CasesAnalyticsV2WriterContract } from '../writer';
 import type { CasesActivityV2WriterContract } from '../writer/activity';
 
 // ----- Saved-object factories -----
+
+export const makeObservablePreviewResponse = (scopes: Array<Record<string, string[]>> = [{}]) => ({
+  took: 1,
+  timed_out: false,
+  _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+  hits: { hits: [] },
+  aggregations: Object.fromEntries(
+    scopes.map((byCase, index) => [
+      `scope${index}`,
+      {
+        refs: {
+          cases: {
+            caseIds: {
+              buckets: Object.entries(byCase).map(([key, values]) => ({
+                key,
+                reverse: {
+                  doc_count: values.length,
+                  oldest: {
+                    hits: {
+                      hits: values.map((value) => ({
+                        _source: { [CASE_OBSERVABLE_SAVED_OBJECT]: { type_key: 'domain', value } },
+                      })),
+                    },
+                  },
+                },
+              })),
+            },
+          },
+        },
+      },
+    ])
+  ),
+});
 
 /**
  * Build a `cases` SO with safe defaults. Override timestamps when

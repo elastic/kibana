@@ -5,10 +5,16 @@
  * 2.0.
  */
 
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
+import { CASE_OBSERVABLE_SAVED_OBJECT, MAX_OBSERVABLES_PER_CASE } from '../../../common/constants';
+import {
+  buildPreviewAggregations,
+  caseObservablesQuery,
+  OBSERVABLE_KEY_FIELDS,
+} from '../../services/observables/utils';
 import { CASE_INDEX_NAME } from '../constants';
-import { makeCase } from '../__test_helpers__';
+import { makeCase, makeObservablePreviewResponse } from '../__test_helpers__';
 import { CasesAnalyticsV2Writer } from '.';
 
 /**
@@ -18,19 +24,136 @@ import { CasesAnalyticsV2Writer } from '.';
  */
 const buildWriterUnderTest = () => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
+  const savedObjectsClient = savedObjectsClientMock.create();
+  savedObjectsClient.search.mockResolvedValue(makeObservablePreviewResponse());
   const logger = loggerMock.create();
   const writer = new CasesAnalyticsV2Writer({
     esClient,
+    savedObjectsClient,
     logger,
     maxRetries: 1,
     retryInitialDelayMs: 1,
   });
-  return { writer, esClient, logger };
+  return { writer, esClient, savedObjectsClient, logger };
 };
+
+const makeFieldObservables = (count: number) =>
+  Array.from({ length: count }, (_, i) => ({
+    id: `field-${i}`,
+    typeKey: 'domain',
+    value: `value-${i}`,
+    description: null,
+    createdAt: '2026-05-01T00:00:00.000Z',
+    updatedAt: null,
+  }));
 
 describe('CasesAnalyticsV2Writer', () => {
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('fills only the remaining preview slots on single upserts, without deriving the stored total', async () => {
+    const { writer, esClient, savedObjectsClient } = buildWriterUnderTest();
+    const so = makeCase('case-1');
+    so.attributes.observables = makeFieldObservables(MAX_OBSERVABLES_PER_CASE - 1);
+    const values = so.attributes.observables.map(({ value }) => value);
+    so.attributes.total_observables = 120;
+    savedObjectsClient.search.mockResolvedValue(
+      makeObservablePreviewResponse([{ 'case-1': ['oldest', 'next'] }])
+    );
+
+    writer.upsertCase(so);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    expect(savedObjectsClient.search.mock.calls[0][0].aggs?.scope0.aggs).toEqual(
+      buildPreviewAggregations([so.id], 1, Object.values(OBSERVABLE_KEY_FIELDS))
+    );
+    expect(esClient.index.mock.calls[0][0]?.document).toMatchObject({
+      case: { observables: { domain: [...values, 'oldest'] }, total_observables: 120 },
+    });
+  });
+
+  it.each(['bulkUpsertCases', 'bulkUpsertCasesAwait'] as const)(
+    '%s fetches one preview batch scoped by case reference, space and owner',
+    async (method) => {
+      const { writer, esClient, savedObjectsClient } = buildWriterUnderTest();
+      const cases = [
+        makeCase('A'),
+        makeCase('B'),
+        { ...makeCase('A'), namespaces: ['other'] },
+        makeCase('C', { owner: 'observability' }),
+      ];
+      // Imported totals need not match live counts. In particular zero is not proof of no objects.
+      cases[0].attributes.total_observables = 0;
+      savedObjectsClient.search.mockResolvedValue(
+        makeObservablePreviewResponse([{ A: ['1'], B: ['2'] }, { A: ['3'] }, { C: ['4'] }])
+      );
+      esClient.bulk.mockResponse({ errors: false, items: [], took: 1 });
+      await writer[method](cases);
+      await new Promise((resolve) => setImmediate(resolve));
+
+      expect(savedObjectsClient.search).toHaveBeenCalledTimes(1);
+      const [[request]] = savedObjectsClient.search.mock.calls;
+      expect(request.type).toBe(CASE_OBSERVABLE_SAVED_OBJECT);
+      expect(request.namespaces).toEqual(['default', 'other']);
+      expect(request.query).toEqual(caseObservablesQuery(cases.map(({ id }) => id)));
+      for (const [index, space, owner, ids] of [
+        [0, 'default', 'securitySolution', ['A', 'B']],
+        [1, 'other', 'securitySolution', ['A']],
+        [2, 'default', 'observability', ['C']],
+      ] as const) {
+        const scope = request.aggs?.[`scope${index}`];
+        expect(scope?.filter).toEqual({
+          bool: {
+            filter: [
+              { term: { namespaces: space } },
+              { terms: { [`${CASE_OBSERVABLE_SAVED_OBJECT}.owner`]: [owner] } },
+            ],
+          },
+        });
+        expect(scope?.aggs).toEqual(
+          buildPreviewAggregations(
+            [...ids],
+            MAX_OBSERVABLES_PER_CASE,
+            Object.values(OBSERVABLE_KEY_FIELDS)
+          )
+        );
+      }
+      const operations = esClient.bulk.mock.calls[0][0]?.operations;
+      expect(operations).toHaveLength(2 * cases.length);
+      ['1', '2', '3', '4'].forEach((value, i) => {
+        expect(operations?.[i * 2 + 1]).toHaveProperty('case.observables', { domain: [value] });
+      });
+      expect(operations?.[1]).toHaveProperty('case.total_observables', 0);
+    }
+  );
+
+  it('preserves the previous documents and pins the cursor on a partial preview search', async () => {
+    const { writer, esClient, savedObjectsClient } = buildWriterUnderTest();
+    savedObjectsClient.search.mockResolvedValue({
+      ...makeObservablePreviewResponse(),
+      timed_out: true,
+    });
+
+    await expect(writer.bulkUpsertCasesAwait([makeCase('A')])).rejects.toThrow('Incomplete');
+    expect(savedObjectsClient.search).toHaveBeenCalledTimes(2);
+    expect(esClient.bulk).not.toHaveBeenCalled();
+  });
+
+  it('keeps every embedded value from an oversized import and needs no lookup for full cases', async () => {
+    const { writer, savedObjectsClient, esClient } = buildWriterUnderTest();
+    const so = makeCase('import');
+    so.attributes.observables = makeFieldObservables(MAX_OBSERVABLES_PER_CASE + 4);
+    const values = so.attributes.observables.map(({ value }) => value);
+    so.attributes.total_observables = 100;
+    esClient.bulk.mockResponse({ errors: false, items: [], took: 1 });
+
+    await writer.bulkUpsertCasesAwait([so]);
+
+    expect(savedObjectsClient.search).not.toHaveBeenCalled();
+    expect(esClient.bulk.mock.calls[0][0]?.operations?.[1]).toMatchObject({
+      case: { observables: { domain: values }, total_observables: 100 },
+    });
   });
 
   describe('bulkUpsertCases', () => {

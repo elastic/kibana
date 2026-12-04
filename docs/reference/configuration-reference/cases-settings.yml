@@ -34,7 +34,7 @@ groups:
 
       - setting: xpack.cases.analytics.index.enabled
         description: |
-          Set to `true` to enable the Cases analytics index, which stores case data in a dedicated index for analytics purposes.
+          Set to `true` to enable the legacy Cases analytics index. Its observables field includes only observables stored on the case itself. For the same observable preview as the case API and the stored total, use the v2 `.cases` index.
         datatype: bool
         default: false
         applies_to:
