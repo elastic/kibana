@@ -6572,7 +6572,6 @@
     "filesManagement.table.description": "Gerencie arquivos armazenados no Kibana.",
     "filesManagement.table.sizeColumnName": "Tamanho",
     "filesManagement.table.title": "Arquivos",
-    "filesManagement.table.titleColumnName": "Nome",
     "flot.pie.unableToDrawLabelsInsideCanvasErrorMessage": "Não foi possível esboçar o gráfico de pizza com os rótulos dentro do Canvas",
     "flot.time.aprLabel": "Abr",
     "flot.time.augLabel": "Ago",

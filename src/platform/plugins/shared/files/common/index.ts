@@ -7,7 +7,13 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { FILE_SO_TYPE, PLUGIN_ID, PLUGIN_NAME, ES_FIXED_SIZE_INDEX_BLOB_STORE } from './constants';
+export {
+  FILE_SO_TYPE,
+  PLUGIN_ID,
+  PLUGIN_NAME,
+  ES_FIXED_SIZE_INDEX_BLOB_STORE,
+  FILES_BULK_DELETE_MAX_IDS,
+} from './constants';
 
 export type {
   File,

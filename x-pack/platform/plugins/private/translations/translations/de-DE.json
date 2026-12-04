@@ -6530,7 +6530,6 @@
     "filesManagement.table.description": "Verwalten Sie Dateien, die in Kibana gespeichert sind.",
     "filesManagement.table.sizeColumnName": "Größe",
     "filesManagement.table.title": "Dateien",
-    "filesManagement.table.titleColumnName": "Name",
     "flot.pie.unableToDrawLabelsInsideCanvasErrorMessage": "Es konnte kein Kreis mit Labels innerhalb des Canvas gezeichnet werden",
     "flot.time.aprLabel": "Apr",
     "flot.time.augLabel": "Aug.",

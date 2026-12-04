@@ -6551,7 +6551,6 @@
     "filesManagement.table.description": "Kibanaに保存されたファイルを管理します。",
     "filesManagement.table.sizeColumnName": "サイズ",
     "filesManagement.table.title": "ファイル",
-    "filesManagement.table.titleColumnName": "名前",
     "flot.pie.unableToDrawLabelsInsideCanvasErrorMessage": "キャンバス内のラベルではパイを作成できません",
     "flot.time.aprLabel": "4 月",
     "flot.time.augLabel": "8 月",
