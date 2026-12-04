@@ -13,7 +13,23 @@ import { monaco } from '@kbn/code-editor';
 import { ReasonField, validateReasonTemplate } from './reason_field';
 import { createFormWrapper } from '../../test_utils';
 
-const mockEditor = { getModel: jest.fn(), onDidDispose: jest.fn() };
+const mockContentListener = { dispose: jest.fn() };
+const mockEditor = {
+  getModel: jest.fn(),
+  onDidDispose: jest.fn(),
+  onDidChangeModelContent: jest.fn(() => mockContentListener),
+};
+
+// A single-line model, enough to convert the offsets of a template into editor positions.
+const createModel = (initialValue: string) => {
+  const model = {
+    value: initialValue,
+    getValue: () => model.value,
+    getPositionAt: (offset: number) => ({ lineNumber: 1, column: offset + 1 }),
+    getLineContent: () => model.value,
+  };
+  return model;
+};
 
 jest.mock('@kbn/code-editor', () => {
   // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -48,9 +64,12 @@ jest.mock('@kbn/code-editor', () => {
 
 describe('ReasonField', () => {
   let registerProvider: jest.SpyInstance;
+  let setModelMarkers: jest.SpyInstance;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockEditor.getModel.mockReturnValue(createModel(''));
+    setModelMarkers = jest.spyOn(monaco.editor, 'setModelMarkers').mockImplementation();
     registerProvider = jest
       .spyOn(monaco.languages, 'registerCompletionItemProvider')
       .mockReturnValue({ dispose: jest.fn() });
@@ -58,6 +77,8 @@ describe('ReasonField', () => {
 
   afterEach(() => {
     registerProvider.mockRestore();
+    setModelMarkers.mockRestore();
+    jest.useRealTimers();
   });
 
   it('renders an optional reason editor', () => {
@@ -105,7 +126,7 @@ describe('ReasonField', () => {
   });
 
   it('offers the rule variables as suggestions inside an open expression', () => {
-    const model = { getLineContent: () => '{{ ' };
+    const model = createModel('{{ ');
     mockEditor.getModel.mockReturnValue(model);
     render(<ReasonField />, { wrapper: createFormWrapper() });
 
@@ -131,6 +152,83 @@ describe('ReasonField', () => {
     onDispose();
 
     expect(dispose).toHaveBeenCalledTimes(1);
+  });
+
+  describe('syntax markers', () => {
+    it('underlines the part of the template that does not parse', () => {
+      const model = createModel('hello {{ data.x');
+      mockEditor.getModel.mockReturnValue(model);
+      render(<ReasonField />, { wrapper: createFormWrapper() });
+
+      expect(setModelMarkers).toHaveBeenCalledWith(model, 'alertingV2ReasonTemplate', [
+        expect.objectContaining({
+          severity: monaco.MarkerSeverity.Error,
+          message: expect.stringContaining('not closed'),
+          startLineNumber: 1,
+          startColumn: 7,
+          endLineNumber: 1,
+          endColumn: 16,
+        }),
+      ]);
+    });
+
+    it('clears the markers when the template is valid or empty', () => {
+      const model = createModel('CPU on {{ data.host.name }}');
+      mockEditor.getModel.mockReturnValue(model);
+      render(<ReasonField />, { wrapper: createFormWrapper() });
+      expect(setModelMarkers).toHaveBeenLastCalledWith(model, 'alertingV2ReasonTemplate', []);
+
+      const [onChange] = mockEditor.onDidChangeModelContent.mock.calls[0] as unknown as [
+        () => void
+      ];
+      jest.useFakeTimers();
+      model.value = '   ';
+      onChange();
+      jest.advanceTimersByTime(300);
+
+      expect(setModelMarkers).toHaveBeenLastCalledWith(model, 'alertingV2ReasonTemplate', []);
+    });
+
+    it('updates the markers after the user stops typing', () => {
+      const model = createModel('CPU on {{ data.host.name }}');
+      mockEditor.getModel.mockReturnValue(model);
+      render(<ReasonField />, { wrapper: createFormWrapper() });
+      setModelMarkers.mockClear();
+
+      const [onChange] = mockEditor.onDidChangeModelContent.mock.calls[0] as unknown as [
+        () => void
+      ];
+      jest.useFakeTimers();
+      model.value = 'CPU on {{ data.host.name';
+      onChange();
+      jest.advanceTimersByTime(299);
+      expect(setModelMarkers).not.toHaveBeenCalled();
+
+      jest.advanceTimersByTime(1);
+      expect(setModelMarkers).toHaveBeenCalledWith(model, 'alertingV2ReasonTemplate', [
+        expect.objectContaining({ message: expect.stringContaining('not closed') }),
+      ]);
+    });
+
+    it('stops listening and cancels a pending update when the editor is disposed', () => {
+      const model = createModel('CPU on {{ data.host.name }}');
+      mockEditor.getModel.mockReturnValue(model);
+      render(<ReasonField />, { wrapper: createFormWrapper() });
+      setModelMarkers.mockClear();
+
+      const [onChange] = mockEditor.onDidChangeModelContent.mock.calls[0] as unknown as [
+        () => void
+      ];
+      jest.useFakeTimers();
+      model.value = '{{ data.x';
+      onChange();
+      const [onDispose] = mockEditor.onDidDispose.mock.calls[0];
+      onDispose();
+      jest.advanceTimersByTime(1000);
+
+      expect(mockContentListener.dispose).toHaveBeenCalledTimes(1);
+      expect(setModelMarkers).not.toHaveBeenCalled();
+    });
   });
 });
 

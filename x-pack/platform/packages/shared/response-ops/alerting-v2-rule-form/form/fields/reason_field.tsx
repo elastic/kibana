@@ -11,6 +11,7 @@ import { css } from '@emotion/react';
 import { EuiFormRow, useEuiTheme } from '@elastic/eui';
 import { CodeEditor, monaco } from '@kbn/code-editor';
 import { Controller, useFormContext, useWatch } from 'react-hook-form';
+import { useDebounceFn } from '@kbn/react-hooks';
 import { MAX_REASON_TEMPLATE_LENGTH } from '@kbn/alerting-v2-schemas';
 import type { FormValues } from '../types';
 import { useRuleFormServices } from '../contexts';
@@ -66,6 +67,36 @@ export const validateReasonTemplate = (value: string | undefined): string | true
   return true;
 };
 
+const MARKERS_OWNER = 'alertingV2ReasonTemplate';
+// Module-level so the object identity is stable across renders: `useDebounceFn` re-creates the
+// debounced function whenever its options reference changes.
+const MARKERS_DEBOUNCE_OPTIONS = { wait: 300 };
+
+/** Underlines the part of the template the engine fails to parse, or clears the markers. */
+const setSyntaxMarkers = (model: monaco.editor.ITextModel): void => {
+  const template = model.getValue();
+  const parsed = template.trim() === '' ? undefined : parseReasonTemplate(template);
+  if (!parsed || parsed.valid) {
+    monaco.editor.setModelMarkers(model, MARKERS_OWNER, []);
+    return;
+  }
+
+  // Without a range from the engine, the whole template is marked.
+  const { begin, end } = parsed.range ?? { begin: 0, end: template.length };
+  const start = model.getPositionAt(begin);
+  const finish = model.getPositionAt(end);
+  monaco.editor.setModelMarkers(model, MARKERS_OWNER, [
+    {
+      severity: monaco.MarkerSeverity.Error,
+      message: parsed.message,
+      startLineNumber: start.lineNumber,
+      startColumn: start.column,
+      endLineNumber: finish.lineNumber,
+      endColumn: finish.column,
+    },
+  ]);
+};
+
 export const ReasonField = () => {
   const { control } = useFormContext<FormValues>();
   const { data } = useRuleFormServices();
@@ -81,6 +112,11 @@ export const ReasonField = () => {
   const variablesRef = useRef<ReasonTemplateVariable[]>([]);
   variablesRef.current = buildReasonTemplateVariables(columns);
 
+  const { run: updateSyntaxMarkers, cancel: cancelSyntaxMarkers } = useDebounceFn(
+    setSyntaxMarkers,
+    MARKERS_DEBOUNCE_OPTIONS
+  );
+
   const handleEditorDidMount = (editor: monaco.editor.IStandaloneCodeEditor) => {
     // `liquid` is shared by every editor of that language, so the provider is scoped to this
     // editor's model and removed with it.
@@ -91,7 +127,21 @@ export const ReasonField = () => {
         getModel: () => editor.getModel(),
       })
     );
-    editor.onDidDispose(() => provider.dispose());
+    // Syntax errors are underlined while the user types. The markers are computed from the model, so
+    // they also follow changes made from outside the editor, like loading a rule.
+    const model = editor.getModel();
+    const contentListener = model
+      ? editor.onDidChangeModelContent(() => updateSyntaxMarkers(model))
+      : undefined;
+    if (model) {
+      setSyntaxMarkers(model);
+    }
+
+    editor.onDidDispose(() => {
+      provider.dispose();
+      contentListener?.dispose();
+      cancelSyntaxMarkers();
+    });
   };
 
   // The editor is transparent, so the frame gives it the look of the other form controls. It clips

@@ -29,6 +29,17 @@ describe('parseReasonTemplate', () => {
     const result = parseReasonTemplate(template);
 
     expect(result.valid).toBe(false);
-    expect(result).toEqual({ valid: false, message: expect.stringContaining(expected) });
+    expect(result).toEqual(
+      expect.objectContaining({ valid: false, message: expect.stringContaining(expected) })
+    );
+  });
+
+  it.each([
+    ['an unclosed output', 'hello {{ data.x', { begin: 6, end: 15 }],
+    ['an unclosed tag', 'a\nb {% if data.x %}a', { begin: 4, end: 19 }],
+    ['an unknown filter', 'line1\nCPU {{ data.x | upcasee }} ok', { begin: 10, end: 32 }],
+    ['a stray closing tag', '{{ data.x }} {% endif %}', { begin: 13, end: 24 }],
+  ])('reports the range of the token that failed for %s', (_name, template, range) => {
+    expect(parseReasonTemplate(template)).toEqual(expect.objectContaining({ range }));
   });
 });

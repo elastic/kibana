@@ -9,7 +9,15 @@ import { createWorkflowLiquidEngine } from '@kbn/workflows';
 
 type LiquidEngine = ReturnType<typeof createWorkflowLiquidEngine>;
 
-export type ReasonTemplateParseResult = { valid: true } | { valid: false; message: string };
+/** Character offsets, in the template, of the part the engine failed to parse. */
+export interface ReasonTemplateErrorRange {
+  begin: number;
+  end: number;
+}
+
+export type ReasonTemplateParseResult =
+  | { valid: true }
+  | { valid: false; message: string; range?: ReasonTemplateErrorRange };
 
 let engine: LiquidEngine | undefined;
 
@@ -21,16 +29,33 @@ const getEngine = (): LiquidEngine => {
   return engine;
 };
 
+// The engine's parse errors carry the token that failed, with its offsets in the template.
+const getErrorRange = (error: unknown): ReasonTemplateErrorRange | undefined => {
+  if (typeof error !== 'object' || error === null || !('token' in error)) {
+    return undefined;
+  }
+  const { token } = error;
+  if (typeof token !== 'object' || token === null || !('begin' in token) || !('end' in token)) {
+    return undefined;
+  }
+  const { begin, end } = token;
+  return typeof begin === 'number' && typeof end === 'number' ? { begin, end } : undefined;
+};
+
 /**
  * Checks that a reason template parses the way the executor parses it, so the form rejects what the
- * server would. On failure the message is the engine's own, which includes the line and column.
- * Variables are not checked.
+ * server would. On failure the message is the engine's own, which includes the line and column, and
+ * the range is the token that failed, when the engine reports it. Variables are not checked.
  */
 export const parseReasonTemplate = (template: string): ReasonTemplateParseResult => {
   try {
     getEngine().parse(template);
     return { valid: true };
   } catch (error) {
-    return { valid: false, message: error instanceof Error ? error.message : String(error) };
+    return {
+      valid: false,
+      message: error instanceof Error ? error.message : String(error),
+      range: getErrorRange(error),
+    };
   }
 };
