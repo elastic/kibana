@@ -13,9 +13,8 @@ export default createTestConfig('security_and_spaces', {
   publicBaseUrl: true,
   testFiles: [require.resolve('./tests/common/cases/analytics_index')],
   kbnServerArgs: [
-    // Exercise legacy analytics independently of the v2 writer and reconciliation task.
+    // v1 is off by default; turn it on for this suite.
     '--xpack.cases.analytics.index.enabled=true',
-    '--xpack.cases.analyticsV2.enabled=false',
     // Pin OFF so all writes go to `cases-comments`, the only SO type v1 queries.
     '--xpack.cases.attachments.enabled=false',
   ],

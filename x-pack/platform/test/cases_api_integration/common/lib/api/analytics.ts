@@ -6,8 +6,7 @@
  */
 
 import type SuperTest from 'supertest';
-import type { Client } from '@elastic/elasticsearch';
-import type { RetryService } from '@kbn/ftr-common-functional-services';
+
 import {
   getCAIActivityBackfillTaskId,
   CAI_ACTIVITY_SOURCE_INDEX,
@@ -47,34 +46,15 @@ export const runCasesBackfillTask = async (supertest: SuperTest.Agent) => {
     .expect(200);
 };
 
-export const runCAISynchronizationTask = async ({
-  supertest,
-  es,
-  retry,
-  spaceId = 'default',
-}: {
-  supertest: SuperTest.Agent;
-  es: Client;
-  retry: RetryService;
-  spaceId?: string;
-}): Promise<void> => {
-  await es.indices.refresh({ index: CAI_CASES_SOURCE_INDEX });
-  const taskId = getSynchronizationTaskId(spaceId, 'securitySolution');
-  await retry.try(
-    async () => {
-      const { body } = await supertest
-        .post('/api/analytics_index/synchronization/run_soon')
-        .set('kbn-xsrf', 'xxx')
-        .send({ taskId })
-        .expect(200);
-      if (body.error) {
-        // On a fresh stack one tick creates the indices and a subsequent tick schedules sync.
-        await runSchedulerTask(supertest);
-        throw new Error(body.error);
-      }
-    },
-    { retryDelay: 2000 }
-  );
+export const runCAISynchronizationTask = async (
+  supertest: SuperTest.Agent,
+  spaceId: string = 'default'
+) => {
+  await supertest
+    .post('/api/analytics_index/synchronization/run_soon')
+    .set('kbn-xsrf', 'xxx')
+    .send({ taskId: getSynchronizationTaskId(spaceId, 'securitySolution') })
+    .expect(200);
 };
 
 export const runAttachmentsBackfillTask = async (

@@ -17,12 +17,6 @@ import type { ConcreteTaskInstance } from '@kbn/task-manager-plugin/server';
 import { isRetryableError } from '@kbn/task-manager-plugin/server/task_running';
 import { getCasesDestinationIndexName } from '../../cases_index/constants';
 import { CAISyncTypes, destinationIndexBySyncType } from '../../constants';
-import { CAI_CASES_INDEX_SCRIPT_ID } from '../../cases_index/painless_scripts';
-import { reindexCasesWithObservables } from '../../cases_index/reindex_with_observables';
-import { repairObservablePreviews } from '../../cases_index/repair_observable_previews';
-
-jest.mock('../../cases_index/reindex_with_observables');
-jest.mock('../../cases_index/repair_observable_previews');
 
 describe('SynchronizationTaskRunner', () => {
   const logger = loggingSystemMock.createLogger();
@@ -105,61 +99,6 @@ describe('SynchronizationTaskRunner', () => {
     jest.useRealTimers();
   });
 
-  it('only advances the case cursor after indexing and repairing standalone previews', async () => {
-    const mixedStoreScript = {
-      found: true,
-      _id: CAI_CASES_INDEX_SCRIPT_ID,
-      script: painlessScript,
-    };
-    esClient.getScript.mockResolvedValueOnce(mixedStoreScript);
-    const cursor = { pitId: 'snapshot', searchAfter: [499] };
-    jest.mocked(reindexCasesWithObservables).mockResolvedValueOnce(cursor);
-    jest.mocked(repairObservablePreviews).mockResolvedValueOnce('next');
-    const deps = {
-      logger,
-      getESClient: async () => esClient,
-      taskInstance: {
-        ...taskInstance,
-        state: { cai_cases_sync: { lastSyncSuccess, observablePreviewAfter: 'previous' } },
-      },
-      analyticsConfig,
-    };
-    const paused = await new SynchronizationTaskRunner(deps).run();
-    expect(paused?.runAt).toEqual(newAttemptTime);
-    expect(paused?.state.cai_cases_sync).toEqual({
-      syncType: 'cai_cases_sync',
-      lastSyncSuccess,
-      lastSyncAttempt: newAttemptTime,
-      observablePreviewAfter: 'previous',
-      caseReindex: cursor,
-    });
-    expect(repairObservablePreviews).not.toHaveBeenCalled();
-    esClient.getScript.mockResolvedValueOnce(mixedStoreScript);
-    jest.setSystemTime(newAttemptTime.getTime() + 30_000);
-    const result = await new SynchronizationTaskRunner({
-      ...deps,
-      taskInstance: { ...taskInstance, state: paused?.state ?? {} },
-    }).run();
-    expect(reindexCasesWithObservables).toHaveBeenCalledWith(
-      expect.objectContaining({ esClient, destIndex, scriptId: CAI_CASES_INDEX_SCRIPT_ID })
-    );
-    expect(repairObservablePreviews).toHaveBeenCalledWith(
-      expect.objectContaining({
-        esClient,
-        destIndex,
-        spaceId: 'default',
-        owner: 'securitySolution',
-        after: 'previous',
-      })
-    );
-    expect(result?.state.cai_cases_sync).toEqual({
-      syncType: 'cai_cases_sync',
-      lastSyncSuccess: newAttemptTime,
-      lastSyncAttempt: newAttemptTime,
-      observablePreviewAfter: 'next',
-    });
-  });
-
   it('reindexes when the previous sync task is completed and the index is available', async () => {
     esClient.tasks.get.mockResolvedValueOnce({
       completed: true,
@@ -217,7 +156,6 @@ describe('SynchronizationTaskRunner', () => {
               {
                 bool: {
                   should: [
-                    { range: { updated_at: { gte: `${lastSyncAttempt.toISOString()}||-30s` } } },
                     {
                       range: {
                         'cases.created_at': {
@@ -310,7 +248,6 @@ describe('SynchronizationTaskRunner', () => {
               {
                 bool: {
                   should: [
-                    { range: { updated_at: { gte: `${expectedSyncTime.toISOString()}||-30s` } } },
                     {
                       range: {
                         'cases.created_at': {
@@ -398,7 +335,6 @@ describe('SynchronizationTaskRunner', () => {
               {
                 bool: {
                   should: [
-                    { range: { updated_at: { gte: `${lastSyncSuccess.toISOString()}||-30s` } } },
                     {
                       range: {
                         'cases.created_at': {

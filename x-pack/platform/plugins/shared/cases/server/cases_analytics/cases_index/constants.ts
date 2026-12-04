@@ -20,7 +20,7 @@ export function getCasesDestinationIndexAlias(spaceId: string, owner: Owner) {
   return `${CAI_CASES_INDEX_ALIAS_BASE}.${owner}-${spaceId}`.toLowerCase();
 }
 
-export const CAI_CASES_INDEX_VERSION = 2;
+export const CAI_CASES_INDEX_VERSION = 1;
 
 export const CAI_CASES_SYNC_TYPE = 'cai_cases_sync';
 
@@ -64,8 +64,6 @@ export const getCasesSynchronizationSourceQuery = (
       {
         bool: {
           should: [
-            // Observable-only edits touch the saved object, not the case activity timestamp.
-            { range: { updated_at: { gte: `${lastSyncAt.toISOString()}||-30s` } } },
             {
               range: {
                 'cases.created_at': {
