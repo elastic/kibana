@@ -6,6 +6,7 @@
  */
 
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
+import { chartsPack } from '@elastic/isomer-primitives-charts';
 import type {
   StoredInvestigationAttachment,
   InvestigationAttachmentStorage,
@@ -22,7 +23,7 @@ import { notificationRoutingAttachment } from './notification_routing';
 import type { StoredNotificationRouting } from './notification_routing';
 import { NotificationRoutingClient } from './notification_routing_client';
 
-export const testIsomerRuntime = createKibanaIsomerRuntime({ packs: [componentsPack] });
+export const testIsomerRuntime = createKibanaIsomerRuntime({ packs: [componentsPack, chartsPack] });
 
 export const getTestIsomerRuntime = async () => testIsomerRuntime;
 

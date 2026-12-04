@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { XyChartNode } from '@elastic/isomer-primitives-charts/schema';
 import { md, serializeMarkdown } from '@elastic/isomer-sdk/markdown';
 import { clampSlackText } from '@elastic/isomer-sdk/slack';
 import { i18n } from '@kbn/i18n';
@@ -14,9 +15,12 @@ import type { JsonObject } from '@kbn/utility-types';
 import type { Severity } from '@kbn/significant-events-schema';
 import type { NotificationPhase } from './notification_routing';
 import type { NotifiableInvestigation } from './notification_delivery';
+import { evidenceChartToXyChart } from './evidence_chart_node';
 import { timeTagsToText } from './time_tags_to_text';
 
 export type SlackBlock = JsonObject & { type: string };
+
+type InvestigationNode = ComponentsNode | XyChartNode;
 
 const MAX_HEADER_LENGTH = 200;
 const MAX_CONTEXT_ITEM_LENGTH = 500;
@@ -40,13 +44,13 @@ const oneLine = (value: string): string => value.replace(/\s+/g, ' ').trim();
 
 const markdown = (text: string): ComponentsNode => ({ type: 'markdown', text });
 
-const section = (title: string, ...body: ComponentsNode[]): ComponentsNode => ({
+const section = (title: string, ...body: InvestigationNode[]): ComponentsNode => ({
   type: 'section',
   title,
   body,
 });
 
-const collapsibleSection = (title: string, ...body: ComponentsNode[]): ComponentsNode => ({
+const collapsibleSection = (title: string, ...body: InvestigationNode[]): ComponentsNode => ({
   type: 'section',
   title,
   collapsible: true,
@@ -105,6 +109,7 @@ interface Finding {
   detail: string;
   /** Kept whole after the detail is cut, so a long detail cannot drop it. */
   tail?: string;
+  chart?: XyChartNode;
 }
 
 const findingsOf = ({ summary, verdict, impact }: NotifiableInvestigation): Finding[] => {
@@ -112,6 +117,7 @@ const findingsOf = ({ summary, verdict, impact }: NotifiableInvestigation): Find
   const impacted = impact?.summary?.trim() ? splitLead(impact.summary) : undefined;
   const affected = affectedLine(impact);
   const concluded = verdict?.trim() ? splitLead(verdict) : undefined;
+  const chart = impact?.chart && evidenceChartToXyChart(impact.chart);
   const found: Array<Finding | undefined> = [
     happened && { label: 'What happened', lead: happened.lead, detail: happened.rest },
     impacted
@@ -120,9 +126,10 @@ const findingsOf = ({ summary, verdict, impact }: NotifiableInvestigation): Find
           lead: impacted.lead,
           detail: impacted.rest,
           tail: affected,
+          chart,
         }
-      : affected
-        ? { label: 'Impact', lead: affected, detail: '' }
+      : affected || chart
+        ? { label: 'Impact', lead: affected, detail: '', chart }
         : undefined,
     concluded && { label: 'Conclusion', lead: concluded.lead, detail: concluded.rest },
   ];
@@ -228,10 +235,10 @@ const detailsSection = (
   hypotheses: NotifiableInvestigation['hypotheses'],
   recommendations: NotifiableInvestigation['recommendations']
 ): ComponentsNode[] => {
-  const groups: ComponentsNode[][] = [
+  const groups: InvestigationNode[][] = [
     ...findings
-      .filter(({ detail, tail }) => detail || tail)
-      .map(({ label, detail, tail }) => {
+      .filter(({ detail, tail, chart }) => detail || tail || chart)
+      .map(({ label, detail, tail, chart }) => {
         const text = [truncateAtSentence(detail, MAX_DETAIL_LENGTH), tail]
           .filter(Boolean)
           .join('\n\n');
@@ -239,9 +246,10 @@ const detailsSection = (
           markdown(
             serializeMarkdown([
               md.paragraph(md.strong(label)),
-              label === 'Conclusion' ? conclusionBody(text) : md.authored(text),
+              ...(text ? [label === 'Conclusion' ? conclusionBody(text) : md.authored(text)] : []),
             ])
           ),
+          ...(chart ? [chart] : []),
         ];
       }),
     hypothesesNodes(hypotheses ?? []),
