@@ -241,6 +241,13 @@ describe('Cloud Plugin URLs Service', () => {
         usersAndRolesUrl: 'https://cloud.elastic.co/users_and_roles/',
       },
     ],
+    [
+      'shows only the billing link to a billing admin who cannot invite members',
+      { canViewBillingDetails: true, canInviteOrganizationMembers: false },
+      ['viewer'],
+      true,
+      { billingUrl: 'https://cloud.elastic.co/billing/', usersAndRolesUrl: undefined },
+    ],
   ])('with UIAM, %s', async (_, organizationAccess, roles, usersSave, expected) => {
     const { urls } = setupServiceWithRolesAndCapabilities(
       roles,
