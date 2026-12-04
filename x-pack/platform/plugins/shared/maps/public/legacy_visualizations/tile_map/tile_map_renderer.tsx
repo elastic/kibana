@@ -15,7 +15,7 @@ import { TILE_MAP_RENDER } from './types';
 import { getCore } from '../../kibana_services';
 
 const Component = dynamic(async () => {
-  const { TileMapVisualization } = await import('../../react_embeddable/embeddable_module');
+  const { TileMapVisualization } = await import('./tile_map_visualization');
   return {
     default: TileMapVisualization,
   };
