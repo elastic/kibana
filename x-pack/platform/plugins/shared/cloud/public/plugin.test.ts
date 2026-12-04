@@ -377,6 +377,11 @@ describe('Cloud Plugin', () => {
         expect(plugin.start(createCoreStart()).isEce).toBe(false);
       });
 
+      it('is true when isSaasContainer is missing on a cloud-enabled non-serverless deployment', () => {
+        const { plugin } = startPlugin({ isSaasContainer: undefined });
+        expect(plugin.start(createCoreStart()).isEce).toBe(true);
+      });
+
       it('is undefined for self-managed deployments', () => {
         const { plugin } = startPlugin({ id: undefined });
         expect(plugin.start(createCoreStart()).isEce).toBeUndefined();
