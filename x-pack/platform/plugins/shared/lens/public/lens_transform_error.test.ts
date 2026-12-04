@@ -6,6 +6,7 @@
  */
 
 import { apm } from '@elastic/apm-rum';
+import { LensPanelTransformError } from '../common/transforms/transform_error';
 import { LensTransformError, withLensTransformErrorReporting } from './lens_transform_error';
 
 jest.mock('@elastic/apm-rum', () => ({ apm: { captureError: jest.fn() } }));
@@ -64,6 +65,28 @@ describe('withLensTransformErrorReporting', () => {
         error_type: 'LensTransformToApiFailure',
         source: 'lens_client_create',
         chart_type: 'unknown',
+      },
+    });
+  });
+
+  it('takes the chart type from a LensPanelTransformError cause', () => {
+    expect(() =>
+      withLensTransformErrorReporting(
+        { builder: { isEnabled: true }, direction: 'to_api', source: 'legacy_url_transform' },
+        () => {
+          throw new LensPanelTransformError({
+            direction: 'to_api',
+            chartType: 'xy',
+            cause: 'boom',
+          });
+        }
+      )
+    ).toThrow(LensTransformError);
+    expect(captureError).toHaveBeenCalledWith(expect.any(LensTransformError), {
+      labels: {
+        error_type: 'LensTransformToApiFailure',
+        source: 'legacy_url_transform',
+        chart_type: 'xy',
       },
     });
   });

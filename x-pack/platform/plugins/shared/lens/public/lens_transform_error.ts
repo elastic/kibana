@@ -7,8 +7,10 @@
 
 import { apm } from '@elastic/apm-rum';
 import type { LensConfigBuilder } from '@kbn/lens-embeddable-utils';
-
-export type LensTransformDirection = 'from_api' | 'to_api';
+import {
+  LensPanelTransformError,
+  type LensTransformDirection,
+} from '../common/transforms/transform_error';
 
 interface LensTransformErrorOptions {
   direction: LensTransformDirection;
@@ -64,14 +66,23 @@ export const withLensTransformErrorReporting = <T>(
     return transform();
   } catch (error) {
     if (!builder.isEnabled || error instanceof LensTransformError) {
+      // relay error when lens.apiFormat is disabled, or error alreay captured
       throw error;
     }
-    const transformError = new LensTransformError({ direction, source, chartType, cause: error });
+
+    const resolvedChartType =
+      chartType ?? (error instanceof LensPanelTransformError ? error.chartType : undefined);
+    const transformError = new LensTransformError({
+      direction,
+      source,
+      chartType: resolvedChartType,
+      cause: error,
+    });
     apm.captureError(transformError, {
       labels: {
         error_type: ERROR_TYPE_BY_DIRECTION[direction],
         source,
-        chart_type: chartType ?? 'unknown',
+        chart_type: resolvedChartType ?? 'unknown',
       },
     });
     throw transformError;
