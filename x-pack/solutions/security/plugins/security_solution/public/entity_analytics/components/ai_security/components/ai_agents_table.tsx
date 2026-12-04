@@ -134,7 +134,7 @@ export const AiAgentsTable = memo(
         {
           field: 'toolName',
           name: COLUMN_ASSET,
-          width: '24%',
+          width: '22%',
           sortable: true,
           render: (toolName: string, row: AgentGroupRow) => {
             const approval = getRowApproval(row, approvedLists);
@@ -204,7 +204,7 @@ export const AiAgentsTable = memo(
         },
         {
           name: COLUMN_ALERT_OR_POLICY,
-          width: '24%',
+          width: '21%',
           render: (row: AgentGroupRow) => {
             const top = topDetections?.get(row.key);
             const findings = findingsByRow?.get(row.key);
@@ -247,13 +247,13 @@ export const AiAgentsTable = memo(
         },
         {
           name: COLUMN_SEEN_BY,
-          width: '14%',
+          width: '13%',
           truncateText: true,
           render: (row: AgentGroupRow) => <SeenByCell row={row} />,
         },
         {
           name: COLUMN_SESSIONS,
-          width: '13%',
+          width: '12%',
           nameTooltip: { content: COLUMN_SESSIONS_TOOLTIP },
           render: (row: AgentGroupRow) => (
             <EuiFlexGroup
@@ -272,7 +272,7 @@ export const AiAgentsTable = memo(
         {
           field: 'lastSeen',
           name: COLUMN_LAST_SEEN,
-          width: '112px',
+          width: '104px',
           sortable: true,
           render: (value: string | undefined) =>
             value ? (
@@ -289,7 +289,7 @@ export const AiAgentsTable = memo(
         {
           field: 'openAlerts',
           name: COLUMN_ALERTS,
-          width: '116px',
+          width: '112px',
           align: 'right',
           sortable: true,
           render: (count: number) =>
@@ -336,7 +336,7 @@ export const AiAgentsTable = memo(
             {
               field: 'personRisk',
               name: COLUMN_PERSON_RISK,
-              width: '116px',
+              width: '140px',
               align: 'right',
               nameTooltip: { content: COLUMN_PERSON_RISK_TOOLTIP },
               sortable: ({ personRisk }: AgentGroupRow) => personRisk?.score ?? -1,
@@ -385,6 +385,13 @@ export const AiAgentsTable = memo(
           'data-test-subj': `aiAgentsTableRow-${row.key}`,
         })}
         tableLayout="fixed"
+        // No cell draws over its neighbour: a cell clips what it can't wrap, and a narrow page scrolls the table
+        // sideways before any column gets narrower than its header.
+        css={{
+          overflowX: 'auto',
+          '& table': { minWidth: storeInstalled ? 1240 : 1000 },
+          '& .euiTableCellContent': { minWidth: 0, overflow: 'hidden' },
+        }}
         data-test-subj={dataTestSubj}
         tableCaption={COLUMN_ASSET}
       />

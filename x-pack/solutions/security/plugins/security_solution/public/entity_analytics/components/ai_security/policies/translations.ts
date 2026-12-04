@@ -109,7 +109,7 @@ export const LAUNCH = i18n.translate(`${ID}.launch`, { defaultMessage: 'Launch' 
 export const TOOL_CALL = (name: string) =>
   i18n.translate(`${ID}.toolCall`, { defaultMessage: '{name} call', values: { name } });
 export const OUTCOME_UNKNOWN = i18n.translate(`${ID}.outcomeUnknown`, {
-  defaultMessage: 'Outcome unknown',
+  defaultMessage: 'Outcome not recorded',
 });
 export const THROUGH_ACCOUNT = (account: string) =>
   i18n.translate(`${ID}.throughAccount`, {
@@ -190,3 +190,22 @@ export const OUTSIDE_SAVED_INPUTS_WHY = i18n.translate(`${ID}.outsideSavedInputs
   defaultMessage:
     'The risk score lists its ten largest inputs and scores from all of them. This finding still matches and is not among the ten, so it may have counted. A missing input does not mean no contribution.',
 });
+export const FINDINGS_NOW = (count: number) =>
+  i18n.translate(`${ID}.findingsNow`, {
+    defaultMessage: '{count, plural, one {# finding matches now} other {# findings match now}}',
+    values: { count },
+  });
+export const FINDINGS_RECOVERED = (count: number) =>
+  i18n.translate(`${ID}.findingsRecovered`, {
+    defaultMessage: '{count} no longer {count, plural, one {matches} other {match}}',
+    values: { count },
+  });
+export const REVISION_GROUP = (version: number, count: number) =>
+  i18n.translate(`${ID}.revisionGroup`, {
+    defaultMessage: 'Revision {version} · {count, plural, one {# finding} other {# findings}}',
+    values: { version, count },
+  });
+export const MATCHES_NOW = i18n.translate(`${ID}.matchesNow`, { defaultMessage: 'Matches now' });
+export const LATEST_RUN = i18n.translate(`${ID}.latestRun`, { defaultMessage: 'Latest run' });
+export const OPEN_FINDING_ARIA = (title: string) =>
+  i18n.translate(`${ID}.openFindingAria`, { defaultMessage: 'Open {title}', values: { title } });

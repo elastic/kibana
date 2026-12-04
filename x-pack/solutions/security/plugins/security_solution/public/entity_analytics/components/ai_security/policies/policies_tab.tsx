@@ -58,6 +58,14 @@ export const POLICIES_TEST_IDS = {
   finding: (key: string) => `aiSecurityPolicyFinding-${key}`,
 } as const;
 
+/** The severity badge colour: a reviewer finds it, and it says how much a finding of the policy weighs. */
+const SEVERITY_COLOR: Record<string, 'default' | 'warning' | 'danger' | 'accent'> = {
+  low: 'default',
+  medium: 'warning',
+  high: 'accent',
+  critical: 'danger',
+};
+
 const same = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((value, i) => value === b[i]);
 
@@ -78,6 +86,17 @@ const findingTitle = (finding: PolicyFinding): string =>
     ? i18n.TOOL_CALL(finding.toolName ?? 'Tool')
     : `${i18n.LAUNCH} · ${finding.tool ?? ''}`;
 
+/** The findings of a policy grouped by the revision that first matched them, newest revision first. */
+const byRevision = (findings: readonly PolicyFinding[]) =>
+  [...new Set(findings.map(({ revision }) => revision))]
+    .sort((a, b) => b - a)
+    .map((revision) => ({
+      revision,
+      items: findings.filter((finding) => finding.revision === revision),
+    }));
+
+const COLUMN = { lifecycle: 120, risk: 200, open: 48 } as const;
+
 const FindingsList = ({
   findings,
   onOpenFinding,
@@ -91,36 +110,61 @@ const FindingsList = ({
     </EuiText>
   ) : (
     <>
-      {groupFindings(findings).map(({ key, items }) => (
-        <div key={key}>
-          {items[0].conversationId && (
-            <EuiText size="xs" color="subdued">
-              {i18n.CONVERSATION(items[0].conversationId.slice(0, 8), items.length)}
+      {byRevision(findings).map(({ revision, items }) => (
+        <div key={revision} data-test-subj={`aiSecurityFindingsRevision-${revision}`}>
+          <EuiPanel
+            color="subdued"
+            hasShadow={false}
+            borderRadius="none"
+            paddingSize="s"
+            css={{ marginTop: 8 }}
+          >
+            <EuiText size="xs">
+              <strong>{i18n.REVISION_GROUP(revision, items.length)}</strong>
+              {items.some(({ stillMatches }) => !stillMatches) &&
+                ` · ${i18n.FINDINGS_RECOVERED(
+                  items.filter(({ stillMatches }) => !stillMatches).length
+                )}`}
             </EuiText>
-          )}
+          </EuiPanel>
           {items.map((finding) => (
             <EuiFlexGroup
               key={finding.actionKey}
-              gutterSize="s"
+              gutterSize="m"
               alignItems="center"
               responsive={false}
+              css={{ padding: '8px 12px', borderBottom: '1px solid rgba(105, 112, 125, 0.2)' }}
               data-test-subj={POLICIES_TEST_IDS.finding(finding.actionKey)}
             >
-              <EuiFlexItem grow={false}>
-                <EuiBadge color="hollow">{i18n.REVISION(finding.revision)}</EuiBadge>
-              </EuiFlexItem>
-              <EuiFlexItem>
+              <EuiFlexItem css={{ minWidth: 0 }}>
                 <EuiText size="s">
-                  {findingTitle(finding)}
-                  {finding.account ? ` ${i18n.THROUGH_ACCOUNT(finding.account)}` : ''} ·{' '}
-                  {finding.outcome ?? i18n.OUTCOME_UNKNOWN}
+                  <strong>{findingTitle(finding)}</strong>
+                  {finding.account ? ` ${i18n.THROUGH_ACCOUNT(finding.account)}` : ''}
+                </EuiText>
+                <EuiText size="xs" color="subdued">
+                  {finding.outcome && finding.outcome !== 'unknown'
+                    ? finding.outcome
+                    : i18n.OUTCOME_UNKNOWN}
+                  {finding.conversationId
+                    ? ` · ${i18n.CONVERSATION(finding.conversationId.slice(0, 8), 1)}`
+                    : ''}
                 </EuiText>
               </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <FindingRiskBadge finding={finding} />
+              <EuiFlexItem grow={false} css={{ width: COLUMN.lifecycle }}>
+                <EuiText size="xs" color={finding.stillMatches ? 'default' : 'subdued'}>
+                  {finding.stillMatches ? i18n.MATCHES_NOW : i18n.NO_LONGER_MATCHES}
+                </EuiText>
               </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiLink onClick={() => onOpenFinding(finding)}>{i18n.OPEN_FINDING}</EuiLink>
+              <EuiFlexItem grow={false} css={{ width: COLUMN.risk }}>
+                {finding.stillMatches ? <FindingRiskBadge finding={finding} /> : null}
+              </EuiFlexItem>
+              <EuiFlexItem grow={false} css={{ width: COLUMN.open, alignItems: 'flex-end' }}>
+                <EuiLink
+                  onClick={() => onOpenFinding(finding)}
+                  aria-label={i18n.OPEN_FINDING_ARIA(findingTitle(finding))}
+                >
+                  {i18n.OPEN_FINDING}
+                </EuiLink>
               </EuiFlexItem>
             </EuiFlexGroup>
           ))}
@@ -243,55 +287,14 @@ const PolicyRow = ({
       color={focused ? 'primary' : undefined}
       data-test-subj={POLICIES_TEST_IDS.row(definition.id)}
     >
-      <EuiFlexGroup gutterSize="m" alignItems="flexStart" responsive>
+      {/* The title and the switch share a baseline. Under them: what it reads, its severity and revision, then its latest run. */}
+      <EuiFlexGroup gutterSize="m" alignItems="baseline" responsive={false}>
         <EuiFlexItem>
           <EuiTitle size="xs">
             <h3>{definition.name}</h3>
           </EuiTitle>
-          <EuiText size="s" color="subdued">
-            {definition.purpose}
-          </EuiText>
-          <EuiSpacer size="xs" />
-          <EuiFlexGroup gutterSize="xs" responsive={false} wrap alignItems="center">
-            <EuiFlexItem grow={false}>
-              <EuiToolTip content={i18n.DETECT_ONLY_TOOLTIP}>
-                <EuiBadge color="hollow" tabIndex={0}>
-                  {i18n.DETECT_ONLY}
-                </EuiBadge>
-              </EuiToolTip>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiToolTip content={i18n.SEVERITY_WHY(getPolicyRiskScore(definition.severity))}>
-                <EuiBadge
-                  color="hollow"
-                  tabIndex={0}
-                  data-test-subj={`aiSecurityPolicySeverity-${definition.id}`}
-                >
-                  {i18n.SEVERITY(definition.severity)}
-                </EuiBadge>
-              </EuiToolTip>
-            </EuiFlexItem>
-            {definition.sources.map((source) => (
-              <EuiFlexItem grow={false} key={source}>
-                <EuiBadge color="hollow">{i18n.SOURCE_NAME(source)}</EuiBadge>
-              </EuiFlexItem>
-            ))}
-            {rule && (
-              <EuiFlexItem grow={false}>
-                <EuiToolTip content={i18n.REVISION_NOTE}>
-                  <EuiBadge
-                    color="primary"
-                    tabIndex={0}
-                    data-test-subj={`aiSecurityPolicyRevision-${definition.id}`}
-                  >
-                    {i18n.REVISION(rule.version)}
-                  </EuiBadge>
-                </EuiToolTip>
-              </EuiFlexItem>
-            )}
-          </EuiFlexGroup>
         </EuiFlexItem>
-        <EuiFlexItem grow={false} style={{ minWidth: 230 }}>
+        <EuiFlexItem grow={false}>
           <EuiSwitch
             label={rule?.enabled ? i18n.POLICY_ON : i18n.POLICY_OFF}
             checked={!!rule?.enabled}
@@ -299,25 +302,76 @@ const PolicyRow = ({
             onChange={(event) => toggle(event.target.checked)}
             data-test-subj={POLICIES_TEST_IDS.toggle(definition.id)}
           />
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      <EuiText size="s" color="subdued">
+        {definition.purpose}
+      </EuiText>
+      <EuiSpacer size="xs" />
+      <EuiFlexGroup gutterSize="s" responsive={false} wrap alignItems="center">
+        <EuiFlexItem grow={false}>
+          <EuiToolTip content={i18n.SEVERITY_WHY(getPolicyRiskScore(definition.severity))}>
+            <EuiBadge
+              color={SEVERITY_COLOR[definition.severity] ?? 'hollow'}
+              tabIndex={0}
+              data-test-subj={`aiSecurityPolicySeverity-${definition.id}`}
+            >
+              {i18n.SEVERITY(definition.severity)}
+            </EuiBadge>
+          </EuiToolTip>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiToolTip content={i18n.REVISION_NOTE}>
+            <EuiText
+              size="xs"
+              color="subdued"
+              tabIndex={0}
+              data-test-subj={`aiSecurityPolicyRevision-${definition.id}`}
+            >
+              {[
+                definition.sources.map((source) => i18n.SOURCE_NAME(source)).join(', '),
+                rule ? i18n.REVISION(rule.version) : undefined,
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+            </EuiText>
+          </EuiToolTip>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      <EuiSpacer size="xs" />
+      <EuiFlexGroup gutterSize="m" responsive={false} wrap alignItems="center">
+        <EuiFlexItem grow={false}>
           <EuiText size="xs" color="subdued">
             {state.lastRun
               ? i18n.LAST_RAN(new Date(state.lastRun.at).toLocaleString())
               : i18n.NEVER_RAN}
           </EuiText>
-          <EuiText size="xs" data-test-subj={`aiSecurityPolicyFindings-${definition.id}`}>
-            {i18n.FINDINGS_COUNT(findings.filter(({ stillMatches }) => stillMatches).length)}
-          </EuiText>
-          <EuiToolTip content={i18n.COULD_NOT_EVALUATE_WHY}>
-            <EuiText
-              size="xs"
-              color="subdued"
-              tabIndex={0}
-              data-test-subj={`aiSecurityPolicyUnevaluable-${definition.id}`}
-            >
-              {couldNotEvaluate === undefined ? '-' : i18n.COULD_NOT_EVALUATE(couldNotEvaluate)}
-            </EuiText>
-          </EuiToolTip>
         </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiText size="xs" data-test-subj={`aiSecurityPolicyFindings-${definition.id}`}>
+            <strong>
+              {i18n.FINDINGS_NOW(findings.filter(({ stillMatches }) => stillMatches).length)}
+            </strong>
+            {findings.some(({ stillMatches }) => !stillMatches) &&
+              ` · ${i18n.FINDINGS_RECOVERED(
+                findings.filter(({ stillMatches }) => !stillMatches).length
+              )}`}
+          </EuiText>
+        </EuiFlexItem>
+        {!!couldNotEvaluate && (
+          <EuiFlexItem grow={false}>
+            <EuiToolTip content={i18n.COULD_NOT_EVALUATE_WHY}>
+              <EuiText
+                size="xs"
+                color="subdued"
+                tabIndex={0}
+                data-test-subj={`aiSecurityPolicyUnevaluable-${definition.id}`}
+              >
+                {i18n.COULD_NOT_EVALUATE(couldNotEvaluate)}
+              </EuiText>
+            </EuiToolTip>
+          </EuiFlexItem>
+        )}
       </EuiFlexGroup>
       <EuiSpacer size="s" />
       <EuiAccordion
@@ -441,6 +495,20 @@ export const PoliciesTab = ({
   }
   return (
     <div data-test-subj={POLICIES_TEST_IDS.tab}>
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiTitle size="s">
+            <h3>{i18n.POLICIES_TITLE}</h3>
+          </EuiTitle>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiToolTip content={i18n.DETECT_ONLY_TOOLTIP}>
+            <EuiBadge color="hollow" tabIndex={0}>
+              {i18n.DETECT_ONLY}
+            </EuiBadge>
+          </EuiToolTip>
+        </EuiFlexItem>
+      </EuiFlexGroup>
       <EuiText size="s" color="subdued">
         {i18n.POLICIES_DESCRIPTION}
       </EuiText>

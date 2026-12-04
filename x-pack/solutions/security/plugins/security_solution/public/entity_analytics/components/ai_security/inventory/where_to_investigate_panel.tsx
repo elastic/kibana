@@ -45,8 +45,6 @@ const ALSO = (names: string) =>
 
 export const WHERE_TO_INVESTIGATE_TEST_ID = 'aiSecurityWhereToInvestigate';
 
-/** The reading width of the list, near the approved mock's. The table below is free to use the page. */
-const MAX_WIDTH = 1188;
 const ICON_SLOT = 20;
 const STATUS_WIDTH = 168;
 const ACTION_WIDTH = 72;
@@ -182,7 +180,6 @@ export const WhereToInvestigate = ({
     hasBorder
     hasShadow={false}
     paddingSize="none"
-    css={{ maxWidth: MAX_WIDTH }}
     data-test-subj={WHERE_TO_INVESTIGATE_TEST_ID}
   >
     <EuiFlexGroup alignItems="center" responsive={false} css={{ padding: '12px 16px' }}>
