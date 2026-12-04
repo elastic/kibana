@@ -23,7 +23,11 @@ import type {
   NotificationRouting,
   NotificationDestination,
 } from './notification_routing';
-import { MISSING_NOTIFICATION_THREAD, notificationPhaseSchema } from './notification_routing';
+import {
+  MISSING_NOTIFICATION_THREAD,
+  notificationPhaseSchema,
+  repliesUnderCallerMessage,
+} from './notification_routing';
 
 export interface DeliverInvestigationNotificationsResult {
   sent: number;
@@ -137,11 +141,16 @@ const prepareDestinationDelivery = async (
     return { diagnostic: MISSING_NOTIFICATION_THREAD, createsRoot: false };
   }
 
-  // The terminal phase edits the started message, so the thread keeps a single message.
+  // The terminal phase edits the started message, so the thread keeps a single message. A
+  // destination that started its own thread keeps editing that root in later executions too.
+  const ownRootTs =
+    destination.thread && !repliesUnderCallerMessage(destination)
+      ? destination.thread.thread_ts
+      : undefined;
   const messageTs =
     phase === 'started'
       ? undefined
-      : getSentMessageTs(routing, executionId, destination, 'started');
+      : (getSentMessageTs(routing, executionId, destination, 'started') ?? ownRootTs);
   let delivery: NotificationDelivery | undefined;
   try {
     delivery = prepareNotificationDelivery({
@@ -266,6 +275,9 @@ const deliverToDestination = async (
   const destination = routing.destinations.find(({ id }) => id === destinationId);
   if (!destination) {
     throw new Error('Notification destination disappeared');
+  }
+  if (phase === 'started' && destination.thread && !repliesUnderCallerMessage(destination)) {
+    return;
   }
   const delivery = await prepareDestinationDelivery(params, routing, destination, setupError);
   if (signal.aborted) {

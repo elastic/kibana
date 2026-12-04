@@ -82,6 +82,37 @@ describe('create alert event body schemas', () => {
     ).toBe(false);
   });
 
+  it('accepts optional routing.tags and rejects an empty, oversized, or too-long list', () => {
+    expect(
+      createAlertEventDataSchema.safeParse({
+        ...baseWithSource,
+        routing: { tags: ['sre', 'payments'] },
+      }).data?.routing?.tags
+    ).toEqual(['sre', 'payments']);
+
+    expect(
+      createAlertEventDataSchema.safeParse({ ...baseWithSource, routing: { tags: [] } }).success
+    ).toBe(false);
+    expect(
+      createAlertEventDataSchema.safeParse({
+        ...baseWithSource,
+        routing: { tags: Array.from({ length: 21 }, (_, i) => `route-${i}`) },
+      }).success
+    ).toBe(false);
+    expect(
+      createAlertEventDataSchema.safeParse({
+        ...baseWithSource,
+        routing: { tags: ['a'.repeat(129)] },
+      }).success
+    ).toBe(false);
+  });
+
+  it('rejects top-level routing_tags', () => {
+    expect(
+      createAlertEventDataSchema.safeParse({ ...baseWithSource, routing_tags: ['sre'] }).success
+    ).toBe(false);
+  });
+
   it('allows vendor dimensions under data with explicit fingerprint_fields paths', () => {
     expect(
       createAlertEventDataSchema.safeParse({

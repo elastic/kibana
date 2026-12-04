@@ -51,7 +51,11 @@ import {
   enableInvestigatorServiceAccountRoute,
   getInvestigatorServiceAccountRoute,
 } from './investigator_service_account';
-import { previewKnowledgePurgeRoute, purgeKnowledgeRoute } from './purge_knowledge';
+import {
+  getKnowledgePurgeStatusRoute,
+  previewKnowledgePurgeRoute,
+  purgeKnowledgeRoute,
+} from './purge_knowledge';
 
 export const nightshiftInvestigationsRouteRepository = {
   ...startInvestigationRoute,
@@ -99,6 +103,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...disableInvestigatorServiceAccountRoute,
   ...previewKnowledgePurgeRoute,
   ...purgeKnowledgeRoute,
+  ...getKnowledgePurgeStatusRoute,
 };
 
 export type NightshiftInvestigationsRouteRepository =

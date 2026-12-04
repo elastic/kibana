@@ -150,6 +150,43 @@ describe('SetupWizard', () => {
     );
   });
 
+  describe('an intro step', () => {
+    const introSteps = [createTestStep({ id: 'intro', isIntro: true }), ...steps];
+
+    it('is complete once the current step is after it, and never skipped', () => {
+      renderWizard({ steps: introSteps, initialStepId: 'b' });
+
+      expect(screen.getByTestId('contextSetupWizardStep-intro')).toHaveAttribute(
+        'data-step-status',
+        'complete'
+      );
+      expect(screen.getByTestId('contextSetupWizardStep-intro')).not.toHaveAccessibleName(
+        expect.stringMatching(/skipped/i)
+      );
+    });
+
+    it('is not complete while it is open', () => {
+      renderWizard({ steps: introSteps, initialStepId: 'intro' });
+
+      expect(screen.getByTestId('contextSetupWizardStep-intro')).toHaveAttribute(
+        'data-step-status',
+        'current'
+      );
+    });
+
+    it('Continue opens the first step that is not done', () => {
+      const { onStepChange } = renderWizard({
+        steps: introSteps,
+        initialStepId: 'intro',
+        doneStepIds: ['a'],
+      });
+
+      fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+
+      expect(onStepChange).toHaveBeenCalledWith('b');
+    });
+  });
+
   it('tells which step a click in the steps bar went to', () => {
     renderWizard();
 

@@ -162,26 +162,30 @@ export const SetupWizard = ({
   /**
    * A step before the current one that is not done is skipped. It follows from the current step
    * alone, so nothing else is stored. Skipping is fine, so a skipped step looks like any step that
-   * is not done (no warning icon); only its label for screen readers says it was skipped.
+   * is not done (no warning icon); only its label for screen readers says it was skipped. An intro
+   * step has nothing to do, so it is complete once the user is past it.
    */
-  const stepsBar: EuiStepsHorizontalProps['steps'] = steps.map(({ id, texts }, stepIndex) => {
-    const isDone = doneStepIds.has(id);
-    return {
-      title: texts.stepTitle,
-      status: getStepStatus({ isCurrent: id === currentStep.id, isDone }),
-      ...(stepIndex < currentIndex &&
-        !isDone && { 'aria-label': getSkippedStepLabel(stepIndex + 1, texts.stepTitle) }),
-      onClick: () => goToStep(id),
-      // Not `disabled`: that would hide the step status while a save runs.
-      'aria-disabled': isBusy,
-      'data-test-subj': `contextSetupWizardStep-${id}`,
-      ...getEbtProps({
-        element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageSetupWizard,
-        action: CONTEXT_ENGINE_UI_EBT.action.setupWizard.GO_TO_STEP,
-        detail: id,
-      }),
-    };
-  });
+  const stepsBar: EuiStepsHorizontalProps['steps'] = steps.map(
+    ({ id, texts, isIntro }, stepIndex) => {
+      const isPast = stepIndex < currentIndex;
+      const isDone = doneStepIds.has(id) || (isIntro === true && isPast);
+      return {
+        title: texts.stepTitle,
+        status: getStepStatus({ isCurrent: id === currentStep.id, isDone }),
+        ...(isPast &&
+          !isDone && { 'aria-label': getSkippedStepLabel(stepIndex + 1, texts.stepTitle) }),
+        onClick: () => goToStep(id),
+        // Not `disabled`: that would hide the step status while a save runs.
+        'aria-disabled': isBusy,
+        'data-test-subj': `contextSetupWizardStep-${id}`,
+        ...getEbtProps({
+          element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageSetupWizard,
+          action: CONTEXT_ENGINE_UI_EBT.action.setupWizard.GO_TO_STEP,
+          detail: id,
+        }),
+      };
+    }
+  );
 
   const { Content } = currentStep;
 

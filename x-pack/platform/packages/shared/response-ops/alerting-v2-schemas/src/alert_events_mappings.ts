@@ -59,6 +59,10 @@ export const ALERT_EVENTS_MAPPINGS: MappingsDefinition = {
         tags: { type: 'keyword', ignore_above: 128 },
       },
     },
-    reason: { type: 'keyword' },
+    reason: {
+      type: 'keyword',
+      ignore_above: 1024,
+      fields: { text: { type: 'text' } },
+    },
   },
 };

@@ -70,6 +70,7 @@ describe('muteAll', () => {
     expect(muteAllAlertsMock).toHaveBeenCalledWith({
       ruleId: 'rule-123',
       indices: ['.alerts-default'],
+      spaceId: 'default',
       logger: context.logger,
     });
     expect(savedObjectsMock.update).toHaveBeenCalledWith(
