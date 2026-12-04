@@ -57,6 +57,20 @@ export const ActionsExplorer = ({
       ...(detail.data.run?.sections.flatMap((section) => section.steps) ?? []),
       ...detail.data.unplacedSteps,
     ];
+    // The tool's own launch is the run's root, which no section holds. It becomes an action only when a finding is keyed to it.
+    const { root } = detail.data.run ?? {};
+    if (
+      root &&
+      !steps.some((step) => step.kind === 'process' && step.process.entityId === root.entityId)
+    ) {
+      steps.unshift({
+        kind: 'process',
+        timestamp: root.timestamp,
+        process: root,
+        isAgentProcess: true,
+        isSetup: false,
+      });
+    }
     const alerts = rankSessionAlerts(
       [...new Set([...session.alertIds, ...(detail.data.run?.alertIds ?? [])])],
       sessions.alerts

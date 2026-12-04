@@ -24,7 +24,7 @@ import { EmptyReason } from '../components/empty_reason';
 import type { AgentGroupRow } from '../types';
 import { getAgentDisplayName } from '../utils';
 import { getSessionGroup } from './agent_groups';
-import { MockBadge } from '../components/agent_status_badges';
+import { MockBadge, PolicyFindingBadge } from '../components/agent_status_badges';
 import type { SessionRecord } from './session_records';
 import {
   COLUMN_AGENT,
@@ -61,6 +61,8 @@ export interface SessionsTableProps {
   /** The groupings the page lists, by key, to name whose session it is. */
   readonly groupsByKey: ReadonlyMap<string, AgentGroupRow>;
   readonly loading: boolean;
+  /** Policy findings in each session, by the session's ID. */
+  readonly findingsBySession?: ReadonlyMap<string, number>;
   readonly onOpenSession: (row: SessionListRow) => void;
 }
 
@@ -75,7 +77,7 @@ const sessionOwner = (
 
 /** Every session in the window, those an alert fired in first. */
 export const SessionsTable = memo(
-  ({ rows, groupsByKey, loading, onOpenSession }: SessionsTableProps) => {
+  ({ rows, groupsByKey, loading, findingsBySession, onOpenSession }: SessionsTableProps) => {
     const columns = useMemo<Array<EuiBasicTableColumn<SessionListRow>>>(
       () => [
         {
@@ -228,6 +230,7 @@ export const SessionsTable = memo(
                 </EuiFlexItem>
               )}
               {(isLaunch(session) ||
+                !!findingsBySession?.get(session.id) ||
                 session.permissionPromptsOff ||
                 session.headless ||
                 isUnattended(session)) && (
@@ -237,6 +240,12 @@ export const SessionsTable = memo(
                       <EuiBadge color="hollow" data-test-subj="aiSecurityLaunchBadge">
                         {LAUNCH_BADGE}
                       </EuiBadge>
+                    )}
+                    {!!findingsBySession?.get(session.id) && (
+                      <PolicyFindingBadge
+                        count={findingsBySession.get(session.id) ?? 0}
+                        data-test-subj="aiSecuritySessionPolicyFinding"
+                      />
                     )}
                     {session.permissionPromptsOff && (
                       <EuiBadge color="hollow" data-test-subj="aiSecuritySessionPromptsOff">
@@ -308,7 +317,7 @@ export const SessionsTable = memo(
             ),
         },
       ],
-      [groupsByKey, onOpenSession]
+      [groupsByKey, findingsBySession, onOpenSession]
     );
     const items = useMemo(() => [...rows], [rows]);
     return (

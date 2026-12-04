@@ -9,6 +9,8 @@ import type { FC } from 'react';
 import React, { memo } from 'react';
 import {
   EuiAccordion,
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiFlyoutBody,
   EuiFlyoutHeader,
   EuiSkeletonText,
@@ -18,6 +20,9 @@ import {
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
+import { usePolicyFindings } from '../../../../entity_analytics/components/ai_security/hooks/use_policies';
+import { PolicyFindingBadge } from '../../../../entity_analytics/components/ai_security/components/agent_status_badges';
+import { findSessionOfFinding } from '../../../../entity_analytics/components/ai_security/sessions/policy_finding_counts';
 import { useAiAgentSession } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
 import type { AgentIdentity } from '../../../../entity_analytics/components/ai_security/types';
 import { getAgentDisplayName } from '../../../../entity_analytics/components/ai_security/utils';
@@ -69,6 +74,11 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
   alertId,
 }) {
   const { data, record, state, notFound } = useAiAgentSession(sessionId);
+  const findings = usePolicyFindings();
+  const findingCount = record
+    ? (findings.data?.findings ?? []).filter((finding) => findSessionOfFinding(finding, [record]))
+        .length
+    : 0;
   if (state === 'loading') {
     return (
       <EuiFlyoutBody>
@@ -102,11 +112,23 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
   return (
     <>
       <EuiFlyoutHeader hasBorder data-test-subj={AI_AGENT_SESSION_TEST_IDS.root}>
-        <EuiTitle size="s">
-          <h2>{`${getSessionKindTitle(record.kind)} · ${getAgentDisplayName(
-            record.agentName
-          )}`}</h2>
-        </EuiTitle>
+        <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+          <EuiFlexItem grow={false}>
+            <EuiTitle size="s">
+              <h2>{`${getSessionKindTitle(record.kind)} · ${getAgentDisplayName(
+                record.agentName
+              )}`}</h2>
+            </EuiTitle>
+          </EuiFlexItem>
+          {findingCount > 0 && (
+            <EuiFlexItem grow={false}>
+              <PolicyFindingBadge
+                count={findingCount}
+                data-test-subj="aiAgentSessionPolicyFinding"
+              />
+            </EuiFlexItem>
+          )}
+        </EuiFlexGroup>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
         <SessionMap session={record} />

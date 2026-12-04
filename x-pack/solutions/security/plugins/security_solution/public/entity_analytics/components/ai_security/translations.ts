@@ -101,10 +101,12 @@ export const TILE_PERSON_WATCHLISTS_DESCRIPTION = i18n.translate(
   { defaultMessage: 'Requested by someone on a watchlist' }
 );
 
-export const AGENTS_SHOWN = (shown: number, total: number) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.agentsShown', {
-    defaultMessage: 'Showing {shown} of {total} {total, plural, one {agent} other {agents}}',
-    values: { shown, total },
+/** The table lists every row, mock ones included, so the line says how many of the rows shown are mock data. */
+export const ASSETS_SHOWN = (shown: number, total: number, mock: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.assetsShown', {
+    defaultMessage:
+      'Showing {shown} of {total} {total, plural, one {asset} other {assets}}{mock, plural, =0 {} other {, # of them mock data}}',
+    values: { shown, total, mock },
   });
 
 export const UNSANCTIONED_BADGE = i18n.translate(
@@ -183,9 +185,13 @@ export const COLUMN_AGENT = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.agent',
   { defaultMessage: 'Agent' }
 );
+export const COLUMN_ASSET = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.columns.asset',
+  { defaultMessage: 'Asset' }
+);
 export const COLUMN_SEEN_BY = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.seenBy',
-  { defaultMessage: 'Seen by' }
+  { defaultMessage: 'Source' }
 );
 export const SEEN_BY_OSQUERY = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.seenBy.osquery',
@@ -248,7 +254,7 @@ export const ALERTS_UNAVAILABLE = i18n.translate(
 export const SEARCH_PLACEHOLDER = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.searchPlaceholder',
   {
-    defaultMessage: 'Search agent, machine, person, account or watchlist',
+    defaultMessage: 'Search asset, machine, person, account or watchlist',
   }
 );
 export const OPEN_FLYOUT = i18n.translate(
@@ -260,19 +266,19 @@ export const OPEN_FLYOUT = i18n.translate(
 export const LOAD_ERROR = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.loadError',
   {
-    defaultMessage: 'AI agents could not be loaded',
+    defaultMessage: 'AI assets could not be loaded',
   }
 );
 
 export const AGENTS_EMPTY_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.agentsEmptyTitle',
-  { defaultMessage: 'No AI agents seen on your machines' }
+  { defaultMessage: 'No AI assets seen on your machines' }
 );
 export const AGENTS_EMPTY_BODY = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.agentsEmptyBody',
   {
     defaultMessage:
-      'Agents come from Elastic Defend on your machines, and it has reported none in this space.',
+      'Assets come from Elastic Defend on your machines, and it has reported none in this space.',
   }
 );
 
@@ -711,4 +717,16 @@ export const SESSIONS_SHOWN_BY_KIND = (byKind: string, withAlerts: number): stri
   i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessionsShownByKind', {
     defaultMessage: '{byKind}. {withAlerts} with an alert.',
     values: { byKind, withAlerts },
+  });
+
+export const POLICY_FINDING_BADGE = (count: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.policyFindingBadge', {
+    defaultMessage: 'Policy finding · {count}',
+    values: { count },
+  });
+export const POLICY_FINDING_BADGE_TOOLTIP = (count: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.policyFindingBadgeTooltip', {
+    defaultMessage:
+      '{count, plural, one {# action matched} other {# actions matched}} a policy. Policy findings are not in the risk score.',
+    values: { count },
   });

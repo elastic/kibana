@@ -45,6 +45,8 @@ export interface ActionItem {
   readonly policyFindings: readonly PolicyFinding[];
   readonly alerts: readonly RunAlertRecord[];
   readonly isMock: boolean;
+  /** The AI tool's own launch process. It is an action only when a policy finding is keyed to it. */
+  readonly isLaunch?: boolean;
 }
 
 const MAX_TITLE = 90;
@@ -68,6 +70,10 @@ export const getActionTitle = ({
   if (mcpServer) return `Called ${toolName ?? 'a tool'} on the ${mcpServer} MCP server`;
   return toolName ? `${toolName} call` : 'Tool call';
 };
+
+/** The title of a tool's launch: the tool the finding names, else the process the tool started as. */
+export const getLaunchTitle = (tool: string | undefined): string =>
+  tool ? `Launched ${tool}` : 'Launched an AI tool';
 
 const processRef = (step: ProcessStep) =>
   step.process.documentId && step.process.index
@@ -158,7 +164,29 @@ export const buildActionItems = ({
       ];
     }
     const { step } = row;
-    if (step.kind !== 'process' || step.isAgentProcess || step.isSetup) return [];
+    if (step.kind !== 'process') return [];
+    // The tool's own launch is not a command it ran, so it is left out, unless a finding is keyed to it.
+    const launchFindings = step.isAgentProcess
+      ? findingsByKey.get(processKey(step, hostId))
+      : undefined;
+    if (launchFindings?.length) {
+      const ref = processRef(step);
+      return [
+        {
+          key: processKey(step, hostId),
+          kind: 'process',
+          title: getLaunchTitle(launchFindings[0].tool ?? step.process.name),
+          time: step.timestamp,
+          argumentsText: step.process.commandLine,
+          processEvent: ref,
+          policyFindings: launchFindings,
+          alerts: alertsOf([step]),
+          isMock: false,
+          isLaunch: true,
+        },
+      ];
+    }
+    if (step.isAgentProcess || step.isSetup) return [];
     const command =
       getToolShellCommand(step.process.commandLine) ??
       step.process.commandLine ??

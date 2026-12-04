@@ -60,6 +60,10 @@ import {
   type TileContext,
 } from '../components/ai_security/components/agent_filters';
 import { getSessionsState } from '../components/ai_security/sessions/sessions_state';
+import {
+  countPolicyFindings,
+  findSessionOfFinding,
+} from '../components/ai_security/sessions/policy_finding_counts';
 import { SessionsTable } from '../components/ai_security/sessions/sessions_table';
 import { useSessionAlerts } from '../components/ai_security/sessions/use_session_alerts';
 import {
@@ -79,7 +83,7 @@ import {
   AGENTS_EMPTY_BODY,
   AGENTS_EMPTY_TITLE,
   ALERTS_UNAVAILABLE,
-  AGENTS_SHOWN,
+  ASSETS_SHOWN,
   LOAD_ERROR,
   STORE_ADDS_LINE,
   SHOWING_SESSIONS_OF,
@@ -166,6 +170,10 @@ export const EntityAnalyticsAiSecurityPage = () => {
     () => countedRows.filter(({ kind }) => kind === 'account'),
     [countedRows]
   );
+  const findingCounts = useMemo(
+    () => countPolicyFindings(policyFindings.data?.findings ?? [], sessionRecords.data?.data ?? []),
+    [policyFindings.data, sessionRecords.data]
+  );
   const needsReview = useMemo(
     () =>
       buildNeedsReview({
@@ -244,15 +252,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
   // conversation to open, so it opens as endpoint activity with the finding's own view.
   const onOpenFinding = useCallback(
     (finding: PolicyFinding) => {
-      const records = sessionRecords.data?.data ?? [];
-      const record = finding.conversationId
-        ? records.find(({ vendorSessionId }) => vendorSessionId === finding.conversationId)
-        : records.find(
-            ({ processEntityId, hostId }) =>
-              !!processEntityId &&
-              processEntityId === finding.processEntityId &&
-              (!finding.hostId || hostId === finding.hostId)
-          );
+      const record = findSessionOfFinding(finding, sessionRecords.data?.data ?? []);
       if (record) {
         openAiAgentSessionFlyout({
           sessionId: record.id,
@@ -383,6 +383,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
               rows={sessionRows}
               groupsByKey={groupsByKey}
               loading={listState === 'loading'}
+              findingsBySession={findingCounts.bySession}
               onOpenSession={onOpenSession}
             />
           </EuiPanel>
@@ -511,7 +512,11 @@ export const EntityAnalyticsAiSecurityPage = () => {
               </EuiFlexItem>
               <EuiFlexItem grow={false}>
                 <EuiText size="xs" color="subdued" data-test-subj="aiSecurityAgentsShown">
-                  {AGENTS_SHOWN(shownRows.length, rows.length)}
+                  {ASSETS_SHOWN(
+                    shownRows.length,
+                    rows.length,
+                    shownRows.filter(({ mockOnly }) => mockOnly).length
+                  )}
                 </EuiText>
               </EuiFlexItem>
             </EuiFlexGroup>
@@ -523,6 +528,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
               alertsUnavailable={inventory.alertsUnavailable}
               storeInstalled={storeInstalled}
               approvedLists={approved.lists}
+              findingsByRow={findingCounts.byGroup}
               onOpenGroup={onOpenGroup}
             />
           </EuiPanel>

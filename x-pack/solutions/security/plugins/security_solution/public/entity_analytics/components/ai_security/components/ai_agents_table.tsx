@@ -32,13 +32,14 @@ import { SeenByCell } from './seen_by_cell';
 import {
   MockBadge,
   NotApprovedBadge,
+  PolicyFindingBadge,
   PersonalAccountBadge,
   SuspiciousActivityBadge,
   UnattendedBadge,
 } from './agent_status_badges';
 import {
   ALERTS_UNREADABLE_REASON,
-  COLUMN_AGENT,
+  COLUMN_ASSET,
   COLUMN_ALERTS,
   COLUMN_GROUPED_BY,
   COLUMN_LAST_SEEN,
@@ -86,6 +87,8 @@ export interface AiAgentsTableProps {
   readonly storeInstalled?: boolean;
   /** The approved lists, once set up. They give the Not approved and Personal account badges. */
   readonly approvedLists?: ApprovedLists;
+  /** Policy findings in the sessions of each row, by row key. */
+  readonly findingsByRow?: ReadonlyMap<string, number>;
   readonly onOpenGroup: (row: AgentGroupRow) => void;
   readonly initialPageSize?: number;
   readonly 'data-test-subj'?: string;
@@ -100,6 +103,7 @@ export const AiAgentsTable = memo(
     alertsUnavailable,
     storeInstalled = false,
     approvedLists,
+    findingsByRow,
     onOpenGroup,
     initialPageSize = 25,
     'data-test-subj': dataTestSubj = AI_AGENTS_TABLE_TEST_ID,
@@ -125,7 +129,7 @@ export const AiAgentsTable = memo(
         },
         {
           field: 'toolName',
-          name: COLUMN_AGENT,
+          name: COLUMN_ASSET,
           width: '26%',
           truncateText: true,
           sortable: true,
@@ -151,6 +155,13 @@ export const AiAgentsTable = memo(
                 <PersonalAccountBadge
                   key="personalAccount"
                   data-test-subj="aiAgentsTablePersonalAccountBadge"
+                />
+              ),
+              !!findingsByRow?.get(row.key) && (
+                <PolicyFindingBadge
+                  key="policyFinding"
+                  count={findingsByRow.get(row.key) ?? 0}
+                  data-test-subj="aiAgentsTablePolicyFindingBadge"
                 />
               ),
               runsUnattended(row) && (
@@ -309,7 +320,14 @@ export const AiAgentsTable = memo(
           ]
         : [];
       return [...base, ...store];
-    }, [alertsUnavailable, approvedLists, onOpenGroup, storeInstalled, topDetections]);
+    }, [
+      alertsUnavailable,
+      approvedLists,
+      findingsByRow,
+      onOpenGroup,
+      storeInstalled,
+      topDetections,
+    ]);
 
     // The default order is by last seen, newest first, with the rows labelled Mock data after every real one. The table
     // gets the rows in that order and no sort of its own, so a column the person picks is a plain sort on that column.
@@ -336,7 +354,7 @@ export const AiAgentsTable = memo(
         })}
         tableLayout="fixed"
         data-test-subj={dataTestSubj}
-        tableCaption={COLUMN_AGENT}
+        tableCaption={COLUMN_ASSET}
       />
     );
   }

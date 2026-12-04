@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ToolCallStep } from '../activity/types';
+import type { ProcessStep, ToolCallStep } from '../activity/types';
 import { buildActionItems, describeToolReport, getActionTitle, toolCallKey } from './action_model';
 
 const call = (overrides: Partial<ToolCallStep> = {}): ToolCallStep => ({
@@ -40,6 +40,62 @@ describe('action items', () => {
     expect(action.title).toBe('Ran aws s3 rm s3://bucket --recursive');
     expect(action.policyFindings).toHaveLength(1);
     expect(action.sourceRecord).toEqual({ index: call().index, id: 'doc-1' });
+  });
+
+  describe('the launch of an AI tool', () => {
+    const launch = (overrides: Partial<ProcessStep> = {}): ProcessStep => ({
+      kind: 'process',
+      timestamp: '2026-12-03T09:00:00.000Z',
+      isAgentProcess: true,
+      isSetup: false,
+      process: {
+        timestamp: '2026-12-03T09:00:00.000Z',
+        entityId: 'proc-1',
+        name: 'cursor',
+        commandLine: '/Applications/Cursor.app/Contents/MacOS/Cursor',
+        documentId: 'process-doc-1',
+        index: '.ds-logs-endpoint.events.process-default-2026.12.03-000001',
+        ancestry: [],
+        unorderedArgs: [],
+        isDescendant: false,
+        hasExec: true,
+      },
+      ...overrides,
+    });
+    const finding = {
+      actionKey: 'host-1|proc-1',
+      policyId: 'tool-not-approved',
+      revision: 2,
+      tool: 'cursor',
+    } as never;
+
+    it('is an action when a finding is keyed to it, titled as a launch, carrying the finding', () => {
+      const [action] = buildActionItems({
+        steps: [launch()],
+        hostId: 'host-1',
+        findings: [finding],
+        alertsByProcess: new Map(),
+      });
+      expect(action).toMatchObject({
+        key: 'host-1|proc-1',
+        kind: 'process',
+        title: 'Launched cursor',
+        isLaunch: true,
+        processEvent: { id: 'process-doc-1', entityId: 'proc-1', inferred: false },
+      });
+      expect(action.policyFindings).toHaveLength(1);
+    });
+
+    it('is not an action when no finding is keyed to it', () => {
+      expect(
+        buildActionItems({
+          steps: [launch()],
+          hostId: 'host-1',
+          findings: [{ ...(finding as object), actionKey: 'host-2|proc-1' } as never],
+          alertsByProcess: new Map(),
+        })
+      ).toEqual([]);
+    });
   });
 
   it('keeps what the tool reported apart from the other outcomes', () => {

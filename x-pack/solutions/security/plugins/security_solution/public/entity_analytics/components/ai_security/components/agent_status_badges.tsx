@@ -20,6 +20,8 @@ import {
   UNSANCTIONED_BADGE_TOOLTIP,
   MOCK_BADGE,
   MOCK_BADGE_TOOLTIP,
+  POLICY_FINDING_BADGE,
+  POLICY_FINDING_BADGE_TOOLTIP,
 } from '../translations';
 
 interface StatusBadgeProps {
@@ -84,6 +86,18 @@ export const MockBadge = (props: StatusBadgeProps) => (
     label={MOCK_BADGE}
     tooltip={MOCK_BADGE_TOOLTIP}
     data-test-subj="aiSecurityMockBadge"
+    {...props}
+  />
+);
+
+/** An action in the session, or in the sessions of the row, matched a policy. */
+export const PolicyFindingBadge = ({
+  count,
+  ...props
+}: StatusBadgeProps & { readonly count: number }) => (
+  <AgentStatusBadge
+    label={POLICY_FINDING_BADGE(count)}
+    tooltip={POLICY_FINDING_BADGE_TOOLTIP(count)}
     {...props}
   />
 );
