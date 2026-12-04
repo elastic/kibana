@@ -17,7 +17,6 @@ import {
   EuiSpacer,
   EuiText,
   EuiTitle,
-  EuiToolTip,
 } from '@elastic/eui';
 import { useQuery } from '@kbn/react-query';
 import { useKibana } from '../../../../common/lib/kibana';
@@ -37,7 +36,7 @@ import { SET_UNMAPPED_NULLIFY } from '../../home/entities_grid/queries/esql';
 import { getEndpointProcessIndex } from '../constants';
 import type { SessionRecord } from '../sessions/session_records';
 import { getAgentDisplayName } from '../utils';
-import { countOnAction, describeToolReport, type ActionItem } from './action_model';
+import { describeToolReport, type ActionItem } from './action_model';
 import * as t from './action_translations';
 
 export const ACTION_PANEL_TEST_ID = 'aiActionPanel';
@@ -73,56 +72,71 @@ const useProcessExitCode = (entityId: string | undefined) => {
   });
 };
 
+/**
+ * Why the analyst is here: the policy that matched, its severity, what it allowed at the revision that
+ * raised the finding, and whether the finding counted. The two policy links sit on the same line.
+ */
 const PolicyFindingRow = ({
   finding,
   entityNames,
 }: {
   finding: PolicyFinding;
-  /** The entities whose latest risk score says whether the finding counted: the person or account, and the machine. */
+  /** More entities whose latest risk score says whether the finding counted, such as the person. */
   entityNames: ReadonlyArray<string | undefined>;
 }) => {
   const { revision } = useFindingEvidence(finding);
   const snapshot = revision.data?.snapshot;
   const policy = getPolicy(finding.policyId);
+  const allowed = snapshot
+    ? getApprovedFromTags(snapshot.metadata.tags).join(', ') || t.NONE
+    : undefined;
   return (
-    <div data-test-subj={`aiActionFinding-${finding.policyId}`}>
-      <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
+    <div
+      data-test-subj={`aiActionFinding-${finding.policyId}`}
+      css={{ padding: '8px 0', borderTop: '1px solid rgba(105, 112, 125, 0.2)' }}
+    >
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
         <EuiFlexItem grow={false}>
-          <EuiBadge color="hollow">{t.POLICY_FINDING}</EuiBadge>
+          <EuiText size="s">
+            <strong>{policy?.name}</strong>
+          </EuiText>
         </EuiFlexItem>
-        <EuiFlexItem grow={false}>
-          <EuiToolTip content={t.OPEN_REVISION}>
-            <EuiBadge
-              color="primary"
-              onClick={() => requestPolicyFocus(finding.policyId, finding.revision)}
-              onClickAriaLabel={t.OPEN_REVISION}
-              data-test-subj={`aiActionFindingRevision-${finding.policyId}`}
-            >
-              {t.REVISION(finding.revision)}
+        {policy && (
+          <EuiFlexItem grow={false}>
+            <EuiBadge color="hollow" data-test-subj={`aiActionFindingSeverity-${finding.policyId}`}>
+              {t.SEVERITY(policy.severity)}
             </EuiBadge>
-          </EuiToolTip>
-        </EuiFlexItem>
+          </EuiFlexItem>
+        )}
         <EuiFlexItem grow={false}>
           <FindingRiskBadge finding={finding} entityNames={entityNames} />
         </EuiFlexItem>
       </EuiFlexGroup>
-      <EuiText size="s">{policy?.name}</EuiText>
       <EuiText size="xs" color="subdued">
-        {snapshot
-          ? t.REVISION_VALUES(
-              policy?.valuesLabel ?? '',
-              getApprovedFromTags(snapshot.metadata.tags).join(', ') || t.NONE
-            )
+        {allowed !== undefined
+          ? t.REVISION_ALLOWED(finding.revision, allowed)
           : revision.isLoading
           ? ''
           : t.REVISION_MISSING}
       </EuiText>
-      <EuiLink
-        onClick={() => requestPolicyFocus(finding.policyId)}
-        data-test-subj={`aiActionFindingEditPolicy-${finding.policyId}`}
-      >
-        <EuiText size="xs">{t.EDIT_CURRENT_POLICY}</EuiText>
-      </EuiLink>
+      <EuiFlexGroup gutterSize="m" responsive={false} wrap css={{ paddingTop: 2 }}>
+        <EuiFlexItem grow={false}>
+          <EuiLink
+            onClick={() => requestPolicyFocus(finding.policyId, finding.revision)}
+            data-test-subj={`aiActionFindingRevision-${finding.policyId}`}
+          >
+            <EuiText size="xs">{t.REVISION(finding.revision)}</EuiText>
+          </EuiLink>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiLink
+            onClick={() => requestPolicyFocus(finding.policyId)}
+            data-test-subj={`aiActionFindingEditPolicy-${finding.policyId}`}
+          >
+            <EuiText size="xs">{t.EDIT_CURRENT_POLICY}</EuiText>
+          </EuiLink>
+        </EuiFlexItem>
+      </EuiFlexGroup>
     </div>
   );
 };
@@ -149,8 +163,10 @@ export const ActionPanel = ({ item, session }: { item: ActionItem; session: Sess
     ? people.data?.byAccount.get(getRequesterKey(session.agentName, session.requesterEmail))
     : undefined;
   const requesterRole = session.requesterAuthenticated ? t.ROLE_AUTHENTICATED : t.ROLE_RECORDED;
+  // The recorded account and the person it resolves to are separate, labelled facts.
   const actors = [
     ...(session.requesterEmail ? [{ role: requesterRole, name: session.requesterEmail }] : []),
+    ...(stored?.person ? [{ role: t.ROLE_RESOLVES_TO, name: stored.person.name }] : []),
     ...(session.creator ? [{ role: t.ROLE_CREATOR, name: session.creator }] : []),
     ...(session.runtimeAccount
       ? [{ role: t.ROLE_SERVICE_ACCOUNT, name: session.runtimeAccount }]
@@ -167,10 +183,18 @@ export const ActionPanel = ({ item, session }: { item: ActionItem; session: Sess
     : exit.data?.exitCode !== undefined
     ? `${exit.data.exitCode}${item.processEvent.inferred ? t.INFERRED : ''}`
     : t.NOT_RECORDED;
+  // A launch is titled for what ran and where, which the finding on it is about.
+  const title =
+    item.isLaunch && (session.hostName || session.hostId)
+      ? t.LAUNCHED_ON(
+          getAgentDisplayName(session.agentName),
+          session.hostName ?? session.hostId ?? ''
+        )
+      : item.title;
   return (
     <div data-test-subj={ACTION_PANEL_TEST_ID}>
-      <EuiTitle size="s">
-        <h3 data-test-subj="aiActionTitle">{item.title}</h3>
+      <EuiTitle size="m">
+        <h3 data-test-subj="aiActionTitle">{title}</h3>
       </EuiTitle>
       <EuiText size="xs" color="subdued">
         {[
@@ -180,58 +204,7 @@ export const ActionPanel = ({ item, session }: { item: ActionItem; session: Sess
         ].join(' · ')}
       </EuiText>
       <EuiSpacer size="s" />
-      {item.argumentsText && (
-        <>
-          <EuiText size="xs">
-            <strong>{t.ARGUMENTS}</strong>
-          </EuiText>
-          <EuiCodeBlock
-            language="bash"
-            fontSize="s"
-            paddingSize="s"
-            isCopyable
-            overflowHeight={140}
-          >
-            {item.argumentsText}
-          </EuiCodeBlock>
-          <EuiSpacer size="s" />
-        </>
-      )}
-      <EuiText size="xs">
-        <strong>{t.OUTCOMES}</strong>
-      </EuiText>
-      <EuiDescriptionList
-        type="column"
-        compressed
-        data-test-subj="aiActionOutcomes"
-        listItems={[
-          {
-            title: t.TOOL_REPORTED,
-            description:
-              item.kind === 'tool_call'
-                ? `${describeToolReport(item.report)}${
-                    item.report?.durationMs !== undefined ? ` · ${item.report.durationMs} ms` : ''
-                  }`
-                : t.NO_VENDOR_RECORD,
-          },
-          { title: t.PROCESS_EXIT, description: processExit },
-          { title: t.TARGET_EFFECT, description: t.NOT_RECORDED },
-        ]}
-      />
-      <EuiSpacer size="s" />
-      <EuiText size="xs">
-        <strong>{t.ACTORS}</strong>
-      </EuiText>
-      <EuiDescriptionList
-        type="column"
-        compressed
-        data-test-subj="aiActionActors"
-        listItems={actors.map(({ role, name }) => ({ title: role, description: name }))}
-      />
-      <EuiSpacer size="s" />
-      <EuiText size="xs">
-        <strong>{t.FINDINGS(countOnAction(item))}</strong>
-      </EuiText>
+      {/* Why the analyst is here comes first: the policy and the alerts on this action. */}
       {item.policyFindings.length + item.alerts.length === 0 && (
         <EuiText size="xs" color="subdued">
           {t.NO_FINDINGS}
@@ -245,8 +218,17 @@ export const ActionPanel = ({ item, session }: { item: ActionItem; session: Sess
         />
       ))}
       {item.alerts.map((alert) => (
-        <div key={alert.id} data-test-subj="aiActionAlert">
-          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false} wrap>
+        <div
+          key={alert.id}
+          data-test-subj="aiActionAlert"
+          css={{ padding: '8px 0', borderTop: '1px solid rgba(105, 112, 125, 0.2)' }}
+        >
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+            <EuiFlexItem grow={false}>
+              <EuiText size="s">
+                <strong>{alert.ruleName}</strong>
+              </EuiText>
+            </EuiFlexItem>
             <EuiFlexItem grow={false}>
               <EuiBadge color="hollow">{t.SECURITY_ALERT}</EuiBadge>
             </EuiFlexItem>
@@ -264,7 +246,6 @@ export const ActionPanel = ({ item, session }: { item: ActionItem; session: Sess
               </EuiFlexItem>
             )}
           </EuiFlexGroup>
-          <EuiText size="s">{alert.ruleName}</EuiText>
           {item.kind === 'tool_call' && (
             <EuiText size="xs" color="subdued">
               {t.ALERT_ON_PROCESS}
@@ -272,6 +253,58 @@ export const ActionPanel = ({ item, session }: { item: ActionItem; session: Sess
           )}
         </div>
       ))}
+      <EuiSpacer size="m" />
+      {item.argumentsText && (
+        <>
+          <EuiText size="xs">
+            <strong>{t.ARGUMENTS}</strong>
+          </EuiText>
+          <EuiCodeBlock
+            language="bash"
+            fontSize="s"
+            paddingSize="m"
+            lineHeight="relaxed"
+            whiteSpace="pre-wrap"
+            isCopyable
+          >
+            {item.argumentsText}
+          </EuiCodeBlock>
+          <EuiSpacer size="m" />
+        </>
+      )}
+      <EuiText size="xs">
+        <strong>{t.OUTCOMES}</strong>
+      </EuiText>
+      <EuiDescriptionList
+        type="column"
+        compressed
+        columnWidths={[1, 2]}
+        data-test-subj="aiActionOutcomes"
+        listItems={[
+          {
+            title: t.TOOL_REPORTED,
+            description:
+              item.kind === 'tool_call'
+                ? `${describeToolReport(item.report)}${
+                    item.report?.durationMs !== undefined ? ` · ${item.report.durationMs} ms` : ''
+                  }`
+                : t.NO_VENDOR_RECORD,
+          },
+          { title: t.PROCESS_EXIT, description: processExit },
+          { title: t.TARGET_EFFECT, description: t.NOT_RECORDED },
+        ]}
+      />
+      <EuiSpacer size="m" />
+      <EuiText size="xs">
+        <strong>{t.ACTORS}</strong>
+      </EuiText>
+      <EuiDescriptionList
+        type="column"
+        compressed
+        columnWidths={[1, 2]}
+        data-test-subj="aiActionActors"
+        listItems={actors.map(({ role, name }) => ({ title: role, description: name }))}
+      />
       <EuiSpacer size="s" />
       <EuiFlexGroup gutterSize="s" responsive={false} wrap>
         {item.sourceRecord && (

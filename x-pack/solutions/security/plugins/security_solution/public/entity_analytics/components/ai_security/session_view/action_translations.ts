@@ -11,10 +11,10 @@ const ID = 'xpack.securitySolution.entityAnalytics.aiSecurity.action';
 const t = (id: string, defaultMessage: string) => i18n.translate(`${ID}.${id}`, { defaultMessage });
 
 export const ARGUMENTS = t('arguments', 'Arguments');
-export const OUTCOMES = t('outcomes', 'Outcome, as three separate facts');
-export const TOOL_REPORTED = t('toolReported', 'What the tool reported');
+export const OUTCOMES = t('outcomes', 'Outcome');
+export const TOOL_REPORTED = t('toolReported', 'Tool report');
 export const PROCESS_EXIT = t('processExit', 'Process exit code');
-export const TARGET_EFFECT = t('targetEffect', 'Effect on the target');
+export const TARGET_EFFECT = t('targetEffect', 'Target effect');
 export const NOT_RECORDED = t('notRecorded', 'Not recorded');
 export const NO_PROCESS = t('noProcess', 'No process event for this action');
 export const NO_VENDOR_RECORD = t(
@@ -27,6 +27,7 @@ export const ROLE_AUTHENTICATED = t('roleAuthenticated', 'Authenticated requeste
 export const ROLE_RECORDED = t('roleRecorded', 'Recorded account · authentication unverified');
 export const ROLE_CREATOR = t('roleCreator', 'Creator');
 export const ROLE_SERVICE_ACCOUNT = t('roleServiceAccount', 'Executing service account');
+export const ROLE_RESOLVES_TO = t('roleResolvesTo', 'Resolves to');
 export const ROLE_LOCAL = t('roleLocal', 'Local account');
 export const ROLE_MACHINE = t('roleMachine', 'Machine');
 export const MOCK = t('mock', 'Mock data');
@@ -88,3 +89,15 @@ export const ACTION_MISSING_WHY = (key: string) =>
   });
 export const IN_RISK_SCORE = t('inRiskScore', 'In latest risk score');
 export const NO_LONGER_MATCHES = t('noLongerMatches', 'No longer matches');
+export const LAUNCHED_ON = (tool: string, host: string) =>
+  i18n.translate(`${ID}.launchedOn`, {
+    defaultMessage: '{tool} launched on {host}',
+    values: { tool, host },
+  });
+export const SEVERITY = (severity: string) =>
+  i18n.translate(`${ID}.severity`, { defaultMessage: '{severity} severity', values: { severity } });
+export const REVISION_ALLOWED = (revision: number, values: string) =>
+  i18n.translate(`${ID}.revisionAllowed`, {
+    defaultMessage: 'Revision {revision} allowed {values}',
+    values: { revision, values },
+  });

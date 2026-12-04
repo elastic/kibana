@@ -131,6 +131,17 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
         </EuiFlexGroup>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
+        <ActionsExplorer
+          agent={identity}
+          sessions={data}
+          record={record}
+          selection={selection}
+          onSelect={setSelection}
+          requestedActionKey={actionKey}
+          onCountFindings={setFindingCount}
+          initialAlertId={alertId}
+        />
+        <EuiSpacer size="m" />
         <SessionMap
           session={record}
           selectedTool={selection.tool}
@@ -145,16 +156,6 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
             <EuiSpacer size="m" />
           </>
         )}
-        <ActionsExplorer
-          agent={identity}
-          sessions={data}
-          record={record}
-          selection={selection}
-          onSelect={setSelection}
-          requestedActionKey={actionKey}
-          onCountFindings={setFindingCount}
-          initialAlertId={alertId}
-        />
         {/* The full timeline is built on Elastic Defend's processes, so a session no process source saw has none. */}
         {(record.processEntityId || record.hostId) && (
           <>
