@@ -1,7 +1,8 @@
-# Installed and enabled per space when Nightshift is enabled, bound to the agent service account.
+# Installed per space when Nightshift is enabled, bound to the agent service account.
+# Installed disabled: enabling it through Workflows is what creates its schedule.
 version: '1'
 name: 'Nightshift Investigation Failure Sweep'
-enabled: true
+enabled: false
 description: 'Reconciles failed and timed-out investigation executions.'
 tags: [nightshift, investigations, maintenance]
 settings:
