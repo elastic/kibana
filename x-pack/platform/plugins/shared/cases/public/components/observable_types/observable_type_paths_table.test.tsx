@@ -46,6 +46,13 @@ describe('ObservableTypePathsTable', () => {
     ).not.toBeChecked();
   });
 
+  it('shows the auto-extract column header', () => {
+    renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+    expect(screen.getByRole('columnheader', { name: 'Auto-extract' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Extracted' })).not.toBeInTheDocument();
+  });
+
   it('labels each switch with the state of extraction', () => {
     renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
 
@@ -257,6 +264,49 @@ describe('ObservableTypePathsTable', () => {
         screen.getByTestId(`observable-type-path-excluded-values-observable-type-ipv4-${path}`)
       ).getByRole('combobox');
 
+    it('shows one hint in the excluded values header', () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      const header = screen.getByRole('columnheader', { name: /Excluded values/ });
+
+      expect(within(header).getByText('Values listed here are not extracted.')).toBeInTheDocument();
+      expect(screen.getAllByText('Values listed here are not extracted.')).toHaveLength(1);
+    });
+
+    it('shows the placeholder of an enabled field', () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      expect(getCombo('source.ip')).toHaveAttribute('placeholder', 'Add a value to exclude');
+    });
+
+    it('disables the combo box of a field that is off and keeps its values', async () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      expect(getCombo('destination.ip')).toBeDisabled();
+      expect(screen.getByText('127.0.0.1')).toBeInTheDocument();
+      expect(screen.queryByTitle('Remove 127.0.0.1 from selection in this group')).toBeNull();
+      expect(props.onChange).not.toHaveBeenCalled();
+    });
+
+    it('keeps the combo box of a field that is on enabled', () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+
+      expect(getCombo('source.ip')).toBeEnabled();
+    });
+
+    it('disables the combo box of a field that is on when the table is disabled', () => {
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} disabled />);
+
+      expect(getCombo('source.ip')).toBeDisabled();
+    });
+
+    it('enables the combo box when the field is turned on', () => {
+      const paths = [{ path: 'destination.ip', enabled: true, excludedValues: ['127.0.0.1'] }];
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} paths={paths} />);
+
+      expect(getCombo('destination.ip')).toBeEnabled();
+    });
+
     it('shows the excluded values of a field', () => {
       renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
 
@@ -286,7 +336,8 @@ describe('ObservableTypePathsTable', () => {
     });
 
     it('does not add an empty value and shows no message', async () => {
-      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+      const paths = [{ path: 'destination.ip', enabled: true, excludedValues: ['127.0.0.1'] }];
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} paths={paths} />);
 
       await userEvent.type(getCombo('destination.ip'), '   {Enter}');
 
@@ -295,7 +346,8 @@ describe('ObservableTypePathsTable', () => {
     });
 
     it('does not add a duplicate value and says why', async () => {
-      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+      const paths = [{ path: 'destination.ip', enabled: true, excludedValues: ['127.0.0.1'] }];
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} paths={paths} />);
 
       await userEvent.type(getCombo('destination.ip'), '127.0.0.1{Enter}');
 
@@ -337,7 +389,8 @@ describe('ObservableTypePathsTable', () => {
     });
 
     it('clears the message when the user types again', async () => {
-      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+      const paths = [{ path: 'destination.ip', enabled: true, excludedValues: ['127.0.0.1'] }];
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} paths={paths} />);
 
       await userEvent.type(getCombo('destination.ip'), '127.0.0.1{Enter}');
       await userEvent.type(getCombo('destination.ip'), '1');
@@ -346,13 +399,13 @@ describe('ObservableTypePathsTable', () => {
     });
 
     it('removes the excluded values key when the last value is removed', async () => {
-      renderWithTestingProviders(<ObservableTypePathsTable {...props} />);
+      const paths = [{ path: 'destination.ip', enabled: true, excludedValues: ['127.0.0.1'] }];
+      renderWithTestingProviders(<ObservableTypePathsTable {...props} paths={paths} />);
 
       await userEvent.click(screen.getByTitle('Remove 127.0.0.1 from selection in this group'));
 
       expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
-        props.paths[0],
-        { path: 'destination.ip', enabled: false },
+        { path: 'destination.ip', enabled: true },
       ]);
     });
   });

@@ -77,7 +77,7 @@ export const FIELDS_COLUMN = i18n.translate('xpack.cases.observableTypes.fieldsC
 });
 
 export const EXTRACT_COLUMN = i18n.translate('xpack.cases.observableTypes.extractColumn', {
-  defaultMessage: 'Extracted',
+  defaultMessage: 'Auto-extract',
 });
 
 export const FIELD_NAME_ARIA_LABEL = i18n.translate(
@@ -247,7 +247,14 @@ export const EXCLUDED_VALUES_COLUMN = i18n.translate(
 export const EXCLUDED_VALUES_PLACEHOLDER = i18n.translate(
   'xpack.cases.observableTypes.excludedValuesPlaceholder',
   {
-    defaultMessage: 'Type a value and press Enter',
+    defaultMessage: 'Add a value to exclude',
+  }
+);
+
+export const EXCLUDED_VALUES_HINT = i18n.translate(
+  'xpack.cases.observableTypes.excludedValuesHint',
+  {
+    defaultMessage: 'Values listed here are not extracted.',
   }
 );
 
