@@ -24,7 +24,6 @@ export interface FlyoutWrapperProps {
   children: JSX.Element;
   toolbar?: JSX.Element;
   layerTabs?: JSX.Element;
-  hasLayerTabs?: boolean;
   isInlineFlyoutVisible: boolean;
   isScrollable: boolean;
   displayFlyoutHeader?: boolean;
@@ -127,6 +126,8 @@ export interface LayerConfigurationProps {
   panelId?: string;
   closeFlyout?: () => void;
   editorContainer?: HTMLElement;
+  /** Portal target for the ES|QL Query Results accordion, sibling of Visualization parameters. */
+  resultsContainer?: HTMLElement;
   /** Callback to report text-based query state changes */
   onTextBasedQueryStateChange?: (state: TextBasedQueryState) => void;
 }

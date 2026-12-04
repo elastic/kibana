@@ -201,10 +201,9 @@ export function EditorFrame(props: EditorFrameProps) {
                   ConfigPanelWrapper content area scrolls independently. */}
               <div css={styles.configPanelFlexContainer}>
                 {(addLayerButton !== null || activeVisualization?.FlyoutToolbarComponent) && (
-                  <div data-test-subj="lnsVisualizationToolbarArea" css={styles.toolbarArea}>
+                  <div data-test-subj="lnsVisualizationToolbarArea" css={styles.visualizationToolbar}>
                     <EuiFlexGroup
                       gutterSize="s"
-                      css={styles.visualizationToolbar}
                       justifyContent="flexEnd"
                       responsive={false}
                       wrap={true}
@@ -291,10 +290,6 @@ const componentStyles = {
       flexDirection: 'column',
       height: '100%',
     }),
-  toolbarArea: () =>
-    css({
-      flexShrink: 0,
-    }),
   scrollableConfigPanel: ({ euiTheme }: UseEuiTheme) =>
     css({
       flex: 1,
@@ -309,6 +304,7 @@ const componentStyles = {
     }),
   visualizationToolbar: ({ euiTheme }: UseEuiTheme) =>
     css({
+      flexShrink: 0,
       margin: `${euiTheme.size.base} ${euiTheme.size.base} 0 ${euiTheme.size.base}`,
     }),
 };

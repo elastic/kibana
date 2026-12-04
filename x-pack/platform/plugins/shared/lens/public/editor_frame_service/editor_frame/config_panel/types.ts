@@ -52,6 +52,8 @@ export interface LensConfigPanelBaseProps {
   panelId?: string;
   closeFlyout?: () => void;
   editorContainer?: HTMLElement;
+  /** Portal target for the ES|QL Query Results accordion (inline flyout). */
+  resultsContainer?: HTMLElement;
   /** Callback to report text-based query state changes */
   onTextBasedQueryStateChange?: (state: TextBasedQueryState) => void;
 }

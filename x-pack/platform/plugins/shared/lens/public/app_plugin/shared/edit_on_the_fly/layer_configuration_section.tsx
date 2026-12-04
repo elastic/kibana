@@ -32,6 +32,7 @@ export function LayerConfiguration({
   panelId,
   closeFlyout,
   editorContainer,
+  resultsContainer,
   onTextBasedQueryStateChange,
 }: LayerConfigurationProps) {
   const dispatch = useLensDispatch();
@@ -72,6 +73,7 @@ export function LayerConfiguration({
     panelId,
     closeFlyout,
     editorContainer,
+    resultsContainer,
     onTextBasedQueryStateChange,
   };
   return (

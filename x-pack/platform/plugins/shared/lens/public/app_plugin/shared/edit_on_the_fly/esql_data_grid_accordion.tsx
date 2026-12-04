@@ -63,16 +63,14 @@ export const ESQLDataGridAccordion = ({
     >
       <EuiAccordion
         id="esql-results"
-        css={css`
-          ${
-            !isEmbedded
-              ? `
-                .euiAccordion__triggerWrapper {
-                  padding-inline: ${euiTheme.size.base};
-                }
-              `
-              : ''
-          }
+        css={[
+          !isEmbedded &&
+            css`
+              .euiAccordion__triggerWrapper {
+                padding-inline: ${euiTheme.size.base};
+              }
+            `,
+          css`
           .euiAccordion__children {
             display: flex;
             flex-direction: column;
@@ -85,7 +83,8 @@ export const ESQLDataGridAccordion = ({
              * column-width/ResizeObserver calculation and can hang the tab. */
             overflow-x: scroll !important;
           }
-        `}
+        `,
+        ]}
         buttonContent={
           <EuiTitle
             size="xxs"

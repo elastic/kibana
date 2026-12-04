@@ -336,7 +336,8 @@ export function LensEditConfigurationFlyout({
     visualizationState: visualization,
   });
 
-  const editorContainer = useRef(null);
+  const [editorContainer, setEditorContainer] = useState<HTMLDivElement | null>(null);
+  const [resultsContainer, setResultsContainer] = useState<HTMLDivElement | null>(null);
 
   const isSaveable = useMemo(() => {
     if (!attributesChanged) {
@@ -518,7 +519,8 @@ export function LensEditConfigurationFlyout({
       closeFlyout={closeFlyout}
       parentApi={parentApi}
       panelId={panelId}
-      editorContainer={editorContainer.current || undefined}
+      editorContainer={editorContainer ?? undefined}
+      resultsContainer={resultsContainer ?? undefined}
       onTextBasedQueryStateChange={onTextBasedQueryStateChange}
     />
   );
@@ -531,6 +533,13 @@ export function LensEditConfigurationFlyout({
       framePublicAPI={framePublicAPI}
     />
   );
+
+  const sizeBase = euiTheme.euiTheme.size.base;
+  const accordionTitleInset = css`
+    .euiAccordion__triggerWrapper {
+      padding-inline: ${sizeBase};
+    }
+  `;
 
   // Example is the Discover editing where we dont want to render the text based editor on the panel, neither the suggestions (for now)
   if (hideTextBasedEditor && hidesSuggestions) {
@@ -550,8 +559,7 @@ export function LensEditConfigurationFlyout({
           applyButtonLabel={applyButtonLabel}
           applyButtonDisabledTooltip={applyButtonDisabledTooltip}
           toolbar={toolbar}
-          layerTabs={layerTabs}
-          hasLayerTabs={hasMultipleVisibleLayers}
+          layerTabs={hasMultipleVisibleLayers ? layerTabs : undefined}
         >
           <LayerConfiguration
             // TODO: remove this once we support switching to any chart in Discover
@@ -590,8 +598,7 @@ export function LensEditConfigurationFlyout({
         applyButtonLabel={applyButtonLabel}
         applyButtonDisabledTooltip={applyButtonDisabledTooltip}
         toolbar={toolbar}
-        layerTabs={layerTabs}
-        hasLayerTabs={hasMultipleVisibleLayers}
+        layerTabs={hasMultipleVisibleLayers ? layerTabs : undefined}
       >
         <>
           {/* Flex container for the flyout content layout.
@@ -643,12 +650,7 @@ export function LensEditConfigurationFlyout({
             gutterSize="none"
           >
             {/* Container for ES|QL editor - fixed height, doesn't grow */}
-            <EuiFlexItem
-              grow={false}
-              css={css`
-                padding-inline: ${euiTheme.euiTheme.size.base};
-              `}
-            >
+            <EuiFlexItem grow={false}>
               <EuiFlexGroup
                 css={css`
                   > * {
@@ -657,33 +659,41 @@ export function LensEditConfigurationFlyout({
                 `}
                 gutterSize="none"
                 direction="column"
-                ref={editorContainer}
+                ref={setEditorContainer}
+              />
+            </EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiFlexGroup
+                gutterSize="none"
+                direction="column"
+                responsive={false}
+                ref={setResultsContainer}
+                css={accordionTitleInset}
               />
             </EuiFlexItem>
             {/* Visualization parameters accordion - grows when open to fill available space */}
             <EuiFlexItem
               grow={isReferenceLineOrAnnotationLayer || isLayerAccordionOpen ? 1 : false}
-              css={css`
-                .euiAccordion__childWrapper {
-                  flex: ${isLayerAccordionOpen ? 1 : 'none'};
-                }
-                ${
-                  isReferenceLineOrAnnotationLayer
-                    ? `padding: ${euiTheme.euiTheme.size.base} ${euiTheme.euiTheme.size.base} 0;`
-                    : `
-                      .euiAccordion__triggerWrapper {
-                        padding-inline: ${euiTheme.euiTheme.size.base};
-                      }
-                      .euiAccordion__children {
-                        padding: 0;
+              css={[
+                css`
+                  .euiAccordion__childWrapper {
+                    flex: ${isLayerAccordionOpen ? 1 : 'none'};
+                  }
+                `,
+                isReferenceLineOrAnnotationLayer
+                  ? css`
+                      padding: ${sizeBase} ${sizeBase} 0;
+                    `
+                  : [
+                      accordionTitleInset,
+                      css`
                         .lnsLayerPanel__layerHeader,
                         .lnsLayerPanel__row {
-                          padding-inline: ${euiTheme.euiTheme.size.base};
+                          padding-inline: ${sizeBase};
                         }
-                      }
-                    `
-                }
-              `}
+                      `,
+                    ],
+              ]}
             >
               {isReferenceLineOrAnnotationLayer ? (
                 layerConfiguration
@@ -728,19 +738,19 @@ export function LensEditConfigurationFlyout({
               <EuiFlexItem
                 grow={isSuggestionsAccordionOpen ? 1 : false}
                 data-test-subj="InlineEditingSuggestions"
-                css={css`
-                  border-top: ${euiTheme.euiTheme.border.thin};
-                  border-bottom: ${euiTheme.euiTheme.border.thin};
-                  .euiAccordion__childWrapper {
-                    flex: ${isSuggestionsAccordionOpen ? 1 : 'none'};
-                  }
-                  .euiAccordion__triggerWrapper {
-                    padding-inline: ${euiTheme.euiTheme.size.base};
-                  }
-                  .euiAccordion__children {
-                    padding: 0 ${euiTheme.euiTheme.size.base};
-                  }
-                `}
+                css={[
+                  accordionTitleInset,
+                  css`
+                    border-top: ${euiTheme.euiTheme.border.thin};
+                    border-bottom: ${euiTheme.euiTheme.border.thin};
+                    .euiAccordion__childWrapper {
+                      flex: ${isSuggestionsAccordionOpen ? 1 : 'none'};
+                    }
+                    .euiAccordion__children {
+                      padding: 0 ${sizeBase};
+                    }
+                  `,
+                ]}
               >
                 <SuggestionPanel
                   ExpressionRenderer={startDependencies.expressions.ReactExpressionRenderer}

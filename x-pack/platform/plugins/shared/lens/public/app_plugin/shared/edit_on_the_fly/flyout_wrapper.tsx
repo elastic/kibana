@@ -42,7 +42,6 @@ export const FlyoutWrapper = ({
   children,
   toolbar,
   layerTabs,
-  hasLayerTabs,
   isInlineFlyoutVisible,
   isScrollable,
   displayFlyoutHeader,
@@ -163,7 +162,7 @@ export const FlyoutWrapper = ({
                 <EuiFlexItem grow={true} />
                 {toolbar ?? null}
               </EuiFlexGroup>
-              {hasLayerTabs ? null : <EuiSpacer size="m" />}
+              {layerTabs ? null : <EuiSpacer size="m" />}
             </>
           )}
           {/* Header row 3: Layer tabs */}
@@ -219,10 +218,9 @@ export const FlyoutWrapper = ({
               pointer-events: auto;
             }
           }
-          // Beat EuiFlyout paddingSize="m" (.euiFlyout--paddingMedium .euiFlyoutBody .overflowContent)
-          // so section hairlines can span the flyout chrome. Header/footer keep EUI padding.
-          &.euiFlyoutBody.lnsEditFlyoutBody .euiFlyoutBody__overflowContent {
+          .euiFlyoutBody__overflowContent {
             background-color: ${euiTheme.colors.emptyShade};
+            // Override EuiFlyout paddingSize="m" so section rules meet the flyout edge.
             padding: 0 !important;
           }
         `}

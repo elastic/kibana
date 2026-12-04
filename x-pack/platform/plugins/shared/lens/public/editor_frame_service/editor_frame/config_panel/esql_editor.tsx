@@ -68,6 +68,7 @@ export type ESQLEditorProps = Simplify<
     | 'closeFlyout'
     | 'data'
     | 'editorContainer'
+    | 'resultsContainer'
     | 'setCurrentAttributes'
     | 'updateSuggestion'
     | 'dataLoading$'
@@ -130,6 +131,7 @@ export function ESQLEditor({
   layerId,
   closeFlyout,
   editorContainer,
+  resultsContainer,
   dataLoading$,
   setCurrentAttributes,
   updateSuggestion,
@@ -490,54 +492,62 @@ export function ESQLEditor({
     return null;
   }
 
-  const EditorComponent = (
-    <>
-      <InnerESQLEditor
-        query={query}
-        prevQuery={prevQuery}
-        setQuery={setQuery}
-        runQuery={runQuery}
-        adHocDataViews={adHocDataViews}
-        hasNoTimeField={hasNoTimeField}
-        errors={errors}
-        setErrors={setErrors}
-        suggestsLimitedColumns={suggestsLimitedColumns}
-        isVisualizationLoading={isVisualizationLoading}
-        setIsVisualizationLoading={setIsVisualizationLoading}
-        esqlVariables={esqlVariables}
-        queryStats={esqlQueryStats}
-        showTopBorder={showTopBorder}
-        closeFlyout={closeFlyout}
-        panelId={panelId}
-        layerId={layerId}
-        attributes={attributes}
-        parentApi={parentApi}
-      />
-      {dataGridAttrs ? (
-        <ESQLDataGridAccordion
-          dataGridAttrs={dataGridAttrs}
-          isAccordionOpen={isESQLResultsAccordionOpen}
-          isTableView={visualization.activeId !== 'lnsDatatable'}
-          isApproximate={isApproximate}
-          setIsAccordionOpen={setIsESQLResultsAccordionOpen}
-          query={query}
-          onAccordionToggleCb={(status) => {
-            if (status && isSuggestionsAccordionOpen) {
-              setIsSuggestionsAccordionOpen(!status);
-            }
-            if (status && isLayerAccordionOpen) {
-              setIsLayerAccordionOpen(!status);
-            }
-          }}
-        />
-      ) : null}
-    </>
+  const editor = (
+    <InnerESQLEditor
+      query={query}
+      prevQuery={prevQuery}
+      setQuery={setQuery}
+      runQuery={runQuery}
+      adHocDataViews={adHocDataViews}
+      hasNoTimeField={hasNoTimeField}
+      errors={errors}
+      setErrors={setErrors}
+      suggestsLimitedColumns={suggestsLimitedColumns}
+      isVisualizationLoading={isVisualizationLoading}
+      setIsVisualizationLoading={setIsVisualizationLoading}
+      esqlVariables={esqlVariables}
+      queryStats={esqlQueryStats}
+      showTopBorder={showTopBorder}
+      closeFlyout={closeFlyout}
+      panelId={panelId}
+      layerId={layerId}
+      attributes={attributes}
+      parentApi={parentApi}
+    />
   );
+  const results = dataGridAttrs ? (
+    <ESQLDataGridAccordion
+      dataGridAttrs={dataGridAttrs}
+      isAccordionOpen={isESQLResultsAccordionOpen}
+      isTableView={visualization.activeId !== 'lnsDatatable'}
+      isApproximate={isApproximate}
+      setIsAccordionOpen={setIsESQLResultsAccordionOpen}
+      query={query}
+      onAccordionToggleCb={(status) => {
+        if (status && isSuggestionsAccordionOpen) {
+          setIsSuggestionsAccordionOpen(!status);
+        }
+        if (status && isLayerAccordionOpen) {
+          setIsLayerAccordionOpen(!status);
+        }
+      }}
+    />
+  ) : null;
 
   if (editorContainer) {
-    return <>{createPortal(EditorComponent, editorContainer)}</>;
+    return (
+      <>
+        {createPortal(editor, editorContainer)}
+        {results && resultsContainer ? createPortal(results, resultsContainer) : null}
+      </>
+    );
   }
-  return EditorComponent;
+  return (
+    <>
+      {editor}
+      {results}
+    </>
+  );
 }
 
 type InnerEditorProps = Simplify<

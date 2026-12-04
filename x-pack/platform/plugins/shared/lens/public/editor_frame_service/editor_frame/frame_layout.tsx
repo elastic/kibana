@@ -45,6 +45,8 @@ export interface FrameLayoutProps {
 export function FrameLayout(props: FrameLayoutProps) {
   const isFullscreen = useLensSelector(selectIsFullscreenDatasource);
   const { euiTheme } = useEuiTheme();
+  const ifNarrow = (rules: ReturnType<typeof css>) =>
+    isFullscreen ? undefined : whenFrameIsNarrow(rules);
 
   return (
     <EuiFlexGroup direction="column" responsive={false} gutterSize="none" alignItems="stretch">
@@ -84,12 +86,9 @@ export function FrameLayout(props: FrameLayoutProps) {
             overflow-y: clip;
             overflow-x: visible;
             flex-direction: column;
-            ${
-              !isFullscreen &&
-              whenFrameIsNarrow(css`
-                position: static;
-              `)
-            }
+            ${ifNarrow(css`
+              position: static;
+            `)}
           `}
         >
           <EuiPageBody
@@ -103,23 +102,24 @@ export function FrameLayout(props: FrameLayoutProps) {
               overflow-x: visible;
               flex-grow: 1;
               flex-direction: row;
-              ${
-                !isFullscreen &&
-                whenFrameIsNarrow(css`
-                  flex-wrap: wrap;
-                  overflow: auto;
-                  > * {
-                    flex-basis: 100%;
-                  }
-                `)
-              }
+              ${ifNarrow(css`
+                flex-wrap: wrap;
+                overflow: auto;
+                > * {
+                  flex-basis: 100%;
+                }
+              `)}
             `}
           >
             <section
               className="hide-for-sharing"
               aria-labelledby="dataPanelId"
               css={[
-                sidebarStyles(isFullscreen),
+                sidebarStyles(
+                  ifNarrow(css`
+                    min-height: 360px;
+                  `)
+                ),
                 isFullscreen &&
                   css`
                     // Hide the datapanel in fullscreen mode. Using display: none does trigger
@@ -177,7 +177,11 @@ export function FrameLayout(props: FrameLayoutProps) {
             </section>
             <section
               css={[
-                sidebarStyles(isFullscreen),
+                sidebarStyles(
+                  ifNarrow(css`
+                    min-height: 360px;
+                  `)
+                ),
                 css`
                   flex-basis: 25%;
                   min-width: ${CONFIG_PANEL_MIN_WIDTH_PX}px;
@@ -188,12 +192,9 @@ export function FrameLayout(props: FrameLayoutProps) {
                      Unlike 'hidden'/'auto', 'clip' can be combined with 'visible' on the other axis. */
                   overflow-y: clip;
                   overflow-x: visible;
-                  ${
-                    !isFullscreen &&
-                    whenFrameIsNarrow(css`
-                      max-width: 100%;
-                    `)
-                  }
+                  ${ifNarrow(css`
+                    max-width: 100%;
+                  `)}
                   ${isFullscreen && `flex: 1; max-width: none;`}
                 `,
               ]}
@@ -216,17 +217,12 @@ export function FrameLayout(props: FrameLayoutProps) {
   );
 }
 
-const sidebarStyles = (isFullscreen: boolean) => css`
+const sidebarStyles = (narrowRules?: ReturnType<typeof css>) => css`
   margin: 0;
   flex: 1 0 18%;
   min-width: ${DATA_PANEL_MIN_WIDTH_PX}px;
   display: flex;
   flex-direction: column;
   position: relative;
-  ${
-    !isFullscreen &&
-    whenFrameIsNarrow(css`
-      min-height: 360px;
-    `)
-  }
+  ${narrowRules}
 `;
