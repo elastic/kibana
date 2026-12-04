@@ -84,7 +84,8 @@ ok
 
 step "kibana"
 grpc_proxy=$RIVER_PROXY_URL setsid nohup pnpm start --serverless=oblt --no-base-path \
-  --server.publicBaseUrl=http://localhost:5601 >"$LOG/kibana.log" 2>&1 &
+  --server.publicBaseUrl=http://localhost:5601 \
+  --xpack.nightshiftDetection.enabled=true --xpack.security.serviceAccounts.enabled=true >"$LOG/kibana.log" 2>&1 &
 wait_for 900 curl -sf -u "$AUTH" http://localhost:5601/api/status || fail "$LOG/kibana.log"
 ok
 
