@@ -71,13 +71,30 @@ export const NOTIFICATION_REGISTRY = {
         ),
         kind: 'timeseries',
       },
+      unassignment: {
+        display_name: i18n.translate(
+          'xpack.notificationCenter.namespaces.cases.unassignment.displayName',
+          { defaultMessage: 'Case unassignment' }
+        ),
+        description: i18n.translate(
+          'xpack.notificationCenter.namespaces.cases.unassignment.description',
+          { defaultMessage: 'You are removed as an assignee from a case.' }
+        ),
+        kind: 'timeseries',
+      },
       mention: {
-        display_name: i18n.translate('xpack.notificationCenter.namespaces.cases.mention.displayName', {
-          defaultMessage: 'Case mention',
-        }),
-        description: i18n.translate('xpack.notificationCenter.namespaces.cases.mention.description', {
-          defaultMessage: 'You are mentioned in a case.',
-        }),
+        display_name: i18n.translate(
+          'xpack.notificationCenter.namespaces.cases.mention.displayName',
+          {
+            defaultMessage: 'Case mention',
+          }
+        ),
+        description: i18n.translate(
+          'xpack.notificationCenter.namespaces.cases.mention.description',
+          {
+            defaultMessage: 'You are mentioned in a case.',
+          }
+        ),
         kind: 'timeseries',
       },
     },

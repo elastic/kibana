@@ -20,6 +20,7 @@ import type { SecurityPluginSetup } from '@kbn/security-plugin/server';
 import type { LensServerPluginSetup } from '@kbn/lens-plugin/server';
 
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
+import { NOTIFICATION_TYPES } from '@kbn/notification-center-plugin/common';
 import type { IUsageCounter } from '@kbn/usage-collection-plugin/server/usage_counters/usage_counter';
 import {
   APP_ID,
@@ -80,6 +81,10 @@ import { registerCaseWorkflowTriggers } from './workflows/triggers';
 import { registerCasesWorkflowEventBridge } from './workflows/triggers/event_bridge';
 import { CasesWorkflowRunService } from './workflows/execution/service';
 import { initUiSettings } from './ui_settings';
+import type {
+  CaseAssignmentNotificationSubmitter,
+  CaseUnassignmentNotificationSubmitter,
+} from './services/notifications/case_assignment_notification';
 
 export class CasePlugin implements Plugin<
   CasesServerSetup,
@@ -102,6 +107,8 @@ export class CasePlugin implements Plugin<
   private casesEventBus?: CasesEventBus;
   private readonly closeReasonValidators: Map<string, CloseReasonValidator> = new Map();
   private casesAnalyticsV2Service?: CasesAnalyticsV2Service;
+  private assignmentNotificationSubmitter?: CaseAssignmentNotificationSubmitter;
+  private unassignmentNotificationSubmitter?: CaseUnassignmentNotificationSubmitter;
 
   constructor(private readonly initializerContext: PluginInitializerContext) {
     this.caseConfig = initializerContext.config.get<ConfigType>();
@@ -157,6 +164,12 @@ export class CasePlugin implements Plugin<
     this.casesAnalyticsV2Service.setup({ core, taskManager: plugins.taskManager });
 
     this.securityPluginSetup = plugins.security;
+    this.assignmentNotificationSubmitter = plugins.notificationCenter?.forType(
+      NOTIFICATION_TYPES.cases.assignment
+    );
+    this.unassignmentNotificationSubmitter = plugins.notificationCenter?.forType(
+      NOTIFICATION_TYPES.cases.unassignment
+    );
     this.lensEmbeddableFactory = plugins.lens.lensEmbeddableFactory;
 
     if (this.caseConfig.stack.enabled) {
@@ -505,6 +518,8 @@ export class CasePlugin implements Plugin<
       unifiedAttachmentTypeRegistry: this.unifiedAttachmentTypeRegistry,
       publicBaseUrl: core.http.basePath.publicBaseUrl,
       notifications: plugins.notifications,
+      assignmentNotificationSubmitter: this.assignmentNotificationSubmitter,
+      unassignmentNotificationSubmitter: this.unassignmentNotificationSubmitter,
       ruleRegistry: plugins.ruleRegistry,
       filesPluginStart: plugins.files,
       // usageCounter will be set to a defined value in the setup() function
