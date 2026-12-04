@@ -5,12 +5,11 @@
  * 2.0.
  */
 
-import React, { useState } from 'react';
+import React from 'react';
 import type { PropsWithChildren, ReactElement } from 'react';
 import { render } from '@testing-library/react';
 import { EuiThemeProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
-import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { chromeServiceMock } from '@kbn/core-chrome-browser-mocks';
 import { docLinksServiceMock } from '@kbn/core-doc-links-browser-mocks';
 import { ElasticsearchHomeProvider } from './context';
@@ -43,29 +42,21 @@ const HomeTestContext = ({
   services = {},
   config = {},
   children,
-}: PropsWithChildren<HomeTestContextOptions>) => {
-  const [queryClient] = useState(
-    () => new QueryClient({ defaultOptions: { queries: { retry: false } } })
-  );
-
-  return (
-    <EuiThemeProvider>
-      <I18nProvider>
-        <QueryClientProvider client={queryClient}>
-          {chromeServiceMock.createStartContract().withProvider(
-            <ElasticsearchHomeProvider
-              // a component only reads the handful of services it needs, so a partial stands in
-              services={{ ...baseServices, ...services } as ElasticsearchHomeServices}
-              config={{ ...testConfig, ...config }}
-            >
-              {children}
-            </ElasticsearchHomeProvider>
-          )}
-        </QueryClientProvider>
-      </I18nProvider>
-    </EuiThemeProvider>
-  );
-};
+}: PropsWithChildren<HomeTestContextOptions>) => (
+  <EuiThemeProvider>
+    <I18nProvider>
+      {chromeServiceMock.createStartContract().withProvider(
+        <ElasticsearchHomeProvider
+          // a component only reads the handful of services it needs, so a partial stands in
+          services={{ ...baseServices, ...services } as ElasticsearchHomeServices}
+          config={{ ...testConfig, ...config }}
+        >
+          {children}
+        </ElasticsearchHomeProvider>
+      )}
+    </I18nProvider>
+  </EuiThemeProvider>
+);
 
 /** Renders a home page component inside the providers its plugin would supply at runtime. */
 export const renderWithHomeContext = (ui: ReactElement, options: HomeTestContextOptions = {}) =>
