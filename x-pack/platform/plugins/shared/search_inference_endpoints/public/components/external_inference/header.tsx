@@ -9,7 +9,7 @@ import React, { useMemo } from 'react';
 import { AppHeader } from '@kbn/app-header';
 import type { AppHeaderMenu } from '@kbn/app-header';
 import { i18n } from '@kbn/i18n';
-import { docLinks } from '../../common/doc_links';
+import { docLinks } from '../../../common/doc_links';
 
 interface ExternalInferenceHeaderProps {
   canManage: boolean;
