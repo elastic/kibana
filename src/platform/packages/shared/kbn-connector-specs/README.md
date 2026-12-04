@@ -714,7 +714,7 @@ expect(mock.calls.flatMap(({ requestViolations }) => requestViolations)).toEqual
 
 Inputs are parsed with the action's schema first. Auth secrets the test leaves out get the auth type's defaults, or placeholders its schema accepts; `serviceAccountJson` gets a service account key with a throwaway RSA key, so GCP auth types can sign their JWTs. OAuth auth types get a fixed access token.
 
-`AuthContext` and `ActionContext` have an optional `fetchTestOnly`, set only by contract contexts (never in Kibana, where the global `fetch` is used). It exists so auth helpers that exchange tokens themselves, such as GCP's, can reach the mock, which answers token URLs. Do not use it for vendor calls: those must go through `client`, which applies Kibana's proxy and SSL settings. While a contract context configures its auth type or runs an action, the global `fetch` throws, so a request that bypasses the mock fails instead of reaching the network.
+`AuthContext.requestToken` and `ActionContext.requestToken` send form-encoded token exchanges through Actions. The contract context supplies the same function so the emulator can answer token requests. Vendor API requests use `client`. The contract context blocks global `fetch` during auth setup and action execution.
 
 ## Vendor API artifacts
 

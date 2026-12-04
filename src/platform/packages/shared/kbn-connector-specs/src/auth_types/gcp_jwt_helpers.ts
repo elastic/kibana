@@ -7,7 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-const GCP_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+import type { ConnectorTokenRequest } from '../connector_spec';
+
+export const GCP_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const JWT_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 const TOKEN_LIFETIME_SECONDS = 3600;
 
@@ -137,25 +139,26 @@ export function parseServiceAccountKey(json: string): GcpServiceAccountKey {
 
 async function exchangeJwtForToken(
   jwt: string,
-  fetchImpl: typeof fetch
+  requestToken: ConnectorTokenRequest | undefined
 ): Promise<Record<string, unknown>> {
-  const body = new URLSearchParams({
-    grant_type: JWT_GRANT_TYPE,
-    assertion: jwt,
-  });
-
-  const response = await fetchImpl(GCP_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
-
-  if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(`Failed to exchange JWT for token (${response.status}): ${errorBody}`);
+  if (!requestToken) {
+    throw new Error('GCP token exchange requires the Actions token transport');
   }
 
-  return (await response.json()) as Record<string, unknown>;
+  const { status, data } = await requestToken(
+    GCP_TOKEN_URL,
+    new URLSearchParams({ grant_type: JWT_GRANT_TYPE, assertion: jwt })
+  );
+
+  if (status < 200 || status >= 300) {
+    throw new Error(`Failed to exchange JWT for token (HTTP ${status})`);
+  }
+
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+    throw new Error('GCP token endpoint did not return a JSON object');
+  }
+
+  return data as Record<string, unknown>;
 }
 
 /**
@@ -172,11 +175,11 @@ export async function getGcpAccessToken(
   clientEmail: string,
   privateKey: string,
   scope: string,
-  fetchImpl: typeof fetch = fetch
+  requestToken: ConnectorTokenRequest | undefined
 ): Promise<GcpAccessToken> {
   const claims = buildJwtClaims(clientEmail, { scope });
   const jwt = await signJwt(privateKey, claims);
-  const data = await exchangeJwtForToken(jwt, fetchImpl);
+  const data = await exchangeJwtForToken(jwt, requestToken);
 
   const accessToken = data.access_token;
   if (typeof accessToken !== 'string') {
@@ -209,11 +212,11 @@ export async function getGcpIdToken(
   clientEmail: string,
   privateKey: string,
   targetAudience: string,
-  fetchImpl: typeof fetch = fetch
+  requestToken: ConnectorTokenRequest | undefined
 ): Promise<string> {
   const claims = buildJwtClaims(clientEmail, { targetAudience });
   const jwt = await signJwt(privateKey, claims);
-  const data = await exchangeJwtForToken(jwt, fetchImpl);
+  const data = await exchangeJwtForToken(jwt, requestToken);
 
   const idToken = data.id_token as string | undefined;
   if (!idToken) {

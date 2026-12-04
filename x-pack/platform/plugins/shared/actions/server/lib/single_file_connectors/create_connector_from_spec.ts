@@ -23,6 +23,7 @@ import type {
 } from '../../types';
 import type { PluginSetupContract as ActionsPluginSetupContract } from '../../plugin';
 
+import { createConnectorTokenRequest } from '../create_connector_token_request';
 import { generateParamsSchema } from './generate_params_schema';
 import { generateSecretsSchema } from './generate_secrets_schema';
 import { generateExecutorFunction } from './generate_executor_function';
@@ -92,6 +93,8 @@ export const createConnectorTypeFromSpec = (
         getRelayClient: actions.getRelayClient,
         networkSettings,
         platform,
+        createTokenRequest: (logger, signal) =>
+          createConnectorTokenRequest(configUtils, logger, signal),
         ...(signingKey
           ? {
               getJwtSigner: (connectorId: string) =>
