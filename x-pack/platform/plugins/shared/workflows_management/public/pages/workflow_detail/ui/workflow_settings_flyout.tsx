@@ -32,11 +32,13 @@ import { useDispatch, useSelector } from 'react-redux-v7';
 import { parseDocument } from 'yaml';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
+import { WORKFLOW_RUN_NAME_MAX_LENGTH } from '@kbn/workflows';
 import { WorkflowConstantsEditor } from './workflow_constants_editor';
 import { WorkflowExecutionSettings } from './workflow_execution_settings';
 import {
   type ExecutionSettingsPatch,
   writeExecutionSettings,
+  writeRunName,
 } from './workflow_execution_settings_model';
 import { WorkflowOutputsEditor } from './workflow_outputs_editor';
 import {
@@ -97,10 +99,13 @@ export const WorkflowSettingsFlyout = ({
   const dispatch = useDispatch();
   const yamlString = useSelector(selectYamlString) ?? '';
   const definition = useSelector(selectEditorWorkflowDefinition);
+  const savedRunName = definition?.['run-name'];
 
   const [selectedTabId, setSelectedTabId] = useState<SettingsTabId>('general');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
+  const [runName, setRunName] = useState('');
+  const [runNameTouched, setRunNameTouched] = useState(false);
   const [tagOptions, setTagOptions] = useState<Array<EuiComboBoxOptionOption<string>>>([]);
   const [constantFields, setConstantFields] = useState<ConstantField[]>([]);
   const [outputFields, setOutputFields] = useState<OutputField[]>([]);
@@ -151,9 +156,10 @@ export const WorkflowSettingsFlyout = ({
     if (!isOpen) return;
     setName(typeof definition?.name === 'string' ? definition.name : '');
     setDescription(typeof definition?.description === 'string' ? definition.description : '');
+    setRunName(typeof savedRunName === 'string' ? savedRunName : '');
     const tags = Array.isArray(definition?.tags) ? definition.tags : [];
     setTagOptions(tags.map((tag) => ({ label: tag })));
-  }, [isOpen, definition?.name, definition?.description, definition?.tags]);
+  }, [isOpen, definition?.name, definition?.description, savedRunName, definition?.tags]);
 
   const applyYamlPatch = useCallback(
     (patch: { name?: string; description?: string; tags?: string[] }) => {
@@ -203,6 +209,19 @@ export const WorkflowSettingsFlyout = ({
     }
     applyYamlPatch({ description: next });
   }, [description, definition?.description, applyYamlPatch]);
+
+  const runNameTooLong = runName.length > WORKFLOW_RUN_NAME_MAX_LENGTH;
+
+  const handleRunNameBlur = useCallback(() => {
+    setRunNameTouched(true);
+    if (readOnly || runNameTooLong) {
+      return;
+    }
+    const nextYaml = writeRunName(yamlString, runName);
+    if (nextYaml !== yamlString) {
+      dispatch(setYamlString(nextYaml));
+    }
+  }, [dispatch, readOnly, runName, runNameTooLong, yamlString]);
 
   const handleTagsChange = useCallback(
     (selected: Array<EuiComboBoxOptionOption<string>>) => {
@@ -383,6 +402,36 @@ export const WorkflowSettingsFlyout = ({
                 onCreateOption={handleCreateTag}
                 isDisabled={readOnly}
                 data-test-subj="workflowSettingsTagsInput"
+              />
+            </EuiFormRow>
+
+            <EuiSpacer size="m" />
+
+            <EuiFormRow
+              fullWidth
+              label={i18n.translate('workflows.workflowSettingsFlyout.runNameLabel', {
+                defaultMessage: 'Run name',
+              })}
+              helpText={i18n.translate('workflows.workflowSettingsFlyout.runNameHelp', {
+                defaultMessage:
+                  'Names each run in the executions list. Accepts a template, for example {template}.',
+                values: { template: '{{ event.host.name }}' },
+              })}
+              isInvalid={runNameTouched && runNameTooLong}
+              error={i18n.translate('workflows.workflowSettingsFlyout.runNameTooLong', {
+                defaultMessage: 'The run name can be at most {max} characters.',
+                values: { max: WORKFLOW_RUN_NAME_MAX_LENGTH },
+              })}
+            >
+              <EuiFieldText
+                fullWidth
+                compressed
+                value={runName}
+                onChange={(event) => setRunName(event.target.value)}
+                onBlur={handleRunNameBlur}
+                disabled={readOnly}
+                isInvalid={runNameTouched && runNameTooLong}
+                data-test-subj="workflowSettingsRunNameInput"
               />
             </EuiFormRow>
 
