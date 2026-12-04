@@ -56,9 +56,16 @@ const renderNewInvestigations = (initialProps: {
 describe('useNewInvestigations', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    // The store drops requests older than a week on every write; pin the clock to just after the
+    // fixtures' request so the outcome does not depend on the day the tests run.
+    jest.spyOn(Date, 'now').mockReturnValue(REQUESTED_AT + 60_000);
     (useKibana as jest.Mock).mockReturnValue({
       services: { http: { basePath: { get: () => BASE_PATH } } },
     });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it('marks a requested investigation new once it finishes, in its severity', () => {

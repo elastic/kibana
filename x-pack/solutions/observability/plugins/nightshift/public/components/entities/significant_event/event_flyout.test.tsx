@@ -14,6 +14,10 @@ import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { UseInvestigationResult } from '@kbn/investigation-output';
 import type { Investigation } from '@kbn/agentic-investigations-plugin/common';
 import { EventFlyout } from './event_flyout';
+import {
+  getRequestedInvestigationsStorageKey,
+  markInvestigationRequested,
+} from '../../../data/investigations/requested_investigations_store';
 import type { SignificantEventResponse } from '@kbn/significant-events-schema';
 
 const queryClient = new QueryClient({
@@ -603,6 +607,21 @@ describe('EventFlyout', () => {
         in_progress: false,
       })
     );
+  });
+
+  it('stops marking a finished investigation as new once it is opened from the card', () => {
+    window.localStorage.clear();
+    const now = Date.now();
+    markInvestigationRequested('', 'conv-1', now - 60_000);
+    mockSubjectInvestigation.mockReturnValue({
+      id: 'conv-1',
+      in_progress: false,
+      updated_at: new Date(now).toISOString(),
+    });
+    renderFlyout();
+
+    fireEvent.click(screen.getByTestId('nightshiftEventInvestigationCard'));
+    expect(window.localStorage.getItem(getRequestedInvestigationsStorageKey(''))).toBeNull();
   });
 
   it('renders an unavailable investigation as a non-interactive card', () => {

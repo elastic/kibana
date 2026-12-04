@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useSyncExternalStore } from 'react';
+import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
 
 /**
  * An investigation the user started from this browser, kept until they view its result. It is
@@ -133,6 +134,32 @@ export const markRequestedInvestigationsRunning = (basePath: string, ids: string
   write(key, (entries) =>
     entries.map((entry) => (pending.has(entry.id) ? { ...entry, seenRunning: true } : entry))
   );
+};
+
+/**
+ * Finished, and finished after the request: either the list showed it running since, or it
+ * changed after the request (it finished while the homepage was not polling). A follow-up of an
+ * already finished investigation is neither until its new run is recorded.
+ */
+export const hasFinishedSinceRequest = (
+  { in_progress: inProgress, updated_at: updatedAt }: InvestigationSummary,
+  { requestedAt, seenRunning }: RequestedInvestigation
+): boolean => !inProgress && (seenRunning === true || Date.parse(updatedAt) > requestedAt);
+
+/**
+ * Forgets a requested investigation the user opened outside the homepage list, if its result is
+ * there already. Opening it while it still runs does not count.
+ */
+export const clearRequestedInvestigationIfFinished = (
+  basePath: string,
+  investigation: InvestigationSummary
+): void => {
+  const request = getSnapshot(getRequestedInvestigationsStorageKey(basePath)).find(
+    ({ id }) => id === investigation.id
+  );
+  if (request != null && hasFinishedSinceRequest(investigation, request)) {
+    clearRequestedInvestigation(basePath, investigation.id);
+  }
 };
 
 /** Forgets a requested investigation once the user has viewed its result. */

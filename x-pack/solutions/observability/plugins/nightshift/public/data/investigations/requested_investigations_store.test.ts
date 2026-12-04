@@ -6,8 +6,10 @@
  */
 
 import { act, renderHook } from '@testing-library/react';
+import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
 import {
   clearRequestedInvestigation,
+  clearRequestedInvestigationIfFinished,
   getRequestedInvestigationsStorageKey,
   markInvestigationRequested,
   markRequestedInvestigationsRunning,
@@ -65,6 +67,29 @@ describe('requested investigations store', () => {
     clearRequestedInvestigation(BASE_PATH, 'inv-2');
 
     expect(readStored()).toEqual([{ id: 'inv-1', requestedAt: now, seenRunning: true }]);
+  });
+
+  it('clears a request opened elsewhere only once its result is there', () => {
+    const now = Date.now();
+    const summary = (id: string, inProgress: boolean, updatedAt: number) =>
+      ({
+        id,
+        in_progress: inProgress,
+        updated_at: new Date(updatedAt).toISOString(),
+      }) as InvestigationSummary;
+    markInvestigationRequested(BASE_PATH, 'running', now);
+    markInvestigationRequested(BASE_PATH, 'stale', now);
+    markInvestigationRequested(BASE_PATH, 'finished', now);
+
+    clearRequestedInvestigationIfFinished(BASE_PATH, summary('running', true, now + 1_000));
+    // Finished before the request: the follow-up's run is not recorded yet.
+    clearRequestedInvestigationIfFinished(BASE_PATH, summary('stale', false, now - 1_000));
+    clearRequestedInvestigationIfFinished(BASE_PATH, summary('finished', false, now + 1_000));
+
+    expect(readStored()).toEqual([
+      { id: 'running', requestedAt: now },
+      { id: 'stale', requestedAt: now },
+    ]);
   });
 
   it('ignores a malformed stored value', () => {

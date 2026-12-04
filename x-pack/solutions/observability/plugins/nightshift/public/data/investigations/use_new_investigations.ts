@@ -7,13 +7,12 @@
 
 import { useEffect, useMemo } from 'react';
 import type { Severity } from '@kbn/nightshift-investigations-plugin/common';
-import type { InvestigationSummary } from '@kbn/agentic-investigations-plugin/common';
 import { SEVERITY_OPTIONS } from '@kbn/significant-events-schema';
 import { useKibana } from '../../hooks/use_kibana';
 import {
   clearRequestedInvestigation,
+  hasFinishedSinceRequest,
   markRequestedInvestigationsRunning,
-  type RequestedInvestigation,
   useRequestedInvestigations,
 } from './requested_investigations_store';
 import type { InvestigationSectionState } from './use_investigation_sections';
@@ -24,16 +23,6 @@ export interface NewInvestigationsResult {
   /** How many of them each severity section lists. */
   newSeverityCounts: Readonly<Record<Severity, number>>;
 }
-
-/**
- * Finished, and finished after the request: either the list showed it running since, or it
- * changed after the request (it finished while the homepage was not polling). A follow-up of an
- * already finished investigation is neither until its new run is recorded.
- */
-const hasFinishedSinceRequest = (
-  { in_progress: inProgress, updated_at: updatedAt }: InvestigationSummary,
-  { requestedAt, seenRunning }: RequestedInvestigation
-): boolean => !inProgress && (seenRunning === true || Date.parse(updatedAt) > requestedAt);
 
 const isSeverity = (id: string): id is Severity =>
   SEVERITY_OPTIONS.some((severity) => severity === id);
