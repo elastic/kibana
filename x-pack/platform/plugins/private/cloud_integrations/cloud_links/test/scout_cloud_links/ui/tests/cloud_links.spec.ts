@@ -63,13 +63,7 @@ test.describe('Cloud Links integration', { tag: tags.stateful.classic }, () => {
     expect(await pageObjects.cloudLinks.isManageDeploymentLinkVisible()).toBe(true);
   });
 
-  test('user menu shows cloud profile links', async ({ browserAuth, page, pageObjects }) => {
-    // Stub the UIAM answer so billing links show regardless of how the test user was provisioned.
-    await page.route('**/internal/cloud/organization_access', (route) =>
-      route.fulfill({
-        json: { access: { canViewBillingDetails: true, canInviteOrganizationMembers: true } },
-      })
-    );
+  test('user menu shows cloud profile links', async ({ browserAuth, pageObjects }) => {
     await browserAuth.loginAsAdmin();
     await pageObjects.home.goto();
 

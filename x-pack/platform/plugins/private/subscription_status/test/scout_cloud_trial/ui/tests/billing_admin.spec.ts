@@ -13,13 +13,7 @@ test.describe(
   { tag: ['@local-serverless-search'] },
   () => {
     test.beforeEach(async ({ browserAuth, page }) => {
-      // Stub the UIAM answer so billing links show regardless of how the test user was provisioned.
-      await page.route('**/internal/cloud/organization_access', (route) =>
-        route.fulfill({
-          json: { access: { canViewBillingDetails: true, canInviteOrganizationMembers: true } },
-        })
-      );
-      await browserAuth.loginAsAdmin();
+      await browserAuth.loginAs('viewer', { organizationRoles: ['billing-admin'] });
       await page.gotoApp('management');
     });
 
