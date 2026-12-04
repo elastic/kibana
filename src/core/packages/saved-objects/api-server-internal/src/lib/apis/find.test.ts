@@ -198,8 +198,8 @@ describe('find', () => {
           expect(client.search.mock.calls[0][0]?.aggs).toEqual(aggs);
         });
 
-        it('sends any other top-level aggs shape as calls without the mark do', async () => {
-          const aggs = 5 as unknown as SavedObjectsFindOptions['aggs'];
+        it.each([5, '', 0, null])('sends aggs %p as calls without the mark do', async (value) => {
+          const aggs = value as unknown as SavedObjectsFindOptions['aggs'];
           await findSuccess(client, repository, { type, aggs });
           client.search.mockResponseOnce(generateIndexPatternSearchResults());
           await repository.find({ type, aggs }, restricting);
