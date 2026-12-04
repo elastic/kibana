@@ -72507,7 +72507,6 @@
     "xpack.synthetics.server.monitors.invalidAuthConfigurationError": "监测器的身份验证配置无效",
     "xpack.synthetics.server.monitors.invalidConfigurationError": "由于配置无效，无法保存或更新监测。",
     "xpack.synthetics.server.monitors.invalidKerberosConfigDetails": "Kerberos 要求 config_path（Agent 上的文件）和 krb5_conf（内联的 krb5.conf 内容）二者中必须且只能有一个。",
-    "xpack.synthetics.server.monitors.invalidKerberosHostFilePublicLocationDetails": "Kerberos 主机文件设置 (config_path 或 keytab) 仅支持在私有位置使用。在公共位置使用内联 krb5_conf，或在私有位置使用 keytab 身份验证。",
     "xpack.synthetics.server.monitors.invalidKerberosKeytabCredentialsDetails": "Kerberos keytab 身份验证需要同时提供用户名和 keytab 路径。",
     "xpack.synthetics.server.monitors.invalidKerberosPasswordCredentialsDetails": "Kerberos 密码身份验证需要同时提供用户名和密码。",
     "xpack.synthetics.server.monitors.invalidNtlmCredentialsDetails": "NTLM 身份验证需要同时提供用户名和密码。",
