@@ -1709,7 +1709,8 @@ export class WorkflowsManagementApi {
   /**
    * Claims the waiting HITL step before scheduling the resume so every resume
    * channel shares the same audit stamp and first-writer-wins guard.
-   * `fastResume` is for callers whose user waits on the outcome; see the engine's option.
+   * `fastResume` is for callers whose user waits on the outcome; see the engine's option. It also
+   * refreshes the claim immediately instead of waiting for the next scheduled refresh.
    */
   public async resumeWorkflowExecution(
     executionId: string,
@@ -1741,7 +1742,8 @@ export class WorkflowsManagementApi {
         executionId,
         request,
         channel,
-        spaceId
+        spaceId,
+        options?.fastResume === true ? { refreshImmediately: true } : undefined
       );
       if (!claim) {
         throw new WorkflowExecutionInvalidStatusError(
