@@ -14,6 +14,8 @@ import { mapConcurrently } from './map_concurrently';
 
 // Reference pages are small; a few at a time keeps a large API group quick without hammering the docs host.
 const CONCURRENCY = 8;
+// Sources select pages by prefix; this stops an index from fanning out into unbounded fetches.
+const MAX_PAGES = 500;
 
 export interface LoadMarkdownReferenceOptions {
   readonly format: MarkdownSourceFormat;
@@ -54,6 +56,11 @@ export const loadMarkdownReference = async ({
       : links.filter((link) => prefixes.some(({ href }) => link.startsWith(href)));
   if (selected.length === 0) {
     throw new Error(`${url} links to no Markdown page`);
+  }
+  if (selected.length > MAX_PAGES) {
+    throw new Error(
+      `${url} links to ${selected.length} Markdown pages, more than ${MAX_PAGES}; narrow them with "pages"`
+    );
   }
   const fetched = await mapConcurrently(
     selected,

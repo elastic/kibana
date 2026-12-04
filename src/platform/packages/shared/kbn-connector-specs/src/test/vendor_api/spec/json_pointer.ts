@@ -28,10 +28,28 @@ export const toPointer = (tokens: readonly string[]): string =>
 export const localRefToPointer = (ref: string): string | undefined =>
   ref.startsWith('#') ? decodeURIComponent(ref.slice(1)) : undefined;
 
+// Own properties only: a vendor spec's `__proto__` or `constructor` key is data, never the
+// object's prototype.
+const ownValue = (node: JsonObject, token: string): unknown =>
+  Object.hasOwn(node, token) ? node[token] : undefined;
+
+const setOwnValue = (node: JsonObject, token: string, value: unknown): void => {
+  Object.defineProperty(node, token, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+};
+
 export const getAtTokens = (document: unknown, tokens: readonly string[]): unknown =>
   tokens.reduce<unknown>(
     (node, token) =>
-      Array.isArray(node) ? node[Number(token)] : isJsonObject(node) ? node[token] : undefined,
+      Array.isArray(node)
+        ? node[Number(token)]
+        : isJsonObject(node)
+          ? ownValue(node, token)
+          : undefined,
     document
   );
 
@@ -79,11 +97,12 @@ export const resolvePathItem = (
 export const setAtTokens = (document: JsonObject, tokens: readonly string[], value: unknown) => {
   let node = document;
   for (const token of tokens.slice(0, -1)) {
-    const next = node[token];
-    node[token] = isJsonObject(next) ? next : {};
-    node = node[token] as JsonObject;
+    const next = ownValue(node, token);
+    const child: JsonObject = isJsonObject(next) ? next : {};
+    setOwnValue(node, token, child);
+    node = child;
   }
-  node[tokens[tokens.length - 1]] = value;
+  setOwnValue(node, tokens[tokens.length - 1], value);
 };
 
 /** Calls `visit` with every `$ref` string in a tree, depth first. */

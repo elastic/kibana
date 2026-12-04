@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { resolveLocalObject, resolveLocalRef } from './json_pointer';
+import type { JsonObject } from './json_pointer';
+import { getAtTokens, resolveLocalObject, resolveLocalRef, setAtTokens } from './json_pointer';
 
 const document = {
   components: {
@@ -56,5 +57,31 @@ describe('resolveLocalObject', () => {
   it('gives an empty object for what is not one', () => {
     expect(resolveLocalObject(document, { $ref: '#/components/schemas/Missing' })).toEqual({});
     expect(resolveLocalObject(document, ['a'])).toEqual({});
+  });
+});
+
+describe('reading and setting by pointer tokens', () => {
+  // As JSON.parse reads a vendor spec: `__proto__` is an ordinary key.
+  const parsed = (): JsonObject =>
+    JSON.parse('{"components":{"__proto__":{"polluted":{"type":"string"}}}}');
+
+  afterEach(() => {
+    expect(Object.prototype).not.toHaveProperty('polluted');
+  });
+
+  it("reads a spec's __proto__ key as data, and nothing inherited", () => {
+    expect(getAtTokens(parsed(), ['components', '__proto__', 'polluted'])).toEqual({
+      type: 'string',
+    });
+    expect(getAtTokens({}, ['constructor'])).toBeUndefined();
+  });
+
+  it('sets under a __proto__ key without touching any prototype', () => {
+    const projected: JsonObject = {};
+    setAtTokens(projected, ['components', '__proto__', 'polluted'], { type: 'string' });
+    expect(Object.keys(projected.components as JsonObject)).toEqual(['__proto__']);
+    expect(getAtTokens(projected, ['components', '__proto__', 'polluted'])).toEqual({
+      type: 'string',
+    });
   });
 });

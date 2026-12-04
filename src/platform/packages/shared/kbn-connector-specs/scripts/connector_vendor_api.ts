@@ -106,26 +106,49 @@ const writeJson = async (file: string, value: unknown): Promise<void> => {
   await fs.writeFile(file, `${JSON.stringify(value, null, 2)}\n`);
 };
 
-// The GitHub API allows 60 unauthenticated requests an hour per address, which a CI agent's shared
-// address can use up. `latest` pages there are read with the job's token; no other host gets it.
-const authorizationFor = (url: string): Record<string, string> => {
-  const token = process.env.GITHUB_TOKEN;
-  return token && new URL(url).hostname === 'api.github.com'
-    ? { authorization: `Bearer ${token}` }
-    : {};
+// Microsoft Graph's spec, the largest, is about 46 MB.
+const MAX_RESPONSE_BYTES = 256 * 1024 * 1024;
+
+const readBounded = async (response: Response, url: string): Promise<string> => {
+  if (Number(response.headers.get('content-length')) > MAX_RESPONSE_BYTES) {
+    throw new Error(`${url} is larger than ${MAX_RESPONSE_BYTES} bytes`);
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of response.body ?? []) {
+    size += chunk.byteLength;
+    if (size > MAX_RESPONSE_BYTES) {
+      throw new Error(`${url} is larger than ${MAX_RESPONSE_BYTES} bytes`);
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
 };
 
-const fetchText = async (url: string): Promise<string> => {
+const fetchWith = async (url: string, headers: Record<string, string>): Promise<string> => {
   const deadline = timeoutSignal(FETCH_TIMEOUT_MS);
   try {
-    const response = await fetch(url, { signal: deadline, headers: authorizationFor(url) });
+    const response = await fetch(url, { signal: deadline, headers });
     if (!response.ok) {
       throw new Error(`${response.status} ${response.statusText}`);
     }
-    return response.text();
+    return await readBounded(response, url);
   } finally {
     deadline.dispose();
   }
+};
+
+// Specs choose the URLs this reads, through their `$ref`s, so it sends no credentials.
+const fetchText = (url: string): Promise<string> => fetchWith(url, {});
+
+// The GitHub API allows 60 unauthenticated requests an hour per address, which a CI agent's shared
+// address can use up. The `latest` pages manifests name there are read with the job's token.
+const fetchLatestPage = (url: string): Promise<string> => {
+  const token = process.env.GITHUB_TOKEN;
+  return fetchWith(
+    url,
+    token && new URL(url).hostname === 'api.github.com' ? { authorization: `Bearer ${token}` } : {}
+  );
 };
 
 run(
@@ -259,6 +282,7 @@ run(
             connector,
             directory,
             fetchText,
+            fetchLatestPage,
             now,
             log,
             // The connector's folder, for links in its issue

@@ -164,17 +164,26 @@ const JSON_HEADERS = { 'content-type': 'application/json' };
 // the same timers, and must still get the mock's answer first.
 const TIMER_SCALE = 100;
 
+let scaledRuns = 0;
+let unscaledSetTimeout: typeof setTimeout | undefined;
+
+// Runs that overlap share one patch, which the last to finish removes.
 const withScaledTimers = async <T>(run: () => Promise<T>): Promise<T> => {
-  const original = global.setTimeout;
-  global.setTimeout = ((
-    handler: (...args: unknown[]) => void,
-    delay?: number,
-    ...args: unknown[]
-  ) => original(handler, Math.ceil((delay ?? 0) / TIMER_SCALE), ...args)) as typeof setTimeout;
+  if (scaledRuns++ === 0) {
+    const original = global.setTimeout;
+    unscaledSetTimeout = original;
+    global.setTimeout = ((
+      handler: (...args: unknown[]) => void,
+      delay?: number,
+      ...args: unknown[]
+    ) => original(handler, Math.ceil((delay ?? 0) / TIMER_SCALE), ...args)) as typeof setTimeout;
+  }
   try {
     return await run();
   } finally {
-    global.setTimeout = original;
+    if (--scaledRuns === 0 && unscaledSetTimeout) {
+      global.setTimeout = unscaledSetTimeout;
+    }
   }
 };
 

@@ -309,6 +309,11 @@ export interface DetectDriftOptions {
   /** The connector's `vendor_api` folder, which is only read. */
   readonly directory: string;
   readonly fetchText: (url: string) => Promise<string>;
+  /**
+   * Reads the pages sources name in `latest`; defaults to `fetchText`. Specs choose the URLs
+   * `fetchText` reads, through their `$ref`s, so only this one may send credentials.
+   */
+  readonly fetchLatestPage?: (url: string) => Promise<string>;
   readonly now: () => Date;
   readonly log: VendorApiLog;
   /** Classifies spec changes; defaults to `oasdiff changelog`. */
@@ -820,13 +825,13 @@ const checkSources = async ({
   connector,
   manifest,
   loadError,
-  fetchText,
+  fetchLatestPage,
   log,
 }: {
   readonly connector: ConnectorSpec;
   readonly manifest: VendorApiManifest;
   readonly loadError: (source: ManifestSource) => Promise<string | undefined>;
-  readonly fetchText: (url: string) => Promise<string>;
+  readonly fetchLatestPage: (url: string) => Promise<string>;
   readonly log: VendorApiLog;
 }): Promise<SourceChecks> => {
   const checks = await Promise.all(
@@ -835,7 +840,7 @@ const checkSources = async ({
       const [error, newer] = await Promise.all([
         source.captured ? undefined : loadError(source),
         where
-          ? findNewerVersion({ url: source.url, latest: where }, fetchText).then(
+          ? findNewerVersion({ url: source.url, latest: where }, fetchLatestPage).then(
               (version) => ({ version }),
               (pageError: unknown) => ({ pageError: errorMessage(pageError) })
             )
@@ -918,6 +923,7 @@ export const detectDrift = async ({
   connector,
   directory,
   fetchText,
+  fetchLatestPage = fetchText,
   now,
   log,
   diff = createOasdiff(),
@@ -963,7 +969,7 @@ export const detectDrift = async ({
     connector,
     manifest,
     loadError,
-    fetchText: fetchOnce,
+    fetchLatestPage,
     log,
   });
   const { newerVersions } = sourceChecks;

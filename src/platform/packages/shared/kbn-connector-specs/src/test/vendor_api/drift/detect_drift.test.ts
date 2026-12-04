@@ -715,6 +715,15 @@ components:
         newerVersion: { current: 'v1', latest: 'v2' },
       });
     });
+
+    it('reads the latest page with fetchLatestPage only', async () => {
+      const fetchLatestPage = jest.fn(async () => 'see /v1/ and /v2/');
+
+      const { sources } = await detect({ fetchLatestPage });
+
+      expect(fetchLatestPage.mock.calls).toEqual([[RELEASES_URL]]);
+      expect(sources.extra).toMatchObject({ newerVersion: { current: 'v1', latest: 'v2' } });
+    });
   });
 
   describe('with a source at a fixed URL', () => {
