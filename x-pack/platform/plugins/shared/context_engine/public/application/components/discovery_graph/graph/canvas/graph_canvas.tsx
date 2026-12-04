@@ -5,53 +5,89 @@
  * 2.0.
  */
 
-import { COLOR_MODES_STANDARD, EuiProgress, useEuiTheme } from '@elastic/eui';
-import { css } from '@emotion/react';
-import { Controls, ReactFlow, type Edge } from '@xyflow/react';
+import {
+  COLOR_MODES_STANDARD,
+  EuiButtonIcon,
+  EuiFlexGroup,
+  EuiProgress,
+  EuiToolTip,
+  useEuiTheme,
+  type IconType,
+} from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import {
+  Background,
+  BackgroundVariant,
+  Panel,
+  ReactFlow,
+  useReactFlow,
+  type Edge,
+} from '@xyflow/react';
 // React Flow requires its base stylesheet for the pan/zoom viewport.
 import '@xyflow/react/dist/style.css';
 import React, { useCallback, useMemo } from 'react';
-import {
-  CANVAS_HEIGHT_OFFSET_PX,
-  CANVAS_MIN_HEIGHT_PX,
-  MAX_ZOOM,
-  MIN_ZOOM,
-  TRANSLATE_EXTENT,
-} from '../../constants';
+import { INITIAL_VIEWPORT, MAX_ZOOM, MIN_ZOOM, ZOOM_STEP_DURATION_MS } from '../../constants';
 import type { DiscoveryFocus, RenderedNode } from '../../types';
+import { LEVELS } from '../levels';
 import { CircleNode } from './circle_node';
+import { DiscoveryGraphFrame } from './discovery_graph_frame';
 import { DotNode } from './dot_node';
-import { toFlowNode } from './to_flow_node';
-import { FIT_VIEW_OPTIONS } from './use_camera';
-
+import { toFlowNode, type DiscoveryFlowNode } from './to_flow_node';
+import { useIsAtHome } from './use_is_at_home';
 const NODE_TYPES = { circle: CircleNode, dot: DotNode };
 const NO_EDGES: Edge[] = [];
-const INITIAL_FIT_VIEW_OPTIONS = { ...FIT_VIEW_OPTIONS, duration: 0 };
 
-const canvasContainerCss = css({
-  position: 'relative',
-  width: '100%',
-  height: `calc(100vh - ${CANVAS_HEIGHT_OFFSET_PX}px)`,
-  minHeight: CANVAS_MIN_HEIGHT_PX,
+const zoomInLabel = i18n.translate('xpack.contextEngine.discoveryGraph.zoomInLabel', {
+  defaultMessage: 'Zoom in',
 });
+const zoomOutLabel = i18n.translate('xpack.contextEngine.discoveryGraph.zoomOutLabel', {
+  defaultMessage: 'Zoom out',
+});
+const goUpLabel = i18n.translate('xpack.contextEngine.discoveryGraph.goUpLabel', {
+  defaultMessage: 'Back one level',
+});
+const homeLabel = i18n.translate('xpack.contextEngine.discoveryGraph.homeLabel', {
+  defaultMessage: 'Reset view',
+});
+
+interface ControlButtonProps {
+  label: string;
+  iconType: IconType;
+  onClick: () => void;
+  isDisabled?: boolean;
+  'data-test-subj': string;
+}
+
+const ControlButton = ({ label, ...props }: ControlButtonProps): React.ReactElement => (
+  <EuiToolTip content={label} disableScreenReaderOutput>
+    <EuiButtonIcon display="base" size="s" aria-label={label} {...props} />
+  </EuiToolTip>
+);
 
 export interface DiscoveryGraphCanvasProps {
   renderedNodes: readonly RenderedNode[];
   isLoading: boolean;
+  /** Whether a circle is focused, so there is a level to go back to. */
+  canFocusUp: boolean;
   onFocusChange: (focus: DiscoveryFocus) => void;
-  onFocusReset: () => void;
   /** Zooms out one level. */
   onFocusUp: () => void;
+  /** Floats at the top center of the canvas, so showing or hiding it never shifts the layout. */
+  notices?: React.ReactNode;
 }
 
 export const DiscoveryGraphCanvas = ({
   renderedNodes,
   isLoading,
+  canFocusUp,
   onFocusChange,
-  onFocusReset,
   onFocusUp,
+  notices,
 }: DiscoveryGraphCanvasProps): React.ReactElement => {
-  const { colorMode } = useEuiTheme();
+  const { colorMode, euiTheme } = useEuiTheme();
+  const { zoomIn, zoomOut } = useReactFlow();
+  const isAtHome = useIsAtHome();
+  const zoomOptions = { duration: ZOOM_STEP_DURATION_MS };
 
   const handlePaneClick = useCallback(
     (event: React.MouseEvent) => {
@@ -63,22 +99,22 @@ export const DiscoveryGraphCanvas = ({
     [onFocusUp]
   );
 
-  const onActivate = useCallback(
-    (id: string) => {
-      onFocusChange(id);
+  const flowNodes = useMemo(() => renderedNodes.map((node) => toFlowNode(node)), [renderedNodes]);
+
+  // Zoom into a clicked circle; containers (already on the focus path) and KIs do nothing.
+  const handleNodeClick = useCallback(
+    (_event: React.MouseEvent, { id, data }: DiscoveryFlowNode) => {
+      if (LEVELS[data.level].isFocusable && !data.isContainer) {
+        onFocusChange(id);
+      }
     },
     [onFocusChange]
-  );
-
-  const flowNodes = useMemo(
-    () => renderedNodes.map((renderedNode) => toFlowNode(renderedNode, onActivate)),
-    [onActivate, renderedNodes]
   );
 
   const reactFlowColorMode = colorMode === COLOR_MODES_STANDARD.dark ? 'dark' : 'light';
 
   return (
-    <div css={canvasContainerCss} data-test-subj="contextDiscoveryGraphCanvas">
+    <DiscoveryGraphFrame data-test-subj="contextDiscoveryGraphCanvas">
       {isLoading ? (
         <EuiProgress
           size="xs"
@@ -92,24 +128,57 @@ export const DiscoveryGraphCanvas = ({
         edges={NO_EDGES}
         nodeTypes={NODE_TYPES}
         colorMode={reactFlowColorMode}
-        fitView
-        fitViewOptions={INITIAL_FIT_VIEW_OPTIONS}
+        defaultViewport={INITIAL_VIEWPORT}
         minZoom={MIN_ZOOM}
         maxZoom={MAX_ZOOM}
-        translateExtent={TRANSLATE_EXTENT}
         nodesDraggable={false}
         nodesConnectable={false}
         nodesFocusable={false}
+        onlyRenderVisibleElements
         elementsSelectable={false}
+        // `selected` only marks the focused node; elevating it would cover its children.
+        elevateNodesOnSelect={false}
+        onNodeClick={handleNodeClick}
         onPaneClick={handlePaneClick}
         proOptions={{ hideAttribution: true }}
       >
-        <Controls
-          showInteractive={false}
-          fitViewOptions={FIT_VIEW_OPTIONS}
-          onFitView={onFocusReset}
+        <Background
+          variant={BackgroundVariant.Dots}
+          bgColor={euiTheme.colors.backgroundBaseSubdued}
+          color={euiTheme.colors.borderBasePlain}
         />
+        <Panel position="top-center">{notices}</Panel>
+        <Panel position="bottom-right">
+          <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
+            <ControlButton
+              iconType="magnifyPlus"
+              label={zoomInLabel}
+              onClick={() => zoomIn(zoomOptions)}
+              data-test-subj="contextDiscoveryGraphZoomIn"
+            />
+            <ControlButton
+              iconType="magnifyMinus"
+              label={zoomOutLabel}
+              onClick={() => zoomOut(zoomOptions)}
+              data-test-subj="contextDiscoveryGraphZoomOut"
+            />
+            <ControlButton
+              iconType="undo"
+              label={goUpLabel}
+              isDisabled={!canFocusUp}
+              onClick={onFocusUp}
+              data-test-subj="contextDiscoveryGraphGoUp"
+            />
+            <ControlButton
+              iconType="home"
+              label={homeLabel}
+              isDisabled={isAtHome}
+              onClick={() => onFocusChange(undefined)}
+              data-test-subj="contextDiscoveryGraphHome"
+            />
+          </EuiFlexGroup>
+        </Panel>
       </ReactFlow>
-    </div>
+    </DiscoveryGraphFrame>
   );
 };

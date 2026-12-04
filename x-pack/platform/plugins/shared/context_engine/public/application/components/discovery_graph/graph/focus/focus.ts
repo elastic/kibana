@@ -15,3 +15,12 @@ export const getFocusPath = (layout: DiscoveryLayout, focus: DiscoveryFocus): Di
   }
   return [...getFocusPath(layout, node.parentId), node];
 };
+
+/** Whether moving from `focus` to `next` goes back up the focus path (or to the whole graph). */
+export const isZoomingOut = (
+  layout: DiscoveryLayout,
+  focus: DiscoveryFocus,
+  next: DiscoveryFocus
+): boolean =>
+  focus !== undefined &&
+  (next === undefined || getFocusPath(layout, focus).some(({ id }) => id === next));

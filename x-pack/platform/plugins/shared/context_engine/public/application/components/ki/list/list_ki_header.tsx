@@ -5,61 +5,25 @@
  * 2.0.
  */
 
-import { EuiButtonGroup, EuiLink, EuiSkeletonTitle, EuiText, useEuiTheme } from '@elastic/eui';
+import { EuiLink, EuiSkeletonTitle, EuiText, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { getEbtProps } from '@kbn/ebt-click';
-import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import React, { useMemo } from 'react';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../../common/telemetry';
-
-export type ListKiViewMode = 'list' | 'graph';
+import type { KiViewMode } from '../ki_view_mode_toggle';
+import { KiViewModeToggle } from '../ki_view_mode_toggle';
 
 interface ListKiHeaderProps {
-  /** Documents that match the status and search filters. Omitted in graph mode. */
+  /** Documents that match the status and search filters. */
   total?: number;
   /** True only before the first data arrives. */
   isLoading?: boolean;
   hasError?: boolean;
   discoverHref?: string;
-  viewMode: ListKiViewMode;
-  onViewModeChange: (viewMode: ListKiViewMode) => void;
+  viewMode: KiViewMode;
+  onViewModeChange: (viewMode: KiViewMode) => void;
 }
-
-const parseListKiViewMode = (id: string): ListKiViewMode | undefined => {
-  if (id === 'list') {
-    return 'list';
-  }
-  if (id === 'graph') {
-    return 'graph';
-  }
-  return undefined;
-};
-
-const viewModeOptions = [
-  {
-    id: 'list',
-    label: i18n.translate('xpack.contextEngine.aiIndexDetail.listKi.viewMode.list', {
-      defaultMessage: 'List',
-    }),
-    'data-test-subj': 'contextListKiViewMode-list',
-    ...getEbtProps({
-      element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageListKiPanel,
-      action: CONTEXT_ENGINE_UI_EBT.action.listKi.VIEW_MODE_LIST,
-    }),
-  },
-  {
-    id: 'graph',
-    label: i18n.translate('xpack.contextEngine.aiIndexDetail.listKi.viewMode.graph', {
-      defaultMessage: 'Graph',
-    }),
-    'data-test-subj': 'contextListKiViewMode-graph',
-    ...getEbtProps({
-      element: CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageListKiPanel,
-      action: CONTEXT_ENGINE_UI_EBT.action.listKi.VIEW_MODE_GRAPH,
-    }),
-  },
-];
 
 /** The row above the tiles: count, Discover link and the List/Graph toggle. */
 export const ListKiHeader = ({
@@ -132,21 +96,7 @@ export const ListKiHeader = ({
         </EuiLink>
       ) : null}
       <div css={styles.viewMode}>
-        <EuiButtonGroup
-          legend={i18n.translate('xpack.contextEngine.aiIndexDetail.listKi.viewMode.legend', {
-            defaultMessage: 'Show the Knowledge documents as',
-          })}
-          options={viewModeOptions}
-          idSelected={viewMode}
-          onChange={(id) => {
-            const nextMode = parseListKiViewMode(id);
-            if (nextMode !== undefined) {
-              onViewModeChange(nextMode);
-            }
-          }}
-          buttonSize="s"
-          data-test-subj="contextListKiViewMode"
-        />
+        <KiViewModeToggle viewMode={viewMode} onViewModeChange={onViewModeChange} />
       </div>
     </div>
   );

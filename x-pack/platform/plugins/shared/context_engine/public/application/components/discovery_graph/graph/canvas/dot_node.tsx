@@ -5,36 +5,34 @@
  * 2.0.
  */
 
-import { EuiTextTruncate, useEuiTheme } from '@elastic/eui';
+import { EuiFlexGroup, EuiTextTruncate, useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
 import type { NodeProps } from '@xyflow/react';
 import React, { memo } from 'react';
 import { DOT_SIZE_RATIO, LABEL_FONT_RATIO } from '../../constants';
 import { LEVELS } from '../levels';
 import type { DiscoveryFlowNode } from './to_flow_node';
+import { useShowLabel } from './use_show_label';
 
 const DotNodeComponent = ({ data }: NodeProps<DiscoveryFlowNode>): React.ReactElement => {
   const { euiTheme } = useEuiTheme();
   const { level, label, r } = data;
+  const labelFontSize = r * LABEL_FONT_RATIO;
+  const showLabel = useShowLabel(labelFontSize);
 
   return (
-    <div
+    <EuiFlexGroup
       role="img"
       aria-label={label}
-      // The native tooltip shows the full title.
-      title={label}
-      css={css({
-        width: '100%',
-        height: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        color: euiTheme.colors.text,
-        // React Flow sets `pointer-events: none` on nodes that are not selectable or draggable.
-        // Catching the click here keeps it from reaching the pane, which zooms out.
-        pointerEvents: 'auto',
-      })}
+      // Without a visible label, hovering the dot still tells what it is.
+      title={showLabel ? undefined : label}
+      direction="column"
+      alignItems="center"
+      justifyContent="center"
+      gutterSize="none"
+      responsive={false}
+      // Catching the click here keeps it from reaching the pane, which zooms out.
+      css={css({ width: '100%', height: '100%', pointerEvents: 'auto' })}
     >
       <div
         css={css({
@@ -45,10 +43,12 @@ const DotNodeComponent = ({ data }: NodeProps<DiscoveryFlowNode>): React.ReactEl
           backgroundColor: LEVELS[level].getColor(euiTheme),
         })}
       />
-      <div aria-hidden="true" style={{ fontSize: r * LABEL_FONT_RATIO }}>
-        <EuiTextTruncate text={label} width={2 * r} />
-      </div>
-    </div>
+      {showLabel ? (
+        <div aria-hidden="true" style={{ fontSize: labelFontSize }}>
+          <EuiTextTruncate text={label} width={2 * r} />
+        </div>
+      ) : null}
+    </EuiFlexGroup>
   );
 };
 

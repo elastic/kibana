@@ -8,7 +8,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import React from 'react';
-import type { ListKiViewMode } from './list_ki_header';
+import type { KiViewMode } from '../ki_view_mode_toggle';
 import { ListKiHeader } from './list_ki_header';
 
 const DISCOVER_URL = 'http://localhost/app/discover';
@@ -21,8 +21,8 @@ const renderHeader = ({
 }: {
   isLoading?: boolean;
   hasError?: boolean;
-  viewMode?: ListKiViewMode;
-  onViewModeChange?: (viewMode: ListKiViewMode) => void;
+  viewMode?: KiViewMode;
+  onViewModeChange?: (viewMode: KiViewMode) => void;
 } = {}) =>
   render(
     <I18nProvider>

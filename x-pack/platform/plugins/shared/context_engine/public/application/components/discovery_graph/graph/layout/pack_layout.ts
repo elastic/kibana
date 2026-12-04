@@ -8,8 +8,14 @@
 import { hierarchy, pack } from 'd3-hierarchy';
 import type { KiTypeCount } from '../../../../../../common/http_api/ai_indices';
 import type { KiListItem } from '../../../../../../common/http_api/knowledge_indicators';
-import { KI_MAX_RADIUS_RATIO, PACK_PADDING, WORLD_SIZE } from '../../constants';
-import { getNodeId } from '../../helpers';
+import {
+  KI_MAX_RADIUS_RATIO,
+  KI_PACK_WEIGHT_MIN,
+  KI_PACK_WEIGHT_SPREAD,
+  PACK_PADDING,
+  WORLD_SIZE,
+} from '../../constants';
+import { getBoundingBoxOrigin, getNodeId, hashToUnit } from '../../helpers';
 import type { DiscoveryLayout, DiscoveryNode } from '../../types';
 import { getGroupForType, GROUPS } from '../levels';
 
@@ -18,7 +24,8 @@ type NodeInfo = Omit<DiscoveryNode, 'cx' | 'cy' | 'r'>;
 interface PackDatum {
   /** Missing on the invisible root. */
   info?: NodeInfo;
-  value: number;
+  /** Only leaves need one; parents get the sum of their children. */
+  value?: number;
   children?: PackDatum[];
 }
 
@@ -27,98 +34,86 @@ const packNodes = (root: PackDatum, size: number, padding: number): DiscoveryNod
     .size([size, size])
     .padding(padding)(
       hierarchy(root)
-        .sum(({ value }) => value)
+        .sum(({ value = 0 }) => value)
         .sort((a, b) => (b.value ?? 0) - (a.value ?? 0))
     )
     .descendants()
     .flatMap(({ data: { info }, x, y, r }) => (info ? [{ ...info, cx: x, cy: y, r }] : []));
 
-/** Deterministic pseudo-random number in [0, 1) derived from a string. */
-const hashToUnit = (text: string): number => {
-  let hash = 0;
-  for (let i = 0; i < text.length; i++) {
-    hash = (hash * 31 + text.charCodeAt(i)) % 2147483647;
-  }
-  const scrambled = Math.sin(hash) * 10000;
-  return scrambled - Math.floor(scrambled);
+const TypeToPackDatum = (
+  { type, count }: KiTypeCount,
+  groupPrefix: string,
+  parentId: string
+): PackDatum => ({
+  info: {
+    id: getNodeId('type', type),
+    level: 'type',
+    key: type,
+    label: type.slice(groupPrefix.length),
+    count,
+    parentId,
+  },
+  // sqrt so one huge type doesn't shrink all the others
+  value: Math.sqrt(count),
+});
+
+const kiToPackDatum = (ki: KiListItem, parentId: string): PackDatum => {
+  const key = `${ki.index}:${ki.id}`;
+  return {
+    info: {
+      id: getNodeId('ki', key),
+      level: 'ki',
+      key,
+      label: ki.title ?? ki.id,
+      parentId,
+    },
+    value: KI_PACK_WEIGHT_MIN + KI_PACK_WEIGHT_SPREAD * hashToUnit(key),
+  };
 };
 
-export const packTypeLayout = (types: KiTypeCount[], size = WORLD_SIZE): DiscoveryLayout => {
-  const groups = GROUPS.flatMap((group) => {
-    const groupTypes = types.filter((item) => getGroupForType(item.type)?.id === group.id);
+/** Moves a node to a stable random spot inside its cell, with the given radius. */
+const scatterInCell = (cell: DiscoveryNode, r: number): DiscoveryNode => {
+  const angle = 2 * Math.PI * hashToUnit(`${cell.key}:angle`);
+  const distance = (cell.r - r) * hashToUnit(`${cell.key}:distance`);
+  return {
+    ...cell,
+    cx: cell.cx + distance * Math.cos(angle),
+    cy: cell.cy + distance * Math.sin(angle),
+    r,
+  };
+};
+
+export const packTypeLayout = (types: KiTypeCount[]): DiscoveryLayout => {
+  const groups = GROUPS.flatMap(({ id, prefix, getLabel }) => {
+    const groupTypes = types.filter((item) => getGroupForType(item.type)?.id === id);
     if (groupTypes.length === 0) {
       return [];
     }
     const info: NodeInfo = {
-      id: getNodeId('group', group.id),
+      id: getNodeId('group', id),
       level: 'group',
-      key: group.id,
-      label: group.getLabel(),
+      key: id,
+      label: getLabel(),
       count: groupTypes.reduce((sum, { count }) => sum + count, 0),
     };
-    return [
-      {
-        info,
-        value: 0,
-        children: groupTypes.map(({ type, count }) => ({
-          info: {
-            id: getNodeId('type', type),
-            level: 'type' as const,
-            key: type,
-            label: type.slice(group.prefix.length),
-            count,
-            parentId: info.id,
-          },
-          // sqrt so one huge type doesn't shrink all the others
-          value: Math.sqrt(count),
-        })),
-      },
-    ];
+    return [{ info, children: groupTypes.map((item) => TypeToPackDatum(item, prefix, info.id)) }];
   });
 
-  const nodes = packNodes({ value: 0, children: groups }, size, PACK_PADDING);
+  const nodes = packNodes({ children: groups }, WORLD_SIZE, PACK_PADDING);
 
   return { nodes, byId: new Map(nodes.map((node) => [node.id, node])) };
 };
 
 export const packKiLayout = (typeNode: DiscoveryNode, kis: KiListItem[]): DiscoveryNode[] => {
-  const { id, cx, cy, r } = typeNode;
-  const root: PackDatum = {
-    value: 0,
-    children: kis.map((ki) => {
-      const key = `${ki.index}:${ki.id}`;
-      return {
-        info: {
-          id: getNodeId('ki', key),
-          level: 'ki',
-          key,
-          label: ki.title ?? ki.id,
-          parentId: id,
-        },
-        // Equal values pack into a rigid grid. A stable per-KI variation makes it look organic.
-        value: 0.3 + 1.4 * hashToUnit(key),
-      };
-    }),
-  };
+  const { id, r } = typeNode;
+  const { x, y } = getBoundingBoxOrigin(typeNode);
 
   // The pack fills a square of the type's size; shift it onto the type circle.
-  const cells = packNodes(root, 2 * r, 0).map((node) => ({
-    ...node,
-    cx: cx - r + node.cx,
-    cy: cy - r + node.cy,
-  }));
+  const cells = packNodes({ children: kis.map((ki) => kiToPackDatum(ki, id)) }, 2 * r, 0).map(
+    (node) => ({ ...node, cx: x + node.cx, cy: y + node.cy })
+  );
 
-  // Every KI gets the same size (capped so a lone KI isn't huge), placed at a stable random spot
-  // inside its own cell.
+  // Every KI gets the same size, capped so a lone KI isn't huge.
   const kiR = Math.min(r * KI_MAX_RADIUS_RATIO, ...cells.map((cell) => cell.r));
-  return cells.map((cell) => {
-    const angle = 2 * Math.PI * hashToUnit(`${cell.key}:angle`);
-    const distance = (cell.r - kiR) * hashToUnit(`${cell.key}:distance`);
-    return {
-      ...cell,
-      cx: cell.cx + distance * Math.cos(angle),
-      cy: cell.cy + distance * Math.sin(angle),
-      r: kiR,
-    };
-  });
+  return cells.map((cell) => scatterInCell(cell, kiR));
 };

@@ -7,7 +7,13 @@
 
 import { useReactFlow, type FitViewOptions } from '@xyflow/react';
 import { useCallback } from 'react';
-import { CAMERA_DURATION_MS, FIT_PADDING, MAX_ZOOM, MIN_ZOOM } from '../../constants';
+import {
+  CAMERA_DURATION_MS,
+  FIT_PADDING,
+  INITIAL_VIEWPORT,
+  MAX_ZOOM,
+  MIN_ZOOM,
+} from '../../constants';
 import type { DiscoveryFocus } from '../../types';
 
 export const FIT_VIEW_OPTIONS: FitViewOptions = {
@@ -19,16 +25,22 @@ export const FIT_VIEW_OPTIONS: FitViewOptions = {
 };
 
 export const useDiscoveryCamera = () => {
-  const { fitView } = useReactFlow();
+  const { fitView, setViewport } = useReactFlow();
+
+  const resetViewport = useCallback(
+    () => setViewport(INITIAL_VIEWPORT, { duration: CAMERA_DURATION_MS, interpolate: 'smooth' }),
+    [setViewport]
+  );
 
   const flyToFocus = useCallback(
     (focus: DiscoveryFocus) => {
-      fitView({
-        ...FIT_VIEW_OPTIONS,
-        ...(focus === undefined ? {} : { nodes: [{ id: focus }] }),
-      });
+      if (focus === undefined) {
+        resetViewport();
+        return;
+      }
+      fitView({ ...FIT_VIEW_OPTIONS, nodes: [{ id: focus }] });
     },
-    [fitView]
+    [fitView, resetViewport]
   );
 
   return { flyToFocus };

@@ -10,7 +10,7 @@ import type { GetAiIndexResponse } from '../../../../../common/http_api/ai_indic
 import { KiViewer } from '../view/ki_viewer';
 import { ListKiBody } from './list_ki_body';
 import { ListKiFiltersRow } from './list_ki_filters_row';
-import type { ListKiViewMode } from './list_ki_header';
+import type { KiViewMode } from '../ki_view_mode_toggle';
 import { ListKiHeader } from './list_ki_header';
 import { ListKiTypeTiles } from './list_ki_type_tiles';
 import { useListKiPanel } from './use_list_ki_panel';
@@ -18,8 +18,8 @@ import { useListKiPanel } from './use_list_ki_panel';
 interface ListKiViewProps {
   aiIndex: GetAiIndexResponse;
   discoverHref?: string;
-  viewMode: ListKiViewMode;
-  onViewModeChange: (viewMode: ListKiViewMode) => void;
+  viewMode: KiViewMode;
+  onViewModeChange: (viewMode: KiViewMode) => void;
 }
 
 /** List-mode Knowledge documents UI: header, tiles, filters, and grouped list. */

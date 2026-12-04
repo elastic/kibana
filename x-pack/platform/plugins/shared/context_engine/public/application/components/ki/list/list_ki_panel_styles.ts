@@ -21,9 +21,6 @@ export const useListKiPanelStyles = () => {
 
   return useMemo(
     () => ({
-      panel: css({
-        borderRadius: euiTheme.border.radius.panel,
-      }),
       split: css({
         display: 'grid',
         gridTemplateColumns: 'minmax(300px, 380px) minmax(0, 1fr)',

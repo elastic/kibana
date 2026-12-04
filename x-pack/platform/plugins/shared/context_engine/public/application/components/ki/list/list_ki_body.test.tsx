@@ -10,7 +10,7 @@ import React, { useState } from 'react';
 import { listKiTestAiIndex, renderListKiWithProviders } from './test_helpers';
 import { ListKiBody } from './list_ki_body';
 import type { ListKiGroup } from './list_ki_groups_helpers';
-import { ListKiPanel } from './list_ki_panel';
+import { KnowledgeDocumentsPanel } from '../knowledge_documents_panel';
 
 const mockUseListKiGroups = jest.fn();
 
@@ -40,14 +40,14 @@ describe('ListKiBody', () => {
 
   it('shows loading skeleton on first load', () => {
     mockUseListKiGroups.mockReturnValue(groupsResult({ isLoading: true, isFetching: true }));
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
     expect(screen.getByTestId('contextListKiLoading')).toBeInTheDocument();
     expect(screen.queryByTestId('contextListKiList')).not.toBeInTheDocument();
   });
 
   it('shows error state', () => {
     mockUseListKiGroups.mockReturnValue(groupsResult({ error: new Error('boom') }));
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
     expect(screen.getByTestId('contextListKiError')).toHaveTextContent(
       'Unable to load Knowledge documents.'
     );
@@ -67,13 +67,13 @@ describe('ListKiBody', () => {
         isFetching: true,
       })
     );
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
     expect(screen.getByTestId('contextListKiList')).toHaveAttribute('aria-busy', 'true');
   });
 
   it('shows empty state without filters', () => {
     mockUseListKiGroups.mockReturnValue(groupsResult());
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
     expect(screen.getByTestId('contextListKiEmpty')).toBeInTheDocument();
     expect(screen.getByTestId('contextListKiSearchBox')).toBeInTheDocument();
     expect(screen.queryByTestId('contextListKiTiles')).not.toBeInTheDocument();
@@ -82,7 +82,7 @@ describe('ListKiBody', () => {
 
   it('shows "Nothing matches" with Clear filters when filters hide everything', () => {
     mockUseListKiGroups.mockReturnValue(groupsResult());
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
     fireEvent.change(screen.getByTestId('contextListKiStatusFilter'), {
       target: { value: 'deleted' },
     });

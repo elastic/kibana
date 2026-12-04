@@ -18,6 +18,8 @@ interface LevelConfig {
   shape: NodeShape;
   /** Whether a click zooms into nodes of this level. */
   isFocusable: boolean;
+  /** Children are drawn above their parent. */
+  zIndex: number;
   getColor: (euiTheme: EuiThemeComputed) => string;
 }
 
@@ -25,17 +27,20 @@ export const LEVELS: Record<LevelId, LevelConfig> = {
   group: {
     shape: 'circle',
     isFocusable: true,
-    getColor: (euiTheme) => euiTheme.colors.primary,
+    zIndex: 1,
+    getColor: (euiTheme) => euiTheme.colors.backgroundLightAccent,
   },
   type: {
     shape: 'circle',
     isFocusable: true,
-    getColor: (euiTheme) => euiTheme.colors.darkShade,
+    zIndex: 2,
+    getColor: (euiTheme) => euiTheme.colors.backgroundLightAccent,
   },
   ki: {
     shape: 'dot',
     isFocusable: false,
-    getColor: (euiTheme) => euiTheme.colors.success,
+    zIndex: 3,
+    getColor: (euiTheme) => euiTheme.colors.backgroundLightDanger,
   },
 };
 

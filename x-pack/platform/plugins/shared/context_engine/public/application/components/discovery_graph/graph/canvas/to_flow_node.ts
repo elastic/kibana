@@ -6,6 +6,7 @@
  */
 
 import type { Node } from '@xyflow/react';
+import { getBoundingBoxOrigin } from '../../helpers';
 import type { RenderedNode } from '../../types';
 import { LEVELS, type LevelId, type NodeShape } from '../levels';
 
@@ -16,30 +17,28 @@ export interface DiscoveryNodeData extends Record<string, unknown> {
   count?: number;
   r: number;
   isContainer: boolean;
-  isSelected: boolean;
-  onActivate: (id: string) => void;
 }
 
 export type DiscoveryFlowNode = Node<DiscoveryNodeData, NodeShape>;
 
-/** Children are drawn above their parent. */
-const LEVEL_Z_INDEX: Record<LevelId, number> = { group: 1, type: 2, ki: 3 };
-
-export const toFlowNode = (
-  { node, isContainer, isSelected }: RenderedNode,
-  onActivate: (id: string) => void
-): DiscoveryFlowNode => {
+export const toFlowNode = ({ node, isContainer, isSelected }: RenderedNode): DiscoveryFlowNode => {
   const { id, level, cx, cy, r, label, count } = node;
+  const diameter = 2 * r;
   return {
     id,
     type: LEVELS[level].shape,
-    position: { x: cx - r, y: cy - r },
-    width: 2 * r,
-    height: 2 * r,
-    zIndex: LEVEL_Z_INDEX[level],
+    // The layout gives the circle centre; React Flow wants the top-left corner.
+    position: getBoundingBoxOrigin({ cx, cy, r }),
+    width: diameter,
+    height: diameter,
+    zIndex: LEVELS[level].zIndex,
     focusable: false,
     selectable: false,
     draggable: false,
-    data: { level, label, count, r, isContainer, isSelected, onActivate },
+    // The square wrapper must not catch clicks; the node shapes opt back in.
+    style: { pointerEvents: 'none' },
+    // The app's drill-down focus; React Flow's own selection is never applied.
+    selected: isSelected,
+    data: { level, label, count, r, isContainer },
   };
 };

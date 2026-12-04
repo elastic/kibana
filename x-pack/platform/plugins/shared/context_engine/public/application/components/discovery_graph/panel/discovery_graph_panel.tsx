@@ -5,36 +5,42 @@
  * 2.0.
  */
 
-import { EuiEmptyPrompt, EuiSkeletonRectangle } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
+import {
+  EuiEmptyPrompt,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiSkeletonRectangle,
+  EuiSpacer,
+} from '@elastic/eui';
+import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { ReactFlowProvider } from '@xyflow/react';
 import React, { useMemo } from 'react';
 import type { GetAiIndexResponse } from '../../../../../common/http_api/ai_indices';
 import { useKiTypeCounts } from '../../../hooks/use_ki_type_counts';
 import { getErrorMessage } from '../../../utils/get_error_message';
+import type { KiViewMode } from '../../ki/ki_view_mode_toggle';
+import { KiViewModeToggle } from '../../ki/ki_view_mode_toggle';
 import { DISCOVERY_GRAPH_TYPE_PATTERNS } from '../constants';
+import { DiscoveryGraphFrame } from '../graph/canvas/discovery_graph_frame';
 import { packTypeLayout } from '../graph/layout/pack_layout';
 import { DiscoveryGraphBody } from './discovery_graph_body';
 
-const emptyTitle = i18n.translate('xpack.contextEngine.discoveryGraph.emptyTitle', {
-  defaultMessage: 'No Knowledge document types yet',
-});
-
-const emptyBody = i18n.translate('xpack.contextEngine.discoveryGraph.emptyBody', {
-  defaultMessage: 'Dreamed types appear here once Knowledge documents exist.',
-});
-
-const loadErrorTitle = i18n.translate('xpack.contextEngine.discoveryGraph.loadErrorTitle', {
-  defaultMessage: 'Unable to load the discovery graph',
-});
-
 export interface DiscoveryGraphPanelProps {
   aiIndex: GetAiIndexResponse;
+  viewMode: KiViewMode;
+  onViewModeChange: (viewMode: KiViewMode) => void;
 }
 
 const DiscoveryGraphLoading = (): React.ReactElement => (
-  <EuiSkeletonRectangle width="100%" height={360} data-test-subj="contextDiscoveryGraphLoading" />
+  <DiscoveryGraphFrame>
+    <EuiSkeletonRectangle
+      width="100%"
+      height="100%"
+      borderRadius="none"
+      data-test-subj="contextDiscoveryGraphLoading"
+    />
+  </DiscoveryGraphFrame>
 );
 
 interface DiscoveryGraphTypeCountsErrorProps {
@@ -46,7 +52,12 @@ const DiscoveryGraphTypeCountsError = ({
 }: DiscoveryGraphTypeCountsErrorProps): React.ReactElement => (
   <KbnDangerCallout
     announceOnMount
-    title={loadErrorTitle}
+    title={
+      <FormattedMessage
+        id="xpack.contextEngine.discoveryGraph.loadErrorTitle"
+        defaultMessage="Unable to load the discovery graph"
+      />
+    }
     data-test-subj="contextDiscoveryGraphTypeCountsError"
   >
     {getErrorMessage(error)}
@@ -54,16 +65,38 @@ const DiscoveryGraphTypeCountsError = ({
 );
 
 const DiscoveryGraphEmpty = (): React.ReactElement => (
-  <EuiEmptyPrompt
-    iconType="graphApp"
-    titleSize="s"
-    title={<h3>{emptyTitle}</h3>}
-    body={<p>{emptyBody}</p>}
-    data-test-subj="contextDiscoveryGraphEmpty"
-  />
+  <DiscoveryGraphFrame>
+    <EuiFlexGroup alignItems="center" justifyContent="center" css={{ height: '100%' }}>
+      <EuiEmptyPrompt
+        iconType="graphApp"
+        titleSize="s"
+        title={
+          <h3>
+            <FormattedMessage
+              id="xpack.contextEngine.discoveryGraph.emptyTitle"
+              defaultMessage="No facts or entities yet"
+            />
+          </h3>
+        }
+        body={
+          <p>
+            <FormattedMessage
+              id="xpack.contextEngine.discoveryGraph.emptyBody"
+              defaultMessage="Dreamed types appear here once Knowledge documents exist."
+            />
+          </p>
+        }
+        data-test-subj="contextDiscoveryGraphEmpty"
+      />
+    </EuiFlexGroup>
+  </DiscoveryGraphFrame>
 );
 
-export const DiscoveryGraphPanel = ({ aiIndex }: DiscoveryGraphPanelProps): React.ReactElement => {
+export const DiscoveryGraphPanel = ({
+  aiIndex,
+  viewMode,
+  onViewModeChange,
+}: DiscoveryGraphPanelProps): React.ReactElement => {
   const {
     data: typeCountsData,
     isLoading: isTypeCountsLoading,
@@ -80,35 +113,35 @@ export const DiscoveryGraphPanel = ({ aiIndex }: DiscoveryGraphPanelProps): Reac
 
   const hasTypes = (typeCountsData?.types.length ?? 0) > 0;
 
-  if (isTypeCountsLoading) {
-    return (
-      <div data-test-subj="contextDiscoveryGraphPanel">
-        <DiscoveryGraphLoading />
-      </div>
-    );
-  }
+  const renderContent = (): React.ReactElement => {
+    if (isTypeCountsLoading) {
+      return <DiscoveryGraphLoading />;
+    }
 
-  if (typeCountsError) {
-    return (
-      <div data-test-subj="contextDiscoveryGraphPanel">
-        <DiscoveryGraphTypeCountsError error={typeCountsError} />
-      </div>
-    );
-  }
+    if (typeCountsError) {
+      return <DiscoveryGraphTypeCountsError error={typeCountsError} />;
+    }
 
-  if (!hasTypes) {
-    return (
-      <div data-test-subj="contextDiscoveryGraphPanel">
-        <DiscoveryGraphEmpty />
-      </div>
-    );
-  }
+    if (!hasTypes) {
+      return <DiscoveryGraphEmpty />;
+    }
 
-  return (
-    <div data-test-subj="contextDiscoveryGraphPanel">
+    return (
       <ReactFlowProvider>
         <DiscoveryGraphBody aiIndexId={aiIndex.id} layout={layout} />
       </ReactFlowProvider>
+    );
+  };
+
+  return (
+    <div data-test-subj="contextDiscoveryGraphPanel">
+      <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <KiViewModeToggle viewMode={viewMode} onViewModeChange={onViewModeChange} />
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      <EuiSpacer size="m" />
+      {renderContent()}
     </div>
   );
 };

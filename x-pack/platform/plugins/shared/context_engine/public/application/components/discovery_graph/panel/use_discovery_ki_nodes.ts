@@ -16,6 +16,8 @@ interface UseDiscoveryKiNodesResult {
   isPending: boolean;
   error: Error | undefined;
   total: number;
+  /** The focused type has more KIs than the page shows. */
+  isCapped: boolean;
 }
 
 export const useDiscoveryKiNodes = (
@@ -34,12 +36,10 @@ export const useDiscoveryKiNodes = (
   });
 
   const isPending = typeNode !== undefined && (isLoading || isPreviousData);
+  const isCapped = typeNode !== undefined && total > MAX_KI_PAGE_SIZE;
 
   const kiNodes = useMemo(() => {
-    if (typeNode === undefined) {
-      return [];
-    }
-    if (isPending) {
+    if (typeNode === undefined || isPending) {
       return [];
     }
     return packKiLayout(typeNode, kis);
@@ -50,5 +50,6 @@ export const useDiscoveryKiNodes = (
     isPending,
     error,
     total,
+    isCapped,
   };
 };

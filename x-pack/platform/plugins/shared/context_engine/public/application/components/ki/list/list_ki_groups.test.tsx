@@ -9,7 +9,7 @@ import { fireEvent, screen, within } from '@testing-library/react';
 import React from 'react';
 import type { KiGroup, KiListItem } from '../../../../../common/http_api/knowledge_indicators';
 import { listKiTestAiIndex, renderListKiWithProviders } from './test_helpers';
-import { ListKiPanel } from './list_ki_panel';
+import { KnowledgeDocumentsPanel } from '../knowledge_documents_panel';
 
 const mockUseListKi = jest.fn();
 const mockUseListKiByType = jest.fn();
@@ -102,7 +102,7 @@ describe('ListKiGroups', () => {
   });
 
   it('shows the groups biggest first, with the group total and its first rows', () => {
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
 
     const headers = screen.getAllByTestId('contextListKiGroupHeader');
     expect(headers.map((header) => header.textContent)).toEqual(['faq30', 'playbook1']);
@@ -115,7 +115,7 @@ describe('ListKiGroups', () => {
   });
 
   it('shows status badges only for non-active rows and strikes deleted titles', () => {
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
 
     const badges = screen.getAllByTestId('contextKiRowLifecycleStatus');
     expect(badges.map((badge) => badge.textContent)).toEqual(['expired', 'deleted']);
@@ -126,7 +126,7 @@ describe('ListKiGroups', () => {
   });
 
   it('collapses and opens a group', () => {
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
     const [faqHeader] = screen.getAllByTestId('contextListKiGroupHeader');
 
     fireEvent.click(faqHeader);
@@ -140,7 +140,7 @@ describe('ListKiGroups', () => {
   });
 
   it('loads more of one type with "Show more"', () => {
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
     const faqGroup = screen.getByTestId('contextListKiGroup-faq');
 
     fireEvent.click(within(faqGroup).getByTestId('contextListKiShowMoreButton'));
@@ -162,7 +162,7 @@ describe('ListKiGroups', () => {
     });
     // The rest of "Other": types past its groups and documents without a type.
     mockOther([ki('o-2', undefined), ki('o-3', 'eta')]);
-    renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    renderListKiWithProviders(<KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />);
 
     expect(screen.getByTestId('contextListKiHeaderCount')).toHaveTextContent(
       '34 Knowledge documents'
@@ -195,7 +195,9 @@ describe('ListKiGroups', () => {
   });
 
   it('opens the first document when none is selected, without a new history entry', () => {
-    const { history } = renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    const { history } = renderListKiWithProviders(
+      <KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />
+    );
 
     expect(history.action).toBe('REPLACE');
     expect(searchParam(history.location.search, 'doc')).toBe('faq-1');
@@ -204,7 +206,9 @@ describe('ListKiGroups', () => {
   });
 
   it('selects a row in the URL when it is clicked', () => {
-    const { history } = renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />);
+    const { history } = renderListKiWithProviders(
+      <KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />
+    );
 
     fireEvent.click(screen.getAllByTestId('contextKiRow')[1]);
 
@@ -215,16 +219,22 @@ describe('ListKiGroups', () => {
   });
 
   it('keeps a deep-linked document that is not in the list', () => {
-    const { history } = renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />, {
-      initialPath: `${TAB_PATH}/${INDEX}?doc=other`,
-    });
+    const { history } = renderListKiWithProviders(
+      <KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />,
+      {
+        initialPath: `${TAB_PATH}/${INDEX}?doc=other`,
+      }
+    );
     expect(searchParam(history.location.search, 'doc')).toBe('other');
   });
 
   it('opens the first document of the new list when a filter hides the open one', () => {
-    const { history } = renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />, {
-      initialPath: `${TAB_PATH}/${INDEX}?doc=faq-2`,
-    });
+    const { history } = renderListKiWithProviders(
+      <KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />,
+      {
+        initialPath: `${TAB_PATH}/${INDEX}?doc=faq-2`,
+      }
+    );
 
     fireEvent.change(screen.getByTestId('contextListKiStatusFilter'), {
       target: { value: 'deleted' },
@@ -235,9 +245,12 @@ describe('ListKiGroups', () => {
   });
 
   it('keeps the open document when the new filter still shows it', () => {
-    const { history } = renderListKiWithProviders(<ListKiPanel aiIndex={listKiTestAiIndex} />, {
-      initialPath: `${TAB_PATH}/${INDEX}?doc=faq-2`,
-    });
+    const { history } = renderListKiWithProviders(
+      <KnowledgeDocumentsPanel aiIndex={listKiTestAiIndex} />,
+      {
+        initialPath: `${TAB_PATH}/${INDEX}?doc=faq-2`,
+      }
+    );
 
     fireEvent.change(screen.getByTestId('contextListKiStatusFilter'), {
       target: { value: 'all' },

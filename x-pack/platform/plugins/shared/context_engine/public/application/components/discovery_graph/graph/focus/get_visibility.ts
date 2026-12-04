@@ -22,6 +22,7 @@ export const getRenderedNodes = ({
   const pathIds = new Set(path.map(({ id }) => id));
 
   return [...layout.nodes, ...kiNodes]
+    // This filter only applies to Groups and types because the KI documents are only fetched when the type is focused. 
     .filter(({ parentId }) => parentId === undefined || pathIds.has(parentId))
     .map((node) => ({
       node,
