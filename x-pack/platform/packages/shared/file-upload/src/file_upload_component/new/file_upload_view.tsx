@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import { EuiButton, EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText } from '@elastic/eui';
+import { EuiButton, EuiCallOut, EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText } from '@elastic/eui';
 import { FormattedMessage } from '@kbn/i18n-react';
-import { KbnDangerCallout } from '@kbn/ui-callout';
 import type { FC } from 'react';
 import React from 'react';
 
@@ -125,9 +124,11 @@ export const FileUploadView: FC<Props> = ({ getAdditionalLinks }) => {
 
       {showImportControls && importDisabledReason !== undefined ? (
         <>
-          <KbnDangerCallout
+          <EuiCallOut
             announceOnMount
             size="s"
+            color="danger"
+            iconType="error"
             title={importDisabledReason}
             data-test-subj="fileUploadImportDisabledCallout"
           />
