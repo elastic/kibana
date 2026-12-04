@@ -6,12 +6,13 @@
  */
 
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+import { ROLLING_TIME_WINDOW_DAYS } from '../../../domain/models';
 import { deleteSliIndices } from '../sli_indices/delete_sli_indices';
 import { isDatedSliIndexEndedBefore, SLI_INDEX_PATTERNS } from '../sli_indices/sli_indices';
 
-// Longest SLO time window and transform backfill (90 days), plus one day: no transform writes to
-// a dated index older than this.
-const SLI_MAX_LOOKBACK_DAYS = 91;
+// Longest SLO time window, which bounds the backfill, plus one day: no SLO writes to a dated index
+// older than this. Calendar aligned windows last a month at most, shorter than the longest rolling one.
+const SLI_MAX_LOOKBACK_DAYS = Math.max(...ROLLING_TIME_WINDOW_DAYS) + 1;
 
 interface Dependencies {
   esClient: ElasticsearchClient;
