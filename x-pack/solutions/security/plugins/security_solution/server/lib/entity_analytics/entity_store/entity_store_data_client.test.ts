@@ -145,6 +145,7 @@ describe('EntityStoreDataClient', () => {
     security: {
       authz: {
         checkPrivilegesDynamicallyWithRequest: () => mockCheckPrivileges,
+        actions: { savedObject: { get: (type: string, action: string) => `${type}:${action}` } },
       },
     } as unknown as SecurityPluginStart,
     request: {} as KibanaRequest,
@@ -491,6 +492,27 @@ describe('EntityStoreDataClient', () => {
         expect.anything(),
         expect.anything()
       );
+    });
+
+    it('rejects instead of hanging when an engine fails to initialize', async () => {
+      spyInit.mockRejectedValue(new Error('init failed'));
+
+      await expect(
+        dataClient.enable({ ...defaultOptions, entityTypes: [EntityType.host] })
+      ).rejects.toThrow('init failed');
+    });
+  });
+
+  describe('getEntityStoreInitPrivileges', () => {
+    it('does not require privileges on data view exclusion patterns', async () => {
+      mockCheckPrivileges.mockClear();
+
+      await dataClient.getEntityStoreInitPrivileges(['logs-*', '-*elastic-cloud-logs-*']);
+
+      const [{ elasticsearch }] = mockCheckPrivileges.mock.calls[0];
+      const checkedIndices = Object.keys(elasticsearch.index);
+      expect(checkedIndices).toContain('logs-*');
+      expect(checkedIndices).not.toContain('-*elastic-cloud-logs-*');
     });
   });
 
