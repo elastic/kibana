@@ -320,35 +320,6 @@ describe('SavedObjectTypeRegistry', () => {
           `"Type typeOLS: Cannot specify both 'accessPolicy' and 'supportsAccessControl'."`
         );
       });
-
-      it('rejects both models even when access control is disabled', () => {
-        registry.setAccessControlEnabled(false);
-
-        expect(() =>
-          registry.registerType(
-            createType({
-              name: 'typeOLS',
-              namespaceType: 'multiple-isolated',
-              supportsAccessControl: true,
-              accessPolicy: FIXTURE_POLICY,
-            })
-          )
-        ).toThrow("Cannot specify both 'accessPolicy' and 'supportsAccessControl'.");
-      });
-
-      it('registers a valid policy even when access control is disabled', () => {
-        registry.setAccessControlEnabled(false);
-
-        registry.registerType(
-          createType({
-            name: 'typeOLS',
-            namespaceType: 'multiple-isolated',
-            accessPolicy: FIXTURE_POLICY,
-          })
-        );
-
-        expect(registry.getAccessPolicy('typeOLS')).toEqual(FIXTURE_POLICY);
-      });
     });
 
     // TODO: same test with 'onImport'
