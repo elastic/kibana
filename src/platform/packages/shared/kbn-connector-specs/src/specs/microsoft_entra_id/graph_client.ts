@@ -51,19 +51,34 @@ export const isAllowedRawPath = (path: string): boolean => {
 export const isSafePathId = (value: string): boolean =>
   value !== '.' && value !== '..' && !/[/\\]|%(2e|2f|5c)/i.test(value);
 
-/** Graph path segments of operations that create or return a credential (see CREDENTIAL_BODY_KEYS). */
+/**
+ * Graph path segments of operations that create or return a credential (see CREDENTIAL_BODY_KEYS),
+ * and $batch, which can carry any of them as an embedded request.
+ */
 const CREDENTIAL_SEGMENTS = new Set([
   'temporaryaccesspassmethods',
   'addpassword',
   'resetpassword',
   'changepassword',
+  'getpasswordsinglesignoncredentials',
+  '$batch',
 ]);
+
+/**
+ * A path segment as Graph reads it: decoded, in lower case, without the optional namespace
+ * (microsoft.graph.addPassword) and without a function or key suffix (addPassword()).
+ */
+const normalizeSegment = (segment: string): string =>
+  (decodeSegment(segment) ?? segment)
+    .toLowerCase()
+    .replace(/^microsoft\.graph\./, '')
+    .replace(/\(.*\)$/, '');
 
 /** True when a raw Graph path calls an operation that creates or returns a credential. */
 export const isCredentialPath = (path: string): boolean =>
   path
     .split('/')
-    .map((segment) => (decodeSegment(segment) ?? segment).toLowerCase())
+    .map(normalizeSegment)
     .some((segment) => CREDENTIAL_SEGMENTS.has(segment));
 
 export const PATH_ID_RULE = "Must be an id, not a path: '.', '..', '/' and '\\' are refused";

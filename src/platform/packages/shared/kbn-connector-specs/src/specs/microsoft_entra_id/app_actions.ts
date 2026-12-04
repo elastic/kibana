@@ -83,7 +83,7 @@ export const appActions = {
     isTool: false,
     scope: 'destroy',
     description:
-      "Send a request to a Microsoft Graph path no other action covers, with the connector's permissions. Takes method, a relative path without the version (for example /users/{id}/authentication/methods), query and body; v1.0 is used, or beta when the connector's useBeta setting is true. Returns Graph's HTTP status and response body; an error answer fails the action with Graph's status and message. Operations that create or return a credential (temporary access pass, addPassword, resetPassword, changePassword, or a body with a password) are refused, because Workflows saves inputs and results in the execution history.",
+      "Send a request to a Microsoft Graph path no other action covers, with the connector's permissions. Takes method, a relative path without the version (for example /users/{id}/authentication/methods), query and body; v1.0 is used, or beta when the connector's useBeta setting is true. Returns Graph's HTTP status and response body; an error answer fails the action with Graph's status and message. Operations that create or return a credential (temporary access pass, addPassword, resetPassword, changePassword, a body with a password) and $batch are refused, because Workflows saves inputs and results in the execution history.",
     input: RequestInputSchema,
     handler: async (ctx, input: RequestInput) => {
       const version = ctx.config?.useBeta === 'true' ? 'beta' : GRAPH_VERSION;

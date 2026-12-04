@@ -331,6 +331,7 @@ export type RevokeUserAppAssignmentInput = z.infer<typeof RevokeUserAppAssignmen
 
 const CREDENTIAL_BODY_KEYS = new Set([
   'passwordprofile',
+  'passwordcredential',
   'passwordcredentials',
   'secrettext',
   'newpassword',

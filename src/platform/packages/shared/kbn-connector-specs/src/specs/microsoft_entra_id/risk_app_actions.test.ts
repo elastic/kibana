@@ -285,6 +285,37 @@ describe('Microsoft Entra ID risk and application actions', () => {
       ['POST', '/users', { accountEnabled: false, nested: [{ password: 'x' }] }],
       ['PATCH', '/applications/abc', { passwordCredentials: [] }],
       ['POST', '/x', { secretText: 'x' }],
+      ['POST', '/applications/abc/microsoft.graph.addPassword', undefined],
+      ['POST', '/applications/abc/Microsoft.Graph.AddPassword', undefined],
+      ['POST', '/applications/abc/microsoft.graph.addPassword()', undefined],
+      ['POST', '/applications/abc/%6dicrosoft.graph.addPassword', undefined],
+      [
+        'POST',
+        `/users/${USER_ID}/authentication/methods/abc/microsoft.graph.resetPassword`,
+        undefined,
+      ],
+      [
+        'POST',
+        `/users/${USER_ID}/authentication/microsoft.graph.temporaryAccessPassMethods`,
+        undefined,
+      ],
+      ['POST', '/servicePrincipals/abc/getPasswordSingleSignOnCredentials', undefined],
+      ['POST', '/applications/abc/addPassword', { passwordCredential: { displayName: 'x' } }],
+      ['POST', '/$batch', { requests: [] }],
+      ['POST', '/%24batch', { requests: [] }],
+      [
+        'POST',
+        '/$batch',
+        {
+          requests: [
+            {
+              id: '1',
+              method: 'POST',
+              url: `/users/${USER_ID}/authentication/temporaryAccessPassMethods`,
+            },
+          ],
+        },
+      ],
     ] as const)('refuses the credential operation %s %s %j', (method, path, body) => {
       const result = RequestInputSchema.safeParse({ method, path, ...(body ? { body } : {}) });
       expect(result.success).toBe(false);
