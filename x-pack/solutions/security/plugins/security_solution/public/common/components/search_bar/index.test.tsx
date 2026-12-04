@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { createMockStore, mockGlobalState, TestProviders } from '../../mock';
-import { render, fireEvent, waitFor } from '@testing-library/react';
+import { act, render, fireEvent, waitFor } from '@testing-library/react';
 import { SearchBarComponent } from '.';
 import { formatDate } from '../super_date_picker';
 import type { SavedQuery } from '@kbn/data-plugin/public';
@@ -19,6 +19,15 @@ import { InputsModelId } from '../../store/inputs/constants';
 const mockSetAppFilters = jest.fn();
 const mockFilterManager = new FilterManager(coreMock.createStart().uiSettings);
 mockFilterManager.setAppFilters = mockSetAppFilters;
+const mockSearchBar = jest.fn().mockImplementation((props) => (
+  <button
+    data-test-subj="querySubmitButton"
+    onClick={() => props.onQuerySubmit({ dateRange: { from: 'now', to: 'now' } })}
+    type="button"
+  >
+    {'Hello world'}
+  </button>
+));
 jest.mock('../../lib/kibana', () => {
   const original = jest.requireActual('../../lib/kibana');
   return {
@@ -34,15 +43,7 @@ jest.mock('../../lib/kibana', () => {
         },
         unifiedSearch: {
           ui: {
-            SearchBar: jest.fn().mockImplementation((props) => (
-              <button
-                data-test-subj="querySubmitButton"
-                onClick={() => props.onQuerySubmit({ dateRange: { from: 'now', to: 'now' } })}
-                type="button"
-              >
-                {'Hello world'}
-              </button>
-            )),
+            SearchBar: mockSearchBar,
           },
         },
       },
@@ -377,7 +378,7 @@ describe('SearchBarComponent', () => {
     });
 
     const getOnRefresh = () => {
-      const { calls } = useKibanaMock.services.unifiedSearch.ui.SearchBar.mock;
+      const { calls } = mockSearchBar.mock;
       return calls[calls.length - 1][0].onRefresh as (payload: {
         dateRange: { from: string; to: string };
       }) => void;
