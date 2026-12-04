@@ -43,6 +43,14 @@ beforeEach(() => {
 describe('getShareParams', () => {
   const base = { serviceName: 'storefront-web', source: 'otel', tab: 'overview' } as const;
 
+  it('names the open report', () => {
+    expect(getShareParams({ ...base, tab: 'reports', report: 'scorecard', search: '' })).toEqual({
+      ...base,
+      tab: 'reports',
+      report: 'scorecard',
+    });
+  });
+
   it('keeps the params the locator lists, as the URL has them, with the page it names', () => {
     expect(
       getShareParams({
@@ -56,6 +64,22 @@ describe('getShareParams', () => {
       percentile: '95',
       kuery: 'a : b',
       withJsErrors: 'true',
+    });
+  });
+
+  it("keeps a mobile application's OS, release and Compare, so its short URL opens the same page", () => {
+    expect(
+      getShareParams({
+        ...base,
+        search: '?applicationType=mobile&osName=iOS&release=2.0.0&compare=true&rangeFrom=now-1h',
+      })
+    ).toEqual({
+      ...base,
+      applicationType: 'mobile',
+      osName: 'iOS',
+      release: '2.0.0',
+      compare: 'true',
+      rangeFrom: 'now-1h',
     });
   });
 

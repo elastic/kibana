@@ -43,8 +43,9 @@ export const DECISION_TREE_REINFORCEMENT_AGENT_DESCRIPTION =
   'into the existing tree for the symptom and recording what a human had to correct.';
 
 /**
- * The reinforcement agent edits decision-tree files in the sandbox and submits one result, so it
- * also drops the generic attachment tools, which the investigator and the assistant keep.
+ * The reinforcement agent edits decision-tree files in the sandbox and submits one result, so on
+ * top of the shared Nightshift capabilities (which already drop Agent Builder's virtual filesystem
+ * `bash` tool) it also drops the generic attachment tools.
  */
 const DECISION_TREE_REINFORCEMENT_CAPABILITIES: AgentCapabilities = {
   ...NIGHTSHIFT_AGENT_CAPABILITIES,

@@ -10,19 +10,30 @@ import type { ElasticsearchClient } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
 import { CORE_WEB_VITALS, type CoreWebVital } from '../../../common/core_web_vitals';
 import {
-  SESSIONS_INDEX,
   SESSIONS_INDEX_PATTERN,
   SESSIONS_INDEX_TEMPLATE_NAME,
   SESSIONS_MANAGED_BY,
+  SESSIONS_MAX_KEYWORD_LENGTH,
   SESSIONS_VERSION,
 } from '../../../common/sessions';
 
 // `managed` makes the Index Management UI warn before editing or deleting these.
-export const SESSIONS_META = {
+export const sessionsMetaOf = (version: number) => ({
   managed: true,
   managed_by: SESSIONS_MANAGED_BY,
-  version: SESSIONS_VERSION,
-};
+  version,
+});
+export const SESSIONS_META = sessionsMetaOf(SESSIONS_VERSION);
+
+/**
+ * A session's samples of one metric as an Elasticsearch `histogram`: each bucket's value, in
+ * ascending order, and how many samples fell in it. Percentile aggregations merge these across
+ * sessions, which the per-session p75s can't.
+ */
+export interface SessionHistogram {
+  values: number[];
+  counts: number[];
+}
 
 export interface WebVitalSamples {
   count: number;
@@ -33,30 +44,71 @@ export interface WebVitalSamples {
 
 /** One session's summary, as the summaries task writes it. */
 export interface SessionDocument {
-  session: { id: string };
-  service: { name: string };
+  session: {
+    id: string;
+    /**
+     * The share of sessions EDOT Browser records (`session.sampling_rate`), 1 when it reports none:
+     * each recorded session stands for `1 / sampling_rate` sessions in the counts over sessions.
+     */
+    sampling_rate: number;
+  };
+  /** The application, and the version its latest event reports. */
+  service: { name: string; version?: string | null };
   start_time: string;
   end_time: string;
   duration_ms: number;
   event_count: number;
-  /** Page loads and in-app navigations (`documentLoad`, `browser.navigation`). */
+  /** Page loads and in-app navigations, the `browser.navigation` events. */
   page_view_count: number;
   /** Full page loads (`browser.navigation_timing`), as the applications list counts them. */
   page_load_count: number;
   click_count: number;
   /** `exception` events, as the applications list counts JS errors. */
   js_error_count: number;
+  /**
+   * The p75 of the page loads' load event end in milliseconds, and how many page loads reported
+   * one, as the Overview's load time reads them.
+   */
+  load_time: {
+    p75: number | null;
+    count: number;
+    /** The load times as a histogram, absent when no page load reported one. */
+    histogram?: SessionHistogram;
+  };
   /** HTTP requests the browser made with a known outcome, and the failed ones. */
   http_request_count: number;
   http_failed_request_count: number;
+  /**
+   * The total duration in milliseconds of the HTTP requests that report one, and how many did, so
+   * that the average latency adds up across sessions.
+   */
+  http_request_duration: { sum_ms: number; count: number };
   bounced: boolean;
   /**
-   * Whether the session has a recorded replay, from the `elastic.replay.start` records session
-   * replay writes to `logs-rum.replay.otel-*`, which `SESSIONS_SOURCE_INDICES` already covers.
-   * Mapped so session replay can start writing it without a `SESSIONS_VERSION` bump and a rebuild;
-   * nothing sets it yet, so it is absent rather than `false`. Readers expose it as `hasReplay`.
+   * Whether the session has a recorded replay: at least one `elastic.replay.start` record, which
+   * session replay writes to `logs-rum.replay.otel-*` once per recorded segment. Absent on a
+   * summary written without it, which readers take as unknown, not as `false`. Readers expose it
+   * as `hasReplay`.
    */
   has_replay?: boolean;
+  /**
+   * EDOT Browser frustration signals. Mapped without a `SESSIONS_VERSION` bump: summaries written
+   * before them have none, which readers take as 0. An index created before them doesn't map them
+   * (`dynamic: false`): rebuilt summaries still carry the counts in `_source`, so the table and
+   * detail show them, but the filter, sort, KPI and drill-down find nothing until the index is
+   * deleted for the task to rebuild it (only pre-release setups have one).
+   */
+  rage_click_count?: number;
+  dead_click_count?: number;
+  error_click_count?: number;
+  frustration_count?: number;
+  /**
+   * CSS selectors of the elements that were frustrated, the `SESSIONS_FRUSTRATION_VALUES` with the
+   * most signals.
+   */
+  frustration_targets?: string[];
+  /** Paths of the pages where the session was frustrated, capped the same way. */
+  frustration_pages?: string[];
   entry_page: string | null;
   exit_page: string | null;
   journey: string[];
@@ -73,6 +125,8 @@ export interface SessionDocument {
   web_vitals: Record<CoreWebVital, number | null>;
   /** The samples of each vital by rating, which add up across sessions, unlike the p75. */
   web_vital_samples: Record<CoreWebVital, WebVitalSamples>;
+  /** Each vital's samples as a histogram, like `load_time.histogram`; a vital without any has none. */
+  web_vital_histograms: Partial<Record<CoreWebVital, SessionHistogram>>;
   /** Lowercased values the list's search matches anywhere in. */
   search: string[];
 }
@@ -82,16 +136,24 @@ export interface SessionDocument {
  * whole bulk request. A longer value stays in `_source` but is not indexed, so it drops out of
  * search and the facets instead of stalling every summary behind it.
  */
-const MAX_KEYWORD_LENGTH = 1024;
+export const keyword = { type: 'keyword', ignore_above: SESSIONS_MAX_KEYWORD_LENGTH } as const;
+export const count = { type: 'long' } as const;
+const histogram = { type: 'histogram' } as const;
 
-const keyword = { type: 'keyword', ignore_above: MAX_KEYWORD_LENGTH } as const;
-const count = { type: 'long' } as const;
+const frustrationMappings = {
+  rage_click_count: count,
+  dead_click_count: count,
+  error_click_count: count,
+  frustration_count: count,
+  frustration_targets: keyword,
+  frustration_pages: keyword,
+} as const;
 
 export const sessionsIndexMappings = {
   dynamic: false,
   properties: {
-    session: { properties: { id: keyword } },
-    service: { properties: { name: keyword } },
+    session: { properties: { id: keyword, sampling_rate: { type: 'double' } } },
+    service: { properties: { name: keyword, version: keyword } },
     start_time: { type: 'date' },
     end_time: { type: 'date' },
     duration_ms: count,
@@ -100,10 +162,13 @@ export const sessionsIndexMappings = {
     page_load_count: count,
     click_count: count,
     js_error_count: count,
+    load_time: { properties: { p75: { type: 'double' }, count, histogram } },
     http_request_count: count,
     http_failed_request_count: count,
+    http_request_duration: { properties: { sum_ms: { type: 'double' }, count } },
     bounced: { type: 'boolean' },
     has_replay: { type: 'boolean' },
+    ...frustrationMappings,
     entry_page: keyword,
     exit_page: keyword,
     journey: keyword,
@@ -117,6 +182,9 @@ export const sessionsIndexMappings = {
       properties: Object.fromEntries(
         CORE_WEB_VITALS.map((name) => [name, { type: 'double' as const }])
       ),
+    },
+    web_vital_histograms: {
+      properties: Object.fromEntries(CORE_WEB_VITALS.map((name) => [name, histogram])),
     },
     web_vital_samples: {
       properties: Object.fromEntries(
@@ -145,27 +213,36 @@ export const sessionsIndexTemplate: IndicesPutIndexTemplateRequest = {
   },
 };
 
+/** A platform's sessions index of this version, and the template it is created from. */
+export interface SessionsIndex {
+  index: string;
+  indexTemplate: IndicesPutIndexTemplateRequest;
+}
+
 /** Puts the index template. Kibana's internal user owns it, as no user needs to manage templates. */
 export const putSessionsIndexTemplate = async (
   internalClient: ElasticsearchClient,
+  { indexTemplate }: SessionsIndex,
   signal?: AbortSignal
 ): Promise<void> => {
-  await internalClient.indices.putIndexTemplate(sessionsIndexTemplate, { signal });
+  await internalClient.indices.putIndexTemplate(indexTemplate, { signal });
 };
 
 /** Whether the sessions index of this version exists. */
 export const sessionsIndexExists = async (
   client: ElasticsearchClient,
+  { index }: SessionsIndex,
   signal?: AbortSignal
-): Promise<boolean> => client.indices.exists({ index: SESSIONS_INDEX }, { signal });
+): Promise<boolean> => client.indices.exists({ index }, { signal });
 
 /** Creates the sessions index of this version unless it exists; true when it was created. */
 export const createSessionsIndex = async (
   client: ElasticsearchClient,
+  { index }: SessionsIndex,
   signal?: AbortSignal
 ): Promise<boolean> => {
   try {
-    await client.indices.create({ index: SESSIONS_INDEX }, { signal });
+    await client.indices.create({ index }, { signal });
     return true;
   } catch (error) {
     if (isResponseError(error) && error.body?.error?.type === 'resource_already_exists_exception') {

@@ -32,7 +32,6 @@ export {
   buildMetricsInfoQuery,
   getESQLQueryColumns,
   getESQLQueryColumnsRaw,
-  getESQLResults,
   formatESQLColumns,
   parseTimeFieldFromESQLQuery,
   getStartEndParams,
@@ -42,7 +41,6 @@ export {
   hasGeohashPrecisionParam,
   getGeoPrecisionParamValues,
   getNamedParams,
-  getEsqlSearchParams,
   type GeoPrecisionParams,
   prettifyQuery,
   retrieveMetadataColumns,
@@ -96,6 +94,7 @@ export {
   narrowChangePointEsqlToEntity,
   appendEntityFiltersToChangePointLineEsql,
   formatEsqlIdentifier,
+  formatEsqlSources,
   formatEsqlLiteral,
   formatEsqlEntityPredicate,
   isComputedColumn,
@@ -133,3 +132,11 @@ export {
 } from './src';
 
 export { ENABLE_ESQL, GROUP_NOT_SET_VALUE } from './constants';
+
+export {
+  AiRequestFailure,
+  getConnectorsUrl,
+  isNoAiConnectorError,
+  readRequestErrorMessage,
+  toAiRequestFailure,
+} from './src/utils/ai_connector';

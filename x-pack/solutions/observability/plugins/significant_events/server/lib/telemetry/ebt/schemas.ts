@@ -11,7 +11,6 @@ import type {
   ExistingAlertIdentityProps,
   AgentBuilderKnowledgeIndicatorCreatedProps,
   AgentToolEventCreateProps,
-  AgentToolEventStatusUpdateProps,
   AgentToolFailedProps,
   AgentToolKnowledgeIndicatorIdentificationStartedProps,
   KnowledgeIndicatorQueriesGenerationFailedProps,
@@ -483,46 +482,6 @@ const agentToolEventCreateSchema: RootSchema<AgentToolEventCreateProps> = {
   },
 };
 
-const agentToolEventStatusUpdateSchema: RootSchema<AgentToolEventStatusUpdateProps> = {
-  ...optionalWorkflowExecutionTelemetrySchema,
-  ...existingAlertIdentitySchema,
-  success: {
-    type: 'boolean',
-    _meta: {
-      description: 'Whether the event status update succeeded',
-    },
-  },
-  event_uuid: {
-    type: 'keyword',
-    _meta: {
-      description:
-        'Deprecated — superseded by `event_id`. The identifier of the updated significant event',
-      optional: true,
-    },
-  },
-  event_id: {
-    type: 'keyword',
-    _meta: {
-      description:
-        'The stable event id of the updated significant event, or `unknown` (as is `fingerprint`) when no event matched the requested id; the same value as `fingerprint`, kept for compatibility',
-    },
-  },
-  status: {
-    type: 'keyword',
-    _meta: {
-      description: 'The status value set on the significant event',
-    },
-  },
-  error_message: {
-    type: 'text',
-    _meta: {
-      description:
-        'Error message when event status update fails; `not_found` when no event matched the requested id',
-      optional: true,
-    },
-  },
-};
-
 const eventStatusChangedSchema: RootSchema<EventStatusChangedProps> = {
   ...existingAlertIdentitySchema,
   entity_type: {
@@ -703,7 +662,10 @@ const discoveryCompletedSchema: RootSchema<DiscoveryCompletedProps> = {
   held_back_count: optionalCount('Detections the classifier held back'),
   needs_agent_count: optionalCount('Detections the classifier routed to the agent'),
   written_rule_count: optionalCount(
-    'Distinct rules the agent reported done in this run, including those whose detections it wrote no event for'
+    'Distinct batch rules selected for processed-marker stamping: derived from events written by this run plus validated agent-reported rules'
+  ),
+  unknown_reported_rule_count: optionalCount(
+    'Reported rule uuids that were not in the discovery batch and were excluded from stamping'
   ),
   classifier_failed: {
     type: 'boolean',
@@ -890,6 +852,37 @@ const agentToolEventWriteSchema: RootSchema<AgentToolEventWriteProps> = {
       optional: true,
     },
   },
+  onset_at: {
+    type: 'date',
+    _meta: {
+      description:
+        'Estimated start of the problem: the earliest change point among the detections behind the event, at the resolution of the scan bucket. Present only on the write that creates an event, and only when one of those detections carries a change point',
+      optional: true,
+    },
+  },
+  onset_source: {
+    type: 'keyword',
+    _meta: {
+      description: 'Where onset_at came from: change_point. Present with onset_at',
+      optional: true,
+    },
+  },
+  onset_change_point_type: {
+    type: 'keyword',
+    _meta: {
+      description:
+        'Type of the change point onset_at was read from (step_change, spike, dip, trend_change, distribution_change). A sudden increase (step_change, spike) is a direct reading of when the matches rose; the other types locate the start of the problem less reliably. Present with onset_at',
+      optional: true,
+    },
+  },
+  detected_at: {
+    type: 'date',
+    _meta: {
+      description:
+        'When the earliest detection that carries a change point was written, among the detections behind the event. Splits onset-to-event into onset-to-detection and detection-to-event. Present with onset_at',
+      optional: true,
+    },
+  },
   error_message: {
     type: 'text',
     _meta: {
@@ -1066,7 +1059,6 @@ export {
   agentBuilderKnowledgeIndicatorCreatedSchema,
   agentToolEventCreateSchema,
   agentToolEventSearchSchema,
-  agentToolEventStatusUpdateSchema,
   agentToolEventWriteSchema,
   agentToolKnowledgeIndicatorIdentificationStartedSchema,
   detectionScanSchema,

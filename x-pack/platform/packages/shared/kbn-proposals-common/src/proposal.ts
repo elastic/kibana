@@ -190,6 +190,14 @@ export const proposalSchema = lazySchema(() =>
     actionWorkflowId: z.string().max(MAX_ID_LENGTH).optional(),
     /** Inputs for the action workflow. Frozen once the proposal is decided. */
     actionInput: boundedActionInput.optional(),
+    /**
+     * The action workflow's own execution, stamped when the run that executed
+     * it settles the proposal as `succeeded` or `failed`, so a reader can link
+     * to what actually ran. Absent until then, on a proposal with no action,
+     * and whenever that run could not be read back — best-effort, never a
+     * reason to fail the settle.
+     */
+    actionExecutionId: z.string().max(MAX_ID_LENGTH).optional(),
 
     status: proposalStatusSchema,
     /** Absent while the proposal is still awaiting a human. */
@@ -264,6 +272,19 @@ export const proposalSchema = lazySchema(() =>
      * about who decided or how.
      */
     gateReleasedAt: z.string().max(MAX_TIMESTAMP_LENGTH).optional(),
+    /**
+     * The `system-resolve-proposal` run that approving a gateless action proposal
+     * started, so a run that ends without settling the proposal can be followed
+     * up on read. Absent on a gated proposal, whose gate starts that run itself.
+     */
+    resolveExecutionId: z.string().max(MAX_ID_LENGTH).optional(),
+    /**
+     * The `gateReleasedAt` of the last gateless approval whose resolve run
+     * ended without deciding the proposal, and whose mark was lifted so it can
+     * be decided again. Lets the approver tell its own approval was lifted
+     * apart from a read that predates it.
+     */
+    liftedGateReleasedAt: z.string().max(MAX_TIMESTAMP_LENGTH).optional(),
 
     createdAt: z.string().max(MAX_TIMESTAMP_LENGTH),
     createdBy: proposalUserSchema.optional(),
@@ -394,20 +415,29 @@ export const proposalFiltersSchema = z.object({
 });
 export type ProposalFilters = z.infer<typeof proposalFiltersSchema>;
 
-export const listProposalsQuerySchema = proposalFiltersSchema.extend({
-  /** Filters to proposals in the given action category. */
-  category: proposalCategorySchema.optional(),
-  /** Bounds the closed queue to a recency window rather than all decided history. */
-  decidedWithinHours: z.coerce.number().int().min(1).max(168).optional(),
-  /**
-   * `priority` (the default) ranks by impact, confidence and deadline, for a queue of open
-   * proposals. `newest` orders a conversation's history by when each proposal was decided, with
-   * an undecided one first, so paging stays consistent with the order shown.
-   */
-  order: z.enum(['priority', 'newest']).optional(),
-  size: z.coerce.number().int().min(1).max(MAX_PROPOSALS_PAGE_SIZE).default(50),
-  from: z.coerce.number().int().min(0).max(MAX_PROPOSALS_PAGE_OFFSET).default(0),
-});
+export const listProposalsQuerySchema = lazySchema(() =>
+  proposalFiltersSchema.extend({
+    /** Filters to proposals in the given action category. */
+    category: proposalCategorySchema.optional(),
+    /** Bounds the closed queue to a recency window rather than all decided history. */
+    decidedWithinHours: z.coerce.number().int().min(1).max(168).optional(),
+    /**
+     * `priority` (the default) ranks by impact, confidence and deadline, for a queue of open
+     * proposals. `newest` orders a conversation's history by creation time, newest first.
+     * Paging uses an offset, so a write between two page reads can skip or repeat a row: a
+     * decision drops a row from a filtered read, and a supersession changes a sort key.
+     */
+    order: z.enum(['priority', 'newest']).optional(),
+    /**
+     * `false` leaves out the action metadata of each proposal. That metadata costs one workflow
+     * lookup for each distinct action on the page, at every read. A caller that only needs the state
+     * of the proposals asks for this. Omitted means `true`, so existing callers do not change.
+     */
+    includeActionMetadata: z.stringbool().optional(),
+    size: z.coerce.number().int().min(1).max(MAX_PROPOSALS_PAGE_SIZE).default(50),
+    from: z.coerce.number().int().min(0).max(MAX_PROPOSALS_PAGE_OFFSET).default(0),
+  })
+);
 export type ListProposalsQuery = z.infer<typeof listProposalsQuerySchema>;
 
 export interface ListProposalsResponse {

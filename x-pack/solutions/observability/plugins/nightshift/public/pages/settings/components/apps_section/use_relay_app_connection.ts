@@ -16,15 +16,15 @@ import {
   type SlackAppDisconnectResponse,
   type SlackAppStatusResponse,
   type SlackAppWorkspace,
-} from '@kbn/significant-events-plugin/common';
+} from '@kbn/elastic-apps-common';
 import { useKibana } from '../../../../hooks/use_kibana';
 import { getFormattedError } from '../../../../common/errors';
 import { RELAY_APP_BINDINGS_QUERY_KEY } from '../../../../data/relay_apps/use_relay_app_bindings';
 
-const STATUS_ROUTE = '/internal/significant_events/apps/slack/status';
-const CONNECT_ROUTE = '/internal/significant_events/apps/slack/connect';
-const CONFIRM_ROUTE = '/internal/significant_events/apps/slack/confirm';
-const DISCONNECT_ROUTE = '/internal/significant_events/apps/slack/disconnect';
+const STATUS_ROUTE = '/internal/elastic_apps/slack/status';
+const CONNECT_ROUTE = '/internal/elastic_apps/slack/connect';
+const CONFIRM_ROUTE = '/internal/elastic_apps/slack/confirm';
+const DISCONNECT_ROUTE = '/internal/elastic_apps/slack/disconnect';
 const POLL_INTERVAL_MS = 3_000;
 const POLL_TIMEOUT_MS = 2 * 60 * 1_000;
 
@@ -126,8 +126,7 @@ export function useRelayAppConnection(): UseRelayAppConnection {
     onSettled: () => {
       return Promise.all([
         queryClient.invalidateQueries({ queryKey: RELAY_APP_CONNECTION_STATUS_QUERY_KEY }),
-        // Disconnecting drops all channel bindings; invalidate them too so the
-        // `keepPreviousData` bindings query does not keep serving stale rows.
+        // Disconnecting drops all channel bindings, so the cached list must refetch.
         queryClient.invalidateQueries({ queryKey: RELAY_APP_BINDINGS_QUERY_KEY }),
       ]);
     },
