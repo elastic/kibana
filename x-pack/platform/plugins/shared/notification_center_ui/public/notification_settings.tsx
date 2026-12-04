@@ -8,6 +8,9 @@
 import {
   EuiButtonEmpty,
   EuiDescribedFormGroup,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiFormLabel,
   EuiLoadingSpinner,
   EuiSwitch,
   useEuiTheme,
@@ -124,14 +127,12 @@ export const NotificationSettings = () => {
     return null;
   }
 
+  const sectionCss = css`
+    margin-block-start: ${euiTheme.size.l};
+  `;
   const headerCss = css`
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: ${euiTheme.size.s};
     padding-bottom: ${euiTheme.size.s};
     border-bottom: ${euiTheme.border.thin};
-    font-weight: ${euiTheme.font.weight.semiBold};
   `;
   const listCss = css`
     list-style: none;
@@ -149,88 +150,99 @@ export const NotificationSettings = () => {
     disabled !== null && NOTIFICATION_NAMESPACES.every((namespace) => disabled.includes(namespace));
 
   return (
-    <EuiDescribedFormGroup
-      fullWidth
-      data-test-subj="notificationSettings"
-      fieldFlexItemProps={{ style: { alignSelf: 'flex-start' } }}
-      title={
-        <h2>
+    <div css={sectionCss}>
+      <EuiDescribedFormGroup
+        fullWidth
+        data-test-subj="notificationSettings"
+        fieldFlexItemProps={{ style: { alignSelf: 'flex-start' } }}
+        title={
+          <h2>
+            <FormattedMessage
+              id="xpack.notificationCenterUi.settings.title"
+              defaultMessage="Notification settings"
+            />
+          </h2>
+        }
+        description={
           <FormattedMessage
-            id="xpack.notificationCenterUi.settings.title"
-            defaultMessage="Notification settings"
+            id="xpack.notificationCenterUi.settings.description"
+            defaultMessage="Select which groups of notifications you want to disable. You can always change that back."
           />
-        </h2>
-      }
-      description={
-        <FormattedMessage
-          id="xpack.notificationCenterUi.settings.description"
-          defaultMessage="Select which groups of notifications you want to disable. You can always change that back."
-        />
-      }
-    >
-      {loadFailed ? (
-        <KbnDangerCallout
-          announceOnMount={false}
-          data-test-subj="notificationSettingsError"
-          title={i18n.translate('xpack.notificationCenterUi.settings.loadErrorCalloutTitle', {
-            defaultMessage: 'Notification settings could not be loaded.',
-          })}
-        />
-      ) : disabled === null ? (
-        <EuiLoadingSpinner size="m" data-test-subj="notificationSettingsLoading" />
-      ) : (
-        <>
-          <div css={headerCss}>
-            <span>
-              <FormattedMessage
-                id="xpack.notificationCenterUi.settings.featureColumnLabel"
-                defaultMessage="Feature"
-              />
-            </span>
-            <EuiButtonEmpty
-              size="s"
-              color="primary"
-              flush="right"
-              onClick={() => {
-                void persist([...NOTIFICATION_NAMESPACES]);
-              }}
-              isDisabled={saving || allDisabled}
-              data-test-subj="notificationSettingsDisableAll"
-            >
-              <FormattedMessage
-                id="xpack.notificationCenterUi.settings.disableAllButton"
-                defaultMessage="Disable all"
-              />
-            </EuiButtonEmpty>
-          </div>
-          <ul
-            css={listCss}
-            aria-label={i18n.translate('xpack.notificationCenterUi.settings.featureListAriaLabel', {
-              defaultMessage: 'Notification features',
+        }
+      >
+        {loadFailed ? (
+          <KbnDangerCallout
+            announceOnMount={false}
+            data-test-subj="notificationSettingsError"
+            title={i18n.translate('xpack.notificationCenterUi.settings.loadErrorCalloutTitle', {
+              defaultMessage: 'Notification settings could not be loaded.',
             })}
-          >
-            {NOTIFICATION_NAMESPACES.map((namespace) => {
-              const enabled = !disabled.includes(namespace);
-              return (
-                <li key={namespace} css={rowCss}>
-                  <EuiSwitch
-                    label={NOTIFICATION_REGISTRY[namespace].pretty_name}
-                    checked={enabled}
-                    disabled={saving}
-                    data-test-subj={`notificationSettingsToggle-${namespace}`}
-                    onChange={(event) => {
-                      const next = event.target.checked
-                        ? disabled.filter((id) => id !== namespace)
-                        : [...disabled, namespace];
-                      void persist(next);
+          />
+        ) : disabled === null ? (
+          <EuiLoadingSpinner size="m" data-test-subj="notificationSettingsLoading" />
+        ) : (
+          <>
+            <div css={headerCss}>
+              <EuiFlexGroup alignItems="center" gutterSize="s" justifyContent="spaceBetween">
+                <EuiFlexItem grow={false}>
+                  <EuiFormLabel type="span">
+                    <FormattedMessage
+                      id="xpack.notificationCenterUi.settings.featureColumnLabel"
+                      defaultMessage="Feature"
+                    />
+                  </EuiFormLabel>
+                </EuiFlexItem>
+                <EuiFlexItem grow={false}>
+                  <EuiButtonEmpty
+                    size="s"
+                    color="primary"
+                    flush="right"
+                    onClick={() => {
+                      void persist([...NOTIFICATION_NAMESPACES]);
                     }}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </>
-      )}
-    </EuiDescribedFormGroup>
+                    isDisabled={saving || allDisabled}
+                    data-test-subj="notificationSettingsDisableAll"
+                  >
+                    <FormattedMessage
+                      id="xpack.notificationCenterUi.settings.disableAllButton"
+                      defaultMessage="Disable all"
+                    />
+                  </EuiButtonEmpty>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            </div>
+            <ul
+              css={listCss}
+              aria-label={i18n.translate(
+                'xpack.notificationCenterUi.settings.featureListAriaLabel',
+                {
+                  defaultMessage: 'Notification features',
+                }
+              )}
+            >
+              {NOTIFICATION_NAMESPACES.map((namespace) => {
+                const enabled = !disabled.includes(namespace);
+                return (
+                  <li key={namespace} css={rowCss}>
+                    <EuiSwitch
+                      label={NOTIFICATION_REGISTRY[namespace].pretty_name}
+                      checked={enabled}
+                      disabled={saving}
+                      data-test-subj={`notificationSettingsToggle-${namespace}`}
+                      onChange={(event) => {
+                        const next = event.target.checked
+                          ? disabled.filter((id) => id !== namespace)
+                          : [...disabled, namespace];
+                        void persist(next);
+                      }}
+                    />
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+      </EuiDescribedFormGroup>
+    </div>
   );
 };

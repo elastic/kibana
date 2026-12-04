@@ -171,7 +171,7 @@ const NotificationRowActions = ({
         <EuiToolTip content={actionsLabel} disableScreenReaderOutput>
           <EuiButtonIcon
             iconType="ellipsis"
-            color="text"
+            color="primary"
             size="xs"
             aria-label={actionsLabel}
             aria-expanded={isOpen}
