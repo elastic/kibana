@@ -7,7 +7,7 @@
 
 import React, { memo } from 'react';
 import type { IUiSettingsClient, HttpSetup, NotificationsStart } from '@kbn/core/public';
-import type { IStorageWrapper } from '@kbn/kibana-utils-plugin/public';
+import type { IStorageWrapper } from '@kbn/kibana-utils-browser';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import { LayerTypes } from '@kbn/expression-xy-plugin/public';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';

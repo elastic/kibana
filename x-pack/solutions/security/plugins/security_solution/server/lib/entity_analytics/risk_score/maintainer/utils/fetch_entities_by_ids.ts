@@ -15,8 +15,6 @@ interface FetchEntitiesByIdsParams {
   entityIds: string[];
   logger: ScopedLogger;
   errorContext: string;
-  /** Throw on lookup failure so an empty fallback cannot route the page through entity creation without criticality or watchlist modifiers. */
-  strict?: boolean;
   onError?: () => void;
 }
 
@@ -67,7 +65,6 @@ export const fetchEntitiesByIds = async ({
   entityIds,
   logger,
   errorContext,
-  strict = false,
   onError,
 }: FetchEntitiesByIdsParams): Promise<Map<string, RiskScoreModifierEntity>> => {
   const entityMap = new Map<string, RiskScoreModifierEntity>();
@@ -103,9 +100,6 @@ export const fetchEntitiesByIds = async ({
     // All-or-nothing: a partial map would apply modifiers to some entities only.
     entityMap.clear();
     onError?.();
-    if (strict) {
-      throw error;
-    }
     logger.warn(`${errorContext}: ${error}`);
   }
 
