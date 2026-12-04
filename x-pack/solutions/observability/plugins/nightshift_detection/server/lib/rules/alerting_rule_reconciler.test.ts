@@ -310,6 +310,30 @@ describe('AlertingRuleReconciler', () => {
     expect([...rulesClient.rules.keys()]).toEqual([getRuleId(replacement)]);
   });
 
+  it('does not count the runs of a rule it failed to delete, so its replacement is skipped', async () => {
+    const old = createRule({ sourceId: 'old' });
+    const replacement = createRule({ sourceId: 'replacement' });
+    const { rulesClient, reconcile, setBudget } = setUp({
+      engineBudget: Infinity,
+      failDeleteOf: new Set([getRuleId(old)]),
+    });
+    await reconcile([old]);
+    // Room for one rule that runs every five minutes, and the old one fills it.
+    setBudget(0.2);
+
+    const result = await reconcile([replacement]);
+
+    expect(result).toMatchObject({
+      created: 0,
+      deleted: 0,
+      failures: [{ rule_id: getRuleId(old), operation: 'delete' }],
+      skipped: [
+        { rule_id: getRuleId(replacement), reason: expect.stringContaining('budget of 0.2') },
+      ],
+    });
+    expect([...rulesClient.rules.keys()]).toEqual([getRuleId(old)]);
+  });
+
   it('still creates a rule that runs less often than one the budget refused', async () => {
     const frequent = createRule({ sourceId: 'frequent', every: '30s' });
     const rare = createRule({ sourceId: 'rare', every: '5m' });

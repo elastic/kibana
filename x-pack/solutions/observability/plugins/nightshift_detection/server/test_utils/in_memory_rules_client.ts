@@ -46,6 +46,8 @@ export class InMemoryRulesClient {
       maxRunsPerMinute?: number;
       /** Ids Alerting finds invalid: like Alerting, a request with one of them is refused whole. */
       invalidRuleIds?: Set<string>;
+      /** Ids whose delete fails, so the rule stays. */
+      failDeleteOf?: Set<string>;
     } = {}
   ) {}
 
@@ -117,8 +119,22 @@ export class InMemoryRulesClient {
     >;
   };
 
-  public bulkDeleteRules = async ({ ids }: { ids: string[] }): Promise<BulkResponse> =>
-    this.applyToEach({ ids, apply: (id) => this.rules.delete(id) });
+  public bulkDeleteRules = async ({ ids }: { ids: string[] }): Promise<BulkResponse> => {
+    const { failDeleteOf = new Set<string>() } = this.options;
+    const failing = ids.filter((id) => failDeleteOf.has(id));
+    const response = this.applyToEach({
+      ids: ids.filter((id) => !failDeleteOf.has(id)),
+      apply: (id) => this.rules.delete(id),
+    });
+
+    return {
+      ...response,
+      errors: [
+        ...response.errors,
+        ...failing.map((id) => ({ id, error: { code: 'unavailable', message: 'delete failed' } })),
+      ],
+    } as unknown as BulkResponse;
+  };
 
   /** Like Alerting, checks the schedule budget only when it turns on a single rule. */
   public enableRule = async ({ id }: { id: string }) => {
