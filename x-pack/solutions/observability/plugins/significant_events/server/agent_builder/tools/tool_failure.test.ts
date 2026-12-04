@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { badRequest, conflict, forbidden, notFound } from '@hapi/boom';
+import { badRequest, conflict, forbidden, notFound, unauthorized } from '@hapi/boom';
 import { errors } from '@elastic/elasticsearch';
 import type { RunContext } from '@kbn/agent-builder-server';
 import { toCustomHashedId } from '@kbn/agent-builder-server/telemetry';
@@ -13,6 +13,8 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { setWorkflowEventChainContext } from '@kbn/workflows-extensions/server';
+import { FeatureNotEnabledError } from '../../lib/errors/feature_not_enabled_error';
+import { markLocalAuthorizationDenial } from '../../lib/errors/local_authorization_denial';
 import { SignificantEventsPausedError } from '../../lib/errors/significant_events_paused_error';
 import { SourceDisabledError as RuleBackedSourceDisabledError } from '../../lib/errors/source_disabled_error';
 import { SourceWriteConflictError } from '../../lib/errors/source_write_conflict_error';
@@ -185,10 +187,12 @@ describe('reportToolFailure', () => {
     expect(logger.debug).toHaveBeenCalledWith(`${TOOL_ID} refused the call: unknown_source`);
   });
 
-  it('logs a forbidden call at debug and preserves its telemetry classification', () => {
+  it('logs a local authorization denial at debug and preserves its telemetry classification', () => {
     const telemetry = createTelemetry();
     const { logger } = report({
-      error: forbidden('Managing significant events requires the nightshift manage privilege'),
+      error: markLocalAuthorizationDenial(
+        forbidden('Managing significant events requires the nightshift manage privilege')
+      ),
       telemetry,
     });
 
@@ -203,6 +207,17 @@ describe('reportToolFailure', () => {
       }),
       expect.anything()
     );
+  });
+
+  it.each<[string, Error]>([
+    ['a raw forbidden failure', forbidden('Access denied')],
+    ['a raw unauthorized failure', unauthorized('Authentication required')],
+    ['a disabled feature', new FeatureNotEnabledError('Significant events are not enabled')],
+  ])('logs %s at error', (_label, error) => {
+    const { logger } = report({ error });
+
+    expect(logger.error).toHaveBeenCalledWith('Error running events_write: raw message');
+    expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining(error.message));
   });
 
   it('logs any other failure at error, with its stack at debug', () => {
