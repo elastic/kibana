@@ -163,6 +163,7 @@ export const reinforcementExamples: ReinforcementExample[] = [
       // The prompt asks the agent to fold duplicate nodes the investigation shows are one event, so
       // an empty `merged_nodes` for the restarted and deleted pod nodes scores 0.
       require_merge: true,
+      causal_end_node_ids: ['X1'],
     },
     input: {
       question: [
@@ -188,6 +189,7 @@ export const reinforcementExamples: ReinforcementExample[] = [
     metadata: {
       case_id: 'customer0-otel-gateway-errors-2026-09-14',
       source: 'customer0-smoke',
+      causal_end_node_ids: ['X1'],
     },
     input: {
       question:
@@ -290,6 +292,7 @@ export const reinforcementExamples: ReinforcementExample[] = [
     metadata: {
       case_id: 'customer0-otel-gateway-followup-confirmed-2026-09-14',
       source: 'customer0-smoke',
+      causal_end_node_ids: ['X1'],
     },
     input: {
       question:

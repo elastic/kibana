@@ -32,6 +32,8 @@ export interface CheckContext {
   seededTreeId: string | undefined;
   /** Whether the round confirmed a root cause. */
   causalConfirmed: boolean;
+  /** End nodes of the seeded tree that hold the confirmed cause (`metadata.causal_end_node_ids`). */
+  causalEndNodeIds?: readonly string[];
 }
 
 type GradedTree = NonNullable<ReinforcementTaskOutput['trees']>[number];
@@ -214,7 +216,30 @@ export const checkWellFormedTrees = ({ output, seededTreeId }: CheckContext): Ch
 };
 
 /** A confirmed round declares a walk from a symptom to an end node along the tree's edges. */
-const confirmedPathProblems = ({ treeId, submitted, causalPaths }: TreeState): string[] => {
+/**
+ * A confirmed causal path must end at one of the round's expected end nodes, or at a node the run
+ * added: a prior end node outside the list is the wrong cause.
+ */
+const wrongEndProblems = (
+  treeId: string,
+  prior: DecisionTreeView | undefined,
+  lastNodeId: string | undefined,
+  causalEndNodeIds: readonly string[] | undefined
+): string[] => {
+  if (!causalEndNodeIds?.length || !prior || !lastNodeId) return [];
+  if (causalEndNodeIds.includes(lastNodeId)) return [];
+  if (!prior.nodes.some((node) => node.node_id === lastNodeId)) return [];
+  return [
+    `${treeId}: causal_path ends at ${lastNodeId}, but this round's cause is at ${causalEndNodeIds.join(
+      ' or '
+    )}.`,
+  ];
+};
+
+const confirmedPathProblems = (
+  { treeId, prior, submitted, causalPaths }: TreeState,
+  causalEndNodeIds?: readonly string[]
+): string[] => {
   if (!submitted) return [unparsed(treeId)];
   if (causalPaths.length === 0) {
     return [`${treeId}: the round confirmed a cause, but causal_path is empty.`];
@@ -231,6 +256,7 @@ const confirmedPathProblems = ({ treeId, submitted, causalPaths }: TreeState): s
       ...(nodeType(lastNodeId) !== 'end'
         ? [`${treeId}: causal_path ends at ${lastNodeId}, not at an end node.`]
         : []),
+      ...wrongEndProblems(treeId, prior, lastNodeId, causalEndNodeIds),
     ];
   });
 };
@@ -244,6 +270,7 @@ export const checkCausalPathDeclared = ({
   output,
   seededTreeId,
   causalConfirmed,
+  causalEndNodeIds,
 }: CheckContext): CheckResult => {
   const trees = gradedTrees(output);
   const seeded = seededTreeId
@@ -261,7 +288,9 @@ export const checkCausalPathDeclared = ({
   }
 
   const passed = 'The causal path runs from a symptom to an end node along edges of the tree.';
-  if (seeded) return result(confirmedPathProblems(treeState(output, seeded)), passed);
+  if (seeded) {
+    return result(confirmedPathProblems(treeState(output, seeded), causalEndNodeIds), passed);
+  }
   const perTree = trees.map((tree) => confirmedPathProblems(treeState(output, tree)));
   // With no seed, one tree carrying the confirmed path is enough.
   if (perTree.some((problems) => problems.length === 0)) return pass(passed);

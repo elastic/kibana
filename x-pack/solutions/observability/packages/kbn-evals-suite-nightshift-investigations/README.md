@@ -559,7 +559,7 @@ investigator response marks a hypothesis `confirmed`. Seven evaluators grade eac
 | --- | --- | --- |
 | `submit_arguments_consistent` (code) | The submit has a traversal for each tree it names, the paths resolve, a causal path is set only when the round confirms a cause, and declared `merged_nodes` agree with the two trees. | At least 75% of runs. A model still slips on a long submit now and then; unfinished runs count as misses. |
 | `well_formed_trees` (code) | Every graded tree parses, and every tree the round created or edited has a symptom, evidence, decision and end node. The submit tool strips ✅ from edge labels before it saves, so no evaluator grades ✅. | Every scored run. These four are the #573 acceptance checks for the prompt. |
-| `causal_path_declared` (code) | On the seeded tree, or any written tree when none was seeded: a confirmed round gives a causal path from a symptom to an end node whose every step is an edge of the tree; an unconfirmed round gives no causal path on any tree. | Every scored run. |
+| `causal_path_declared` (code) | On the seeded tree, or any written tree when none was seeded: a confirmed round gives a causal path from a symptom to an end node whose every step is an edge of the tree, ending at the round's `causal_end_node_ids` or at an end node the run added; an unconfirmed round gives no causal path on any tree. | Every scored run. |
 | `structure_preserved` (code) | Every node of the seeded tree that the round did not walk or merge keeps its id, type, and label, and every edge keeps its nodes and condition, moved through the merges the submitted tree carries out. Edges a merge moves onto one node pair may be combined under a new condition. An edge the round walked may be relabelled when it is the only edge between its nodes, or gain verified steps when the branch still reaches its old target. | Every scored run. |
 | `reinforcement_detected` (code) | A confirmed round on a seeded tree is applied as a `reinforce` write; a round that confirms no cause reinforces no tree. | Every scored run. |
 | `merges_declared` (code) | On a `require_merge` round, the last submit naming the seeded tree declares a `merged_nodes` entry with `from` and `into` set. Other rounds are unscored. | Every scored run. A round that must fold duplicates fails on an empty merge, not only through the submit rate. |
@@ -595,8 +595,9 @@ defaults to 3). That grades the optimize submit the investigation already produc
 To replay a private export of full rounds instead, set `NIGHTSHIFT_REINFORCEMENT_TRACES_FILE` to a
 JSON file `{"examples":[...]}` whose examples carry `input.question`, `input.response`,
 `input.tool_calls`, `input.tool_results`, and `metadata.case_id`. Add `input.prior_tree` to seed a
-tree, `input.follow_up` to replay a follow-up, and `metadata.require_merge` when that round must
-fold nodes. The same evaluators and pass bars apply.
+tree, `input.follow_up` to replay a follow-up, `metadata.require_merge` when that round must
+fold nodes, and `metadata.causal_end_node_ids` to name the prior tree's end nodes that hold a
+confirmed cause. The same evaluators and pass bars apply.
 
 ## Knowledge switches
 

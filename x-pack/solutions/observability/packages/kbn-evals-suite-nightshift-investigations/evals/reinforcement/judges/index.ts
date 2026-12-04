@@ -55,7 +55,7 @@ interface ReinforcementEvalExample {
     prior_tree?: { tree_id?: string };
     follow_up?: { causal_confirmed: boolean };
   };
-  metadata?: { case_id?: string; require_merge?: boolean };
+  metadata?: { case_id?: string; require_merge?: boolean; causal_end_node_ids?: string[] };
 }
 
 type ReinforcementEvaluator = Evaluator<ReinforcementEvalExample, ReinforcementTaskOutput>;
@@ -236,6 +236,7 @@ const checkEvaluator = (
       output,
       seededTreeId: input.prior_tree?.tree_id,
       causalConfirmed: causalConfirmedFor(input, output),
+      causalEndNodeIds: metadata?.causal_end_node_ids,
     });
     return {
       score,

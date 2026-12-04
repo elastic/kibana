@@ -44,6 +44,7 @@ const exampleSchema = lazySchema(() =>
       case_id: z.string().min(1),
       source: z.string().default('traces-file'),
       require_merge: z.boolean().optional(),
+      causal_end_node_ids: z.array(z.string().min(1).max(64)).max(10).optional(),
     }),
   })
 );

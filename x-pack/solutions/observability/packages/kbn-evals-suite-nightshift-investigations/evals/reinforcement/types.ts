@@ -78,6 +78,11 @@ export interface ReinforcementExample {
     source: string;
     /** The prior tree contains nodes this round must fold. An empty `merged_nodes` for it scores 0. */
     require_merge?: boolean;
+    /**
+     * End nodes of the seeded tree that hold the confirmed cause. A confirmed causal path must end
+     * at one of them, or at an end node the run added.
+     */
+    causal_end_node_ids?: string[];
   };
 }
 

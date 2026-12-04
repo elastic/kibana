@@ -151,6 +151,22 @@ describe('follow-up and new-tree rounds', () => {
     }
   });
 
+  it('names expected causal end nodes only on confirmed rounds, as end nodes of the prior tree', () => {
+    const rounds = reinforcementExamples.filter((example) => example.metadata.causal_end_node_ids);
+    expect(rounds.length).toBeGreaterThan(0);
+    for (const { input, metadata } of rounds) {
+      expect(confirmsCause(input.response)).toBe(true);
+      const prior = parseTreeMarkdown(
+        input.prior_tree?.markdown ?? '',
+        input.prior_tree?.tree_id ?? ''
+      );
+      const ends = prior?.nodes
+        .filter((node) => node.node_type === 'end')
+        .map((node) => node.node_id);
+      expect(ends).toEqual(expect.arrayContaining(metadata.causal_end_node_ids ?? []));
+    }
+  });
+
   it('opens no tree and replays a first round when there is no prior tree', () => {
     const newTreeRounds = reinforcementExamples.filter((example) => !example.input.prior_tree);
     expect(newTreeRounds.length).toBeGreaterThan(0);

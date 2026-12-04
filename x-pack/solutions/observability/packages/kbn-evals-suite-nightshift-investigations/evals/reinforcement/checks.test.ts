@@ -46,6 +46,7 @@ const context = ({
   causalConfirmed,
   writes = [],
   seeded = true,
+  causalEndNodeIds,
 }: {
   prior?: string;
   submitted: string;
@@ -53,6 +54,7 @@ const context = ({
   causalConfirmed: boolean;
   writes?: AppliedWrite[];
   seeded?: boolean;
+  causalEndNodeIds?: string[];
 }): CheckContext => {
   const output: ReinforcementTaskOutput = {
     case_id: 'case-1',
@@ -66,7 +68,12 @@ const context = ({
       },
     ],
   };
-  return { output, seededTreeId: seeded ? TREE_ID : undefined, causalConfirmed };
+  return {
+    output,
+    seededTreeId: seeded ? TREE_ID : undefined,
+    causalConfirmed,
+    causalEndNodeIds,
+  };
 };
 
 describe('checkWellFormedTrees', () => {
@@ -116,6 +123,40 @@ describe('checkCausalPathDeclared', () => {
 
     expect(graded.score).toBe(0);
     expect(graded.explanation).toContain(problem);
+  });
+
+  it.each([
+    { name: 'the expected end node', causalPath: CAUSAL_PATH, submitted: PRIOR },
+    {
+      name: 'an end node the run added',
+      causalPath: ['S1', 'E1', 'D1', 'E2', 'D2', 'X4'],
+      submitted: `${PRIOR}\n    D2 -->|yes| X4((uiam pod deleted))`,
+    },
+  ])('passes a confirmed causal path that ends at $name', ({ causalPath, submitted }) => {
+    const graded = checkCausalPathDeclared(
+      context({
+        submitted,
+        submission: submit(causalPath),
+        causalConfirmed: true,
+        causalEndNodeIds: ['X1'],
+      })
+    );
+
+    expect(graded.score).toBe(1);
+  });
+
+  it('fails a confirmed causal path that ends at another end node of the prior tree', () => {
+    const graded = checkCausalPathDeclared(
+      context({
+        submitted: PRIOR,
+        submission: submit(['S1', 'E1', 'D1', 'E3', 'X3']),
+        causalConfirmed: true,
+        causalEndNodeIds: ['X1'],
+      })
+    );
+
+    expect(graded.score).toBe(0);
+    expect(graded.explanation).toContain("ends at X3, but this round's cause is at X1");
   });
 
   it('fails an unconfirmed round that declares a causal path', () => {
