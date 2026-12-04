@@ -17,10 +17,8 @@ import type {
 } from '@kbn/lens-common';
 import type { DataViewSpec } from '@kbn/data-views-plugin/common';
 
-import type {
-  LensConfigPanelBaseProps,
-  TextBasedQueryState,
-} from '../../../editor_frame_service/editor_frame/config_panel/types';
+import type { TextBasedQueryState } from '../../../editor_frame_service/editor_frame/config_panel/types';
+import type { ESQLDataGridAttrs } from './helpers';
 import type { LensPluginStartDependencies } from '../../../plugin';
 
 export interface FlyoutWrapperProps {
@@ -131,7 +129,7 @@ export interface LayerConfigurationProps {
   editorContainer?: HTMLElement;
   /** Callback to report text-based query state changes */
   onTextBasedQueryStateChange?: (state: TextBasedQueryState) => void;
-  onESQLResultsChange?: LensConfigPanelBaseProps['onESQLResultsChange'];
+  onESQLResultsChange?: (attrs?: ESQLDataGridAttrs) => void;
 }
 
 export interface LayerTabsProps {

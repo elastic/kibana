@@ -10,7 +10,6 @@ import type { UiActionsStart } from '@kbn/ui-actions-plugin/public';
 import type { DragDropIdentifier, DropType } from '@kbn/dom-drag-drop';
 import type { PublishingSubject } from '@kbn/presentation-publishing';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
-import type { AggregateQuery } from '@kbn/es-query';
 import type {
   TypedLensSerializedState,
   Visualization,
@@ -56,11 +55,7 @@ export interface LensConfigPanelBaseProps {
   editorContainer?: HTMLElement;
   /** Callback to report text-based query state changes */
   onTextBasedQueryStateChange?: (state: TextBasedQueryState) => void;
-  onESQLResultsChange?: (state: {
-    dataGridAttrs?: ESQLDataGridAttrs;
-    query?: AggregateQuery;
-    isApproximate: boolean;
-  }) => void;
+  onESQLResultsChange?: (attrs?: ESQLDataGridAttrs) => void;
 }
 
 export interface ConfigPanelWrapperProps extends LensConfigPanelBaseProps {

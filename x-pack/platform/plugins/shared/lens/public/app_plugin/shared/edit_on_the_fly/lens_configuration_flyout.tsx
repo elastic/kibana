@@ -21,13 +21,19 @@ import {
   EuiButtonIcon,
   EuiToolTip,
 } from '@elastic/eui';
-import type { AggregateQuery } from '@kbn/es-query';
+import { isOfAggregateQueryType } from '@kbn/es-query';
+import { useFetchContext } from '@kbn/presentation-publishing';
 import type {
   DatasourceStates,
   TypedLensSerializedState,
   LensDatasourceId,
 } from '@kbn/lens-common';
-import { LENS_DATASOURCE_ID, LENS_LAYER_TYPES, isTextBasedAttributes } from '@kbn/lens-common';
+import {
+  LENS_DATASOURCE_ID,
+  LENS_LAYER_TYPES,
+  getRepresentativeQuery,
+  isTextBasedAttributes,
+} from '@kbn/lens-common';
 import { buildExpression } from '../../../editor_frame_service/editor_frame/expression_helpers';
 import type { TextBasedQueryState } from '../../../editor_frame_service/editor_frame/config_panel/types';
 import { ESQLDataGridAccordion } from './esql_data_grid_accordion';
@@ -48,6 +54,7 @@ import {
 import { LayerConfiguration } from './layer_configuration_section';
 import type { EditConfigPanelProps } from './types';
 import type { ESQLDataGridAttrs } from './helpers';
+import { getRememberedEsqlPreview, rememberEsqlPreview } from './esql_preview_memory';
 import { FlyoutWrapper } from './flyout_wrapper';
 import { SuggestionPanel } from '../../../editor_frame_service/editor_frame/suggestion_panel';
 import { useHasMultipleVisibleLayers } from '../../../editor_frame_service/editor_frame/config_panel/use_has_multiple_visible_layers';
@@ -101,13 +108,15 @@ export function LensEditConfigurationFlyout({
   const [isSuggestionsAccordionOpen, setIsSuggestionsAccordionOpen] = useState(false);
   const [isESQLResultsAccordionOpen, setIsESQLResultsAccordionOpen] = useState(false);
   const [esqlQueryState, setESQLQueryState] = useState<TextBasedQueryState | null>(null);
-  const [esqlResults, setEsqlResults] = useState<{
-    dataGridAttrs?: ESQLDataGridAttrs;
-    query?: AggregateQuery;
-    isApproximate: boolean;
-  }>({
-    isApproximate: false,
-  });
+  const [esqlResults, setEsqlResults] = useState(getRememberedEsqlPreview);
+  const onESQLResultsChange = useCallback((attrs?: ESQLDataGridAttrs) => {
+    if (!attrs) {
+      return;
+    }
+    rememberEsqlPreview(attrs);
+    setEsqlResults(attrs);
+  }, []);
+  const { isApproximate } = useFetchContext({ uuid: panelId, parentApi });
 
   const { datasourceStates, visualization, isLoading, annotationGroups, searchSessionId } =
     useLensSelector((state) => state.lens);
@@ -129,6 +138,7 @@ export function LensEditConfigurationFlyout({
     useCurrentAttributes({
       initialAttributes: attributes,
     });
+  const representativeQuery = getRepresentativeQuery(currentAttributes ?? attributes);
 
   const attributesChanged = useMemo<boolean>(() => {
     if (isNewPanel) return true;
@@ -530,7 +540,7 @@ export function LensEditConfigurationFlyout({
       panelId={panelId}
       editorContainer={editorContainer ?? undefined}
       onTextBasedQueryStateChange={onTextBasedQueryStateChange}
-      onESQLResultsChange={setEsqlResults}
+      onESQLResultsChange={onESQLResultsChange}
     />
   );
 
@@ -675,11 +685,11 @@ export function LensEditConfigurationFlyout({
             </EuiFlexItem>
             {textBasedMode && (
               <ESQLDataGridAccordion
-                dataGridAttrs={esqlResults.dataGridAttrs}
-                query={esqlResults.query}
+                dataGridAttrs={esqlResults ?? getRememberedEsqlPreview()}
+                query={isOfAggregateQueryType(representativeQuery) ? representativeQuery : undefined}
                 isAccordionOpen={isESQLResultsAccordionOpen}
                 isTableView={visualization.activeId !== 'lnsDatatable'}
-                isApproximate={esqlResults.isApproximate}
+                isApproximate={isApproximate}
                 setIsAccordionOpen={setIsESQLResultsAccordionOpen}
                 onAccordionToggleCb={(status) => {
                   if (status && isSuggestionsAccordionOpen) {

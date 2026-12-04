@@ -32,6 +32,10 @@ import { useESQLEditorContext } from './esql_editor_context';
 import { getActiveDataFromDatatable } from '../../../state_management/shared_logic';
 import { useLensSelector, selectSearchSessionId } from '../../../state_management';
 import type { ESQLDataGridAttrs } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
+import {
+  getRememberedEsqlPreview,
+  rememberEsqlPreview,
+} from '../../../app_plugin/shared/edit_on_the_fly/esql_preview_memory';
 import { getGridAttrs, getSuggestions } from '../../../app_plugin/shared/edit_on_the_fly/helpers';
 import { withEsqlLayerDataViewSpecs } from '../../../data_views_service/esql_layer_data_view_specs';
 import { addColumnsToCache } from '../../../datasources/text_based/fieldlist_cache';
@@ -172,7 +176,14 @@ export function ESQLEditor({
   const [isLayerAccordionOpen, setIsLayerAccordionOpen] = useState(true);
   const [suggestsLimitedColumns, setSuggestsLimitedColumns] = useState(false);
   const [isVisualizationLoading, setIsVisualizationLoading] = useState(false);
-  const [dataGridAttrs, setDataGridAttrs] = useState<ESQLDataGridAttrs | undefined>(undefined);
+  const [dataGridAttrs, setDataGridAttrs] = useState<ESQLDataGridAttrs | undefined>(
+    getRememberedEsqlPreview
+  );
+  const applyDataGridAttrs = useCallback((attrs: ESQLDataGridAttrs) => {
+    rememberEsqlPreview(attrs);
+    setDataGridAttrs(attrs);
+    onESQLResultsChange?.(attrs);
+  }, [onESQLResultsChange]);
   const [isSuggestionsAccordionOpen, setIsSuggestionsAccordionOpen] = useState(false);
   const [isESQLResultsAccordionOpen, setIsESQLResultsAccordionOpen] = useState(false);
   const [isInitialized, setIsInitialized] = useState(false);
@@ -277,7 +288,7 @@ export function ESQLEditor({
           // would leave them showing results the layer state does not reflect.
           await onLayerQuerySubmit(q, columns, gridAttrs.dataView, abortController);
           addColumnsToCache(q, columns);
-          setDataGridAttrs({ ...gridAttrs, columns });
+          applyDataGridAttrs({ ...gridAttrs, columns });
           prevQuery.current = q;
           setSubmittedQuery(q);
           setLayerQueryRun({ query: q, dataView: gridAttrs.dataView });
@@ -301,7 +312,7 @@ export function ESQLEditor({
         adHocDataViews,
         setErrors,
         abortController,
-        setDataGridAttrs,
+        applyDataGridAttrs,
         esqlVariables,
         shouldUpdateAttrs,
         currentAttributesRef.current,
@@ -333,6 +344,7 @@ export function ESQLEditor({
       adHocDataViews,
       esqlVariables,
       isApproximate,
+      applyDataGridAttrs,
       setCurrentAttributes,
       updateSuggestion,
       onLayerQuerySubmit,
@@ -379,7 +391,7 @@ export function ESQLEditor({
           gridAttrs.columns
         );
         addColumnsToCache(lastSubmittedQuery, columns);
-        setDataGridAttrs({ ...gridAttrs, columns });
+        applyDataGridAttrs({ ...gridAttrs, columns });
       })
       .catch(() => {
         if (abortController.signal.aborted) {
@@ -401,6 +413,7 @@ export function ESQLEditor({
     uiSettings,
     esqlVariables,
     isApproximate,
+    applyDataGridAttrs,
   ]);
 
   // Track and report query state to parent
@@ -410,17 +423,6 @@ export function ESQLEditor({
       isQueryPendingSubmit: !isEqual(query, submittedQuery),
     });
   }, [query, submittedQuery, errors.length, onTextBasedQueryStateChange]);
-
-  useEffect(() => {
-    if (!onESQLResultsChange) {
-      return;
-    }
-    onESQLResultsChange({
-      dataGridAttrs,
-      query: isOfAggregateQueryType(query) ? query : undefined,
-      isApproximate,
-    });
-  }, [onESQLResultsChange, dataGridAttrs, query, isApproximate]);
 
   // Refresh the ES|QL results table for the last submitted query when inputs to the preview
   // request change without the user submitting again.
@@ -457,7 +459,7 @@ export function ESQLEditor({
             gridAttrs.columns
           );
           addColumnsToCache(lastSubmittedQuery, columns);
-          setDataGridAttrs({ ...gridAttrs, columns });
+          applyDataGridAttrs({ ...gridAttrs, columns });
         })
         .catch(() => {
           // The chart itself will surface query errors via its own error handling path
@@ -473,7 +475,7 @@ export function ESQLEditor({
         adHocDataViews,
         undefined,
         abortController,
-        setDataGridAttrs,
+        applyDataGridAttrs,
         esqlVariables,
         false,
         currentAttributesRef.current,
@@ -497,6 +499,7 @@ export function ESQLEditor({
     visualizationMap,
     adHocDataViews,
     onLayerQuerySubmit,
+    applyDataGridAttrs,
   ]);
 
   if (!isOfAggregateQueryType(query)) {
