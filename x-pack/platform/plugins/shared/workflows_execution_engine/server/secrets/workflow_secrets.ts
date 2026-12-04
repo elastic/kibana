@@ -38,6 +38,12 @@ export class WorkflowSecretsError extends Error {
   }
 }
 
+// The id of this plugin in kibana.jsonc. Core records it as the `plugin_id` of the workloads of the
+// service accounts of a plugin, and a plugin cannot read its own id at run time.
+const PLUGIN_ID = 'workflowsExecutionEngine';
+
+const MENTIONS_SECRETS = /\bsecrets\./;
+
 const quote = (names: readonly string[]): string => names.map((name) => `"${name}"`).join(', ');
 
 const describeProblems = ({ missing, unreadable }: ResolvedSecrets): string[] => {
@@ -51,6 +57,25 @@ const describeProblems = ({ missing, unreadable }: ResolvedSecrets): string[] =>
     const names = unreadable.map(({ name }) => name);
     problems.push(
       `The value of ${quote(names)} cannot be read: it no longer decrypts. Enter it again.`
+    );
+  }
+  return problems;
+};
+
+const describeMisuse = ({
+  misplaced,
+  transformed,
+}: Pick<SecretReferences, 'misplaced' | 'transformed'>): string[] => {
+  const problems: string[] = [];
+  if (misplaced.length > 0) {
+    const types = new Intl.ListFormat('en').format(STEP_TYPES_THAT_CAN_USE_SECRETS);
+    problems.push(
+      `Secrets can only be used in the inputs of ${types} steps. They are used in: ${misplaced.join('; ')}.`
+    );
+  }
+  if (transformed.length > 0) {
+    problems.push(
+      `Secrets can only be used as they are, without filters or other expressions. They are transformed in: ${transformed.join('; ')}.`
     );
   }
   return problems;
@@ -102,31 +127,6 @@ export const prepareWorkflowSecrets = async ({
   resolved.values.forEach((value, name) => scrubber.add({ value, name }));
   return { values: resolved.values, scrubber };
 };
-
-// The id of this plugin in kibana.jsonc. Core records it as the `plugin_id` of the workloads of the
-// service accounts of a plugin, and a plugin cannot read its own id at run time.
-const PLUGIN_ID = 'workflowsExecutionEngine';
-
-const describeMisuse = ({
-  misplaced,
-  transformed,
-}: Pick<SecretReferences, 'misplaced' | 'transformed'>): string[] => {
-  const problems: string[] = [];
-  if (misplaced.length > 0) {
-    const types = new Intl.ListFormat('en').format(STEP_TYPES_THAT_CAN_USE_SECRETS);
-    problems.push(
-      `Secrets can only be used in the inputs of ${types} steps. They are used in: ${misplaced.join('; ')}.`
-    );
-  }
-  if (transformed.length > 0) {
-    problems.push(
-      `Secrets can only be used as they are, without filters or other expressions. They are transformed in: ${transformed.join('; ')}.`
-    );
-  }
-  return problems;
-};
-
-const MENTIONS_SECRETS = /\bsecrets\./;
 
 /**
  * The secrets the workflow of a run references, read for this task run, or `undefined` when it

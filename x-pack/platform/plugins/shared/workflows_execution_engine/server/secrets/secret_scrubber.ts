@@ -6,7 +6,7 @@
  */
 
 import { SECRET_VALUE_MIN_LENGTH } from '@kbn/secrets';
-import { ExecutionError } from '@kbn/workflows/server';
+import type { SerializedError } from '@kbn/workflows';
 import { getSecretForms } from './secret_forms';
 
 /** What replaces a value whose secret is not known, such as a string derived from one. */
@@ -45,13 +45,12 @@ export interface SecretScrubber {
   scrub(value: unknown): unknown;
   /** Like `scrub` for a record, which keeps its type. */
   scrubRecord(record: Record<string, unknown>): Record<string, unknown>;
-  scrubError(error: ExecutionError): ExecutionError;
+  scrubError(error: SerializedError): SerializedError;
 }
 
 interface Form {
   readonly text: string;
   readonly lowerCase: string;
-  readonly mask: string;
 }
 
 const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -72,15 +71,15 @@ const findForms = (forms: readonly Form[], text: string): Form[] => {
 };
 
 /** Replaces the forms in one pass, so that a mask is never searched for another form. */
-const replaceForms = (text: string, forms: readonly Form[]): string => {
-  // When two secrets have the same value, the first one added names the mask. Naming both would
-  // tell a reader that the two secrets are equal.
-  const maskByLowerCase = new Map<string, string>();
-  forms.forEach(({ lowerCase, mask }) => {
-    if (!maskByLowerCase.has(lowerCase)) {
-      maskByLowerCase.set(lowerCase, mask);
-    }
-  });
+const replaceForms = ({
+  text,
+  forms,
+  maskByLowerCase,
+}: {
+  text: string;
+  forms: readonly Form[];
+  maskByLowerCase: ReadonlyMap<string, string>;
+}): string => {
   try {
     // The forms are longest first, and the first alternative that matches at a position wins.
     const regex = new RegExp(forms.map((form) => escapeRegExp(form.text)).join('|'), 'giu');
@@ -97,18 +96,22 @@ const replaceForms = (text: string, forms: readonly Form[]): string => {
 export const createSecretScrubber = (): SecretScrubber => {
   // Longest first, so that a form containing another one is replaced as a whole.
   const forms: Form[] = [];
-  const known = new Set<string>();
+  // When two secrets have the same value, the first one added names the mask. Naming both would
+  // tell a reader that the two secrets are equal.
+  const maskByLowerCase = new Map<string, string>();
 
   const add = ({ value, name }: { value: string; name?: string }): void => {
-    const mask = getSecretMask(name);
-    const key = JSON.stringify([mask, value]);
-    if (value.length < SECRET_VALUE_MIN_LENGTH || known.has(key)) {
+    if (value.length < SECRET_VALUE_MIN_LENGTH) {
       return;
     }
-    known.add(key);
-    forms.push(
-      ...getSecretForms(value).map((text) => ({ text, lowerCase: text.toLowerCase(), mask }))
-    );
+    const mask = getSecretMask(name);
+    getSecretForms(value).forEach((text) => {
+      const lowerCase = text.toLowerCase();
+      if (!maskByLowerCase.has(lowerCase)) {
+        maskByLowerCase.set(lowerCase, mask);
+        forms.push({ text, lowerCase });
+      }
+    });
     forms.sort((first, second) => second.text.length - first.text.length);
   };
 
@@ -117,7 +120,7 @@ export const createSecretScrubber = (): SecretScrubber => {
       return text;
     }
     const found = findForms(forms, text);
-    return found.length === 0 ? text : replaceForms(text, found);
+    return found.length === 0 ? text : replaceForms({ text, forms: found, maskByLowerCase });
   };
 
   // A number is scrubbed as the text it prints as, and kept as a number if nothing changes.
@@ -176,12 +179,11 @@ export const createSecretScrubber = (): SecretScrubber => {
     scrubText,
     scrub: (value) => scrubValue(value, []),
     scrubRecord: (record) => scrubRecord(record, [record]),
-    scrubError: ({ type, message, details, retryable }) =>
-      new ExecutionError({
-        type,
-        message: scrubText(message),
-        ...(details ? { details: scrubRecord(details, [details]) } : {}),
-        ...(retryable === undefined ? {} : { retryable }),
-      }),
+    scrubError: ({ type, message, details, retryable }) => ({
+      type,
+      message: scrubText(message),
+      ...(details ? { details: scrubRecord(details, [details]) } : {}),
+      ...(retryable === undefined ? {} : { retryable }),
+    }),
   };
 };

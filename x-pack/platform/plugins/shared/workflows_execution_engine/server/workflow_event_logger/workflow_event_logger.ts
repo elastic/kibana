@@ -15,6 +15,39 @@ import type {
 } from './types';
 import type { WorkflowEventQueue } from './workflow_event_queue';
 import type { WorkflowLogEvent } from '../repositories/logs_repository';
+import type { SecretScrubber } from '../secrets/secret_scrubber';
+
+type EventError = NonNullable<WorkflowLogEvent['error']>;
+type EventLabels = NonNullable<WorkflowLogEvent['labels']>;
+
+const scrubEventError = (
+  { message, stack_trace: stackTrace, details, ...rest }: EventError,
+  { scrubText, scrubRecord }: SecretScrubber
+): EventError => ({
+  ...rest,
+  message: message === undefined ? undefined : scrubText(message),
+  stack_trace: stackTrace === undefined ? undefined : scrubText(stackTrace),
+  ...(details ? { details: scrubRecord(details) } : {}),
+});
+
+const scrubLabels = (labels: EventLabels, { scrubText }: SecretScrubber): EventLabels =>
+  Object.fromEntries(
+    Object.entries(labels).map(([key, value]) => [
+      scrubText(key),
+      typeof value === 'string' ? scrubText(value) : value,
+    ])
+  );
+
+/** Scrubs every field of an event that holds free text. */
+const scrubEvent = (event: WorkflowLogEvent, scrubber: SecretScrubber): WorkflowLogEvent => {
+  const { error, labels } = event;
+  return {
+    ...event,
+    message: scrubber.scrubText(event.message),
+    ...(error ? { error: scrubEventError(error, scrubber) } : {}),
+    ...(labels ? { labels: scrubLabels(labels, scrubber) } : {}),
+  };
+};
 
 export class WorkflowEventLogger implements IWorkflowEventLogger {
   private timings: Map<string, Date> = new Map();
@@ -46,42 +79,16 @@ export class WorkflowEventLogger implements IWorkflowEventLogger {
   }
 
   /**
-   * The event without the secret values of the run, in every field that holds free text. An
-   * event that cannot be checked is dropped, and logging never throws because of it.
+   * The event without the secret values of the run. An event that cannot be checked is dropped,
+   * and logging never throws because of it.
    */
   private scrubSecrets(event: WorkflowLogEvent): WorkflowLogEvent | undefined {
     const scrubber = this.options.secretScrubber;
     if (!scrubber) {
       return event;
     }
-    const { scrubText } = scrubber;
-    const scrubOptional = (text?: string) => (text === undefined ? undefined : scrubText(text));
-    const { details } = event.error ?? {};
     try {
-      return {
-        ...event,
-        message: scrubText(event.message),
-        ...(event.error
-          ? {
-              error: {
-                ...event.error,
-                message: scrubOptional(event.error.message),
-                stack_trace: scrubOptional(event.error.stack_trace),
-                ...(details ? { details: scrubber.scrubRecord(details) } : {}),
-              },
-            }
-          : {}),
-        ...(event.labels
-          ? {
-              labels: Object.fromEntries(
-                Object.entries(event.labels).map(([key, value]) => [
-                  scrubText(key),
-                  typeof value === 'string' ? scrubText(value) : value,
-                ])
-              ),
-            }
-          : {}),
-      };
+      return scrubEvent(event, scrubber);
     } catch {
       this.logger.warn('A workflow log event was dropped because it could not be checked.');
       return undefined;

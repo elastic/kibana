@@ -16,7 +16,6 @@ import type {
   WorkflowTokenUsage,
 } from '@kbn/workflows';
 import { isTerminalStatus } from '@kbn/workflows';
-import { ExecutionError } from '@kbn/workflows/server';
 import { areParallelBranchesCompatible, getParallelBranchScopes } from './parallel_branch_scope';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
@@ -163,7 +162,7 @@ export class WorkflowExecutionState {
       return error;
     }
     try {
-      return this.secretScrubber.scrubError(new ExecutionError(error)).toSerializableObject();
+      return this.secretScrubber.scrubError(error);
     } catch (scrubbingError) {
       if (!(scrubbingError instanceof SecretScrubbingError)) {
         throw scrubbingError;
