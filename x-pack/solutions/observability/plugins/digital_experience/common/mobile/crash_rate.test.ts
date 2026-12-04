@@ -93,7 +93,7 @@ describe('crash rate queries', () => {
       '| EVAL crash_release = CASE(is_crash, CASE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*"'
     );
     expect(query).toContain(
-      '| EVAL `service.version` = COALESCE(CASE(crash_release != "", crash_release, NULL), TO_STRING(`service.version`)),'
+      '| EVAL `service.version` = CASE(crash_release != "", crash_release, TO_STRING(`service.version`)),'
     );
     expect(query).toMatch(
       /\| DROP is_crash, crash_release, crash_os_version \| WHERE `service\.version` IN \("8\.4\.0"\)$/
@@ -131,7 +131,7 @@ describe('crash rate queries', () => {
       'crash_os_version = CASE(is_crash, CASE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*"'
     );
     expect(query).toContain(
-      '`resource.attributes.os.version` = COALESCE(CASE(crash_os_version != "", crash_os_version, NULL), `resource.attributes.os.version`)'
+      '`resource.attributes.os.version` = CASE(crash_os_version != "", crash_os_version, `resource.attributes.os.version`)'
     );
     // Only after the attribution, so a crash sent from an updated OS counts on the one that crashed.
     const osVersionFilter = query.indexOf(
@@ -139,6 +139,41 @@ describe('crash rate queries', () => {
     );
     expect(osVersionFilter).toBeGreaterThan(query.indexOf('| DROP is_crash'));
     expect(query).toMatch(/\) IN \("iOS 17"\)$/);
+  });
+
+  it('narrows to the included OS versions on the indexed fields first, but keeps every crash', () => {
+    const { query } = mobilePanelRangeQuery(
+      {
+        serviceName: 'shop-mobile',
+        filters: {
+          osVersion: [
+            { value: 'iOS 17', exclude: false },
+            { value: 'iPadOS 18', exclude: false },
+          ],
+        },
+      },
+      START,
+      END
+    ).toRequest();
+
+    expect(query).toContain(
+      '| WHERE `resource.attributes.os.name` == "iOS" AND (`resource.attributes.os.version` == "17" OR `resource.attributes.os.version` LIKE "17.*") OR `resource.attributes.os.name` == "iPadOS" AND (`resource.attributes.os.version` == "18" OR `resource.attributes.os.version` LIKE "18.*") OR (event_name IN ("app.crash", "crash"))'
+    );
+    expect(query.indexOf('LIKE "17.*"')).toBeLessThan(query.indexOf('| EVAL is_crash'));
+  });
+
+  it.each([
+    ['an excluded OS version', [{ value: 'iOS 17', exclude: true }]],
+    ['an OS version without a numeric major', [{ value: 'iOS beta', exclude: false }]],
+  ])("doesn't narrow on the indexed fields first for %s", (_, osVersion) => {
+    const { query } = mobilePanelRangeQuery(
+      { serviceName: 'shop-mobile', filters: { osVersion } },
+      START,
+      END
+    ).toRequest();
+
+    expect(query).not.toContain('`resource.attributes.os.version` LIKE');
+    expect(query).not.toContain('OR (event_name IN');
   });
 
   it('filters crashes on the connection of the launch that sent them, as no crash records its own', () => {
@@ -158,7 +193,7 @@ describe('crash rate queries', () => {
     const { query } = mobilePanelRangeQuery({ serviceName: 'shop-mobile' }, START, END).toRequest();
 
     expect(query).toContain(
-      '| EVAL `service.version` = COALESCE(CASE(crash_release != "", crash_release, NULL), TO_STRING(`service.version`)),'
+      '| EVAL `service.version` = CASE(crash_release != "", crash_release, TO_STRING(`service.version`)),'
     );
     expect(query).not.toContain('crash_release IS NULL');
   });

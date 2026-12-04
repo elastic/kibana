@@ -133,9 +133,12 @@ export function MobileCrashGroupsTable({
         { fingerprint, message, topFrame, newInRelease }: MobileCrashGroup
       ) => (
         <div className="eui-textTruncate">
-          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-            {/* Shrinks below its text, so a long type ends in an ellipsis before the badge. */}
-            <EuiFlexItem grow={false} css={{ minWidth: 0 }}>
+          <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+            {/* Shrinks to 6em, so a long type ends in an ellipsis before the badge; narrower, the badge wraps under it. */}
+            <EuiFlexItem
+              grow={false}
+              css={{ flex: '1 1 6em', minWidth: 0, maxWidth: 'max-content' }}
+            >
               <EuiLink
                 className="eui-textTruncate"
                 title={type ?? UNKNOWN_ERROR_TYPE_LABEL}
@@ -150,11 +153,8 @@ export function MobileCrashGroupsTable({
               </EuiLink>
             </EuiFlexItem>
             {newInRelease && (
-              // Kept whole while the type can shrink, and only cut to leave the type 6em.
-              <EuiFlexItem
-                grow={false}
-                css={{ flexShrink: 0, minWidth: 0, maxWidth: 'calc(100% - 6em)' }}
-              >
+              // Kept whole: only cut when the cell is narrower than the badge alone.
+              <EuiFlexItem grow={false} css={{ minWidth: 0, maxWidth: '100%' }}>
                 <EuiBadge
                   color="warning"
                   title={labels.newInReleaseTooltip}

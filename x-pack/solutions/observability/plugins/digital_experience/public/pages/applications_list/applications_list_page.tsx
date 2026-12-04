@@ -567,38 +567,39 @@ export function ApplicationsListPage() {
     <>
       <AppHeader title={APPLICATIONS_LABEL} />
       <EuiPageSection paddingSize="m" restrictWidth={false}>
-        <EuiFlexGroup justifyContent="flexEnd" responsive={false}>
-          <EuiFlexItem grow={false}>
+        <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false} wrap>
+          {showsTabs && (
+            // As wide as the tabs at least, so the date picker wraps under them rather than squeeze them.
+            <EuiFlexItem grow css={{ flexBasis: 'auto' }}>
+              {/* Without the border, which would end at the date picker rather than the row. */}
+              <EuiTabs bottomBorder={false} data-test-subj="digitalExperienceApplicationTypeTabs">
+                {APPLICATION_TYPES.map((type) => (
+                  <EuiTab
+                    key={type}
+                    data-test-subj={`digitalExperienceApplicationTypeTab-${type}`}
+                    {...getEbtProps({
+                      action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
+                      element: APPLICATIONS_LIST_EBT_ELEMENTS.APPLICATION_TYPE_TAB,
+                    })}
+                    isSelected={type === selectedType}
+                    onClick={() => setApplicationType(type)}
+                    append={
+                      <EuiNotificationBadge color="subdued">
+                        {type === APPLICATION_TYPE.mobile ? mobileItems.length : items.length}
+                      </EuiNotificationBadge>
+                    }
+                  >
+                    {APPLICATION_TYPE_LABELS[type]}
+                  </EuiTab>
+                ))}
+              </EuiTabs>
+            </EuiFlexItem>
+          )}
+          <EuiFlexItem grow={false} css={{ marginInlineStart: 'auto' }}>
             <TimeRangePicker onRefresh={refreshAll} />
           </EuiFlexItem>
         </EuiFlexGroup>
         <EuiSpacer size="m" />
-        {showsTabs && (
-          <>
-            <EuiTabs data-test-subj="digitalExperienceApplicationTypeTabs">
-              {APPLICATION_TYPES.map((type) => (
-                <EuiTab
-                  key={type}
-                  data-test-subj={`digitalExperienceApplicationTypeTab-${type}`}
-                  {...getEbtProps({
-                    action: DIGITAL_EXPERIENCE_EBT_ACTIONS.SET_FILTER,
-                    element: APPLICATIONS_LIST_EBT_ELEMENTS.APPLICATION_TYPE_TAB,
-                  })}
-                  isSelected={type === selectedType}
-                  onClick={() => setApplicationType(type)}
-                  append={
-                    <EuiNotificationBadge color="subdued">
-                      {type === APPLICATION_TYPE.mobile ? mobileItems.length : items.length}
-                    </EuiNotificationBadge>
-                  }
-                >
-                  {APPLICATION_TYPE_LABELS[type]}
-                </EuiTab>
-              ))}
-            </EuiTabs>
-            <EuiSpacer size="m" />
-          </>
-        )}
         {showsSessionsStatus && (
           <SessionsSourceStatus
             status={sessionsStatus}

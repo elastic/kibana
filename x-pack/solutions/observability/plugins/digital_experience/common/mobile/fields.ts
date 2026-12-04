@@ -212,6 +212,15 @@ export const resultColumn = (column: keyof typeof RESULT_COLUMNS): ESQLColumn =>
 export const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
   esql.exp`CASE(${column} != "", ${column}, NULL)`;
 
+/**
+ * `column` unless it's empty or missing, else `fallback`. One `CASE` rather than `COALESCE` over
+ * `nonEmpty`, which Elasticsearch evaluates about ten times slower on every document.
+ */
+export const nonEmptyOr = (
+  column: ESQLAstExpression,
+  fallback: ESQLAstExpression
+): ESQLAstExpression => esql.exp`CASE(${column} != "", ${column}, ${fallback})`;
+
 /** Lowercased `session.id`, as EDOT iOS writes uppercase UUIDs in crash reports; `NULL` when empty. */
 export const normalizedSessionId = (): ESQLAstExpression =>
   esql.exp`TO_LOWER(${nonEmpty(mobileColumn('sessionId'))})`;

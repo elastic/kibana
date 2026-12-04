@@ -54,10 +54,10 @@ describe('mobilePanelDiscoverEsql', () => {
 
     // An EDOT iOS report is sent with the next launch's resource, which may run an update
     expect(query).toContain(
-      '(`service.version` IN ("8.4.0")) OR (event_name IN ("app.crash", "crash"))'
+      'WHERE (`service.version` IN ("8.4.0")) AND `resource.attributes.os.name` == "iOS" AND (`resource.attributes.os.version` == "17" OR `resource.attributes.os.version` LIKE "17.*") OR (event_name IN ("app.crash", "crash"))'
     );
     expect(query).toContain(
-      'crash_os_version = COALESCE(CASE(crash_os_version != "", crash_os_version, NULL), `resource.attributes.os.version`)'
+      'crash_os_version = CASE(crash_os_version != "", crash_os_version, `resource.attributes.os.version`)'
     );
     expect(query).toContain('MV_FIRST(SPLIT(crash_os_version, ".")))) IN ("iOS 17")');
     expect(query).toContain('WHERE crash_release IN ("8.4.0")');

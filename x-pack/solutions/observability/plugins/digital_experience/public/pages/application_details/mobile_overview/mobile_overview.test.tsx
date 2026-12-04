@@ -47,6 +47,9 @@ jest.mock('../../../hooks/use_formatters', () => ({
   ...jest.requireActual('../../../hooks/use_formatters'),
   useFormatters: jest.fn(),
 }));
+jest.mock('../../../hooks/use_kibana_services', () => ({
+  useKibanaServices: () => ({ notifications: { toasts: { addWarning: jest.fn() } } }),
+}));
 jest.mock('../../../hooks/use_time_range');
 jest.mock('../../../hooks/use_update_url_query');
 jest.mock('../../../components/time_range_picker', () => ({

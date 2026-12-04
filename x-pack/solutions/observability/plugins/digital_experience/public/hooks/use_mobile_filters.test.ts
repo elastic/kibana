@@ -8,13 +8,16 @@
 import { renderHook } from '@testing-library/react';
 import { mobileFiltersParam, type MobileFilters } from '../../common/mobile/mobile_filters';
 import { useDigitalExperienceParams } from './use_digital_experience_params';
+import { useKibanaServices } from './use_kibana_services';
 import { useLegacyMobileFiltersRedirect, useMobileFilters } from './use_mobile_filters';
 import { useUpdateUrlQuery } from './use_update_url_query';
 
 jest.mock('./use_digital_experience_params');
+jest.mock('./use_kibana_services');
 jest.mock('./use_update_url_query');
 
 const updateUrlQuery = jest.fn();
+const addWarning = jest.fn();
 const include = (value: string) => [{ value, exclude: false }];
 
 const mockQuery = (query: { mobileFilters?: string; osName?: string; release?: string }) =>
@@ -26,6 +29,9 @@ const mockQuery = (query: { mobileFilters?: string; osName?: string; release?: s
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useUpdateUrlQuery).mockReturnValue(updateUrlQuery);
+  jest.mocked(useKibanaServices).mockReturnValue({
+    notifications: { toasts: { addWarning } },
+  } as unknown as ReturnType<typeof useKibanaServices>);
 });
 
 describe('useMobileFilters', () => {
@@ -42,6 +48,23 @@ describe('useMobileFilters', () => {
     expect(updateUrlQuery).toHaveBeenCalledWith({
       mobileFilters: mobileFiltersParam.encode({ ...filters, network: include('wifi') }),
     });
+  });
+
+  it("warns, and keeps the URL's filters, when a selection is too long for the param", () => {
+    mockQuery({ mobileFilters: mobileFiltersParam.encode({ os: include('iOS') }) });
+    const { result } = renderHook(() => useMobileFilters());
+
+    // Each value is within its own limit, but together they're past the param's
+    const releases = Array.from({ length: 8 }, (_, index) => ({
+      value: `${index}`.repeat(1024),
+      exclude: false,
+    }));
+    result.current.setFilter('release', releases);
+
+    expect(updateUrlQuery).not.toHaveBeenCalled();
+    expect(addWarning).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "The filters weren't changed" })
+    );
   });
 
   it('counts the OS and release of an older URL before the redirect moves them', () => {

@@ -23,12 +23,14 @@ import {
   inValues,
   mobileColumn,
   nonEmpty,
+  nonEmptyOr,
   normalizedSessionId,
   resultColumn,
   sessionsStat,
 } from './fields';
 import {
   MOBILE_FILTER_VALUES,
+  hasOwnOsMajorVersion,
   mobilePanelQuery,
   osMajorVersion,
   withMobileFilters,
@@ -79,19 +81,25 @@ const crashReportOsVersion = (isCrash: ESQLAstExpression): ESQLAstExpression =>
   esql.exp`CASE(${isCrash}, ${reportOsVersion()}, NULL)`;
 
 /**
- * `query`'s documents on an included release, and every crash: on the indexed fields, so Lucene can
- * filter the release, while an EDOT iOS report can come from a later release than the one that
- * crashed, so the attribution after it decides.
+ * `query`'s documents on an included release and OS version, and every crash: on the indexed
+ * fields, so Lucene can filter them, while an EDOT iOS report can come from a later release or OS
+ * than the one that crashed, so the attribution after it decides.
  */
-const withIncludedReleasesOrCrashes = (
+const withIncludedOrCrashes = (
   query: ComposerQuery,
-  release: MobileFilters['release'] = []
+  { release = [], osVersion = [] }: Pick<MobileFilters, 'release' | 'osVersion'>
 ): ComposerQuery => {
-  const { include } = partitionFilterValues(release);
-  return include.length > 0
-    ? query.pipe`WHERE ${inValues('serviceVersion', include)}
-      OR ${inValues('eventName', CRASH_EVENTS)}`
-    : query;
+  const releases = partitionFilterValues(release).include;
+  const ownOsVersion = hasOwnOsMajorVersion(partitionFilterValues(osVersion).include);
+  const included = [
+    ...(releases.length > 0 ? [inValues('serviceVersion', releases)] : []),
+    ...(ownOsVersion ? [ownOsVersion] : []),
+  ];
+  if (included.length === 0) {
+    return query;
+  }
+  const allIncluded = included.reduce((all, condition) => esql.exp`(${all}) AND (${condition})`);
+  return query.pipe`WHERE (${allIncluded}) OR ${inValues('eventName', CRASH_EVENTS)}`;
 };
 
 /**
@@ -115,14 +123,15 @@ export const mobilePanelCrashedQuery = ({
   const crashRelease = resultColumn('crashRelease');
   const crashOsVersion = resultColumn('crashOsVersion');
   const isCrash = resultColumn('isCrash');
-  const attributed = withIncludedReleasesOrCrashes(documents, crashedFilters.release)
+  const attributed = withIncludedOrCrashes(documents, crashedFilters)
     .pipe`EVAL ${isCrash} = ${isCrashEventName()}`
     .pipe`EVAL ${crashRelease} = ${crashReportRelease(isCrash)},
       ${crashOsVersion} = ${crashReportOsVersion(isCrash)}`.pipe`EVAL
-      ${crashRelease} = COALESCE(${nonEmpty(crashRelease)}, TO_STRING(${mobileColumn(
-        'serviceVersion'
-      )})),
-      ${crashOsVersion} = COALESCE(${nonEmpty(crashOsVersion)}, ${mobileColumn('osVersion')})`;
+      ${crashRelease} = ${nonEmptyOr(
+        crashRelease,
+        esql.exp`TO_STRING(${mobileColumn('serviceVersion')})`
+      )},
+      ${crashOsVersion} = ${nonEmptyOr(crashOsVersion, mobileColumn('osVersion'))}`;
   return withMobileFilters(attributed, crashedFilters, {
     ...MOBILE_FILTER_VALUES,
     release: () => crashRelease,
@@ -154,8 +163,8 @@ export const withCrashEventsInRange = (
   const isCrash = resultColumn('isCrash');
   const ranRelease = releaseSightings
     ? sightedRelease(crashRelease, esql.exp`TO_STRING(${serviceVersion})`)
-    : esql.exp`COALESCE(${nonEmpty(crashRelease)}, TO_STRING(${serviceVersion}))`;
-  const inRange = withIncludedReleasesOrCrashes(query, release)
+    : nonEmptyOr(crashRelease, esql.exp`TO_STRING(${serviceVersion})`);
+  const inRange = withIncludedOrCrashes(query, { release, osVersion })
     .pipe`EVAL ${isCrash} = ${isCrashEventName()}`
     .pipe`WHERE NOT COALESCE(${isCrash} AND ${esql.exp(SENT_LATE)}, false)`
     .pipe`EVAL @timestamp = CASE(${isCrash}, ${esql.exp(CRASH_TIME)}, TO_DATETIME(@timestamp))`
@@ -165,7 +174,7 @@ export const withCrashEventsInRange = (
       ${crashOsVersion} = ${crashReportOsVersion(isCrash)},
       ${resultColumn('releaseSighting')} = COALESCE(${crashRelease} != "", true)`
     .pipe`EVAL ${serviceVersion} = ${ranRelease},
-      ${osVersionColumn} = COALESCE(${nonEmpty(crashOsVersion)}, ${osVersionColumn})`
+      ${osVersionColumn} = ${nonEmptyOr(crashOsVersion, osVersionColumn)}`
     .pipe`DROP ${isCrash}, ${crashRelease}, ${crashOsVersion}`;
 
   return withMobileFilters(inRange, { release, osVersion });

@@ -6,9 +6,21 @@
  */
 
 import { useCallback, useMemo } from 'react';
+import { i18n } from '@kbn/i18n';
 import type { FilterValue } from '../../common/filter_values';
 import type { FilterSelection, FiltersParamCodec } from '../../common/filters_param';
+import { useKibanaServices } from './use_kibana_services';
 import { useUpdateUrlQuery } from './use_update_url_query';
+
+const FILTERS_NOT_APPLIED_TITLE = i18n.translate(
+  'xpack.digitalExperience.filters.notAppliedTitle',
+  { defaultMessage: "The filters weren't changed" }
+);
+
+const FILTERS_NOT_APPLIED_TEXT = i18n.translate('xpack.digitalExperience.filters.notAppliedText', {
+  defaultMessage:
+    'The selected values are too long to apply together. Remove a value, or pick shorter ones.',
+});
 
 export interface FiltersParamState<TName extends string> {
   filters: FilterSelection<TName>;
@@ -31,6 +43,9 @@ export const useFiltersParam = <TName extends string>(
   raw: string | undefined
 ): FiltersParamState<TName> => {
   const updateUrlQuery = useUpdateUrlQuery();
+  const {
+    notifications: { toasts },
+  } = useKibanaServices();
 
   const filters = useMemo(() => codec.read(raw), [codec, raw]);
 
@@ -39,18 +54,19 @@ export const useFiltersParam = <TName extends string>(
 
   /**
    * Sets the values of the filters in `patch` at once, and removes a filter given none. A selection
-   * the param cannot hold, e.g. a value past its limit, is left out: the router would drop the
-   * whole param, and every other filter with it.
+   * the param cannot hold, e.g. a value past its limit, is left out with a warning: the router
+   * would drop the whole param, and every other filter with it.
    */
   const setFilters = useCallback(
     (patch: FilterSelection<TName>) => {
       const next = codec.encode({ ...filters, ...patch });
       if (next !== undefined && codec.issue(next) !== undefined) {
+        toasts.addWarning({ title: FILTERS_NOT_APPLIED_TITLE, text: FILTERS_NOT_APPLIED_TEXT });
         return;
       }
       updateUrlQuery({ [paramKey]: next });
     },
-    [codec, filters, paramKey, updateUrlQuery]
+    [codec, filters, paramKey, toasts, updateUrlQuery]
   );
 
   const setFilter = useCallback(

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { esql, type ComposerQuery } from '@elastic/esql';
+import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression } from '@elastic/esql/types';
 import { ENVIRONMENT_ALL_VALUE, ENVIRONMENT_NOT_DEFINED_VALUE } from '@kbn/apm-types';
 import { partitionFilterValues } from '../filter_values';
@@ -37,6 +37,29 @@ export const osMajorVersion = (
     NULL,
     CONCAT(${mobileColumn('osName')}, " ", MV_FIRST(SPLIT(${version}, ".")))
   )`;
+
+/**
+ * Whether a document's own `osMajorVersion` is one of `values`, on the indexed fields so Lucene
+ * can filter it; `undefined` when a value has no numeric major, which `LIKE` could misread.
+ */
+export const hasOwnOsMajorVersion = (values: readonly string[]): ESQLAstExpression | undefined => {
+  const versions = values.map((value) => /^(.+) ([0-9]+)$/.exec(value));
+  if (versions.length === 0 || versions.some((version) => version === null)) {
+    return undefined;
+  }
+  const osVersion = mobileColumn('osVersion');
+  return versions
+    .flatMap((version) => (version ? [version] : []))
+    .map(
+      ([, osName, major]) =>
+        esql.exp`(${mobileColumn('osName')} == ${Builder.expression.literal.string(
+          osName
+        )} AND (${osVersion} == ${Builder.expression.literal.string(
+          major
+        )} OR ${osVersion} LIKE ${Builder.expression.literal.string(`${major}.*`)}))`
+    )
+    .reduce((any, version) => esql.exp`${any} OR ${version}`);
+};
 
 /** What each filter matches its values against: the documents' own fields. */
 export type MobileFilterValues = Readonly<Record<MobileFilterName, () => ESQLAstExpression>>;

@@ -450,6 +450,13 @@ export class DigitalExperiencePage {
     return this.applicationRow(serviceName).getByTestId('digitalExperienceClassicDataHint');
   }
 
+  /** The cell of a crash or freeze group's type, with its link and its New badge. */
+  mobileCrashGroupCell(type: string): Locator {
+    return this.page
+      .getByRole('cell')
+      .filter({ has: this.mobileCrashGroupLinks.filter({ hasText: type }) });
+  }
+
   /** Picks an environment by its label, e.g. `staging` or `Not defined`. */
   async selectEnvironment(label: string): Promise<void> {
     await this.environmentFilter.click();
