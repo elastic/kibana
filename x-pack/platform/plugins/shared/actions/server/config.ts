@@ -418,6 +418,8 @@ export const configSchema = schema.object({
       ),
       responseTimeout: schema.duration({
         defaultValue: defaultCatalogLimitConfigs.responseTimeout,
+        min: '1s',
+        max: '24d',
       }),
       maxResponseContentLength: schema.byteSize({
         defaultValue: defaultCatalogLimitConfigs.maxResponseContentLength,
