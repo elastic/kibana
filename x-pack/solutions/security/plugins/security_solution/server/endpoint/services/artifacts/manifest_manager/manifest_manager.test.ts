@@ -654,6 +654,56 @@ describe('ManifestManager', () => {
       }
     });
 
+    test(`Produces the same artifacts when items sharing created_at are returned in different order`, async () => {
+      const createdAt = '2024-01-01T00:00:00.000Z';
+      const itemA = getExceptionListItemSchemaMock({
+        id: 'item-a',
+        item_id: 'item-a',
+        tie_breaker_id: 'tie-a',
+        created_at: createdAt,
+        os_types: ['windows'],
+        entries: [{ field: 'process.name', operator: 'included', type: 'match', value: 'a.exe' }],
+      });
+      const itemB = getExceptionListItemSchemaMock({
+        id: 'item-b',
+        item_id: 'item-b',
+        tie_breaker_id: 'tie-b',
+        created_at: createdAt,
+        os_types: ['windows'],
+        entries: [{ field: 'process.name', operator: 'included', type: 'match', value: 'b.exe' }],
+      });
+      const context = buildManifestManagerContextMock({});
+      disableCustomYaraSignaturesFF(context);
+      const manifestManager = new ManifestManager(context);
+      context.packagePolicyService.fetchAllItemIds = getMockPolicyFetchAllItemIds([
+        TEST_POLICY_ID_1,
+      ]);
+
+      context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({
+        [ENDPOINT_ARTIFACT_LISTS.endpointExceptions.id]: { windows: [itemA, itemB] },
+      });
+      const oldManifest = await manifestManager.buildNewManifest();
+
+      context.exceptionListClient.findExceptionListItem = mockFindExceptionListItemResponses({
+        [ENDPOINT_ARTIFACT_LISTS.endpointExceptions.id]: { windows: [itemB, itemA] },
+      });
+      const manifest = await manifestManager.buildNewManifest(oldManifest);
+
+      const getWindowsExceptions = (m: typeof manifest) =>
+        m
+          .getAllArtifacts()
+          .find(({ identifier }) => identifier === ARTIFACT_NAME_EXCEPTIONS_WINDOWS);
+
+      const oldWindowsExceptions = getWindowsExceptions(oldManifest);
+      expect(oldWindowsExceptions).toBeDefined();
+      expect(getWindowsExceptions(manifest)?.decodedSha256).toBe(
+        oldWindowsExceptions?.decodedSha256
+      );
+      const { additions, removals } = manifest.diff(oldManifest);
+      expect(additions).toEqual([]);
+      expect(removals).toEqual([]);
+    });
+
     test(`Builds fully new manifest with single entries when they are duplicated`, async () => {
       const exceptionListItem = getExceptionListItemSchemaMock({ os_types: ['macos'] });
       const trustedAppListItem = getExceptionListItemSchemaMock({
