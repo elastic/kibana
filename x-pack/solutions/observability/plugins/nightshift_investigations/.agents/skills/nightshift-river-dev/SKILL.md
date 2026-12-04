@@ -77,6 +77,22 @@ The script ends with "Nightshift is ready for ORCA investigations" and
 warnings in the Kibana log (`NightshiftModelNotFoundError`) from before EIS was registered are
 stale and can be ignored.
 
+## Scripted bring-up
+
+`stack_up.sh`, next to this file, runs the serverless flow above in the order that avoids restarts and
+prints one `STEP OK` or `STEP FAIL` line per step, with the tail of the relevant log on a failure.
+Run it from the Kibana checkout in a session:
+
+```bash
+bash x-pack/solutions/observability/plugins/nightshift_investigations/.agents/skills/nightshift-river-dev/stack_up.sh
+```
+
+It stops the default services, removes leftover containers, starts Elasticsearch and Kibana in the
+background (`setsid nohup`, logs in `/tmp/stack`), registers EIS, writes the config block, starts
+Kibana with `grpc_proxy`, runs `--connector-only`, and waits for
+`/internal/nightshift/investigations/availability` to answer `{"available":true}`. It takes about two
+to three minutes on a warm image. Elasticsearch and Kibana keep running afterwards.
+
 ## Run an investigation
 
 Start and poll investigations as in the
@@ -156,4 +172,10 @@ the foreground of your tool calls: start them with `setsid nohup ... &` and a lo
 - **`UNIMPLEMENTED` from a command:** River does not relay `RunCommandBidi`, so commands that use
   `kbn-tool` callbacks fail; plain commands work.
 - **Mock IdP login rejected (UIAM):** use a numeric username, such as `12345`.
-- **`ci-stats` warnings about a self-signed certificate:** harmless; the scripts finish anyway.
+- **`eis.js` or `setup_local_dev.js` print their success line but never exit:** they retry a CI stats
+  endpoint that has a self-signed certificate. Set `CI_STATS_DISABLED=true` in the shell that runs
+  them (`stack_up.sh` does), or stop the process once it has printed the success line.
+- **A health check on `http://localhost:9200` returns an empty reply (serverless):** serverless
+  Elasticsearch serves HTTPS. Use `curl -sk -u elastic_serverless:changeme https://localhost:9200/_cluster/health`.
+- **`pnpm es serverless` fails right after an earlier attempt:** containers from the first attempt are
+  still there. Remove them with `docker rm -f $(docker ps -aq)` and start again.
