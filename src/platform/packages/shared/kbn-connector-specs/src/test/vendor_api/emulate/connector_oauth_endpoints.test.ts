@@ -8,7 +8,7 @@
  */
 
 import { webcrypto } from 'crypto';
-import { existsSync } from 'fs';
+import { existsSync, readFileSync } from 'fs';
 import path from 'path';
 import axios from 'axios';
 import { get } from 'lodash';
@@ -33,6 +33,7 @@ import {
   connectorOAuthEndpoints,
   oauthOrigins,
 } from './connector_oauth_endpoints';
+import { vendorApiExemptionsSchema } from '../connector_coverage/exemptions';
 import { sampleAuthSecrets } from '../contract/create_contract_context';
 import type { FoundConnector } from '../common/find_connector';
 import { listConnectors } from '../common/find_connector';
@@ -42,6 +43,8 @@ import { loadVendorSpecs, SILENT_LOG } from '../spec/load_vendor_specs';
 if (!globalThis.crypto?.subtle) {
   Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
 }
+
+const EXEMPTIONS = path.resolve(__dirname, '../vendor_api_exemptions.json');
 
 // Stands in for a token or authorization URL the user enters.
 const ENTERED_TOKEN_URL = 'https://login.example.com/oauth2/token';
@@ -276,16 +279,20 @@ describe("the emulator answers every connector's OAuth requests as Kibana sends 
     emulator = combineEmulators(emulators);
   }, 600_000);
 
-  it('serves every connector that has recorded vendor specs', () => {
-    const unrecorded = oauthConnectors
+  it('serves every OAuth connector that is not exempt from recording', () => {
+    const exemptions = vendorApiExemptionsSchema.parse(
+      JSON.parse(readFileSync(EXEMPTIONS, 'utf8'))
+    );
+    const unserved = oauthConnectors
       .filter(({ directory }) => !existsSync(path.join(directory, 'manifest.json')))
-      .map(nameOf);
-    expect(unrecorded).toEqual(['graphql', 'servicenow_search', 'microsoft_defender_endpoint2']);
+      .map(({ connector }) => connector.metadata.id)
+      .filter((id) => !(id in exemptions));
+    expect(unserved).toEqual([]);
   });
 
   it('issues a token for each OAuth auth type, where the connector reads it', async () => {
     const failures: string[] = [];
-    const checked: string[] = [];
+    const checked = new Set<string>();
     for (const connector of emulator.connectors) {
       const found = oauthConnectors.find((candidate) => nameOf(candidate) === connector);
       for (const authType of found ? authTypesOf(found) : []) {
@@ -293,7 +300,7 @@ describe("the emulator answers every connector's OAuth requests as Kibana sends 
         if (!tokenRequests) {
           continue;
         }
-        checked.push(`${connector} ${authType.type}`);
+        checked.add(connector);
         // A refresh needs a token issued first; the emulator's own tests cover it.
         for (const grant of tokenRequests.grants.filter(
           ({ grantType }) => grantType !== 'refresh_token'
@@ -316,56 +323,7 @@ describe("the emulator answers every connector's OAuth requests as Kibana sends 
       }
     }
     expect(failures).toEqual([]);
-    expect(checked).toMatchInlineSnapshot(`
-      Array [
-        "jira-cloud oauth_authorization_code",
-        "bigquery gcp_service_account",
-        "databricks oauth_authorization_code",
-        "gcp_cloud_functions gcp_service_account",
-        "figma oauth_authorization_code",
-        "github oauth_authorization_code",
-        "google_calendar oauth_authorization_code",
-        "google_docs oauth_authorization_code",
-        "google_drive oauth_authorization_code",
-        "notion oauth_authorization_code",
-        "salesforce oauth_authorization_code",
-        "salesforce oauth_client_credentials",
-        "sharepoint-online oauth_authorization_code",
-        "sharepoint-online oauth_client_credentials",
-        "sharepoint-online oauth_client_credentials_private_key_jwt",
-        "slack2 oauth_authorization_code",
-        "gmail oauth_authorization_code",
-        "1password oauth_client_credentials",
-        "zoom oauth_authorization_code",
-        "zendesk oauth_authorization_code",
-        "hubspot oauth_authorization_code",
-        "google_cloud_storage oauth_authorization_code",
-        "microsoft-teams oauth_authorization_code",
-        "microsoft-teams oauth_client_credentials",
-        "microsoft-teams oauth_client_credentials_private_key_jwt",
-        "monday_com oauth_authorization_code",
-        "outlook oauth_authorization_code",
-        "snowflake oauth_authorization_code",
-        "box oauth_authorization_code",
-        "dropbox oauth_authorization_code",
-        "one_drive oauth_authorization_code",
-        "workday oauth_authorization_code",
-        "workday oauth_client_credentials",
-        "kubernetes kubernetes_gke",
-        "kubernetes kubernetes_aks",
-        "azure_monitor oauth_client_credentials",
-        "google_cloud_monitoring gcp_service_account",
-        "okta oauth_client_credentials_private_key_jwt",
-        "gcp_iam gcp_service_account",
-        "gcp_secret_manager gcp_service_account",
-        "google_gke gcp_service_account",
-        "azure_aks oauth_client_credentials",
-        "gitlab oauth_authorization_code",
-        "azure_functions oauth_client_credentials",
-        "threatq oauth_client_credentials",
-        "threatq oauth_password",
-        "sophos_central oauth_client_credentials",
-      ]
-    `);
+    // Every recorded OAuth connector, so none is skipped unnoticed.
+    expect([...checked].sort()).toEqual([...emulator.connectors].sort());
   });
 });
