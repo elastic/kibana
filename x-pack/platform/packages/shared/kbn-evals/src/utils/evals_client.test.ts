@@ -15,6 +15,7 @@ import {
   EVALS_EXPERIMENT_URL,
   EVALS_EXPERIMENTS_URL,
   EVALS_SCORES_URL,
+  EVALS_SCORES_REFRESH_URL,
   MAX_SCORES_PER_QUERY,
   type EvaluationScoreDocument,
   type IngestScoresRequestBodyInput,
@@ -166,6 +167,18 @@ describe('EvalsClient', () => {
 
     expect(kbnClient.request).toHaveBeenCalledWith(
       expect.objectContaining({ query: { refresh: 'false' } })
+    );
+  });
+
+  it('refreshScores posts to the refresh route', async () => {
+    const kbnClient = createMockKbnClient();
+    kbnClient.request.mockResolvedValue(asKbnResponse(undefined, 200));
+    const client = new EvalsClient(kbnClient, createLog());
+
+    await client.refreshScores();
+
+    expect(kbnClient.request).toHaveBeenCalledWith(
+      expect.objectContaining({ path: EVALS_SCORES_REFRESH_URL, method: 'POST' })
     );
   });
 

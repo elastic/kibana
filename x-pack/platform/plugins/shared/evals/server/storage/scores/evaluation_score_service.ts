@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { Logger } from '@kbn/core/server';
+import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import type { DataStreamsStart } from '@kbn/core-data-streams-server';
 import type { AnyIDataStreamClient, ClientSearchRequest } from '@kbn/data-streams';
 import type { EvaluationScoreDocument, IngestScoresRequestBody } from '@kbn/evals-common';
@@ -122,7 +122,8 @@ const toEvaluationScoreDocuments = (
 export class EvaluationScoreService {
   constructor(
     private readonly logger: Logger,
-    private readonly coreDataStreams: DataStreamsStart
+    private readonly coreDataStreams: DataStreamsStart,
+    private readonly esClient: ElasticsearchClient
   ) {}
 
   private async getClient(): Promise<AnyIDataStreamClient> {
@@ -132,6 +133,16 @@ export class EvaluationScoreService {
   public async search(request: ClientSearchRequest): Promise<DataStreamSearchResponse> {
     const client = await this.getClient();
     return client.search(request);
+  }
+
+  /** Makes every score written so far searchable, including those written with `waitForRefresh: false`. */
+  async refresh(): Promise<void> {
+    await this.esClient.indices.refresh({
+      index: EvaluationIndices.SCORES,
+      // Nothing to refresh before the first score is written.
+      ignore_unavailable: true,
+      allow_no_indices: true,
+    });
   }
 
   async write(

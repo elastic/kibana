@@ -24,6 +24,7 @@ import {
   EVALS_EXPERIMENT_URL,
   EVALS_EXPERIMENTS_URL,
   EVALS_SCORES_URL,
+  EVALS_SCORES_REFRESH_URL,
   GetEvaluationDatasetResponse,
   GetEvaluationExperimentResponse,
   GetEvaluationExperimentDatasetExamplesResponse,
@@ -266,6 +267,15 @@ export class EvalsClient {
     }
 
     return IngestScoresResponse.parse(data);
+  }
+
+  /** Makes every score ingested so far searchable, including those sent with `waitForRefresh: false`. */
+  async refreshScores(): Promise<void> {
+    await this.kbnClient.request({
+      path: this.path(EVALS_SCORES_REFRESH_URL),
+      method: 'POST',
+      headers: VERSIONED_HEADERS,
+    });
   }
 
   async getExperimentStats(

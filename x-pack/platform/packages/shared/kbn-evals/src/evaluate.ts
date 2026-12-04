@@ -9,7 +9,6 @@ import { hostname as osHostname } from 'os';
 import { execFileSync } from 'child_process';
 import { createRestClient } from '@kbn/inference-plugin/common';
 import { test as base } from '@kbn/scout';
-import type { IngestScoresRequestBodyInput } from '@kbn/evals-common';
 import { createEsClientForTesting } from '@kbn/test-es-server';
 import { KibanaEvalsClient } from './kibana_evals_executor/client';
 import { httpHandlerFromKbnClient } from './utils/http_handler_from_kbn_client';
@@ -40,7 +39,6 @@ import { getSpaceIdsFromEnv } from './utils/space_ids';
 import { reportExperimentLinks, resolveEvalsUiKibanaUrl } from './utils/report_experiment_links';
 import { DEFAULT_EXPERIMENT_CONCURRENCY, getConcurrencyFromEnv } from './utils/concurrency';
 import { buildIngestRequest, toScoreModel } from './utils/build_ingest_request';
-import { createDeferredRefreshWriter } from './utils/deferred_refresh_writer';
 import { buildModelFromConnector } from './utils/build_model_from_connector';
 import type {
   DefaultEvaluators,
@@ -324,47 +322,14 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
       // a baseline pin is not: the count is published to Buildkite metadata so the pin
       // step can refuse to bless a partially exported run.
       let scoreIngestFailures = 0;
-      // Each score write skips the index refresh wait (5s per request). Flushing at the end of
-      // each experiment waits once for all of them, so scores are searchable when
-      // `runExperiment` resolves. One refresh-waiting write covers every earlier one only
-      // because the scores data stream has a single primary shard.
-      const scoreWriter = createDeferredRefreshWriter<{
-        exampleId: string;
-        ingestRequests: IngestScoresRequestBodyInput[];
-      }>(async ({ exampleId, ingestRequests }, { waitForRefresh }) => {
-        // Nothing to write (e.g. a missing model id, already warned about), so nothing to wait for.
-        if (ingestRequests.length === 0) {
-          return true;
-        }
+      // Each score write skips the index refresh wait (5s per request). Refreshing once each
+      // experiment ends makes its scores searchable by the time `runExperiment` resolves.
+      const refreshScores = async (): Promise<void> => {
         try {
-          const results = await Promise.all(
-            ingestRequests.map((ingestRequest) =>
-              evalsClient.ingestScores(ingestRequest, { waitForRefresh })
-            )
-          );
-          for (const result of results) {
-            if (result.failed.length > 0) {
-              scoreIngestFailures += result.failed.length;
-              log.warning(
-                `Score ingest partially failed for example ${exampleId}: ${result.failed
-                  .map((f) => f.reason)
-                  .join(', ')}`
-              );
-            }
-          }
-          return results.some(({ ingested }) => ingested > 0);
+          await evalsClient.refreshScores();
         } catch (error) {
-          scoreIngestFailures += 1;
-          log.warning(`Score ingest failed for example ${exampleId}: ${error}`);
-          return false;
-        }
-      });
-      const flushScores = async (): Promise<void> => {
-        const searchable = await scoreWriter.flush();
-        if (!searchable) {
           log.warning(
-            'The last score write indexed nothing, so it waited for no index refresh. ' +
-              'Scores written in the last few seconds may be missing from the summary.'
+            `Refreshing scores failed, so scores written in the last few seconds may be missing from the summary: ${error}`
           );
         }
       };
@@ -386,14 +351,13 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
             examples: dataset.examples.map(toDatasetRouteExample),
           }),
         getDatasetByName: (datasetName: string) => evalsClient.getDatasetByName(datasetName),
-        onExperimentComplete: flushScores,
+        onExperimentComplete: refreshScores,
         onExperimentStart: async ({ experimentId }) => {
           workerExperimentId.current = experimentId;
         },
         onEvaluationComplete: async (event) => {
-          await scoreWriter.write({
-            exampleId: event.exampleId,
-            ingestRequests: buildIngestRequest({
+          try {
+            const ingestRequests = buildIngestRequest({
               taskModel: model,
               evaluatorModel,
               repetitions,
@@ -405,15 +369,33 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
               spaceIds,
               source: { kind: 'event', event },
               log,
-            }),
-          });
+            });
+            const results = await Promise.all(
+              ingestRequests.map((ingestRequest) =>
+                evalsClient.ingestScores(ingestRequest, { waitForRefresh: false })
+              )
+            );
+            for (const result of results) {
+              if (result.failed.length > 0) {
+                scoreIngestFailures += result.failed.length;
+                log.warning(
+                  `Score ingest partially failed for example ${event.exampleId}: ${result.failed
+                    .map((f) => f.reason)
+                    .join(', ')}`
+                );
+              }
+            }
+          } catch (error) {
+            scoreIngestFailures += 1;
+            log.warning(`Score ingest failed for example ${event.exampleId}: ${error}`);
+          }
         },
       });
 
       await use(executorClient);
-      // Experiments flush as they end. This catches anything written after that, such as
-      // by an experiment the test did not await.
-      await flushScores();
+      // Experiments refresh as they end. This catches anything written after that, such as
+      // by jobs still running when an experiment failed.
+      await refreshScores();
 
       const datasetRunResults = await executorClient.getDatasetRunResults();
       if (datasetRunResults.length > 0 && executionId) {
