@@ -51,6 +51,7 @@ import {
 } from './services';
 import { DefaultCompositeSLORepository } from './services/composites/composite_slo_repository';
 import { DefaultSLOGlobalSettingsRepository } from './services/global_settings';
+import { RoundingScheduleStore } from './services/sli_rounding_schedule/rounding_schedule_store';
 import { DefaultSLOSettingsRepository } from './services/slo_settings_repository';
 import { DefaultSLOTemplateRepository } from './services/slo_template_repository';
 import { SummaryTransformGenerator } from './services/summary_transform_generator/summary_transform_generator';
@@ -205,9 +206,16 @@ export class SLOPlugin implements Plugin<
     const resourceInstallState = new ResourceInstallState({
       installerFactory: async (retryOptions) => {
         const [coreStart] = await core.getStartServices();
+        const scheduleStore = new RoundingScheduleStore(
+          new SavedObjectsClient(
+            coreStart.savedObjects.createInternalRepository([SO_SLO_GLOBAL_SETTINGS_TYPE])
+          ),
+          this.logger
+        );
         return new DefaultResourceInstaller(
           coreStart.elasticsearch.client.asInternalUser,
           this.logger,
+          { scheduleStore, now: () => new Date() },
           retryOptions
         );
       },
@@ -350,6 +358,7 @@ export class SLOPlugin implements Plugin<
     });
 
     this.resourcesReconcileTask = new ResourcesReconcileTask({
+      core,
       taskManager: plugins.taskManager,
       logFactory: this.initContext.logger,
       resourceInstallState,

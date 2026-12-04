@@ -105,6 +105,40 @@ describe('DefaultSLOGlobalSettingsRepository', () => {
     });
   });
 
+  describe('getRoundingSchedule', () => {
+    it('returns the stored rounding schedule', async () => {
+      const roundingSchedule = [
+        { from: null, rounding: 'legacy' },
+        { from: '2027-01-01T00:00:00.000Z', rounding: 'M' },
+      ];
+      soClient.get.mockResolvedValueOnce(aSavedObject({ internal: { roundingSchedule } }));
+
+      await expect(repository.getRoundingSchedule()).resolves.toEqual(roundingSchedule);
+    });
+
+    it('returns no schedule when the saved object does not exist', async () => {
+      soClient.get.mockRejectedValueOnce(
+        SavedObjectsErrorHelpers.createGenericNotFoundError(
+          'slo-global-settings',
+          'slo-global-settings-singleton'
+        )
+      );
+
+      await expect(repository.getRoundingSchedule()).resolves.toBeUndefined();
+    });
+
+    it('returns no schedule and logs a warning when the stored schedule is invalid', async () => {
+      soClient.get.mockResolvedValueOnce(
+        aSavedObject({ internal: { roundingSchedule: [{ from: 'x', rounding: 'M' }] } })
+      );
+
+      await expect(repository.getRoundingSchedule()).resolves.toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Invalid stored SLI index rounding schedule')
+      );
+    });
+  });
+
   describe('save', () => {
     beforeEach(() => {
       jest.useFakeTimers().setSystemTime(new Date(UPDATED_AT));

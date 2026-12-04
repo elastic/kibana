@@ -68,7 +68,19 @@ export const SLI_DESTINATION_INDEX_NAME = `.slo-observability.sli-v${SLO_RESOURC
 export const SLI_DESTINATION_INDEX_PATTERN = `.slo-observability.sli-v${SLO_RESOURCES_VERSION_MAJOR}*`;
 export const SLI_INDEX_PATTERN_ALL_VERSIONS = '.slo-observability.sli-*';
 
-export const SLI_INGEST_PIPELINE_INDEX_NAME_PREFIX = `.slo-observability.sli-v${SLO_RESOURCES_VERSION}.`;
+export const getSLIIndexNamePrefix = (version: number): string =>
+  `.slo-observability.sli-v${version}.`;
+
+export const SLI_ROUTING_PIPELINE_NAME = `.slo-observability.sli.routing-v${SLO_RESOURCES_VERSION_MAJOR}`;
+// Version of the contract between the per-SLO SLI pipelines and the routing pipeline.
+export const SLI_ROUTING_PIPELINE_VERSION = 1;
+
+export type DatedSliIndexRounding = 'M' | 'w' | 'd';
+
+// The rounding of the dated SLI indices a resources version wrote before the routing pipeline. It must
+// never change for a released version.
+export const getLegacySliRounding = (version: number): DatedSliIndexRounding =>
+  version === 3.6 ? 'd' : 'M';
 
 export const SUMMARY_COMPONENT_TEMPLATE_MAPPINGS_NAME = `.slo-observability.summary-mappings-v${SLO_RESOURCES_VERSION}`;
 export const SUMMARY_COMPONENT_TEMPLATE_SETTINGS_NAME = `.slo-observability.summary-settings-v${SLO_RESOURCES_VERSION}`;

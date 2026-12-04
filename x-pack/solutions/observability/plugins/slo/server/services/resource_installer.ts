@@ -14,6 +14,7 @@ import {
   COMPOSITE_SUMMARY_INDEX_NAME,
   HEALTH_DATA_STREAM_NAME,
   SLI_DESTINATION_INDEX_NAME,
+  SLI_ROUTING_PIPELINE_NAME,
   SUMMARY_DESTINATION_INDEX_NAME,
   SUMMARY_TEMP_INDEX_NAME,
 } from '../../common/constants';
@@ -26,10 +27,17 @@ import { COMPOSITE_SUMMARY_INDEX_TEMPLATE } from '../assets/index_templates/comp
 import { HEALTH_INDEX_TEMPLATE } from '../assets/index_templates/health_index_template';
 import { SLI_INDEX_TEMPLATE } from '../assets/index_templates/sli_index_template';
 import { SUMMARY_INDEX_TEMPLATE } from '../assets/index_templates/summary_index_template';
+import {
+  getSLIRoutingPipelineTemplate,
+  isSLIRoutingPipelineCurrent,
+} from '../assets/ingest_templates/sli_routing_pipeline_template';
 import { allSettledOrThrow } from '../utils/all_settled_or_throw';
 import { isAbortError } from '../utils/with_deadline';
 import type { RetryOptions } from '../utils/retry';
 import { DEFAULT_RETRY_OPTIONS, retryTransientEsErrors } from '../utils/retry';
+import { measureSliVolume } from './sli_rounding_schedule/measure_sli_volume';
+import type { RoundingSchedule } from './sli_rounding_schedule/rounding_schedule';
+import type { RoundingScheduleStore } from './sli_rounding_schedule/rounding_schedule_store';
 
 export interface ResourceInstaller {
   install(signal?: AbortSignal): Promise<void>;
@@ -57,6 +65,11 @@ const BASE_INDICES: readonly string[] = [
   COMPOSITE_SUMMARY_INDEX_NAME,
 ];
 
+interface RoutingDependencies {
+  scheduleStore: Pick<RoundingScheduleStore, 'ensureSchedule'>;
+  now: () => Date;
+}
+
 export class DefaultResourceInstaller implements ResourceInstaller {
   // Set per install() run; every ES call is then aborted, and stops retrying, once the signal fires.
   private signal?: AbortSignal;
@@ -64,6 +77,7 @@ export class DefaultResourceInstaller implements ResourceInstaller {
   constructor(
     private esClient: ElasticsearchClient,
     private logger: Logger,
+    private routing: RoutingDependencies,
     private retryOptions: RetryOptions = DEFAULT_RETRY_OPTIONS
   ) {}
 
@@ -92,11 +106,18 @@ export class DefaultResourceInstaller implements ResourceInstaller {
     await this.installResource(HEALTH_DATA_STREAM_NAME, () =>
       this.createDataStream(HEALTH_DATA_STREAM_NAME)
     );
+
+    const schedule = await this.installResource('SLI index rounding schedule', () =>
+      this.ensureRoundingSchedule()
+    );
+    await this.installResource(SLI_ROUTING_PIPELINE_NAME, () =>
+      this.ensureRoutingPipeline(schedule)
+    );
   }
 
-  private async installResource(name: string, install: () => Promise<unknown>): Promise<void> {
+  private async installResource<T>(name: string, install: () => Promise<T>): Promise<T> {
     try {
-      await install();
+      return await install();
     } catch (err) {
       // Keep abort errors recognizable so callers can tell a cancelled install from a failed one.
       if (isAbortError(err)) {
@@ -104,6 +125,42 @@ export class DefaultResourceInstaller implements ResourceInstaller {
       }
       throw new Error(`Failed to install SLO resource [${name}]: ${err.message}`);
     }
+  }
+
+  private ensureRoundingSchedule(): Promise<RoundingSchedule> {
+    const { scheduleStore, now } = this.routing;
+    const measuredAt = now();
+    return scheduleStore.ensureSchedule({
+      now: measuredAt,
+      measure: () =>
+        measureSliVolume({
+          esClient: this.esClient,
+          logger: this.logger,
+          now: measuredAt,
+          signal: this.signal,
+        }),
+    });
+  }
+
+  // The routing pipeline is rendered from the schedule only: recreating it routes every document to the
+  // same index as before.
+  private async ensureRoutingPipeline(schedule: RoundingSchedule) {
+    const response = await this.execute((options) =>
+      this.esClient.ingest.getPipeline(
+        { id: SLI_ROUTING_PIPELINE_NAME },
+        { ...options, ignore: [404] }
+      )
+    );
+    const installed = response?.[SLI_ROUTING_PIPELINE_NAME];
+    if (installed && isSLIRoutingPipelineCurrent(installed, schedule)) {
+      this.logger.debug(`SLO routing pipeline [${SLI_ROUTING_PIPELINE_NAME}] is up to date`);
+      return;
+    }
+
+    this.logger.info(`Installing SLO routing pipeline [${SLI_ROUTING_PIPELINE_NAME}]`);
+    await this.execute((options) =>
+      this.esClient.ingest.putPipeline(getSLIRoutingPipelineTemplate(schedule), options)
+    );
   }
 
   private async createOrUpdateComponentTemplate(template: ClusterPutComponentTemplateRequest) {

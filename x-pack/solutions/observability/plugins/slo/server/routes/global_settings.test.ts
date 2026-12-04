@@ -14,7 +14,12 @@ const SLI_RETENTION_OVERRIDE = { enabled: true, periodDays: 200 };
 
 describe('global SLO settings routes', () => {
   const createResources = () => {
-    const globalSettingsRepository = { get: jest.fn().mockResolvedValue({}), save: jest.fn() };
+    const globalSettingsRepository = {
+      get: jest.fn().mockResolvedValue({}),
+      getRoundingSchedule: jest.fn().mockResolvedValue([{ from: null, rounding: 'M' }]),
+      save: jest.fn(),
+    };
+    const taskManager = { runSoon: jest.fn().mockResolvedValue({ id: 'task' }) };
     const resources = {
       request: {},
       logger: {},
@@ -28,10 +33,11 @@ describe('global SLO settings routes', () => {
         security: {
           setup: { authz: { mode: { useRbacForRequest: () => false } } },
         },
+        taskManager: { start: jest.fn().mockResolvedValue(taskManager) },
       },
       getScopedClients: jest.fn().mockResolvedValue({ globalSettingsRepository }),
     };
-    return { globalSettingsRepository, resources };
+    return { globalSettingsRepository, resources, taskManager };
   };
 
   it('GET resolves the effective settings from the kibana.yml override', async () => {
@@ -44,12 +50,17 @@ describe('global SLO settings routes', () => {
         sliRetention: expect.objectContaining({
           effective: { ...SLI_RETENTION_OVERRIDE, source: 'config' },
         }),
+        sliIndexRounding: {
+          rounding: 'automatic',
+          updatedAt: null,
+          schedule: [{ from: null, rounding: 'monthly' }],
+        },
       })
     );
   });
 
   const createRbacResources = () => {
-    const { globalSettingsRepository, resources } = createResources();
+    const { globalSettingsRepository, resources, taskManager } = createResources();
     const { authz } = securityMock.createSetup();
     authz.mode.useRbacForRequest.mockReturnValue(true);
     const globally = jest.fn().mockImplementation(async ({ elasticsearch }) => ({
@@ -65,7 +76,7 @@ describe('global SLO settings routes', () => {
       ...resources,
       plugins: { ...resources.plugins, security: { setup: { authz } } },
     };
-    return { globalSettingsRepository, rbacResources };
+    return { globalSettingsRepository, rbacResources, taskManager };
   };
 
   it('PUT of the SLI retention requires the SLI index deletion privilege, GET does not', async () => {
@@ -84,7 +95,7 @@ describe('global SLO settings routes', () => {
   });
 
   it('PUT of the SLI index rounding alone does not require the SLI index deletion privilege', async () => {
-    const { globalSettingsRepository, rbacResources } = createRbacResources();
+    const { globalSettingsRepository, rbacResources, taskManager } = createRbacResources();
     const sliIndexRounding = { rounding: 'daily' };
 
     await expect(
@@ -94,6 +105,7 @@ describe('global SLO settings routes', () => {
       } as never)
     ).resolves.toBeDefined();
     expect(globalSettingsRepository.save).toHaveBeenCalledWith({ sliIndexRounding });
+    expect(taskManager.runSoon).toHaveBeenCalledWith('slo:resources-reconcile-task:1.0.0');
   });
 
   it('PUT saves and resolves the effective settings from the kibana.yml override', async () => {
