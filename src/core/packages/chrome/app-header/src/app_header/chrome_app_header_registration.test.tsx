@@ -113,4 +113,41 @@ describe('useChromeAppHeaderRegistration', () => {
       spacing: undefined,
     });
   });
+
+  it.each([
+    ['description', { description: 'Policy description' }],
+    ['metadata', { metadata: [{ type: 'text', label: 'Draft' }] }],
+  ] as const)('registers %s instead of statusSummary when both are passed', (_, secondary) => {
+    const chrome = chromeServiceMock.createStartContract();
+    chrome.getChromeStyle.mockReturnValue('project');
+    chrome.appHeader.set.mockReturnValue(jest.fn());
+    // Invalid by type on purpose: covers JS consumers passing more than one secondary content.
+    const props = {
+      ...secondary,
+      statusSummary: {
+        total: 220,
+        popoverTitle: 'Agent status',
+        statuses: [{ label: 'Healthy', count: 200, color: 'success' }],
+      },
+    } as unknown as ChromeAppHeaderConfig;
+
+    render(
+      <ChromeServiceProvider value={{ chrome }}>
+        <ChromeAppHeaderRegistration {...props} />
+      </ChromeServiceProvider>
+    );
+
+    expect(chrome.appHeader.set).toHaveBeenLastCalledWith({
+      title: undefined,
+      back: undefined,
+      tabs: undefined,
+      badges: undefined,
+      menu: undefined,
+      favorite: undefined,
+      share: undefined,
+      experimentalDashboardAiAction: undefined,
+      ...secondary,
+      spacing: undefined,
+    });
+  });
 });
