@@ -9,7 +9,6 @@ import type { QueryDslQueryContainer, SortResults } from '@elastic/elasticsearch
 import type { Logger, SavedObjectsClientContract } from '@kbn/core/server';
 import type { SavedObjectsRawDocSource } from '@kbn/core-saved-objects-api-server';
 import { CASE_SAVED_OBJECT } from '../../../common/constants';
-import type { CasePersistedAttributes } from '../../common/types/case';
 import type { CasesAnalyticsV2WriterContract } from '../writer';
 import {
   RECONCILIATION_NAMESPACES_ALL,
@@ -170,12 +169,13 @@ export async function runReconciliation({
       }
 
       const page = await savedObjectsClient.search<
-        SavedObjectsRawDocSource & { [CASE_SAVED_OBJECT]: CasePersistedAttributes }
+        Pick<SavedObjectsRawDocSource, 'type' | 'namespaces'>
       >({
         type: CASE_SAVED_OBJECT,
         query,
         namespaces: NAMESPACES_ALL,
         size: PAGE_SIZE,
+        _source: ['type', 'namespaces'],
         sort: ['_shard_doc'],
         pit: { id: pitId, keep_alive: '5m' },
         search_after: searchAfter,
@@ -194,37 +194,17 @@ export async function runReconciliation({
         break;
       }
       const cases = hits.map(({ _id: rawId, _source: source }) => {
-        if (!rawId?.startsWith(`${CASE_SAVED_OBJECT}:`) || !source?.[CASE_SAVED_OBJECT]) {
+        if (!rawId?.startsWith(`${CASE_SAVED_OBJECT}:`) || !source) {
           throw new Error('Missing case source or id in reconciliation search');
         }
         return {
           id: rawId.slice(CASE_SAVED_OBJECT.length + 1),
-          type: CASE_SAVED_OBJECT,
-          attributes: source[CASE_SAVED_OBJECT],
           namespaces: source.namespaces,
-          references: source.references ?? [],
         };
       });
 
-      // Dispatch the page as a single `_bulk` request and await it before
-      // fetching the next page:
-      //   1. Bulk dispatch collapses N ES `index` requests into one,
-      //      keeping the connection pool from saturating on cold-start or
-      //      post-reset walks that can span tens of thousands of cases.
-      //   2. Awaiting between pages bounds concurrency to one in-flight
-      //      bulk per runner. A fanout loop could push thousands of
-      //      writes into ES while the runner kept paging, overflowing the
-      //      indexing queue (429s) and exhausting the writer's retry
-      //      budget — reconciliation would then drop docs the next tick
-      //      has to repair.
-      //
-      // `bulkUpsertCasesAwait` throws on bulk-level failure or retry
-      // exhaustion (retryable per-item failures like 429s count as
-      // retryable). The throw aborts the tick before the cursor is
-      // persisted, so the next tick re-walks the same window. Permanent
-      // per-item failures (e.g. mapper errors) are logged inside the
-      // writer but do not throw; those cases can't be repaired by
-      // reconciliation and rely on the case's next update to retry.
+      // The PIT discovers IDs; the writer reads current state and finishes all byte-bounded
+      // bulks before this cursor can advance.
       await writer.bulkUpsertCasesAwait(cases);
 
       for (const so of cases) {

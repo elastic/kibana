@@ -86,18 +86,7 @@ export const collectTelemetryData = async ({
       ...(observableTypeSettings !== undefined ? { observableTypeSettings } : {}),
     };
   } catch (err) {
-    logger.debug('Failed collecting Cases telemetry data');
-    logger.debug(err);
-    /**
-     * Return an empty object instead of an empty state to distinguish between
-     * clusters that they do not use cases thus all counts will be zero
-     * and clusters where an error occurred.
-     *
-     * The isolation above is one-directional: a templates, field library, or workflows failure
-     * costs only its own numbers, but a failure in any area collected here still discards the
-     * whole payload.
-     */
-
+    logger.warn(`Cases telemetry collection failed; leaving the stored snapshot unchanged: ${err}`);
     return {};
   }
 };

@@ -177,7 +177,7 @@ export class CasesAnalyticsV2Service {
     deleteCase: (id) => this.writer.deleteCase(id),
     bulkUpsertCases: (sos) => this.writer.bulkUpsertCases(sos),
     bulkDeleteCases: (ids) => this.writer.bulkDeleteCases(ids),
-    bulkUpsertCasesAwait: (sos) => this.writer.bulkUpsertCasesAwait(sos),
+    bulkUpsertCasesAwait: (sos, options) => this.writer.bulkUpsertCasesAwait(sos, options),
   };
   /**
    * Stable proxy for the activity writer. Same lifecycle and semantics
