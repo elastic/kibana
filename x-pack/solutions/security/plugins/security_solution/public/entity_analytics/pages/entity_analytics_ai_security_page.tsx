@@ -137,6 +137,8 @@ export const EntityAnalyticsAiSecurityPage = () => {
       const asset = openAiAssetFlyout({
         row,
         title: [getAgentDisplayName(row.toolName), getGroupLabel(row)].filter(Boolean).join(' · '),
+        storeInstalled,
+        alertsUnavailable: inventory.alertsUnavailable || policyFindings.isError,
         alerts: sessionAlerts.data ?? [],
         findings: policyFindings.data?.findings ?? [],
         onViewActivity: () => {
@@ -146,7 +148,14 @@ export const EntityAnalyticsAiSecurityPage = () => {
         },
       });
     },
-    [openAiAssetFlyout, sessionAlerts.data, policyFindings.data]
+    [
+      openAiAssetFlyout,
+      sessionAlerts.data,
+      policyFindings.data,
+      inventory.alertsUnavailable,
+      policyFindings.isError,
+      storeInstalled,
+    ]
   );
 
   // A session opens on its own. Nothing about it needs a grouping, an agent or the store.
@@ -158,9 +167,10 @@ export const EntityAnalyticsAiSecurityPage = () => {
         scopeId: AI_SECURITY_SCOPE_ID,
         // A row that has an alert opens on the action the alert fired on.
         alertId: detection?.alertId,
+        initialAlert: sessionAlerts.data?.find((alert) => alert.id === detection?.alertId),
       });
     },
-    [openAiAgentSessionFlyout]
+    [openAiAgentSessionFlyout, sessionAlerts.data]
   );
 
   // A policy finding opens the session on its action. An Elastic Defend launch with no vendor session has no
@@ -174,6 +184,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
           entityName: getAgentDisplayName(record.toolName),
           scopeId: AI_SECURITY_SCOPE_ID,
           actionKey: finding.actionKey,
+          initialFinding: finding,
         });
       } else {
         setOpenFinding(finding);

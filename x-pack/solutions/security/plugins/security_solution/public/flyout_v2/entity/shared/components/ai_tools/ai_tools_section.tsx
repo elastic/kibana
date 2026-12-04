@@ -140,7 +140,7 @@ export const AiToolsSection = ({
   note,
   'data-test-subj': dataTestSubj = AI_TOOLS_SECTION_TEST_ID,
 }: AiToolsSectionProps) => {
-  const { openAiAgentSessionFlyout } = useFlyoutApi();
+  const { openAiAgentSessionFlyoutAsChild } = useFlyoutApi();
   const approved = useApprovedLists();
   const alerts = useSessionAlerts();
   const policyFindings = usePolicyFindings();
@@ -327,11 +327,12 @@ export const AiToolsSection = ({
                 <EuiFlexItem grow={false}>
                   <EuiLink
                     onClick={() =>
-                      openAiAgentSessionFlyout({
+                      openAiAgentSessionFlyoutAsChild({
                         sessionId: session.id,
                         entityName: getAgentDisplayName(session.agentName),
                         scopeId: AI_SECURITY_SCOPE_ID,
                         alertId: alert.id,
+                        initialAlert: alert,
                       })
                     }
                     data-test-subj="aiToolsSectionOpenSession"
@@ -389,11 +390,12 @@ export const AiToolsSection = ({
                       <EuiFlexItem grow={false}>
                         <EuiLink
                           onClick={() =>
-                            openAiAgentSessionFlyout({
+                            openAiAgentSessionFlyoutAsChild({
                               sessionId: session.id,
                               entityName: getAgentDisplayName(session.agentName),
                               scopeId: AI_SECURITY_SCOPE_ID,
                               actionKey: finding.actionKey,
+                              initialFinding: finding,
                             })
                           }
                           data-test-subj="aiToolsSectionOpenFinding"
