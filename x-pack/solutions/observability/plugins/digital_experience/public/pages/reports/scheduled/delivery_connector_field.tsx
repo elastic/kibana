@@ -413,14 +413,14 @@ export function DeliveryConnectorField({
   }
 
   return (
-    <EuiFormRow
-      label={text.label}
-      helpText={connectorExists ? helpText : undefined}
-      isInvalid={Boolean(error)}
-      error={error}
-      fullWidth
-    >
-      <>
+    <>
+      <EuiFormRow
+        label={text.label}
+        helpText={connectorExists ? helpText : undefined}
+        isInvalid={Boolean(error)}
+        error={error}
+        fullWidth
+      >
         <EuiSelect
           fullWidth
           isLoading={isLoading}
@@ -438,9 +438,9 @@ export function DeliveryConnectorField({
           }}
           data-test-subj={subjects.select}
         />
-        {createConnectorFlyout}
-      </>
-    </EuiFormRow>
+      </EuiFormRow>
+      {createConnectorFlyout}
+    </>
   );
 }
 

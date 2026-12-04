@@ -866,6 +866,31 @@ describe('ScheduleReportFlyout', () => {
       ]);
     });
 
+    it('gives each connector select the id and description of its form row', () => {
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+      renderFlyout();
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportChannel-slack'));
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportChannel-teams'));
+
+      // The form row hands its generated id, which its label points to, and the id of its help text to
+      // its only child. A fragment around the select would take them instead.
+      for (const testSubj of [
+        'digitalExperienceScheduleReportConnector',
+        'digitalExperienceScheduleReportSlackConnector',
+        'digitalExperienceScheduleReportTeamsConnector',
+      ]) {
+        expect(screen.getByTestId(testSubj)).toHaveAttribute('id');
+      }
+      for (const testSubj of [
+        'digitalExperienceScheduleReportSlackConnector',
+        'digitalExperienceScheduleReportTeamsConnector',
+      ]) {
+        expect(screen.getByTestId(testSubj)).toHaveAttribute('aria-describedby');
+      }
+      expect(consoleError).not.toHaveBeenCalled();
+      consoleError.mockRestore();
+    });
+
     it('creates an email connector in a flyout and selects it without leaving the form', () => {
       mockCreateFlyout({ id: 'email-new', name: 'New SMTP', actionTypeId: '.email' });
       renderFlyout();

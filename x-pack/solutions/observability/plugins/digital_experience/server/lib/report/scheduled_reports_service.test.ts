@@ -92,12 +92,14 @@ const makeServices = ({
   canExecuteActions = true,
   emailTypeEnabled = true,
   validateEmailError,
+  inMemoryConnectors = [],
 }: {
   available?: boolean;
   licenseActive?: boolean;
   canExecuteActions?: boolean;
   emailTypeEnabled?: boolean;
   validateEmailError?: string;
+  inMemoryConnectors?: Array<{ id: string; config: Record<string, unknown> }>;
 } = {}) => {
   const managedWorkflows = {
     getInstalledWorkflowState: jest.fn().mockResolvedValue(null),
@@ -153,6 +155,7 @@ const makeServices = ({
     }
   });
   const actions = {
+    inMemoryConnectors,
     getActionsClientWithRequest: jest.fn().mockResolvedValue(actionsClient),
     getActionsAuthorizationWithRequest: jest.fn().mockReturnValue({ ensureAuthorized }),
   };
@@ -270,6 +273,45 @@ describe('scheduled_reports_service', () => {
         includeSystemActionTypes: false,
       });
       expect(actionsClient.getAll).toHaveBeenCalledWith({ includeSystemActions: false });
+    });
+
+    it('marks an in-memory Slack (v2) connector of the Elastic Slack app, which exposes no config, as unable to attach files', async () => {
+      const { services, actionsClient } = makeServices({
+        inMemoryConnectors: [
+          { id: 'elastic-apps-slack', config: { authType: 'relay' } },
+          { id: 'preconfigured-slack2', config: { authType: 'bearer' } },
+        ],
+      });
+      const { getAll } = actionsClient;
+      const connectors = await getAll();
+      getAll.mockResolvedValue([
+        ...connectors,
+        {
+          id: 'elastic-apps-slack',
+          name: 'Slack (Elastic app)',
+          actionTypeId: '.slack2',
+          isPreconfigured: true,
+        },
+        {
+          id: 'preconfigured-slack2',
+          name: 'Preconfigured Slack',
+          actionTypeId: '.slack2',
+          isPreconfigured: true,
+        },
+      ]);
+
+      const { slack } = await listDeliveryConnectors({ services, request: makeRequest() });
+
+      expect(slack.connectors.find(({ id }) => id === 'elastic-apps-slack')).toEqual({
+        id: 'elastic-apps-slack',
+        name: 'Slack (Elastic app)',
+        connectorTypeId: '.slack2',
+        canAttachFiles: false,
+        isPreconfigured: true,
+      });
+      expect(slack.connectors.find(({ id }) => id === 'preconfigured-slack2')).not.toHaveProperty(
+        'canAttachFiles'
+      );
     });
 
     it('marks a Slack (v2) connector of the Elastic Slack app as unable to attach files', async () => {
@@ -714,9 +756,18 @@ describe('scheduled_reports_service', () => {
         expect(apiMissing.created).toMatchObject({ output: { statusCode: 400 } });
       });
 
-      describe('a Slack (v2) connector of the Elastic Slack app', () => {
+      describe.each([
+        // A saved connector returns its plain config from `getAll`.
+        ['a saved connector', { inMemory: false }],
+        // An in-memory connector keeps its config out of `getAll` unless it exposes it.
+        ['an in-memory connector that does not expose its config', { inMemory: true }],
+      ])('a Slack (v2) connector of the Elastic Slack app, as %s', (_name, { inMemory }) => {
         const createWithRelay = async (channel?: string) => {
-          const ctx = makeServices();
+          const ctx = makeServices({
+            inMemoryConnectors: inMemory
+              ? [{ id: 'slack2-relay-1', config: { authType: 'relay' } }]
+              : [],
+          });
           const connectors = await ctx.actionsClient.getAll();
           ctx.actionsClient.getAll.mockResolvedValue([
             ...connectors,
@@ -724,8 +775,8 @@ describe('scheduled_reports_service', () => {
               id: 'slack2-relay-1',
               name: 'Elastic Slack app',
               actionTypeId: '.slack2',
-              config: { authType: 'relay' },
-              isPreconfigured: false,
+              ...(inMemory ? {} : { config: { authType: 'relay' } }),
+              isPreconfigured: inMemory,
             },
           ]);
           ctx.managedWorkflows.getInstalledWorkflowState.mockImplementation(

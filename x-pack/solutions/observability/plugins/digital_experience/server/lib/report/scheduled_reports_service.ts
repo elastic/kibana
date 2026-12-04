@@ -489,6 +489,12 @@ const fetchDeliveryConnectors = async (
 
   const enabledTypeIds = new Set(actionTypes.filter(({ enabled }) => enabled).map(({ id }) => id));
 
+  // `getAll` leaves the config off an in-memory connector unless it exposes it, and the Elastic Slack
+  // app's own connector does not, so its auth type is read from the in-memory list as well.
+  const inMemoryConfigs = new Map(
+    actions.inMemoryConnectors.map(({ id, config }) => [id, config] as const)
+  );
+
   const forChannel = (channelTypeIds: readonly string[]): DeliveryChannelConnectors => ({
     enabled: channelTypeIds.some((typeId) => enabledTypeIds.has(typeId)),
     connectorTypeIds: channelTypeIds.filter((typeId) => enabledTypeIds.has(typeId)),
@@ -501,7 +507,9 @@ const fetchDeliveryConnectors = async (
         id,
         name,
         connectorTypeId: actionTypeId,
-        ...(usesElasticSlackApp(actionTypeId, config) ? { canAttachFiles: false as const } : {}),
+        ...(usesElasticSlackApp(actionTypeId, config ?? inMemoryConfigs.get(id))
+          ? { canAttachFiles: false as const }
+          : {}),
         ...(isPreconfigured !== undefined ? { isPreconfigured } : {}),
         ...(isDeprecated !== undefined ? { isDeprecated } : {}),
       })),
