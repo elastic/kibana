@@ -250,12 +250,16 @@ describe('<EditRolePage />', () => {
   it('shows a failed security feature check and retries it', async () => {
     const props = getProps({ action: 'edit' });
     const originalGet = props.http.get.getMockImplementation();
+    const retry = Promise.withResolvers<{ canUseRemoteIndices: boolean }>();
     let failed = false;
     props.http.get.mockImplementation((options) => {
       const path = typeof options === 'string' ? options : options.path;
       if (path === '/internal/security/_check_security_features' && !failed) {
         failed = true;
         return Promise.reject(new Error('unavailable'));
+      }
+      if (path === '/internal/security/_check_security_features') {
+        return retry.promise;
       }
       if (!originalGet) {
         throw new Error('Expected HTTP mock');
@@ -271,6 +275,8 @@ describe('<EditRolePage />', () => {
     ).toBeInTheDocument();
     expect(screen.queryByTestId('sectionLoading')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(screen.getByTestId('sectionLoading')).toBeInTheDocument();
+    await act(async () => retry.resolve({ canUseRemoteIndices: true }));
     await screen.findByTestId('roleFormNameInput');
     expect(screen.queryByText('Unable to load the role editor')).not.toBeInTheDocument();
   });
