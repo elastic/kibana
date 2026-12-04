@@ -607,7 +607,7 @@ describe('entities grid on Elasticsearch', () => {
     it('counts the open alerts in the window per severity, with the last one', async () => {
       expect(await fetchColumnValues('alert_count')).toEqual({
         // The alerts of host:h1 and of its two aliases: host:h4 was last alerted half an hour ago.
-        // That includes a failed login that also names user:bob@okta, which bob does not count.
+        // That includes a failed login stamped for the host, which bob does not count.
         'host:h1': {
           ...NO_SEVERITIES,
           alert_count: 6,
@@ -619,6 +619,7 @@ describe('entities grid on Elasticsearch', () => {
         },
         'host:h2': {
           ...NO_SEVERITIES,
+          // The newer critical alert names h2 by host.id but has no entity stamp.
           alert_count: 1,
           alert_low: 1,
           last_seen_alert: hoursAgo(cluster.now, 1),
@@ -635,7 +636,7 @@ describe('entities grid on Elasticsearch', () => {
       });
     });
 
-    it('counts an unstamped failed login for its host, not for the user it names', async () => {
+    it('counts a stamped failed login for its host, not for the user it names', async () => {
       const sortArgs: QueryArgs = {
         ...BASE_ARGS,
         sort: { field: 'alert_count', direction: 'desc' },
