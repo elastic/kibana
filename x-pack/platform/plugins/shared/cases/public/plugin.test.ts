@@ -99,6 +99,7 @@ describe('Cases Ui Plugin', () => {
           createESSearchSourceLayerDescriptor: jest.fn(),
         },
         suggestEMSTermJoinConfig: jest.fn(),
+        getMap: jest.fn(),
       },
       contentManagement: contentManagementMock.createStartContract(),
       storage: {

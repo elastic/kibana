@@ -54,6 +54,66 @@ describe('getCrashGroups', () => {
     expect(client.esql.query).toHaveBeenCalledTimes(1);
   });
 
+  it('reads no freeze past the range, as freezes are sent as they happen, but the crashes that tell the newest release', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    client.esql.query
+      .mockResolvedValueOnce(esqlResponse([groupRow('anr', { exception_type: 'anr' })]))
+      .mockResolvedValueOnce(esqlResponse([historyRow('anr')]))
+      .mockResolvedValueOnce(esqlResponse([{ latest_release: '4.2.0' }]));
+
+    await getCrashGroups({
+      esClient,
+      filters: { serviceName: 'trailmap-android' },
+      start: START,
+      end: END,
+      kind: 'freezes',
+    });
+
+    const ends = client.esql.query.mock.calls.map(
+      ([request]) => JSON.stringify(request.filter).match(/"lt":(\d+)/)?.[1]
+    );
+    // A crash sent the next day can be the first sighting of a newer release
+    expect(ends).toEqual([String(END), String(END), String(END + 24 * 60 * 60 * 1000)]);
+  });
+
+  it('reads the top frame of freeze groups only, none for a freeze without frames', async () => {
+    const { client, esClient } = createTracedEsClientMock();
+    client.esql.query.mockResolvedValue(esqlResponse([]));
+    client.esql.query
+      .mockResolvedValueOnce(
+        esqlResponse([
+          groupRow('hang', {
+            exception_type: 'AppHang',
+            top_frame: 'RideIos PricingCache.recompute()',
+          }),
+          groupRow('bare', { exception_type: 'AppHang', top_frame: '' }),
+        ])
+      )
+      .mockResolvedValueOnce(esqlResponse([]));
+
+    const freezeGroups = await getCrashGroups({
+      esClient,
+      filters: { serviceName: 'ride-ios' },
+      start: START,
+      end: END,
+      kind: 'freezes',
+    });
+    await getCrashGroups({
+      esClient,
+      filters: { serviceName: 'ride-ios' },
+      start: START,
+      end: END,
+    });
+
+    expect(freezeGroups.map(({ topFrame }) => topFrame)).toEqual([
+      'RideIos PricingCache.recompute()',
+      null,
+    ]);
+    const [[freezesRequest], , [crashesRequest]] = client.esql.query.mock.calls;
+    expect(freezesRequest.query).toContain('top_frame = LAST(REPLACE(CASE(');
+    expect(crashesRequest.query).not.toContain('top_frame');
+  });
+
   it('marks new the groups only the newest release crashed on, in their order', async () => {
     const { client, esClient } = createTracedEsClientMock();
     client.esql.query
@@ -101,6 +161,7 @@ describe('getCrashGroups', () => {
         fingerprint: 'npe',
         type: 'java.lang.NullPointerException',
         message: 'TrackRecorder is null',
+        topFrame: null,
         users: 3,
         events: 3,
         sessions: 3,

@@ -134,6 +134,7 @@ describe('DreamingPanel setup (real dreaming hooks)', () => {
     );
 
     fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetUpToggle'));
+    fireEvent.click(await screen.findByTestId('contextDreamingTemplateOption-customer_support'));
     await waitFor(() =>
       expect(screen.getByTestId('contextAiIndexDreamingSetupSave')).toBeEnabled()
     );
@@ -163,6 +164,7 @@ describe('DreamingPanel setup (real dreaming hooks)', () => {
     );
 
     fireEvent.click(screen.getByTestId('contextAiIndexDreamingSetUpToggle'));
+    fireEvent.click(await screen.findByTestId('contextDreamingTemplateOption-customer_support'));
     await waitFor(() =>
       expect(screen.getByTestId('contextAiIndexDreamingSetupSave')).toBeEnabled()
     );
