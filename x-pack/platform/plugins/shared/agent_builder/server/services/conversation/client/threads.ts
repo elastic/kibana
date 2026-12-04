@@ -27,7 +27,7 @@ import {
 } from '@kbn/agent-builder-common';
 import type { ThreadSummary } from '../../../../common/http_api/conversations';
 import { eventsToRounds } from './events_to_rounds';
-import { isReadBy } from './read_by';
+import { isReadByUser } from './read_by';
 import type { ConversationProperties } from './storage';
 
 /** When and by whom a thread event was written. */
@@ -141,6 +141,10 @@ export const copyForThread = (parent: Conversation, cutEventId?: string): Thread
   };
 };
 
+/** A thread's own events, from `thread_started` on, without those copied from its parent. */
+const ownThreadEvents = (events: ConversationEvent[]): ConversationEvent[] =>
+  events.slice(Math.max(events.findIndex(isThreadStartedEvent), 0));
+
 /**
  * A thread as its readers see it: its own history from `thread_started` on, without the events
  * copied from the parent, their rounds or the compaction summary of them.
@@ -149,13 +153,12 @@ export const threadWithoutParentHistory = (
   thread: ConversationWithPermissions
 ): ConversationWithPermissions => {
   const events = thread.events ?? [];
-  const start = events.findIndex(isThreadStartedEvent);
+  const ownEvents = ownThreadEvents(events);
 
-  if (start <= 0) {
+  if (ownEvents.length === events.length) {
     return thread;
   }
 
-  const ownEvents = events.slice(start);
   const ownRoundIds = new Set(eventsToRounds(ownEvents).map(({ id }) => id));
   const { compaction_summary: _compactionSummary, ...state } = thread.state ?? {};
 
@@ -171,19 +174,16 @@ export const threadWithoutParentHistory = (
 export const THREAD_SUMMARY_SOURCE_FIELDS = [
   'user_id',
   'user_name',
-  'user_type',
   'title',
   'created_at',
   'updated_at',
   'status',
-  'read',
   'read_by',
   'events.id',
   'events.type',
   'events.created_at',
   'events.actor',
   'events.data.message',
-  'events.data.steer',
   'events.data.outcome.type',
 ];
 
@@ -201,8 +201,7 @@ export const threadSummary = ({
   source: ConversationProperties;
   user: CurrentUser;
 }): ThreadSummary => {
-  const events = source.events ?? [];
-  const ownEvents = events.slice(Math.max(events.findIndex(isThreadStartedEvent), 0));
+  const ownEvents = ownThreadEvents(source.events ?? []);
   const firstMessage = ownEvents.find(isUserMessageEvent);
 
   return {
@@ -210,10 +209,10 @@ export const threadSummary = ({
     title: source.title,
     created_at: source.created_at,
     updated_at: source.updated_at,
-    user: { id: source.user_id, username: source.user_name, type: source.user_type },
+    user: { id: source.user_id, username: source.user_name },
     events: firstMessage ? [firstMessage] : [],
     message_count: ownEvents.filter(isMessage).length,
     ...(source.status ? { status: source.status } : {}),
-    read: isReadBy({ source, user }),
+    read: isReadByUser(source.read_by, user),
   };
 };

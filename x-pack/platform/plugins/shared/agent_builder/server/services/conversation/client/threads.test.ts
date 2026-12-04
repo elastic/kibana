@@ -331,7 +331,7 @@ describe('threadSummary', () => {
       title: 'Side question',
       created_at: '2026-01-01T00:02:00.000Z',
       updated_at: '2026-01-01T00:03:00.000Z',
-      user: { id: 'user-1', username: 'user1', type: undefined },
+      user: { id: 'user-1', username: 'user1' },
       events: [],
       message_count: 0,
       status,
