@@ -81,7 +81,7 @@ export interface CreateSloClientParams {
   enforcePrivileges: boolean;
 }
 
-export function createSloClient({
+export const createSloClient = ({
   request,
   logger,
   spaceId,
@@ -95,7 +95,7 @@ export function createSloClient({
   username,
   basePath,
   enforcePrivileges,
-}: CreateSloClientParams): SloClient {
+}: CreateSloClientParams): SloClient => {
   const settingsRepository = new DefaultSLOSettingsRepository(soClient);
 
   const getSummaryIndicesOnce = once(async () => {
@@ -105,7 +105,14 @@ export function createSloClient({
     return indices;
   });
 
-  const getScopedClientsOnce = once(() => getScopedClients({ request, logger }));
+  let scopedClientsPromise: ReturnType<GetScopedClients> | undefined;
+  const getScopedClientsOnce = (): ReturnType<GetScopedClients> => {
+    scopedClientsPromise ??= getScopedClients({ request, logger }).catch((error) => {
+      scopedClientsPromise = undefined;
+      throw error;
+    });
+    return scopedClientsPromise;
+  };
 
   const assertAccess = async (privilege: SloApiPrivilege) => {
     await assertSloLicense(licensing);
@@ -140,13 +147,16 @@ export function createSloClient({
 
     getSlo: async (sloId: string, params: GetSLOParams = {}) => {
       await assertAccess('slo_read');
-      const { scopedClusterClient: scopedClient, repository } = await getScopedClientsOnce();
 
-      const burnRatesClient = new DefaultBurnRatesClient(scopedClient.asCurrentUser);
-      const summaryClient = new DefaultSummaryClient(scopedClient.asCurrentUser, burnRatesClient);
+      const repository = new DefaultSLODefinitionRepository(soClient, logger);
+      const burnRatesClient = new DefaultBurnRatesClient(scopedClusterClient.asCurrentUser);
+      const summaryClient = new DefaultSummaryClient(
+        scopedClusterClient.asCurrentUser,
+        burnRatesClient
+      );
       const definitionClient = new SLODefinitionClient(
         repository,
-        scopedClient.asCurrentUser,
+        scopedClusterClient.asCurrentUser,
         logger
       );
       const getSLO = new GetSLO(definitionClient, summaryClient);
@@ -237,18 +247,18 @@ export function createSloClient({
 
     getDefinition: async (sloId: string) => {
       await assertAccess('slo_read');
-      const { repository } = await getScopedClientsOnce();
 
+      const repository = new DefaultSLODefinitionRepository(soClient, logger);
       const definition = await repository.findById(sloId);
       return sloDefinitionResponseSchema.encode(definition);
     },
 
     findDefinitions: async (params: FindSLODefinitionsParams = {}) => {
       await assertAccess('slo_read');
-      const { scopedClusterClient: scopedClient, repository } = await getScopedClientsOnce();
 
-      const findSloDefinitions = new FindSLODefinitions(repository, scopedClient, logger);
+      const repository = new DefaultSLODefinitionRepository(soClient, logger);
+      const findSloDefinitions = new FindSLODefinitions(repository, scopedClusterClient, logger);
       return await findSloDefinitions.execute(params);
     },
   };
-}
+};

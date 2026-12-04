@@ -7,6 +7,7 @@
 
 import type { CoreSetup, KibanaRequest, Logger } from '@kbn/core/server';
 import type { SecurityPluginSetup } from '@kbn/security-plugin/server';
+import { getScopedClusterClientWithInspect } from '../lib/inspect/create_inspectable_scoped_cluster_client';
 import type { GetScopedClients } from '../routes/utils/types';
 import type { ResourceInstallState } from '../services';
 import type { SLOPluginStartDependencies } from '../types';
@@ -15,7 +16,7 @@ import { createSloClient } from '.';
 
 export type SloClientFactory = (
   request: KibanaRequest,
-  options: { enforcePrivileges: boolean }
+  options: { enforcePrivileges: boolean; inspectEsQueries?: boolean }
 ) => Promise<SloClient>;
 
 interface Params {
@@ -24,6 +25,7 @@ interface Params {
   resourceInstallState: Pick<ResourceInstallState, 'ensureInstalled'>;
   authz?: SecurityPluginSetup['authz'];
   logger: Logger;
+  isDev: boolean;
 }
 
 export const createSloClientFactory = ({
@@ -32,19 +34,30 @@ export const createSloClientFactory = ({
   resourceInstallState,
   authz,
   logger,
+  isDev,
 }: Params): SloClientFactory => {
-  return async (request, { enforcePrivileges }) => {
+  return async (request, { enforcePrivileges, inspectEsQueries = false }) => {
     const [coreStart, pluginsStart] = await core.getStartServices();
     const spaceId =
       (await pluginsStart.spaces?.spacesService.getActiveSpace(request))?.id ?? 'default';
+    const soClient = coreStart.savedObjects.getScopedClient(request);
+    const rawScopedClusterClient = coreStart.elasticsearch.client.asScoped(request);
+    const scopedClusterClient = inspectEsQueries
+      ? await getScopedClusterClientWithInspect({
+          scopedClusterClient: rawScopedClusterClient,
+          uiSettingsClient: coreStart.uiSettings.asScopedToClient(soClient),
+          request,
+          isDev,
+        })
+      : rawScopedClusterClient;
 
     return createSloClient({
       request,
       logger,
       spaceId,
       esClient: coreStart.elasticsearch.client.asInternalUser,
-      scopedClusterClient: coreStart.elasticsearch.client.asScoped(request),
-      soClient: coreStart.savedObjects.getScopedClient(request),
+      scopedClusterClient,
+      soClient,
       getScopedClients,
       resourceInstallState,
       licensing: pluginsStart.licensing,

@@ -220,6 +220,7 @@ export class SLOPlugin implements Plugin<
       resourceInstallState,
       authz: plugins.security?.authz,
       logger: this.logger,
+      isDev: this.isDev,
     });
     this.getSloClient = getSloClient;
 
@@ -236,7 +237,8 @@ export class SLOPlugin implements Plugin<
           sliRetention: this.config.sliRetention,
         },
         getScopedClients,
-        getSloClient: (request) => getSloClient(request, { enforcePrivileges: false }),
+        getSloClient: (request) =>
+          getSloClient(request, { enforcePrivileges: false, inspectEsQueries: true }),
       },
       logger: this.logger,
       repository: getSloServerRouteRepository({
