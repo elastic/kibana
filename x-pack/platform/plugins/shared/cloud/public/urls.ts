@@ -11,8 +11,10 @@ import {
   CLOUD_BILLING_ROLES,
   CLOUD_PROJECT_SEARCH_POWER_QUERY,
   CLOUD_SNAPSHOTS_PATH,
+  ORGANIZATION_ACCESS_ROUTE,
   SEARCH_POWER_EDITOR_ROLES,
 } from '../common/constants';
+import type { CloudOrganizationAccess, CloudOrganizationAccessResponse } from '../common/types';
 import { getFullCloudUrl, getProjectPageUrl, withTargetOrganization } from '../common/utils';
 import type { CloudBasicUrls, CloudPrivilegedUrls } from './types';
 
@@ -23,6 +25,7 @@ export class CloudUrlsService {
   private config?: CloudConfigType;
   private coreSetup?: CoreSetup;
   private kibanaUrl?: string;
+  private organizationAccess?: Promise<CloudOrganizationAccess | null>;
 
   public setup(config: CloudConfigType, coreSetup: CoreSetup, kibanaUrl: string | undefined) {
     this.config = config;
@@ -86,23 +89,34 @@ export class CloudUrlsService {
 
     const coreStart = await this.getCoreStart();
 
-    const userRoles = await this.getCurrentUserRoles(coreStart);
-    // TODO: treat admins as billing admins until we can check billing access. The `_ec_billing_admin`
-    // role doesn't reach Kibana on Serverless and was never set on ECH. This matches role names, so on
-    // ECH a custom role named `admin` also gets billing links:
-    // https://github.com/elastic/kibana-team/issues/4343
+    const [userRoles, organizationAccess] = await Promise.all([
+      this.getCurrentUserRoles(coreStart),
+      this.getOrganizationAccess(coreStart),
+    ]);
     const { base_url: baseUrl, organization_id: organizationId } = this.config;
-    const showBillingUrl = userRoles.some((role) => CLOUD_BILLING_ROLES.includes(role));
+    const hasManageSecurity = Boolean(coreStart.application.capabilities.users?.save);
+
+    // Without UIAM, fall back to role names: the `_ec_billing_admin` role doesn't reach Kibana, so
+    // admins are treated as billing admins. On ECH a custom role named `admin` also gets billing links.
+    const showBillingUrl = organizationAccess
+      ? organizationAccess.canViewBillingDetails
+      : userRoles.some((role) => CLOUD_BILLING_ROLES.includes(role));
     const conditionalFullCloudBillingUrl = showBillingUrl
       ? withTargetOrganization(getFullCloudUrl(baseUrl, this.config.billing_url), organizationId)
       : undefined;
 
-    const hasManageSecurity = Boolean(coreStart.application.capabilities.users?.save);
+    const fullCloudUsersAndRolesUrl = withTargetOrganization(
+      getFullCloudUrl(baseUrl, this.config.users_and_roles_url),
+      organizationId
+    );
     const conditionalFullCloudUsersAndRolesUrl = hasManageSecurity
-      ? withTargetOrganization(
-          getFullCloudUrl(baseUrl, this.config.users_and_roles_url),
-          organizationId
-        )
+      ? fullCloudUsersAndRolesUrl
+      : undefined;
+    const showInviteUsersUrl = organizationAccess
+      ? organizationAccess.canInviteOrganizationMembers
+      : hasManageSecurity;
+    const conditionalFullCloudInviteUsersUrl = showInviteUsersUrl
+      ? fullCloudUsersAndRolesUrl
       : undefined;
 
     const showSearchPowerUrl =
@@ -120,6 +134,7 @@ export class CloudUrlsService {
     return {
       billingUrl: conditionalFullCloudBillingUrl,
       usersAndRolesUrl: conditionalFullCloudUsersAndRolesUrl,
+      inviteUsersUrl: conditionalFullCloudInviteUsersUrl,
       searchPowerUrl: conditionalFullCloudSearchPowerUrl,
     };
   }
@@ -130,6 +145,24 @@ export class CloudUrlsService {
       throw new Error('Core setup is not available');
     }
     return coreStart;
+  }
+
+  /**
+   * Asked once per page load: every `getPrivilegedUrls()` caller shares the answer, and a failed
+   * request falls back to role-based checks rather than retrying.
+   */
+  private getOrganizationAccess(
+    coreStart: Awaited<ReturnType<CoreSetup['getStartServices']>>[0]
+  ): Promise<CloudOrganizationAccess | null> {
+    if (!this.organizationAccess) {
+      this.organizationAccess = this.config?.id
+        ? coreStart.http
+            .get<CloudOrganizationAccessResponse>(ORGANIZATION_ACCESS_ROUTE, { version: '1' })
+            .then(({ access }) => access)
+            .catch(() => null)
+        : Promise.resolve(null);
+    }
+    return this.organizationAccess;
   }
 
   /**

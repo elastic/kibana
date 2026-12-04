@@ -58,7 +58,7 @@ export const useFooterLinks = ({
   isServerless?: boolean;
   activeSpaceSolution?: Space['solution'];
 }): LinksListItem[] => {
-  const [usersAndRolesUrl, setUsersAndRolesUrl] = useState<string | undefined>(undefined);
+  const [inviteUsersUrl, setInviteUsersUrl] = useState<string | undefined>(undefined);
 
   const canAccessApp = useCallback(
     (appId: string): boolean => application.capabilities.navLinks?.[appId] === true,
@@ -69,16 +69,16 @@ export const useFooterLinks = ({
 
   useEffect(() => {
     if (!cloud || !isServerless) {
-      setUsersAndRolesUrl(undefined);
+      setInviteUsersUrl(undefined);
       return;
     }
     cloud
       .getPrivilegedUrls()
       .then((urls) => {
-        if (isMounted()) setUsersAndRolesUrl(urls.usersAndRolesUrl);
+        if (isMounted()) setInviteUsersUrl(urls.inviteUsersUrl);
       })
       .catch(() => {
-        if (isMounted()) setUsersAndRolesUrl(undefined);
+        if (isMounted()) setInviteUsersUrl(undefined);
       });
   }, [cloud, isServerless, isMounted]);
 
@@ -132,12 +132,12 @@ export const useFooterLinks = ({
       });
     }
 
-    const canInviteUsersViaCloud = Boolean(isServerless && usersAndRolesUrl);
+    const canInviteUsersViaCloud = Boolean(isServerless && inviteUsersUrl);
     const canInviteUsersViaKibana =
       !isServerless && canAccessApp('management') && Boolean(application.capabilities.users?.save);
 
     const inviteUsersHref = canInviteUsersViaCloud
-      ? usersAndRolesUrl
+      ? inviteUsersUrl
       : canInviteUsersViaKibana
         ? application.getUrlForApp('management', { path: 'security/users' })
         : undefined;
@@ -157,5 +157,5 @@ export const useFooterLinks = ({
     }
 
     return items;
-  }, [application, canAccessApp, cloud, isServerless, usersAndRolesUrl, activeSpaceSolution]);
+  }, [application, canAccessApp, cloud, isServerless, inviteUsersUrl, activeSpaceSolution]);
 };

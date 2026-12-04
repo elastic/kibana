@@ -37,3 +37,16 @@ export interface CloudSecurityAnswer {
     type?: 'splunk' | 'other';
   };
 }
+
+/**
+ * What UIAM grants the current user in the Cloud organization.
+ */
+export interface CloudOrganizationAccess {
+  canViewBillingDetails: boolean;
+  canInviteOrganizationMembers: boolean;
+}
+
+export interface CloudOrganizationAccessResponse {
+  /** `null` when Kibana isn't configured to use UIAM. */
+  access: CloudOrganizationAccess | null;
+}

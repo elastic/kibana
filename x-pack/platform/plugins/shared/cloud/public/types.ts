@@ -101,6 +101,11 @@ export interface CloudPrivilegedUrls {
    */
   usersAndRolesUrl?: string;
   /**
+   * The same page as `usersAndRolesUrl`, for users who can invite organization members. On UIAM this
+   * is the `organization-invitation:create` permission; otherwise the `manage_security` privilege.
+   */
+  inviteUsersUrl?: string;
+  /**
    * The full URL to the serverless project page on Elastic Cloud with the Search Power editor expanded.
    * Undefined if not running in Serverless, or if the user does not have one of the `superuser`, `admin` or `developer` roles.
    *

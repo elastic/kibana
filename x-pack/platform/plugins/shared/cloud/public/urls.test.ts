@@ -7,6 +7,7 @@
 
 import { coreMock, securityServiceMock } from '@kbn/core/public/mocks';
 import type { CloudConfigType } from '.';
+import type { CloudOrganizationAccess } from '../common/types';
 import { CloudUrlsService } from './urls';
 
 const baseConfig = {
@@ -35,7 +36,8 @@ describe('Cloud Plugin URLs Service', () => {
   const setupServiceWithRolesAndCapabilities = (
     userRoles: string[] = [],
     capabilities: Record<string, Record<string, boolean>> = {},
-    config: CloudConfigType = baseConfig
+    config: CloudConfigType = baseConfig,
+    organizationAccess: CloudOrganizationAccess | null = null
   ) => {
     const urls = new CloudUrlsService();
 
@@ -43,6 +45,7 @@ describe('Cloud Plugin URLs Service', () => {
     coreSetup.http.get.mockResolvedValue({ elasticsearch_url: 'elasticsearch-url' });
 
     const coreStart = coreMock.createStart();
+    coreStart.http.get.mockResolvedValue({ access: organizationAccess });
     coreStart.security.authc.getCurrentUser.mockResolvedValue(
       securityServiceMock.createMockAuthenticatedUser({
         roles: userRoles,
@@ -116,6 +119,7 @@ describe('Cloud Plugin URLs Service', () => {
     await expect(urls.getPrivilegedUrls()).resolves.toEqual({
       billingUrl: 'https://cloud.elastic.co/billing#uTargetOrganizationId=org1',
       usersAndRolesUrl: 'https://cloud.elastic.co/users_and_roles#uTargetOrganizationId=org1',
+      inviteUsersUrl: 'https://cloud.elastic.co/users_and_roles#uTargetOrganizationId=org1',
       searchPowerUrl:
         'https://cloud.elastic.co/projects/vectordb/abc123?tab=settings&edit=search_power#uTargetOrganizationId=org1',
     });
@@ -197,6 +201,7 @@ describe('Cloud Plugin URLs Service', () => {
     await expect(urls.getPrivilegedUrls()).resolves.toEqual({
       billingUrl: undefined,
       usersAndRolesUrl: 'https://cloud.elastic.co/users_and_roles/',
+      inviteUsersUrl: 'https://cloud.elastic.co/users_and_roles/',
     });
   });
 
@@ -217,6 +222,39 @@ describe('Cloud Plugin URLs Service', () => {
     await expect(urls.getPrivilegedUrls()).resolves.toEqual({
       billingUrl: 'https://cloud.elastic.co/billing/',
       usersAndRolesUrl: 'https://cloud.elastic.co/users_and_roles/',
+      inviteUsersUrl: 'https://cloud.elastic.co/users_and_roles/',
     });
+  });
+
+  it.each([
+    [
+      'hides billing and invite links from a project admin without organization access',
+      { canViewBillingDetails: false, canInviteOrganizationMembers: false },
+      ['admin'],
+      {
+        billingUrl: undefined,
+        usersAndRolesUrl: 'https://cloud.elastic.co/users_and_roles/',
+        inviteUsersUrl: undefined,
+      },
+    ],
+    [
+      'shows billing and invite links to an organization admin without a project admin role',
+      { canViewBillingDetails: true, canInviteOrganizationMembers: true },
+      ['viewer'],
+      {
+        billingUrl: 'https://cloud.elastic.co/billing/',
+        usersAndRolesUrl: 'https://cloud.elastic.co/users_and_roles/',
+        inviteUsersUrl: 'https://cloud.elastic.co/users_and_roles/',
+      },
+    ],
+  ])('with UIAM, %s', async (_, organizationAccess, roles, expected) => {
+    const { urls } = setupServiceWithRolesAndCapabilities(
+      roles,
+      { users: { save: true } },
+      { ...baseConfig, id: 'cloud-id' },
+      organizationAccess
+    );
+
+    await expect(urls.getPrivilegedUrls()).resolves.toEqual(expected);
   });
 });

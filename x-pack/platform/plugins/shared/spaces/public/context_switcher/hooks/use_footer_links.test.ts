@@ -41,7 +41,7 @@ const createCloud = (
   ({
     isCloudEnabled: true,
     serverless: { projectType: 'security' } as CloudStart['serverless'],
-    getPrivilegedUrls: jest.fn().mockResolvedValue({ usersAndRolesUrl: undefined }),
+    getPrivilegedUrls: jest.fn().mockResolvedValue({ inviteUsersUrl: undefined }),
     ...overrides,
   }) as unknown as CloudStart;
 
@@ -119,7 +119,7 @@ describe('useFooterLinks', () => {
     const cloudMock = createCloud({
       getPrivilegedUrls: jest
         .fn()
-        .mockResolvedValue({ usersAndRolesUrl: 'https://cloud.elastic.co/users' }),
+        .mockResolvedValue({ inviteUsersUrl: 'https://cloud.elastic.co/users' }),
     });
 
     const { result } = renderHook(() =>
