@@ -1824,7 +1824,7 @@ describe('WorkflowContextManager', () => {
         ['__proto__', ['steps', 'fetchData', 'output', 'parsed', '__proto__', 'toString']],
         ['constructor', ['steps', 'fetchData', 'output', 'parsed', 'constructor', 'name']],
         ['prototype', ['steps', 'fetchData', 'output', 'parsed', 'prototype', 'valueOf']],
-      ])('skips referenced paths that go through reserved key %s', (_key, referencedPath) => {
+      ])('renders paths through reserved key %s from the full context', (key, referencedPath) => {
         const originalToString = Object.prototype.toString;
         const fetchDataExecution = {
           id: 'exec-fetchData',
@@ -1850,12 +1850,36 @@ describe('WorkflowContextManager', () => {
           .fn()
           .mockReturnValue([referencedPath]);
 
-        testContainer.underTest.renderValueAccordingToContext(`{{ ${referencedPath.join('.')} }}`);
+        try {
+          testContainer.underTest.renderValueAccordingToContext(
+            `{{ ${referencedPath.join('.')} }}`
+          );
 
-        expect(Object.prototype.toString).toBe(originalToString);
+          expect(Object.prototype.toString).toBe(originalToString);
+          const renderArgs = (testContainer.templatingEngineMock.render as jest.Mock).mock
+            .calls[0][1];
+          // Own keys with reserved names stay plain data, as Liquid renders them.
+          const { parsed } = renderArgs.steps.fetchData.output;
+          expect(Object.hasOwn(parsed, key)).toBe(true);
+          expect(Object.getPrototypeOf(parsed)).toBe(Object.prototype);
+        } finally {
+          // A regression would leave the prototype broken for every later test in this worker.
+          Reflect.set(Object.prototype, 'toString', originalToString);
+        }
+      });
+
+      it('does not copy inherited members into the narrowed context', () => {
+        testContainer.templatingEngineMock.extractGlobalVariableSegments = jest
+          .fn()
+          .mockReturnValue([['steps', 'fetchData', 'output', 'toString']]);
+
+        testContainer.underTest.renderValueAccordingToContext(
+          '{{ steps.fetchData.output.toString }}'
+        );
+
         const renderArgs = (testContainer.templatingEngineMock.render as jest.Mock).mock
           .calls[0][1];
-        expect(renderArgs.steps).toEqual({});
+        expect(renderArgs.steps).toEqual({ fetchData: {} });
       });
 
       it.each([[['steps', 'toString']], [['steps', 'toString', 'output', 'value']]])(
@@ -2488,6 +2512,100 @@ describe('WorkflowContextManager', () => {
           { executionId: 'exec-set', contextId: 'set_var' },
         ]),
       });
+    });
+
+    it('keeps a step named like an inherited member on its own entry on the snapshot', async () => {
+      const inheritedNameWorkflow: WorkflowYaml = {
+        name: 'Test Workflow',
+        version: '1',
+        description: 'Inherited step name snapshot test workflow',
+        enabled: true,
+        triggers: [],
+        steps: [
+          { name: 'producer', type: 'console', with: { message: 'x' } } as ConnectorStep,
+          {
+            name: 'show',
+            type: 'console',
+            with: { message: '{{ steps.toString.output.value }}' },
+          } as ConnectorStep,
+        ],
+      };
+      const workflowExecutionGraph = WorkflowGraph.fromWorkflowDefinition(inheritedNameWorkflow);
+      const allNodes = workflowExecutionGraph.getAllNodes();
+      const node = allNodes.find((candidate) => candidate.stepId === 'show');
+      const producer = allNodes.find((candidate) => candidate.stepId === 'producer');
+      expect(node).toBeDefined();
+      expect(producer).toBeDefined();
+      // Give the predecessor an inherited member name without routing it through the graph.
+      jest
+        .spyOn(workflowExecutionGraph, 'getAllPredecessors')
+        .mockReturnValue([{ ...(producer as AtomicGraphNode), stepId: 'toString' }]);
+
+      const toStringExecution = {
+        id: 'exec-toString',
+        stepId: 'toString',
+        scopeStack: [],
+        status: 'completed',
+      };
+      const stepIoService = {
+        readBatch: jest.fn(
+          async (args: {
+            type: 'input' | 'output' | 'error';
+            refs: ReadonlyArray<{ executionId: string; contextId: string }>;
+          }) => {
+            const values = new Map<string, unknown>();
+            if (
+              args.type === 'output' &&
+              args.refs.some((r) => r.executionId === toStringExecution.id)
+            ) {
+              values.set(toStringExecution.id, { value: 'x' });
+            }
+            return values;
+          }
+        ),
+      } as unknown as StepIoService;
+      const workflowExecutionState = {
+        getWorkflowExecution: jest.fn().mockReturnValue({
+          id: 'exec-1',
+          workflowId: 'wf-1',
+          spaceId: 'default',
+          createdAt: '2023-01-01T00:00:00.000Z',
+          startedAt: '2023-01-01T00:00:00.000Z',
+          workflowDefinition: inheritedNameWorkflow,
+          scopeStack: [],
+        }),
+        getDataSetStepExecutions: jest.fn().mockReturnValue([]),
+        getDataSetStepExecutionCount: jest.fn().mockReturnValue(0),
+        getStepIoVersion: jest.fn().mockReturnValue(0),
+        getStepIo: jest.fn().mockReturnValue(undefined),
+        getLatestStepExecution: jest.fn((stepId: string) =>
+          stepId === 'toString' ? toStringExecution : undefined
+        ),
+        getStepExecution: jest.fn((executionId: string) =>
+          executionId === toStringExecution.id ? toStringExecution : undefined
+        ),
+        getAllStepExecutions: jest.fn().mockReturnValue([toStringExecution]),
+      } as unknown as WorkflowExecutionState;
+
+      const underTest = new WorkflowContextManager({
+        templateEngine: new WorkflowTemplatingEngine(),
+        node: node as AtomicGraphNode,
+        stackFrames: [],
+        workflowExecutionGraph,
+        workflowExecutionState,
+        stepIoService,
+        esClient: {} as any,
+        dependencies,
+        fakeRequest: {} as KibanaRequest,
+        coreStart: {} as CoreStart,
+      });
+
+      await underTest.prepareContext();
+
+      expect(underTest.renderValueAccordingToContext('{{ steps.toString.output.value }}')).toBe(
+        'x'
+      );
+      expect(Object.hasOwn(Object.prototype.toString, 'output')).toBe(false);
     });
   });
 

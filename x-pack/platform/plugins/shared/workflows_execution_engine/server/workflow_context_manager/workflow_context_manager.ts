@@ -471,7 +471,7 @@ export class WorkflowContextManager {
 
   private getContextForVariableSegments(referencedVariableSegments: ContextPath[]): StepContext {
     const hasUnsupportedStepPath = referencedVariableSegments.some(
-      (path) => path[0] === 'steps' && typeof path[1] !== 'string'
+      (path) => path[0] === 'steps' && (typeof path[1] !== 'string' || hasReservedSegment(path))
     );
     if (hasUnsupportedStepPath) {
       return this.getContext();
@@ -510,7 +510,7 @@ export class WorkflowContextManager {
     const pathsByStepId = new Map<string, ContextPath[]>();
 
     for (const path of referencedVariableSegments) {
-      if (path[0] === 'steps' && !hasReservedSegment(path)) {
+      if (path[0] === 'steps') {
         const [, stepId, ...stepPath] = path;
         if (typeof stepId !== 'string') {
           return;
@@ -573,7 +573,8 @@ export class WorkflowContextManager {
       }
 
       const resultAsRecord = result as Record<string | number, unknown>;
-      if (!(segment in resultAsRecord)) {
+      // Own keys only, like Liquid's `ownPropertyOnly` on the full context.
+      if (!Object.hasOwn(resultAsRecord, segment)) {
         return { pathExists: false, value: undefined };
       }
 
