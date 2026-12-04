@@ -25,6 +25,8 @@ const sloGlobalSettingsAttributesSchema = {
   ),
 };
 
+const internalRoundings = [schema.literal('M'), schema.literal('w'), schema.literal('d')] as const;
+
 const sloGlobalSettingsAttributesSchemaV2 = {
   ...sloGlobalSettingsAttributesSchema,
   sliIndexRounding: schema.maybe(
@@ -40,19 +42,12 @@ const sloGlobalSettingsAttributesSchemaV2 = {
   ),
   internal: schema.maybe(
     schema.object({
-      automaticRounding: schema.maybe(
-        schema.oneOf([schema.literal('M'), schema.literal('w'), schema.literal('d')])
-      ),
+      automaticRounding: schema.maybe(schema.oneOf([...internalRoundings])),
       roundingSchedule: schema.maybe(
         schema.arrayOf(
           schema.object({
             from: schema.nullable(schema.string({ maxLength: 64 })),
-            rounding: schema.oneOf([
-              schema.literal('legacy'),
-              schema.literal('M'),
-              schema.literal('w'),
-              schema.literal('d'),
-            ]),
+            rounding: schema.oneOf([schema.literal('legacy'), ...internalRoundings]),
           }),
           { minSize: 1, maxSize: 100 }
         )
