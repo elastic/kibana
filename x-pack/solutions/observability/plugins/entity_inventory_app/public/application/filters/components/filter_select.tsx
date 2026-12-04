@@ -72,7 +72,7 @@ export function FilterSelect({
   });
 
   const getNextSelection = (key: string, isChecked: boolean): string[] => {
-    if (key === ALL_OPTION_KEY) {
+    if (allLabel !== undefined && key === ALL_OPTION_KEY) {
       return [];
     }
     if (singleSelection) {

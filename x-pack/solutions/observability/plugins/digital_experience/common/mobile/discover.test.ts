@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { parseTimeFieldFromESQLQuery } from '@kbn/esql-utils';
 import {
   mobileCrashesDiscoverEsql,
   mobilePanelDiscoverEsql,
@@ -56,12 +57,13 @@ describe('mobileCrashesDiscoverEsql', () => {
     { environment: 'production' }
   );
 
-  it("filters `observed_timestamp` as Discover's time field, over the tab's range", () => {
-    // Discover filters the column first compared with `?_tstart` on its own range: when the SDK
-    // observed the crash, which EDOT iOS sets to the crash's time, whenever it is sent.
+  it("filters `@timestamp` as Discover's time field, and the crash time on the range", () => {
+    // Discover filters the column first compared with `?_tstart` on its range before the query
+    // runs, so a crash without an observed time can't be dropped by it.
     expect(esql).toContain(
-      'WHERE observed_timestamp >= ?_tstart AND observed_timestamp < ?_tend AND @timestamp >= ?_tstart AND @timestamp < TO_DATETIME(?_tend) + 24 hours AND crash_time >= ?_tstart AND crash_time < ?_tend'
+      'WHERE @timestamp >= ?_tstart AND @timestamp < ?_tend AND crash_time >= ?_tstart'
     );
+    expect(parseTimeFieldFromESQLQuery(esql)).toBe('@timestamp');
     expect(esql).not.toContain('crash_start');
     expect(esql).toContain('SORT crash_time DESC');
   });
@@ -71,6 +73,19 @@ describe('mobileCrashesDiscoverEsql', () => {
     expect(esql).not.toContain('`service.version` == "8.4.0"');
     expect(esql).toContain('`resource.attributes.os.name` == "iOS"');
     expect(esql).toContain('`service.environment` == "production"');
+  });
+
+  it('opens the freezes instead when the tab groups them, by their own timestamp', () => {
+    const freezes = mobileCrashesDiscoverEsql(
+      { serviceName: 'ride-ios', release: '8.4.0' },
+      { kind: 'freezes' }
+    );
+
+    expect(freezes).toContain('TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang")');
+    expect(freezes).toContain('EVAL crash_time = @timestamp');
+    expect(freezes).not.toContain('event_name');
+    expect(freezes).toContain('WHERE crash_release == "8.4.0"');
+    expect(parseTimeFieldFromESQLQuery(freezes)).toBe('@timestamp');
   });
 });
 

@@ -42,17 +42,22 @@ export type EvidenceCell = string | number | boolean | null;
  */
 export type EvidenceRow = Record<string, EvidenceCell>;
 
-/** The query returned rows. */
+/**
+ * The query returned rows. The reader holds the first {@link EVIDENCE_MAX_ROWS} of them, for the
+ * judge's tool; the judge's case lists them without their values.
+ */
 export interface FoundEvidence {
   result: 'found';
   /** At most {@link EVIDENCE_MAX_ROWS} rows, the first ones the query returned. */
   rows: EvidenceRow[];
+  /** The rows the query returned, at most {@link EVIDENCE_MAX_ROWS} + 1. */
+  rows_read: number;
   /**
-   * The query had more rows than `rows` holds. It is asked for one row more than is kept, so this
-   * says only that there were more, not how many: the counts are on the signal.
+   * The query returned more rows than `rows` holds. It is asked for one row more, so this says only
+   * that there were more, not how many.
    */
   rows_truncated: boolean;
-  /** A cell was cut at {@link EVIDENCE_MAX_CELL_LENGTH} code units, so a value in `rows` is clipped. */
+  /** A cell of `rows` was cut at {@link EVIDENCE_MAX_CELL_LENGTH} code units, so a value in `rows` is clipped. */
   cells_truncated: boolean;
 }
 
@@ -61,7 +66,8 @@ export interface FoundEvidence {
  * aggregate over no matches, which a single matched row with no value cannot be told apart from).
  * Not a refutation: the window may have passed, the data may not have arrived yet, or the query may
  * not match what the rule counted, so the judge reads it as no evidence. More rows with no value
- * are `found`, with empty rows.
+ * are `found`, with empty rows. On a `no_data` signal the same result is consistent with the
+ * silence the strategy saw, though still not a confirmation: data may arrive after the window.
  */
 export interface EmptyEvidence {
   result: 'empty';
@@ -80,3 +86,18 @@ export interface ErroredEvidence {
 
 /** What running one evidence query gave. */
 export type EvidenceResult = FoundEvidence | EmptyEvidence | ErroredEvidence;
+
+/**
+ * The query was not run because the run had already started its maximum number of evidence
+ * queries (`query_cap`), so there is nothing to read, and it is no evidence either way.
+ */
+export interface SkippedEvidence {
+  result: 'skipped';
+  reason: 'query_cap';
+}
+
+/**
+ * What reading one evidence query for a run gave: a result of {@link runEvidence}, or a skip. The
+ * case's own `case_budget` skip is set when it drops an item to fit, and is not a read result.
+ */
+export type ReadEvidenceResult = EvidenceResult | SkippedEvidence;

@@ -1709,13 +1709,15 @@ export class WorkflowsManagementApi {
   /**
    * Claims the waiting HITL step before scheduling the resume so every resume
    * channel shares the same audit stamp and first-writer-wins guard.
+   * `fastResume` is for callers whose user waits on the outcome; see the engine's option. It also
+   * refreshes the claim immediately instead of waiting for the next scheduled refresh.
    */
   public async resumeWorkflowExecution(
     executionId: string,
     spaceId: string,
     input: Record<string, unknown>,
     request: KibanaRequest,
-    options?: { channel?: string; stepExecutionId?: string }
+    options?: { channel?: string; stepExecutionId?: string; fastResume?: boolean }
   ): Promise<ResumeWorkflowExecutionResponseDto> {
     await this.assertExecutionAccess(executionId, spaceId, 'execute', request);
     const channel = options?.channel;
@@ -1740,7 +1742,8 @@ export class WorkflowsManagementApi {
         executionId,
         request,
         channel,
-        spaceId
+        spaceId,
+        options?.fastResume === true ? { refreshImmediately: true } : undefined
       );
       if (!claim) {
         throw new WorkflowExecutionInvalidStatusError(
@@ -1762,7 +1765,14 @@ export class WorkflowsManagementApi {
             claimReleased = released;
           },
         },
-        () => workflowsExecutionEngine.resumeWorkflowExecution(executionId, spaceId, input, request)
+        () =>
+          workflowsExecutionEngine.resumeWorkflowExecution(
+            executionId,
+            spaceId,
+            input,
+            request,
+            options?.fastResume === true ? { fastResume: true } : undefined
+          )
       );
       this.audit?.logExecutionResumed(request, {
         executionId,
@@ -1940,17 +1950,22 @@ export class WorkflowsManagementApi {
 
   /**
    * Backs `POST /api/workflows/validate`, which reports and does not gate. Set `isManaged` only
-   * for the stored YAML of a managed workflow; the route never sets it.
+   * for the stored YAML of a managed workflow; the route never sets it. Set both include flags to
+   * false to apply only the checks that saving enforces.
    */
   public async validateWorkflow(
     yaml: string,
     spaceId: string,
     request: KibanaRequest,
-    { isManaged = false }: { isManaged?: boolean } = {}
+    {
+      isManaged = false,
+      includeVariableRules = true,
+      includeEsqlRules = true,
+    }: { isManaged?: boolean; includeVariableRules?: boolean; includeEsqlRules?: boolean } = {}
   ): Promise<ValidateWorkflowResponseDto> {
     return this.workflowsService.validateWorkflow(yaml, spaceId, request, {
-      includeVariableRules: true,
-      includeEsqlRules: true,
+      includeVariableRules,
+      includeEsqlRules,
       isManaged,
     });
   }

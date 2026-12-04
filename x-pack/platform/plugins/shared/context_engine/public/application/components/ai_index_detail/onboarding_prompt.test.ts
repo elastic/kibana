@@ -22,4 +22,21 @@ describe('buildAiIndexOnboardingPrompt', () => {
     expect(prompt).toContain('`https://my-kibana.example.com`');
     expect(prompt).toContain('GET /api/context_engine/ai_index/my-ai-index/_describe');
   });
+
+  it('targets this AI index with memories only when _describe shows it takes them', () => {
+    const prompt = buildAiIndexOnboardingPrompt(params);
+
+    expect(prompt).toContain(
+      'Pass `my-ai-index` in `aiIndexIds` only when `_describe` shows a Memory section for this AI index'
+    );
+    expect(prompt).not.toContain('short-term');
+  });
+
+  it('lists forget as available whether or not memory is on', () => {
+    const prompt = buildAiIndexOnboardingPrompt(params);
+
+    expect(prompt).toContain(
+      '(plus `platform_context_engine_remember` when memory is on, and `platform_context_engine_forget`)'
+    );
+  });
 });
