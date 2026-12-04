@@ -164,23 +164,33 @@ describe('module', () => {
     await container.unbind(SpaceRunLock);
     container.bind(SpaceRunLock).toConstantValue(lock as unknown as SpaceRunLock);
 
+    const onRunnerStart = jest.fn();
     const runTick = () =>
       container.get(ScopedTickRunner).run({
         accountRequest: httpServerMock.createKibanaRequest(),
         spaceId: 'default',
+        runId: 'tick-run',
         skipBacklog: false,
         abortSignal: new AbortController().signal,
+        onRunnerStart,
       });
 
-    return { runTick, create };
+    return { runTick, create, onRunnerStart };
   };
 
   it('runs a tick through a forked scope', async () => {
-    const { runTick, create } = await createTickContainer({
+    const { runTick, create, onRunnerStart } = await createTickContainer({
       run: async ({ callback }) => ({ ran: true, result: await callback() }),
     });
 
     const result = await runTick();
+
+    // The route stores no summary of a failure after this call, since the runner stores its own. It
+    // has to come before the runner's first write, or a runner failure would also count as refused.
+    expect(onRunnerStart).toHaveBeenCalledTimes(1);
+    expect(onRunnerStart.mock.invocationCallOrder[0]).toBeLessThan(
+      create.mock.invocationCallOrder[0]
+    );
 
     // Known failures is due on a first tick and finds nothing: no managed rule, no knowledge.
     expect(result).toMatchObject({

@@ -47,6 +47,7 @@ export * from './specs/hubspot/hubspot';
 export * from './specs/inbound_webhook/inbound_webhook';
 export * from './specs/google_cloud_storage/google_cloud_storage';
 export * from './specs/sharepoint_server/sharepoint_server';
+export * from './specs/mattermost/mattermost';
 export * from './specs/microsoft_teams/microsoft_teams';
 export * from './specs/monday_com/monday_com';
 export * from './specs/mysql/mysql';
@@ -105,7 +106,10 @@ export * from './specs/microsoft_defender_for_endpoint/microsoft_defender_for_en
 export * from './specs/redis/redis';
 export * from './specs/sentinelone/sentinelone';
 export * from './specs/microsoft_sql_server/microsoft_sql_server';
+export * from './specs/oracle/oracle';
 export * from './specs/trend_vision_one/trend_vision_one';
 export * from './specs/crowdstrike2/crowdstrike2';
 export * from './specs/cisco_duo/cisco_duo';
 export * from './specs/pingone/pingone';
+export * from './specs/fortigate/fortigate';
+export * from './specs/onelogin/onelogin';

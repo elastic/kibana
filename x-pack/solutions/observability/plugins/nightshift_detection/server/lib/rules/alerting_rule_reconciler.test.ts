@@ -75,7 +75,12 @@ const setUp = (
   ) =>
     new AlertingRuleReconciler(
       client,
-      new ManagedRuleReader(client, {} as ElasticsearchClient, loggingSystemMock.createLogger()),
+      new ManagedRuleReader(
+        client,
+        {} as ElasticsearchClient,
+        loggingSystemMock.createLogger(),
+        SPACE_ID
+      ),
       activity,
       loggingSystemMock.createLogger(),
       budget

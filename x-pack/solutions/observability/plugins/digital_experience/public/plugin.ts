@@ -41,6 +41,11 @@ export class DigitalExperiencePlugin implements Plugin<
         ({ getScorecardReportStepDefinition }) => getScorecardReportStepDefinition
       )
     );
+    plugins.workflowsExtensions?.registerStepDefinition(() =>
+      import('./step_types/render_scorecard_pdf_step').then(
+        ({ renderScorecardPdfStepDefinition }) => renderScorecardPdfStepDefinition
+      )
+    );
 
     plugins.observabilityShared.navigation.registerSections(
       this.isVisible$.pipe(
@@ -81,7 +86,12 @@ export class DigitalExperiencePlugin implements Plugin<
           core.getStartServices(),
         ]);
 
-        return renderApp({ core: coreStart, pluginsStart, appMountParameters });
+        return renderApp({
+          core: coreStart,
+          pluginsStart,
+          appMountParameters,
+          validateEmailAddresses: plugins.actions?.validateEmailAddresses,
+        });
       },
     });
   }

@@ -1,5 +1,5 @@
 {
-  "sha1": "a3152f36a29b140e71cc90333dd83e90349a1285",
+  "sha1": "3d3227996a619c0c554f71f981f1d056696313d9",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -58,6 +58,62 @@
         "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/delete_feature.spec.ts",
         "line": 39,
         "column": 39
+      }
+    },
+    {
+      "id": "9bd928968758ccd-255b3c44efc5a79",
+      "title": "Maps - delete map should return 204 and delete the map",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/delete_map.spec.ts",
+        "line": 50,
+        "column": 24
+      }
+    },
+    {
+      "id": "9bd928968758ccd-c835791ba298579",
+      "title": "Maps - delete map should return 404 for a non-existing map",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/delete_map.spec.ts",
+        "line": 64,
+        "column": 12
+      }
+    },
+    {
+      "id": "9bd928968758ccd-ca4a589b4ff48d1",
+      "title": "Maps - delete map should return 404 and keep the map when deleting through the wrong space",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/delete_map.spec.ts",
+        "line": 72,
+        "column": 26
+      }
+    },
+    {
+      "id": "9bd928968758ccd-f52e4c44a15b0e2",
+      "title": "Maps - delete map should return 403 for a user without write access",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/maps/test/scout/api/tests/delete_map.spec.ts",
+        "line": 97,
+        "column": 29
       }
     },
     {
