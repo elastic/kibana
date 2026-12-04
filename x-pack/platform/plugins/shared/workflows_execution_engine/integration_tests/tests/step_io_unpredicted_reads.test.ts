@@ -19,6 +19,7 @@
  */
 
 import { ExecutionStatus } from '@kbn/workflows';
+import { executionIoId } from '@kbn/workflows/server';
 import { FakeConnectors } from '../mocks/actions_plugin_mock';
 import { WorkflowRunFixture } from '../workflow_run_fixture';
 
@@ -58,7 +59,7 @@ const runAcrossPersistenceBoundary = async (reference: string, producerName = 'p
     (step) => step.stepId === producerName
   );
 
-  const getByIdsSpy = jest.spyOn(fixture.stepExecutionRepositoryMock, 'getStepExecutionsByIds');
+  const getByIdsSpy = jest.spyOn(fixture.executionsIoClient, 'getByIds');
   await fixture.resumeWorkflowAtScheduledTime();
 
   const execution = fixture.workflowExecutionRepositoryMock.workflowExecutions.get(
@@ -68,7 +69,7 @@ const runAcrossPersistenceBoundary = async (reference: string, producerName = 'p
     (step) => step.stepId === 'consume'
   );
   const outputFetches = getByIdsSpy.mock.calls.filter(
-    (call) => Array.isArray(call[1]) && call[1].includes('output')
+    (call) => Array.isArray(call[0]) && call[0].some((id: string) => id.startsWith('output:'))
   );
   const fetchedIds = outputFetches.flatMap((call) => call[0] as string[]);
 
@@ -85,7 +86,7 @@ describe('StepIoService (LRU): reads across a persistence boundary', () => {
     expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
     expect(consumer?.status).toBe(ExecutionStatus.COMPLETED);
     expect(consumer?.output).toBe('xxx');
-    expect(fetchedIds).toContain(producer?.id);
+    expect(fetchedIds).toContain(producer ? executionIoId('output', producer.id) : undefined);
   });
 
   // Control: the scanner normalises literal bracket references to `steps.produce`.
@@ -97,7 +98,7 @@ describe('StepIoService (LRU): reads across a persistence boundary', () => {
     expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
     expect(consumer?.status).toBe(ExecutionStatus.COMPLETED);
     expect(consumer?.output).toBe('xxx');
-    expect(fetchedIds).toContain(producer?.id);
+    expect(fetchedIds).toContain(producer ? executionIoId('output', producer.id) : undefined);
   });
 
   // A step name with a dot can only be referenced with brackets. Liquid keeps
@@ -111,7 +112,7 @@ describe('StepIoService (LRU): reads across a persistence boundary', () => {
     expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
     expect(consumer?.status).toBe(ExecutionStatus.COMPLETED);
     expect(consumer?.output).toBe('xxx');
-    expect(fetchedIds).toContain(producer?.id);
+    expect(fetchedIds).toContain(producer ? executionIoId('output', producer.id) : undefined);
   });
 
   // Control for the case above: same step name, same boundary, same bracket reference. A dynamic
@@ -126,7 +127,7 @@ describe('StepIoService (LRU): reads across a persistence boundary', () => {
     expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
     expect(consumer?.status).toBe(ExecutionStatus.COMPLETED);
     expect(consumer?.output).toBe('xxx');
-    expect(fetchedIds).toContain(producer?.id);
+    expect(fetchedIds).toContain(producer ? executionIoId('output', producer.id) : undefined);
   });
 });
 
@@ -198,7 +199,7 @@ steps:
     const branch = Array.from(fixture.stepExecutionRepositoryMock.stepExecutions.values()).find(
       (step) => step.stepId === `branch_${route}`
     );
-    const getByIdsSpy = jest.spyOn(fixture.stepExecutionRepositoryMock, 'getStepExecutionsByIds');
+    const getByIdsSpy = jest.spyOn(fixture.executionsIoClient, 'getByIds');
     await fixture.resumeWorkflowAtScheduledTime();
 
     const execution = fixture.workflowExecutionRepositoryMock.workflowExecutions.get(
@@ -210,7 +211,9 @@ steps:
       .map((step) => step.stepId);
     const afterJoin = steps.find((step) => step.stepId === 'after_join');
     const fetchedIds = getByIdsSpy.mock.calls
-      .filter((call) => Array.isArray(call[1]) && call[1].includes('output'))
+      .filter(
+        (call) => Array.isArray(call[0]) && call[0].some((id: string) => id.startsWith('output:'))
+      )
       .flatMap((call) => call[0] as string[]);
 
     expect(execution?.status).toBe(ExecutionStatus.COMPLETED);
@@ -218,6 +221,6 @@ steps:
     expect(executedBranches).toEqual([`branch_${route}`]);
     expect(afterJoin?.status).toBe(ExecutionStatus.COMPLETED);
     expect(afterJoin?.output).toBe(expectedOutput);
-    expect(fetchedIds).toContain(branch?.id);
+    expect(fetchedIds).toContain(branch ? executionIoId('output', branch.id) : undefined);
   });
 });

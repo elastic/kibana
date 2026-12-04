@@ -13,6 +13,7 @@ import {
   WORKFLOWS_STEP_EXECUTIONS_DATA_STREAM,
 } from './data_stream/constants';
 import { DeferredDataClientBundle } from './deferred_data_client_bundle';
+import { WORKFLOWS_EXECUTIONS_IO_DATA_STREAM } from './executions_io/constants';
 import {
   WORKFLOWS_EXECUTIONS_INDEX,
   WORKFLOWS_STEP_EXECUTIONS_INDEX,
@@ -131,6 +132,11 @@ describe('DeferredDataClientBundle persistence', () => {
         })
       )
     ).resolves.toBe(WORKFLOWS_STEP_EXECUTIONS_INDEX);
+
+    const ioRegistrations = (
+      coreSetup.dataStreams.registerDataStream as jest.Mock
+    ).mock.calls.filter(([definition]) => definition?.name === WORKFLOWS_EXECUTIONS_IO_DATA_STREAM);
+    expect(ioRegistrations).toHaveLength(1);
 
     await bundle.stop();
   });

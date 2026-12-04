@@ -6,10 +6,54 @@
  */
 
 import apm from 'elastic-apm-node';
+import { ExecutionStatus } from '@kbn/workflows';
+import { ExecutionError } from '@kbn/workflows/server';
 import type { WorkflowExecutionLoopParams } from './types';
 import { abortableTimeout, TimeoutAbortedError } from '../utils';
+import type { WorkflowExecutionCursorApi } from '../workflow_context_manager/workflow_execution_cursor';
+import type { WorkflowExecutionState } from '../workflow_context_manager/workflow_execution_state';
 
 export const FLUSH_INTERVAL_MS = 500;
+
+const PRESERVED_IO_FAILURE_STATUSES = new Set<ExecutionStatus>([
+  ExecutionStatus.CANCELLED,
+  ExecutionStatus.TIMED_OUT,
+  ExecutionStatus.SKIPPED,
+]);
+
+const MAX_IO_PERSIST_CAUSE_LENGTH = 1000;
+
+/** Keeps the thrown failure on the execution error without replacing the stable message. */
+function ioPersistCause(cause: unknown): { type: string; message: string } {
+  const error = cause instanceof Error ? cause : new Error(String(cause));
+  return {
+    type: error.name || 'Error',
+    message: error.message.slice(0, MAX_IO_PERSIST_CAUSE_LENGTH),
+  };
+}
+
+/** Fails the execution and records the cursor error when step payloads could not be stored. */
+export function recordUnstoredIo(
+  state: WorkflowExecutionState,
+  cursor: WorkflowExecutionCursorApi,
+  cause: unknown
+): void {
+  const execution = state.getWorkflowExecution();
+  if (execution.error || PRESERVED_IO_FAILURE_STATUSES.has(execution.status)) {
+    return;
+  }
+  const error = new ExecutionError({
+    type: 'ExecutionIoPersistError',
+    message: 'Failed to store step input or output',
+    retryable: false,
+    details: { cause: ioPersistCause(cause) },
+  });
+  state.updateWorkflowExecution({
+    status: ExecutionStatus.FAILED,
+    error: error.toSerializableObject(),
+  });
+  cursor.captureError(error);
+}
 
 export interface FlushStateOptions {
   workflowLogFlushSignal?: AbortSignal;
@@ -20,8 +64,19 @@ export async function flushState(
   options: FlushStateOptions = {}
 ) {
   const flushSpan = apm.startSpan('persistence flush', 'workflow', 'persistence');
+  // IO before step metadata so a terminal status is not readable until its
+  // payloads are stored. flush() stores every document queued during the call.
+  // Logs stay concurrent with the IO write.
   await Promise.all([
-    params.workflowExecutionState.flushWorkflowAndSteps(),
+    (async () => {
+      try {
+        await params.stepIoService.flush();
+      } catch (error) {
+        recordUnstoredIo(params.workflowExecutionState, params.workflowExecutionCursor, error);
+        params.workflowExecutionCursor.stop();
+      }
+      await params.workflowExecutionState.flushWorkflowAndSteps();
+    })(),
     params.eventQueue.flush({ signal: options.workflowLogFlushSignal }),
   ]);
   flushSpan?.end();
