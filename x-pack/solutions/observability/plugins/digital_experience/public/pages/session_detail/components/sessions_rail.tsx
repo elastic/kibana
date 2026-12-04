@@ -219,7 +219,11 @@ const RailItem = React.memo(function RailItem({
               aria-hidden={replayHref ? true : undefined}
               css={
                 replayHref
-                  ? css({ visibility: 'hidden', paddingInlineStart: euiTheme.size.l })
+                  ? css({
+                      visibility: 'hidden',
+                      // The button's padding, icon and gap, which its text sits after.
+                      paddingInlineStart: `calc(${euiTheme.size.xl} + ${euiTheme.size.xs})`,
+                    })
                   : undefined
               }
             >
