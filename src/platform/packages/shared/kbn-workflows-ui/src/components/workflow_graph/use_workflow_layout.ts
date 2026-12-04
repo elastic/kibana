@@ -11,6 +11,7 @@ import type { Edge, Node } from '@xyflow/react';
 import { Position } from '@xyflow/react';
 import { useCallback, useMemo, useRef } from 'react';
 import useLatest from 'react-use/lib/useLatest';
+import { i18n } from '@kbn/i18n';
 import { ExecutionStatus, getTriggerName, transformWorkflowToGraph } from '@kbn/workflows';
 import type {
   HandleSide,
@@ -199,6 +200,19 @@ export function useWorkflowLayout({
       acc[e.stepId] = e;
       return acc;
     }, {});
+  }, [stepExecutions]);
+
+  // Steps that failed and whose `on-failure: continue` let the run go on: the engine marks their
+  // `state`. Read from every record, not the map above: a step with a fallback has two, and the
+  // marker is not on the last.
+  const continuedStepIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const exec of stepExecutions ?? []) {
+      if (exec.status === ExecutionStatus.FAILED && exec.state?.continued === true) {
+        ids.add(exec.stepId);
+      }
+    }
+    return ids;
   }, [stepExecutions]);
 
   // Which branch scopes each gate (`if`/`switch`) actually entered, keyed by the
@@ -593,8 +607,31 @@ export function useWorkflowLayout({
       return (label ? stepExecutionMap?.[label] : undefined) ?? stepExecutionMap?.[nodeId];
     };
 
+    const continuedLabel = i18n.translate('workflowsUi.graph.continuedEdgeLabel', {
+      defaultMessage: 'continued',
+    });
+    const hasContinued = (nodeId: string): boolean => {
+      const label = nodeLabel(nodeById.get(nodeId));
+      return (label !== undefined && continuedStepIds.has(label)) || continuedStepIds.has(nodeId);
+    };
+    // The continued path runs on through the joins after the step, to the next node.
+    const continuedLaneIds = new Set<string>();
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const e of allEdges) {
+        const intoNewLane =
+          !e.isFailure && allBypassLaneIds.has(e.target) && !continuedLaneIds.has(e.target);
+        if (intoNewLane && (hasContinued(e.source) || continuedLaneIds.has(e.source))) {
+          continuedLaneIds.add(e.target);
+          grew = true;
+        }
+      }
+    }
+
     const mapped = allEdges.map((e) => {
       const isFailure = e.isFailure === true;
+      const leavesContinuedStep = !isFailure && !e.branchType && hasContinued(e.source);
+      const continued = leavesContinuedStep || (!isFailure && continuedLaneIds.has(e.source));
 
       let traversed: boolean;
       if (isFailure) {
@@ -643,8 +680,10 @@ export function useWorkflowLayout({
         sourceHandle,
         type: 'workflowEdge',
         data: {
-          label: e.label,
+          // Said once, where the path leaves the failed step.
+          label: leavesContinuedStep ? continuedLabel : e.label,
           traversed,
+          continued,
           branchType: e.branchType,
           branchIndex: e.branchIndex,
           isMerge: mergeNodeIds.has(e.target),
@@ -659,10 +698,17 @@ export function useWorkflowLayout({
     // render traversed edges last to ensure the green (taken) path is never
     // hidden under a grey sibling's trunk/bus. Stable sort preserves the
     // original order within each group.
-    return mapped.sort(
-      (a, b) => Number(Boolean(a.data.traversed)) - Number(Boolean(b.data.traversed))
-    );
-  }, [stepExecutionMap, topologyMeta, branchTraversal, syntheticTriggerExecution, firedTrigger]);
+    const paintRank = ({ data }: { data: { traversed: boolean; continued: boolean } }): number =>
+      data.continued ? 2 : Number(data.traversed);
+    return mapped.sort((a, b) => paintRank(a) - paintRank(b));
+  }, [
+    stepExecutionMap,
+    continuedStepIds,
+    topologyMeta,
+    branchTraversal,
+    syntheticTriggerExecution,
+    firedTrigger,
+  ]);
 
   return { nodes: derivedNodes, edges: derivedEdges, transformed, layoutError };
 }
