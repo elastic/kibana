@@ -10,14 +10,8 @@
 import type { AnyNode, Cheerio, CheerioAPI } from 'cheerio';
 import { load } from 'cheerio';
 import type { JsonSchema, OpenApiDocument } from '../openapi/types';
-import {
-  inferSchema,
-  isRecord,
-  parameterTypeOf,
-  parseJson,
-  textOf,
-  toLiteral,
-} from '../html/infer_schema';
+import { isRecord } from '../openapi/schema_walk';
+import { inferSchema, parameterTypeOf, parseJson, textOf, toLiteral } from '../html/infer_schema';
 
 interface Raml2HtmlFormat {
   readonly servers: readonly { readonly url: string }[];

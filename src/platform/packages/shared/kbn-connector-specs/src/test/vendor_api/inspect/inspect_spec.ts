@@ -18,8 +18,8 @@ import {
 } from '../spec/json_pointer';
 import { HTTP_METHODS, pathItemEntries, pathItemOf } from '../spec/openapi_paths';
 import { assessPagination } from '../record/propose_pagination';
-import { isRecord } from '../common/values';
 import { operationLabel } from '../common/matched_operation';
+import { isRecord } from '../../../lib/is_record';
 
 const DESCRIPTION_LENGTH = 200;
 

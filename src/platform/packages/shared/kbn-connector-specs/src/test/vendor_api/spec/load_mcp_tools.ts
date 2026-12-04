@@ -10,7 +10,8 @@
 import type { McpTool } from '@kbn/connector-emulate';
 import { mapConcurrently } from './map_concurrently';
 import { parseSpecText } from './parse_spec_text';
-import { errorMessage, isRecord } from '../common/values';
+import { errorMessage } from '../common/values';
+import { isRecord } from '../../../lib/is_record';
 
 // Tool definitions are small; a few at a time keeps a server with many tools quick.
 const CONCURRENCY = 8;

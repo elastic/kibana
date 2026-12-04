@@ -21,7 +21,7 @@ import { loadMarkdownReference } from './load_markdown_reference';
 import type { ManifestSource } from '../common/manifest';
 import { isHtmlFormat, isMarkdownFormat } from '../common/manifest';
 import { parseSpecText } from './parse_spec_text';
-import { isRecord } from '../common/values';
+import { isRecord } from '../../../lib/is_record';
 
 export interface LoadedVendorSpec {
   /** The format the vendor publishes. */

@@ -15,7 +15,7 @@
  */
 
 import type { JsonObject } from '../spec/json_pointer';
-import { isRecord } from '../common/values';
+import { isRecord } from '../../../lib/is_record';
 
 export interface StrictnessGap {
   /**

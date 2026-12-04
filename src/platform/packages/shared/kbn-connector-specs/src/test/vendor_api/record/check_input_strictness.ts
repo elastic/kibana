@@ -14,7 +14,7 @@ import type { JsonObject } from '../spec/json_pointer';
 import { resolveLocalRef } from '../spec/json_pointer';
 import { isHttpMethod, pathItemOf } from '../spec/openapi_paths';
 import { operationLabel } from '../common/matched_operation';
-import { isRecord } from '../common/values';
+import { isRecord } from '../../../lib/is_record';
 
 /** An action input that accepts values the vendor rejects. */
 export interface LooseInput {

@@ -20,7 +20,7 @@ import {
   toPointer,
   toTokens,
 } from './json_pointer';
-import { isRecord } from '../common/values';
+import { isRecord } from '../../../lib/is_record';
 
 /** An operation to keep: its lowercase method and path template. */
 export interface ProjectedOperation {

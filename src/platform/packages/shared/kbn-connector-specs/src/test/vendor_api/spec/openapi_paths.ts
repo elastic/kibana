@@ -9,7 +9,7 @@
 
 import type { JsonObject } from './json_pointer';
 import { resolvePathItem } from './json_pointer';
-import { isRecord } from '../common/values';
+import { isRecord } from '../../../lib/is_record';
 
 /** The keys of a Path Item that hold operations. */
 export const HTTP_METHODS = [

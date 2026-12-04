@@ -13,6 +13,7 @@ import { isAxiosError } from 'axios';
 import type { AxiosRequestConfig } from 'axios';
 import type { ActionContext, ConnectorSpec } from '../../connector_spec';
 import { UISchemas } from '../../connector_spec';
+import { isRecord } from '../../lib/is_record';
 import {
   AddTagsInputSchema,
   CreateObjectInputSchema,
@@ -410,10 +411,7 @@ export const ThreatQ: ConnectorSpec = {
               } Not added: ${quoted(tags.slice(index))}.`
             );
           }
-          const data =
-            typeof result === 'object' && result !== null && !Array.isArray(result)
-              ? result.data
-              : undefined;
+          const data = isRecord(result) ? result.data : undefined;
           if (Array.isArray(data)) {
             added.push(...data);
           } else if (data !== undefined) {

@@ -10,7 +10,7 @@
 import { sampleJsonSchema } from '@kbn/connector-emulate';
 import { z } from '@kbn/zod/v4';
 import type { ActionDefinition } from '../../../connector_spec';
-import { isRecord } from '../common/values';
+import { isRecord } from '../../../lib/is_record';
 
 /**
  * `required` leaves out every optional property; `all` includes them. `boundary` includes them

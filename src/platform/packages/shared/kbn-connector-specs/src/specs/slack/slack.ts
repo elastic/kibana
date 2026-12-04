@@ -69,6 +69,7 @@ import {
   normalizeBase64,
   type SlackWhoAmIInput,
 } from './types';
+import { isRecord } from '../../lib/is_record';
 
 const SLACK_API_BASE = 'https://slack.com/api';
 
@@ -80,9 +81,6 @@ const SLACK_MAX_RETRIES = 5;
 
 // Tiny async sleep helper
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
 
 const asString = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 

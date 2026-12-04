@@ -9,6 +9,7 @@
 
 import type { AnyNode, Cheerio } from 'cheerio';
 import type { JsonSchema } from '../openapi/types';
+import { isRecord } from '../openapi/schema_walk';
 
 export const textOf = (element: Cheerio<AnyNode>): string =>
   element.text().replace(/ /g, ' ').replace(/\s+/g, ' ').trim();
@@ -20,9 +21,6 @@ export const parseJson = (text: string): unknown => {
     return undefined;
   }
 };
-
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 // What a `null` example implies: nothing about its type, only that it can be absent.
 const NULL_SCHEMA: JsonSchema = { nullable: true };

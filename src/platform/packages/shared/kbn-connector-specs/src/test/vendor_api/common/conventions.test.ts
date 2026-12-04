@@ -10,6 +10,7 @@
 import fs from 'fs';
 import path from 'path';
 
+const SRC = path.resolve(__dirname, '../../..');
 const VENDOR_API = path.resolve(__dirname, '..');
 const SCRIPTS = path.resolve(__dirname, '../../../../scripts');
 
@@ -27,13 +28,16 @@ interface Convention {
   readonly pattern: RegExp;
   /** The file that defines the shared helper, relative to `vendor_api`. */
   readonly definedIn: string;
+  /** Whether connector specs and other package code must use the helper too. */
+  readonly packageWide?: boolean;
 }
 
 const CONVENTIONS: readonly Convention[] = [
   {
     rule: 'use isRecord',
     pattern: /=== 'object' && \w+ !== null && !Array\.isArray\(/,
-    definedIn: 'common/values.ts',
+    definedIn: '../../lib/is_record.ts',
+    packageWide: true,
   },
   {
     rule: 'use errorMessage',
@@ -59,6 +63,7 @@ const CONVENTIONS: readonly Convention[] = [
 
 describe('vendor API tooling conventions', () => {
   const files = [...sourceFiles(VENDOR_API), ...sourceFiles(SCRIPTS)];
+  const packageFiles = [...sourceFiles(SRC), ...sourceFiles(SCRIPTS)];
 
   it('reads the tooling and its scripts', () => {
     expect(files).toEqual(
@@ -67,20 +72,21 @@ describe('vendor API tooling conventions', () => {
         path.join(SCRIPTS, 'connector_vendor_api.ts'),
       ])
     );
+    expect(packageFiles).toEqual(expect.arrayContaining([path.join(SRC, 'specs/slack/events.ts')]));
   });
 
   it.each(CONVENTIONS.map((convention) => [convention.rule, convention] as const))(
     '%s',
-    (rule, { pattern, definedIn }) => {
+    (rule, { pattern, definedIn, packageWide }) => {
       const helper = path.join(VENDOR_API, definedIn);
-      const violations = files
+      const violations = (packageWide ? packageFiles : files)
         .filter((file) => file !== helper)
         .flatMap((file) =>
           fs
             .readFileSync(file, 'utf8')
             .split('\n')
             .flatMap((line, index) =>
-              pattern.test(line) ? [`${path.relative(VENDOR_API, file)}:${index + 1}`] : []
+              pattern.test(line) ? [`${path.relative(SRC, file)}:${index + 1}`] : []
             )
         );
 

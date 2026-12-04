@@ -10,7 +10,8 @@
 import type { AnyNode, Cheerio, CheerioAPI } from 'cheerio';
 import { load } from 'cheerio';
 import type { JsonSchema, OpenApiDocument } from '../openapi/types';
-import { inferSchema, isRecord, parseJson, textOf } from '../html/infer_schema';
+import { inferSchema, parseJson, textOf } from '../html/infer_schema';
+import { isRecord } from '../openapi/schema_walk';
 
 interface SlateFormat {
   readonly title: string;

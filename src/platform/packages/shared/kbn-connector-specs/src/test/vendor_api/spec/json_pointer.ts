@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isRecord } from '../common/values';
+import { isRecord } from '../../../lib/is_record';
 
 export type JsonObject = Record<string, unknown>;
 

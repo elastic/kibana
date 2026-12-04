@@ -9,7 +9,7 @@
 
 import type { GraphQLSpec, McpSpec, OpenApiDocument } from '@kbn/connector-emulate';
 import { isGraphQLSpec, isMcpSpec, loadContractOperations } from '@kbn/connector-emulate';
-import { isRecord } from '../common/values';
+import { isRecord } from '../../../lib/is_record';
 
 const rootServerUrlsOf = ({ servers }: OpenApiDocument): unknown[] =>
   (Array.isArray(servers) ? servers : []).map((server) =>

@@ -23,8 +23,8 @@ import { isMarkdownFormat, isProtocolFormat, serializeManifest } from '../common
 import type { VendorApiLog } from '../common/vendor_api_files';
 import { MANIFEST, readManifest, SILENT_LOG } from '../common/vendor_api_files';
 import { applyOverlayToSources, readOverlay } from '../spec/load_vendor_specs';
-import { isRecord } from '../common/values';
 import { operationLabel } from '../common/matched_operation';
+import { isRecord } from '../../../lib/is_record';
 
 /** Operations listed per source before the list is cut short. */
 export const LIST_LIMIT = 200;

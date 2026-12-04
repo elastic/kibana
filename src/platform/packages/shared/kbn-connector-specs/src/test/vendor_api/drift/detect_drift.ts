@@ -75,7 +75,8 @@ import {
   isResponseProblem,
   responseFindingKey,
 } from '../response_checks/check_response_handling';
-import { errorMessage, isRecord } from '../common/values';
+import { errorMessage } from '../common/values';
+import { isRecord } from '../../../lib/is_record';
 
 export type { OperationLocation } from './locate_operation';
 

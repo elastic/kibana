@@ -10,7 +10,7 @@
 import type { OpenApiDocument } from '@kbn/connector-emulate';
 import { resolveLocalRef } from '../spec/json_pointer';
 import { isSuccessStatus, operationAt } from '../spec/openapi_paths';
-import { isRecord } from '../common/values';
+import { isRecord } from '../../../lib/is_record';
 
 /** How a response field changed between two specs, e.g. `type string → boolean`. */
 export interface FieldChange {

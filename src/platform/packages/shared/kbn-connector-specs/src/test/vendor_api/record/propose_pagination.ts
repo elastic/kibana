@@ -11,7 +11,7 @@ import type { JsonObject } from '../spec/json_pointer';
 import { resolveLocalObject } from '../spec/json_pointer';
 import { isSuccessStatus, pathItemOf } from '../spec/openapi_paths';
 import type { ManifestPagination } from '../common/manifest';
-import { isRecord } from '../common/values';
+import { isRecord } from '../../../lib/is_record';
 
 export interface PaginationProposal {
   readonly pagination: ManifestPagination;

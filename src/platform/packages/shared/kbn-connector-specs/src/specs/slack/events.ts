@@ -49,6 +49,7 @@ import {
   SLACK_TEAM_JOIN_EVENT_KEY,
 } from './constants';
 import { readSlackMessageText } from './message_text';
+import { isRecord } from '../../lib/is_record';
 
 const SLACK_URL_VERIFICATION_CHALLENGE_MAX = 1024;
 
@@ -56,9 +57,6 @@ interface ParsedSlackEvent {
   readonly eventId: string;
   readonly payload: Record<string, unknown>;
 }
-
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const readBoundedString = (value: unknown, maxLength: number): string | undefined => {
   if (typeof value !== 'string' || value.length === 0 || value.length > maxLength) {
@@ -87,7 +85,7 @@ const nestedRecord = (
   key: string
 ): Record<string, unknown> | undefined => {
   const value = record[key];
-  return isPlainObject(value) ? value : undefined;
+  return isRecord(value) ? value : undefined;
 };
 
 const workspaceId = (
@@ -267,7 +265,7 @@ const parseTeamJoin = (event: Record<string, unknown>): ParsedSlackEvent | undef
     }
     return { eventId: slack2TeamJoin.name, payload: { userId } };
   }
-  if (!isPlainObject(user)) {
+  if (!isRecord(user)) {
     return undefined;
   }
 
@@ -313,7 +311,7 @@ const parseSlackCallback = (
     return undefined;
   }
   const event = envelope.event;
-  if (!isPlainObject(event) || typeof event.type !== 'string') {
+  if (!isRecord(event) || typeof event.type !== 'string') {
     return undefined;
   }
 
@@ -439,7 +437,7 @@ const decodeHitlCorrelation = (
   } catch {
     return undefined;
   }
-  if (!isPlainObject(parsed) || parsed.v !== 1) {
+  if (!isRecord(parsed) || parsed.v !== 1) {
     return undefined;
   }
   const executionId = readId(parsed.e);
@@ -462,16 +460,16 @@ const decodeHitlCorrelation = (
 };
 
 const mapSlackStateValuesToInputJson = (stateValues: unknown): string | undefined => {
-  if (!isPlainObject(stateValues)) {
+  if (!isRecord(stateValues)) {
     return undefined;
   }
   const input: Record<string, string | number | boolean | string[]> = {};
   for (const block of Object.values(stateValues)) {
-    if (!isPlainObject(block)) {
+    if (!isRecord(block)) {
       continue;
     }
     for (const [actionId, rawField] of Object.entries(block)) {
-      if (!isPlainObject(rawField)) {
+      if (!isRecord(rawField)) {
         continue;
       }
       const type = typeof rawField.type === 'string' ? rawField.type : undefined;
@@ -488,7 +486,7 @@ const mapSlackStateValuesToInputJson = (stateValues: unknown): string | undefine
       }
       if (type === 'multi_static_select' && Array.isArray(rawField.selected_options)) {
         const values = rawField.selected_options.flatMap((option) => {
-          if (!isPlainObject(option) || typeof option.value !== 'string') {
+          if (!isRecord(option) || typeof option.value !== 'string') {
             return [];
           }
           return [option.value];
@@ -499,9 +497,7 @@ const mapSlackStateValuesToInputJson = (stateValues: unknown): string | undefine
         continue;
       }
       if (type === 'static_select' || type === 'radio_buttons') {
-        const selected = isPlainObject(rawField.selected_option)
-          ? rawField.selected_option
-          : undefined;
+        const selected = isRecord(rawField.selected_option) ? rawField.selected_option : undefined;
         if (selected && typeof selected.value === 'string') {
           if (
             type === 'radio_buttons' &&
@@ -527,7 +523,7 @@ const resolveInteractivityEnvelope = (
   if (typeof rawBody.payload === 'string') {
     try {
       const parsed = JSON.parse(rawBody.payload);
-      return isPlainObject(parsed) ? parsed : undefined;
+      return isRecord(parsed) ? parsed : undefined;
     } catch {
       return undefined;
     }
@@ -545,7 +541,7 @@ const parseHitlBlockActions = (
     return undefined;
   }
   const action = envelope.actions[0];
-  if (!isPlainObject(action) || typeof action.action_id !== 'string') {
+  if (!isRecord(action) || typeof action.action_id !== 'string') {
     return undefined;
   }
   const { action_id: actionId } = action;
@@ -565,7 +561,7 @@ const parseHitlBlockActions = (
   }
 
   const responseUrl = readBoundedString(envelope.response_url, SLACK_RESPONSE_URL_MAX);
-  const user = isPlainObject(envelope.user) ? envelope.user : undefined;
+  const user = isRecord(envelope.user) ? envelope.user : undefined;
   const slackUserId = user ? readId(user.id) : undefined;
   const responseFields = {
     ...(responseUrl ? { responseUrl } : {}),
@@ -594,7 +590,7 @@ const parseHitlBlockActions = (
   if (correlation.kind !== 'input') {
     return undefined;
   }
-  const state = isPlainObject(envelope.state) ? envelope.state.values : undefined;
+  const state = isRecord(envelope.state) ? envelope.state.values : undefined;
   return {
     eventId: slack2HitlAction.name,
     correlationKey: uuidv4(),
@@ -611,7 +607,7 @@ const parseHitlBlockActions = (
 };
 
 const handleSlackEvents = async (ctx: ConnectorIngressContext): Promise<HandleEventsResult> => {
-  if (!isPlainObject(ctx.rawBody)) {
+  if (!isRecord(ctx.rawBody)) {
     return { type: 'emit', events: [] };
   }
 

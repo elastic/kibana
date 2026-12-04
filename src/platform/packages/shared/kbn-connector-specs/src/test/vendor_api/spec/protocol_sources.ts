@@ -39,7 +39,7 @@ import type { ProtocolFormat } from '../common/manifest';
 import { isMcpToolDefinition, loadMcpTools } from './load_mcp_tools';
 import { parseSpecText } from './parse_spec_text';
 import { toStableJson } from '../common/stable_json';
-import { isRecord } from '../common/values';
+import { isRecord } from '../../../lib/is_record';
 
 export type ProtocolSpec = GraphQLSpec | McpSpec;
 

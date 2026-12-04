@@ -22,8 +22,8 @@ import {
 import { differenceWith, isEqual } from 'lodash';
 import type { SpecChange } from './detect_drift';
 import type { ProtocolFormat } from '../common/manifest';
-import { isRecord } from '../common/values';
 import { readTools } from '../spec/protocol_sources';
+import { isRecord } from '../../../lib/is_record';
 
 // As with `oasdiff`'s levels, a response that widens is breaking, as a connector reading it may not
 // handle the new value. New optional input is the one dangerous change that can't affect it.
