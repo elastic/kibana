@@ -22,12 +22,24 @@ jest.mock(
 
 jest.mock(
   '../../../../entity_analytics/components/ai_security/session_view/actions_explorer',
-  () => ({ ActionsExplorer: () => <div data-test-subj="mockActionsExplorer" /> })
+  () => ({
+    ActionsExplorer: ({
+      partial,
+      requestedActionKey,
+      initialAlertId,
+      scopeId,
+    }: {
+      partial: boolean;
+      requestedActionKey?: string;
+      initialAlertId?: string;
+      scopeId: string;
+    }) => (
+      <div data-test-subj="mockActionsExplorer">
+        {JSON.stringify({ partial, requestedActionKey, initialAlertId, scopeId })}
+      </div>
+    ),
+  })
 );
-
-jest.mock('../../../../entity_analytics/components/ai_security/session_view/session_map', () => ({
-  SessionMap: () => <div data-test-subj="mockSessionMap" />,
-}));
 
 const record = {
   id: 'vendor-session-1',
@@ -39,7 +51,7 @@ const record = {
 };
 
 describe('AiAgentSession', () => {
-  it('opens a session with no agent and no account, and shows its timeline', () => {
+  it('passes the source context to the actions and shows the timeline without an agent or account', () => {
     jest.mocked(useAiAgentSession).mockReturnValue({
       data: { sessions: [{ id: 'vendor-session-1' }] },
       record,
@@ -47,11 +59,20 @@ describe('AiAgentSession', () => {
       notFound: false,
       partial: false,
     } as unknown as ReturnType<typeof useAiAgentSession>);
-    render(<AiAgentSession sessionId="vendor-session-1" scopeId="scope" />);
+    render(
+      <AiAgentSession
+        sessionId="vendor-session-1"
+        actionKey="call-1"
+        alertId="alert-1"
+        scopeId="scope"
+      />
+    );
     expect(screen.getByTestId(AI_AGENT_SESSION_TEST_IDS.root)).toHaveTextContent(
       'Conversation · Claude Code'
     );
-    expect(screen.getByTestId('mockSessionMap')).toBeInTheDocument();
+    expect(screen.getByTestId('mockActionsExplorer')).toHaveTextContent(
+      '{"partial":false,"requestedActionKey":"call-1","initialAlertId":"alert-1","scopeId":"scope"}'
+    );
     expect(screen.getByTestId('mockSingleSession')).toHaveTextContent(
       'claude_code session:vendor-session-1'
     );

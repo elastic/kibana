@@ -5,272 +5,254 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   EuiBadge,
+  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiIcon,
-  EuiLink,
   EuiPanel,
   EuiSpacer,
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
-import { i18n } from '@kbn/i18n';
+import { useOnSelectionChange } from '@xyflow/react';
 import { buildDataTableRecord } from '@kbn/discover-utils';
+import {
+  Graph,
+  type NodeViewModel,
+  type EventNodeViewModel,
+} from '@kbn/cloud-security-posture-graph';
+import { useHasGraphVisualizationLicense } from '../../../../common/hooks/use_has_graph_visualization_license';
 import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 import { useRequesterPeople, getRequesterKey } from '../hooks/use_requester_people';
 import type { SessionRecord } from '../sessions/session_records';
-import { getAgentDisplayName } from '../utils';
-import { AI_SECURITY_SCOPE_ID } from '../constants';
 import { MockBadge } from '../components/agent_status_badges';
-import { getSessionKindTitle } from './session_kind_labels';
+import type { ActionItem } from './action_model';
+import * as actionLabels from './action_translations';
+import {
+  buildSessionGraph,
+  focusSessionGraph,
+  getActionNodeId,
+} from './session_graph/build_session_graph';
+import * as t from './session_graph/translations';
 
 export const SESSION_MAP_TEST_ID = 'aiSessionMap';
 
-const t = (id: string, defaultMessage: string) =>
-  i18n.translate(`xpack.securitySolution.entityAnalytics.aiSecurity.sessionMap.${id}`, {
-    defaultMessage,
-  });
-
-const ROLE = {
-  authenticatedRequester: t('role.authenticatedRequester', 'Authenticated requester'),
-  recordedAccount: t('role.recordedAccount', 'Recorded account · authentication unverified'),
-  localAccount: t('role.localAccount', 'Local account'),
-  executingServiceAccount: t('role.executingServiceAccount', 'Executing service account'),
-  creator: t('role.creator', 'Creator'),
-  machine: t('role.machine', 'Machine'),
-  tool: t('role.tool', 'Tool used'),
-};
-const TITLE = t('title', 'Who, where and what');
-const NO_TOOLS = t('noTools', 'No source named a tool for this session');
-const OBSERVED_ONLY = t(
-  'observedOnly',
-  'Tools the agent ran. A tool in its definition that never ran is not shown: a configured tool is not a tool that ran.'
-);
-const SELECT_TOOL = (tool: string) =>
-  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessionMap.selectTool', {
-    defaultMessage: 'Select the first action that used {tool}',
-    values: { tool },
-  });
-const OPEN_PERSON = t('openPerson', 'Open the person');
-const OPEN_HOST = t('openHost', 'Open the host');
-const OPEN_LOCAL = t('openLocal', 'Open the local account');
-
-interface MapNode {
-  readonly id: string;
-  readonly role: string;
-  readonly name: string;
-  readonly onOpen?: () => void;
-  readonly openLabel?: string;
+interface SessionMapProps {
+  session: SessionRecord;
+  actions: readonly ActionItem[];
+  selectedActionKey?: string;
+  onSelectAction: (key: string) => void;
+  partial: boolean;
+  scopeId: string;
 }
 
-const NodeCard = ({ node }: { node: MapNode }) => (
-  <EuiPanel hasBorder paddingSize="s" data-test-subj={`aiSessionMapNode-${node.id}`}>
-    <EuiText size="xs" color="subdued">
-      {node.role}
-    </EuiText>
-    {node.onOpen ? (
-      <EuiLink
-        onClick={node.onOpen}
-        aria-label={node.openLabel}
-        data-test-subj={`aiSessionMapOpen-${node.id}`}
-      >
-        {node.name}
-      </EuiLink>
-    ) : (
-      <EuiText size="s">
-        <strong>{node.name}</strong>
-      </EuiText>
-    )}
-  </EuiPanel>
-);
+const keepOverview = () => 'fit-view' as const;
 
-const Row = ({ nodes }: { nodes: readonly MapNode[] }) => (
-  <EuiFlexGroup gutterSize="s" responsive={false} wrap>
-    {nodes.map((node) => (
-      <EuiFlexItem key={node.id} grow={false}>
-        <NodeCard node={node} />
-      </EuiFlexItem>
-    ))}
-  </EuiFlexGroup>
-);
-
-const Arrow = () => (
-  <EuiFlexGroup justifyContent="flexStart" responsive={false} gutterSize="none">
-    <EuiFlexItem grow={false} css={{ paddingLeft: 24 }}>
-      <EuiIcon type="sortDown" color="subdued" aria-hidden={true} />
-    </EuiFlexItem>
-  </EuiFlexGroup>
-);
-
-/**
- * One session and the actors its own summary names, each with its role: who asked, who created the
- * agent, the machine or runtime, and the tools it used. Every link is one the summary states. Nothing
- * is joined from a name or a time, so another session of the same person or machine isn't drawn here.
- * With Entity Store on, the requester opens the person's flyout. The machine opens the host's and the
- * local account the user's, in both modes, since those flyouts show what the summaries hold.
- */
-export const SessionMap = ({
-  session,
-  selectedTool,
-  onSelectTool,
+// The shared graph renders its children inside React Flow, so node body selection can use its hook.
+const SyncNodeSelection = ({
+  onChange,
 }: {
-  session: SessionRecord;
-  /** The tool of the selected action, marked on the map. */
-  selectedTool?: string;
-  /** Selecting a tool selects the first action that used it. */
-  onSelectTool?: (tool: string) => void;
+  onChange: Parameters<typeof useOnSelectionChange>[0]['onChange'];
 }) => {
-  const { openUserFlyout, openHostFlyout } = useFlyoutApi();
+  useOnSelectionChange({ onChange });
+  return null;
+};
+
+const SessionGraph = ({
+  session,
+  actions,
+  selectedActionKey,
+  onSelectAction,
+  partial,
+  scopeId,
+}: SessionMapProps) => {
+  const [viewWholeMap, setViewWholeMap] = useState(false);
+  const { openUserFlyoutAsChild, openHostFlyoutAsChild, openDocumentFlyoutFromIndexAsChild } =
+    useFlyoutApi();
+  const { id, agentName, requesterEmail, hostId, hostName, userName } = session;
   const accounts = useMemo(
-    () =>
-      session.requesterEmail
-        ? [{ toolName: session.agentName, accountEmail: session.requesterEmail }]
-        : [],
-    [session.agentName, session.requesterEmail]
+    () => (requesterEmail ? [{ toolName: agentName, accountEmail: requesterEmail }] : []),
+    [agentName, requesterEmail]
   );
   const people = useRequesterPeople(accounts);
-  const stored = session.requesterEmail
-    ? people.data?.byAccount.get(getRequesterKey(session.agentName, session.requesterEmail))
-    : undefined;
-
-  const who: MapNode[] = [
-    ...(session.requesterEmail
-      ? [
-          {
-            id: 'requester',
-            role: session.requesterAuthenticated
-              ? ROLE.authenticatedRequester
-              : ROLE.recordedAccount,
-            name: stored?.person?.name ?? session.requesterEmail,
-            ...(stored && {
-              onOpen: () =>
-                openUserFlyout({
-                  userName: stored.person?.name ?? session.requesterEmail ?? '',
-                  entityId: stored.person?.entityId ?? stored.accountEntityId,
-                  // The group view holds the person's risk, which comes from every account linked to them.
-                  mode: 'resolved',
-                  scopeId: AI_SECURITY_SCOPE_ID,
-                }),
-              openLabel: OPEN_PERSON,
-            }),
-          },
-        ]
-      : []),
-    ...(session.creator ? [{ id: 'creator', role: ROLE.creator, name: session.creator }] : []),
-  ];
-  const where: MapNode[] = [
-    ...(session.runtimeAccount
-      ? [{ id: 'runtime', role: ROLE.executingServiceAccount, name: session.runtimeAccount }]
-      : []),
-    ...(session.hostId || session.hostName
-      ? [
-          {
-            id: 'machine',
-            role: ROLE.machine,
-            name: session.hostName ?? session.hostId ?? '',
-            // The host flyout opens with or without the store: its AI tools come from the summaries.
-            ...{
-              onOpen: () =>
-                openHostFlyout({
-                  hostName: session.hostName ?? session.hostId ?? '',
-                  hit: buildDataTableRecord({
-                    _id: session.id,
-                    _index: '',
-                    _source: { host: { id: session.hostId, name: session.hostName } },
-                  }),
-                  scopeId: AI_SECURITY_SCOPE_ID,
-                }),
-              openLabel: OPEN_HOST,
-            },
-          },
-        ]
-      : []),
-    ...(session.userName
-      ? [
-          {
-            id: 'local',
-            role: ROLE.localAccount,
-            name: session.userName,
-            onOpen: () =>
-              openUserFlyout({ userName: session.userName ?? '', scopeId: AI_SECURITY_SCOPE_ID }),
-            openLabel: OPEN_LOCAL,
-          },
-        ]
-      : []),
-  ];
-  const middle: MapNode[] = [
-    {
-      id: 'session',
-      role: `${getSessionKindTitle(session.kind)} · ${getAgentDisplayName(session.agentName)}`,
-      name: session.vendorSessionId ?? session.processEntityId ?? session.id,
+  const person =
+    requesterEmail && people.data?.installed
+      ? people.data.byAccount.get(getRequesterKey(agentName, requesterEmail))?.person
+      : undefined;
+  const graph = useMemo(
+    () => buildSessionGraph({ session, actions, person }),
+    [session, actions, person]
+  );
+  const selectedNodeId = selectedActionKey ? getActionNodeId(selectedActionKey) : undefined;
+  const focusAction = !viewWholeMap && selectedNodeId !== undefined;
+  const visible = useMemo(
+    () => (focusAction ? focusSessionGraph(graph, selectedNodeId) : graph),
+    [focusAction, graph, selectedNodeId]
+  );
+  const selectGraphNode = useCallback<Parameters<typeof useOnSelectionChange>[0]['onChange']>(
+    ({ nodes: selectedNodes }) => {
+      if (selectedNodes.length !== 1) return;
+      const selectedAction = graph.actionsByNodeId.get(selectedNodes[0].id)?.action;
+      if (selectedAction && selectedAction.key !== selectedActionKey) {
+        onSelectAction(selectedAction.key);
+      }
     },
-  ];
-  const tools = session.toolNames ?? [];
+    [graph.actionsByNodeId, onSelectAction, selectedActionKey]
+  );
+  const nodes = useMemo((): NodeViewModel[] => {
+    return visible.nodes.map((node): NodeViewModel => {
+      if (node.kind !== 'event') return node;
 
+      const entry = graph.actionsByNodeId.get(node.id);
+      if (entry) {
+        const { action, record } = entry;
+        const select = () => onSelectAction(action.key);
+        const toolbarItemsFn: NonNullable<EventNodeViewModel['toolbarItemsFn']> = () => [
+          {
+            iconType: 'crosshairs',
+            label: t.SELECT_ACTION(node.label ?? action.title),
+            onClick: select,
+            testSubject: 'aiSessionMapSelectAction',
+          },
+          ...(record
+            ? [
+                {
+                  iconType: 'document',
+                  label:
+                    action.processEvent?.inferred && record === action.processEvent
+                      ? actionLabels.OPEN_PROCESS_INFERRED
+                      : record === action.processEvent
+                      ? actionLabels.OPEN_PROCESS
+                      : actionLabels.OPEN_SOURCE_RECORD,
+                  onClick: () => {
+                    select();
+                    openDocumentFlyoutFromIndexAsChild({
+                      documentId: record.id,
+                      indexName: record.index,
+                    });
+                  },
+                  testSubject: 'aiSessionMapOpenRecord',
+                },
+              ]
+            : []),
+        ];
+        return { ...node, isOrigin: node.id === selectedNodeId, nodeClick: select, toolbarItemsFn };
+      }
+
+      const host = hostName ?? hostId;
+      if (node.id === 'host' && host) {
+        const open = () =>
+          openHostFlyoutAsChild({
+            hostName: host,
+            hit: buildDataTableRecord({
+              _id: id,
+              _index: '',
+              _source: { host: { id: hostId, name: hostName } },
+            }),
+            scopeId,
+          });
+        return {
+          ...node,
+          nodeClick: open,
+          toolbarItemsFn: () => [{ iconType: 'storage', label: t.OPEN_HOST, onClick: open }],
+        };
+      }
+      if (node.id === 'local' && userName) {
+        const open = () => openUserFlyoutAsChild({ userName, scopeId });
+        return {
+          ...node,
+          nodeClick: open,
+          toolbarItemsFn: () => [{ iconType: 'user', label: t.OPEN_LOCAL, onClick: open }],
+        };
+      }
+      if (node.id === 'person' && person) {
+        const open = () =>
+          openUserFlyoutAsChild({
+            userName: person.name,
+            entityId: person.entityId,
+            mode: 'resolved',
+            scopeId,
+          });
+        return {
+          ...node,
+          nodeClick: open,
+          toolbarItemsFn: () => [{ iconType: 'user', label: t.OPEN_PERSON, onClick: open }],
+        };
+      }
+      return node;
+    });
+  }, [
+    graph.actionsByNodeId,
+    hostId,
+    hostName,
+    id,
+    onSelectAction,
+    openDocumentFlyoutFromIndexAsChild,
+    openHostFlyoutAsChild,
+    openUserFlyoutAsChild,
+    person,
+    scopeId,
+    selectedNodeId,
+    userName,
+    visible.nodes,
+  ]);
+
+  const focusedLabel = focusAction
+    ? visible.nodes.find(({ id: nodeId }) => nodeId === selectedNodeId)?.label
+    : undefined;
   return (
     <EuiPanel hasBorder paddingSize="m" data-test-subj={SESSION_MAP_TEST_ID}>
-      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
-        <EuiFlexItem grow={false}>
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+        <EuiFlexItem>
           <EuiTitle size="xxs">
-            <h4>{TITLE}</h4>
+            <h4>{t.TITLE}</h4>
           </EuiTitle>
         </EuiFlexItem>
-        {session.isMock && (
+        {(session.isMock || actions.some(({ isMock }) => isMock)) && (
           <EuiFlexItem grow={false}>
             <MockBadge />
           </EuiFlexItem>
         )}
-      </EuiFlexGroup>
-      <EuiSpacer size="s" />
-      {who.length > 0 && (
-        <>
-          <Row nodes={who} />
-          <Arrow />
-        </>
-      )}
-      <Row nodes={middle} />
-      {where.length > 0 && (
-        <>
-          <Arrow />
-          <Row nodes={where} />
-        </>
-      )}
-      <Arrow />
-      <EuiFlexGroup gutterSize="xs" responsive={false} wrap alignItems="center">
-        {tools.length > 0 ? (
-          tools.map((tool) => (
-            <EuiFlexItem key={tool} grow={false}>
-              {onSelectTool ? (
-                <EuiBadge
-                  color={tool === selectedTool ? 'primary' : 'hollow'}
-                  onClick={() => onSelectTool(tool)}
-                  onClickAriaLabel={SELECT_TOOL(tool)}
-                  aria-current={tool === selectedTool}
-                  data-test-subj="aiSessionMapTool"
-                >
-                  {tool}
-                </EuiBadge>
-              ) : (
-                <EuiBadge color="hollow" data-test-subj="aiSessionMapTool">
-                  {tool}
-                </EuiBadge>
-              )}
-            </EuiFlexItem>
-          ))
-        ) : (
-          <EuiText size="xs" color="subdued" data-test-subj="aiSessionMapNoTools">
-            {NO_TOOLS}
-          </EuiText>
+        {(partial || people.isError) && (
+          <EuiFlexItem grow={false}>
+            <EuiBadge color="warning" data-test-subj="aiSessionMapPartial">
+              {t.PARTIAL}
+            </EuiBadge>
+          </EuiFlexItem>
+        )}
+        {selectedNodeId !== undefined && (
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty
+              size="xs"
+              onClick={() => setViewWholeMap(focusAction)}
+              data-test-subj="aiSessionMapToggleView"
+            >
+              {focusAction ? t.WHOLE_MAP : t.FOCUS_ACTION}
+            </EuiButtonEmpty>
+          </EuiFlexItem>
         )}
       </EuiFlexGroup>
-      {session.agentName === 'agent_builder' && (
-        <EuiText size="xs" color="subdued" data-test-subj="aiSessionMapObservedOnly">
-          {OBSERVED_ONLY}
+      <EuiSpacer size="s" />
+      {focusedLabel && (
+        <EuiText size="s" data-test-subj="aiSessionMapFocusedAction">
+          <strong>{focusedLabel}</strong>
         </EuiText>
       )}
+      <Graph
+        key={focusAction ? 'action' : 'whole'}
+        nodes={nodes}
+        edges={visible.edges}
+        interactive
+        onCenterGraphAfterRefresh={keepOverview}
+        css={{ height: 340, width: '100%' }}
+      >
+        <SyncNodeSelection onChange={selectGraphNode} />
+      </Graph>
     </EuiPanel>
   );
 };
+
+export const SessionMap = (props: SessionMapProps) =>
+  useHasGraphVisualizationLicense() ? <SessionGraph {...props} /> : null;

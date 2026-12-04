@@ -26,11 +26,7 @@ import type { AgentIdentity } from '../../../../entity_analytics/components/ai_s
 import { getAgentDisplayName } from '../../../../entity_analytics/components/ai_security/utils';
 import { getSessionKindTitle } from '../../../../entity_analytics/components/ai_security/session_view/session_kind_labels';
 import { SingleSession } from '../../../../entity_analytics/components/ai_security/session_view/agent_activity';
-import { SessionMap } from '../../../../entity_analytics/components/ai_security/session_view/session_map';
-import {
-  ActionsExplorer,
-  type SessionSelection,
-} from '../../../../entity_analytics/components/ai_security/session_view/actions_explorer';
+import { ActionsExplorer } from '../../../../entity_analytics/components/ai_security/session_view/actions_explorer';
 
 export const AI_AGENT_SESSION_TEST_IDS = {
   root: 'aiAgentSessionFlyout',
@@ -77,10 +73,9 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
   sessionId,
   actionKey,
   alertId,
+  scopeId,
 }) {
   const { data, record, state, notFound, partial } = useAiAgentSession(sessionId);
-  // The map and the actions share one selection. A finding opens it on the action it names.
-  const [selection, setSelection] = useState<SessionSelection>({ actionKey });
   // The count the action list gives, so the header and the list agree.
   const [findingCount, setFindingCount] = useState(0);
   if (state === 'loading') {
@@ -147,20 +142,15 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
           </>
         )}
         <ActionsExplorer
+          key={JSON.stringify([sessionId, actionKey, alertId])}
           agent={identity}
           sessions={data}
           record={record}
-          selection={selection}
-          onSelect={setSelection}
+          partial={partial}
+          scopeId={scopeId}
           requestedActionKey={actionKey}
           onCountFindings={setFindingCount}
           initialAlertId={alertId}
-        />
-        <EuiSpacer size="m" />
-        <SessionMap
-          session={record}
-          selectedTool={selection.tool}
-          onSelectTool={(tool) => setSelection({ tool, fromMap: true })}
         />
         <EuiSpacer size="m" />
         {record.firstPrompt && (

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   EuiBadge,
   EuiFlexGroup,
@@ -27,21 +27,11 @@ import { getAgentDisplayName } from '../utils';
 import { alertsByProcess } from './session_alerts';
 import { buildActionItems, countOnAction } from './action_model';
 import { ActionPanel } from './action_panel';
+import { SessionMap } from './session_map';
 import { FindingEvidence } from '../policies/finding_flyout';
 import * as t from './action_translations';
 
 export const ACTIONS_EXPLORER_TEST_ID = 'aiActionsExplorer';
-
-/**
- * What is selected in the flyout, shared by the map and the actions. The map selects a tool and the explorer
- * answers with the first action that used it. Selecting an action marks its tool on the map.
- */
-export interface SessionSelection {
-  readonly actionKey?: string;
-  readonly tool?: string;
-  /** The tool was picked on the map and no action has answered yet. */
-  readonly fromMap?: boolean;
-}
 
 /** A finding names an action this session's sources don't hold, so the finding is shown with its own evidence. */
 const MissingAction = ({ actionKey, finding }: { actionKey: string; finding?: PolicyFinding }) => (
@@ -66,8 +56,8 @@ export const ActionsExplorer = ({
   agent,
   sessions,
   record,
-  selection,
-  onSelect,
+  partial,
+  scopeId,
   requestedActionKey,
   initialAlertId,
   onCountFindings,
@@ -75,8 +65,8 @@ export const ActionsExplorer = ({
   agent: AgentIdentity;
   sessions: AgentSessions;
   record: SessionRecord;
-  selection: SessionSelection;
-  onSelect: (selection: SessionSelection) => void;
+  partial: boolean;
+  scopeId: string;
   /** The action a finding named. When no action has this key, the finding is shown with its evidence. */
   requestedActionKey?: string;
   initialAlertId?: string;
@@ -86,7 +76,7 @@ export const ActionsExplorer = ({
   const [session] = sessions.sessions;
   const detail = useAiAgentSessionDetail({ agent, sessions, session });
   const findings = usePolicyFindings();
-  const selected = selection.actionKey;
+  const [pickedActionKey, setPickedActionKey] = useState<string>();
   const items = useMemo(() => {
     if (!detail.data) return [];
     const steps = [
@@ -129,105 +119,99 @@ export const ActionsExplorer = ({
     if (!detail.isLoading) onCountFindings?.(matching);
   }, [matching, detail.isLoading, onCountFindings]);
 
-  // The map picked a tool: select the first action that used it.
-  useEffect(() => {
-    if (!selection.fromMap || !selection.tool) return;
-    const first = items.find(({ toolName }) => toolName === selection.tool);
-    if (first) onSelect({ actionKey: first.key, tool: first.toolName });
-    else onSelect({ tool: selection.tool });
-  }, [items, selection.fromMap, selection.tool, onSelect]);
-
-  // Open on the action an alert named, else the one a finding named. A key no action has selects nothing: the
-  // finding is shown instead, and some other action is not put in its place. With no request, the first flagged one.
-  useEffect(() => {
-    if (selection.fromMap || items.length === 0) return;
-    const current = selected ? items.find(({ key }) => key === selected) : undefined;
-    if (current) {
-      if (current.toolName !== selection.tool) {
-        onSelect({ actionKey: current.key, tool: current.toolName });
-      }
-      return;
-    }
-    if (selected || requestedActionKey) return;
-    const named = initialAlertId
-      ? items.find(({ alerts }) => alerts.some(({ id }) => id === initialAlertId))
-      : undefined;
-    const first = named ?? items.find((item) => countOnAction(item) > 0) ?? items[0];
-    if (first) onSelect({ actionKey: first.key, tool: first.toolName });
-  }, [
-    items,
-    selected,
-    selection.tool,
-    selection.fromMap,
-    requestedActionKey,
-    initialAlertId,
-    onSelect,
-  ]);
-
   if (detail.isLoading) return <EuiSkeletonText lines={4} />;
-  const current = items.find(({ key }) => key === selected);
+
+  // A named finding or alert keeps its place even when its action is missing from the source read.
+  const requested = requestedActionKey
+    ? items.find(({ key }) => key === requestedActionKey)
+    : initialAlertId
+    ? items.find(({ alerts }) => alerts.some(({ id }) => id === initialAlertId))
+    : items.find((item) => countOnAction(item) > 0) ?? items[0];
+  const current = pickedActionKey ? items.find(({ key }) => key === pickedActionKey) : requested;
+  const selected = current?.key;
+  const missingAction =
+    requestedActionKey && !current ? (
+      <MissingAction
+        actionKey={requestedActionKey}
+        finding={findings.data?.findings.find(({ actionKey }) => actionKey === requestedActionKey)}
+      />
+    ) : null;
   return (
-    <EuiPanel hasBorder paddingSize="m" data-test-subj={ACTIONS_EXPLORER_TEST_ID}>
-      <EuiTitle size="xxs">
-        <h4>{t.STEPS}</h4>
-      </EuiTitle>
-      {items.length === 0 ? (
-        <EuiText size="s" color="subdued">
-          {t.NO_ACTIONS(getAgentDisplayName(record.agentName))}
-        </EuiText>
-      ) : (
-        <EuiFlexGroup gutterSize="m" alignItems="flexStart" responsive={false}>
-          <EuiFlexItem grow={false} style={{ width: 280, maxHeight: 520, overflowY: 'auto' }}>
-            {items.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => onSelect({ actionKey: item.key, tool: item.toolName })}
-                data-test-subj={`aiActionStep-${item.key}`}
-                aria-current={item.key === selected}
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  textAlign: 'left',
-                  padding: 8,
-                  border: 'none',
-                  borderLeft: `3px solid ${item.key === selected ? '#0B64DD' : 'transparent'}`,
-                  background: item.key === selected ? 'rgba(11,100,221,0.08)' : 'transparent',
-                  cursor: 'pointer',
-                  font: 'inherit',
-                  color: 'inherit',
-                }}
-              >
-                <EuiText size="xs">
-                  <strong>{item.title}</strong>
-                </EuiText>
-                <EuiText size="xs" color="subdued">
-                  {new Date(item.time).toLocaleTimeString()}
-                </EuiText>
-                {countOnAction(item) > 0 && (
-                  <EuiBadge color="warning">{countOnAction(item)}</EuiBadge>
-                )}
-              </button>
-            ))}
-          </EuiFlexItem>
-          <EuiFlexItem>
-            {current ? (
-              <ActionPanel item={current} session={record} />
-            ) : !selected && requestedActionKey && !selection.fromMap ? (
-              <MissingAction
-                actionKey={requestedActionKey}
-                finding={findings.data?.findings.find(
-                  ({ actionKey }) => actionKey === requestedActionKey
-                )}
-              />
-            ) : (
-              <EuiText size="s" color="subdued">
-                {t.SELECT_ACTION}
-              </EuiText>
-            )}
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      )}
-    </EuiPanel>
+    <>
+      <EuiPanel hasBorder paddingSize="m" data-test-subj={ACTIONS_EXPLORER_TEST_ID}>
+        <EuiTitle size="xxs">
+          <h4>{t.STEPS}</h4>
+        </EuiTitle>
+        {items.length === 0 ? (
+          missingAction ?? (
+            <EuiText size="s" color="subdued">
+              {t.NO_ACTIONS(getAgentDisplayName(record.agentName))}
+            </EuiText>
+          )
+        ) : (
+          <EuiFlexGroup gutterSize="m" alignItems="flexStart" responsive={false}>
+            <EuiFlexItem grow={false} style={{ width: 280, maxHeight: 520, overflowY: 'auto' }}>
+              {items.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setPickedActionKey(item.key)}
+                  data-test-subj={`aiActionStep-${item.key}`}
+                  aria-current={item.key === selected}
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    textAlign: 'left',
+                    padding: 8,
+                    border: 'none',
+                    borderLeft: `3px solid ${item.key === selected ? '#0B64DD' : 'transparent'}`,
+                    background: item.key === selected ? 'rgba(11,100,221,0.08)' : 'transparent',
+                    cursor: 'pointer',
+                    font: 'inherit',
+                    color: 'inherit',
+                  }}
+                >
+                  <EuiText size="xs">
+                    <strong>{item.title}</strong>
+                  </EuiText>
+                  <EuiText size="xs" color="subdued">
+                    {new Date(item.time).toLocaleTimeString()}
+                  </EuiText>
+                  {countOnAction(item) > 0 && (
+                    <EuiBadge color="warning">{countOnAction(item)}</EuiBadge>
+                  )}
+                </button>
+              ))}
+            </EuiFlexItem>
+            <EuiFlexItem>
+              {current ? (
+                <ActionPanel item={current} session={record} />
+              ) : (
+                missingAction ?? (
+                  <EuiText size="s" color="subdued">
+                    {t.SELECT_ACTION}
+                  </EuiText>
+                )
+              )}
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        )}
+      </EuiPanel>
+      <EuiSpacer size="m" />
+      <SessionMap
+        session={record}
+        actions={items}
+        selectedActionKey={selected}
+        onSelectAction={setPickedActionKey}
+        partial={
+          partial ||
+          detail.isError ||
+          detail.data?.otelFailed === true ||
+          detail.data?.truncated === true ||
+          findings.isError
+        }
+        scopeId={scopeId}
+      />
+    </>
   );
 };
