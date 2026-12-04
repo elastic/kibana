@@ -178,8 +178,12 @@ const InstallUpgradeFailedVersionStatus: React.FunctionComponent<{
   isUpgradeFailed: boolean;
 }> = React.memo(({ item, isUpgradeFailed }) => {
   const [isPopoverOpen, setIsPopoverOpen] = useState(false);
+  const authz = useAuthz();
+  const canUpgrade = authz.integrations.upgradePackages;
+  const {
+    actions: { bulkUpgradeIntegrationsWithConfirmModal },
+  } = useInstalledIntegrationsActions();
   //  TODO handle failed install too
-  // TODO permissions check and tooltip
 
   const button = (
     <EuiButtonEmpty
@@ -245,8 +249,12 @@ const InstallUpgradeFailedVersionStatus: React.FunctionComponent<{
         actionProps={
           isUpgradeFailed
             ? {
-                // TODO Implement on click https://github.com/elastic/kibana/issues/209867
                 primary: {
+                  disabled: !canUpgrade,
+                  onClick: () => {
+                    setIsPopoverOpen(false);
+                    bulkUpgradeIntegrationsWithConfirmModal([item]);
+                  },
                   children: (
                     <FormattedMessage
                       id="xpack.fleet.epmInstalledIntegrations.retryUpgradeButtonLabel"
