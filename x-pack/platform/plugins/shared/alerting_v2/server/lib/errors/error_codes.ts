@@ -486,8 +486,10 @@ export const ALERTING_LOG_CODES = {
    */
   DISPATCHER_WATERMARK_STUCK: 'DISPATCHER_WATERMARK_STUCK',
   /**
-   * The persisted eventWatermark lagged `startedAt` by more than
-   * MAX_STALENESS_HORIZON_MS (24h). `resolvedWatermark` was clamped forward to
+   * A transient-failure streak (`aborted` without progress, `commit_failed`, or an
+   * escape-hatch write failure, with no gap over TRANSIENT_STREAK_GAP_MINUTES) has
+   * lasted MAX_STALENESS_HORIZON_MS (24h) and the persisted eventWatermark lagged
+   * `startedAt` by more than that. `resolvedWatermark` was clamped forward to
    * `startedAt − MAX_STALENESS_HORIZON_MS + OVERLAP_WINDOW_MINUTES` so
    * `windowStart` equals `startedAt − 24h` (skipping unread rule events older
    * than 24h while providing `OVERLAP_WINDOW_MINUTES` of retry hysteresis) and

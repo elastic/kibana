@@ -74,6 +74,10 @@ export interface DispatcherExecutionParams {
   backoffTicks?: number;
   /** Current number of times the scan window is halved after alert scan timeouts. */
   windowShrinkLevel?: number;
+  /** Start of the current transient-failure streak (halts without progress), if any. */
+  transientFailingSince?: Date;
+  /** End of the latest halt in the current transient-failure streak, if any. */
+  lastTransientHaltAt?: Date;
   signal?: AbortSignal;
   taskId: string;
 }
@@ -87,6 +91,10 @@ export interface DispatcherExecutionResult {
   nextBackoffTicks: number;
   /** Updated window shrink level (incremented on an alert scan timeout, decremented when the scan completes, held otherwise). */
   nextWindowShrinkLevel: number;
+  /** Updated streak start (set on a transient halt without progress, cleared by any other outcome). */
+  nextTransientFailingSince?: Date;
+  /** Updated end of the latest streak halt (set alongside nextTransientFailingSince). */
+  nextLastTransientHaltAt?: Date;
   pipelineResult: DispatcherPipelineResult;
 }
 
@@ -95,6 +103,8 @@ export interface DispatcherTaskState {
   stuckTicks?: number;
   backoffTicks?: number;
   windowShrinkLevel?: number;
+  transientFailingSince?: string;
+  lastTransientHaltAt?: string;
 }
 
 export interface DispatcherPipelineResult {

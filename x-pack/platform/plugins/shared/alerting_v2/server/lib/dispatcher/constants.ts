@@ -67,12 +67,21 @@ export const STUCK_TICK_LIMIT = 10;
 export const PRE_FETCH_STUCK_ADVANCE_LAG_MS = MAX_WINDOW_MINUTES * 60_000;
 
 /**
- * Maximum watermark lag the dispatcher will replay before clamping `windowStart`
- * forward to `startedAt − MAX_STALENESS_HORIZON_MS` (`resolvedWatermark` is set
- * `OVERLAP_WINDOW_MINUTES` ahead of that floor to provide retry hysteresis).
+ * How long a transient-failure streak (halts without progress) may last before the
+ * dispatcher clamps `windowStart` forward to `startedAt − MAX_STALENESS_HORIZON_MS`
+ * (`resolvedWatermark` is set `OVERLAP_WINDOW_MINUTES` ahead of that floor to provide
+ * retry hysteresis). Outages, pauses, and thrown ticks longer than
+ * `TRANSIENT_STREAK_GAP_MINUTES` end the streak; shorter ones inside a streak still count.
  */
 export const MAX_STALENESS_HORIZON_HOURS = 24;
 export const MAX_STALENESS_HORIZON_MS = MAX_STALENESS_HORIZON_HOURS * 60 * 60_000;
+
+/**
+ * A gap longer than this between two transient halts ends the failure streak, so
+ * longer outages, pauses, and runs of thrown ticks do not count toward the staleness horizon.
+ */
+export const TRANSIENT_STREAK_GAP_MINUTES = MAX_WINDOW_MINUTES;
+export const TRANSIENT_STREAK_GAP_MS = TRANSIENT_STREAK_GAP_MINUTES * 60_000;
 
 export const TICK_BACKOFF_BASE_MS = 5_000;
 export const TICK_BACKOFF_MAX_MS = 60_000;

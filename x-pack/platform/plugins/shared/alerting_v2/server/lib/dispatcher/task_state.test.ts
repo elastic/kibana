@@ -221,6 +221,24 @@ describe('stateSchemaByVersion[3]', () => {
       });
     });
 
+    it('preserves transientFailingSince and lastTransientHaltAt strings (idempotent re-application)', () => {
+      const state = {
+        eventWatermark: '2026-01-22T07:30:00.000Z',
+        stuckTicks: 0,
+        backoffTicks: 4,
+        windowShrinkLevel: 0,
+        transientFailingSince: '2026-01-21T07:30:00.000Z',
+        lastTransientHaltAt: '2026-01-22T07:29:00.000Z',
+      };
+      expect(v3.up(v3.up(state))).toEqual(state);
+    });
+
+    it('drops non-string and oversized transientFailingSince and lastTransientHaltAt in up()', () => {
+      expect(
+        v3.up({ transientFailingSince: 12345, lastTransientHaltAt: 'a'.repeat(65) })
+      ).toMatchObject({ transientFailingSince: undefined, lastTransientHaltAt: undefined });
+    });
+
     it('returns undefined eventWatermark and 0 counters for empty state', () => {
       expect(v3.up({})).toEqual({
         eventWatermark: undefined,
@@ -258,6 +276,23 @@ describe('stateSchemaByVersion[3]', () => {
       expect(() => v3.schema.validate({ backoffTicks: -1 })).toThrow();
       expect(() => v3.schema.validate({ stuckTicks: -1 })).toThrow();
       expect(() => v3.schema.validate({ windowShrinkLevel: -1 })).toThrow();
+    });
+
+    it('validates transientFailingSince and lastTransientHaltAt when present and leaves them undefined when absent', () => {
+      const streak = {
+        transientFailingSince: '2026-01-21T07:30:00.000Z',
+        lastTransientHaltAt: '2026-01-22T07:29:00.000Z',
+      };
+      expect(v3.schema.validate(streak)).toEqual(expect.objectContaining(streak));
+
+      const result = v3.schema.validate({ eventWatermark: '2026-01-22T07:30:00.000Z' });
+      expect(result.transientFailingSince).toBeUndefined();
+      expect(result.lastTransientHaltAt).toBeUndefined();
+    });
+
+    it('rejects transientFailingSince or lastTransientHaltAt longer than 64 characters', () => {
+      expect(() => v3.schema.validate({ transientFailingSince: 'a'.repeat(65) })).toThrow();
+      expect(() => v3.schema.validate({ lastTransientHaltAt: 'a'.repeat(65) })).toThrow();
     });
 
     it('validates chained migration from previousStartedAt (v1 → v2 → v3)', () => {

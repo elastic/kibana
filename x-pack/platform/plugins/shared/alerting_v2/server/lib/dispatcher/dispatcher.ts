@@ -25,6 +25,7 @@ import {
   PRE_FETCH_STUCK_ADVANCE_LAG_MS,
   SETTLE_BUFFER_SECONDS,
   STUCK_TICK_LIMIT,
+  TRANSIENT_STREAK_GAP_MS,
   getScanWindowMs,
   getTickDeadlineMs,
 } from './constants';
@@ -67,6 +68,39 @@ const getNextWindowShrinkLevel = ({
     ? Math.max(windowShrinkLevel - 1, 0)
     : windowShrinkLevel;
 };
+
+interface TransientStreak {
+  since?: Date;
+  lastHaltAt?: Date;
+}
+
+// A gap longer than TRANSIENT_STREAK_GAP_MS since the last halt (an outage, a pause,
+// or thrown ticks) ends the streak, so only consecutive halts count toward the horizon.
+const resolveTransientStreak = ({
+  transientFailingSince,
+  lastTransientHaltAt,
+  startedAt,
+}: {
+  transientFailingSince?: Date;
+  lastTransientHaltAt?: Date;
+  startedAt: Date;
+}): TransientStreak => {
+  if (!isValidDate(transientFailingSince) || !isValidDate(lastTransientHaltAt)) {
+    return {};
+  }
+  if (startedAt.getTime() - lastTransientHaltAt.getTime() > TRANSIENT_STREAK_GAP_MS) {
+    return {};
+  }
+  return { since: transientFailingSince, lastHaltAt: lastTransientHaltAt };
+};
+
+const extendTransientStreak = (
+  streak: TransientStreak,
+  startedAt: Date
+): Pick<DispatcherExecutionResult, 'nextTransientFailingSince' | 'nextLastTransientHaltAt'> => ({
+  nextTransientFailingSince: streak.since ?? startedAt,
+  nextLastTransientHaltAt: new Date(),
+});
 
 // AbortSignal.timeout / AbortSignal.any are unavailable in the jsdom test env,
 // so the deadline is wired manually.
@@ -122,14 +156,22 @@ export class DispatcherService implements DispatcherServiceContract {
     stuckTicks = 0,
     backoffTicks = 0,
     windowShrinkLevel = 0,
+    transientFailingSince,
+    lastTransientHaltAt,
     signal = NEVER_ABORTED,
     taskId,
   }: DispatcherExecutionParams): Promise<DispatcherExecutionResult> {
     const startedAt = new Date();
     const logger = this.parentLogger.withLabels({ task_id: taskId });
 
+    const streak = resolveTransientStreak({
+      transientFailingSince,
+      lastTransientHaltAt,
+      startedAt,
+    });
     const { watermark: resolvedWatermark, resetStuckTicks } = this.resolveWatermark({
       eventWatermark,
+      streakSince: streak.since,
       startedAt,
       logger,
     });
@@ -188,7 +230,13 @@ export class DispatcherService implements DispatcherServiceContract {
         pipelineResult.haltReason === 'aborted' || pipelineResult.haltReason === 'commit_failed';
       // An abort after some groups concluded means the dispatcher is behind, not that ES is
       // degraded: backing off would only grow the backlog, so the next tick runs on schedule.
-      const nextBackoffTicks = isTransientHalt && !pipelineResult.progressed ? backoffTicks + 1 : 0;
+      const isFailedTransientHalt = isTransientHalt && !pipelineResult.progressed;
+      const nextBackoffTicks = isFailedTransientHalt ? backoffTicks + 1 : 0;
+      // A non-transient stall never starts a streak but keeps one going, so an escape
+      // hatch whose write keeps failing stays bounded by the staleness horizon.
+      const keepsStreak =
+        isFailedTransientHalt || (isStuck && !isTransientHalt && streak.since !== undefined);
+      const nextStreak = keepsStreak ? extendTransientStreak(streak, startedAt) : {};
       const nextStuckTicks = isTransientHalt ? baseStuckTicks : isStuck ? baseStuckTicks + 1 : 0;
       const scan = pipelineResult.finalState.scan ?? AlertScan.empty();
 
@@ -206,6 +254,9 @@ export class DispatcherService implements DispatcherServiceContract {
             `stuck_ticks=${nextStuckTicks}`,
             `backoff_ticks=${nextBackoffTicks}`,
             `window_shrink_level=${nextWindowShrinkLevel}`,
+            `transient_failing_since=${
+              nextStreak.nextTransientFailingSince?.toISOString() ?? 'none'
+            }`,
           ].join(' ');
         },
       });
@@ -215,6 +266,7 @@ export class DispatcherService implements DispatcherServiceContract {
           input,
           pipelineResult,
           backoffTicks,
+          streak,
           logger,
         });
         return { ...escaped, nextWindowShrinkLevel };
@@ -226,6 +278,7 @@ export class DispatcherService implements DispatcherServiceContract {
         nextStuckTicks,
         nextBackoffTicks,
         nextWindowShrinkLevel,
+        ...nextStreak,
         pipelineResult,
       };
     } finally {
@@ -235,16 +288,19 @@ export class DispatcherService implements DispatcherServiceContract {
 
   private resolveWatermark({
     eventWatermark,
+    streakSince,
     startedAt,
     logger,
   }: {
     eventWatermark: Date | undefined;
+    streakSince: Date | undefined;
     startedAt: Date;
     logger: LoggerServiceContract;
   }): { watermark: Date; resetStuckTicks: boolean } {
     if (isValidDate(eventWatermark)) {
       const stalenessFloor = new Date(startedAt.getTime() - MAX_STALENESS_HORIZON_MS);
-      if (eventWatermark < stalenessFloor) {
+      const streakExpired = streakSince !== undefined && streakSince <= stalenessFloor;
+      if (streakExpired && eventWatermark < stalenessFloor) {
         // Set resolvedWatermark OVERLAP_WINDOW_MINUTES ahead of stalenessFloor so
         // an unshrunk windowStart (resolvedWatermark - OVERLAP) equals startedAt - 24h
         // and subsequent halted retry ticks have 10m of hysteresis without re-warning.
@@ -253,7 +309,7 @@ export class DispatcherService implements DispatcherServiceContract {
         );
         logger.warn({
           code: ALERTING_LOG_CODES.DISPATCHER_WATERMARK_STALENESS_SKIPPED,
-          message: 'Event watermark exceeded 24h staleness horizon; clamped to 24h floor',
+          message: `Transient failures for over 24h (since ${streakSince.toISOString()}); event watermark clamped to 24h floor, older rule events are skipped`,
         });
         return { watermark: clampedWatermark, resetStuckTicks: true };
       }
@@ -289,11 +345,13 @@ export class DispatcherService implements DispatcherServiceContract {
     input,
     pipelineResult,
     backoffTicks,
+    streak,
     logger,
   }: {
     input: DispatcherPipelineInput;
     pipelineResult: DispatcherPipelineResult;
     backoffTicks: number;
+    streak: TransientStreak;
     logger: LoggerServiceContract;
   }): Promise<Omit<DispatcherExecutionResult, 'nextWindowShrinkLevel'>> {
     const { startedAt, eventWatermark, windowEnd } = input;
@@ -393,6 +451,7 @@ export class DispatcherService implements DispatcherServiceContract {
         nextWatermark: eventWatermark,
         nextStuckTicks: 0,
         nextBackoffTicks: backoffTicks + 1,
+        ...extendTransientStreak(streak, startedAt),
         pipelineResult,
       };
     }

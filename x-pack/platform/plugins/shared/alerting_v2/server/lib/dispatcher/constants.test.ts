@@ -16,6 +16,7 @@ import {
   TICK_BACKOFF_BASE_MS,
   TICK_BACKOFF_MAX_MS,
   TICK_DEADLINE_MARGIN_MS,
+  TRANSIENT_STREAK_GAP_MS,
   getScanWindowMs,
   getTickBackoffMs,
   getTickDeadlineMs,
@@ -33,6 +34,12 @@ describe('dispatcher constants invariants', () => {
     expect(MAX_STALENESS_HORIZON_HOURS).toBe(24);
     expect(MAX_STALENESS_HORIZON_MS).toBe(86_400_000);
     expect(MAX_STALENESS_HORIZON_MS).toBeGreaterThan(PRE_FETCH_STUCK_ADVANCE_LAG_MS);
+  });
+
+  it('TRANSIENT_STREAK_GAP_MS exceeds the max tick backoff and stays below the staleness horizon', () => {
+    expect(TRANSIENT_STREAK_GAP_MS).toBe(15 * 60_000);
+    expect(TRANSIENT_STREAK_GAP_MS).toBeGreaterThan(TICK_BACKOFF_MAX_MS);
+    expect(TRANSIENT_STREAK_GAP_MS).toBeLessThan(MAX_STALENESS_HORIZON_MS);
   });
 
   it.each(['1m', '5m'])(

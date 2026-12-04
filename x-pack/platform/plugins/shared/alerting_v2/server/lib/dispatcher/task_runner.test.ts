@@ -64,6 +64,8 @@ describe('DispatcherTaskRunner', () => {
           stuckTicks: 3,
           backoffTicks: 2,
           windowShrinkLevel: 4,
+          transientFailingSince: '2026-01-22T06:00:00.000Z',
+          lastTransientHaltAt: '2026-01-22T07:29:00.000Z',
         },
       };
 
@@ -84,6 +86,8 @@ describe('DispatcherTaskRunner', () => {
       expect(params.stuckTicks).toBe(3);
       expect(params.backoffTicks).toBe(2);
       expect(params.windowShrinkLevel).toBe(4);
+      expect(params.transientFailingSince?.toISOString()).toBe('2026-01-22T06:00:00.000Z');
+      expect(params.lastTransientHaltAt?.toISOString()).toBe('2026-01-22T07:29:00.000Z');
     });
 
     it('defaults stuckTicks, backoffTicks, and windowShrinkLevel to 0 when absent from task state', async () => {
@@ -127,6 +131,28 @@ describe('DispatcherTaskRunner', () => {
         },
       });
       expect(result).not.toHaveProperty('runAt');
+    });
+
+    it('persists the transient-failure streak returned by the dispatcher as ISO strings', async () => {
+      dispatcherService.run.mockResolvedValue({
+        startedAt: new Date('2026-01-22T07:45:00.000Z'),
+        nextWatermark: new Date('2026-01-22T07:30:00.000Z'),
+        nextStuckTicks: 0,
+        nextBackoffTicks: 0,
+        nextWindowShrinkLevel: 0,
+        nextTransientFailingSince: new Date('2026-01-22T06:00:00.000Z'),
+        nextLastTransientHaltAt: new Date('2026-01-22T07:46:00.000Z'),
+        pipelineResult: createMockPipelineResult(),
+      });
+
+      const result = await runner.run({ taskInstance, signal });
+
+      expect(result.state).toEqual(
+        expect.objectContaining({
+          transientFailingSince: '2026-01-22T06:00:00.000Z',
+          lastTransientHaltAt: '2026-01-22T07:46:00.000Z',
+        })
+      );
     });
 
     it.each([
@@ -213,6 +239,8 @@ describe('DispatcherTaskRunner', () => {
               stuckTicks: 2,
               backoffTicks: 2,
               windowShrinkLevel: 2,
+              transientFailingSince: '2026-01-22T06:00:00.000Z',
+              lastTransientHaltAt: '2026-01-22T07:29:00.000Z',
             },
           },
           signal,
@@ -223,6 +251,8 @@ describe('DispatcherTaskRunner', () => {
           stuckTicks: 2,
           backoffTicks: 3,
           windowShrinkLevel: 2,
+          transientFailingSince: '2026-01-22T06:00:00.000Z',
+          lastTransientHaltAt: '2026-01-22T07:29:00.000Z',
         });
         expect(result.runAt).toEqual(new Date(now.getTime() + 40_000));
         expect(result.taskRunError).toBeInstanceOf(Error);
@@ -269,6 +299,8 @@ describe('DispatcherTaskRunner', () => {
             stuckTicks: -5,
             backoffTicks: 'bad',
             windowShrinkLevel: Number.NaN,
+            transientFailingSince: 12345,
+            lastTransientHaltAt: 'x'.repeat(80),
           },
         },
         signal,
@@ -279,6 +311,8 @@ describe('DispatcherTaskRunner', () => {
       expect(params.stuckTicks).toBe(0);
       expect(params.backoffTicks).toBe(0);
       expect(params.windowShrinkLevel).toBe(0);
+      expect(params.transientFailingSince).toBeUndefined();
+      expect(params.lastTransientHaltAt).toBeUndefined();
     });
   });
 
@@ -302,6 +336,8 @@ describe('DispatcherTaskRunner', () => {
             stuckTicks: 3,
             backoffTicks: 4,
             windowShrinkLevel: 1,
+            transientFailingSince: '2026-01-22T06:00:00.000Z',
+            lastTransientHaltAt: '2026-01-22T07:29:00.000Z',
           },
         },
         signal,
@@ -314,6 +350,8 @@ describe('DispatcherTaskRunner', () => {
           stuckTicks: 3,
           backoffTicks: 4,
           windowShrinkLevel: 1,
+          transientFailingSince: '2026-01-22T06:00:00.000Z',
+          lastTransientHaltAt: '2026-01-22T07:29:00.000Z',
         },
       });
       expect(result).not.toHaveProperty('runAt');

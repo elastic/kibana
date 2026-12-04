@@ -31,6 +31,9 @@ import type {
 
 type TaskRunParams = Pick<RunContext, 'taskInstance' | 'signal'>;
 
+const toOptionalDate = (value: string | undefined): Date | undefined =>
+  value ? new Date(value) : undefined;
+
 @injectable()
 export class DispatcherTaskRunner {
   private readonly paused: boolean;
@@ -53,12 +56,12 @@ export class DispatcherTaskRunner {
 
     const sanitizedState = this.readSanitizedState(taskInstance);
     const params: DispatcherExecutionParams = {
-      eventWatermark: sanitizedState.eventWatermark
-        ? new Date(sanitizedState.eventWatermark)
-        : undefined,
+      eventWatermark: toOptionalDate(sanitizedState.eventWatermark),
       stuckTicks: sanitizedState.stuckTicks,
       backoffTicks: sanitizedState.backoffTicks,
       windowShrinkLevel: sanitizedState.windowShrinkLevel,
+      transientFailingSince: toOptionalDate(sanitizedState.transientFailingSince),
+      lastTransientHaltAt: toOptionalDate(sanitizedState.lastTransientHaltAt),
       signal,
       taskId: taskInstance.id,
     };
@@ -84,6 +87,8 @@ export class DispatcherTaskRunner {
           stuckTicks: sanitizedState.stuckTicks,
           backoffTicks: nextBackoffTicks,
           windowShrinkLevel: sanitizedState.windowShrinkLevel,
+          transientFailingSince: sanitizedState.transientFailingSince,
+          lastTransientHaltAt: sanitizedState.lastTransientHaltAt,
         },
         runAt: new Date(Date.now() + backoffMs),
         taskRunError: createTaskRunError(error, source),
@@ -96,6 +101,8 @@ export class DispatcherTaskRunner {
     stuckTicks: number;
     backoffTicks: number;
     windowShrinkLevel: number;
+    transientFailingSince: string | undefined;
+    lastTransientHaltAt: string | undefined;
   } {
     const state: DispatcherTaskState = taskInstance.state;
     return {
@@ -103,6 +110,8 @@ export class DispatcherTaskRunner {
       stuckTicks: sanitizeCounter(state.stuckTicks),
       backoffTicks: sanitizeCounter(state.backoffTicks),
       windowShrinkLevel: sanitizeCounter(state.windowShrinkLevel),
+      transientFailingSince: sanitizeWatermark(state.transientFailingSince),
+      lastTransientHaltAt: sanitizeWatermark(state.lastTransientHaltAt),
     };
   }
 
@@ -125,6 +134,8 @@ export class DispatcherTaskRunner {
         stuckTicks: result.nextStuckTicks,
         backoffTicks: result.nextBackoffTicks,
         windowShrinkLevel: result.nextWindowShrinkLevel,
+        transientFailingSince: result.nextTransientFailingSince?.toISOString(),
+        lastTransientHaltAt: result.nextLastTransientHaltAt?.toISOString(),
       },
       // Anchor to Date.now() because a deadline-aborted tick has already elapsed getTickDeadlineMs past startedAt.
       ...(backoffMs > 0 ? { runAt: new Date(Date.now() + backoffMs) } : {}),
