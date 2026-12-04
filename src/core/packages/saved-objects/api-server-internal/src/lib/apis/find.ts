@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import Boom from '@hapi/boom';
 import type { estypes } from '@elastic/elasticsearch';
 import { isSupportedEsServer } from '@kbn/core-elasticsearch-server-internal';
 import type {
@@ -36,9 +35,17 @@ import {
   getSearchDsl,
   validateAndConvertAggregations,
   hasTopHits,
-  removeAclFromTopHits,
+  removeHiddenFieldsFromTopHits,
+  hasRootNamespacesTerms,
+  scopeNamespacesTerms,
 } from '../search';
 import { includedFields } from '../utils';
+import {
+  getAuthorizedSpaces,
+  getFindAggregationRules,
+  getSearchableSpaces,
+  isForbiddenError,
+} from './utils';
 
 export interface PerformFindParams {
   options: SavedObjectsFindOptions;
@@ -136,19 +143,34 @@ export const performFind = async <T = unknown, A = unknown>(
   }
 
   let aggsObject;
+  let aggregationRules;
   if (aggs) {
+    aggregationRules = getFindAggregationRules(
+      internalOptions,
+      disableExtensions ? {} : extensions,
+      allowedTypes
+    );
     try {
-      aggsObject = validateAndConvertAggregations(allowedTypes, aggs, mappings);
+      aggsObject = validateAndConvertAggregations(allowedTypes, aggs, mappings, aggregationRules);
     } catch (e) {
       throw SavedObjectsErrorHelpers.createBadRequestError(`Invalid aggregation: ${e.message}`);
     }
   }
+  const scopesNamespacesTerms = Boolean(
+    aggregationRules?.namespaces && aggsObject && hasRootNamespacesTerms(aggsObject)
+  );
 
+  let searchableSpaces;
   if (!disableExtensions && spacesExtension) {
     try {
-      namespaces = await spacesExtension.getSearchableNamespaces(options.namespaces);
+      searchableSpaces = await getSearchableSpaces(
+        spacesExtension,
+        options.namespaces,
+        scopesNamespacesTerms
+      );
+      namespaces = searchableSpaces.namespaces;
     } catch (err) {
-      if (Boom.isBoom(err) && err.output.payload.statusCode === 403) {
+      if (isForbiddenError(err)) {
         // The user is not authorized to access any space, return an empty response.
         return SavedObjectsUtils.createEmptyFindResponse<T, A>(options);
       }
@@ -187,6 +209,18 @@ export const performFind = async <T = unknown, A = unknown>(
         const { authorizedSpaces, isGloballyAuthorized } = entry.find;
         typeToNamespacesMap.set(objType, isGloballyAuthorized ? namespaces : authorizedSpaces);
       }
+    }
+  }
+
+  if (scopesNamespacesTerms && aggsObject) {
+    const authorizedSpaces = await getAuthorizedSpaces(
+      disableExtensions ? undefined : spacesExtension,
+      searchableSpaces ?? { namespaces }
+    );
+    try {
+      aggsObject = scopeNamespacesTerms(aggsObject, authorizedSpaces);
+    } catch (e) {
+      throw SavedObjectsErrorHelpers.createBadRequestError(`Invalid aggregation: ${e.message}`);
     }
   }
 
@@ -309,7 +343,7 @@ export const performFind = async <T = unknown, A = unknown>(
   // Only a `top_hits` returns documents, whose `fields` and `highlight` can carry ACL values.
   const aggregations =
     body.aggregations && aggsObject && hasTopHits(aggsObject)
-      ? removeAclFromTopHits(body.aggregations)
+      ? removeHiddenFieldsFromTopHits(body.aggregations, aggsObject, aggregationRules)
       : body.aggregations;
   const result: SavedObjectsFindResponse<T, A> = {
     ...(aggregations ? { aggregations: aggregations as unknown as A } : {}),

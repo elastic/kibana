@@ -72,3 +72,27 @@ export const matchesAclField = (pattern: string): boolean => {
   }
   return ACL_FIELD_PATHS.some((path) => matchesPattern(pattern, path));
 };
+
+/**
+ * Checks whether a field name or pattern reaches `path`, a field without subfields: the name is
+ * `path` or a field under it, or the pattern matches `path`.
+ */
+export const reachesLeafField = (pattern: string, path: string): boolean =>
+  pattern === path ||
+  pattern.startsWith(`${path}.`) ||
+  (pattern.includes('*') && matchesPattern(pattern, path));
+
+/**
+ * Checks whether a field name or pattern reaches `path` or a field under it, where `path` can be an
+ * object with unknown subfields. A pattern also reaches it when the text before its first `*`
+ * leads into `path` or continues under it, so `a.*.key` reaches `a.ssl`.
+ */
+export const reachesObjectField = (pattern: string, path: string): boolean => {
+  if (!pattern.includes('*')) {
+    return pattern === path || pattern.startsWith(`${path}.`);
+  }
+  const prefix = pattern.slice(0, pattern.indexOf('*'));
+  return (
+    matchesPattern(pattern, path) || prefix.startsWith(`${path}.`) || `${path}.`.startsWith(prefix)
+  );
+};

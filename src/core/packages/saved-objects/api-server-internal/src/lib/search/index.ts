@@ -8,5 +8,12 @@
  */
 
 export { getNamespacesBoolFilter, getSearchDsl } from './search_dsl';
-export { validateAndConvertAggregations, hasTopHits, removeAclFromTopHits } from './aggregations';
+export {
+  validateAndConvertAggregations,
+  hasTopHits,
+  removeHiddenFieldsFromTopHits,
+  hasRootNamespacesTerms,
+  scopeNamespacesTerms,
+  type FindAggregationRules,
+} from './aggregations';
 export { validateConvertFilterToKueryNode } from './utils';

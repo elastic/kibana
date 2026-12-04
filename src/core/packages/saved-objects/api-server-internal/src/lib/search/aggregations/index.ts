@@ -8,4 +8,9 @@
  */
 
 export { validateAndConvertAggregations } from './validation';
-export { hasTopHits, removeAclFromTopHits } from './remove_acl_from_top_hits';
+export { hasTopHits, removeHiddenFieldsFromTopHits } from './remove_acl_from_top_hits';
+export {
+  hasRootNamespacesTerms,
+  scopeNamespacesTerms,
+  type FindAggregationRules,
+} from './find_rules';

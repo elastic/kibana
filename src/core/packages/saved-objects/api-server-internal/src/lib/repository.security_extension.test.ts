@@ -746,6 +746,49 @@ describe('SavedObjectsRepository Security Extension', () => {
       expect(mockSecurityExt.getFindRedactTypeMap).toHaveBeenCalledTimes(1);
     });
 
+    describe('with aggregations on namespaces and Spaces disabled', () => {
+      const spacesTerms = (include?: string[]) => ({
+        spaces: { terms: { field: 'namespaces', ...(include && { include }) } },
+      });
+      const cardinality = { count: { cardinality: { field: 'namespaces' } } };
+
+      beforeEach(() => {
+        setupAuthorizeFind(mockSecurityExt, 'fully_authorized');
+        setupRedactPassthrough(mockSecurityExt);
+        client.search.mockResponseOnce(generateIndexPatternSearchResults(namespace));
+      });
+
+      test('scopes a terms to the default space and *', async () => {
+        const restricting = { restrictAggregations: { namespaces: true } };
+        await repository.find({ type, aggs: spacesTerms() }, restricting);
+        client.search.mockResponseOnce(generateIndexPatternSearchResults(namespace));
+        await repository.find({ type, aggs: spacesTerms(['default', 'private']) }, restricting);
+        expect(client.search.mock.calls.map(([params]) => params?.aggs)).toEqual([
+          spacesTerms(['default', '*']),
+          spacesTerms(['default']),
+        ]);
+      });
+
+      test('refuses another aggregation on namespaces', async () => {
+        await expect(
+          repository.find(
+            { type, aggs: cardinality },
+            { restrictAggregations: { namespaces: true } }
+          )
+        ).rejects.toThrow('Invalid aggregation: [count.cardinality.field] Invalid attribute path');
+        expect(mockSecurityExt.authorizeFind).not.toHaveBeenCalled();
+      });
+
+      test.each([
+        ['with the mark set to namespaces: false', { restrictAggregations: { namespaces: false } }],
+        ['without the mark', undefined],
+      ])('keeps the aggregations as they are %s', async (_, internalOptions) => {
+        const aggs = { ...spacesTerms(['private']), ...cardinality };
+        await repository.find({ type, aggs }, internalOptions);
+        expect(client.search.mock.calls[0][0]?.aggs).toEqual(aggs);
+      });
+    });
+
     test(`returns empty result when preauthorization is unauthorized`, async () => {
       setupAuthorizeFind(mockSecurityExt, 'unauthorized');
 

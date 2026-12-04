@@ -8,6 +8,12 @@
  */
 
 export { isFoundGetResponse, type GetResponseFound } from './es_responses';
+export {
+  getAuthorizedSpaces,
+  getFindAggregationRules,
+  getSearchableSpaces,
+  isForbiddenError,
+} from './find_aggregation_rules';
 export { findSharedOriginObjects } from './find_shared_origin_objects';
 export {
   rawDocExistsInNamespace,
