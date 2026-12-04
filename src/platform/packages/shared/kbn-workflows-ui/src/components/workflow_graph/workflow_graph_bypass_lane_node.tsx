@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { useEuiTheme } from '@elastic/eui';
 import type { Node, NodeProps } from '@xyflow/react';
 import { Handle, Position } from '@xyflow/react';
 import React, { memo } from 'react';
@@ -19,35 +18,15 @@ import type { WorkflowBypassLaneData } from './workflow_node_data';
  * sole purpose is to give dagre a node to place in the empty lane so the graph
  * renders as a balanced fan-out / fan-in diamond.
  *
- * A 1px vertical bridge line spans top→bottom to fill the gap between the fork
- * edge's endpoint (top handle) and the merge edge's start (bottom handle),
- * making the bypass lane appear continuous regardless of the rendered height.
+ * It draws nothing: the edge into it ends, and the edge out of it starts, at the same point
+ * (see the lane's handles in `useWorkflowLayout`), so each edge keeps its own colour.
  */
 function WorkflowGraphBypassLaneNodeInner(props: NodeProps<Node<WorkflowBypassLaneData>>) {
-  const { targetPosition = Position.Top, sourcePosition = Position.Bottom, data } = props;
-  const { euiTheme } = useEuiTheme();
-
-  // When this empty branch is the one that executed, tint the bridge line with
-  // the same `success` token as traversed edges so the lane reads as one
-  // continuous green path.
-  const traversed = data?.traversed ?? false;
+  const { targetPosition = Position.Top, sourcePosition = Position.Bottom } = props;
 
   return (
     <>
       <Handle type="target" position={targetPosition} style={{ opacity: 0 }} />
-      <div
-        style={{
-          position: 'absolute',
-          left: '50%',
-          top: -10,
-          bottom: 0,
-          height: 12,
-          width: 1,
-          transform: 'translateX(-50%)',
-          background: traversed ? euiTheme.colors.success : euiTheme.colors.borderBaseProminent,
-          pointerEvents: 'none',
-        }}
-      />
       <Handle type="source" position={sourcePosition} style={{ opacity: 0 }} />
     </>
   );

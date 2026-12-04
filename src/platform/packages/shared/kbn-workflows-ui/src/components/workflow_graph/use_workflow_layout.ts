@@ -553,16 +553,18 @@ export function useWorkflowLayout({
             height: h,
           },
           {
+            // Anchored where the target is, not on the far side: the edge out of the lane then
+            // starts where the edges into it end, with no gap to bridge.
             type: 'source' as const,
             position: sourcePosition,
             id: null,
-            x: 0,
-            y: 0,
+            x: isHorizontal ? -w : 0,
+            y: isHorizontal ? 0 : -h,
             width: w,
             height: h,
           },
         ],
-        data: { traversed: branchTraversal.traversedBypassIds.has(id) },
+        data: {},
       };
     });
 
@@ -574,7 +576,6 @@ export function useWorkflowLayout({
     firedTrigger,
     topologyMeta,
     direction,
-    branchTraversal,
   ]);
 
   const derivedEdges = useMemo<Edge[]>(() => {
