@@ -271,11 +271,35 @@ describe('createVersionedConnectorType', () => {
       expect(actionType.specVersions?.getLatestVersions()).toEqual({ '1': '1.1' });
       expect(actionType.isTestable).toBe(true);
       expect(actionType.globalAuthHeaders).toEqual({ 'x-version': '1.1' });
-      expect(actionType.sandboxSupportedAuthTypes).toEqual(['auth-1.1']);
-      expect(actionType.getSandboxHosts?.({ config: {} })).toEqual(['host-1.1']);
       expect(actionType.name).toBe(name);
       expect(actionType.minimumLicenseRequired).toBe(minimumLicenseRequired);
       expect(actionType.description).toBe(description);
+    });
+
+    test('rejects a version whose executability differs and leaves the entry unchanged', () => {
+      const { versioned } = build(['1.0']);
+      const eventsOnly = createStubType('1.1', {
+        executor: undefined,
+        validate: { ...createStubType('1.1').type.validate, params: undefined },
+      });
+
+      expect(() => versioned.addVersion(eventsOnly)).toThrow(/must match the other versions/);
+      expect(versioned.hasVersion('1.1')).toBe(false);
+      expect(versioned.actionType.specs?.has('1.1')).toBe(false);
+    });
+
+    test('accepts versions that are all non-executable', () => {
+      const eventsOnly = (version: string) =>
+        createStubType(version, {
+          executor: undefined,
+          validate: { ...createStubType(version).type.validate, params: undefined },
+        });
+      const versioned = createVersionedConnectorType({ id: ID, versions: [eventsOnly('1.0')] });
+
+      versioned.addVersion(eventsOnly('1.1'));
+
+      expect(versioned.hasVersion('1.1')).toBe(true);
+      expect(versioned.actionType.executor).toBeUndefined();
     });
 
     test('ignores a version that is already present', async () => {
@@ -327,9 +351,80 @@ describe('createVersionedConnectorType', () => {
     });
   });
 
+  describe('sandbox fields', () => {
+    const withSandbox = (version: string, authTypes: string[], hosts: string[]) =>
+      createStubType(version, {
+        sandboxSupportedAuthTypes: authTypes,
+        getSandboxHosts: () => hosts,
+      });
+
+    test('return only what every loaded version declares, in the order of the default version', () => {
+      const versioned = createVersionedConnectorType({
+        id: ID,
+        versions: [
+          withSandbox('1.0', ['a', 'b'], ['one.example', 'two.example']),
+          withSandbox('1.1', ['c', 'b', 'a'], ['three.example', 'two.example']),
+        ],
+      });
+
+      expect(versioned.actionType.sandboxSupportedAuthTypes).toEqual(['b', 'a']);
+      expect(versioned.actionType.getSandboxHosts?.({ config: {} })).toEqual(['two.example']);
+    });
+
+    test('return the values of the version when there is only one', () => {
+      const versioned = createVersionedConnectorType({
+        id: ID,
+        versions: [withSandbox('1.0', ['a', 'b'], ['one.example'])],
+      });
+
+      expect(versioned.actionType.sandboxSupportedAuthTypes).toEqual(['a', 'b']);
+      expect(versioned.actionType.getSandboxHosts?.({ config: {} })).toEqual(['one.example']);
+    });
+
+    test('narrow when a version with fewer hosts is added', () => {
+      const versioned = createVersionedConnectorType({
+        id: ID,
+        versions: [withSandbox('1.0', ['a', 'b'], ['one.example', 'two.example'])],
+      });
+
+      // 2.0 is not the default version, so only the intersection narrows the result.
+      versioned.addVersion(withSandbox('2.0', ['a'], ['two.example']));
+
+      expect(versioned.actionType.sandboxSupportedAuthTypes).toEqual(['a']);
+      expect(versioned.actionType.getSandboxHosts?.({ config: {} })).toEqual(['two.example']);
+    });
+
+    test('count a version without sandbox fields as empty', () => {
+      const versioned = createVersionedConnectorType({
+        id: ID,
+        versions: [
+          withSandbox('1.0', ['a'], ['one.example']),
+          createStubType('1.1', {
+            sandboxSupportedAuthTypes: undefined,
+            getSandboxHosts: undefined,
+          }),
+        ],
+      });
+
+      expect(versioned.actionType.sandboxSupportedAuthTypes).toEqual([]);
+      expect(versioned.actionType.getSandboxHosts?.({ config: {} })).toEqual([]);
+    });
+  });
+
   describe('input checks', () => {
     test('throws without versions', () => {
       expect(() => createVersionedConnectorType({ id: ID, versions: [] })).toThrow();
+    });
+
+    test('throws when the initial versions differ in executability', () => {
+      const eventsOnly = createStubType('1.1', {
+        executor: undefined,
+        validate: { ...createStubType('1.1').type.validate, params: undefined },
+      });
+
+      expect(() =>
+        createVersionedConnectorType({ id: ID, versions: [createStubType('1.0'), eventsOnly] })
+      ).toThrow(/must match the other versions/);
     });
 
     test('throws when a built type has another id', () => {
