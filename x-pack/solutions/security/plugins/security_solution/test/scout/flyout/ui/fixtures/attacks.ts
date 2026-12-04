@@ -164,6 +164,22 @@ export const createAttackForRuleAlerts = async ({
   if (!hit?._id) {
     throw new Error(`Attack "${title}" was not created in space "${spaceId}"`);
   }
+
+  // Link the alerts back to the attack, as a scheduled or ad hoc run does through
+  // `updateAlertsWithAttackIds`. The data generator skips this step, and without it the document
+  // flyout lists no related attacks.
+  await esClient.updateByQuery({
+    index: alertsIndex,
+    conflicts: 'proceed',
+    refresh: true,
+    query: { ids: { values: alertIds } },
+    script: {
+      lang: 'painless',
+      source: "ctx._source['kibana.alert.attack_ids'] = params.attackIds",
+      params: { attackIds: [hit._id] },
+    },
+  });
+
   return {
     id: hit._id,
     index: toAttackAlias(hit._index),
