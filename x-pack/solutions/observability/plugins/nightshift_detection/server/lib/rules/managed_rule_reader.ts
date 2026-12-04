@@ -28,6 +28,7 @@ export const MAX_ROWS = 10_000;
 /** A rule the engine manages, as far as reconciling and reading it needs. */
 export interface ManagedRule {
   id: string;
+  name: string;
   enabled: boolean;
   /** ISO timestamp of the rule's creation. */
   created_at: string;
@@ -79,6 +80,7 @@ export class ManagedRuleReader {
       rules.push(
         ...items.map(({ id, enabled, created_at: createdAt, metadata }) => ({
           id,
+          name: metadata.name,
           enabled,
           created_at: createdAt,
           tags: metadata.tags ?? [],

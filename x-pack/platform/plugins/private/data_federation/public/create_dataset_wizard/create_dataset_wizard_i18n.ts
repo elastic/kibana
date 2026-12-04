@@ -209,6 +209,11 @@ export const createDatasetWizardStrings = {
         'Dataset "{savedName}" was saved, but the datasets list could not be refreshed',
       values: { savedName },
     }),
+  saveNameConflict: (datasetName: string) =>
+    i18n.translate('xpack.dataFederation.createDatasetWizard.saveNameConflict', {
+      defaultMessage: 'A dataset named "{datasetName}" already exists.',
+      values: { datasetName },
+    }),
   backButton: i18n.translate('xpack.dataFederation.createDatasetWizard.backButtonLabel', {
     defaultMessage: 'Back',
   }),

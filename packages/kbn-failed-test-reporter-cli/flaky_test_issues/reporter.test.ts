@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { getOwningTeamsForPath } from '@kbn/code-owners';
 import { ToolingLog } from '@kbn/tooling-log';
 import type {
   GithubApi,
@@ -34,6 +35,20 @@ import {
   githubIssue,
   SUITE_PATH,
 } from './test_fixtures';
+
+// The team registry stays the real one; only the CODEOWNERS lookup is controlled
+jest.mock('@kbn/code-owners', () => ({
+  ...jest.requireActual('@kbn/code-owners'),
+  getOwningTeamsForPath: jest.fn(),
+}));
+
+const getOwningTeamsForPathMock = getOwningTeamsForPath as jest.MockedFunction<
+  typeof getOwningTeamsForPath
+>;
+
+beforeEach(() => {
+  getOwningTeamsForPathMock.mockReset().mockReturnValue([]);
+});
 
 const log = new ToolingLog();
 const CLOSED_SINCE = new Date('2025-09-09T09:04:41.000Z');
@@ -1254,11 +1269,34 @@ describe('reportFlakySuiteIssues', () => {
 });
 
 describe('issueLabels', () => {
-  const report = flakyReport([flakyTest({ owners: ['elastic/kibana-core', 'elastic/nobody'] })]);
+  // As recorded on a release branch, where the file belonged to another team
+  const report = flakyReport([
+    flakyTest({ owners: ['elastic/kibana-presentation', 'elastic/nobody'] }),
+  ]);
   const [suite] = groupIntoSuites(report.flaky);
 
-  it('adds the owning teams labels in the Kibana repository only', () => {
-    expect(issueLabels(suite, 'elastic/kibana')).toEqual(['failed-test', 'Team:Core']);
+  it('adds the labels of the teams that own the file in this checkout', () => {
+    getOwningTeamsForPathMock.mockReturnValue(['elastic/kibana-dashboards', 'elastic/nobody']);
+
+    expect(issueLabels(suite, 'elastic/kibana')).toEqual(['failed-test', 'Team:Dashboards']);
+    expect(getOwningTeamsForPathMock).toHaveBeenCalledWith(SUITE_PATH);
+  });
+
+  it('falls back to the recorded owners for a file without an owner in this checkout', () => {
+    expect(issueLabels(suite, 'elastic/kibana')).toEqual(['failed-test', 'Team:Presentation']);
+  });
+
+  it('falls back to the recorded owners when the path cannot be resolved', () => {
+    getOwningTeamsForPathMock.mockImplementation(() => {
+      throw new Error('Path ../outside.ts is not part of this repository.');
+    });
+
+    expect(issueLabels(suite, 'elastic/kibana')).toEqual(['failed-test', 'Team:Presentation']);
+  });
+
+  it('adds no team label outside the Kibana repository', () => {
+    getOwningTeamsForPathMock.mockReturnValue(['elastic/kibana-dashboards']);
+
     expect(issueLabels(suite, TARGET_REPO)).toEqual(['failed-test']);
   });
 });
