@@ -16,7 +16,11 @@
     ],
     "requiredPlugins": [
       "uiActions",
-      "discover"
+      "discover",
+      "data",
+      "fieldFormats",
+      "fileUpload",
+      "kql"
     ],
     "optionalPlugins": [
       "share",
