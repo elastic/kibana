@@ -7,6 +7,7 @@
 
 import { ByteSizeValue } from '@kbn/config-schema';
 import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
+import { httpServerMock } from '@kbn/core/server/mocks';
 import { WorkflowRepository } from '@kbn/workflows';
 import { isGraphBuildError, WorkflowGraph } from '@kbn/workflows/graph';
 import { mockContextDependencies } from './__mock__/context_dependencies';
@@ -327,7 +328,7 @@ describe('setupDependencies', () => {
   });
 
   describe('secrets', () => {
-    const mockFakeRequest = { headers: {} } as KibanaRequest;
+    const mockFakeRequest = httpServerMock.createKibanaRequest({ spaceId });
     const executionWith = (url: string) => {
       const workflowDefinition = {
         name: 'Test Workflow',

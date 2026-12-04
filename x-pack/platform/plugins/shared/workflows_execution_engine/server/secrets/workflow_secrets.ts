@@ -138,7 +138,10 @@ export const loadWorkflowSecrets = async ({
   secretsStart,
   workflowRepository,
 }: {
-  execution: Pick<EsWorkflowExecution, 'id' | 'workflowId' | 'yaml' | 'workflowDefinition'>;
+  execution: Pick<
+    EsWorkflowExecution,
+    'id' | 'workflowId' | 'spaceId' | 'yaml' | 'workflowDefinition'
+  >;
   request: KibanaRequest;
   /** Undefined when the secrets plugin is not enabled. */
   secretsStart: SecretsPluginStart | undefined;
@@ -156,6 +159,13 @@ export const loadWorkflowSecrets = async ({
   const misuse = describeMisuse({ misplaced, transformed });
   if (misuse.length > 0) {
     throw new WorkflowSecretsError(misuse.join(' '));
+  }
+  // The resolver reads the secrets of the space of the request. A request of another space, or one
+  // that lost its space and fell back to the default one, would read the secrets of that space.
+  if (names.length > 0 && request.spaceId !== execution.spaceId) {
+    throw new WorkflowSecretsError(
+      `This run belongs to the space "${execution.spaceId}", but runs in the space "${request.spaceId}", so it cannot use secrets.`
+    );
   }
   return prepareWorkflowSecrets({
     names,

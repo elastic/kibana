@@ -8,13 +8,12 @@
 import { createHash } from 'crypto';
 import { inspect } from 'util';
 import type { ActionTypeExecutorResult } from '@kbn/actions-plugin/common';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import type { WorkflowYaml } from '@kbn/workflows';
 import { ExecutionStatus } from '@kbn/workflows';
 import { ExecutionError } from '@kbn/workflows/server';
 import { mockContextDependencies } from '../execution_functions/__mock__/context_dependencies';
 import {
-  createFakeKibanaRequest,
   createMockStepExecutionRepository,
   createMockWorkflowExecutionEngineConfig,
 } from '../execution_functions/execution_functions_test_utils';
@@ -127,7 +126,7 @@ const runWorkflowWith = async ({
     signal: new AbortController().signal,
     logger,
     config: createMockWorkflowExecutionEngineConfig(),
-    fakeRequest: createFakeKibanaRequest(),
+    fakeRequest: httpServerMock.createKibanaRequest({ spaceId: SPACE_ID }),
     dependencies: {
       ...dependencies,
       secretsStart: {

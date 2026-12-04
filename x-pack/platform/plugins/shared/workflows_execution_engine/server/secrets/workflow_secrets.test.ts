@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { KibanaRequest } from '@kbn/core/server';
+import { httpServerMock } from '@kbn/core/server/mocks';
 import { SecretsUnavailableError } from '@kbn/secrets';
 import type { SecretsPluginStart, SecretsResolver } from '@kbn/secrets-plugin/server';
 import type { WorkflowYaml } from '@kbn/workflows';
@@ -120,15 +120,17 @@ describe('prepareWorkflowSecrets', () => {
 });
 
 describe('loadWorkflowSecrets', () => {
-  const request = { headers: {} } as KibanaRequest;
+  const request = httpServerMock.createKibanaRequest({ spaceId: 'space-1' });
   const workflowRepository = { isGlobalWorkflowRealtime: jest.fn(async () => false) };
 
   const load = ({
     steps,
     secretsStart,
+    spaceId = 'space-1',
   }: {
     steps: WorkflowYaml['steps'];
     secretsStart?: SecretsPluginStart;
+    spaceId?: string;
   }) => {
     const workflowDefinition: WorkflowYaml = {
       version: '1',
@@ -141,6 +143,7 @@ describe('loadWorkflowSecrets', () => {
       execution: {
         id: 'run-1',
         workflowId: 'workflow-1',
+        spaceId,
         yaml: JSON.stringify(workflowDefinition),
         workflowDefinition,
       },
@@ -217,5 +220,22 @@ describe('loadWorkflowSecrets', () => {
     await expect(
       load({ steps: [step, httpStep('{{ secrets.b | upcase }}')], secretsStart: undefined })
     ).rejects.toThrow(/inputs of http steps.*as they are/);
+  });
+
+  it('refuses to read secrets for a request of another space than the run', async () => {
+    const secretsStart = startOf(resolverOf({}));
+
+    await expect(
+      load({ steps: [httpStep('{{ secrets.token }}')], secretsStart, spaceId: 'space-2' })
+    ).rejects.toThrow(
+      'This run belongs to the space "space-2", but runs in the space "space-1", so it cannot use secrets.'
+    );
+    expect(secretsStart.getResolver).not.toHaveBeenCalled();
+  });
+
+  it('does not check the space of a run without secrets', async () => {
+    await expect(
+      load({ steps: [httpStep('https://x')], secretsStart: undefined, spaceId: 'space-2' })
+    ).resolves.toBe(undefined);
   });
 });
