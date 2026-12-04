@@ -112,6 +112,33 @@ describe('LensWrapper', () => {
       );
     });
 
+    it('forwards the XY overlay provider switches to EmbeddableComponent', () => {
+      const xyOverlayProviders = { 'metricsExemplars.exemplars': false };
+      render(
+        <EuiThemeProvider>
+          <LensWrapper {...defaultProps} xyOverlayProviders={xyOverlayProviders} />
+        </EuiThemeProvider>
+      );
+
+      expect(mockEmbeddableComponent).toHaveBeenCalledWith(
+        expect.objectContaining({ xyOverlayProviders }),
+        expect.anything()
+      );
+    });
+
+    it('leaves the XY overlay provider switches out when none are given', () => {
+      render(
+        <EuiThemeProvider>
+          <LensWrapper {...defaultProps} />
+        </EuiThemeProvider>
+      );
+
+      expect(mockEmbeddableComponent).toHaveBeenCalledWith(
+        expect.objectContaining({ xyOverlayProviders: undefined }),
+        expect.anything()
+      );
+    });
+
     it('passes titleHighlight when undefined', () => {
       render(
         <EuiThemeProvider>

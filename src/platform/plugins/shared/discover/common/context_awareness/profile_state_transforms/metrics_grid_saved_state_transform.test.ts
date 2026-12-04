@@ -40,6 +40,7 @@ describe('METRICS_GRID_SAVED_STATE_TRANSFORM', () => {
       gaugeAggregation: 'min',
       histogramPercentile: 'p50',
       histogramVisualization: 'lnsHeatmap',
+      showExemplars: false,
       dimensions: ['host.name'],
       searchTerm: 'bytes',
       gridSortField: 'recency',
@@ -51,6 +52,7 @@ describe('METRICS_GRID_SAVED_STATE_TRANSFORM', () => {
         gaugeAggregation: 'min',
         histogramPercentile: 'p50',
         histogramVisualization: 'lnsHeatmap',
+        showExemplars: false,
         dimensions: ['host.name'],
         searchTerm: 'bytes',
         sortField: 'recency',
@@ -75,6 +77,7 @@ describe('METRICS_GRID_SAVED_STATE_TRANSFORM', () => {
         gaugeAggregation: 'min',
         histogramPercentile: 'p50',
         histogramVisualization: 'lnsHeatmap',
+        showExemplars: false,
         dimensions: ['host.name'],
         searchTerm: 'bytes',
         sortField: 'alphabetically',
@@ -137,6 +140,36 @@ describe('METRICS_GRID_SAVED_STATE_TRANSFORM', () => {
     });
   });
 
+  it('saves and restores the exemplars setting', () => {
+    const registry = createRegistry();
+    const savedState = registry.toSavedState(DiscoverTabType.Metrics, {
+      metricsState: { showExemplars: true },
+    });
+
+    expect(savedState).toMatchObject({ showExemplars: true });
+    expect(registry.fromSavedState(savedState).metricsState).toMatchObject({
+      showExemplars: true,
+    });
+  });
+
+  it('restores the default exemplars setting when a saved session predates it', () => {
+    const registry = createRegistry();
+    const currentState = { metricsState: { showExemplars: true as const } };
+    const restored = registry.fromSavedState({
+      type: DiscoverTabType.Metrics,
+      counterAggregation: 'sum',
+      gaugeAggregation: 'avg',
+      histogramPercentile: 'p95',
+      dimensions: [],
+      searchTerm: '',
+    });
+
+    expect(restored.metricsState).toMatchObject({ showExemplars: false });
+    expect(registry.mergeState(currentState, restored).metricsState).toMatchObject({
+      showExemplars: false,
+    });
+  });
+
   it('expands grid setting defaults when saving', () => {
     expect(createRegistry().toSavedState(DiscoverTabType.Metrics, {})).toEqual({
       type: DiscoverTabType.Metrics,
@@ -144,6 +177,7 @@ describe('METRICS_GRID_SAVED_STATE_TRANSFORM', () => {
       gaugeAggregation: 'avg',
       histogramPercentile: 'p95',
       histogramVisualization: 'lnsHeatmap',
+      showExemplars: false,
       dimensions: [],
       searchTerm: '',
       gridSortField: 'alphabetically',

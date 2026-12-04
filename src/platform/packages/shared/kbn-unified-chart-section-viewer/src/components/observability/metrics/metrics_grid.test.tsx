@@ -1164,6 +1164,7 @@ describe('MetricsGrid', () => {
             gaugeAggregation: 'avg',
             histogramPercentile: 'p90',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: [],
             searchTerm: '',
           }}
@@ -1183,6 +1184,7 @@ describe('MetricsGrid', () => {
             gaugeAggregation: 'avg',
             histogramPercentile: 'p95',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: [],
             searchTerm: '',
           }}
@@ -1205,6 +1207,7 @@ describe('MetricsGrid', () => {
             gaugeAggregation: 'avg',
             histogramPercentile: 'p90',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: [],
             searchTerm: '',
           }}
@@ -1220,6 +1223,7 @@ describe('MetricsGrid', () => {
             gaugeAggregation: 'avg',
             histogramPercentile: 'p90',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: [],
             searchTerm: '',
           },
@@ -1296,6 +1300,7 @@ describe('MetricsGrid', () => {
     const distributionGridSettings = {
       ...METRICS_GRID_SETTINGS_DEFAULTS,
       histogramVisualization: 'lnsHeatmap' as const,
+      showExemplars: false,
     };
 
     const renderMetricsGridWithHistDistributions = (props: Partial<MetricsGridProps> = {}) =>
@@ -1326,6 +1331,7 @@ describe('MetricsGrid', () => {
             gaugeAggregation: 'avg',
             histogramPercentile: 'p95',
             histogramVisualization: 'lnsXY',
+            showExemplars: false,
             dimensions: [],
             searchTerm: '',
           }}

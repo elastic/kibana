@@ -38,6 +38,9 @@ export const toStoredTabTypeState = (
         ...(apiTabTypeState.grid_sort_direction !== undefined && {
           gridSortDirection: apiTabTypeState.grid_sort_direction,
         }),
+        ...(apiTabTypeState.show_exemplars !== undefined && {
+          showExemplars: apiTabTypeState.show_exemplars,
+        }),
       };
   }
 };
@@ -66,6 +69,9 @@ export const fromStoredTabTypeState = (
         }),
         ...(tabTypeState.gridSortDirection !== undefined && {
           grid_sort_direction: tabTypeState.gridSortDirection,
+        }),
+        ...(tabTypeState.showExemplars !== undefined && {
+          show_exemplars: tabTypeState.showExemplars,
         }),
       };
   }

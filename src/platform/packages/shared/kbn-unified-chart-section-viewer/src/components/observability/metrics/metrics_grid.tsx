@@ -13,10 +13,12 @@ import { EuiFlexGrid, EuiFlexItem, useEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
 import type { EmbeddableComponentProps } from '@kbn/lens-plugin/public';
+import type { LensXYOverlayProvidersConfig } from '@kbn/lens-common';
 import { ACTION_INSPECT_PANEL, type QuickActionIds } from '@kbn/embeddable-plugin/public';
 import {
   DiscoverFlyouts,
   dismissAllFlyoutsExceptFor,
+  EXEMPLARS_OVERLAY_PROVIDER_ID,
   type MetricsGridSettings,
 } from '@kbn/discover-utils';
 import { getFieldSearchMatchingHighlight } from '@kbn/field-utils';
@@ -79,6 +81,9 @@ const METRICS_QUICK_ACTION_IDS: QuickActionIds = [
   ACTION_VIEW_DETAILS,
   ACTION_COPY_TO_DASHBOARD,
 ];
+
+// Only an explicit `false` turns a provider off; leaving it out lets the provider's own rules decide.
+const HIDE_EXEMPLARS: LensXYOverlayProvidersConfig = { [EXEMPLARS_OVERLAY_PROVIDER_ID]: false };
 
 export type MetricsGridProps = Pick<
   UnifiedMetricsGridProps,
@@ -370,6 +375,7 @@ const ChartItem = React.memo(
       [euiTheme.colors.vis]
     );
     const color = useMemo(() => colorPalette[index % colorPalette.length], [index, colorPalette]);
+    const xyOverlayProviders = gridSettings.showExemplars ? undefined : HIDE_EXEMPLARS;
 
     const recordExploredMetric = useCallback<React.MouseEventHandler<HTMLDivElement>>(
       (event) => {
@@ -526,6 +532,7 @@ const ChartItem = React.memo(
           quickActionIds={METRICS_QUICK_ACTION_IDS}
           userMessages={userMessages}
           profileId={profileId}
+          xyOverlayProviders={xyOverlayProviders}
         />
       </A11yGridCell>
     );
