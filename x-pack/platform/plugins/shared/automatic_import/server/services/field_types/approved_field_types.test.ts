@@ -95,24 +95,32 @@ describe('pinApprovedFieldTypes', () => {
     expect(fieldMapping).toEqual([field('event.severity', 'long', true), field('label', 'long')]);
   });
 
-  it('only reports approved fields whose values the saved pipeline could store', () => {
+  it('reports approved fields only when an edit breaks values that used to fit', () => {
     const { errors } = pinApprovedFieldTypes(
-      [field('source.ip', 'ip', true), field('event.severity', 'long', true)],
+      [
+        field('source.ip', 'ip', true),
+        field('destination.ip', 'ip', true),
+        field('event.severity', 'long', true),
+      ],
       new Map([
         ['source.ip', 'ip'],
+        ['destination.ip', 'ip'],
         ['event.severity', 'long'],
       ]),
       [
-        { source: { ip: '2001:::1' }, event: { severity: 'abc' } },
-        { source: { ip: '10.0.0.1' }, event: { severity: 3 } },
+        { source: { ip: 'bad' }, destination: { ip: 'bad' }, event: { severity: 'abc' } },
+        { source: { ip: '10.0.0.1' }, destination: { ip: 'bad' }, event: { severity: 3 } },
       ],
       [
-        { source: { ip: '2001:::1' }, event: { severity: 2 } },
-        { source: { ip: '10.0.0.1' }, event: { severity: 3 } },
+        { source: { ip: 'bad' }, destination: { ip: 'bad' }, event: { severity: 2 } },
+        { source: { ip: '10.0.0.1' }, destination: { ip: '10.0.0.1' }, event: { severity: 3 } },
       ]
     );
 
-    expect(errors.map(({ name }) => name)).toEqual(['event.severity']);
+    expect(errors).toEqual([
+      expect.objectContaining({ name: 'destination.ip', failing_documents: 2, total_documents: 2 }),
+      expect.objectContaining({ name: 'event.severity', failing_documents: 1, total_documents: 2 }),
+    ]);
   });
 
   it('reports approved fields that became objects or whose parent became a value', () => {

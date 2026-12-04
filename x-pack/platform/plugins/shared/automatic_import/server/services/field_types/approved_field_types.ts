@@ -79,8 +79,9 @@ export const findRemovedApprovedFields = (
 
 /**
  * Keeps approved fields at their approved type. A field that became an object, or whose values
- * can't be stored as the approved type, is reported. Values the saved pipeline's output already
- * couldn't store aren't reported, so they don't block unrelated edits.
+ * can't be stored as the approved type, is reported. Samples that the saved pipeline's output
+ * already couldn't store aren't counted against an edit, so they don't block unrelated edits.
+ * `savedDocuments` holds that output for the same samples, in the same order as `documents`.
  */
 export const pinApprovedFieldTypes = (
   fieldMapping: FieldMappingEntry[],
@@ -91,17 +92,24 @@ export const pinApprovedFieldTypes = (
   const errors: FieldTypeError[] = findStructureConflicts(fieldMapping, approvedTypes).map(
     (name) => ({ name, issue: 'approved_field_locked', approved_type: approvedTypes.get(name) })
   );
-  const getStatus = (name: string, type: string, docs: SampleDocument[]) =>
-    getFieldTypeCompatibility(
-      type,
-      docs.map((document) => (document ? getFieldValue(document, name) : undefined))
-    );
+  const getValues = (name: string, docs: SampleDocument[]) =>
+    docs.map((document) => (document ? getFieldValue(document, name) : undefined));
+  const fails = (type: string, values: unknown[]) =>
+    getFieldTypeCompatibility(type, values).status === 'certain_failure';
   const checkValues = (name: string, type: string, approvedType: string) => {
-    const { status, issue, failingDocuments, totalDocuments } = getStatus(name, type, documents);
-    if (
-      status === 'certain_failure' &&
-      getStatus(name, type, savedDocuments).status !== 'certain_failure'
-    ) {
+    const values = getValues(name, documents);
+    const { status, issue, failingDocuments, totalDocuments } = getFieldTypeCompatibility(
+      type,
+      values
+    );
+    if (status !== 'certain_failure') return;
+    const savedValues = getValues(name, savedDocuments);
+    // Differing constant values are a problem across samples, not in any one of them.
+    const isNewFailure =
+      issue === 'multiple_constant_values'
+        ? !fails(type, savedValues)
+        : values.some((value, index) => fails(type, [value]) && !fails(type, [savedValues[index]]));
+    if (isNewFailure) {
       errors.push({
         name,
         issue,

@@ -980,6 +980,10 @@ describe('AutomaticImportService data stream edits', () => {
     it('falls back to the current field types for data streams approved before they were stored', async () => {
       approve();
       setMapping([{ name: 'label', type: 'long', is_ecs: false }]);
+      // The saved pipeline stored `label` as a number; the edit no longer does.
+      (dataStreamAttributes.result as Doc).ingest_pipeline = {
+        processors: [USER_PROCESSOR, { set: { field: 'label', value: 5 } }],
+      };
 
       expect(await applyEdits()).toEqual(
         failure({
@@ -992,17 +996,22 @@ describe('AutomaticImportService data stream edits', () => {
       );
     });
 
-    it('reports approved fields whose values no longer fit only if the saved pipeline could store them', async () => {
+    it('blocks saves only when an edit breaks approved field values that used to fit', async () => {
       approve([{ name: 'label', type: 'long' }]);
-      // The saved pipeline's output already couldn't store `label` as long.
-      (dataStreamAttributes.result as Doc).pipeline_docs = [{ _source: { label: 'x' } }];
 
+      // The saved pipeline already can't store `label` as long, so the edit doesn't make it worse.
       expect(await applyEdits({ processors: EDITED_PROCESSORS })).toEqual(
         expect.objectContaining({ status: 'saved' })
       );
+      expect(esClient.ingest.simulate).toHaveBeenCalledWith(
+        expect.objectContaining({ pipeline: { processors: [USER_PROCESSOR] } }),
+        expect.anything()
+      );
 
       savedObjectService.updateDataStreamSavedObjectAttributes.mockClear();
-      (dataStreamAttributes.result as Doc).pipeline_docs = [{ doc: { _source: { label: 5 } } }];
+      (dataStreamAttributes.result as Doc).ingest_pipeline = {
+        processors: [USER_PROCESSOR, { set: { field: 'label', value: 5 } }],
+      };
 
       expect(await applyEdits({ processors: EDITED_PROCESSORS })).toEqual(
         failure({
@@ -1233,6 +1242,10 @@ describe('AutomaticImportService data stream edits', () => {
       });
 
       it('still rejects approved type changes when acknowledged', async () => {
+        // The saved pipeline stored `code` as a number; the edit no longer does.
+        (dataStreamAttributes.result as Doc).ingest_pipeline = {
+          processors: [USER_PROCESSOR, { set: { field: 'code', value: 1 } }],
+        };
         parsedSamples = parsedSamples.map((sample) => ({ ...sample, code: 'not a number' }));
 
         expect(await applyEdits({ acknowledgeBreakingChanges: true })).toEqual(

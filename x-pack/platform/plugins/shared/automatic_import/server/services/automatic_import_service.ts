@@ -1148,6 +1148,7 @@ export class AutomaticImportService {
       savedOverrides,
       isApproved,
       approvedFieldTypes,
+      savedPipeline,
     }: LoadedDataStream,
     { basePipeline, baseResponse }: CheckedPipeline
   ): Promise<BuiltFieldTypes | { fieldErrors: FieldTypeError[] }> {
@@ -1221,13 +1222,23 @@ export class AutomaticImportService {
       edited.overrides,
       [...draft.reverted, ...edited.reverted]
     );
-    const savedDocuments = (attributes.result?.pipeline_docs ?? []).map(unwrapPipelineDoc);
-    const pinned = pinApprovedFieldTypes(
-      overriddenMapping,
-      approvedTypes,
-      baseDocuments,
-      savedDocuments
-    );
+    // Only run the saved pipeline when an approved field has values its type can't store.
+    const strictPinned = pinApprovedFieldTypes(overriddenMapping, approvedTypes, baseDocuments);
+    const pinned = strictPinned.errors.some(({ issue }) => issue !== 'approved_field_locked')
+      ? pinApprovedFieldTypes(
+          overriddenMapping,
+          approvedTypes,
+          baseDocuments,
+          await this.getSavedBaseDocuments({
+            esClient,
+            abortSignal,
+            samples,
+            basePipeline,
+            baseDocuments,
+            savedPipeline,
+          })
+        )
+      : strictPinned;
     const ruleErrors = [...collectRuleErrors(edited.overrides, baseDocuments), ...pinned.errors];
     if (ruleErrors.length > 0) return { fieldErrors: ruleErrors };
 
@@ -1573,6 +1584,37 @@ export class AutomaticImportService {
   }
 
   /** Runs the pipeline over the samples as the current user. */
+  /**
+   * The saved pipeline's output for the samples, without its generated processors, one entry per
+   * sample. Returns none if the saved pipeline can't run, so no sample counts as already failing.
+   */
+  private async getSavedBaseDocuments({
+    esClient,
+    abortSignal,
+    samples,
+    basePipeline,
+    baseDocuments,
+    savedPipeline,
+  }: {
+    esClient: ElasticsearchClient;
+    abortSignal?: AbortSignal;
+    samples: string[];
+    basePipeline: Pipeline;
+    baseDocuments: Array<Record<string, unknown> | undefined>;
+    savedPipeline: Pipeline;
+  }): Promise<Array<Record<string, unknown> | undefined>> {
+    const savedBasePipeline = stripFieldTypeProcessors(savedPipeline);
+    if (isEqual(savedBasePipeline, basePipeline)) return baseDocuments;
+    try {
+      return getSimulatedDocuments(
+        await this.simulatePipeline(esClient, savedBasePipeline, samples, abortSignal)
+      );
+    } catch (error) {
+      this.logger.debug(`Saved ingest pipeline could not be simulated: ${error}`);
+      return [];
+    }
+  }
+
   private async simulatePipeline(
     esClient: ElasticsearchClient,
     pipeline: Pipeline,
