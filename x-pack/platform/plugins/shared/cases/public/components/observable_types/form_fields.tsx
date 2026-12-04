@@ -13,9 +13,10 @@ import * as i18n from './translations';
 
 interface FormFieldsProps {
   isSubmitting?: boolean;
+  showValuePattern?: boolean;
 }
 
-const FormFieldsComponent: React.FC<FormFieldsProps> = ({ isSubmitting }) => {
+const FormFieldsComponent: React.FC<FormFieldsProps> = ({ isSubmitting, showValuePattern = true }) => {
   const labelFieldProps = useMemo(
     () => ({
       euiFieldProps: {
@@ -46,7 +47,9 @@ const FormFieldsComponent: React.FC<FormFieldsProps> = ({ isSubmitting }) => {
     <>
       <UseField path="key" component={HiddenField} />
       <UseField path="label" component={TextField} componentProps={labelFieldProps} />
-      <UseField path="valuePattern" component={TextField} componentProps={valuePatternProps} />
+      {showValuePattern && (
+        <UseField path="valuePattern" component={TextField} componentProps={valuePatternProps} />
+      )}
     </>
   );
 };

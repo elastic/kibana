@@ -375,7 +375,9 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
         version: configurationVersion,
         closureType,
         observableTypes: toObservableTypes(rows),
-        observableTypeSettings: toObservableTypeSettings(rows),
+        ...(isExtractObservablesEnabled && {
+          observableTypeSettings: toObservableTypeSettings(rows),
+        }),
         workflowTags,
         customFields,
         templates,
@@ -384,6 +386,7 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
       onCloseObservableTypesFlyout();
     },
     [
+      isExtractObservablesEnabled,
       observableTypes,
       observableTypeSettings,
       persistCaseConfigure,
@@ -406,13 +409,16 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
         customFields,
         templates,
         observableTypes: toObservableTypes(rows),
-        observableTypeSettings: toObservableTypeSettings(rows),
+        ...(isExtractObservablesEnabled && {
+          observableTypeSettings: toObservableTypeSettings(rows),
+        }),
         workflowTags,
         id: configurationId,
         version: configurationVersion,
       });
     },
     [
+      isExtractObservablesEnabled,
       connector,
       closureType,
       customFields,
@@ -461,7 +467,11 @@ export const useConfigureCasesController = <ExtraFlyoutType extends string = nev
         )}
       >
         {({ onChange }) => (
-          <ObservableTypesForm onChange={onChange} initialValue={observableTypeToEdit} />
+          <ObservableTypesForm
+            onChange={onChange}
+            initialValue={observableTypeToEdit}
+            showValuePattern={isExtractObservablesEnabled}
+          />
         )}
       </CommonFlyout>
     ) : null;

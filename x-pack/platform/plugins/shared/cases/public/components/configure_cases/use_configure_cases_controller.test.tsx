@@ -128,6 +128,30 @@ describe('useConfigureCasesController', () => {
     expect(request).not.toHaveProperty('observableTypeSettings');
   });
 
+  describe('an owner that cannot auto-extract observables', () => {
+    const CasesOwnerWrapper = ({ children }: { children: React.ReactNode }) => (
+      <TestProviders owner={['cases']}>{children}</TestProviders>
+    );
+
+    it('does not send the settings when the user saves the rows', () => {
+      const { result } = renderHook(() => useConfigureCasesController(), {
+        wrapper: CasesOwnerWrapper,
+      });
+      const rows = toObservableTypeRows({
+        observableTypes: [customType],
+        observableTypeSettings: storedSettings,
+      });
+
+      act(() => {
+        result.current.onSaveObservableTypeRows(rows);
+      });
+
+      const [[request]] = persistCaseConfigure.mock.calls;
+      expect(request.observableTypes).toEqual([customType]);
+      expect(request).not.toHaveProperty('observableTypeSettings');
+    });
+  });
+
   describe('the add and edit flyout', () => {
     const storedCustomSettings = {
       key: 'employee-id',
@@ -197,6 +221,22 @@ describe('useConfigureCasesController', () => {
           observableTypeSettings: [...storedSettings, storedCustomSettings],
         })
       );
+    });
+
+    it('hides the pattern input and does not send the settings for an owner that cannot auto-extract', async () => {
+      renderWithTestingProviders(<Harness />, { wrapperProps: { owner: ['cases'] } });
+
+      await userEvent.click(screen.getByTestId('edit-type'));
+      const labelInput = await screen.findByTestId('observable-type-label-input');
+      expect(screen.queryByTestId('observable-type-value-pattern-input')).not.toBeInTheDocument();
+      await userEvent.clear(labelInput);
+      await userEvent.type(labelInput, 'Employee number');
+      await userEvent.click(screen.getByTestId('common-flyout-save'));
+
+      await waitFor(() => expect(persistCaseConfigure).toHaveBeenCalledTimes(1));
+      const [[request]] = persistCaseConfigure.mock.calls;
+      expect(request.observableTypes).toEqual([{ key: 'employee-id', label: 'Employee number' }]);
+      expect(request).not.toHaveProperty('observableTypeSettings');
     });
 
     it('stores the pattern of a new custom type next to the existing settings', async () => {
