@@ -22,6 +22,7 @@ import { lensPluginMock } from '@kbn/lens-plugin/public/mocks';
 import { uiActionsPluginMock } from '@kbn/ui-actions-plugin/public/mocks';
 import type { RuleFormServices } from '../../form/contexts/rule_form_context';
 import type { FormValues, RuleQuery, RuleRecovery } from '../../form/types';
+import { parseReasonTemplate } from '../../form/fields/parse_reason_template';
 import { createTestQueryClient } from '../../test_utils';
 import { ComposeDiscoverFlyout } from './compose_discover_flyout';
 import type { ComposeDiscoverFlyoutProps } from './compose_discover_flyout';
@@ -1429,6 +1430,60 @@ describe('ComposeDiscoverFlyout', () => {
 
       await waitFor(() => {
         expect(onCreateRule).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    describe('reason template', () => {
+      const getParseError = (template: string): string => {
+        const parsed = parseReasonTemplate(template);
+        if (parsed.valid) {
+          throw new Error('Expected the template not to parse');
+        }
+        return parsed.message;
+      };
+
+      const saveYamlWithReason = async (template: string, onCreateRule = jest.fn()) => {
+        mockParseYamlToFormValues = () => ({
+          values: { ...validSplitYamlValues, reason: { template } },
+          error: null,
+        });
+        renderFlyout({ onCreateRule, initialQuery: 'FROM logs-* | WHERE count > 100' });
+        clickEditMode('yaml');
+
+        await act(async () => {
+          fireEvent.click(screen.getByTestId('composeDiscoverYamlSubmit'));
+        });
+        return onCreateRule;
+      };
+
+      it('saves a reason template that parses', async () => {
+        const onCreateRule = await saveYamlWithReason('CPU on {{ data.host.name }}');
+
+        await waitFor(() => {
+          expect(onCreateRule).toHaveBeenCalledTimes(1);
+        });
+        expect(screen.queryByTestId('ruleV2FlyoutYamlReasonError')).not.toBeInTheDocument();
+      });
+
+      it.each([
+        ['an unclosed expression', 'CPU on {{ data.host'],
+        ['an unknown filter', '{{ data.cpu | upcasee }}'],
+      ])('does not save %s and shows what the parser reports', async (_name, template) => {
+        const onCreateRule = await saveYamlWithReason(template);
+
+        expect(onCreateRule).not.toHaveBeenCalled();
+        expect(screen.getByTestId('ruleV2FlyoutYamlReasonError')).toHaveTextContent(
+          getParseError(template)
+        );
+      });
+
+      it('clears the error when the YAML changes', async () => {
+        await saveYamlWithReason('CPU on {{ data.host');
+        expect(screen.getByTestId('ruleV2FlyoutYamlReasonError')).toBeInTheDocument();
+
+        fireEvent.click(screen.getByTestId('mockMakeYamlDirty'));
+
+        expect(screen.queryByTestId('ruleV2FlyoutYamlReasonError')).not.toBeInTheDocument();
       });
     });
   });

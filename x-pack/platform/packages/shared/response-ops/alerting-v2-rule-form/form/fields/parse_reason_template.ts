@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { createWorkflowLiquidEngine } from '@kbn/workflows';
 
 type LiquidEngine = ReturnType<typeof createWorkflowLiquidEngine>;
@@ -59,3 +60,11 @@ export const parseReasonTemplate = (template: string): ReasonTemplateParseResult
     };
   }
 };
+
+/** Tells the user what to do about a parse error and keeps the engine message as the detail. */
+export const formatReasonTemplateError = (message: string): string =>
+  i18n.translate('xpack.alertingV2.ruleForm.reasonInvalidTemplateError', {
+    defaultMessage:
+      'The reason template has a syntax error. Fix it and save again. Details: {message}',
+    values: { message },
+  });

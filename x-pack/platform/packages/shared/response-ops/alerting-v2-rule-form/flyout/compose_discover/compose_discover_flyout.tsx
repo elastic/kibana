@@ -44,6 +44,10 @@ import {
   isNonRepresentableFormState,
 } from '../../form/utils/is_non_representable';
 import { DEFAULT_NO_DATA_STRATEGY } from '../../form/fields/no_data_strategy_select';
+import {
+  formatReasonTemplateError,
+  parseReasonTemplate,
+} from '../../form/fields/parse_reason_template';
 import { ComposeDiscoverFooter } from './compose_discover_footer';
 import { ComposeDiscoverForm, getSteps } from './compose_discover_form';
 import {
@@ -83,6 +87,10 @@ import {
 import { useSandboxEditorMounts } from './use_sandbox_editor_mounts';
 import { getTimeFieldResolutionQuery } from './get_time_field_resolution_query';
 import { useResolveTimeField } from './use_resolve_time_field';
+
+const VALIDATION_ERRORS_TITLE = i18n.translate('xpack.alertingV2.ruleForm.validationErrors.title', {
+  defaultMessage: 'Resolve issues before saving',
+});
 
 const LazyYamlRuleForm = React.lazy(() =>
   import('../../form/yaml_rule_form').then((m) => ({ default: m.YamlRuleForm }))
@@ -1040,6 +1048,9 @@ export function ComposeDiscoverFlyout({
   // Reflects Monaco markers set by the YAML editor's schema validator. Used to
   // disable the Save button while the buffer is invalid.
   const [yamlHasErrors, setYamlHasErrors] = useState(false);
+  // The reason template is only checked when the user saves, so its error is shown next to the
+  // editor instead of as a marker, and cleared as soon as the YAML changes.
+  const [yamlReasonError, setYamlReasonError] = useState<string | null>(null);
 
   /*
    * Debounced (~300 ms) lenient parse that pushes every YAML keystroke into RHF
@@ -1055,6 +1066,7 @@ export function ComposeDiscoverFlyout({
   const handleSetYamlText = useCallback(
     (yaml: string) => {
       setYamlText(yaml);
+      setYamlReasonError(null);
       runYamlParse(yaml);
     },
     [runYamlParse]
@@ -1070,6 +1082,7 @@ export function ComposeDiscoverFlyout({
 
   const handleToggleYamlMode = useCallback(
     (enabled: boolean) => {
+      setYamlReasonError(null);
       if (enabled) {
         manualSplitUncommittedRef.current = false;
         if (isDirtyRef.current) {
@@ -1209,6 +1222,14 @@ export function ComposeDiscoverFlyout({
       // markers; abort submission so we don't post stale RHF state to the API.
       return;
     }
+    // The form field checks the template when it is mounted, but it is not in YAML mode.
+    const template = result.values.reason?.template;
+    const parsedReason = template === undefined ? undefined : parseReasonTemplate(template);
+    if (parsedReason && !parsedReason.valid) {
+      setYamlReasonError(parsedReason.message);
+      return;
+    }
+    setYamlReasonError(null);
     applyYamlValuesToFormAndSandbox(result.values);
     // No syncSandbox() here: draft is temporarily stale after methods.reset(), but
     // we're about to submit. On success the flyout closes; on failure the user is still
@@ -1284,9 +1305,7 @@ export function ComposeDiscoverFlyout({
         color="danger"
         iconType="warning"
         data-test-subj="ruleV2FlyoutValidationErrors"
-        title={i18n.translate('xpack.alertingV2.ruleForm.validationErrors.title', {
-          defaultMessage: 'Resolve issues before saving',
-        })}
+        title={VALIDATION_ERRORS_TITLE}
       >
         <p>
           <FormattedMessage
@@ -1607,6 +1626,20 @@ export function ComposeDiscoverFlyout({
               {uiState.yamlMode ? (
                 <>
                   {validationCallout}
+                  {yamlReasonError ? (
+                    <>
+                      <EuiCallOut
+                        announceOnMount
+                        color="danger"
+                        iconType="warning"
+                        data-test-subj="ruleV2FlyoutYamlReasonError"
+                        title={VALIDATION_ERRORS_TITLE}
+                      >
+                        <p>{formatReasonTemplateError(yamlReasonError)}</p>
+                      </EuiCallOut>
+                      <EuiSpacer size="m" />
+                    </>
+                  ) : null}
                   <React.Suspense fallback={null}>
                     <LazyYamlRuleForm
                       services={baseServices}
