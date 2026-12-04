@@ -7,6 +7,7 @@
 
 import Path from 'path';
 import { symptomTreeId } from '@kbn/nightshift-decision-trees';
+import { internalTools } from '@kbn/agent-builder-common';
 import {
   WIKI_ENTITY_TYPE_BUCKETS,
   WIKI_ENTITY_TYPES,
@@ -22,7 +23,6 @@ import {
 import { MEMORY_WORKSPACE_ROOT } from '../memory/materialize';
 import { isCanonicalMemoryId, slugFromMemoryId, toMemoryKiId } from '../memory/page_store';
 import { SANDBOX_BASH_TOOL_ID } from '../tools/sandbox_bash/tool';
-import { internalTools } from '@kbn/agent-builder-common';
 import { SANDBOX_VIEW_FILE_TOOL_ID } from '../tools/sandbox_bash/view_file_tool';
 import {
   stepsFromRound,

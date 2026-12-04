@@ -162,7 +162,10 @@ describe('list_files', () => {
 
     const tool = createListFilesTool({ filesystemService: service });
 
-    const wsOut = (await tool.handler({ path: '/workspace', depth: 1 }, {} as never)) as StandardReturn;
+    const wsOut = (await tool.handler(
+      { path: '/workspace', depth: 1 },
+      {} as never
+    )) as StandardReturn;
     expect(wsOut.results[0].data.entries).toEqual([
       { name: 'connectors.md', type: 'file' },
       { name: 'wiki', type: 'directory' },
@@ -171,7 +174,10 @@ describe('list_files', () => {
       toolCallId: undefined,
     });
 
-    const tcOut = (await tool.handler({ path: '/tool_calls', depth: 1 }, {} as never)) as StandardReturn;
+    const tcOut = (await tool.handler(
+      { path: '/tool_calls', depth: 1 },
+      {} as never
+    )) as StandardReturn;
     expect(tcOut.results[0].data.entries).toEqual([{ name: 'slack_1', type: 'directory' }]);
 
     const rootOut = (await tool.handler({ path: '/', depth: 1 }, {} as never)) as StandardReturn;

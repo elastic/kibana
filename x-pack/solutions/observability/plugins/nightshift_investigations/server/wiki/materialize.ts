@@ -6,6 +6,7 @@
  */
 
 import type { Logger } from '@kbn/core/server';
+import { internalTools } from '@kbn/agent-builder-common';
 import type { AuditedSandboxSession } from '../sandbox_audit';
 import {
   WIKI_ENTITY_TYPE_BUCKETS,
@@ -15,7 +16,6 @@ import {
   type WikiPageSummary,
 } from '../../common/wiki';
 import type { WikiTelemetry } from '../telemetry';
-import { internalTools } from '@kbn/agent-builder-common';
 import type { WikiPageStore } from './page_store';
 
 export const WIKI_WORKSPACE_ROOT = '/workspace/wiki';

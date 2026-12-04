@@ -55,9 +55,7 @@ export const buildDirectoryTree = (
       let node = currentMap.get(name);
       if (!node) {
         const isDir = !isLast || entry.is_dir;
-        node = isDir
-          ? { name, type: 'directory', childrenMap: new Map() }
-          : { name, type: 'file' };
+        node = isDir ? { name, type: 'directory', childrenMap: new Map() } : { name, type: 'file' };
         currentMap.set(name, node);
       } else if ((!isLast || entry.is_dir) && node.type !== 'directory') {
         node.type = 'directory';

@@ -7,8 +7,8 @@
 
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { AgentTypeDefinition } from '@kbn/agent-builder-server/agents';
-import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
 import { internalTools } from '@kbn/agent-builder-common';
+import { SLACK_READ_TOOL_ID } from '../../tools/slack_read/tool';
 import { SANDBOX_BASH_TOOL_ID } from '../../tools/sandbox_bash/tool';
 import { NIGHTSHIFT_ASSISTANT_AGENT_ID } from '../../../common';
 import type { NightshiftAgentTypeOptions } from '../investigation';

@@ -12,9 +12,9 @@ import {
   type ToolCallStep,
 } from '@kbn/agent-builder-common';
 import { MessageRole, type Message, type ToolCall } from '@kbn/inference-common';
+import { internalTools } from '@kbn/agent-builder-common';
 import { SANDBOX_BASH_TOOL_ID } from '../tools/sandbox_bash/tool';
 import { SANDBOX_STR_REPLACE_TOOL_ID } from '../tools/sandbox_bash/str_replace_tool';
-import { internalTools } from '@kbn/agent-builder-common';
 import { SANDBOX_VIEW_FILE_TOOL_ID } from '../tools/sandbox_bash/view_file_tool';
 import { SANDBOX_WRITE_FILE_TOOL_ID } from '../tools/sandbox_bash/write_file_tool';
 import { TIME_CONVERTER_TOOL_ID } from '../tools/time_converter/tool';

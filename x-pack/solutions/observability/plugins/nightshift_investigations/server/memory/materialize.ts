@@ -6,9 +6,9 @@
  */
 
 import type { Logger } from '@kbn/core/server';
+import { internalTools } from '@kbn/agent-builder-common';
 import type { AuditedSandboxSession } from '../sandbox_audit';
 import { formatHydrateNotification } from '../lib/hydrate_notification';
-import { internalTools } from '@kbn/agent-builder-common';
 import { formatPageRefs, previewText } from './log_format';
 import type { MemoryPageStore } from './page_store';
 import {

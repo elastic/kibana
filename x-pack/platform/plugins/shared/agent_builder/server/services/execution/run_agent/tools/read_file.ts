@@ -6,7 +6,7 @@
  */
 
 import Path from 'path';
-import { z } from '@kbn/zod/v4';
+import { z, lazySchema } from '@kbn/zod/v4';
 import { ToolType } from '@kbn/agent-builder-common';
 import { internalTools } from '@kbn/agent-builder-common/tools';
 import { createErrorResult, createOtherResult } from '@kbn/agent-builder-server';
@@ -32,23 +32,27 @@ export const isVirtualStorePath = (rawPath: string): boolean => {
   );
 };
 
-const schema = z.object({
-  path: z
-    .string()
-    .describe('Path of the file to read (relative paths resolve under /workspace when available)'),
-  start_line: z
-    .number()
-    .int()
-    .min(1)
-    .optional()
-    .describe('Optional first line to read (1-indexed, inclusive).'),
-  end_line: z
-    .number()
-    .int()
-    .min(0)
-    .optional()
-    .describe('Optional last line to read (1-indexed, inclusive; 0 means end of file).'),
-});
+const schema = lazySchema(() =>
+  z.object({
+    path: z
+      .string()
+      .describe(
+        'Path of the file to read (relative paths resolve under /workspace when available)'
+      ),
+    start_line: z
+      .number()
+      .int()
+      .min(1)
+      .optional()
+      .describe('Optional first line to read (1-indexed, inclusive).'),
+    end_line: z
+      .number()
+      .int()
+      .min(0)
+      .optional()
+      .describe('Optional last line to read (1-indexed, inclusive; 0 means end of file).'),
+  })
+);
 
 const SAFEGUARD_TOKEN_COUNT = 10_000;
 

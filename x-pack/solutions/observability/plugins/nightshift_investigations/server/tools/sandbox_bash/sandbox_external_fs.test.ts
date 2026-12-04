@@ -45,12 +45,23 @@ describe('buildDirectoryTree', () => {
 describe('createSandboxExternalWorkspaceFsFactory', () => {
   it('reads and redacts sandbox files after ensuring workspace ready', async () => {
     const session = makeSession({
-      statFiles: jest.fn().mockResolvedValue([{ path: '/workspace/a.txt', size: 12, is_dir: false, exists: true, modified_time_sec: 0 }]),
-      readFiles: jest.fn().mockResolvedValue([{ path: '/workspace/a.txt', content: Buffer.from('token=SECRET123'), success: true }]),
+      statFiles: jest
+        .fn()
+        .mockResolvedValue([
+          { path: '/workspace/a.txt', size: 12, is_dir: false, exists: true, modified_time_sec: 0 },
+        ]),
+      readFiles: jest
+        .fn()
+        .mockResolvedValue([
+          { path: '/workspace/a.txt', content: Buffer.from('token=SECRET123'), success: true },
+        ]),
     });
     const ensureWorkspaceReady = jest.fn().mockResolvedValue(undefined);
     const factory = createSandboxExternalWorkspaceFsFactory({
-      getSandboxStart: () => ({ getSession: jest.fn().mockReturnValue(session), getSessionForSpace: jest.fn() }),
+      getSandboxStart: () => ({
+        getSession: jest.fn().mockReturnValue(session),
+        getSessionForSpace: jest.fn(),
+      }),
       sandboxWorkspaceManager: { ensureWorkspaceReady },
       getOutputRedactor: async () => ({ redact: (s) => s.replace('SECRET123', '[REDACTED]') }),
       checkAccess: async () => ({ status: 'available' }),
@@ -71,13 +82,22 @@ describe('createSandboxExternalWorkspaceFsFactory', () => {
 
   it('lists directories via session.listDirectory', async () => {
     const session = makeSession({
-      statFiles: jest.fn().mockResolvedValue([{ path: '/workspace/wiki', size: 0, is_dir: true, exists: true, modified_time_sec: 0 }]),
-      listDirectory: jest.fn().mockResolvedValue([
-        { path: '/workspace/wiki/INDEX.md', size_bytes: 5, modified_time_sec: 0, is_dir: false },
-      ]),
+      statFiles: jest
+        .fn()
+        .mockResolvedValue([
+          { path: '/workspace/wiki', size: 0, is_dir: true, exists: true, modified_time_sec: 0 },
+        ]),
+      listDirectory: jest
+        .fn()
+        .mockResolvedValue([
+          { path: '/workspace/wiki/INDEX.md', size_bytes: 5, modified_time_sec: 0, is_dir: false },
+        ]),
     });
     const factory = createSandboxExternalWorkspaceFsFactory({
-      getSandboxStart: () => ({ getSession: jest.fn().mockReturnValue(session), getSessionForSpace: jest.fn() }),
+      getSandboxStart: () => ({
+        getSession: jest.fn().mockReturnValue(session),
+        getSessionForSpace: jest.fn(),
+      }),
       sandboxWorkspaceManager: { ensureWorkspaceReady: jest.fn().mockResolvedValue(undefined) },
       checkAccess: async () => ({ status: 'available' }),
       logger: loggerMock.create(),

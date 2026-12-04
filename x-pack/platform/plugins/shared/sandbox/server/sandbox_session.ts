@@ -149,9 +149,7 @@ export class SandboxSessionImpl implements SandboxSession {
     return this.execute(() => this.apiClient.statFiles(this.sessionId, paths));
   }
 
-  async listDirectory(
-    params: ListDirectoryParams
-  ): Promise<SandboxRpcResult<SandboxFileEntry[]>> {
+  async listDirectory(params: ListDirectoryParams): Promise<SandboxRpcResult<SandboxFileEntry[]>> {
     return this.execute(() => this.apiClient.listDirectory(this.sessionId, params));
   }
 

@@ -30,10 +30,7 @@ export const NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_TYPE_ID =
  * Only the file tools, deliberately. The agent reasons from the transcript it is handed, so bash
  * and telemetry access would let it re-investigate instead of distilling what already happened.
  */
-const SANDBOX_FILE_TOOL_IDS = [
-  SANDBOX_STR_REPLACE_TOOL_ID,
-  SANDBOX_WRITE_FILE_TOOL_ID,
-] as const;
+const SANDBOX_FILE_TOOL_IDS = [SANDBOX_STR_REPLACE_TOOL_ID, SANDBOX_WRITE_FILE_TOOL_ID] as const;
 
 export const DECISION_TREE_REINFORCEMENT_AGENT_NAME = 'Nightshift Decision Tree Reinforcement';
 export const DECISION_TREE_REINFORCEMENT_AGENT_DESCRIPTION =
