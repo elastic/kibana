@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import type { FindingRiskScope } from '../../calculate_esql_risk_scores';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
+import type { FindingRiskScope } from '../../finding_risk';
 import type { EntityType } from '../../../../../../common/entity_analytics/types';
 import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
 import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';

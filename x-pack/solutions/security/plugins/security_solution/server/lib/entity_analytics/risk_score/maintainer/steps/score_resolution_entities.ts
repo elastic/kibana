@@ -8,7 +8,7 @@
 import type { ElasticsearchClient } from '@kbn/core/server';
 import type { QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
-import type { FindingRiskScope } from '../../calculate_esql_risk_scores';
+import { getFindingRequestFilter, type FindingRiskScope } from '../../finding_risk';
 import type { EntityType } from '../../../../../../common/entity_analytics/types';
 import type { WatchlistObject } from '../../../../../../common/api/entity_analytics/watchlists/management/common.gen';
 import type { EntityRiskScoreRecord } from '../../../../../../common/api/entity_analytics/common';
@@ -464,29 +464,7 @@ const scoreResolutionPage = async ({
         {
           query,
           filter: findingScope
-            ? {
-                bool: {
-                  minimum_should_match: 1,
-                  should: [
-                    ...(findingScope.findingsOnly
-                      ? []
-                      : [
-                          {
-                            bool: { filter: [{ term: { _index: alertsIndex } }, ...alertFilters] },
-                          },
-                        ]),
-                    {
-                      bool: {
-                        filter: [
-                          { term: { _index: '.rule-events' } },
-                          { term: { space_id: findingScope.spaceId } },
-                          { term: { 'rule.id': findingScope.ruleId } },
-                        ],
-                      },
-                    },
-                  ],
-                },
-              }
+            ? getFindingRequestFilter({ scope: findingScope, alertsIndex, alertFilters })
             : { bool: { filter: alertFilters } },
           ...(profile ? { profile: true } : {}),
         },

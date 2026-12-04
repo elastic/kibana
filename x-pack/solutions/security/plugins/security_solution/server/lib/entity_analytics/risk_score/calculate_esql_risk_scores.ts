@@ -15,25 +15,12 @@ import { ALERT_ENTITY_ID } from '../../../../common/field_maps/field_names';
 import type { EntityType } from '../../../../common/search_strategy';
 import { DEFAULT_ALERT_SAMPLE_SIZE, MAX_INPUTS_COUNT, RIEMANN_ZETA_S_VALUE } from './constants';
 import { assertValidEsqlSourceIndex } from './validate_esql_source_index';
+import { assertEsqlInterpolatableIds, escapeEsqlStringLiteral } from './esql_literals';
+import { getFindingRowsESQL, type FindingRiskScope } from './finding_risk';
 
 // Ranks risk inputs by their numeric score and returns the input strings. Ranking the
 // strings themselves sorts them as text, which puts a score of 100 below 21 and 9 above 80.
 const RISK_INPUTS_TOP = `TOP(risk_score, ${MAX_INPUTS_COUNT}, "desc", input)`;
-
-const escapeEsqlStringLiteral = (value: string): string =>
-  value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-
-// Chars that cannot be safely interpolated into an ES|QL double-quoted literal
-// (NUL/LF/CR/LS/PS). Reject loud rather than risk silent reinterpretation —
-// IDs containing them are almost certainly malformed upstream.
-const ESQL_INVALID_LITERAL_CHARS = /[\u0000\u000A\u000D\u2028\u2029]/;
-const assertEsqlInterpolatableIds = (ids: string[]): void => {
-  if (ids.some((id) => ESQL_INVALID_LITERAL_CHARS.test(id))) {
-    throw new Error(
-      'Entity ID contains an unsupported control character (NUL/LF/CR/LS/PS) and cannot be safely interpolated into ES|QL'
-    );
-  }
-};
 
 export const buildEuidRuntimeMappingWithStoredFieldFastPath = (
   entityType: EntityType
@@ -140,6 +127,66 @@ const buildStampedEuidClauses = (
 };
 
 /**
+ * The rows base scoring ranks, each giving its entity_id, restricted to a range of entity IDs: the alerts of
+ * the type, and with findings on, the findings' rows in a union with them. `hasTimeColumn` says the rows
+ * already have the `time` column, which the union gives them.
+ */
+const getBaseSourceRows = ({
+  entityType,
+  index,
+  rangeClause,
+  findingScope,
+}: {
+  entityType: EntityType;
+  index: string;
+  rangeClause: string;
+  findingScope?: FindingRiskScope;
+}): { rows: string; hasTimeColumn: boolean } => {
+  // `index` derives from the user-writable dataViewId; reject anything that could break
+  // out of the FROM clause before interpolating it.
+  assertValidEsqlSourceIndex(index);
+
+  const definition = getBuiltInEntityDefinition(entityType);
+  const containsIdFilter = euid.esql.getEuidDocumentsContainsIdFilter(definition);
+  const fieldEvals = euid.esql.getFieldEvaluations(definition);
+  const fieldEvalsClause = fieldEvals ? `| EVAL ${fieldEvals}` : '';
+  const euidEvalClause = `| EVAL ${euid.esql.getEuidEvaluation(definition, 'entity_id', {
+    withTypeId: true,
+  })}`;
+  const { alertsWithEuidClause, storedEuidClause } = buildStampedEuidClauses(
+    entityType,
+    containsIdFilter
+  );
+
+  // Filter on entity_id (computed from cheap field evals) BEFORE the
+  // CONCAT/base64 builders run, so non-matching alerts skip the per-row
+  // string-allocation work.
+  const alertRows = `FROM ${index} METADATA _index
+    ${alertsWithEuidClause}
+    ${fieldEvalsClause}
+    ${euidEvalClause}
+    ${storedEuidClause}
+    | WHERE ${rangeClause}`;
+  if (!findingScope) return { rows: alertRows, hasTimeColumn: false };
+
+  const findingRows = getFindingRowsESQL({
+    scope: findingScope,
+    fieldEvalsClause,
+    euidEvalClause,
+    containsIdFilter,
+    extraFilter: rangeClause,
+  });
+  if (findingScope.findingsOnly) return { rows: findingRows, hasTimeColumn: true };
+  return {
+    rows: `FROM (${alertRows}
+    | RENAME @timestamp as time
+    | KEEP entity_id, time, _index, kibana.alert.risk_score, kibana.alert.rule.name,
+           kibana.alert.rule.uuid, kibana.alert.uuid, event.kind), (${findingRows})`,
+    hasTimeColumn: true,
+  };
+};
+
+/**
  * Returns an ES|QL query that:
  * 1. Filters documents where the entity has an identifiable EUID
  * 2. Uses the entity store EUID evaluation logic to compute entity_id
@@ -154,20 +201,9 @@ export const getBaseScoreESQL = (
   bounds: { lower?: string; upper?: string },
   sampleSize: number,
   pageSize: number,
-  index: string
+  index: string,
+  findingScope?: FindingRiskScope
 ): string => {
-  // `index` derives from the user-writable dataViewId; reject anything that could break
-  // out of the FROM clause before interpolating it.
-  assertValidEsqlSourceIndex(index);
-
-  const definition = getBuiltInEntityDefinition(entityType);
-  const containsIdFilter = euid.esql.getEuidDocumentsContainsIdFilter(definition);
-  const fieldEvals = euid.esql.getFieldEvaluations(definition);
-  const fieldEvalsClause = fieldEvals ? `| EVAL ${fieldEvals}` : '';
-  const euidEvalClause = `| EVAL ${euid.esql.getEuidEvaluation(definition, 'entity_id', {
-    withTypeId: true,
-  })}`;
-
   if (!bounds.lower && !bounds.upper) {
     throw new Error('Either lower or upper bound must be provided for EUID pagination');
   }
@@ -187,29 +223,21 @@ export const getBaseScoreESQL = (
     ? `entity_id <= "${escapeEsqlStringLiteral(bounds.upper)}"`
     : undefined;
   const rangeClause = [lower, upper].filter(Boolean).join(' AND ');
-
-  const { alertsWithEuidClause, storedEuidClause } = buildStampedEuidClauses(
+  const { rows, hasTimeColumn } = getBaseSourceRows({
     entityType,
-    containsIdFilter
-  );
+    index,
+    rangeClause,
+    findingScope,
+  });
 
-  // Filter on entity_id (computed from cheap field evals) BEFORE the
-  // CONCAT/base64 builders run, so non-matching alerts skip the per-row
-  // string-allocation work.
   const query = /* esql */ `
   SET unmapped_fields="nullify";
-  FROM ${index} METADATA _index
-    ${alertsWithEuidClause}
-    ${fieldEvalsClause}
-    ${euidEvalClause}
-    ${storedEuidClause}
-    | WHERE ${rangeClause}
+  ${rows}
     | RENAME kibana.alert.risk_score as risk_score,
              kibana.alert.rule.name as rule_name,
              kibana.alert.rule.uuid as rule_id,
              kibana.alert.uuid as alert_id,
-             event.kind as category,
-             @timestamp as time
+             event.kind as category${hasTimeColumn ? '' : ',\n             @timestamp as time'}
     | EVAL rule_name_b64 = TO_BASE64(rule_name),
            category_b64 = TO_BASE64(category)
     | EVAL input = CONCAT(""" {"risk_score": """", risk_score::keyword, """", "time": """", time::keyword, """", "index": """", _index, """", "rule_name_b64": """", rule_name_b64, """\", "category_b64": """", category_b64, """\", "id": \"""", alert_id, """\" } """)
@@ -225,6 +253,34 @@ export const getBaseScoreESQL = (
   `;
 
   return query;
+};
+
+/**
+ * One page of entity IDs when findings are a source, which the composite aggregation over the alerts
+ * can't see: the distinct IDs of the combined rows after the cursor, in order. The last one is the page's
+ * upper bound and the next page's cursor.
+ */
+export const getBaseEuidPageESQL = (
+  entityType: EntityType,
+  after: string | undefined,
+  pageSize: number,
+  index: string,
+  findingScope: FindingRiskScope
+): string => {
+  if (after !== undefined) assertEsqlInterpolatableIds([after]);
+  const { rows } = getBaseSourceRows({
+    entityType,
+    index,
+    rangeClause: after !== undefined ? `entity_id > "${escapeEsqlStringLiteral(after)}"` : 'true',
+    findingScope,
+  });
+  return `
+  SET unmapped_fields="nullify";
+  ${rows}
+    | STATS rows = COUNT(*) BY entity_id
+    | SORT entity_id ASC
+    | LIMIT ${pageSize}
+  `;
 };
 
 export const getResolutionCompositeQuery = (
@@ -315,16 +371,6 @@ export const getResolutionScoreESQLByIds = (
  * and without the run filter it would be scored again as a group of one, taking a slot under the
  * page's LIMIT from a current group.
  */
-export interface FindingRiskScope {
-  findingsOnly?: boolean;
-  spaceId: string;
-  ruleId: string;
-  createdAt: string;
-  start: string;
-  end: string;
-  asOf: string;
-}
-
 export const getResolutionScoreESQLByRange = (
   entityType: EntityType,
   bounds: { lower?: string; upper: string },
@@ -411,34 +457,19 @@ const buildResolutionScoreESQL = ({
     | RENAME @timestamp as time
     | KEEP entity_id, time, _index, kibana.alert.risk_score, kibana.alert.rule.name,
            kibana.alert.rule.uuid, kibana.alert.uuid, event.kind`;
-  let source = nativeRows;
-  if (findingScope) {
-    const { ruleId, spaceId, createdAt, start, end, asOf } = findingScope;
-    assertEsqlInterpolatableIds([ruleId, spaceId, createdAt, start, end, asOf]);
-    const literal = (value: string) => `"${escapeEsqlStringLiteral(value)}"`;
-    const findings = `FROM .rule-events METADATA _index, _id
-      | WHERE space_id == ${literal(spaceId)} AND rule.id == ${literal(ruleId)}
-          AND @timestamp >= TO_DATETIME(${literal(
-            createdAt
-          )}) AND @timestamp <= TO_DATETIME(${literal(asOf)})
-          AND status IN ("breached", "recovered")
-      | EVAL ord = CONCAT(TO_STRING(TO_LONG(scheduled_timestamp)), "|", TO_STRING(TO_LONG(@timestamp)), "|", CASE(status == "recovered","1","0"), "|", _id)
-      | INLINE STATS winner = TOP(ord, 1, "desc") BY space_id, rule.id, group_hash
-      | WHERE ord == winner AND status == "breached"
-      | EVAL time = TO_DATETIME(TO_LONG(data.@timestamp)),
-             event.module = data.tool, user.email = COALESCE(data.process.ai_agent.email, data.user.email),
-             kibana.alert.risk_score = TO_DOUBLE(data.risk_score)
-      | WHERE time >= TO_DATETIME(${literal(start)}) AND time <= TO_DATETIME(${literal(end)})
-          AND kibana.alert.risk_score IS NOT NULL AND event.module IN ("cursor", "claude_code")
-          AND (${containsIdFilter})
-      ${euidEvalClause}
-      | WHERE entity_id IS NOT NULL
-      | EVAL kibana.alert.rule.name = rule.id, kibana.alert.rule.uuid = rule.id,
-             kibana.alert.uuid = _id, event.kind = "policy_finding"
-      | KEEP entity_id, time, _index, kibana.alert.risk_score, kibana.alert.rule.name,
-             kibana.alert.rule.uuid, kibana.alert.uuid, event.kind`;
-    source = findingScope.findingsOnly ? findings : `FROM (${nativeRows}), (${findings})`;
-  }
+  const findingRows = findingScope
+    ? getFindingRowsESQL({
+        scope: findingScope,
+        fieldEvalsClause,
+        euidEvalClause,
+        containsIdFilter,
+      })
+    : undefined;
+  const source = findingRows
+    ? findingScope?.findingsOnly
+      ? findingRows
+      : `FROM (${nativeRows}), (${findingRows})`
+    : nativeRows;
   const query = /* esql */ `
   SET unmapped_fields="nullify";
   ${source}

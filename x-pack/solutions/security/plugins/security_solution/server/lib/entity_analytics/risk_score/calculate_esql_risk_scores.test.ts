@@ -8,12 +8,24 @@
 import { EntityType } from '../../../../common/search_strategy';
 import {
   buildEuidRuntimeMappingWithStoredFieldFastPath,
+  getBaseEuidPageESQL,
   getBaseScoreESQL,
   getEuidCompositeQuery,
   getResolutionCompositeQuery,
   getResolutionScoreESQLByIds,
   getResolutionScoreESQLByRange,
 } from './calculate_esql_risk_scores';
+
+const findingScope = {
+  spaceId: 'default',
+  rules: [
+    { ruleId: 'rule-a', createdAt: '2026-01-01T00:00:00.000Z' },
+    { ruleId: 'rule-b', createdAt: '2026-01-02T00:00:00.000Z' },
+  ],
+  start: '2026-01-02',
+  end: '2026-01-03',
+  asOf: '2026-01-03',
+};
 
 describe('Calculate risk scores with ESQL', () => {
   describe('getEuidCompositeQuery', () => {
@@ -166,15 +178,7 @@ describe('Calculate risk scores with ESQL', () => {
           100,
           '.alerts-security.alerts-default',
           'lookup-index',
-          {
-            spaceId: 'default',
-            ruleId: 'rule',
-            createdAt: '2026-01-01',
-            start: '2026-01-02',
-            end: '2026-01-03',
-            asOf: '2026-01-03',
-            findingsOnly,
-          }
+          { ...findingScope, findingsOnly }
         );
         expect(query).toContain('FROM .rule-events');
         expect(query.includes('FROM .alerts-security.alerts-default')).toBe(!findingsOnly);
@@ -444,6 +448,81 @@ describe('Calculate risk scores with ESQL', () => {
           expect(query).toContain(`STARTS_WITH(stamped_ids, "${entityType}:")`);
         });
       });
+    });
+  });
+
+  describe('policy findings as a second source of inputs', () => {
+    const base = (
+      scope?: typeof findingScope & { findingsOnly?: boolean },
+      type = EntityType.user
+    ) =>
+      getBaseScoreESQL(type, { upper: 'x:z' }, 500, 100, '.alerts-security.alerts-default', scope);
+
+    it('leaves the query as upstream has it when no rules are given', () => {
+      const query = base();
+      expect(query).not.toContain('.rule-events');
+      expect(query).toContain('@timestamp as time');
+      expect(
+        getResolutionScoreESQLByRange(
+          EntityType.user,
+          { upper: 'user:target' },
+          'run-1',
+          500,
+          100,
+          '.alerts-security.alerts-default',
+          'lookup-index'
+        )
+      ).not.toContain('.rule-events');
+    });
+
+    it('reads each listed rule from its creation, and names no tool or policy', () => {
+      const query = base(findingScope);
+      expect(query).toContain(
+        'rule.id == "rule-a" AND @timestamp >= TO_DATETIME("2026-01-01T00:00:00.000Z")'
+      );
+      expect(query).toContain(
+        'rule.id == "rule-b" AND @timestamp >= TO_DATETIME("2026-01-02T00:00:00.000Z")'
+      );
+      expect(query).not.toMatch(/cursor|claude_code|tool-not-approved/);
+    });
+
+    it('counts a finding once across evaluations: the latest per rule and group, and only a breach', () => {
+      const query = base(findingScope);
+      expect(query).toContain(
+        'INLINE STATS winner = TOP(ord, 1, "desc") BY space_id, rule.id, group_hash'
+      );
+      expect(query).toContain('WHERE ord == winner AND status == "breached"');
+    });
+
+    it('does not count a row with no numeric risk score, and reads the fields the store reads', () => {
+      const query = base(findingScope);
+      expect(query).toContain('kibana.alert.risk_score IS NOT NULL');
+      expect(query).toContain('user.email = data.user.email');
+      expect(query).toContain('event.module = data.event.module');
+      expect(query).toContain('host.id = data.host.id');
+    });
+
+    it.each([EntityType.user, EntityType.host])(
+      'unions the alerts and the findings for a %s',
+      (type) => {
+        const query = base(findingScope, type);
+        expect(query).toContain('FROM (FROM .alerts-security.alerts-default');
+        expect(query).toContain('FROM .rule-events');
+        expect(query).toContain('entity_id <= "x:z"');
+      }
+    );
+
+    it('pages the combined rows by entity ID after the cursor', () => {
+      const query = getBaseEuidPageESQL(
+        EntityType.host,
+        'host:a',
+        100,
+        '.alerts-security.alerts-default',
+        findingScope
+      );
+      expect(query).toContain('entity_id > "host:a"');
+      expect(query).toContain('STATS rows = COUNT(*) BY entity_id');
+      expect(query).toContain('SORT entity_id ASC');
     });
   });
 });

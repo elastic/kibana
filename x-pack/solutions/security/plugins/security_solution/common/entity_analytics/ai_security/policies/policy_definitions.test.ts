@@ -12,6 +12,8 @@ import {
   buildPolicyPreviewQuery,
   buildPolicyRuleBody,
   getApprovedFromTags,
+  getPolicyColumns,
+  getPolicyRiskScore,
   getPolicyIdFromRuleId,
   getPolicyRuleId,
   normalisePolicyValue,
@@ -56,6 +58,36 @@ describe('policy definitions', () => {
       );
       expect(query).toContain('process.ai_agent.is_descendant == false');
     });
+  });
+
+  it('gives each policy a severity, and its findings carry the risk score Security gives it', () => {
+    expect(Object.fromEntries(AI_POLICIES.map(({ id, severity }) => [id, severity]))).toEqual({
+      'claude-code-outside-domain': 'medium',
+      'launch-outside-domain': 'medium',
+      'tool-not-approved': 'low',
+    });
+    AI_POLICIES.forEach(({ id, severity }) => {
+      const query = buildPolicyBaseQuery(id, 'demo');
+      expect(query).toContain(
+        `severity = "${severity}", risk_score = ${getPolicyRiskScore(severity)}`
+      );
+    });
+    expect(getPolicyRiskScore('low')).toBe(21);
+    expect(getPolicyRiskScore('medium')).toBe(47);
+  });
+
+  it('names the account, tool and machine in the fields the store reads, and keeps the OS account apart', () => {
+    AI_POLICIES.forEach(({ id }) => {
+      const columns = getPolicyColumns(id);
+      expect(columns).toContain('user.email');
+      expect(columns).toContain('event.module');
+      expect(columns).toContain('risk_score');
+      expect(columns).not.toContain('user.name');
+    });
+    // A Claude Code tool result has no machine, so that policy names none.
+    expect(getPolicyColumns('claude-code-outside-domain')).not.toContain('host.id');
+    expect(getPolicyColumns('launch-outside-domain')).toContain('host.id');
+    expect(getPolicyColumns('launch-outside-domain')).toContain('os_user');
   });
 
   it('breaches on what the approved values do not cover', () => {

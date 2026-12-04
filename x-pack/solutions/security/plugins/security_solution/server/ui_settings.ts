@@ -32,6 +32,7 @@ import {
   TAG_PREFIX_VALIDATION_MESSAGE,
 } from '../common/workflows/alert_analysis_workflow';
 import { AI_AGENT_SESSIONS_STORE_SETTING } from '../common/entity_analytics/ai_security/sessions/session_summary';
+import { AI_POLICY_RISK_SETTING } from '../common/entity_analytics/ai_security/policies/policy_types';
 import { DefaultClosingReasonSchema } from '../common/types';
 import {
   APP_ID,
@@ -96,6 +97,28 @@ export const aiAgentSessionsStoreSetting: UiSettingsParams<boolean> = {
     {
       defaultMessage:
         'Keep a stored summary of each AI agent session in this space and read the session list from it. Off, the AI security page reads the sources directly and stores nothing.',
+    }
+  ),
+  type: 'boolean',
+  value: false,
+  category: [APP_ID],
+  requiresPageReload: false,
+  schema: schema.boolean(),
+};
+
+/**
+ * The per-space `securitySolution:scoreAiPolicyFindings` Advanced Setting. Off by default, so no space's
+ * risk scores change until someone turns it on.
+ */
+export const aiPolicyRiskSetting: UiSettingsParams<boolean> = {
+  name: i18n.translate('xpack.securitySolution.uiSettings.scoreAiPolicyFindings.name', {
+    defaultMessage: 'Score AI policy findings',
+  }),
+  description: i18n.translate(
+    'xpack.securitySolution.uiSettings.scoreAiPolicyFindings.description',
+    {
+      defaultMessage:
+        'Count the AI security policy findings that still match as inputs to the entity risk score of the account or machine they name. Off, risk scores read alerts only.',
     }
   ),
   type: 'boolean',
@@ -296,6 +319,7 @@ export const initUiSettings = (
     // not by the `order` field.
     [ENABLE_ATTACK_DISCOVERY_WORKFLOWS_SETTING]: attackDiscoveryWorkflowsSetting,
     [AI_AGENT_SESSIONS_STORE_SETTING]: aiAgentSessionsStoreSetting,
+    [AI_POLICY_RISK_SETTING]: aiPolicyRiskSetting,
     [ENABLE_ASSET_INVENTORY_SETTING]: {
       name: i18n.translate('xpack.securitySolution.uiSettings.enableAssetInventoryLabel', {
         defaultMessage: 'Enable Security Asset Inventory',

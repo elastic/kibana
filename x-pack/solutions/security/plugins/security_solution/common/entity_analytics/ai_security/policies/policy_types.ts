@@ -7,6 +7,12 @@
 
 import type { AiPolicyId, PolicySourceId } from './policy_definitions';
 
+/**
+ * The space's advanced setting that adds policy findings to entity risk scores. Off by default. The risk
+ * engine runs from a task with no request, so it reads the space's `config` saved object for it.
+ */
+export const AI_POLICY_RISK_SETTING = 'securitySolution:scoreAiPolicyFindings';
+
 export const AI_POLICIES_DEFINITIONS_URL =
   '/internal/security_solution/ai_security/policies/definitions';
 export const AI_POLICIES_PREVIEW_URL = '/internal/security_solution/ai_security/policies/preview';

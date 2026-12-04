@@ -51,10 +51,10 @@ export const toActionFields = (row: Row) => {
     outcome: str(row['event.outcome']),
     account: str(row['user.email']) ?? str(row['process.ai_agent.email']),
     domain: str(row.domain),
-    tool: str(row.tool) ?? str(row['process.ai_agent.name']),
+    tool: str(row.tool) ?? str(row['event.module']) ?? str(row['process.ai_agent.name']),
     hostId: str(row['host.id']),
     hostName: str(row['host.name']),
-    osUser: str(row['user.name']),
+    osUser: str(row.os_user) ?? str(row['user.name']),
     processEntityId: str(row['process.entity_id']),
     executable: str(row['process.executable']),
   };

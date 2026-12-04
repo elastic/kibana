@@ -57,18 +57,26 @@ describe('createRiskScoreMaintainer run', () => {
     entityCreationsFailed: 0,
   };
 
-  const runMaintainer = async (aiPolicyFindingRisk = false) => {
+  const runMaintainer = async (policyRiskOn = false) => {
     const getStartServices = jest.fn().mockResolvedValue([
       {
         elasticsearch: { client: { asInternalUser: esClient } },
         uiSettings: { asScopedToClient: jest.fn() },
+        savedObjects: {
+          createInternalRepository: jest.fn().mockReturnValue({
+            get: jest.fn().mockResolvedValue({
+              attributes: { 'securitySolution:scoreAiPolicyFindings': policyRiskOn },
+            }),
+          }),
+        },
       },
       {
         alertingVTwo: {
           getRulesClientWithRequestInSpace: jest.fn().mockResolvedValue({
-            getRules: jest
-              .fn()
-              .mockResolvedValue({ items: [{ created_at: '2026-01-01T00:00:00Z' }], errors: [] }),
+            getRules: jest.fn().mockResolvedValue({
+              items: [{ id: 'rule-a', created_at: '2026-01-01T00:00:00Z' }],
+              errors: [],
+            }),
           }),
         },
         licensing: { getLicense: jest.fn().mockResolvedValue({ hasAtLeast: () => true }) },
@@ -77,7 +85,7 @@ describe('createRiskScoreMaintainer run', () => {
     const deps = {
       getStartServices,
       entityAnalyticsConfig: {},
-      experimentalFeatures: { aiPolicyFindingRisk },
+      experimentalFeatures: {},
       kibanaVersion: '9.6.0',
       logger,
       auditLogger: undefined,
@@ -155,16 +163,23 @@ describe('createRiskScoreMaintainer run', () => {
       } as Awaited<ReturnType<typeof getConfiguration>>);
     });
 
-    it('scores user resolution from findings and resets only resolution scores', async () => {
+    it('scores user base and resolution from findings and resets both', async () => {
       await runMaintainer(true);
-      expect(scoreBaseEntities).not.toHaveBeenCalled();
+      expect(scoreBaseEntities).toHaveBeenCalledWith(
+        expect.objectContaining({
+          findingScope: expect.objectContaining({
+            findingsOnly: true,
+            rules: [{ ruleId: 'rule-a', createdAt: '2026-01-01T00:00:00Z' }],
+          }),
+        })
+      );
       expect(runResolutionScoringStep).toHaveBeenCalledWith(
         expect.objectContaining({ findingScope: expect.objectContaining({ findingsOnly: true }) })
       );
-      expect(resetToZero).toHaveBeenCalledWith(expect.objectContaining({ resetBaseScores: false }));
+      expect(resetToZero).toHaveBeenCalledWith(expect.objectContaining({ resetBaseScores: true }));
     });
 
-    it('leaves scores alone when finding risk is disabled', async () => {
+    it('leaves scores alone when the space setting is off', async () => {
       await runMaintainer();
       expect(scoreBaseEntities).not.toHaveBeenCalled();
       expect(runResolutionScoringStep).not.toHaveBeenCalled();

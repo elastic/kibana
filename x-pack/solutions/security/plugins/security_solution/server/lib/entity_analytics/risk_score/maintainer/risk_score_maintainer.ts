@@ -12,8 +12,8 @@ import type { RegisterEntityMaintainerConfig } from '@kbn/entity-store/server';
 import { v4 as uuidv4 } from 'uuid';
 import { ProductFeatureKey } from '@kbn/security-solution-features/keys';
 import { convertRangeToISO } from '../tasks/helpers';
-import type { FindingRiskScope } from '../calculate_esql_risk_scores';
-import { getPolicyRuleId } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
+import type { FindingRiskScope } from '../finding_risk';
+import { getPolicyRiskRules, isPolicyRiskOn } from '../../ai_security/policies/risk_rules';
 import type { ExperimentalFeatures } from '../../../../../common/experimental_features';
 import type { EntityType } from '../../../../../common/entity_analytics/types';
 import type {
@@ -162,7 +162,6 @@ export const createRiskScoreMaintainer = ({
     },
     run: async ({
       fakeRequest,
-      esClient: taskClient,
       status,
       crudClient,
       signal,
@@ -204,42 +203,33 @@ export const createRiskScoreMaintainer = ({
 
           const calculationRunId = uuidv4();
           const runNow = new Date().toISOString();
+          // Policy findings are a second source of inputs where the space has turned them on. AI security
+          // supplies the rules to read, and the risk query knows nothing else about them.
           let findingScope: FindingRiskScope | undefined;
-          if (experimentalFeatures.aiPolicyFindingRisk) {
-            const spaceId = runContext.namespace;
+          if (
+            await isPolicyRiskOn({
+              repository: runContext.coreStart.savedObjects.createInternalRepository(),
+              namespace: runContext.namespace,
+              kibanaVersion,
+            })
+          ) {
             const alerting = runContext.pluginsStart.alertingVTwo;
-            if (!alerting) throw new Error('Finding risk requires alerting v2');
-            const client = await alerting.getRulesClientWithRequestInSpace(
-              fakeRequest,
-              asSpaceId(spaceId)
-            );
-            const ruleId = getPolicyRuleId('tool-not-approved', spaceId);
-            const { items, errors } = await client.getRules([ruleId]);
-            if (errors.some(({ error }) => error.code !== 'RULE_NOT_FOUND')) {
-              throw new Error(
-                `Finding risk rule read failed: ${errors.map(({ error }) => error.code).join(', ')}`
+            if (!alerting) {
+              logger.warn(
+                `Policy findings are on for space "${runContext.namespace}" but alerting v2 is not available, so risk scores read alerts only`
               );
-            }
-            if (items.length) {
-              await taskClient.search({
-                index: '.rule-events',
-                size: 0,
-                query: {
-                  bool: {
-                    filter: [{ term: { space_id: spaceId } }, { term: { 'rule.id': ruleId } }],
-                  },
-                },
+            } else {
+              const rules = await getPolicyRiskRules({
+                client: await alerting.getRulesClientWithRequestInSpace(
+                  fakeRequest,
+                  asSpaceId(runContext.namespace)
+                ),
+                spaceId: runContext.namespace,
               });
-              const { start, end } = convertRangeToISO(runConfig.configuration.range);
-              findingScope = {
-                spaceId,
-                ruleId,
-                createdAt: items[0].created_at,
-                start,
-                end,
-                asOf: runNow,
-              };
-              logger.info(`Finding risk scoped rule and event reads passed for ${spaceId}`);
+              if (rules.length > 0) {
+                const { start, end } = convertRangeToISO(runConfig.configuration.range);
+                findingScope = { spaceId: runContext.namespace, rules, start, end, asOf: runNow };
+              }
             }
           }
           const maintainerRunStartedAtMs = Date.now();
@@ -573,12 +563,13 @@ const loadRunConfiguration = async ({
   };
 };
 
-const getUserFindingScope = (
+/** Findings name users and hosts, so only those types read them. */
+const getFindingScopeFor = (
   entityType: EntityType,
   findingScope: FindingRiskScope | undefined,
   alertsIndexExists: boolean
 ): FindingRiskScope | undefined =>
-  entityType === 'user' && findingScope
+  findingScope && (entityType === 'user' || entityType === 'host')
     ? { ...findingScope, findingsOnly: !alertsIndexExists }
     : undefined;
 
@@ -648,8 +639,8 @@ const executeEntityTypeRun = async ({
   const alertsIndexExists = await runContext.esClient.indices.exists({
     index: runConfig.alertsIndex,
   });
-  const userFindingScope = getUserFindingScope(entityType, findingScope, alertsIndexExists);
-  if (!alertsIndexExists && !userFindingScope) {
+  const typeFindingScope = getFindingScopeFor(entityType, findingScope, alertsIndexExists);
+  if (!alertsIndexExists && !typeFindingScope) {
     runLogger.warn(
       `Skipping risk scoring run: alerts index "${runConfig.alertsIndex}" does not exist yet.`
     );
@@ -662,7 +653,7 @@ const executeEntityTypeRun = async ({
     profileInterval: runConfig.esqlProfilingInterval,
   };
   const runBaseStage = async () => {
-    if (!alertsIndexExists) {
+    if (!alertsIndexExists && !typeFindingScope) {
       frameworkTelemetryStages.push({
         name: 'base',
         status: 'skipped',
@@ -690,6 +681,7 @@ const executeEntityTypeRun = async ({
             crudClient,
             entityType,
             esClient: runContext.esClient,
+            findingScope: typeFindingScope,
             logger: runLogger,
             now: runNow,
             calculationRunId,
@@ -777,7 +769,7 @@ const executeEntityTypeRun = async ({
         attributes: { 'entity_analytics.entity_type': entityType },
         cb: () =>
           runResolutionScoringStep({
-            findingScope: userFindingScope,
+            findingScope: entityType === 'user' ? typeFindingScope : undefined,
             esClient: runContext.esClient,
             crudClient,
             logger: runLogger,
@@ -827,7 +819,7 @@ const executeEntityTypeRun = async ({
       resolutionStatus = 'error';
       resolutionStage.error({ errorKind: 'unexpected' });
       // A failed findings-only read cannot establish that a previous finding has recovered.
-      if (!alertsIndexExists) throw error;
+      if (!alertsIndexExists || typeFindingScope) throw error;
       frameworkTelemetryStages.push({
         name: 'resolution',
         status: 'error',
@@ -892,7 +884,7 @@ const executeEntityTypeRun = async ({
           attributes: { 'entity_analytics.entity_type': entityType },
           cb: () =>
             resetToZero({
-              resetBaseScores: alertsIndexExists,
+              resetBaseScores: alertsIndexExists || !!typeFindingScope,
               esClient: runContext.esClient,
               writer: runConfig.writer,
               spaceId: runContext.namespace,

@@ -13,8 +13,6 @@
 
 import { defaultRiskScoreBySeverity } from '../../../detection_engine/constants';
 
-const toolPolicySeverity = 'low' as const;
-
 export type AiPolicyId =
   | 'claude-code-outside-domain'
   | 'launch-outside-domain'
@@ -39,7 +37,18 @@ export interface AiPolicyDefinition {
   readonly valuesLabel: string;
   /** Approved values a new policy starts with. */
   readonly defaultApproved: readonly string[];
+  /**
+   * How serious a finding of this policy is. Each finding carries the risk score Security gives that
+   * severity. These are placeholders for a reviewer to set.
+   */
+  readonly severity: PolicySeverity;
 }
+
+export type PolicySeverity = keyof typeof defaultRiskScoreBySeverity;
+
+/** The risk score a finding of the policy carries, from Security's own score for its severity. */
+export const getPolicyRiskScore = (severity: PolicySeverity): number =>
+  defaultRiskScoreBySeverity[severity];
 
 export const AI_POLICIES: readonly AiPolicyDefinition[] = [
   {
@@ -52,6 +61,7 @@ export const AI_POLICIES: readonly AiPolicyDefinition[] = [
     unit: 'tool call',
     valuesLabel: 'Approved domains',
     defaultApproved: ['example.org'],
+    severity: 'medium',
   },
   {
     id: 'launch-outside-domain',
@@ -63,6 +73,7 @@ export const AI_POLICIES: readonly AiPolicyDefinition[] = [
     unit: 'launch',
     valuesLabel: 'Approved domains',
     defaultApproved: ['example.org'],
+    severity: 'medium',
   },
   {
     id: 'tool-not-approved',
@@ -74,6 +85,7 @@ export const AI_POLICIES: readonly AiPolicyDefinition[] = [
     unit: 'tool call or launch',
     valuesLabel: 'Approved tools',
     defaultApproved: ['claude_code'],
+    severity: 'low',
   },
 ];
 
@@ -146,6 +158,20 @@ const ENDPOINT_LAUNCH =
 const CLAUDE_ACTION_KEY =
   'CASE(claude_code.events.session.id IS NOT NULL AND gen_ai.tool.call.id IS NOT NULL, CONCAT(claude_code.events.session.id, "|", gen_ai.tool.call.id), CONCAT(_index, "|", _id))';
 
+/**
+ * What a finding says for the risk engine, under the names the Entity Store reads: the vendor account as
+ * `user.email` with the tool as `event.module`, the machine as `host.id` where the source has one, and a
+ * numeric `risk_score` from the policy's severity. The operating system account stays in the evidence as
+ * `os_user`, a name the store doesn't read, so a shared `ec2-user` doesn't stand in for the requester.
+ */
+const riskEvals = (id: AiPolicyId, moduleExpr: string, emailExpr?: string): string[] => {
+  const severity = getPolicy(id)?.severity ?? 'low';
+  return [
+    `| EVAL event.module = ${moduleExpr}${emailExpr ? `, user.email = ${emailExpr}` : ''}`,
+    `| EVAL severity = "${severity}", risk_score = ${getPolicyRiskScore(severity)}`,
+  ];
+};
+
 const getQueryParts = (id: AiPolicyId, space: string): PolicyQueryParts => {
   switch (id) {
     case 'claude-code-outside-domain':
@@ -157,6 +183,7 @@ const getQueryParts = (id: AiPolicyId, space: string): PolicyQueryParts => {
           ...emailParts('user.email'),
           `| EVAL action_key = ${CLAUDE_ACTION_KEY}`,
           '| EVAL source = "claude_code"',
+          ...riskEvals(id, '"claude_code"'),
         ],
         keep: [
           '@timestamp',
@@ -169,6 +196,9 @@ const getQueryParts = (id: AiPolicyId, space: string): PolicyQueryParts => {
           'gen_ai.tool.name',
           'event.outcome',
           'user.email',
+          'event.module',
+          'severity',
+          'risk_score',
           'domain',
         ],
       };
@@ -181,6 +211,8 @@ const getQueryParts = (id: AiPolicyId, space: string): PolicyQueryParts => {
           ...emailParts('process.ai_agent.email'),
           '| EVAL action_key = CONCAT(host.id, "|", process.entity_id)',
           '| EVAL source = "endpoint"',
+          ...riskEvals(id, 'TO_LOWER(process.ai_agent.name)', 'process.ai_agent.email'),
+          '| EVAL os_user = user.name',
         ],
         keep: [
           '@timestamp',
@@ -188,13 +220,15 @@ const getQueryParts = (id: AiPolicyId, space: string): PolicyQueryParts => {
           '_id',
           'action_key',
           'source',
-          'process.ai_agent.name',
           'process.entity_id',
           'process.executable',
           'host.id',
           'host.name',
-          'user.name',
-          'process.ai_agent.email',
+          'os_user',
+          'user.email',
+          'event.module',
+          'severity',
+          'risk_score',
           'domain',
         ],
       };
@@ -206,7 +240,8 @@ const getQueryParts = (id: AiPolicyId, space: string): PolicyQueryParts => {
           `| WHERE ${ENDPOINT_LAUNCH} OR event.action == "tool_result"`,
           '| EVAL source = CASE(process.ai_agent.name IS NOT NULL, "endpoint", "claude_code")',
           '| EVAL tool = CASE(source == "endpoint", TO_LOWER(process.ai_agent.name), "claude_code")',
-          `| EVAL severity = "${toolPolicySeverity}", risk_score = ${defaultRiskScoreBySeverity[toolPolicySeverity]}`,
+          ...riskEvals(id, 'tool', 'COALESCE(process.ai_agent.email, user.email)'),
+          '| EVAL os_user = CASE(source == "endpoint", user.name, NULL)',
           '| EVAL usable = tool IS NOT NULL AND tool != ""',
           `| EVAL action_key = CASE(source == "endpoint", CONCAT(host.id, "|", process.entity_id), ${CLAUDE_ACTION_KEY})`,
         ],
@@ -224,10 +259,10 @@ const getQueryParts = (id: AiPolicyId, space: string): PolicyQueryParts => {
           'process.executable',
           'host.id',
           'host.name',
-          'user.name',
+          'os_user',
           'tool',
-          'process.ai_agent.email',
           'user.email',
+          'event.module',
           'severity',
           'risk_score',
         ],
