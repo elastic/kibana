@@ -64,6 +64,8 @@ export interface RememberSessionMemoryInput {
   aiIndexIds?: readonly string[];
   content: string;
   attributes?: Readonly<Record<string, string>>;
+  /** When the memory happened, if that is not when it is saved, as an ISO 8601 date and time. */
+  occurredAt?: string;
 }
 
 export interface HasSessionMemoriesInput {
@@ -280,6 +282,7 @@ export const createSessionMemoryClient = (
       aiIndexIds = [],
       content,
       attributes,
+      occurredAt,
     }) {
       await assertEnabled({ memory: true });
       const uniqueAiIndexIds = unique(aiIndexIds);
@@ -316,6 +319,7 @@ export const createSessionMemoryClient = (
             content,
             aiIndexIds: uniqueAiIndexIds,
             attributes,
+            occurredAt,
           });
           audit({ memoryId });
         } catch (error) {

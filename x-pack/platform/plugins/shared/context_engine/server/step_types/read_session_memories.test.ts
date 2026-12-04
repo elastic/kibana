@@ -47,6 +47,37 @@ describe('readSessionMemories step', () => {
     readRevised = jest.fn().mockResolvedValue({ memories: [memory] });
   });
 
+  it('gives when a memory happened as occurred_at, not as an attribute', async () => {
+    readRevised.mockResolvedValue({
+      memories: [
+        {
+          ...memory,
+          attributes: { source: 'chat', occurred_at: '2023-01-08T09:00:00.000Z' },
+        },
+      ],
+    });
+
+    const { output } = (await run()) as {
+      output: { memories: Array<Record<string, unknown>> };
+    };
+
+    expect(output.memories[0]).toEqual(
+      expect.objectContaining({
+        updated_at: memory.revisedAt,
+        occurred_at: '2023-01-08T09:00:00.000Z',
+        attributes: { source: 'chat', 'session.id': 'session-1' },
+      })
+    );
+  });
+
+  it('leaves occurred_at out of a memory that has none', async () => {
+    const { output } = (await run()) as {
+      output: { memories: Array<Record<string, unknown>> };
+    };
+
+    expect(output.memories[0]).not.toHaveProperty('occurred_at');
+  });
+
   it('reads the memories of the AI index in the space, shaped as dreaming memories visible in it', async () => {
     await expect(run({ ...input, after: 'memory-0', size: 20 })).resolves.toEqual({
       output: {

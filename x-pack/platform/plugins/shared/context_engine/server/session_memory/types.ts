@@ -52,6 +52,8 @@ export interface RememberInput {
   content: string;
   aiIndexIds?: readonly string[];
   attributes?: Readonly<Record<string, string>>;
+  /** When the memory happened, if that is not when it is saved, as an ISO 8601 date and time. */
+  occurredAt?: string;
 }
 
 /** What forget did to one memory. `failed` means Elasticsearch rejected its tombstone. */

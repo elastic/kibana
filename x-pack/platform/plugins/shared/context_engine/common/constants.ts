@@ -62,6 +62,12 @@ export const MAX_SESSION_EVENT_TEXT_LENGTH = 1024 * 1024;
 
 export const MAX_SESSION_MEMORY_SEARCH_SIZE = 1000;
 
+/**
+ * The attribute that holds when a memory happened. The session memory data stream has a strict
+ * mapping, so the date is stored in its `attributes` field instead of a field of its own.
+ */
+export const SESSION_MEMORY_OCCURRED_AT_ATTRIBUTE = 'occurred_at';
+
 /** Default and maximum page size when listing Knowledge Indicators for an AI index. */
 export const DEFAULT_KI_PAGE_SIZE = 25;
 export const MAX_KI_PAGE_SIZE = 100;
