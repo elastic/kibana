@@ -284,6 +284,7 @@ export default function ({ getService }: FtrProviderContext) {
         'slo:composite-slo-summary-task',
         'slo:health-scan-task',
         'slo:resources-reconcile-task',
+        'slo:sli-retention-task',
         'slo:stale-instances-cleanup-task',
         'slo:temp-summary-cleanup-task',
         'streams:republish-units',

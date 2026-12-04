@@ -39,9 +39,11 @@ export interface SourceCreationForm {
 /** Form state for creating a source; validated against the current unit. */
 export const useSourceCreationForm = ({
   unitDefinition,
+  mapUnitDefinition,
   availableSourceTypes,
 }: {
   unitDefinition: Unit;
+  mapUnitDefinition?: Unit;
   availableSourceTypes: readonly SourceType[];
 }): SourceCreationForm => {
   const methods = useForm<SourceCreationFormData>({
@@ -70,7 +72,7 @@ export const useSourceCreationForm = ({
     methods,
     formData,
     formErrors: getVisibleFormErrors({
-      errors: getSourceCreationFormErrors({ formData, unitDefinition }),
+      errors: getSourceCreationFormErrors({ formData, unitDefinition, mapUnitDefinition }),
       touchedFields,
       dirtyFields,
       revealWhenDirty: ['sourceName'],

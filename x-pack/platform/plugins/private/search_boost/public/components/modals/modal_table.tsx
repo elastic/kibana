@@ -5,19 +5,25 @@
  * 2.0.
  */
 
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiFormLabel,
+  EuiPagination,
   EuiPanel,
   EuiText,
   euiOutline,
   useEuiTheme,
   useEuiYScrollWithShadows,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
+import { getModalTablePaginationLabel } from '../../translations';
+
+// Longer lists are paged, so the table never mounts more rows than these.
+export const MODAL_TABLE_PAGE_SIZE = 50;
 
 export interface ModalTableColumn<T> {
   id: string;
@@ -54,8 +60,22 @@ export const ModalTable = <T,>({
   // Only the end fades, so the sticky headers stay fully visible.
   const scrollStyles = useEuiYScrollWithShadows({ side: 'end' });
   const inlinePadding = isNested ? 0 : euiTheme.size.base;
+  const tableId = useGeneratedHtmlId({ prefix: 'searchBoostModalTable' });
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const [pageIndex, setPageIndex] = useState(0);
+  const pageCount = Math.ceil(items.length / MODAL_TABLE_PAGE_SIZE);
+  // The list can shrink while a later page is open.
+  const activePage = Math.min(pageIndex, Math.max(pageCount - 1, 0));
+  const firstItemIndex = activePage * MODAL_TABLE_PAGE_SIZE;
 
-  const rows = items.map((item) => (
+  const goToPage = (nextPageIndex: number) => {
+    setPageIndex(nextPageIndex);
+    if (scrollerRef.current) {
+      scrollerRef.current.scrollTop = 0;
+    }
+  };
+
+  const rows = items.slice(firstItemIndex, firstItemIndex + MODAL_TABLE_PAGE_SIZE).map((item) => (
     <EuiFlexGroup
       key={getRowId(item)}
       role="row"
@@ -88,6 +108,8 @@ export const ModalTable = <T,>({
     >
       {/* The outer panel draws its border with a pseudo-element, so an inner panel scrolls. */}
       <EuiPanel
+        id={tableId}
+        panelRef={scrollerRef}
         role="table"
         aria-label={ariaLabel}
         tabIndex={0}
@@ -121,6 +143,30 @@ export const ModalTable = <T,>({
         </EuiFlexGroup>
         {rows}
       </EuiPanel>
+      {pageCount > 1 && (
+        <EuiFlexGroup
+          justifyContent="flexEnd"
+          gutterSize="none"
+          responsive={false}
+          css={css`
+            padding: ${
+              isNested ? `${euiTheme.size.s} 0 0` : `0 ${inlinePadding} ${euiTheme.size.s}`
+            };
+          `}
+        >
+          <EuiFlexItem grow={false}>
+            <EuiPagination
+              compressed
+              aria-label={getModalTablePaginationLabel(ariaLabel)}
+              aria-controls={tableId}
+              pageCount={pageCount}
+              activePage={activePage}
+              onPageClick={goToPage}
+              data-test-subj={`${dataTestSubj}Pagination`}
+            />
+          </EuiFlexItem>
+        </EuiFlexGroup>
+      )}
     </EuiPanel>
   );
 };

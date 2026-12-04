@@ -20,16 +20,17 @@ import type {
   GetBoostRulesResponse,
   GetBoostTargetsResponse,
 } from '../../common/types';
-import { getBoostProfiles, getBoostRules } from '../lib/boost_client';
+import { getBoostProfiles } from '../lib/boost_client';
 import { getBoostLimits } from '../lib/boost_limits';
 import { getRuleListItems, groupTargets } from '../lib/coverage';
 import { getDataStreams } from '../lib/data_streams';
-import { getStorageSizes, getTargetDetails } from '../lib/target_details';
+import { loadCoverage } from '../lib/load_coverage';
 // Temporary until Elasticsearch can explain every index and data stream (see `local_explain.ts`).
-import { explainTargets, getBoostTargets, resolveIndices } from '../lib/local_explain';
+import { getBoostTargets, resolveIndices } from '../lib/local_explain';
+import { getStorageSizes, getTargetDetails } from '../lib/target_details';
+import { registerDeleteRoutes } from './delete_routes';
 import { registerSaveRoutes } from './save_routes';
-
-const SECURITY = { authz: AuthzDisabled.delegateToESClient };
+import { SECURITY } from './shared';
 
 export const registerRoutes = (router: IRouter, logger: Logger) => {
   router.get(
@@ -52,14 +53,10 @@ export const registerRoutes = (router: IRouter, logger: Logger) => {
     async (context, _request, response) => {
       const { client } = (await context.core).elasticsearch;
       try {
-        const [rules, profiles, indices, dataStreams, storageSizes] = await Promise.all([
-          getBoostRules(client.asCurrentUser),
-          getBoostProfiles(client.asCurrentUser),
-          resolveIndices(client),
-          getDataStreams(client),
+        const [{ rules, profiles, explanations, dataStreams }, storageSizes] = await Promise.all([
+          loadCoverage(client),
           getStorageSizes(client, logger),
         ]);
-        const explanations = explainTargets(rules, profiles, getBoostTargets(indices, dataStreams));
         const details = getTargetDetails(storageSizes, dataStreams);
         const body: GetBoostRulesResponse = {
           rules: getRuleListItems(rules, profiles, explanations, details),
@@ -117,5 +114,6 @@ export const registerRoutes = (router: IRouter, logger: Logger) => {
     }
   );
 
+  registerDeleteRoutes(router);
   registerSaveRoutes(router);
 };

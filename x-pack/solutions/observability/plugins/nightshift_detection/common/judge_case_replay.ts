@@ -6,7 +6,8 @@
  */
 
 import type { EvidenceReaderStats } from '../server/lib/judge_case/evidence_reader';
-import type { JudgeCase } from '../server/lib/judge_case/judge_case_types';
+import type { CaseDiagnostics, JudgeCase } from '../server/lib/judge_case/judge_case_types';
+import type { BaselineComparisonResult } from './baseline_comparison';
 import { DETECTION_ENGINE_API_PATH } from './constants';
 
 /** Path of `POST /internal/nightshift/detection/_judge_case_replay`. */
@@ -39,6 +40,8 @@ interface JudgeCaseReplaySignalRef {
   title: string;
   /** Minutes from the signal's schedule time to the replay; left out when no timestamp parses. */
   age_minutes?: number;
+  /** TEMPORARY (debugging view until #2080): the signal compared with its own recent history. */
+  baseline?: BaselineComparisonResult;
 }
 
 /** One replayed signal: its case with the case's counts and size, or why the case could not be built. */
@@ -46,8 +49,14 @@ export type JudgeCaseReplayEntry = JudgeCaseReplaySignalRef &
   (
     | {
         case: JudgeCase;
+        /** How the case was built; for this replay and the UI, not part of what the judge reads. */
+        diagnostics: CaseDiagnostics;
         evidence_status: EvidenceStatusCounts;
-        /** Characters of the case serialized as JSON. */
+        /**
+         * Characters of the case serialized as JSON, without the diagnostics. No item holds row
+         * values: the judge reads them with a tool, so they are not in the case or this size. A
+         * found item is a pointer, its `id` and `query`.
+         */
         size_chars: number;
       }
     | { error: string }

@@ -48,16 +48,15 @@ export const getBoostRules = async (client: ElasticsearchClient): Promise<BoostR
   return Object.values(rules);
 };
 
-const getProfilePath = (name: string) => `/_boost/profile/${encodeURIComponent(name)}`;
-
-const getRulePath = (name: string) => `/_boost/rule/${encodeURIComponent(name)}`;
-
 export const hasBoostProfile = async (
   client: ElasticsearchClient,
   name: string
 ): Promise<boolean> => {
   try {
-    await client.transport.request({ method: 'GET', path: getProfilePath(name) });
+    await client.transport.request({
+      method: 'GET',
+      path: `/_boost/profile/${encodeURIComponent(name)}`,
+    });
     return true;
   } catch (error) {
     if (error instanceof errors.ResponseError && error.statusCode === 404) {
@@ -72,7 +71,11 @@ export const putBoostProfile = async (
   client: ElasticsearchClient,
   { name, ...settings }: BoostProfileInput
 ): Promise<void> => {
-  await client.transport.request({ method: 'PUT', path: getProfilePath(name), body: settings });
+  await client.transport.request({
+    method: 'PUT',
+    path: `/_boost/profile/${encodeURIComponent(name)}`,
+    body: settings,
+  });
 };
 
 /** Rejects a name already in use, unlike `putBoostRule`. */
@@ -87,5 +90,27 @@ export const putBoostRule = async (
   client: ElasticsearchClient,
   { name, ...settings }: BoostRuleInput
 ): Promise<void> => {
-  await client.transport.request({ method: 'PUT', path: getRulePath(name), body: settings });
+  await client.transport.request({
+    method: 'PUT',
+    path: `/_boost/rule/${encodeURIComponent(name)}`,
+    body: settings,
+  });
+};
+
+export const deleteBoostRule = async (client: ElasticsearchClient, name: string): Promise<void> => {
+  await client.transport.request({
+    method: 'DELETE',
+    path: `/_boost/rule/${encodeURIComponent(name)}`,
+  });
+};
+
+/** Elasticsearch rejects deleting a profile that rules still use. */
+export const deleteBoostProfile = async (
+  client: ElasticsearchClient,
+  name: string
+): Promise<void> => {
+  await client.transport.request({
+    method: 'DELETE',
+    path: `/_boost/profile/${encodeURIComponent(name)}`,
+  });
 };

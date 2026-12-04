@@ -10,22 +10,28 @@ import {
   PROFILES_API_PATH,
   RULES_API_PATH,
   TARGETS_API_PATH,
-  getProfileApiPath,
-  getRuleApiPath,
 } from '../../../../common/constants';
+import {
+  getProfileApiPath,
+  getProfileDeletedRulesApiPath,
+  getRuleApiPath,
+  getRuleFallbacksApiPath,
+} from '../../../../common/api_paths';
 
 export { apiTest } from '@kbn/scout';
 
 // `apiClient` expects a path relative to the Kibana base URL (no leading slash).
-const toClientPath = (path: string) => path.replace(/^\//, '');
+const toRelativePath = (path: string) => path.replace(/^\//, '');
 
-export const PROFILES_PATH = toClientPath(PROFILES_API_PATH);
-export const RULES_PATH = toClientPath(RULES_API_PATH);
-export const TARGETS_PATH = toClientPath(TARGETS_API_PATH);
-export const BOOST_LIMITS_PATH = toClientPath(BOOST_LIMITS_API_PATH);
-
-export const getProfilePath = (name: string) => toClientPath(getProfileApiPath(name));
-export const getRulePath = (name: string) => toClientPath(getRuleApiPath(name));
+export const PROFILES_PATH = toRelativePath(PROFILES_API_PATH);
+export const RULES_PATH = toRelativePath(RULES_API_PATH);
+export const TARGETS_PATH = toRelativePath(TARGETS_API_PATH);
+export const BOOST_LIMITS_PATH = toRelativePath(BOOST_LIMITS_API_PATH);
+export const getRulePath = (name: string) => toRelativePath(getRuleApiPath(name));
+export const getProfilePath = (name: string) => toRelativePath(getProfileApiPath(name));
+export const getRuleFallbacksPath = (name: string) => toRelativePath(getRuleFallbacksApiPath(name));
+export const getProfileDeletedRulesPath = (name: string) =>
+  toRelativePath(getProfileDeletedRulesApiPath(name));
 
 export const COMMON_HEADERS = {
   'kbn-xsrf': 'some-xsrf-token',

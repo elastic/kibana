@@ -12,9 +12,9 @@ import type {
   IScopedClusterClient,
   KibanaResponseFactory,
 } from '@kbn/core/server';
-import { AuthzDisabled } from '@kbn/core-security-server';
 import { schema } from '@kbn/config-schema';
 import { handleEsError } from '@kbn/es-ui-shared-plugin/server';
+import { PROFILE_API_ROUTE, RULE_API_ROUTE } from '../../common/api_paths';
 import { PROFILES_API_PATH, RULES_API_PATH } from '../../common/constants';
 import type { BoostProfileInput, SaveBoostResponse, SaveErrorAttributes } from '../../common/types';
 import {
@@ -33,8 +33,7 @@ import {
 } from '../lib/boost_client';
 import { toSaveError } from '../lib/es_errors';
 import { getProfileInputError } from '../lib/profile_input_error';
-
-const SECURITY = { authz: AuthzDisabled.delegateToESClient };
+import { NAME_PARAMS, SECURITY } from './shared';
 
 // Such as "3650d". The value is checked along with the boosts, as the profile form checks it.
 const MAX_AGE_MAX_LENGTH = 16;
@@ -42,11 +41,6 @@ const MAX_AGE_MAX_LENGTH = 16;
 const newNameSchema = schema.string({
   maxLength: MAX_NAME_LENGTH,
   validate: (name) => validateName(name)?.message,
-});
-
-// Existing profiles and rules can have names that new ones can't, such as builtin ones.
-const nameParamsSchema = schema.object({
-  name: schema.string({ minLength: 1, maxLength: MAX_NAME_LENGTH }),
 });
 
 const periodProps = { min_boost: schema.number(), max_boost: schema.number() };
@@ -152,9 +146,9 @@ export const registerSaveRoutes = (router: IRouter) => {
 
   router.put(
     {
-      path: `${PROFILES_API_PATH}/{name}`,
+      path: PROFILE_API_ROUTE,
       security: SECURITY,
-      validate: { params: nameParamsSchema, body: profileSettingsSchema },
+      validate: { params: NAME_PARAMS, body: profileSettingsSchema },
     },
     async (context, request, response) => {
       const { client } = (await context.core).elasticsearch;
@@ -182,9 +176,9 @@ export const registerSaveRoutes = (router: IRouter) => {
 
   router.put(
     {
-      path: `${RULES_API_PATH}/{name}`,
+      path: RULE_API_ROUTE,
       security: SECURITY,
-      validate: { params: nameParamsSchema, body: ruleSettingsSchema },
+      validate: { params: NAME_PARAMS, body: ruleSettingsSchema },
     },
     async (context, request, response) => {
       const { client } = (await context.core).elasticsearch;
