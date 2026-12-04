@@ -24,8 +24,8 @@ import { findRises, type RiseAtMinute } from './rises';
 import { resolveEntity } from './resolve_entity';
 import { toRiseReading, toUnusualMinuteReading } from './to_reading';
 import { findUnusualMinutes, type UnusualMinute } from './unusual_minutes';
+import { MINUTE_MS } from '../../../../common/time';
 
-const MINUTE_MS = 60_000;
 /** An Elasticsearch error can carry a whole response body; the log keeps the start of it. */
 const MAX_LOGGED_ERROR_LENGTH = 500;
 
