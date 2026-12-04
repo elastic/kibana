@@ -354,6 +354,7 @@ const AlertsTableContent = typedForwardRef(
         defaultVisibleColumns,
         alertsFields: selectedAlertsFields,
         alertsIndexFieldNames,
+        runtimeMappings,
       });
 
     const [bulkActionsState, dispatchBulkAction] = useReducer(

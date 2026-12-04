@@ -8,6 +8,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { useCallback, useMemo } from 'react';
 import type { EuiDataGridColumn, EuiDataGridOnColumnResizeData } from '@elastic/eui';
+import type { MappingRuntimeFields } from '@elastic/elasticsearch/lib/api/types';
 import type { BrowserField, BrowserFields } from '@kbn/alerting-types';
 import { isEmpty } from 'lodash';
 import { isDataViewFieldSubtypeNested } from '@kbn/es-query';
@@ -69,7 +70,8 @@ const euiColumnFactory = (
   columnId: string,
   browserFields: BrowserFields,
   defaultColumns: EuiDataGridColumn[],
-  alertsIndexFieldNames?: ReadonlySet<string>
+  alertsIndexFieldNames?: ReadonlySet<string>,
+  runtimeFieldNames?: ReadonlySet<string>
 ): EuiDataGridColumn => {
   const defaultColumn = getColumnByColumnId(defaultColumns, columnId);
   const column = formatSystemColumn(defaultColumn ? defaultColumn : { id: columnId });
@@ -85,19 +87,24 @@ const euiColumnFactory = (
         browserFieldsProps?.aggregatable &&
         !isDataViewFieldSubtypeNested(browserFieldsProps)) ??
         false) &&
-      isMappedInAlertsIndex(columnId, alertsIndexFieldNames),
+      isMappedInAlertsIndex(columnId, alertsIndexFieldNames, runtimeFieldNames),
     schema: fieldTypeToDataGridColumnTypeMapper(browserFieldsProps.type),
   };
 };
 
 /**
  * Fields that come from the data view but are not mapped in the alerts indices have no values to
- * sort on. Unknown (not loaded yet, or failed to load) is treated as mapped.
+ * sort on. Unknown (not loaded yet, or failed to load) is treated as mapped. Runtime fields are
+ * computed by the search request itself, so they are sortable without an alerts index mapping.
  */
 const isMappedInAlertsIndex = (
   columnId: string,
-  alertsIndexFieldNames?: ReadonlySet<string>
-): boolean => !alertsIndexFieldNames?.size || alertsIndexFieldNames.has(columnId);
+  alertsIndexFieldNames?: ReadonlySet<string>,
+  runtimeFieldNames?: ReadonlySet<string>
+): boolean =>
+  !alertsIndexFieldNames?.size ||
+  alertsIndexFieldNames.has(columnId) ||
+  Boolean(runtimeFieldNames?.has(columnId));
 
 const getBrowserFieldProps = (
   columnId: string,
@@ -138,12 +145,19 @@ const populateColumns = (
    * Default columns configuration
    */
   defaultColumns: EuiDataGridColumn[],
-  alertsIndexFieldNames?: ReadonlySet<string>
+  alertsIndexFieldNames?: ReadonlySet<string>,
+  runtimeFieldNames?: ReadonlySet<string>
 ): EuiDataGridColumn[] => {
   return columns.map((column: EuiDataGridColumn) => {
     return isPopulatedColumn(column)
       ? column
-      : euiColumnFactory(column.id, browserFields, defaultColumns, alertsIndexFieldNames);
+      : euiColumnFactory(
+          column.id,
+          browserFields,
+          defaultColumns,
+          alertsIndexFieldNames,
+          runtimeFieldNames
+        );
   });
 };
 
@@ -163,6 +177,11 @@ export interface UseColumnsArgs {
    * Names of the fields mapped in the alerts indices. Columns for other fields are not sortable.
    */
   alertsIndexFieldNames?: ReadonlySet<string>;
+  /**
+   * Runtime fields sent with the search request. They are sortable even when the alerts indices
+   * do not map them.
+   */
+  runtimeMappings?: MappingRuntimeFields;
 }
 
 export interface UseColumnsResp {
@@ -185,11 +204,18 @@ export const useColumns = ({
   defaultVisibleColumns,
   alertsFields,
   alertsIndexFieldNames,
+  runtimeMappings,
 }: UseColumnsArgs): UseColumnsResp => {
+  // Keyed by the names, so a new but equal runtimeMappings object does not recompute the columns
+  const runtimeFieldNamesKey = Object.keys(runtimeMappings ?? {})
+    .sort()
+    .join('\n');
+
   const columnsWithFieldsData = useMemo(() => {
+    const runtimeFieldNames = new Set(runtimeFieldNamesKey ? runtimeFieldNamesKey.split('\n') : []);
     const populatedColumns = isEmpty(alertsFields)
       ? columns
-      : populateColumns(columns, alertsFields, columns, alertsIndexFieldNames);
+      : populateColumns(columns, alertsFields, columns, alertsIndexFieldNames, runtimeFieldNames);
     const lastVisibleColumn = visibleColumns[visibleColumns.length - 1];
     return populatedColumns.map((col) => {
       if (col.id !== lastVisibleColumn) {
@@ -199,7 +225,7 @@ export const useColumns = ({
       const { initialWidth, ...rest } = col;
       return rest;
     });
-  }, [columns, alertsFields, alertsIndexFieldNames, visibleColumns]);
+  }, [columns, alertsFields, alertsIndexFieldNames, runtimeFieldNamesKey, visibleColumns]);
 
   const onResetColumns = useCallback(() => {
     updateColumns(defaultColumns);
