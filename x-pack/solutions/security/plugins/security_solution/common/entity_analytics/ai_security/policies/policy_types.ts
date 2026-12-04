@@ -28,7 +28,12 @@ export interface RiskInputsResponse {
    * The policy findings among the inputs, each by its rule and group. An input names the rule event that won
    * when the score was calculated, and its ID changes on each evaluation, so a finding matches by rule and group.
    */
-  readonly findings: ReadonlyArray<{ readonly ruleId: string; readonly groupHash: string }>;
+  readonly findings: ReadonlyArray<{
+    readonly ruleId: string;
+    readonly groupHash: string;
+    /** The saved input's own contribution to the score. */
+    readonly contribution?: number;
+  }>;
   /**
    * How many inputs a score saves. The engine scores from every input and saves only the largest, so a score
    * with this many saved inputs may have counted others. A missing input then does not mean zero contribution.

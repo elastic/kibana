@@ -11,6 +11,8 @@ import {
   EuiBadge,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiHorizontalRule,
+  EuiIcon,
   EuiLink,
   EuiPanel,
   EuiSpacer,
@@ -26,7 +28,11 @@ import {
   useApprovedLists,
   usePolicyFindings,
 } from '../../../../../entity_analytics/components/ai_security/hooks/use_policies';
-import { FindingRiskBadge } from '../../../../../entity_analytics/components/ai_security/policies/finding_risk_badge';
+import {
+  FindingContribution,
+  FindingRiskBadge,
+} from '../../../../../entity_analytics/components/ai_security/policies/finding_risk_badge';
+import { getAgentIconType } from '../../../../../entity_analytics/components/ai_security/components/agent_logo';
 import { riskInputKey } from '../../../../../entity_analytics/components/ai_security/hooks/use_ai_tools';
 import { getPolicy } from '../../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import { useSessionAlerts } from '../../../../../entity_analytics/components/ai_security/sessions/use_session_alerts';
@@ -61,7 +67,7 @@ const ROLE_LOCAL = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.
   defaultMessage: 'Local account · requester unverified',
 });
 const COL_REQUESTER = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.colRequester', {
-  defaultMessage: 'Requested by',
+  defaultMessage: 'Recorded account',
 });
 const COL_LOCAL = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.colLocal', {
   defaultMessage: 'Ran as',
@@ -83,6 +89,12 @@ const FINDINGS_TITLE = i18n.translate('xpack.securitySolution.flyout.entity.aiTo
 });
 const NOT_IN_RISK = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.notInRisk', {
   defaultMessage: 'Not in the score’s returned inputs',
+});
+const OPEN_LAUNCH = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.openLaunch', {
+  defaultMessage: 'Open launch',
+});
+const OPEN_ACTION = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.openAction', {
+  defaultMessage: 'Open action',
 });
 const OPEN_SESSION = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.open', {
   defaultMessage: 'Open session',
@@ -178,7 +190,10 @@ export const AiToolsSection = ({
     const approval = getApproval({ tool: row.tool, email: row.requester }, approved.lists);
     return (
       <EuiPanel hasBorder paddingSize="s" key={row.key} data-test-subj="aiToolsSectionRow">
-        <EuiFlexGroup gutterSize="xs" alignItems="center" wrap responsive={false}>
+        <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>
+          <EuiFlexItem grow={false}>
+            <EuiIcon type={getAgentIconType(row.tool)} size="m" aria-hidden={true} />
+          </EuiFlexItem>
           <EuiFlexItem grow={false}>
             <strong>{getAgentDisplayName(row.tool)}</strong>
           </EuiFlexItem>
@@ -198,8 +213,8 @@ export const AiToolsSection = ({
             </EuiFlexItem>
           )}
         </EuiFlexGroup>
-        <EuiText size="xs">
-          <span>{`${COL_REQUESTER}: `}</span>
+        <EuiText size="xs" className="eui-textBreakAll" css={{ marginTop: 4 }}>
+          <EuiTextColor color="subdued">{`${COL_REQUESTER}: `}</EuiTextColor>
           {row.requester ? (
             <EuiToolTip content={ROLE_REQUESTER}>
               <span tabIndex={0}>{row.requester}</span>
@@ -209,14 +224,14 @@ export const AiToolsSection = ({
           )}
         </EuiText>
         {row.localUser && (
-          <EuiText size="xs">
+          <EuiText size="xs" color="subdued">
             <span>{`${COL_LOCAL}: `}</span>
             <EuiToolTip content={ROLE_LOCAL}>
               <span tabIndex={0}>{row.localUser}</span>
             </EuiToolTip>
           </EuiText>
         )}
-        <EuiText size="xs">
+        <EuiText size="xs" color="subdued">
           {row.counts.map(({ kind, count }) => SESSION_KIND_COUNT(kind, count)).join(' \u00b7 ')}
           {' \u00b7 '}
           <FormattedRelativePreferenceDate value={row.last} />
@@ -311,7 +326,7 @@ export const AiToolsSection = ({
         )}
         {findings.length > 0 && (
           <>
-            <EuiSpacer size="m" />
+            <EuiHorizontalRule margin="s" />
             <EuiText size="xs">
               <strong>{FINDINGS_TITLE}</strong>
             </EuiText>
@@ -323,38 +338,53 @@ export const AiToolsSection = ({
                   (!!finding.processEntityId && processEntityId === finding.processEntityId)
               );
               return (
-                <EuiFlexGroup
+                <div
                   key={`${finding.policyId}-${finding.actionKey}`}
-                  gutterSize="s"
-                  alignItems="center"
-                  responsive={false}
-                  wrap
+                  css={{ marginBottom: 12 }}
                   data-test-subj="aiToolsSectionFinding"
                 >
-                  <EuiFlexItem grow={false}>
-                    <FindingRiskBadge finding={finding} entityNames={entityIds} />
-                  </EuiFlexItem>
-                  <EuiFlexItem grow={false}>
-                    <EuiText size="s">{getPolicy(finding.policyId)?.name}</EuiText>
-                  </EuiFlexItem>
-                  {session && (
+                  {/* The policy on its own line, then what it did to the score beside the way to its action. */}
+                  <EuiText size="s">
+                    <strong>{getPolicy(finding.policyId)?.name}</strong>
+                  </EuiText>
+                  <EuiFlexGroup
+                    gutterSize="s"
+                    alignItems="center"
+                    justifyContent="spaceBetween"
+                    responsive={false}
+                    wrap
+                  >
                     <EuiFlexItem grow={false}>
-                      <EuiLink
-                        onClick={() =>
-                          openAiAgentSessionFlyout({
-                            sessionId: session.id,
-                            entityName: getAgentDisplayName(session.agentName),
-                            scopeId: AI_SECURITY_SCOPE_ID,
-                            actionKey: finding.actionKey,
-                          })
-                        }
-                        data-test-subj="aiToolsSectionOpenFinding"
-                      >
-                        {OPEN_SESSION}
-                      </EuiLink>
+                      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+                        <EuiFlexItem grow={false}>
+                          <FindingRiskBadge finding={finding} entityNames={entityIds} />
+                        </EuiFlexItem>
+                        <EuiFlexItem grow={false}>
+                          <EuiText size="xs">
+                            <FindingContribution finding={finding} entityNames={entityIds} />
+                          </EuiText>
+                        </EuiFlexItem>
+                      </EuiFlexGroup>
                     </EuiFlexItem>
-                  )}
-                </EuiFlexGroup>
+                    {session && (
+                      <EuiFlexItem grow={false}>
+                        <EuiLink
+                          onClick={() =>
+                            openAiAgentSessionFlyout({
+                              sessionId: session.id,
+                              entityName: getAgentDisplayName(session.agentName),
+                              scopeId: AI_SECURITY_SCOPE_ID,
+                              actionKey: finding.actionKey,
+                            })
+                          }
+                          data-test-subj="aiToolsSectionOpenFinding"
+                        >
+                          {finding.source === 'endpoint' ? OPEN_LAUNCH : OPEN_ACTION}
+                        </EuiLink>
+                      </EuiFlexItem>
+                    )}
+                  </EuiFlexGroup>
+                </div>
               );
             })}
           </>

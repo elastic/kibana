@@ -148,7 +148,11 @@ describe('readLatestRiskInputs', () => {
                   risk: {
                     inputs: [
                       { id: 'alert-1', index: '.alerts-security.alerts-demo' },
-                      { id: 'event-9', index: '.ds-.rule-events-2026.12.04-000001' },
+                      {
+                        id: 'event-9',
+                        index: '.ds-.rule-events-2026.12.04-000001',
+                        contribution_score: 8.32,
+                      },
                     ],
                   },
                 },
@@ -158,7 +162,11 @@ describe('readLatestRiskInputs', () => {
         },
       })
       .mockResolvedValueOnce({
-        hits: { hits: [{ _source: { rule: { id: 'ai-security-demo-x' }, group_hash: 'g1' } }] },
+        hits: {
+          hits: [
+            { _id: 'event-9', _source: { rule: { id: 'ai-security-demo-x' }, group_hash: 'g1' } },
+          ],
+        },
       });
     const result = await readLatestRiskInputs({
       esClient: { search } as never,
@@ -166,7 +174,9 @@ describe('readLatestRiskInputs', () => {
       entityName: 'user:a@example.org@okta',
     });
     expect(result.inputs).toHaveLength(2);
-    expect(result.findings).toEqual([{ ruleId: 'ai-security-demo-x', groupHash: 'g1' }]);
+    expect(result.findings).toEqual([
+      { ruleId: 'ai-security-demo-x', groupHash: 'g1', contribution: 8.32 },
+    ]);
     // The score saves its ten largest inputs, which the page needs to know a missing one proves nothing.
     expect(result.limit).toBe(10);
     // Only the rule event's ID is read back, and not the alert's.

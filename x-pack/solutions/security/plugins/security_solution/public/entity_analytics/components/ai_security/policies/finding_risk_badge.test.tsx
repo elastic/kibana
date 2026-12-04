@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { render, screen } from '@testing-library/react';
-import { getFindingRiskState } from '../hooks/use_ai_tools';
+import { getFindingContribution, getFindingRiskState } from '../hooks/use_ai_tools';
 import { FindingRiskBadge } from './finding_risk_badge';
 
 jest.mock('../hooks/use_ai_tools', () => ({
@@ -47,6 +47,22 @@ describe('where a finding stands in a risk score', () => {
   it('counts a finding in any entity it names: a full list on one is not a room on the other', () => {
     expect(getFindingRiskState(finding, [saved(3), saved(10)])).toBe('outside_saved_inputs');
     expect(getFindingRiskState(finding, [saved(10), saved(2, true)])).toBe('in_score');
+  });
+});
+
+describe('what a finding contributed', () => {
+  const withFigure = {
+    limit: 10,
+    inputs: [],
+    findings: [{ ruleId: 'rule', groupHash: 'g1', contribution: 8.32 }],
+  };
+
+  it('is the saved input figure, and nothing for a finding outside the saved inputs or one that recovered', () => {
+    expect(getFindingContribution(finding, [withFigure])).toBe(8.32);
+    expect(getFindingContribution(finding, [saved(10)])).toBeUndefined();
+    expect(
+      getFindingContribution({ ...finding, stillMatches: false }, [withFigure])
+    ).toBeUndefined();
   });
 });
 

@@ -8,7 +8,7 @@
 import React from 'react';
 import { EuiBadge, EuiToolTip } from '@elastic/eui';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
-import { useFindingInRiskScore } from '../hooks/use_ai_tools';
+import { useFindingContribution, useFindingInRiskScore } from '../hooks/use_ai_tools';
 import * as i18n from './translations';
 
 /**
@@ -73,5 +73,25 @@ export const FindingRiskBadge = ({
         {i18n.NOT_IN_RISK_SCORE}
       </EuiBadge>
     </EuiToolTip>
+  );
+};
+
+/** What a finding added to the latest risk score, from its saved input. Nothing is shown for a finding outside the saved inputs. */
+export const FindingContribution = ({
+  finding,
+  entityNames,
+}: {
+  finding: Pick<PolicyFinding, 'ruleId' | 'groupHash' | 'stillMatches'> &
+    Partial<Pick<PolicyFinding, 'account' | 'tool' | 'hostId'>>;
+  entityNames?: ReadonlyArray<string | undefined>;
+}) => {
+  const contribution = useFindingContribution(finding, [
+    ...getFindingEntityIds(finding),
+    ...(entityNames ?? []),
+  ]);
+  return contribution.data === undefined ? null : (
+    <span data-test-subj="aiFindingContribution">
+      {i18n.CONTRIBUTION_IN_LATEST_SCORE(contribution.data)}
+    </span>
   );
 };

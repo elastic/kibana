@@ -209,3 +209,8 @@ export const MATCHES_NOW = i18n.translate(`${ID}.matchesNow`, { defaultMessage: 
 export const LATEST_RUN = i18n.translate(`${ID}.latestRun`, { defaultMessage: 'Latest run' });
 export const OPEN_FINDING_ARIA = (title: string) =>
   i18n.translate(`${ID}.openFindingAria`, { defaultMessage: 'Open {title}', values: { title } });
+export const CONTRIBUTION_IN_LATEST_SCORE = (score: number) =>
+  i18n.translate(`${ID}.contributionInLatestScore`, {
+    defaultMessage: '+{score} in latest score',
+    values: { score: score.toFixed(2) },
+  });

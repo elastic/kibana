@@ -136,6 +136,18 @@ export const getFindingRiskState = (
     : 'not_in_score';
 };
 
+/** What a finding contributed to the latest score, from its saved input. A finding outside the saved inputs has no figure. */
+export const getFindingContribution = (
+  finding: { ruleId: string; groupHash: string; stillMatches: boolean },
+  responses: ReadonlyArray<Pick<RiskInputsResponse, 'findings'>>
+): number | undefined => {
+  if (!finding.stillMatches) return undefined;
+  const key = findingRiskKey(finding.ruleId, finding.groupHash);
+  return responses
+    .flatMap(({ findings }) => findings ?? [])
+    .find((f) => findingRiskKey(f.ruleId, f.groupHash) === key)?.contribution;
+};
+
 /**
  * Whether a finding is among the latest inputs of the score of any entity it names. The saved input
  * points at the winning rule event, so this matches by rule and group.
@@ -162,6 +174,31 @@ export const useFindingInRiskScore = (
       ),
     select: (responses): FindingRiskState =>
       finding ? getFindingRiskState(finding, responses) : 'not_in_score',
+  });
+};
+
+/** The same read as {@link useFindingInRiskScore}, for the figure the finding contributed. */
+export const useFindingContribution = (
+  finding: { ruleId: string; groupHash: string; stillMatches: boolean } | undefined,
+  entityNames: ReadonlyArray<string | undefined>
+) => {
+  const { http } = useKibana().services;
+  const spaceId = useSpaceId();
+  const names = [...new Set(entityNames.filter((name): name is string => !!name))];
+  return useQuery({
+    queryKey: [AI_AGENTS_QUERY_KEYS.riskInputIds, spaceId, 'finding', names],
+    enabled: !!spaceId && names.length > 0 && !!finding?.stillMatches,
+    queryFn: ({ signal }): Promise<RiskInputsResponse[]> =>
+      Promise.all(
+        names.map((entityName) =>
+          http.post<RiskInputsResponse>(AI_RISK_INPUTS_URL, {
+            version: API_VERSIONS.internal.v1,
+            body: JSON.stringify({ entityName }),
+            signal,
+          })
+        )
+      ),
+    select: (responses) => (finding ? getFindingContribution(finding, responses) : undefined),
   });
 };
 

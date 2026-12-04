@@ -12,9 +12,15 @@ import {
   type RiskInputsResponse,
 } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 
+interface SavedInput {
+  id?: string;
+  index?: string;
+  contribution_score?: number;
+}
+
 interface RiskDoc {
-  user?: { risk?: { inputs?: Array<{ id?: string; index?: string }> } };
-  host?: { risk?: { inputs?: Array<{ id?: string; index?: string }> } };
+  user?: { risk?: { inputs?: SavedInput[] } };
+  host?: { risk?: { inputs?: SavedInput[] } };
 }
 
 /**
@@ -45,9 +51,9 @@ export const readLatestRiskInputs = async ({
     _source: ['user.risk.inputs', 'host.risk.inputs'],
   });
   const doc = response.hits.hits[0]?._source;
-  const inputs = [...(doc?.user?.risk?.inputs ?? []), ...(doc?.host?.risk?.inputs ?? [])].flatMap(
-    ({ id, index }) => (id && index ? [{ id, index }] : [])
-  );
+  const saved = [...(doc?.user?.risk?.inputs ?? []), ...(doc?.host?.risk?.inputs ?? [])];
+  const inputs = saved.flatMap(({ id, index }) => (id && index ? [{ id, index }] : []));
+  const contributionOf = new Map(saved.map(({ id, contribution_score: score }) => [id, score]));
   // A policy finding's input names the rule event that won, which a later evaluation replaces. Read those
   // events for the rule and group they belong to.
   const eventIds = inputs.filter(({ index }) => index.includes('rule-events')).map(({ id }) => id);
@@ -63,7 +69,14 @@ export const readLatestRiskInputs = async ({
       : undefined;
   const findings = (events?.hits.hits ?? []).flatMap((hit) =>
     hit._source?.rule?.id && hit._source.group_hash
-      ? [{ ruleId: hit._source.rule.id, groupHash: hit._source.group_hash }]
+      ? [
+          {
+            ruleId: hit._source.rule.id,
+            groupHash: hit._source.group_hash,
+            // What the saved input contributed to the score, which is the input's own figure.
+            contribution: contributionOf.get(hit._id),
+          },
+        ]
       : []
   );
   return { inputs, findings, limit: MAX_INPUTS_COUNT };
