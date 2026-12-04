@@ -254,8 +254,8 @@ interface CompactRowProps {
   onLinkClick?: (event: React.MouseEvent) => void;
   opensFlyout?: boolean;
   /**
-   * Expands the truncated title in place (questions). Same maximize glyph as the flyout
-   * affordance; toggles wrap instead of opening another surface.
+   * Expands the truncated title in place (questions). Uses accordion chevrons; toggles wrap
+   * instead of opening another surface.
    */
   onExpandTitle?: () => void;
   isTitleExpanded?: boolean;
@@ -306,10 +306,10 @@ const CompactRow = ({
     (href !== undefined || onToggle !== undefined || opensFlyout || showTitleExpand);
   const hasTrailingIcon =
     onToggle !== undefined || opensFlyout || isExternal || showTitleExpand || hasOverflowMenu;
-  // Expand / flyout / external trailing hints appear on row hover.
-  const isTrailingHoverOnly = onToggle === undefined && !hasOverflowMenu;
+  // Flyout / external trailing hints appear on row hover. Truncation chevrons stay visible.
+  const isTrailingHoverOnly = onToggle === undefined && !hasOverflowMenu && !showTitleExpand;
   const toggleIcon = isExpanded ? 'chevronSingleUp' : 'chevronSingleDown';
-  const expandLabel = isTitleExpanded ? COLLAPSE_LABEL : EXPAND_LABEL;
+  const expandIcon = isTitleExpanded ? 'chevronSingleUp' : 'chevronSingleDown';
 
   useLayoutEffect(() => {
     if (!canExpandTitle) {
@@ -409,7 +409,7 @@ const CompactRow = ({
     }
   `;
   // Nudge side icons down so they sit with the first title line, not flush to the row top.
-  // Trailing maximize is smaller than the type circle, so it needs a larger offset to match.
+  // Trailing chevron is smaller than the type circle, so it needs a larger offset to match.
   const expandedLeadingOffset = css`
     padding-block-start: 2px;
   `;
@@ -485,15 +485,8 @@ const CompactRow = ({
         </span>
       )}
       {!hasOverflowMenu && onToggle === undefined && !opensFlyout && showTitleExpand && (
-        <span css={trailingStyles}>
-          <EuiIconTip
-            type={isTitleExpanded ? 'minimize' : 'maximize'}
-            size="m"
-            color="subdued"
-            content={expandLabel}
-            aria-label={expandLabel}
-            iconProps={{ tabIndex: -1, 'data-test-subj': 'investigationSubjectExpand' }}
-          />
+        <span css={trailingStyles} data-test-subj="investigationSubjectExpand">
+          <EuiIcon type={expandIcon} size="m" color="subdued" aria-hidden />
         </span>
       )}
       {!hasOverflowMenu &&
@@ -720,7 +713,7 @@ const AlertsSubjectRows: React.FC<{ alerts: SubjectRowData[] }> = ({ alerts }) =
     }
     return {
       label: isExpanded ? COLLAPSE_LABEL : EXPAND_LABEL,
-      iconType: isExpanded ? 'minimize' : 'maximize',
+      iconType: isExpanded ? 'chevronSingleUp' : 'chevronSingleDown',
       onClick: () => setIsExpanded((expanded) => !expanded),
     };
   }, [automated, href, isExpanded]);
