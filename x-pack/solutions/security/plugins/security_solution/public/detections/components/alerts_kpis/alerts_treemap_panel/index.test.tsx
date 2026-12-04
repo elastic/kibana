@@ -62,6 +62,10 @@ jest.mock('../common/hooks', () => ({
   usePageDataView: () => mockUsePageDataView(),
 }));
 
+beforeEach(() => {
+  mockUsePageDataView.mockReturnValue({ dataView: undefined, status: 'ready' });
+});
+
 const defaultProps: Props = {
   addFilter: jest.fn(),
   alignHeader: 'flexStart',
@@ -296,16 +300,31 @@ describe('AlertsTreemapPanel', () => {
 
     await waitFor(() => expect(screen.getByTestId('alerts-treemap')).toBeInTheDocument());
   });
+  it('skips the query until the page data view has loaded', () => {
+    mockUsePageDataView.mockReturnValue({ dataView: undefined, status: 'loading' });
+
+    render(
+      <TestProviders>
+        <AlertsTreemapPanel {...defaultProps} />
+      </TestProviders>
+    );
+
+    expect(useQueryAlerts).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
+  });
+
   it('wraps a filter on a nested field in a nested query', () => {
     mockUsePageDataView.mockReturnValue({
-      title: '.alerts-security.alerts-default',
-      fields: [
-        {
-          name: 'threat.enrichments.matched.atomic',
-          type: 'string',
-          subType: { nested: { path: 'threat.enrichments' } },
-        },
-      ],
+      dataView: {
+        title: '.alerts-security.alerts-default',
+        fields: [
+          {
+            name: 'threat.enrichments.matched.atomic',
+            type: 'string',
+            subType: { nested: { path: 'threat.enrichments' } },
+          },
+        ],
+      },
+      status: 'ready',
     });
 
     render(

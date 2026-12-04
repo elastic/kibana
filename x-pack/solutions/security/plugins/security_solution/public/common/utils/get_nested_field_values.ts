@@ -5,7 +5,9 @@
  * 2.0.
  */
 
-const isPlainObject = (value: unknown): value is Readonly<Record<string, unknown>> =>
+import type { JsonObject, JsonValue } from '@kbn/utility-types';
+
+const isJsonObject = (value: JsonValue): value is JsonObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
@@ -14,9 +16,9 @@ const isPlainObject = (value: unknown): value is Readonly<Record<string, unknown
  * Values repeated across nested objects are returned once, as the alert flyout and Timeline show them.
  */
 export const getNestedFieldValues = (
-  fields: Readonly<Record<string, unknown>>,
+  fields: Readonly<Record<string, JsonValue>>,
   fieldName: string
-): unknown[] | undefined => {
+): JsonValue[] | undefined => {
   if (Object.hasOwn(fields, fieldName)) {
     const value = fields[fieldName];
     return Array.isArray(value) ? value : [value];
@@ -28,7 +30,7 @@ export const getNestedFieldValues = (
     if (Array.isArray(parent)) {
       const childFieldName = fieldName.slice(splitIndex + 1);
       const values = parent.flatMap((entry) =>
-        isPlainObject(entry) ? (getNestedFieldValues(entry, childFieldName) ?? []) : []
+        isJsonObject(entry) ? (getNestedFieldValues(entry, childFieldName) ?? []) : []
       );
       return values.length > 0 ? [...new Set(values)] : undefined;
     }

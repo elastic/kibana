@@ -93,7 +93,9 @@ export const useSummaryChartData: UseAlerts = ({
   const [items, setItems] = useState<SummaryChartsData[]>([]);
 
   const { uiSettings } = useKibana().services;
-  const dataView = usePageDataView();
+  const { dataView, status: dataViewStatus } = usePageDataView();
+  // The data view starts as an empty placeholder, so a query sent before it loads is aborted and sent again.
+  const skipQuery = skip || dataViewStatus !== 'ready';
   const additionalFilters = useMemo(() => {
     try {
       const config = getEsQueryConfig(uiSettings);
@@ -128,7 +130,7 @@ export const useSummaryChartData: UseAlerts = ({
       aggregations,
     }),
     indexName: signalIndexName,
-    skip,
+    skip: skipQuery,
     queryName: ALERTS_QUERY_NAMES.COUNT,
   });
 
@@ -155,10 +157,10 @@ export const useSummaryChartData: UseAlerts = ({
   }, [data]);
 
   const refetch = useCallback(() => {
-    if (!skip && refetchQuery) {
+    if (!skipQuery && refetchQuery) {
       refetchQuery();
     }
-  }, [skip, refetchQuery]);
+  }, [skipQuery, refetchQuery]);
 
   useInspectButton({
     deleteQuery,

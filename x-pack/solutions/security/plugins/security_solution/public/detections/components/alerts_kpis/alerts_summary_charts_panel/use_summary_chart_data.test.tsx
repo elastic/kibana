@@ -56,6 +56,10 @@ jest.mock('../common/hooks', () => ({
   usePageDataView: () => mockUsePageDataView(),
 }));
 
+beforeEach(() => {
+  mockUsePageDataView.mockReturnValue({ dataView: undefined, status: 'ready' });
+});
+
 describe('getAlertsQuery', () => {
   test('it returns the expected severity query', () => {
     expect(
@@ -170,6 +174,14 @@ describe('get summary charts data', () => {
     });
   });
 
+  it('should skip the query until the page data view has loaded', () => {
+    mockUsePageDataView.mockReturnValue({ dataView: undefined, status: 'pristine' });
+
+    renderUseSummaryChartData();
+
+    expect(mockUseQueryAlerts).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
+  });
+
   describe('filters on nested fields', () => {
     const nestedFilter: Filter = {
       meta: { disabled: false, key: 'threat.enrichments.matched.atomic' },
@@ -179,14 +191,17 @@ describe('get summary charts data', () => {
 
     it('wraps a filter on a nested field in a nested query', () => {
       mockUsePageDataView.mockReturnValue({
-        title: '.alerts-security.alerts-default',
-        fields: [
-          {
-            name: 'threat.enrichments.matched.atomic',
-            type: 'string',
-            subType: { nested: { path: 'threat.enrichments' } },
-          },
-        ],
+        dataView: {
+          title: '.alerts-security.alerts-default',
+          fields: [
+            {
+              name: 'threat.enrichments.matched.atomic',
+              type: 'string',
+              subType: { nested: { path: 'threat.enrichments' } },
+            },
+          ],
+        },
+        status: 'ready',
       });
 
       renderUseSummaryChartData({ filters: [nestedFilter] });
@@ -202,7 +217,10 @@ describe('get summary charts data', () => {
     });
 
     it('leaves the filter unwrapped when the page data view does not mark the field as nested', () => {
-      mockUsePageDataView.mockReturnValue({ title: 'logs-*', fields: [] });
+      mockUsePageDataView.mockReturnValue({
+        dataView: { title: 'logs-*', fields: [] },
+        status: 'ready',
+      });
 
       renderUseSummaryChartData({ filters: [nestedFilter] });
 
