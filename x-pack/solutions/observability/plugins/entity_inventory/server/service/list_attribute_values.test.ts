@@ -326,6 +326,56 @@ describe('listAttributeValues', () => {
     });
   });
 
+  describe('the search', () => {
+    it('sends the search to every source as a parameter', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, { [KUBELET]: { values: ['eu'] }, [STATE]: { values: ['eu'] } });
+
+      await listAttributeValues(dependencies, request({ search: 'EU' }));
+
+      expect(valuesQueries(esClient)).toHaveLength(2);
+      valuesQueries(esClient).forEach(({ query, params }) => {
+        expect(query).toContain('CONTAINS(TO_LOWER(`value`), ?search)');
+        expect(params).toContainEqual({ search: 'eu' });
+      });
+    });
+
+    it('sends no search condition when there is no search', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, {});
+
+      await listAttributeValues(dependencies, request());
+
+      valuesQueries(esClient).forEach(({ query }) => expect(query).not.toContain('?search'));
+    });
+
+    it('does not report a selected value as no longer offered, as it may only be outside the search', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, { [KUBELET]: { values: ['eu'] } });
+
+      const response = await listAttributeValues(
+        dependencies,
+        request({ search: 'eu', selected: ['eu', 'us'] })
+      );
+
+      expect(response.values).toEqual(['eu']);
+      expect(response.invalidSelections).toEqual([]);
+    });
+
+    it('applies the limit to the values that match', async () => {
+      const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);
+      answerByPattern(esClient, { [KUBELET]: { values: ['eu-1', 'eu-2', 'eu-3'] } });
+
+      const response = await listAttributeValues(
+        dependencies,
+        request({ search: 'eu', limit: 2 })
+      );
+
+      expect(response.values).toEqual(['eu-1', 'eu-2']);
+      expect(response.truncated).toBe(true);
+    });
+  });
+
   describe('the limit', () => {
     it('reports a selected value that the limit cut, so every selected value is in one of the two lists', async () => {
       const { dependencies, esClient } = createDependencies([deployment(['cluster'])]);

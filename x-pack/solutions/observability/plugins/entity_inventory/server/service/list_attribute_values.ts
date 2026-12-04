@@ -62,7 +62,7 @@ const uniqueErrors = (errors: AttributeValuesSourceError[]): AttributeValuesSour
  */
 const planAttributeValues = async (
   { getDynamicDefinition, esClient, logger }: AttributeValuesDependencies,
-  { attribute, types, selections, window, limit, signal }: ListAttributeValuesRequest
+  { attribute, types, selections, window, limit, search, signal }: ListAttributeValuesRequest
 ): Promise<AttributeValuesPlanning> => {
   const startedAtMs = performance.now();
   const definitions = await Promise.all(
@@ -121,6 +121,7 @@ const planAttributeValues = async (
           selections,
           window,
           limit,
+          search,
         });
         const runnable = allPlans.flatMap((plan, position) => {
           const query = allQueries[position];
@@ -160,7 +161,7 @@ export const listAttributeValues = async (
   dependencies: AttributeValuesDependencies,
   request: ListAttributeValuesRequest
 ): Promise<AttributeValuesResponse> => {
-  const { selected, limit, signal } = request;
+  const { selected, limit, search, signal } = request;
   const startedAtMs = performance.now();
   const { typePlans, definitionMs } = await planAttributeValues(dependencies, {
     ...request,
@@ -235,7 +236,7 @@ export const listAttributeValues = async (
   const processedAtMs = performance.now();
   return {
     values,
-    invalidSelections: selected.filter((value) => !returned.has(value)),
+    invalidSelections: search ? [] : selected.filter((value) => !returned.has(value)),
     truncated: sorted.length > limit,
     errors: uniqueErrors(errors),
     timings: {

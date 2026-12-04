@@ -47,6 +47,7 @@ export const filterValuesRoute = createEntityInventoryServerRoute({
           from: instantParam,
           to: instantParam,
           limit: listLimitParam,
+          search: z.string().max(MAX_FILTER_VALUE_LENGTH).optional(),
         })
         .strict()
         .refine(isFromEarlierThanTo, dateRangeRefinement),
@@ -69,6 +70,7 @@ export const filterValuesRoute = createEntityInventoryServerRoute({
       selected: body.selected,
       window: { from: body.from, to: body.to },
       limit: body.limit,
+      search: body.search,
       signal: createAbortSignal(request.events.aborted$),
     });
   },

@@ -33,7 +33,7 @@ const plans = planSources(k8sDeploymentFixture, probeAllAs(k8sDeploymentFixture,
 const identity = resolveIdentityPlan(k8sDeploymentFixture);
 const columns = buildColumns(k8sDeploymentFixture, plans, identity);
 
-const build = (planIndex: number, attribute: string, selections = {}) =>
+const build = (planIndex: number, attribute: string, selections = {}, search?: string) =>
   buildAttributeValuesQuery({
     plan: plans[planIndex],
     identity,
@@ -42,6 +42,7 @@ const build = (planIndex: number, attribute: string, selections = {}) =>
     selections,
     window,
     limit: LIMIT,
+    search,
   });
 
 const cases = INVENTORY_DEFINITION_FIXTURES.map(
@@ -132,6 +133,79 @@ describe('buildAttributeValuesQuery', () => {
       '    AND MV_CONTAINS(TO_STRING(`kubernetes.deployment.paused`), ?a0v0)'
     );
     expect(query?.params).toEqual([{ from: window.from }, { to: window.to }, { a0v0: 'true' }]);
+  });
+
+  describe('with a search', () => {
+    const VALUE_FILTER =
+      '| WHERE `value` IS NOT NULL AND LENGTH(`value`) > 0 AND LENGTH(`value`) <= 256';
+
+    it('keeps the values that contain the text, ignoring case, and sends the text as a parameter', () => {
+      const query = build(0, 'cluster', {}, 'Prod');
+
+      expect(query?.esql.split('\n')).toContain(
+        `${VALUE_FILTER} AND CONTAINS(TO_LOWER(\`value\`), ?search)`
+      );
+      expect(query?.params).toEqual([{ from: window.from }, { to: window.to }, { search: 'prod' }]);
+      expect(query?.esql).not.toContain('prod');
+    });
+
+    it('sends the text as it is, as the match is literal', () => {
+      const query = build(0, 'cluster', {}, 'a*b?c\\d');
+
+      expect(query?.params).toContainEqual({ search: 'a*b?c\\d' });
+    });
+
+    it.each([undefined, ''])('adds nothing for the search %p', (search) => {
+      const query = build(0, 'cluster', {}, search);
+
+      expect(query?.esql).not.toContain('?search');
+      expect(query?.params).toEqual([{ from: window.from }, { to: window.to }]);
+    });
+
+    it('applies after the labels, so the text is searched in what the dropdown shows', () => {
+      const labelledPlan = {
+        ...plans[0],
+        attributes: plans[0].attributes.map((attribute) =>
+          attribute.name === 'cluster' ? { ...attribute, valueLabels: { eu: 'Europe' } } : attribute
+        ),
+      };
+
+      const lines = buildAttributeValuesQuery({
+        plan: labelledPlan,
+        identity,
+        columns,
+        attribute: 'cluster',
+        selections: {},
+        window,
+        limit: LIMIT,
+        search: 'euro',
+      })?.esql.split('\n');
+
+      const filterIndex = lines?.findIndex((line) => line.includes('CONTAINS(TO_LOWER')) ?? -1;
+      const regroupIndex = lines?.findIndex((line) => line.includes('MAX(`last_seen`)')) ?? -1;
+      expect(regroupIndex).toBeGreaterThan(-1);
+      expect(filterIndex).toBeGreaterThan(regroupIndex);
+    });
+
+    it('works together with the other selections', () => {
+      const query = build(3, 'cluster', { paused: ['true'] }, 'eu');
+
+      expect(query?.params).toEqual([
+        { from: window.from },
+        { to: window.to },
+        { a0v0: 'true' },
+        { search: 'eu' },
+      ]);
+    });
+
+    it('produces a query that parses', () => {
+      plans.forEach(({ index }) => {
+        const query = build(index, 'cluster', {}, 'a*b?c\\d');
+        if (query) {
+          expect(Parser.parse(query.esql).errors).toEqual([]);
+        }
+      });
+    });
   });
 
   describe('with value labels', () => {
@@ -230,5 +304,21 @@ describe('generateAttributeValuesQueries', () => {
 
     expect(queries).toHaveLength(plans.length);
     expect(queries.map((query) => query !== undefined)).toEqual([false, false, true, true]);
+  });
+
+  it('sends the search to every query', () => {
+    const queries = generateAttributeValuesQueries(k8sDeploymentFixture, plans, {
+      attribute: 'paused',
+      selections: {},
+      window,
+      limit: LIMIT,
+      search: 'tru',
+    });
+
+    queries.forEach((query) => {
+      if (query) {
+        expect(query.params).toContainEqual({ search: 'tru' });
+      }
+    });
   });
 });
