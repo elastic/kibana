@@ -146,6 +146,7 @@ dependsOn:
   - '@kbn/shared-ux-error-boundary'
   - '@kbn/content-list'
   - '@kbn/content-list-provider-client'
+  - '@kbn/logging-mocks'
 tags:
   - plugin
   - prod
