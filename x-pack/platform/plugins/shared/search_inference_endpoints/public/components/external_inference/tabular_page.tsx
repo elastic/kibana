@@ -24,7 +24,7 @@ import { useInferenceCapabilities } from '../../hooks/use_inference_capabilities
 import { type FilterOptions, GroupByOptions } from '../../types';
 import { getModelId } from '../../utils/get_model_id';
 import { isEndpointPreconfigured } from '../../utils/preconfigured_endpoint_helper';
-import { EditInferenceFlyout } from '../edit_inference_endpoints/edit_inference_flyout';
+import { EditInferenceFlyout } from './edit_inference_endpoints/edit_inference_flyout';
 
 import { DEFAULT_FILTER_OPTIONS } from './constants';
 import { ServiceProviderFilter } from './filter/service_provider_filter';
