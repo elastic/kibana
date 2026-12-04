@@ -18,6 +18,7 @@ import { BulkDropAggregator } from './bulk_drop_aggregator';
 
 const BATCH_SIZE = 5 * 1024 * 1024; // 5MB
 const RETRY_ON_CONFLICT = 3;
+const MISSING_DOCUMENT_ERROR_TYPE = 'document_missing_exception';
 
 export interface UpdateByQueryWithScriptOptions {
   index: IndexName;
@@ -70,6 +71,19 @@ export type IngestEntitiesTransformDocument = (
   doc: Record<string, unknown>
 ) => Record<string, unknown>;
 
+/** A timestamp-only update of an existing entity: no content, never creates the document. */
+export interface TimestampUpdate {
+  /** Document `_id`. */
+  id: string;
+  timestamp: string;
+  lastSeen: string;
+}
+
+/** Marks a timestamp update among the documents of the bulk, so its result is not mistaken for a full write. */
+class TimestampUpdateOperation {
+  constructor(public readonly update: TimestampUpdate) {}
+}
+
 interface IngestEntitiesParams {
   esClient: ElasticsearchClient;
   esqlResponse: ESQLSearchResponse;
@@ -79,6 +93,8 @@ interface IngestEntitiesParams {
   logger: Logger;
   signal?: AbortSignal;
   fieldsToIgnore?: string[];
+  // for timestamp-only updates, only `@timestamp` and `entity.lifecycle.last_seen` are updated
+  timestampUpdates?: TimestampUpdate[];
   /** Optional transform applied to each document before indexing (e.g. add @timestamp, reshape for entity type). */
   transformDocument?: IngestEntitiesTransformDocument;
   /** Use `true` when same-run visibility is required (e.g. LOOKUP JOIN on the latest index); `false` when downstream consumers tolerate the 1 s natural refresh window. */
@@ -95,11 +111,17 @@ interface IngestEntitiesParams {
  * document is already byte-identical, which is common for repeatedly-seen entities. Dropped
  * documents are reported separately via `onDropped`, so the four together account for every row
  * sent: `created + updated + noop + dropped === esqlResponse.values.length`.
+ *
+ * Timestamp updates are counted apart: `timestampUpdated` is the ones applied, `timestampUpdateMissing`
+ * the ones whose entity no longer exists. One that fails for another reason is a drop, like any other
+ * document.
  */
 export interface IngestEntitiesOutcome {
   created: number;
   updated: number;
   noop: number;
+  timestampUpdated: number;
+  timestampUpdateMissing: number;
 }
 
 /**
@@ -125,6 +147,7 @@ export async function ingestEntities({
   logger,
   signal,
   fieldsToIgnore,
+  timestampUpdates = [],
   transformDocument,
   refresh,
   onDropped,
@@ -134,14 +157,20 @@ export async function ingestEntities({
     options.signal = signal;
   }
 
-  const outcome: IngestEntitiesOutcome = { created: 0, updated: 0, noop: 0 };
+  const outcome: IngestEntitiesOutcome = {
+    created: 0,
+    updated: 0,
+    noop: 0,
+    timestampUpdated: 0,
+    timestampUpdateMissing: 0,
+  };
 
   const { columns, values } = esqlResponse;
-  if (values.length === 0) return outcome;
+  if (values.length === 0 && timestampUpdates.length === 0) return outcome;
 
   const useUpsertById = esIdField !== undefined;
   let identityFieldIndex = -1;
-  if (useUpsertById) {
+  if (useUpsertById && values.length > 0) {
     identityFieldIndex = columns.findIndex((col) => col.name === esIdField);
     if (identityFieldIndex === -1) {
       throw new Error(`Identity field "${esIdField}" not found in ESQL response columns`);
@@ -181,6 +210,9 @@ export async function ingestEntities({
         yield finalDoc;
       }
     }
+    for (const update of timestampUpdates) {
+      yield new TimestampUpdateOperation(update);
+    }
   }
 
   const dropAggregator = new BulkDropAggregator();
@@ -195,6 +227,13 @@ export async function ingestEntities({
       concurrency: 1,
       retries: 3,
       onDocument: (doc) => {
+        if (doc instanceof TimestampUpdateOperation) {
+          const { id, timestamp, lastSeen } = doc.update;
+          return [
+            { update: { _index: targetIndex, _id: id, retry_on_conflict: RETRY_ON_CONFLICT } },
+            { doc: { '@timestamp': timestamp, entity: { lifecycle: { last_seen: lastSeen } } } },
+          ];
+        }
         if (useUpsertById) {
           const { _id, ...document } = doc as { _id: string; [k: string]: unknown };
           return [
@@ -210,7 +249,11 @@ export async function ingestEntities({
         }
         return [{ create: {} }, doc];
       },
-      onSuccess: ({ result }) => {
+      onSuccess: ({ result, document }) => {
+        if (document instanceof TimestampUpdateOperation) {
+          outcome.timestampUpdated++;
+          return;
+        }
         switch ((result.update ?? result.create)?.result) {
           case 'created':
             outcome.created++;
@@ -224,6 +267,13 @@ export async function ingestEntities({
         }
       },
       onDrop: (dropped) => {
+        if (
+          dropped.document instanceof TimestampUpdateOperation &&
+          (dropped.error?.type === MISSING_DOCUMENT_ERROR_TYPE || dropped.status === 404)
+        ) {
+          outcome.timestampUpdateMissing++;
+          return;
+        }
         // Aggregated below rather than logged per doc: a systemic failure
         // (missing privileges, a read-only index) rejects every doc in the
         // batch identically, which would otherwise flood the log with one
