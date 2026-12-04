@@ -206,6 +206,21 @@ apiTest.describe(
       track(threadId);
     });
 
+    apiTest('deleting the parent deletes its threads', async ({ asAdmin }) => {
+      const parent = await asAdmin.post(CONVERSATIONS_PATH, { body: {}, responseType: 'json' });
+      const deletedParentId = track((parent.body as CreateConversationResponse).id);
+      const threadId = uuidv4();
+      expect(
+        await asAdmin.post(THREAD_PATH(deletedParentId), { body: { conversation_id: threadId } })
+      ).toHaveStatusCode(200);
+      track(threadId);
+
+      expect(await asAdmin.delete(CONVERSATION_PATH(deletedParentId))).toHaveStatusCode(200);
+
+      expect(await asAdmin.get(CONVERSATION_PATH(deletedParentId))).toHaveStatusCode(404);
+      expect(await asAdmin.get(CONVERSATION_PATH(threadId))).toHaveStatusCode(404);
+    });
+
     apiTest('refuses to start a thread from a thread', async ({ asAdmin }) => {
       const threadId = uuidv4();
       await asAdmin.post(THREAD_PATH(parentId), { body: { conversation_id: threadId } });
@@ -238,7 +253,7 @@ apiTest.describe(
     );
 
     apiTest(
-      'answers 400 for a cut at an event that is not a message or an end',
+      'answers 400 for a cut at an event that is not an agent response',
       async ({ asAdmin }) => {
         const badCut = await asAdmin.post(THREAD_PATH(parentId), {
           body: { conversation_id: uuidv4(), cut_event_id: 'not-an-event' },
