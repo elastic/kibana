@@ -41,6 +41,7 @@ import {
 } from './schema';
 import type { CasesClient } from '../../client';
 import { constructRequiredKibanaPrivileges } from './utils';
+import { validateRuleActionTemplate } from './validate_rule_action_template';
 import { ATTACK_DISCOVERY_MAX_OPEN_CASES, groupAttackDiscoveryAlerts } from './attack_discovery';
 
 interface GetCasesConnectorTypeArgs {
@@ -122,14 +123,31 @@ export const getCasesConnectorType = ({
 export const getCasesConnectorAdapter = ({
   serverlessProjectType,
   logger,
+  getCasesClient,
+  isTemplatesEnabled,
 }: {
   serverlessProjectType?: ServerlessProjectType;
   isServerlessSecurity?: boolean;
   logger: Logger;
+  getCasesClient: (request: KibanaRequest) => Promise<CasesClient>;
+  isTemplatesEnabled: boolean;
 }): ConnectorAdapter<CasesConnectorRuleActionParams, CasesConnectorParams> => {
   return {
     connectorTypeId: CASES_CONNECTOR_ID,
     ruleActionParamsSchema: CasesConnectorRuleActionParamsSchema,
+    validateRuleActionParams: async ({ params, request }) => {
+      const { templateId, templateVersion } = params.subActionParams;
+
+      if (!isTemplatesEnabled) {
+        return;
+      }
+
+      await validateRuleActionTemplate({
+        casesClient: await getCasesClient(request),
+        templateId,
+        templateVersion,
+      });
+    },
     buildActionParams: ({ alerts, rule, params, ruleUrl }) => {
       const caseAlerts = [...alerts.new.data, ...alerts.ongoing.data];
 

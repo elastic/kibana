@@ -196,6 +196,7 @@ export async function createRule<Params extends RuleParams = never>(
   await withSpan({ name: 'validateAndAuthorizeSystemActions', type: 'rules' }, () =>
     validateAndAuthorizeSystemActions({
       actionsClient,
+      request: context.request,
       actionsAuthorization: context.actionsAuthorization,
       connectorAdapterRegistry: context.connectorAdapterRegistry,
       systemActions: data.systemActions,

@@ -6,6 +6,7 @@
  */
 
 import type { ObjectType } from '@kbn/config-schema';
+import type { KibanaRequest } from '@kbn/core/server';
 import type { RuleTypeParams, SanitizedRule } from '../../common';
 import type { CombinedSummarizedAlerts } from '../types';
 
@@ -40,6 +41,16 @@ export interface ConnectorAdapter<
    * changes.
    */
   ruleActionParamsSchema: ObjectType;
+  /**
+   * Optional asynchronous validation of the persisted action params, run when a
+   * rule is created or updated, after the request is authorized. Use it for checks
+   * that need a lookup, such as verifying a referenced object exists. Throw to reject
+   * the save; the error message is returned to the caller as a bad request.
+   */
+  validateRuleActionParams?: (args: {
+    params: RuleActionParams;
+    request: KibanaRequest;
+  }) => Promise<void>;
   buildActionParams: (args: BuildActionParamsArgs<RuleActionParams>) => ConnectorParams;
   getKibanaPrivileges?: (args: { consumer: string; producer: string }) => string[];
 }
