@@ -7,8 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { useEuiTheme } from '@elastic/eui';
-import { render, renderHook } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import { Handle, Position } from '@xyflow/react';
 import type { Node, NodeProps } from '@xyflow/react';
 import React from 'react';
@@ -81,27 +80,11 @@ describe('WorkflowGraphBypassLaneNode', () => {
     expect(container.textContent).toBe('');
   });
 
-  it('draws a non-interactive 1px bridge line that ignores pointer events', () => {
-    const { container } = renderLane();
+  it('draws nothing of its own, so the edges either side of it meet without a seam', () => {
+    // A traversed lane used to draw a separate 1px bridge; it snapped to the pixel grid while the
+    // edge strokes are anti-aliased, so it showed as an offset stub.
+    const { container } = renderLane({}, { traversed: true });
 
-    const bridge = container.firstElementChild;
-    expect(container.children).toHaveLength(1);
-    expect(bridge).toHaveStyle({ width: '1px', pointerEvents: 'none' });
-  });
-
-  it('tints the bridge with the success token only when the empty branch was traversed', () => {
-    const { result } = renderHook(() => useEuiTheme());
-    const { success, borderBaseProminent } = result.current.euiTheme.colors;
-
-    const idle = renderLane({}, { traversed: false });
-    expect(idle.container.firstElementChild).toHaveStyle({ background: borderBaseProminent });
-    idle.unmount();
-
-    const omitted = renderLane({}, {});
-    expect(omitted.container.firstElementChild).toHaveStyle({ background: borderBaseProminent });
-    omitted.unmount();
-
-    const traversed = renderLane({}, { traversed: true });
-    expect(traversed.container.firstElementChild).toHaveStyle({ background: success });
+    expect(container.children).toHaveLength(0);
   });
 });
