@@ -216,12 +216,17 @@ export const checkWellFormedTrees = ({ output, seededTreeId }: CheckContext): Ch
 };
 
 /** A confirmed round declares a walk from a symptom to an end node along the tree's edges. */
-/** The expected end nodes, plus any node a submit merged one of them into. */
+/**
+ * The expected end nodes, plus any node one of them was merged into. A merge counts only when the
+ * submitted tree reflects it: the merged node is gone and its target is there.
+ */
 const expectedEnds = (
   causalEndNodeIds: readonly string[],
   submissions: SubmitArguments[],
-  treeId: string
+  treeId: string,
+  submitted: DecisionTreeView
 ): Set<string> => {
+  const inTree = new Set(submitted.nodes.map((node) => node.node_id));
   const ends = new Set(causalEndNodeIds);
   const merges = submissions.flatMap((submission) =>
     (submission.symptom_trees ?? [])
@@ -231,7 +236,8 @@ const expectedEnds = (
   for (let added = true; added;) {
     added = false;
     for (const { from = [], into } of merges) {
-      if (into && !ends.has(into) && from.some((nodeId) => ends.has(nodeId))) {
+      const merged = from.filter((nodeId) => ends.has(nodeId) && !inTree.has(nodeId));
+      if (into && inTree.has(into) && !ends.has(into) && merged.length > 0) {
         ends.add(into);
         added = true;
       }
@@ -245,12 +251,12 @@ const expectedEnds = (
  * merged into), or at a node the run added: a prior end node outside the list is the wrong cause.
  */
 const wrongEndProblems = (
-  { treeId, prior, submissions }: TreeState,
+  { treeId, prior, submitted, submissions }: TreeState,
   lastNodeId: string | undefined,
   causalEndNodeIds: readonly string[] | undefined
 ): string[] => {
-  if (!causalEndNodeIds?.length || !prior || !lastNodeId) return [];
-  if (expectedEnds(causalEndNodeIds, submissions, treeId).has(lastNodeId)) return [];
+  if (!causalEndNodeIds?.length || !prior || !submitted || !lastNodeId) return [];
+  if (expectedEnds(causalEndNodeIds, submissions, treeId, submitted).has(lastNodeId)) return [];
   if (!prior.nodes.some((node) => node.node_id === lastNodeId)) return [];
   return [
     `${treeId}: causal_path ends at ${lastNodeId}, but this round's cause is at ${causalEndNodeIds.join(

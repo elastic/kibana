@@ -160,6 +160,22 @@ describe('checkCausalPathDeclared', () => {
     expect(graded.score).toBe(1);
   });
 
+  it('ignores a merge of the expected end node that the submitted tree does not reflect', () => {
+    const graded = checkCausalPathDeclared(
+      context({
+        submitted: PRIOR,
+        submission: submit(['S1', 'E1', 'D1', 'E2', 'D2', 'X2'], {
+          symptom_trees: [{ tree_id: TREE_ID, merged_nodes: [{ from: ['X1'], into: 'X2' }] }],
+        }),
+        causalConfirmed: true,
+        causalEndNodeIds: ['X1'],
+      })
+    );
+
+    expect(graded.score).toBe(0);
+    expect(graded.explanation).toContain("ends at X2, but this round's cause is at X1");
+  });
+
   it('fails a confirmed causal path that ends at another end node of the prior tree', () => {
     const graded = checkCausalPathDeclared(
       context({
