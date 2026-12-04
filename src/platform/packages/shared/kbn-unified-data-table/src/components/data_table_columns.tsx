@@ -135,7 +135,6 @@ function buildEuiGridColumn({
   columnDisplay,
   onResize,
   sortedColumns,
-  disableCellActions = false,
   dataGridRef,
   hideFilteringOnComputedColumns,
   documentsDisplayMode,
@@ -166,7 +165,6 @@ function buildEuiGridColumn({
   columnDisplay?: string;
   onResize: UnifiedDataTableProps['onResize'];
   sortedColumns?: EuiDataGridColumnSortingConfig[];
-  disableCellActions?: boolean;
   dataGridRef?: MutableRefObject<EuiDataGridRefProps | null>;
   hideFilteringOnComputedColumns?: boolean;
   documentsDisplayMode: DocumentsDisplayMode;
@@ -214,7 +212,7 @@ function buildEuiGridColumn({
 
   let cellActions: EuiDataGridColumnCellAction[];
 
-  if (disableCellActions) {
+  if (!isInteractive) {
     cellActions = EMPTY_CELL_ACTIONS;
   } else {
     if (columnCellActions?.length && cellActionsHandling === 'replace') {
@@ -370,7 +368,7 @@ function buildEuiGridColumn({
     return customGridColumnsConfiguration[column.id]({ column, headerRowHeight });
   }
 
-  if (disableCellActions) {
+  if (!isInteractive) {
     column.isExpandable = false;
   }
 
@@ -395,7 +393,6 @@ export function getEuiGridColumns({
   isSummaryOnlyColumn,
   isSortEnabled,
   isResizable = true,
-  disableCellActions = false,
   isPlainRecord,
   services,
   hasEditDataViewPermission,
@@ -424,7 +421,6 @@ export function getEuiGridColumns({
   isSortEnabled: boolean;
   isResizable?: boolean;
   isPlainRecord?: boolean;
-  disableCellActions?: boolean;
   services: {
     uiSettings: IUiSettingsClient;
     toastNotifications: ToastsStart;
@@ -477,7 +473,6 @@ export function getEuiGridColumns({
       columnDisplay: settings?.columns?.[column]?.display,
       onResize,
       sortedColumns,
-      disableCellActions: disableCellActions || !isInteractive,
       dataGridRef,
       hideFilteringOnComputedColumns,
       documentsDisplayMode,
