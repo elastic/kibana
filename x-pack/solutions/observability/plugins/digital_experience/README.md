@@ -141,13 +141,13 @@ on serverless and stateful.
   and release filters) and releases (on the selected OS), each with its sessions, and the
   platforms and environments.
 - **Release health** (`mobile_overview/release_health/`), below the KPI tiles and only when it
-  shows: a table of sessions, users, crash rate and error rate (exceptions per session, as the KPI
-  tile) per release, the crash and error rates by release over time side by side, the release
+  shows: a table of sessions, users, crash rate, error rate (exceptions per session, as the KPI
+  tile) and freeze rate (see **Stability**) per release, the crash and error rates by release over time side by side, the release
   adoption (sessions per release, stacked) full width below, each chart marking where a release
   first appears. Releases are grouped as the **top 5 by sessions** in the range, and **Other** for
   the rest (last in the table, left out when nothing falls outside the top 5; with a release filter
   there is one group). A release needs **100 sessions** (`MIN_RELEASE_SESSIONS`) in the range for a
-  crash or error rate: below it the table shows "Not enough data" and the rate charts leave the
+  crash, error or freeze rate: below it the table shows "Not enough data" and the rate charts leave the
   release out. Both rate charts also leave a gap for a time bucket with fewer than 10 sessions
   (`MIN_BUCKET_SESSIONS`), where one crash or exception would swing the rate from 0 to a spike; with
   no point left to draw, they say why. The charts' buckets line up with the user's time zone, as the
@@ -172,7 +172,7 @@ on serverless and stateful.
   survives a reload.
   The table, in a bordered panel like the KPIs and charts, shows each release's share of the
   sessions (none while filtered by a release, where it would read 100%), sorts by sessions, users,
-  crash rate, error rate or cold start ("Other" stays last) and shows the crash and error rates with
+  crash rate, error rate, freeze rate or cold start ("Other" stays last) and shows the rates with
   two decimals; a release filters the page by it (the `release` filter; not one longer than
   `MAX_RELEASE_LENGTH`, which the URL and the routes reject, as the release picker leaves it out),
   and the selected one shows as a pill whose cross takes the filter off. Each chart has a one-line
@@ -246,7 +246,8 @@ on serverless and stateful.
   timeout) or `hang` (which EDOT iOS reports when the main thread is blocked for longer than the
   SDK's threshold, so the threshold decides how many there are). The kind is read with
   `TO_STRING`, as any stream can map it as another type. A freeze isn't a crash: crashes are the
-  `app.crash` events, so freezes stay out of the crash groups (and of the crash rate, #64). The
+  `app.crash` events, so freezes stay out of the crash groups (and of the crash rate, #64), and get
+  groups of their own. The
   error rate counts `exception.type`, not the kind, so a freeze counts in it only when it carries
   an exception type; its definition is #103's. Below the **Crash rate over time**, the section
   draws two charts side by side, the ANRs and the hangs per bucket, each with its total in the
@@ -258,9 +259,70 @@ on serverless and stateful.
   every bucket of the range and the totals. The empty-buckets search starts with the freezes'
   query but is awaited only when there are freezes: without any, the route returns no points
   without waiting for it, nor failing with it. No EDOT SDK reports freezes yet, so only synthtrace
-  (`digital_experience_mobile_native`) shows them today. Rates per user or session, the Android
-  0.47% and 8% reference lines, hang durations and grouping by stack trace are rum-dev#67's
-  milestone 2.
+  (`digital_experience_mobile_native`) shows them today. Below them, the **freeze rates**, from
+  `GET .../mobile_applications/{serviceName}/freeze_rates` (the same params), with their own
+  loading and error state. For Android, the **user-perceived ANR rate**: the share of Android
+  users (non-empty `app.installation.id`) with an ANR the user could see, which leaves out those
+  with `attributes.elastic.error.user_perceived: false` (proposed, e.g. a broadcast receiver's),
+  and counts those without it. As Google Play's, it's per day in the user's time zone, for ranges
+  of two days or more: the chart draws the days with at least 10 Android users (`MIN_DAY_USERS`),
+  and the tile averages those wholly in the range (`completeDaysOf`: from the range start to the
+  local midnight of its end's day, as a day lasts 23 or 25 hours when the clocks change), so a
+  quiet or partial first or last day can't swing it. Shorter ranges get one rate over the range,
+  "Not enough data" below 20 users (`MIN_RANGE_USERS`), and the daily chart says so.
+  The tile turns red above Google Play's 0.47% threshold, which the chart draws as a dashed line,
+  and reads "Not enough data" without a day to average. Next to the chart, the **ANR rate by
+  Android device**: the 10 device models (`device.model.name`, or `device.model.identifier` where
+  it's empty) with the most users, which its tooltip says, so a niche model isn't listed however
+  high its rate; 5 per page, sortable by rate, red above Google Play's 8% for a single phone model.
+  Over two days or more, each model's rate is the average over its days wholly in the range with
+  `MIN_DAY_USERS`, as Google Play's, and its users and users with an ANR average those same days
+  (every day without one); shorter ranges get the share over the range, "Not enough data" below
+  `MIN_RANGE_USERS`. For iOS, the shares of **users and sessions with a
+  hang** over the range (sessions case-insensitive, as the crash rate's), "Not enough data" below
+  `MIN_RANGE_USERS` users or `MIN_RANGE_SESSIONS` (100) sessions, with no reference line:
+  Apple publishes none, and how many hangs EDOT iOS reports depends on the threshold the app
+  configures. An SDK that doesn't detect freezes would read 0%, so each platform's rates need the
+  application to have reported a freeze of its kind (whatever the OS and release filters) in the
+  range or the 30 days before its end (`FREEZE_REPORTS_LOOKBACK_MS`, `getFreezeReports`): without
+  one, the route answers no ANR rate, points or devices, or no hang rates, and the panel says the
+  SDK may not detect them. The route reads those reports first, so it skips the device and hang
+  duration queries of a platform without them, and reads its users over the range only. A platform without users or sessions has no tiles; without either, the
+  panel is left out. With iOS users, the
+  **hang durations** chart bins the hangs that carry `attributes.elastic.error.duration` (under 1
+  s, 1 to 2 s, 2 to 5 s, 5 s and over), from the logs only, and its tooltip lists the
+  `elastic.error.threshold` values they were reported with, as a lower threshold reports more,
+  shorter hangs. Both attributes are proposed to the SDKs and read with `TO_DOUBLE`. The release
+  table's **Freeze rate** is the share of a release's sessions (case-insensitive) with an ANR or a
+  hang, on the platforms whose SDK reported a freeze of their kind as above. The route reads those
+  reports first, then the release stats count the sessions with each reported kind
+  (`freezeSessionStats`), and the sessions of its platform only when one kind is reported: a
+  filtered aggregation over every document cost about 2 seconds of 6 on 3 days of synthtrace data.
+  `reportedFreezeSessions` picks the sessions of the reported platforms, so an Android release of an
+  application whose iOS SDK reports hangs isn't a confident 0%. The reports are of the application,
+  not of each release, so a release on an older SDK that doesn't detect freezes reads 0%, as the
+  column's tooltip says. Unlike
+  Google Play's ANR rate, it counts sessions rather than daily users, and every ANR, seen by the
+  user or not. A release with no session on such a platform reads "—" (`freezesReported`), and one
+  with fewer than 100 of them "Not enough data". If the freeze-report lookup fails, the route logs it
+  and the releases keep their other columns, with `freezesReported: null` and no freeze rate. The crash
+  group routes take `kind=freezes` (`CRASH_GROUP_KINDS`; crashes by default) to group the freezes
+  instead, fingerprinted as crashes are: an ANR by its JVM frames, line numbers aside, and a hang by
+  its main thread's frames without their load addresses: an unsymbolicated frame keeps its offset
+  into the image, a symbolicated one its symbol without the offset into it (the `hang` rule of
+  `CRASH_FRAME_RULES`), which an ingest-time fingerprint must apply too. As a freeze's message only
+  says how long it lasted, a freeze group's row reads its `topFrame`, the first of those frames
+  (`TOP_FRAME_RULE`), under its type, and its latest message on hover. A freeze is sent as it
+  happens, so it's dated at its `@timestamp`, never sent late, and read only up to the range's end
+  (`crashScanEnd`); the newest-release lookup behind "New in" still reads the crashes sent up to 24
+  hours later, as one can be a newer release's first sighting. The Crashes tab's **Crashes / ANRs
+  and hangs** toggle picks the kind, kept in the URL as `crashKind=freezes` on the application's
+  route, and in the links between its tabs, so the page's Discover link lists what the tab does
+  and the tab still groups freezes on the way back; switching closes the open group. The tab, table, flyout and timeline take their
+  wording from the kind (`mobile_crashes/crash_kind_labels.ts`), so freezes are never called
+  crashes. A
+  freeze's detail adds the latest freeze's duration, threshold and whether it killed the app
+  (`elastic.error.fatal`, proposed to the SDKs and read with `TO_BOOLEAN`).
 
 ## Pages
 
@@ -654,9 +716,11 @@ A Task Manager task (`digital_experience:sessions-summaries`, every minute) summ
 sessions from `traces-*.otel-*,logs-*.otel-*` into `digital-experience-sessions-browser-<version>` with
 ES|QL, one document per `service.name` + `session.id`: start/end time and duration, page views with
 entry/exit page and journey, page loads, clicks, JS errors, frustration signals, HTTP requests and
-failed requests, p75 Core Web Vitals with their samples by rating, the p75 load time (`load_time`,
-from the page loads' `browser.navigation_timing.load_event_end`, with how many page loads had one,
-as the Overview leaves out those without), and app version (`service.version`), environment, user,
+failed requests with the total duration of the requests that report one
+(`http_request_duration`), p75 Core Web Vitals with their samples by rating, the p75 load time
+(`load_time`, from the page loads' `browser.navigation_timing.load_event_end`, with how many page
+loads had one, as the Overview leaves out those without), the load times and each vital's samples as
+`histogram` fields (`load_time.histogram`, `web_vital_histograms`), and app version (`service.version`), environment, user,
 browser, OS, device (else "Mobile" or "Desktop" from `browser.mobile`, as the Overview's device
 filter) and geo attributes.Like the applications list, it only reads browser SDK data (`telemetry.sdk.language: webjs`), and it
 skips events with an empty `service.name` or `session.id`.
@@ -785,9 +849,106 @@ keep Elasticsearch from applying it to the index.
 The field was mapped without a `SESSIONS_VERSION` bump, so a summary has it once its session gets
 new events. Until then the API exposes it as `hasReplay: null`, which is not the same as `false`.
 
-`load_time` was added without a bump too, as nothing reads it yet. An index built before it keeps
-it in `_source` only (`dynamic: false`), and the summaries it already holds lack it until their
-session gets new events, so the first reader of `load_time` needs a `SESSIONS_VERSION` bump.
+`load_time`, `http_request_duration`, `load_time.histogram`, `web_vital_histograms` and
+`session.sampling_rate` were added without a bump too, as sessions have not shipped: the Overview
+KPIs, their first reader, expect every summary to have them. A summaries index built before them
+has to be deleted, and the task rebuilds it with them.
+
+The Overview reads the summaries only for a time range they cover (`summaries_cover.ts`, with the
+task's checkpoint and lag threshold from `getSummariesReach`):
+
+- The range must be at least 6 hours long (`MIN_SUMMARIES_RANGE_MS`), past or up to now. Shorter
+  ones almost always fail the bound below, and their events are cheap to read.
+- It must start within the 30 days the summaries are kept. The KPIs compare it with the period
+  before (`summariesCover`), which must start within them too, so the last 15 days is the longest
+  range they answer; the panels below have no previous period (`summariesCoverPeriod`), so up to
+  the last 30 days.
+- A range they don't reach the end of, such as one up to now, reads them only when 1% of it is at
+  least the lag threshold (`sessionsLagThresholdSeconds`, five minutes with the default schedule),
+  and only while they reach within that 1% of its end, so that refreshing it doesn't switch it
+  between the two sources. With the default schedule that is 8 hours 20 minutes; a slower schedule
+  needs a longer range.
+- Each summaries search then bounds its own error (`withinEdgeShare`). A session counts with all
+  its events, also those outside the range, and only the sessions crossing its edges (started
+  before it, or ending after it) have any: what they hold is the most the summaries can count
+  beyond the events. Every count of 50 or more (the sessions, page loads, JS errors, requests, load
+  time and vital samples, in total and in each breakdown row) must have at most 2% of it there
+  (`MAX_EDGE_SHARE`), or the request reads the events. A count stays within 2% of the events', and
+  a percentile is one of the events' within two points (p73 to p77 for the p75). How long the
+  sessions last decides which ranges pass, so the gate holds for any application without a range
+  length tuned on test data.
+
+Summaries being rebuilt for another version, a page filter or a KQL query read the events too. The
+scorecard always reads the events: its baseline reaches back further than the summaries are kept,
+and its periods compare only on the same source.
+
+Read from the summaries by those rules, of the sessions that overlap the range, each with one ES|QL
+query whose `filter` is the scope of the summaries (`summariesScopeQuery`):
+
+- The KPI row (`sessions_kpis.ts`): each summary counts as the `1 / session.sampling_rate` sessions
+  it stands for, summed in the query.
+- The Core Web Vitals panel: the p75 of each vital merges the sessions' `web_vital_histograms`, and
+  the ratings add up their `web_vital_samples`. The logs search then leaves the vitals out
+  (`withWebVitals`).
+- The breakdowns and their segments (`sessions_breakdowns.ts`): the page loads, LCP and INP p75 and
+  JS errors of each browser, system, device and country, a `FORK` branch each and one for the
+  totals. Every country is read and bounded, as the map shades each one, and the list shows the
+  first 50. The usage search then leaves them out (`withBreakdowns`), and the usage response
+  carries the application's scope without the range (`summariesQuery`).
+- The country map, which takes that scope as the filter of its ES|QL Lens query
+  (`audienceMapSummariesQuery`) and the sessions that overlap Lens's own time range (`?_tstart`,
+  `?_tend`), so the map follows the time of wherever it is opened, such as Discover or a case. The
+  map waits for the usage to know which source to draw.
+
+ES|QL takes a percentile of a `histogram` field only cast to `tdigest` or `exponential_histogram`
+(`PERCENTILE(field::tdigest, 75)`, Elasticsearch 9.4); without the cast, the p75 of the sessions'
+own p75s was 3% to 6% off at the median and up to 88% for a country. Against the `percentiles`
+aggregation the queries replaced, on synthtrace data: every count and sum was the same, the KPI and
+vital p75s within 1%, and the p75 of a breakdown row or a country within 0.5% at the median but up
+to 7% to 23% for a small one, which the aggregation had closer to the events. The ES|QL queries took
+3 to 4 times as long, 5 to 60 ms against 1 to 26 ms on a local node.
+
+How far the summaries are from the events depends on how long the sessions last, which is why the
+gate measures it instead of trusting a range length. On 48 hours of synthtrace data, two apps,
+every row with 50 or more of a count compared:
+
+| Sessions in the data | Worst row, 24 hours | Worst row, 46 hours |
+| --- | --- | --- |
+| up to 30 minutes | 3% to 4% | 4% to 7% |
+| up to 45 minutes | 4% to 5% | 5% to 7% |
+| also 30 minutes to 2 hours | 14% to 74% | 5% to 12% |
+| also most of a day | 74% to 142% | 10% |
+
+Over the top few rows alone, sessions up to about 40 minutes were within 2% from 24 hours. The bound
+kept every range above 2% on the events, and passed only where the share of the crossing sessions
+was at most 2% (the KPI row of one app over 24 hours). The country map's p75 from the histograms was
+within 0.5% of the events at the median. The bound added no measurable time: the breakdowns search
+took 9 to 39 ms with and without it, the KPI search 2 to 7 ms.
+
+The sessions trend stays on the events. It counts a session in each bucket it has an event in, and
+the summaries know only when a session starts and ends: counting the sessions that overlap each
+bucket matched the events exactly with buckets of 30 minutes or more, but was 4% to 70% higher at
+the median with shorter ones, where a session's idle gaps cover whole buckets. Lens can't count
+overlaps either, as neither ES|QL nor a data view can spread a session over the buckets it spans.
+The page loads, load time and vitals trends, the top pages, clicks and frustration, and the JS
+errors need single events.
+
+**Sampling.** A summary keeps the share of sessions EDOT Browser records (`session.sampling_rate`,
+1 when the SDK reports none), the lowest rate of the session's events: the replay records carry no
+rate and read as 1. The Overview KPIs split the summaries' counts by rate and scale them up with
+`extrapolatedCount`, as the events' counts are, so that both sources count every session a sampled
+one stands for. Percentiles, sample counts and the latency stay those of the recorded sessions.
+
+**Histograms.** A percentile across sessions can't come from each session's own p75: on the
+synthtrace data the p75 of p75s was 3% to 5% higher than the p75 of the samples for LCP, INP, FCP
+and TTFB, and 9% to 14% for CLS. Each summary keeps its latest 50 load times and samples of each
+vital (`SESSIONS_HISTOGRAM_MAX_SAMPLES`), which Kibana stores as an Elasticsearch `histogram` of 2%
+buckets, to 4 significant digits; a session with more has its counts scaled up to all its samples.
+A `percentiles` aggregation merges them: the load time at p50, p75 and p95 and the p75 of every vital
+were within 0.3% of the events on the same data. ES|QL `TOP` reserves memory for its whole limit per
+session, so the limit is low: on a batch of 5,000 sessions the summary query's request breaker peak
+went from about 28 MB to about 55 MB with 50, at the same speed, where 1,000 took 2,500 sessions to
+about 195 MB.
 
 ### Summary query
 
@@ -806,12 +967,15 @@ FROM traces-*.otel-*, logs-*.otel-*
             BY service, session, page_url = attributes.url.full)
        (WHERE (event_name == "browser.web_vital" OR name == "browser.web_vital") AND <has a value>
         | EVAL lcp = CASE(vital == "lcp", vital_value, null), ...
-        | STATS lcp_p75 = PERCENTILE(lcp, 75), lcp_samples = COUNT(lcp), ...
+        | STATS lcp_p75 = PERCENTILE(lcp, 75), lcp_samples = COUNT(lcp),
+                lcp_values = TOP(@timestamp, 50, "desc", lcp) WHERE lcp IS NOT NULL, ...
             BY service, session)
        (WHERE event_name == "browser.navigation_timing" AND <has a load event>
-        | STATS load_time_p75 = PERCENTILE(load_time, 75), load_time_samples = COUNT(load_time)
+        | STATS load_time_p75 = PERCENTILE(load_time, 75), load_time_samples = COUNT(load_time),
+                load_time_values = TOP(@timestamp, 50, "desc", load_time) WHERE load_time IS NOT NULL
             BY service, session)
 | STATS <every session, vital and load time column> = MAX(<column>),
+        <each *_values column> = TOP(<column>, 50, "asc"),
         pages = TOP(first_view, 30, "asc", page_url) WHERE page_url IS NOT NULL,
         exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL
   BY service, session

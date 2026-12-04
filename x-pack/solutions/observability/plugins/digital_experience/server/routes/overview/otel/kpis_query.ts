@@ -57,6 +57,9 @@ export interface OverviewKpiCountsRow {
   sessions_with_errors?: number;
 }
 
+/** The counts of one period, over every session. */
+export type KpiCounts = Required<Omit<OverviewKpiCountsRow, 'session_rate'>>;
+
 const IS_JS_ERROR = `event == ${escapeStringValue(EVENT_EXCEPTION)}`;
 
 /**
