@@ -10,6 +10,7 @@ import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
 import type { WorkflowExecutionDto } from '@kbn/workflows';
 
 import type { WorkflowsManagementApi } from '../invoke_alert_retrieval_workflow';
+import { readAdTimingVariant } from '../../graphs/ad_timing_variant'; // test build for security-team#20887, not for merge
 
 /** Initial polling interval in milliseconds (fast, to catch quick workflows) */
 const DEFAULT_INITIAL_POLL_INTERVAL_MS = 500;
@@ -112,6 +113,10 @@ export const pollForWorkflowCompletion = async ({
   workflowsManagementApi: WorkflowsManagementApi;
 }): Promise<WorkflowExecutionDto> => {
   const startTime = Date.now();
+  // test build for security-team#20887, not for merge: cap the backoff to test the polling-lag lever
+  const maxPollMs = readAdTimingVariant().fastPoll
+    ? Math.min(maxPollIntervalMs, 300)
+    : maxPollIntervalMs;
 
   const fetchExecution = async (includeOutput: boolean): Promise<WorkflowExecutionDto> => {
     const execution = await workflowsManagementApi.getWorkflowExecution(executionId, spaceId, {
@@ -141,7 +146,7 @@ export const pollForWorkflowCompletion = async ({
     }
 
     const nextPollInMs = Math.min(
-      maxPollIntervalMs,
+      maxPollMs,
       Math.round(pollIntervalMs * POLL_BACKOFF_MULTIPLIER ** attempt)
     );
     const status = current.status;

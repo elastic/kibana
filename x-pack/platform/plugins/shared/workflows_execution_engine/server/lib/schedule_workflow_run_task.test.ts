@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+// the claim nudge is hard-wired on in this test build; these tests cover the default behavior
+jest.mock('./ad_timing_nudge', () => ({ isClaimNudgeEnabled: () => false }));
+
 import type { KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';

@@ -5,6 +5,12 @@
  * 2.0.
  */
 
+// the timing levers are hard-wired on in this test build; these tests cover the default behavior
+jest.mock('./ad_timing_variant', () => ({
+  ...jest.requireActual('./ad_timing_variant'),
+  readAdTimingVariant: () => ({}),
+}));
+
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { ActionsClient } from '@kbn/actions-plugin/server';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';

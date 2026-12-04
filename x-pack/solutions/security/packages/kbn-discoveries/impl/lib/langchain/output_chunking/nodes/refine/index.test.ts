@@ -5,6 +5,12 @@
  * 2.0.
  */
 
+// the timing levers are hard-wired on in this test build; these tests cover the default behavior
+jest.mock('../../../../../attack_discovery/graphs/ad_timing_variant', () => ({
+  ...jest.requireActual('../../../../../attack_discovery/graphs/ad_timing_variant'),
+  readAdTimingVariant: () => ({}),
+}));
+
 import type { AttackDiscovery } from '@kbn/elastic-assistant-common';
 import type { ActionsClientLlm } from '@kbn/langchain/server';
 import type { ZodType } from '@kbn/zod/v4';
