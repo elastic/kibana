@@ -1338,6 +1338,43 @@ describe('AwsIdentityFederationSetup', () => {
       );
     });
 
+    it('opens on Existing Identity when an identity is selected, whatever launch is held', async () => {
+      renderSetup({
+        cloud,
+        integrations,
+        initialConnectorId: 'connector-1',
+        newIdentityLaunch: launchFor(otherIntegrations),
+      });
+
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: 'Existing Identity' })).toHaveAttribute(
+          'aria-selected',
+          'true'
+        )
+      );
+      expect(lastIacKeyCheckProps()?.cloudConnectorId).toBe('connector-1');
+    });
+
+    // The static package template is not rendered for an input set, so no input change can make
+    // it out of date.
+    it('clears the launch when Launch falls back to the static template', async () => {
+      const onNewIdentityLaunchChange = jest.fn();
+      mockGetConnectors({ data: [] });
+      mockUseCloudConnectorTemplate.mockReturnValue(
+        provisionerHookResult(mockLaunchOnClick, {
+          iacConfirm: { iac_key: null, iac_blueprint_id: null, iac_blueprint_version: null },
+        })
+      );
+      renderSetup({
+        cloud,
+        integrations,
+        newIdentityLaunch: launchFor(otherIntegrations),
+        onNewIdentityLaunchChange,
+      });
+
+      await waitFor(() => expect(onNewIdentityLaunchChange).toHaveBeenLastCalledWith(undefined));
+    });
+
     it('clears the launch once Create makes the identity', async () => {
       const onNewIdentityLaunchChange = jest.fn();
       let onSuccess: ((connector: { id: string; name: string }) => void) | undefined;

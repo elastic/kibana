@@ -256,11 +256,18 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
     }
     if (isLoadingConnectors) return;
     hasSetInitialTab.current = true;
-    // A launch still waiting for its identity keeps the user on New Identity, where it was made.
-    if (cloudConnectors.length > 0 && !newIdentityLaunch) {
+    // A launch still waiting for its identity keeps the user on New Identity, where it was made,
+    // unless an identity is already selected: then its check on Existing Identity applies.
+    if (cloudConnectors.length > 0 && (!newIdentityLaunch || initialConnectorId)) {
       setSelectedTabId(TABS.EXISTING_CONNECTION);
     }
-  }, [cloudConnectors.length, isEditPage, isLoadingConnectors, newIdentityLaunch]);
+  }, [
+    cloudConnectors.length,
+    isEditPage,
+    isLoadingConnectors,
+    newIdentityLaunch,
+    initialConnectorId,
+  ]);
 
   useEffect(() => {
     onNewIdentityTabChange?.(selectedTabId === TABS.NEW_CONNECTION);
@@ -333,7 +340,13 @@ export const AwsIdentityFederationSetup: React.FC<AwsIdentityFederationSetupProp
   const onNewIdentityLaunchChangeRef = useRef(onNewIdentityLaunchChange);
   onNewIdentityLaunchChangeRef.current = onNewIdentityLaunchChange;
   useEffect(() => {
-    if (!iacConfirm?.iac_key) return;
+    if (!iacConfirm) return;
+    // A static-template fallback carries no key: it is not rendered for an input set, so no
+    // input change can make it out of date.
+    if (!iacConfirm.iac_key) {
+      onNewIdentityLaunchChangeRef.current?.(undefined);
+      return;
+    }
     onNewIdentityLaunchChangeRef.current?.({
       integrationsKey,
       iac: iacConfirm,
