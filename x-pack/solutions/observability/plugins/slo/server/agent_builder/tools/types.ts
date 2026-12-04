@@ -5,13 +5,13 @@
  * 2.0.
  */
 
-import type { KibanaRequest, Logger } from '@kbn/core/server';
+import type { Logger } from '@kbn/core/server';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
 import type { SecurityPluginSetup } from '@kbn/security-plugin/server';
-import type { SloClient } from '../../client';
+import type { SloClientFactory } from '../../client/create_slo_client_factory';
 
 export interface SloToolDeps {
-  getSloClient: (request: KibanaRequest) => Promise<SloClient>;
+  getSloClient: SloClientFactory;
   getLicensing: () => Promise<LicensingPluginStart>;
   authz?: SecurityPluginSetup['authz'];
   logger: Logger;

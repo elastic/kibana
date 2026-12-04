@@ -6,28 +6,25 @@
  */
 
 import { ToolType } from '@kbn/agent-builder-common';
+import { observabilitySloTools } from '@kbn/agent-builder-common/tools';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { i18n } from '@kbn/i18n';
+import { sloIdSchema } from '@kbn/slo-schema';
 import { lazySchema, z } from '@kbn/zod/v4';
 import { runSloTool } from '../run_slo_tool';
-import { sloIdField } from '../slo_id_field';
 import { createSloToolAvailability } from '../slo_tool_availability';
-import { SLO_DELETE_TOOL_ID } from '../tool_ids';
 import type { SloToolDeps } from '../types';
 
 const sloDeleteSchema = lazySchema(() =>
   z.object({
-    id: sloIdField('The SLO to delete.'),
+    id: sloIdSchema.describe('The SLO id. The SLO to delete.'),
   })
 );
 
-export const createSloDeleteTool = ({
-  getSloClient,
-  getLicensing,
-  authz,
-  logger,
-}: SloToolDeps): BuiltinToolDefinition<typeof sloDeleteSchema> => ({
-  id: SLO_DELETE_TOOL_ID,
+export const createSloDeleteTool = (
+  deps: SloToolDeps
+): BuiltinToolDefinition<typeof sloDeleteSchema> => ({
+  id: observabilitySloTools.delete,
   type: ToolType.builtin,
   description: `Delete an SLO of the current space. This cannot be undone. Only call this tool when the user explicitly asks to delete an SLO.
 It removes the SLO definition, its transforms, its SLI and summary data, and its burn rate rules.
@@ -60,13 +57,11 @@ The user is asked to confirm before the SLO is deleted.`,
       }),
     }),
   },
-  availability: createSloToolAvailability({ getLicensing, authz, logger, privilege: 'slo_write' }),
+  availability: createSloToolAvailability(deps, 'slo_write'),
   handler: async ({ id }, { request }) =>
-    runSloTool({
+    runSloTool(deps, {
       action: 'delete SLO',
       request,
-      getSloClient,
-      logger,
       run: async (sloClient) => {
         await sloClient.delete(id);
         return { deleted: true, id };

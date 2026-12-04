@@ -5,28 +5,29 @@
  * 2.0.
  */
 
-import type { OtherResult } from '@kbn/agent-builder-common/tools/tool_result';
-import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
+import type { OtherResult } from '@kbn/agent-builder-common';
 import type { ToolHandlerStandardReturn } from '@kbn/agent-builder-server';
+import { createErrorResult, createOtherResult } from '@kbn/agent-builder-server';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { SloClient } from '../../client';
 import { SLOError } from '../../errors';
 import type { SloToolDeps } from './types';
 
-export const runSloTool = async ({
-  action,
-  request,
-  getSloClient,
-  logger,
-  run,
-}: Pick<SloToolDeps, 'getSloClient' | 'logger'> & {
-  action: string;
-  request: KibanaRequest;
-  run: (sloClient: SloClient) => Promise<OtherResult['data']>;
-}): Promise<ToolHandlerStandardReturn> => {
+export const runSloTool = async (
+  { getSloClient, logger }: SloToolDeps,
+  {
+    action,
+    request,
+    run,
+  }: {
+    action: string;
+    request: KibanaRequest;
+    run: (sloClient: SloClient) => Promise<OtherResult['data']>;
+  }
+): Promise<ToolHandlerStandardReturn> => {
   try {
     const sloClient = await getSloClient(request);
-    return { results: [{ type: ToolResultType.other, data: await run(sloClient) }] };
+    return { results: [createOtherResult(await run(sloClient))] };
   } catch (error) {
     const message = `Failed to ${action}: ${error instanceof Error ? error.message : String(error)}`;
     if (error instanceof SLOError) {
@@ -34,6 +35,6 @@ export const runSloTool = async ({
     } else {
       logger.warn(message);
     }
-    return { results: [{ type: ToolResultType.error, data: { message } }] };
+    return { results: [createErrorResult(message)] };
   }
 };

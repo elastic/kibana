@@ -33,12 +33,15 @@ describe('createSloToolAvailability', () => {
     });
     authz.checkPrivilegesWithRequest.mockReturnValue({ atSpace });
 
-    const availability = createSloToolAvailability({
-      getLicensing: async () => licensing,
-      authz,
-      logger: loggingSystemMock.createLogger(),
-      privilege: 'slo_write',
-    });
+    const availability = createSloToolAvailability(
+      {
+        getSloClient: jest.fn(),
+        getLicensing: async () => licensing,
+        authz,
+        logger: loggingSystemMock.createLogger(),
+      },
+      'slo_write'
+    );
     const context = {
       request: httpServerMock.createKibanaRequest(),
       uiSettings: uiSettingsServiceMock.createClient(),

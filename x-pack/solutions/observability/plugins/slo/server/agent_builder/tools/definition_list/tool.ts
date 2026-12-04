@@ -6,12 +6,14 @@
  */
 
 import { ToolType } from '@kbn/agent-builder-common';
+import { observabilitySloTools } from '@kbn/agent-builder-common/tools';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { lazySchema, z } from '@kbn/zod/v4';
 import { runSloTool } from '../run_slo_tool';
 import { createSloToolAvailability } from '../slo_tool_availability';
-import { SLO_DEFINITION_LIST_TOOL_ID } from '../tool_ids';
 import type { SloToolDeps } from '../types';
+
+const DEFAULT_PER_PAGE = 25;
 
 const sloDefinitionListSchema = lazySchema(() =>
   z.object({
@@ -33,17 +35,14 @@ const sloDefinitionListSchema = lazySchema(() =>
       .min(1)
       .max(100)
       .optional()
-      .describe('The number of SLOs per page, at most 100.'),
+      .describe(`The number of SLOs per page, at most 100. Defaults to ${DEFAULT_PER_PAGE}.`),
   })
 );
 
-export const createSloDefinitionListTool = ({
-  getSloClient,
-  getLicensing,
-  authz,
-  logger,
-}: SloToolDeps): BuiltinToolDefinition<typeof sloDefinitionListSchema> => ({
-  id: SLO_DEFINITION_LIST_TOOL_ID,
+export const createSloDefinitionListTool = (
+  deps: SloToolDeps
+): BuiltinToolDefinition<typeof sloDefinitionListSchema> => ({
+  id: observabilitySloTools.listDefinitions,
   type: ToolType.builtin,
   description: `List the SLO definitions of the current space, optionally filtered by name or tags.
 Returns a summary of each SLO: id, name, indicator type, objective, time window, budgeting method, tags, group by and whether it is enabled.
@@ -57,25 +56,21 @@ Use the get tool with an id to read the full definition, including the indicator
   },
   schema: sloDefinitionListSchema,
   tags: ['observability', 'slo'],
-  availability: createSloToolAvailability({ getLicensing, authz, logger, privilege: 'slo_read' }),
+  availability: createSloToolAvailability(deps, 'slo_read'),
   handler: async ({ search, tags, page, perPage }, { request }) =>
-    runSloTool({
+    runSloTool(deps, {
       action: 'list SLO definitions',
       request,
-      getSloClient,
-      logger,
       run: async (sloClient) => {
         const response = await sloClient.findDefinitions({
           search,
           tags: tags?.join(','),
           page: page?.toString(),
-          perPage: perPage?.toString(),
+          perPage: (perPage ?? DEFAULT_PER_PAGE).toString(),
         });
 
         return {
-          page: response.page,
-          perPage: response.perPage,
-          total: response.total,
+          ...response,
           results: response.results.map((slo) => ({
             id: slo.id,
             name: slo.name,

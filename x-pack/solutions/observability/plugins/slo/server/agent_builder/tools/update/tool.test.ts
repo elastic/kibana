@@ -25,7 +25,7 @@ describe('SLO update tool', () => {
     );
 
     expect(sloClient.update).toHaveBeenCalledWith('my-slo-id', { name: 'new name' });
-    expect(result).toEqual({ results: [{ type: 'other', data: updated }] });
+    expect(result).toMatchObject({ results: [{ type: 'other', data: updated }] });
   });
 
   it('asks the user to confirm with the changed fields', async () => {

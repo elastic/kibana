@@ -6,24 +6,21 @@
  */
 
 import { ToolType } from '@kbn/agent-builder-common';
+import { observabilitySloTools } from '@kbn/agent-builder-common/tools';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import { i18n } from '@kbn/i18n';
 import { createSLOParamsSchema } from '@kbn/slo-schema';
 import { lazySchema } from '@kbn/zod/v4';
 import { runSloTool } from '../run_slo_tool';
 import { createSloToolAvailability } from '../slo_tool_availability';
-import { SLO_CREATE_TOOL_ID } from '../tool_ids';
 import type { SloToolDeps } from '../types';
 
 const sloCreateSchema = lazySchema(() => createSLOParamsSchema.shape.body);
 
-export const createSloCreateTool = ({
-  getSloClient,
-  getLicensing,
-  authz,
-  logger,
-}: SloToolDeps): BuiltinToolDefinition<typeof sloCreateSchema> => ({
-  id: SLO_CREATE_TOOL_ID,
+export const createSloCreateTool = (
+  deps: SloToolDeps
+): BuiltinToolDefinition<typeof sloCreateSchema> => ({
+  id: observabilitySloTools.create,
   type: ToolType.builtin,
   description: `Create an SLO in the current space. Only call this tool when the user explicitly asks to create an SLO, never to explore or test a definition.
 The user is asked to confirm before the SLO is created. Creating an SLO starts transforms that compute its SLI and summary data.
@@ -55,13 +52,11 @@ If the creation fails, the error message says which field is invalid: fix that f
       }),
     }),
   },
-  availability: createSloToolAvailability({ getLicensing, authz, logger, privilege: 'slo_write' }),
+  availability: createSloToolAvailability(deps, 'slo_write'),
   handler: async (params, { request }) =>
-    runSloTool({
+    runSloTool(deps, {
       action: 'create SLO',
       request,
-      getSloClient,
-      logger,
       run: async (sloClient) => sloClient.create(params),
     }),
 });

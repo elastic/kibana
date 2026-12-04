@@ -8,35 +8,43 @@
 import type { AgentBuilderPluginSetup } from '@kbn/agent-builder-server';
 import type { CoreSetup, Logger } from '@kbn/core/server';
 import type { SecurityPluginSetup } from '@kbn/security-plugin/server';
-import type { SLOPluginStartDependencies, SLOServerStart } from '../types';
+import type { SloClientFactory } from '../client/create_slo_client_factory';
+import type { SLOPluginStartDependencies } from '../types';
 import { sloManagementSkill } from './skills/slo_management';
-import { registerSloTools } from './tools/register_tools';
+import { createSloCreateTool } from './tools/create/tool';
+import { createSloDefinitionGetTool } from './tools/definition_get/tool';
+import { createSloDefinitionListTool } from './tools/definition_list/tool';
+import { createSloDeleteTool } from './tools/delete/tool';
+import type { SloToolDeps } from './tools/types';
+import { createSloUpdateTool } from './tools/update/tool';
 
 export const registerSloAgentBuilder = ({
   agentBuilder,
   core,
+  getSloClient,
   authz,
   logger,
 }: {
   agentBuilder: AgentBuilderPluginSetup;
-  core: CoreSetup<SLOPluginStartDependencies, SLOServerStart>;
+  core: CoreSetup<SLOPluginStartDependencies>;
+  getSloClient: SloClientFactory;
   authz?: SecurityPluginSetup['authz'];
   logger: Logger;
 }): void => {
-  registerSloTools({
-    agentBuilder,
-    deps: {
-      getSloClient: async (request) => {
-        const [, , sloStart] = await core.getStartServices();
-        return sloStart.getSloClientWithRequest(request);
-      },
-      getLicensing: async () => {
-        const [, pluginsStart] = await core.getStartServices();
-        return pluginsStart.licensing;
-      },
-      authz,
-      logger,
+  const deps: SloToolDeps = {
+    getSloClient,
+    getLicensing: async () => {
+      const [, pluginsStart] = await core.getStartServices();
+      return pluginsStart.licensing;
     },
-  });
+    authz,
+    logger,
+  };
+
+  agentBuilder.tools.register(createSloDefinitionListTool(deps));
+  agentBuilder.tools.register(createSloDefinitionGetTool(deps));
+  agentBuilder.tools.register(createSloCreateTool(deps));
+  agentBuilder.tools.register(createSloUpdateTool(deps));
+  agentBuilder.tools.register(createSloDeleteTool(deps));
   agentBuilder.skills.register(sloManagementSkill);
 };

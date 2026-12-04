@@ -189,15 +189,6 @@ export class SLOPlugin implements Plugin<
 
     registerDataProviders({ core, plugins });
 
-    if (plugins.agentBuilder) {
-      registerSloAgentBuilder({
-        agentBuilder: plugins.agentBuilder,
-        core,
-        authz: plugins.security?.authz,
-        logger: this.logger.get('agent-builder'),
-      });
-    }
-
     const resourceInstallState = new ResourceInstallState({
       installerFactory: async (retryOptions) => {
         const [coreStart] = await core.getStartServices();
@@ -233,6 +224,16 @@ export class SLOPlugin implements Plugin<
       isDev: this.isDev,
     });
     this.getSloClient = getSloClient;
+
+    if (plugins.agentBuilder) {
+      registerSloAgentBuilder({
+        agentBuilder: plugins.agentBuilder,
+        core,
+        getSloClient,
+        authz: plugins.security?.authz,
+        logger: this.logger.get('agent-builder'),
+      });
+    }
 
     registerServerRoutes({
       core,
