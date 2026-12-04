@@ -118,6 +118,30 @@ detection service account, so the reader needs no Alerting privilege) and its he
 its last run noted. In a space that is not set up, every strategy has `rules: null` and the response
 says `rules_unavailable_reason: 'not_set_up'`.
 
+## Service dependency map
+
+`DependencyMap.edgesOf({ service, sourceId })` returns the edges that touch a service in a source,
+with a `coverage` (`complete`, `partial`, or `unavailable` when no map was read, which is not an
+empty one) and, when `partial`, a `reason`: `truncated`, `no_service_nodes`, `no_topology` or
+`stale`. The edges are `ki`, read from the source's service topology in `significant_events`: a node
+is a service when it has a `name` and the subtype `service`, and a dependency with an end that is
+not one is skipped. `service` is matched exactly, case included, so a caller holding another
+spelling (a log's `service.name`) resolves it first. `neighborhoodOf({ service, sourceId, depth })`
+returns the service as `root` with the edges it reaches within `depth` hops, each tagged
+`downstream` (what it depends on) or `upstream` (what depends on it). An empty list is not "no
+dependencies": `in_topology` says whether a node has the exact name. With `true` and no edge, the
+topology holds the service and no edge for it, which the extraction's gaps explain as well as a
+service with none; with `false`, the service is missing from the topology or spelled another way. `neighborhoodOf` follows at most 5 hops and returns at most 100 edges,
+counting the rest in `omitted_edges`, so an answer stays small enough to hand to a model. `calls`
+and `corroborated` are in the contract for the logs to fill in later; nothing reads them yet. The Cases view of
+`/app/nightshiftDetectionDebug` shows the graph of each replayed signal's service.
+
+The map is not stored. Each node keeps it in memory: a map older than 60 minutes is served and read
+again in the background, a source read for the first time waits 15 seconds for it, and a failed or
+partial read is retried after 10 minutes, doubling up to an hour. The last complete map stays,
+marked `stale`, for up to 6 hours. Each read writes a `join` / `dependency_map` activity entry.
+Settings are in `DEPENDENCY_MAP_SETTINGS`.
+
 ## Running it locally
 
 Add to `config/kibana.dev.yml`:

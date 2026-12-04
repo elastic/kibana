@@ -89,6 +89,8 @@ export {
   MAX_TOPOLOGY_PROVENANCE,
   TOPOLOGY_EDGE_RESOLUTIONS,
   TOPOLOGY_NODE_TYPES,
+  TOPOLOGY_SERVICE_SUBTYPE,
+  isTopologyServiceSubtype,
   topologyEdgeSchema,
   topologyEdgeVariantSchema,
   topologyNodeSchema,
