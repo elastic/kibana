@@ -344,6 +344,33 @@ describe('combineEmulators', () => {
     ]);
   });
 
+  it('tags tokens nested in the response, as Slack returns its user token', async () => {
+    const { fetch } = combineEmulators({
+      slack2: createEmulatorFetch({
+        specs: [graphSpec('/me')],
+        oauth: {
+          tokenUrls: [
+            {
+              url: 'https://slack.example.com/api/oauth.v2.access',
+              grants: [
+                { grantType: 'client_credentials', accessTokenPath: 'authed_user.access_token' },
+              ],
+            },
+          ],
+        },
+      }),
+      one_drive: createEmulatorFetch({ specs: [graphSpec('/me/drive')] }),
+    });
+
+    const token = await fetch('https://slack.example.com/api/oauth.v2.access', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: `grant_type=client_credentials&client_id=${emulatorCredential('slack2')}`,
+    });
+
+    expect((await token.json()).authed_user.access_token).toMatch(/^emulate-slack2\./);
+  });
+
   it('leaves a response alone when a token request overlaps it', async () => {
     let release = () => {};
     const released = new Promise<void>((resolve) => {

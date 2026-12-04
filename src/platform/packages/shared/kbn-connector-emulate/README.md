@@ -190,6 +190,31 @@ The `tokenUrl` and `refreshUrl` of each `oauth2` flow (relative ones resolved ag
 
 The `authorizationUrl` of each `authorizationCode` flow answers `GET` as an authorization server would (RFC 6749 §4.1), with no consent page: a request with `response_type=code`, a `client_id` and an absolute `redirect_uri` redirects straight back with a `code` and the unchanged `state`. Other problems redirect back with the OAuth `error`, except a missing `client_id` or an unusable `redirect_uri`, which get **400**. The code carries the request's `scope`, `redirect_uri` and PKCE challenge (RFC 7636), so the mock keeps no state for it and a code can be exchanged more than once. Exchanging it needs the same `redirect_uri` and, with a challenge, a matching `code_verifier`, or it gets `invalid_grant`; its tokens carry the requested scopes. Codes the mock didn't issue aren't checked. These requests are recorded in `calls` with `token: true`. Specs converted from Google Discovery declare Google's original authorization URL, and also answer at its current one, `https://accounts.google.com/o/oauth2/v2/auth`, which Google's connectors use.
 
+Clients often call OAuth URLs that their vendor's spec doesn't declare, or declares differently. `oauth` lists them:
+
+```ts
+const emulator = createEmulatorFetch({
+  specs: [graphSpec],
+  oauth: {
+    tokenUrls: [
+      {
+        url: 'https://login.microsoftonline.com/{tenant}/oauth2/v2.0/token',
+        grants: [{ grantType: 'client_credentials' }],
+      },
+      {
+        url: 'https://slack.com/api/oauth.v2.access',
+        grants: [{ grantType: 'authorization_code', accessTokenPath: 'authed_user.access_token' }],
+      },
+    ],
+    authorizationUrls: ['https://slack.com/oauth/v2/authorize'],
+    // For URLs the user enters, such as a tenant's own token URL
+    unlisted: { grants: [{ grantType: 'client_credentials' }], authorization: true },
+  },
+});
+```
+
+Listed URLs are absolute, with `{name}` for any one host label or path segment, and are answered like the specs' token and authorization URLs, ahead of any operation at the same URL. Each grant can say how the client sends and reads it, where that differs from RFC 6749: `bodyFormat: 'json'` for a JSON body, `usernameField` for the password grant's username parameter (such as `email`), and `accessTokenPath` for where the response carries the token, with the token's other fields beside it. For URLs that aren't known in advance, `unlisted` answers a request no operation or listed URL matches as a token request when it's a `POST` whose form or JSON body has a `grant_type`, and, with `authorization`, as an authorization request when it's a `GET` with `response_type`, `client_id` and `redirect_uri`. Unlisted URLs don't count for `answers` or `namesHost`, so with several connectors only the credential routes them. In `kbn-connector-specs`, `connectorOAuthEndpoints(connector)` derives `oauth` from a connector's auth types, which is how `scripts/connector_emulate` serves them.
+
 A token request with a `scope` (or a JWT assertion with a `scope` claim) gets a token that carries those scopes, and the response echoes them in `scope`; a refresh keeps the original scopes unless it asks for others. With `checkScopes: true`, a request with such a token gets **403** with `WWW-Authenticate: Bearer error="insufficient_scope", scope="…"` (RFC 6750) when no satisfied `oauth2` or `openIdConnect` requirement of the operation is met, which catches connectors that request too few scopes. A requirement is met when the token has one of the scopes listed for each of its schemes: vendors list the scopes that each allow an operation (Google's Discovery documents, Zoom, Slack and Figma), although OpenAPI reads the list as all of them. Tokens issued without a scope or for a Microsoft `<resource>/.default` scope, which get the vendor's defaults or the app's configured permissions, and tokens the mock didn't issue, such as static tokens from connector config, aren't checked. The check is off by default because some specs declare scopes loosely. With `checkScopes: 'report'`, such a request is answered as usual, and the missing scopes are listed in the call's `scopeViolations`, so a recorder still sees every request a handler sends. `issueAccessToken(scope)` returns the token the token URLs would issue for a space-delimited `scope`, for code that stands in for a token exchange, such as a test's `getToken`.
 
 Vendor specs are sometimes wrong about authentication too. Trello's declares only OAuth2 for most operations, while the API also takes `key` and `token` query parameters; an overlay can add the missing requirement:

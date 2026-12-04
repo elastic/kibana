@@ -10,8 +10,17 @@
 export { createEmulatorFetch } from './src/fetch/create_emulator_fetch';
 export { combineEmulators, emulatorCredential } from './src/fetch/combine_emulators';
 export type { CombinedEmulator } from './src/fetch/combine_emulators';
-export { issueAccessToken, resolveTokenUrlAgainstServers } from './src/openapi/token_endpoints';
-export type { TokenUrlServer } from './src/openapi/token_endpoints';
+export {
+  issueAccessToken,
+  JWT_BEARER,
+  resolveTokenUrlAgainstServers,
+} from './src/openapi/token_endpoints';
+export type {
+  OAuthEndpoints,
+  TokenGrant,
+  TokenUrl,
+  TokenUrlServer,
+} from './src/openapi/token_endpoints';
 export { createCertificateAuthority } from './src/server/certificate_authority';
 export type { CertificateAuthority, CertificateKeyPair } from './src/server/certificate_authority';
 export { createEmulatorProxy } from './src/server/create_emulator_proxy';
