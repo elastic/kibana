@@ -1,0 +1,183 @@
+{
+  "verdict": "fail",
+  "summary": "#2335 Set up detection and get first value: The admin enabled the recommended logs source, completed onboarding, and saw knowledge indicators and a generated rule; the viewer received access guidance, and the later home banner led to setup. The Completed source status is inaccessible to screen readers. Scheduled scans produced raw rule signals but no significant event in the UI, which remains an unconfirmed concern with synthetic data.",
+  "approach": "Walked each journey step in the 1280×800 browser as viewer and admin. Used Kibana and Elasticsearch APIs only to seed logs and confirm stored state, then waited for scheduled detection against a live synthetic log feed.",
+  "setup": [
+    "Deleted 0 old nightshift-e2e/* branches; all 25 listed tips were newer than three days.",
+    "Checked out elastic/kibana at 15f4ec2548a5a82b8cd0e172487a594dde551645 and started the serverless observability stack with /tmp/stack-up.sh.",
+    "Seeded 600 checkout-service logs in logs-nightshift.e2e-default and then continued a small live feed. Logged in through mock IdP with numeric user 12345 as viewer, then admin.",
+    "The first investigation completed with a genuine model answer. Its conversation 91e45534-2eb0-4775-b96e-552f8f5890ea included 13 orcabench-es tool calls, including 9 ES data queries; successful queries returned telemetry from April 2026. The expected 403 on /_remote/info was ignored. The ORCA connector is a separate cluster from the local seeded logs."
+  ],
+  "checks": [
+    {
+      "title": "Viewer sees who can set up detection",
+      "status": "pass",
+      "via": [
+        "ui"
+      ],
+      "details": "In the default space before any sources existed, logged in as viewer 12345 and opened Detections. The page explained detection and said setup requires nightshift manage access and the Manage engines privilege, and to ask such a user to add a source.",
+      "screenshots": [
+        {
+          "file": "shots/01-viewer-locked.png",
+          "caption": "Viewer sees the access guidance under the detection explainer."
+        }
+      ]
+    },
+    {
+      "title": "Admin completes first investigation and sees the setup banner",
+      "status": "warn",
+      "via": [
+        "ui",
+        "api"
+      ],
+      "details": "As admin, proceeded through Add data, skipped optional GitHub connection, and started the first investigation. The model completed a real answer using ORCA telemetry and cited checkout PlaceOrder counts and payment Invalid token evidence. On a later home visit, the no-sources banner showed Configure detection, and that link opened Detections. During this visit and subsequent page loads, the browser console repeatedly logged navigation configuration warnings about panel sections and duplicate IDs; the visible navigation used here still worked.",
+      "screenshots": [
+        {
+          "file": "shots/02-home-banner.png",
+          "caption": "The later-visit home banner offers Configure detection."
+        }
+      ],
+      "evidence": "Agent Builder conversation status=completed; 13 orcabench-es calls, 9 /_query calls. Answer cited 16/16 failed PlaceOrder calls in one 10-minute bucket and no matching 503 timeout in ORCA data.\nConsole: Panel opener node \"workflows\" should contain panel sections, not direct links; ID \"management:maintenanceWindows\" is used 2 times in navigation items."
+    },
+    {
+      "title": "Admin reads the explainer and enables recommended logs",
+      "status": "pass",
+      "via": [
+        "ui",
+        "api"
+      ],
+      "details": "Detections explained how learning, prioritization and investigation work. It offered All logs, selected by default, with FROM logs*. Opening the source showed the full query and a preview of seeded log rows. Clicking Enable detection created one enabled source and showed “Detection enabled for 1 source.”",
+      "screenshots": [
+        {
+          "file": "shots/03-detection-onboarding.png",
+          "caption": "Detection explainer and selected All logs recommendation."
+        },
+        {
+          "file": "shots/04-recommended-query.png",
+          "caption": "All logs query and log data preview in the source editor."
+        }
+      ],
+      "evidence": "POST /internal/nightshift/sources returned 200; GET listed All logs, enabled=true, esql=FROM logs*."
+    },
+    {
+      "title": "Source onboarding progresses to Completed",
+      "status": "warn",
+      "via": [
+        "ui",
+        "api"
+      ],
+      "details": "The Sources row first showed a loading spinner, then a green Completed icon after approximately five minutes. The onboarding status API returned completed; the row showed 4 KI features and 2 KI queries. However, the Completed status cell is blank in the accessibility tree, even after a page reload, so a screen reader cannot determine the result.",
+      "screenshots": [
+        {
+          "file": "shots/06-source-onboarding.png",
+          "caption": "Completed source is shown only as a green icon; four features and two queries are listed."
+        }
+      ],
+      "evidence": "GET /internal/streams/e8b1fd00-19f8-4747-b040-74d678739895/onboarding/_status: status=completed. DOM status cell contains only <svg aria-hidden=\"true\" data-icon-type=\"checkCircleFill\">; accessible snapshot reports an unnamed cell."
+    },
+    {
+      "title": "Custom source query validation, preview, and disabled save",
+      "status": "pass",
+      "via": [
+        "ui",
+        "api"
+      ],
+      "details": "Created a custom source draft, ran FROM logs-nightshift.e2e-default and saw seeded rows in Data preview. ROW x = 1 was rejected with “A source query must start with FROM”; mixing logs and metrics was rejected as one source must target one kind. FROM logs-nightshift-future-* showed “No index matches this query yet” and allowed saving. Saved Future logs disabled with Enabled off; Sources listed it disabled, and its onboarding status stayed not_started.",
+      "screenshots": [
+        {
+          "file": "shots/07-invalid-query.png",
+          "caption": "A query without FROM is rejected inline."
+        },
+        {
+          "file": "shots/09-future-index.png",
+          "caption": "Missing-index warning explicitly allows saving."
+        },
+        {
+          "file": "shots/10-disabled-source.png",
+          "caption": "The future-index source is saved with Enabled off."
+        }
+      ],
+      "evidence": "GET /internal/streams/1342b1ee-c1e9-496a-b899-79131469c291/onboarding/_status: executionId=null, status=not_started."
+    },
+    {
+      "title": "Knowledge indicators, rule, and first event",
+      "status": "warn",
+      "via": [
+        "ui",
+        "api",
+        "es"
+      ],
+      "details": "After onboarding, Detections showed 9 knowledge indicators, 2 entities, and an active Payment timeout errors rule. A live synthetic feed made the rule query match logs; four scheduled scans completed about ten minutes apart and a manual Find significant events run also completed. Elasticsearch held 36 raw .rule-events signals, including metric values rising from 20 to 1000 per minute, but each change-point workflow returned change_points.type: {}. The UI still showed 0 signals and 0 significant events after the fourth scan. The synthetic history may not meet the detector’s statistical threshold, so this result is unconfirmed.",
+      "screenshots": [
+        {
+          "file": "shots/11-detections-after-scans.png",
+          "caption": "After four scans, the rule is active but the Detections page still shows zero significant events."
+        }
+      ],
+      "evidence": "Four scheduled scans completed; 36 documents in .rule-events; each change-point workflow returned change_points.type: {}; UI showed 0 signals and 0 significant events at about 18:23:34 UTC."
+    },
+    {
+      "title": "Admin opens Detections in a space without serverless data",
+      "status": "pass",
+      "via": [
+        "ui"
+      ],
+      "details": "Created a separate empty space with zero sources, removed the test log data stream, and opened its Detections URL as admin. The page explained that Nightshift currently works only in the default space because deployment-wide service accounts are set up there, and offered an Open nightshift in the default space link. This clearly tells the user what to do in this space.",
+      "screenshots": [
+        {
+          "file": "shots/12-empty-space-guidance.png",
+          "caption": "The empty space explains the default-space limitation and provides a link back."
+        }
+      ]
+    }
+  ],
+  "findings": [
+    {
+      "kind": "bug",
+      "short": "Completed status unreadable",
+      "title": "Completed source onboarding has no accessible status text",
+      "details": "Reproduce: enable All logs detection, open Sources, wait for onboarding to complete, then inspect the Status cell with a screen reader or accessibility tree; reload and repeat. Expected: the cell announces Completed. Actual: the cell is blank in the accessibility tree because the only content is a green check SVG marked aria-hidden=true. Sighted users see completion but screen reader users cannot tell whether onboarding finished. Observed at the pinned main commit; introduction is unknown.",
+      "severity": "minor",
+      "fingerprint": "nightshift/sources-completed-status-inaccessible",
+      "area": "sources",
+      "introducedBy": "unknown",
+      "screenshots": [
+        {
+          "file": "shots/06-source-onboarding.png",
+          "caption": "Completed status is represented by an unlabeled green icon."
+        }
+      ]
+    },
+    {
+      "kind": "concern",
+      "short": "Navigation configuration warnings",
+      "title": "Repeated navigation configuration warnings in the browser console",
+      "details": "While opening the home and detection pages, Kibana repeatedly logged six Navigation Warnings. The warnings say workflows and otherTools panel openers contain direct links instead of sections, workflows and metrics panel openers have hrefs, and management:maintenanceWindows and management:anomaly_detection IDs are duplicated. The navigation links used in this journey still worked, so user impact is unconfirmed. These are product console warnings at the pinned main commit; whether they predate this commit is unknown.",
+      "area": "navigation",
+      "introducedBy": "unknown"
+    },
+    {
+      "kind": "concern",
+      "short": "No first significant event",
+      "title": "Scheduled scans did not surface a first significant event",
+      "details": "With the recommended All logs source completed and an active Payment timeout errors rule, four scheduled scans and a manual Find significant events run completed. The synthetic live feed produced 36 raw .rule-events signals, including a pronounced increase in matched timeout logs, yet each change-point workflow returned an empty type and the Detections UI remained at 0 significant events. This may reflect insufficient or unsuitable synthetic history rather than a product defect; the detector’s statistical requirements could not be confirmed from this run. Observed at the pinned main commit; introduction is unknown.",
+      "area": "detections",
+      "introducedBy": "unknown",
+      "screenshots": [
+        {
+          "file": "shots/11-detections-after-scans.png",
+          "caption": "The active rule and indicators appear, but the significant event count remains zero."
+        }
+      ]
+    }
+  ],
+  "environmentChanges": [
+    "Created All logs (enabled) and Future logs disabled (off) in the default space.",
+    "Created a completed first investigation and an empty non-default space. Removed the synthetic logs-nightshift.e2e-default data stream after testing."
+  ],
+  "notCovered": [
+    "Whether the synthetic history should statistically qualify as a significant event; the UI and stored scan results were observed, but there was no known-good detector fixture.",
+    "The no-data guidance path within the default space, which already contained an enabled source after step 3; the separate empty space showed the default-space restriction first."
+  ],
+  "smoke": false
+}
