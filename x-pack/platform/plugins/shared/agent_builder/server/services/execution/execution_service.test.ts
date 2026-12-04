@@ -2233,6 +2233,7 @@ describe('AgentExecutionService', () => {
         ['the execution id already exists', 'duplicate-key', 0],
         ['the caller may not run the agent', 'forbidden', 1],
         ['the opening message write may have landed', 'write-failed', 0],
+        ['the conversation cannot be read', 'read-failed', 1],
         ['the turn is accepted', 'accepted', 0],
       ])('gives back what a resolver took when %s: %s', async (_name, scenario, releases) => {
         const release = jest.fn().mockResolvedValue(undefined);
@@ -2240,7 +2241,11 @@ describe('AgentExecutionService', () => {
           conversationId: 'investigation-1',
           release,
         });
-        conversationClient.get.mockResolvedValueOnce(boundConversation);
+        if (scenario === 'read-failed') {
+          conversationClient.get.mockRejectedValueOnce(new Error('read failed'));
+        } else {
+          conversationClient.get.mockResolvedValueOnce(boundConversation);
+        }
         if (scenario === 'conflict') {
           conversationClient.appendEvents.mockRejectedValueOnce(
             createConversationWriteConflictError({ conversationId: 'investigation-1' })
