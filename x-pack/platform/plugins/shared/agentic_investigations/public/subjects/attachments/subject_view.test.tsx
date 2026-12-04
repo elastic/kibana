@@ -215,9 +215,16 @@ describe('SubjectView', () => {
     fireEvent.click(question);
 
     expect(question).toHaveAttribute('aria-expanded', 'true');
+    expect(question.tagName).toBe('BUTTON');
     expect(within(question).getByTestId('investigationSubjectExpand')).toBeInTheDocument();
     expect(screen.getByTestId('investigationSubjectTitle')).toHaveTextContent(longQuestion);
     expect(screen.queryByTestId('subjectFlyoutStub')).not.toBeInTheDocument();
+
+    // Collapse must keep the same button mounted so keyboard focus is not lost.
+    fireEvent.click(question);
+    expect(question).toHaveAttribute('aria-expanded', 'false');
+    expect(question.tagName).toBe('BUTTON');
+    expect(within(question).getByTestId('investigationSubjectExpand')).toBeInTheDocument();
     jest.restoreAllMocks();
   });
 

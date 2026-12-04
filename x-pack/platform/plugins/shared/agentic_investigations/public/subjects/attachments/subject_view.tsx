@@ -297,10 +297,17 @@ const CompactRow = ({
   const canExpandTitle = onExpandTitle !== undefined;
   // Callback ref so remounting the row between <div> and <button> re-subscribes truncation.
   const [titleElement, setTitleElement] = useState<HTMLSpanElement | null>(null);
-  const isTitleTruncated = useIsTextTruncated(
+  // Skip the hook while expanded (wrapped text is not truncated). When collapsing, also read
+  // scrollWidth during render so we do not wait a frame on the hook's useEffect — that frame
+  // would remount the focused <button> as a <div> and drop keyboard focus.
+  const measuredTitleTruncated = useIsTextTruncated(
     canExpandTitle && !isTitleExpanded ? titleElement : null,
     title
   );
+  const isTitleTruncated =
+    canExpandTitle && !isTitleExpanded && titleElement !== null
+      ? titleElement.scrollWidth > titleElement.clientWidth
+      : measuredTitleTruncated;
   // Icon only when the title is actually ellipsized (or expanded, so it can collapse).
   const showTitleExpand = canExpandTitle && (isTitleExpanded || isTitleTruncated);
   const hasOverflowMenu = overflowMenu !== undefined;
