@@ -17,12 +17,10 @@ import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { EuiThemeProvider } from '@kbn/kibana-react-plugin/common';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import {
-  FleetStatusProvider,
-  FlyoutContextProvider,
-  KibanaVersionContext,
-  sendGetCloudOnboardingDeployment,
-} from '../../..';
+import { FleetStatusProvider } from '../../../hooks/use_fleet_status';
+import { FlyoutContextProvider } from '../../../hooks/use_flyout_context';
+import { KibanaVersionContext } from '../../../hooks/use_kibana_version';
+import { sendGetCloudOnboardingDeployment } from '../../../hooks/use_request/cloud_onboarding_deployment';
 import { fromSOAuthMethod } from '../step_components/authenticate_and_deploy_step/agent_based_section/credential_method_selector';
 import type { IngestHubStartDependencies } from '../../types';
 

@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { isValidDataStreamIndexPattern } from '../../../../common';
+import { isValidDataStreamIndexPattern } from '../../../../common/services/is_valid_namespace';
 import type { AwsServiceMatrixEntry } from '../aws_service_matrix';
 
 const OTELCOL_INPUT = 'otelcol';
