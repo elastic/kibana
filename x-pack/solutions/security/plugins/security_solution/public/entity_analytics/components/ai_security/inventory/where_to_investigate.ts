@@ -38,6 +38,8 @@ export interface Lead {
   readonly reasons: readonly LeadReason[];
   /** The highest severity among the reasons. */
   readonly severity: string;
+  /** The AI tool, by the name its source gives it, for its icon. */
+  readonly tool: string;
   /** The tool, then the person or recorded account, then the machine. */
   readonly subject: readonly string[];
   readonly when: string;
@@ -110,6 +112,7 @@ export const buildLeads = ({
       key: `finding|${actionKey}`,
       reasons,
       severity: reasons[0].severity,
+      tool: first.tool ?? 'claude_code',
       subject: findingSubject(first, groupsByKey),
       when: first.time ?? '',
       isMock: !!row?.session.isMock,
@@ -126,6 +129,7 @@ export const buildLeads = ({
         key: `alert|${detection.alertId}`,
         reasons: [{ kind: 'alert', name: detection.rule, severity: detection.severity ?? '' }],
         severity: detection.severity ?? '',
+        tool: session.agentName,
         subject: [
           getAgentDisplayName(session.agentName),
           (group && groupsByKey.get(group.key)?.person?.name) ?? session.requesterEmail ?? '',
