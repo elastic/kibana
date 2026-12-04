@@ -47,6 +47,17 @@ describe('policy definitions', () => {
     });
   });
 
+  it('counts only the first process of a tool as a launch, not the tool running its own binary again', () => {
+    (['launch-outside-domain', 'tool-not-approved'] as const).forEach((id) => {
+      const query = buildPolicyBaseQuery(id, 'demo');
+      // A process whose parent runs the same executable is left out, and one with no parent executable is kept.
+      expect(query).toContain(
+        '(process.parent.executable IS NULL OR process.parent.executable != process.executable)'
+      );
+      expect(query).toContain('process.ai_agent.is_descendant == false');
+    });
+  });
+
   it('breaches on what the approved values do not cover', () => {
     expect(
       buildPolicyBreachSegment('claude-code-outside-domain', ['example.org', 'example.net'])

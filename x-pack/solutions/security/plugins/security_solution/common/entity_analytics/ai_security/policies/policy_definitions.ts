@@ -130,8 +130,14 @@ const CLAUDE_CODE_FROM = (space: string): string =>
 const ENDPOINT_FROM = (space: string): string =>
   `FROM logs-endpoint*.events.process-${space} METADATA _index, _id`;
 
+/**
+ * The first process of a tool. A process Defend marks as the tool and not as a descendant is also the tool
+ * running its own binary again, as `cursor-agent` does through `node` and Claude Code does as `rg`. That has
+ * a parent running the same executable, so it is left out. The sessions read the same way: a re-exec is an
+ * own process whose parent is also an own process, and no root. Over the generated data the two agree.
+ */
 const ENDPOINT_LAUNCH =
-  '(process.ai_agent.name IS NOT NULL AND (process.ai_agent.is_descendant IS NULL OR process.ai_agent.is_descendant == false) AND (MV_CONTAINS(event.action, "exec") OR MV_CONTAINS(event.action, "fork")))';
+  '(process.ai_agent.name IS NOT NULL AND (process.ai_agent.is_descendant IS NULL OR process.ai_agent.is_descendant == false) AND (process.parent.executable IS NULL OR process.parent.executable != process.executable) AND (MV_CONTAINS(event.action, "exec") OR MV_CONTAINS(event.action, "fork")))';
 
 const CLAUDE_ACTION_KEY =
   'CASE(claude_code.events.session.id IS NOT NULL AND gen_ai.tool.call.id IS NOT NULL, CONCAT(claude_code.events.session.id, "|", gen_ai.tool.call.id), CONCAT(_index, "|", _id))';
