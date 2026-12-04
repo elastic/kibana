@@ -165,6 +165,7 @@ describe('editor_frame', () => {
     const queryDataPanel = () => screen.queryByTestId('lnsDataPanelWrapper');
 
     const queryVisualizationToolbar = () => screen.queryByTestId('lnsVisualizationToolbar');
+    const queryVisualizationToolbarArea = () => screen.queryByTestId('lnsVisualizationToolbarArea');
 
     return {
       ...rtlRender,
@@ -173,6 +174,7 @@ describe('editor_frame', () => {
       queryWorkspacePanel,
       queryDataPanel,
       queryVisualizationToolbar,
+      queryVisualizationToolbarArea,
       simulateLoadingDatasource: () =>
         store.dispatch(
           setState({
@@ -236,6 +238,34 @@ describe('editor_frame', () => {
       expect(screen.getByTestId('lnsExpressionRenderer')).toHaveTextContent(
         'datasource_expression | testVis'
       );
+    });
+
+    it('should render the visualization toolbar for a single-layer visualization', () => {
+      const { queryVisualizationToolbar, queryVisualizationToolbarArea } = renderEditorFrame();
+
+      expect(queryVisualizationToolbarArea()).toBeInTheDocument();
+      expect(queryVisualizationToolbar()).toBeInTheDocument();
+    });
+
+    it('should not render the toolbar area when the visualization has no toolbar or add-layer button', () => {
+      visualizationMap = {
+        testVis: mockVisualization2,
+      };
+      const { queryVisualizationToolbar, queryVisualizationToolbarArea } = renderEditorFrame(
+        undefined,
+        {
+          preloadedStateOverrides: {
+            visualization: {
+              activeId: mockVisualization2.id,
+              state: 'initialState',
+              selectedLayerId: 'layer1',
+            },
+          },
+        }
+      );
+
+      expect(queryVisualizationToolbarArea()).not.toBeInTheDocument();
+      expect(queryVisualizationToolbar()).not.toBeInTheDocument();
     });
   });
 

@@ -42,6 +42,7 @@ export const FlyoutWrapper = ({
   children,
   toolbar,
   layerTabs,
+  hasLayerTabs,
   isInlineFlyoutVisible,
   isScrollable,
   displayFlyoutHeader,
@@ -134,7 +135,7 @@ export const FlyoutWrapper = ({
               </EuiToolTip>
             </EuiFlexItem>
           </EuiFlexGroup>
-          <EuiSpacer size="xs" />
+          <EuiSpacer size="m" />
           {/* Header row 2: Edit in Lens and button groups */}
           {(navigateToLensEditor || toolbar) && (
             <>
@@ -162,7 +163,7 @@ export const FlyoutWrapper = ({
                 <EuiFlexItem grow={true} />
                 {toolbar ?? null}
               </EuiFlexGroup>
-              <EuiSpacer size="s" />
+              {hasLayerTabs ? null : <EuiSpacer size="m" />}
             </>
           )}
           {/* Header row 3: Layer tabs */}
@@ -218,9 +219,11 @@ export const FlyoutWrapper = ({
               pointer-events: auto;
             }
           }
-          .euiFlyoutBody__overflowContent {
+          // Beat EuiFlyout paddingSize="m" (.euiFlyout--paddingMedium .euiFlyoutBody .overflowContent)
+          // so section hairlines can span the flyout chrome. Header/footer keep EUI padding.
+          &.euiFlyoutBody.lnsEditFlyoutBody .euiFlyoutBody__overflowContent {
             background-color: ${euiTheme.colors.emptyShade};
-            padding: 0;
+            padding: 0 !important;
           }
         `}
       >

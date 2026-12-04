@@ -24,6 +24,7 @@ export interface FlyoutWrapperProps {
   children: JSX.Element;
   toolbar?: JSX.Element;
   layerTabs?: JSX.Element;
+  hasLayerTabs?: boolean;
   isInlineFlyoutVisible: boolean;
   isScrollable: boolean;
   displayFlyoutHeader?: boolean;
