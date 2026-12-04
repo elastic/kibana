@@ -13,7 +13,7 @@ The Cisco FTD connector lets you block IP addresses and manage access rules, net
 
 You can use this connector in **Agent Builder** and **Workflows**.
 
-Every change the connector makes is staged in the device's pending configuration. It's enforced only after a deployment runs, for example, with the `deploy` action.
+Every change the connector makes is staged in the device's pending configuration. It's enforced only after a deployment runs, for example, with the `deploy` action. Agents can't run `deploy`, so a person or a workflow has to deploy the changes an agent stages.
 
 ## Prerequisites [cisco-ftd-prerequisites]
 
@@ -22,7 +22,7 @@ Before you create a Cisco FTD connector:
 - You need an Elastic Enterprise subscription (or an Elastic serverless project).
 - The device must be managed locally by Firewall Device Manager.
 - {{kib}} must reach the device management interface over HTTPS.
-- You need a Device Manager account with API access. Cisco documents the `admin` account for the API. The actions that change the configuration, and `deploy`, need write access.
+- You need a Device Manager account with API access. Cisco documents the `admin` user account for the REST API.
 
 ## Create connectors in {{kib}} [define-cisco-ftd-ui]
 
@@ -30,9 +30,8 @@ You can create connectors in **{{stack-manage-app}}** → **{{connectors-ui}}**.
 
 ### Get API credentials [cisco-ftd-api-credentials]
 
-1. Use the Device Manager `admin` account. Cisco documents this account for API access, and it has the write access the change actions and `deploy` need.
-2. Note the device management address, the username, and the password.
-3. Optional: export the device certificate (or the certificate authority (CA) certificate that signed it) in Privacy-Enhanced Mail (PEM) format for the **CA certificate** field.
+1. Note the device management address, the username, and the password.
+2. Optional: export the device certificate (or the certificate authority (CA) certificate that signed it) in Privacy-Enhanced Mail (PEM) format for the **CA certificate (PEM)** field.
 
 ### Connector configuration [cisco-ftd-connector-configuration]
 
@@ -47,8 +46,8 @@ Username
 Password
 :   The password of that account.
 
-CA certificate (optional)
-:   The certificate {{kib}} trusts for the device, in PEM format. Device Manager uses a self-signed certificate by default: paste that certificate here.
+CA certificate (PEM)
+:   Optional. The certificate {{kib}} trusts for the device, in PEM format. Device Manager uses a self-signed certificate by default: paste that certificate here.
 
 Verification mode
 :   How {{kib}} verifies the device certificate: `full` (default) checks the certificate and the host name, `certificate` checks only the certificate, and `none` turns verification off. Use `certificate` when you reach the device by an address that isn't in its certificate, for example, its IP address.
@@ -65,7 +64,7 @@ You can test a connector when you create or edit it in {{kib}}. The test signs i
 
 ## Connector actions [cisco-ftd-connector-actions]
 
-You can still call actions that aren't available to Agent Builder agents from Workflows and through the [Run connector API](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute).
+Agents in Agent Builder can use the read actions, `blockIp`, `createNetworkObject`, and `createNetworkGroup`. The other actions aren't available to agents. You can run them from Workflows and with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
 
 ::::{note}
 This limit applies to agents only. A {{kib}} user with the **Actions and Connectors: Read** privilege can run any action that is enabled on the connector, including the actions that change the device configuration. A workflow can also run them, including a workflow that an agent starts.
@@ -96,7 +95,11 @@ To keep these actions from running, enable only the read actions on the connecto
 ### Change actions [cisco-ftd-change-actions]
 
 `blockIp`
-:   Blocks one IPv4 or IPv6 address. Creates a `HOST` network object and a `DENY` access rule that uses it as source (or destination, with `direction`) at the top of the access policy. Required input: `ip`. Optional inputs: `parentId` (default: the first access policy), `direction` (`source` by default), and `ruleName` (default `block-<ip>`, used for the object and the rule). The device refuses `:` in names, so an IPv6 address is written with `-`, for example, `block-2001-db8--7`. When the object and the rule already exist, nothing is created and `alreadyBlocked` is `true`. The action fails before it creates anything when a `DENY` rule of that name doesn't block the address in the requested direction. The action fails before it creates anything when `parentId` doesn't exist.
+:   Blocks one IPv4 or IPv6 address. Creates a `HOST` network object and a `DENY` access rule that uses it as source (or destination, with `direction`) at the top of the access policy.
+
+    Required input: `ip`. Optional inputs: `parentId` (default: the first access policy), `direction` (`source` by default), and `ruleName` (default `block-<ip>`, used for the object and the rule).
+
+    The device refuses `:` in names, so an IPv6 address is written with `-`, for example, `block-2001-db8--7`. When the object and the rule already exist, nothing is created and `alreadyBlocked` is `true`. The action fails before it creates anything when a `DENY` rule of that name doesn't block the address in the requested direction. The action fails before it creates anything when `parentId` doesn't exist.
 
     The rule sits above every other rule, so don't block the addresses of key services, such as management or Security Information and Event Management (SIEM) systems.
 
@@ -104,7 +107,7 @@ To keep these actions from running, enable only the read actions on the connecto
 :   Reverses `blockIp`. Deletes the `DENY` rule named `ruleName` (default: the `blockIp` default name) and then the network object of that name. Required input: `ip`. Optional inputs: `parentId` and `ruleName`. `notFound` lists what the action didn't find. The action fails before it deletes anything when `parentId` doesn't exist. The action also fails before it deletes anything when the object of that name holds another address, or when the rule doesn't use that object. Not available to agents.
 
 `createAccessRule`
-:   Creates a `PERMIT`, `TRUST`, or `DENY` access rule from network object or group references. Required inputs: `parentId`, `name` (up to 128 characters), `ruleAction`, and `sourceNetworks` or `destinationNetworks` (up to 50 references each). Optional inputs: `eventLogAction` and `at` (`0` puts the rule first; without `at`, the rule goes last). Not available to agents.
+:   Creates a `PERMIT`, `TRUST`, or `DENY` access rule from network object or group references. Required inputs: `parentId`, `name` (up to 128 characters), `ruleAction`, and `sourceNetworks` or `destinationNetworks` (up to 50 references each). Optional inputs: `eventLogAction` and `at`. With `at` set to `0`, the rule goes first. Without `at`, the rule goes last. Not available to agents.
 
 `deleteAccessRule`
 :   Deletes an access rule. Required inputs: `parentId` and `ruleId`. The action fails when the ID doesn't exist. Not available to agents.
