@@ -34,7 +34,7 @@ import { ensureWorkflowGraphEuiIcons } from './ensure_eui_icons';
 import { GraphErrorBoundary, GraphErrorCallout } from './graph_error_boundary';
 import { getMinimapNodeColor } from './minimap_node_color';
 import type { PendingInsertVisual } from './pending_insert';
-import { WORKFLOWS_CANVAS_CHROME_INSET } from './surface_radius';
+import { WORKFLOWS_BOTTOM_BAR_HEIGHT, WORKFLOWS_CANVAS_CHROME_INSET } from './surface_radius';
 import { useAppendStepShortcut } from './use_append_step_shortcut';
 import { useCanvasViewport } from './use_canvas_viewport';
 import { useDecoratedNodes } from './use_decorated_nodes';
@@ -512,7 +512,16 @@ function WorkflowGraphCanvasInner(props: WorkflowGraphCanvasProps) {
                 />
               )}
               {edit && !suppressInsertionControls && !isEmptyWorkflow && (
-                <Panel position="bottom-center" style={{ marginBottom: euiTheme.size.s }}>
+                <Panel
+                  position="bottom-center"
+                  style={{
+                    // Above the bottom bar, which floats over the canvas bottom-centre.
+                    marginBottom:
+                      WORKFLOWS_CANVAS_CHROME_INSET +
+                      WORKFLOWS_BOTTOM_BAR_HEIGHT +
+                      parseInt(euiTheme.size.s, 10),
+                  }}
+                >
                   <EuiText
                     size="xs"
                     color="subdued"
