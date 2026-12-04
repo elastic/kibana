@@ -126,7 +126,7 @@ export const DiscoveryGraphPanel = ({
         severity: 'warning',
         'data-test-subj': 'contextDiscoveryGraphTypeCountsTruncated',
         title: i18n.translate('xpack.contextEngine.discoveryGraph.typesTruncatedTitle', {
-          defaultMessage: 'Showing the first {shown, number} types',
+          defaultMessage: 'Displaying only the {shown, number} largest Knowledge document types',
           values: { shown: typeCountsData.types.length },
         }),
       },

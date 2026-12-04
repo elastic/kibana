@@ -6,8 +6,11 @@
  */
 
 import { EuiSpacer } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
+import { MAX_TYPES_PER_GROUP } from '../constants';
 import { DiscoveryGraphCanvas } from '../graph/canvas/graph_canvas';
+import { getFocusPath } from '../graph/focus/focus';
 import { getRenderedNodes } from '../graph/focus/get_rendered_nodes';
 import type { DiscoveryLayout } from '../types';
 import { DiscoveryBreadcrumbs } from './discovery_breadcrumbs';
@@ -38,7 +41,33 @@ export const DiscoveryGraphBody = ({
     [kiNodes, layout, focus]
   );
 
-  const mergedNotices = useMemo(() => [...notices, ...kiNotices], [notices, kiNotices]);
+  const typesCappedNotices = useMemo((): DiscoveryGraphNotice[] => {
+    const group = getFocusPath(layout, focus).find(({ level }) => level === 'group');
+    if (group === undefined) {
+      return [];
+    }
+    const typeCount = layout.nodes.filter(({ parentId }) => parentId === group.id).length;
+    if (typeCount < MAX_TYPES_PER_GROUP) {
+      return [];
+    }
+    return [
+      {
+        id: 'typesCapped',
+        severity: 'warning',
+        'data-test-subj': 'contextDiscoveryGraphTypesCapped',
+        title: i18n.translate('xpack.contextEngine.discoveryGraph.typesCappedTitle', {
+          defaultMessage:
+            'Displaying only the {shown, number} largest Knowledge document types for {group}',
+          values: { shown: MAX_TYPES_PER_GROUP, group: group.label },
+        }),
+      },
+    ];
+  }, [layout, focus]);
+
+  const mergedNotices = useMemo(
+    () => [...notices, ...typesCappedNotices, ...kiNotices],
+    [notices, typesCappedNotices, kiNotices]
+  );
 
   return (
     <>

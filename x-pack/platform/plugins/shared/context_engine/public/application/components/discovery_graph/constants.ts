@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { MAX_KI_PAGE_SIZE } from '../../../../common/constants';
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../common/dreaming';
 
 /** Type patterns requested for discovery graph type-count aggregation. */
@@ -12,6 +13,9 @@ export const DISCOVERY_GRAPH_TYPE_PATTERNS: readonly string[] = [
   `${FACT_TYPE_PREFIX}*`,
   `${ENTITY_TYPE_PREFIX}*`,
 ];
+
+/** Biggest types drawn per group; more circles than this make the canvas too slow. */
+export const MAX_TYPES_PER_GROUP = MAX_KI_PAGE_SIZE;
 
 /** Side of the square world the graph is laid out in. All node geometry is in these units. */
 export const WORLD_SIZE = 2000;

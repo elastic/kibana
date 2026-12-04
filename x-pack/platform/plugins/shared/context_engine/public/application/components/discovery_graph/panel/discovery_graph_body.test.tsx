@@ -8,6 +8,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import React from 'react';
+import { MAX_TYPES_PER_GROUP } from '../constants';
 import type { DiscoveryLayout, DiscoveryNode, RenderedNode } from '../types';
 import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 import { DiscoveryGraphBody } from './discovery_graph_body';
@@ -127,16 +128,52 @@ const layout: DiscoveryLayout = {
   byId: new Map([[typeNode.id, typeNode]]),
 };
 
+const groupNode = (id: string): DiscoveryNode => ({
+  id,
+  level: 'group',
+  key: id,
+  label: id,
+  cx: 0,
+  cy: 0,
+  r: 100,
+});
+
+const typeNodesOf = (group: DiscoveryNode, count: number): DiscoveryNode[] =>
+  Array.from({ length: count }, (_, index) => ({
+    ...typeNode,
+    id: `${group.id}:type-${index}`,
+    parentId: group.id,
+  }));
+
+const cappedGroup = groupNode('group:capped');
+const fittingGroup = groupNode('group:fitting');
+const cappedTypeNodes = typeNodesOf(cappedGroup, MAX_TYPES_PER_GROUP);
+const [cappedTypeNode] = cappedTypeNodes;
+const groupsNodes = [
+  cappedGroup,
+  fittingGroup,
+  ...cappedTypeNodes,
+  ...typeNodesOf(fittingGroup, 1),
+];
+
+const groupsLayout: DiscoveryLayout = {
+  nodes: groupsNodes,
+  byId: new Map(groupsNodes.map((node) => [node.id, node])),
+};
+
 const emptyKiHookResult = {
   kiNodes: [],
   isPending: false,
   notices: [] as DiscoveryGraphNotice[],
 };
 
-const renderBody = (notices?: readonly DiscoveryGraphNotice[]) =>
+const renderBody = (
+  notices?: readonly DiscoveryGraphNotice[],
+  bodyLayout: DiscoveryLayout = layout
+) =>
   render(
     <I18nProvider>
-      <DiscoveryGraphBody aiIndexId="sample-ki" layout={layout} notices={notices} />
+      <DiscoveryGraphBody aiIndexId="sample-ki" layout={bodyLayout} notices={notices} />
     </I18nProvider>
   );
 
@@ -236,6 +273,38 @@ describe('DiscoveryGraphBody', () => {
     expect(screen.getByTestId('mockDiscoveryGraphNotices')).toHaveTextContent(
       'typesTruncated,kiListError,kiListCap'
     );
+  });
+
+  describe('types capped notice', () => {
+    const renderWithFocus = (focus: string | undefined) => {
+      mockUseDiscoveryFocus.mockReturnValue({
+        focus,
+        goToFocus: mockGoToFocus,
+        focusUp: mockFocusUp,
+      });
+      mockUseDiscoveryKiNodes.mockReturnValue(emptyKiHookResult);
+      renderBody(undefined, groupsLayout);
+    };
+
+    it('is hidden when nothing is focused', () => {
+      renderWithFocus(undefined);
+      expect(screen.getByTestId('mockDiscoveryGraphNotices')).toBeEmptyDOMElement();
+    });
+
+    it('is shown when a group with hidden types is focused', () => {
+      renderWithFocus(cappedGroup.id);
+      expect(screen.getByTestId('mockDiscoveryGraphNotices')).toHaveTextContent('typesCapped');
+    });
+
+    it('is shown when a type inside that group is focused', () => {
+      renderWithFocus(cappedTypeNode.id);
+      expect(screen.getByTestId('mockDiscoveryGraphNotices')).toHaveTextContent('typesCapped');
+    });
+
+    it('is hidden when the focused group has no hidden types', () => {
+      renderWithFocus(fittingGroup.id);
+      expect(screen.getByTestId('mockDiscoveryGraphNotices')).toBeEmptyDOMElement();
+    });
   });
 
   it('sets canFocusUp when focus is defined', () => {

@@ -171,7 +171,7 @@ describe('DiscoveryGraphPanel', () => {
     );
 
     expect(screen.getByTestId('contextDiscoveryGraphTypeCountsTruncated')).toHaveTextContent(
-      'Showing the first 1,000 types'
+      'Displaying only the 1,000 largest Knowledge document types'
     );
   });
 

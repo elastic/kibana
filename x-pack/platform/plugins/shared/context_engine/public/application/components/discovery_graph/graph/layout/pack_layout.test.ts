@@ -7,7 +7,7 @@
 
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../../common/dreaming';
 import type { KiListItem } from '../../../../../../common/http_api/knowledge_indicators';
-import { KI_MAX_RADIUS_RATIO, WORLD_SIZE } from '../../constants';
+import { KI_MAX_RADIUS_RATIO, MAX_TYPES_PER_GROUP, WORLD_SIZE } from '../../constants';
 import { getNodeId } from '../../helpers';
 import type { DiscoveryNode } from '../../types';
 import { packKiLayout, packTypeLayout } from './pack_layout';
@@ -100,6 +100,26 @@ describe('packTypeLayout', () => {
     const groupIds = layout.nodes.filter(({ level }) => level === 'group').map(({ id }) => id);
     expect(groupIds).toEqual([getNodeId('group', 'fact')]);
     expect(groupIds).not.toContain(getNodeId('group', 'entity'));
+  });
+
+  it('keeps only the biggest types of a group', () => {
+    const extra = 5;
+    const total = MAX_TYPES_PER_GROUP + extra;
+    // Counts total, total - 1, ..., 1, so the smallest `extra` types must be dropped.
+    const layout = packTypeLayout([
+      ...Array.from({ length: total }, (_, index) => factType(`t${index}`, total - index)),
+      entityType('user', 2),
+    ]);
+
+    const typeNodes = layout.nodes.filter(({ level }) => level === 'type');
+    const factTypeNodes = typeNodes.filter(
+      ({ parentId }) => parentId === getNodeId('group', 'fact')
+    );
+    expect(factTypeNodes).toHaveLength(MAX_TYPES_PER_GROUP);
+    expect(layout.byId.has(getNodeId('type', `${FACT_TYPE_PREFIX}t0`))).toBe(true);
+    expect(layout.byId.has(getNodeId('type', `${FACT_TYPE_PREFIX}t${total - 1}`))).toBe(false);
+    expect(typeNodes).toHaveLength(MAX_TYPES_PER_GROUP + 1);
+    expect(layout.byId.get(getNodeId('group', 'fact'))?.count).toBe((total * (total + 1)) / 2);
   });
 
   it('keeps sibling circles disjoint and inside world bounds', () => {

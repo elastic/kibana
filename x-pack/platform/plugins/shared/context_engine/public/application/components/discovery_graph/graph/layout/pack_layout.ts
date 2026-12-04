@@ -12,6 +12,7 @@ import {
   KI_MAX_RADIUS_RATIO,
   KI_PACK_WEIGHT_MIN,
   KI_PACK_WEIGHT_SPREAD,
+  MAX_TYPES_PER_GROUP,
   PACK_PADDING,
   WORLD_SIZE,
 } from '../../constants';
@@ -89,14 +90,18 @@ export const packTypeLayout = (types: KiTypeCount[]): DiscoveryLayout => {
     if (groupTypes.length === 0) {
       return [];
     }
+    const shownTypes = [...groupTypes]
+      .sort((a, b) => b.count - a.count)
+      .slice(0, MAX_TYPES_PER_GROUP);
     const info: NodeInfo = {
       id: getNodeId('group', id),
       level: 'group',
       key: id,
       label: getLabel(),
+      // Counts all types, so the group count doesn't change with the cap.
       count: groupTypes.reduce((sum, { count }) => sum + count, 0),
     };
-    return [{ info, children: groupTypes.map((item) => typeToPackDatum(item, prefix, info.id)) }];
+    return [{ info, children: shownTypes.map((item) => typeToPackDatum(item, prefix, info.id)) }];
   });
 
   const nodes = packNodes({ children: groups }, WORLD_SIZE, PACK_PADDING);
