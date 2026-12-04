@@ -14,6 +14,7 @@ import type {
   InvalidSchemaFailure,
   McpSpec,
   OpenApiDocument,
+  RejectedResponse,
   Violation,
 } from '@kbn/connector-emulate';
 import { InvalidSchemaError, isGraphQLSpec, isMcpSpec } from '@kbn/connector-emulate';
@@ -276,6 +277,194 @@ export const generateFixtureInputs = async (
   };
 };
 
+/** One run of an action with one input under one auth type. */
+type InputRun =
+  | { readonly broken: BrokenAuthType }
+  | {
+      readonly broken?: undefined;
+      /** It ran without throwing, or sent requests before it threw. */
+      readonly worked: boolean;
+      /** Why the run threw, when it did. */
+      readonly error?: string;
+      /** The vendor calls it made, without the token requests that authenticated it. */
+      readonly calls: ContractCall[];
+      /** It only ran without field tracking. */
+      readonly untracked: boolean;
+      readonly invalidOperations: Emulator['invalidOperations'];
+      readonly rejectedResponses: readonly RejectedResponse[];
+    };
+
+const runInput = async (
+  contextFor: (tracked: boolean) => Promise<ContractContext>,
+  action: string,
+  input: unknown,
+  trackFields: boolean
+): Promise<InputRun> => {
+  let context: ContractContext;
+  try {
+    context = await contextFor(trackFields);
+  } catch (error) {
+    // A spec whose schemas don't validate names each one; those parts are kept, so an issue can
+    // table them without reading them back out of the message.
+    return {
+      broken: {
+        message: errorMessage(error),
+        ...(error instanceof InvalidSchemaError ? { schemas: error.failures } : {}),
+      },
+    };
+  }
+  const { invalidOperations } = context.mock;
+  let { mock } = context;
+  let ran = false;
+  let untracked = false;
+  let error: string | undefined;
+  try {
+    await context.runAction(action, input);
+    ran = true;
+  } catch (trackedError) {
+    // Tracking wraps response bodies in proxies, which some handlers refuse (e.g.
+    // `structuredClone`). A run that only fails with tracking is recorded without it, as an
+    // untracked action.
+    let plain: ContractContext | undefined;
+    let plainError: unknown;
+    if (trackFields) {
+      try {
+        plain = await contextFor(false);
+        await plain.runAction(action, input);
+      } catch (failure) {
+        plain = undefined;
+        plainError = failure;
+      }
+    }
+    if (plain) {
+      untracked = true;
+      mock = plain.mock;
+      ran = true;
+    } else {
+      // Once it fails without tracking too, that run's error is the action's own, and the one
+      // worth reporting: the tracked run may have failed on the proxies instead.
+      error = errorMessage(trackFields ? plainError : trackedError);
+    }
+  }
+  const calls = mock.calls.filter(({ token }) => !token);
+  return {
+    worked: ran || calls.length > 0,
+    ...(error === undefined ? {} : { error }),
+    calls,
+    untracked,
+    invalidOperations,
+    rejectedResponses: mock.rejectedResponses,
+  };
+};
+
+// Named by operation, so the runs of one action report each shortfall once.
+const scopeFindingsOf = (
+  action: string,
+  authType: string,
+  calls: readonly ContractCall[]
+): RecordingFinding[] =>
+  calls.flatMap(({ request, matched, scopeViolations: violations = [] }): RecordingFinding[] => {
+    if (violations.length === 0) {
+      return [];
+    }
+    const named = matchedOperationOf(matched);
+    const operation = named ? operationLabel({ method: named.method, path: named.path }) : request;
+    return [{ kind: 'insufficient-scope', action, authType, operation, violations }];
+  });
+
+/** What an action's calls, under every auth type, show about its fixture, scope and inputs. */
+const findingsOfCalls = ({
+  action,
+  definition,
+  fixture,
+  calls,
+  runs,
+  documents,
+}: {
+  readonly action: string;
+  readonly definition: ActionDefinition;
+  readonly fixture: ActionFixture;
+  readonly calls: readonly ContractCall[];
+  readonly runs: readonly ActionRun[];
+  readonly documents: Readonly<Record<string, OpenApiDocument>>;
+}): RecordingFinding[] => {
+  const findings: RecordingFinding[] = [];
+  const isRead = definition.scope === 'read';
+  const queries = fixture.queries ?? [];
+  const usedQueries = new Set<QueryOperation>();
+  for (const call of calls) {
+    const { request, requestViolations, responseViolations, matched } = call;
+    if (isRead && !isSafeCall(call)) {
+      const query = queries.find((candidate) => isQueryCall(candidate, call));
+      if (query) {
+        usedQueries.add(query);
+      } else {
+        findings.push({ kind: 'read-scope', action, request });
+      }
+    }
+    if (requestViolations.length > 0) {
+      findings.push({
+        kind: 'request-violation',
+        action,
+        request,
+        ...(matched?.source !== undefined && 'method' in matched
+          ? { operation: { source: matched.source, method: matched.method, path: matched.path } }
+          : {}),
+        violations: requestViolations,
+      });
+    }
+    const named = matchedOperationOf(matched);
+    if (
+      named &&
+      responseViolations.length > 0 &&
+      fixture.responses?.some((response) => isOperation(response, matched))
+    ) {
+      const operation = operationLabel({ method: named.method, path: named.path });
+      findings.push({
+        kind: 'rejected-response',
+        action,
+        operation,
+        violations: responseViolations,
+      });
+    }
+  }
+  for (const query of queries.filter((candidate) => !usedQueries.has(candidate))) {
+    const operation =
+      'name' in query ? query.name : operationLabel({ method: query.method, path: query.path });
+    findings.push({ kind: 'unused-query', action, operation });
+  }
+  const strictness = checkInputStrictness({
+    inputSchema: toInputJsonSchema(definition),
+    runs,
+    documents,
+    allowed: fixture.looseInputs?.inputs,
+  });
+  for (const loose of strictness.loose) {
+    findings.push({ kind: 'loose-input', action, loose });
+  }
+  for (const input of strictness.unusedAllowed) {
+    findings.push({ kind: 'unused-loose-input', action, input });
+  }
+  return findings;
+};
+
+/** The manifest entries of the operations an action's calls matched, once each. */
+const manifestCallsOf = (calls: readonly ContractCall[]): ManifestCall[] =>
+  uniqueSorted(
+    calls.flatMap(({ matched }): ManifestCall[] => {
+      if (matched?.source === undefined) {
+        return [];
+      }
+      return 'method' in matched
+        ? [{ source: matched.source, method: matched.method, path: matched.path }]
+        : [{ source: matched.source, name: matched.name }];
+    }),
+    (call) =>
+      'method' in call
+        ? `${call.source} ${call.path} ${call.method}`
+        : `${call.source} ${call.name}`
+  );
+
 /**
  * Runs every action of a connector against the contract mock, with inputs generated from its
  * schema, under each of its auth types, and records the vendor operations the runs call.
@@ -358,85 +547,38 @@ export const recordActions = async ({
     for (const id of authTypes.filter((candidate) => !brokenAuthTypes.has(candidate))) {
       const errors: string[] = [];
       let worked = false;
+      const contextFor = (tracked: boolean) =>
+        createContractContext({
+          ...contextOptions,
+          checkScopes,
+          connector,
+          authType: id,
+          config: { ...connectorConfig, ...fixture.config },
+          specs,
+          fixtures: toResponseFixtures(fixture.responses),
+          ...(tracked ? { trackFields: (operation) => fieldUseOf(action, operation) } : {}),
+        });
       for (const input of inputs) {
-        const contextFor = (tracked: boolean) =>
-          createContractContext({
-            ...contextOptions,
-            checkScopes,
-            connector,
-            authType: id,
-            config: { ...connectorConfig, ...fixture.config },
-            specs,
-            fixtures: toResponseFixtures(fixture.responses),
-            ...(tracked ? { trackFields: (operation) => fieldUseOf(action, operation) } : {}),
-          });
-        let context: ContractContext;
-        try {
-          context = await contextFor(trackFields);
-        } catch (error) {
-          // A spec whose schemas don't validate names each one; those parts are kept, so an
-          // issue can table them without reading them back out of the message.
-          brokenAuthTypes.set(id, {
-            message: errorMessage(error),
-            ...(error instanceof InvalidSchemaError ? { schemas: error.failures } : {}),
-          });
+        const run = await runInput(contextFor, action, input, trackFields);
+        if (run.broken) {
+          brokenAuthTypes.set(id, run.broken);
           break;
         }
-        let { mock } = context;
-        for (const failure of mock.invalidOperations) {
+        for (const failure of run.invalidOperations) {
           invalidOperations.set(`${failure.operation} (${failure.location})`, failure);
         }
-        try {
-          await context.runAction(action, input);
-          worked = true;
-        } catch (trackedError) {
-          // Tracking wraps response bodies in proxies, which some handlers refuse (e.g.
-          // `structuredClone`). A run that only fails with tracking is recorded without it, as an
-          // untracked action.
-          let plain: ContractContext | undefined;
-          let plainError: unknown;
-          if (trackFields) {
-            try {
-              plain = await contextFor(false);
-              await plain.runAction(action, input);
-            } catch (error) {
-              plain = undefined;
-              plainError = error;
-            }
-          }
-          if (plain) {
-            untracked.add(action);
-            mock = plain.mock;
-            worked = true;
-          } else {
-            // Once it fails without tracking too, that run's error is the action's own, and the
-            // one worth reporting: the tracked run may have failed on the proxies instead.
-            errors.push(errorMessage(trackFields ? plainError : trackedError));
-          }
+        if (run.untracked) {
+          untracked.add(action);
         }
-        // Token requests authenticate the run; they aren't vendor operations the action calls.
-        const vendorCalls = mock.calls.filter(({ token }) => !token);
-        worked ||= vendorCalls.length > 0;
-        calls.push(...vendorCalls);
-        runs.push({ input, calls: vendorCalls });
-        for (const { request, matched, scopeViolations: violations = [] } of vendorCalls) {
-          if (violations.length > 0) {
-            // Named by operation, so the runs of one action report each shortfall once.
-            const named = matchedOperationOf(matched);
-            const operation = named
-              ? operationLabel({ method: named.method, path: named.path })
-              : request;
-            findings.push({
-              kind: 'insufficient-scope',
-              action,
-              authType: id,
-              operation,
-              violations,
-            });
-          }
+        if (run.error !== undefined) {
+          errors.push(run.error);
         }
+        worked ||= run.worked;
+        calls.push(...run.calls);
+        runs.push({ input, calls: run.calls });
+        findings.push(...scopeFindingsOf(action, id, run.calls));
         if (ran.length === 0 && input === inputs[0]) {
-          for (const { operation, violations } of mock.rejectedResponses) {
+          for (const { operation, violations } of run.rejectedResponses) {
             findings.push({ kind: 'rejected-response', action, operation, violations });
           }
         }
@@ -459,76 +601,17 @@ export const recordActions = async ({
       }
     }
 
-    const isRead = actions[action].scope === 'read';
-    const queries = fixture.queries ?? [];
-    const usedQueries = new Set<QueryOperation>();
-    for (const call of calls) {
-      const { request, requestViolations, responseViolations, matched } = call;
-      if (isRead && !isSafeCall(call)) {
-        const query = queries.find((candidate) => isQueryCall(candidate, call));
-        if (query) {
-          usedQueries.add(query);
-        } else {
-          findings.push({ kind: 'read-scope', action, request });
-        }
-      }
-      if (requestViolations.length > 0) {
-        findings.push({
-          kind: 'request-violation',
-          action,
-          request,
-          ...(matched?.source !== undefined && 'method' in matched
-            ? { operation: { source: matched.source, method: matched.method, path: matched.path } }
-            : {}),
-          violations: requestViolations,
-        });
-      }
-      const named = matchedOperationOf(matched);
-      if (
-        named &&
-        responseViolations.length > 0 &&
-        fixture.responses?.some((response) => isOperation(response, matched))
-      ) {
-        const operation = operationLabel({ method: named.method, path: named.path });
-        findings.push({
-          kind: 'rejected-response',
-          action,
-          operation,
-          violations: responseViolations,
-        });
-      }
-    }
-    for (const query of queries.filter((candidate) => !usedQueries.has(candidate))) {
-      const operation =
-        'name' in query ? query.name : operationLabel({ method: query.method, path: query.path });
-      findings.push({ kind: 'unused-query', action, operation });
-    }
-    const strictness = checkInputStrictness({
-      inputSchema: toInputJsonSchema(actions[action]),
-      runs,
-      documents: openApiDocuments,
-      allowed: fixture.looseInputs?.inputs,
-    });
-    for (const loose of strictness.loose) {
-      findings.push({ kind: 'loose-input', action, loose });
-    }
-    for (const input of strictness.unusedAllowed) {
-      findings.push({ kind: 'unused-loose-input', action, input });
-    }
-    operations[action] = uniqueSorted(
-      calls.flatMap(({ matched }): ManifestCall[] => {
-        if (matched?.source === undefined) {
-          return [];
-        }
-        return 'method' in matched
-          ? [{ source: matched.source, method: matched.method, path: matched.path }]
-          : [{ source: matched.source, name: matched.name }];
-      }),
-      (call) =>
-        'method' in call
-          ? `${call.source} ${call.path} ${call.method}`
-          : `${call.source} ${call.name}`
+    findings.push(
+      ...findingsOfCalls({
+        action,
+        definition: actions[action],
+        fixture,
+        calls,
+        runs,
+        documents: openApiDocuments,
+      })
     );
+    operations[action] = manifestCallsOf(calls);
     for (const call of calls) {
       // A request that executed nothing, such as GraphQL fields all behind `@skip`, has no matched
       // operation but still depends on the schema it names.

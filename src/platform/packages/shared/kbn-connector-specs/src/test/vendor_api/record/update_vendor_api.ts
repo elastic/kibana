@@ -9,7 +9,12 @@
 
 import fs from 'fs/promises';
 import path from 'path';
-import type { GraphQLSpec, McpSpec, OpenApiDocument } from '@kbn/connector-emulate';
+import type {
+  GraphQLSpec,
+  McpSpec,
+  OpenApiDocument,
+  OverlayDocument,
+} from '@kbn/connector-emulate';
 import type { ConnectorSpec } from '../../../connector_spec';
 import { forEachRef } from '../spec/json_pointer';
 import { readFixtures } from '../common/fixtures';
@@ -22,6 +27,7 @@ import type {
   MarkdownSourceFormat,
   ProtocolFormat,
   UnmatchedRequest,
+  VendorApiManifest,
 } from '../common/manifest';
 import {
   isHtmlFormat,
@@ -208,60 +214,26 @@ const PROBLEM_KINDS: Readonly<Record<RecordingFinding['kind'], boolean>> = {
 
 const isProblem = ({ kind }: RecordingFinding): boolean => PROBLEM_KINDS[kind];
 
-/**
- * Regenerates a connector's `vendor_api` artifacts: records its actions against the vendor
- * specs (the full ones with `refresh`, the committed snapshots otherwise), then writes the
- * manifest and the snapshots projected from the raw specs, without the overlay.
- */
-export const updateVendorApi = async ({
-  connector,
-  directory,
-  sources: sourceFlags = {},
-  formats: formatFlags = {},
-  pages: pageFlags = {},
-  endpoints: endpointFlags = {},
-  tools: toolFlags = {},
-  captures = {},
-  notes = {},
-  refresh = false,
-  check = false,
-  trackFields = false,
-  fetchText,
-  fetchedAt: fetchedAtOf,
-  loaders = defaultSpecLoaders,
-  now,
-  log,
-}: UpdateVendorApiOptions): Promise<UpdateVendorApiResult> => {
-  const read = (file: string) => readOptional(path.join(directory, file));
-  const previous = await readManifest(directory);
-  const fixtures = await readFixtures(directory);
-  const overlay = await readOverlay(directory);
+type SourceFlags = Required<
+  Pick<
+    UpdateVendorApiOptions,
+    'sources' | 'formats' | 'pages' | 'endpoints' | 'tools' | 'captures' | 'notes'
+  >
+>;
 
-  const urls: Record<string, string> = {
-    ...Object.fromEntries(
-      Object.entries(previous?.sources ?? {}).map(([name, { url }]) => [name, url])
-    ),
-    ...sourceFlags,
-  };
-  if (Object.keys(urls).length === 0) {
-    throw new Error(
-      `${connector.metadata.id} has no ${MANIFEST} yet; pass its sources with --source`
-    );
-  }
-  // Naming a source, or how to read one, means fetching it again.
-  const fetchAll =
-    refresh ||
-    [sourceFlags, formatFlags, pageFlags, endpointFlags, toolFlags].some(
-      (flags) => Object.keys(flags).length > 0
-    );
-
+/** Fails on flags that name no source, or ask for a capture the source can't have. */
+const validateSourceFlags = (
+  flags: SourceFlags,
+  urls: Readonly<Record<string, string>>,
+  previous: VendorApiManifest | undefined
+): void => {
   for (const name of [
-    ...Object.keys(formatFlags),
-    ...Object.keys(pageFlags),
-    ...Object.keys(endpointFlags),
-    ...Object.keys(toolFlags),
-    ...Object.keys(captures),
-    ...Object.keys(notes),
+    ...Object.keys(flags.formats),
+    ...Object.keys(flags.pages),
+    ...Object.keys(flags.endpoints),
+    ...Object.keys(flags.tools),
+    ...Object.keys(flags.captures),
+    ...Object.keys(flags.notes),
   ]) {
     if (!(name in urls)) {
       throw new Error(
@@ -269,33 +241,42 @@ export const updateVendorApi = async ({
       );
     }
   }
-  for (const name of Object.keys(captures)) {
+  for (const name of Object.keys(flags.captures)) {
     const known = previous?.sources[name];
     // The note of a source captured before says what capturing it took; any other note doesn't.
-    if (notes[name] === undefined && !known?.captured) {
+    if (flags.notes[name] === undefined && !known?.captured) {
       throw new Error(
         `--capture marks ${name} captured, which needs a note saying what capturing it took; pass --note ${name}="..."`
       );
     }
-    if ((toolFlags[name] ?? known?.tools) !== undefined) {
+    if ((flags.tools[name] ?? known?.tools) !== undefined) {
       throw new Error(
         `${name} is assembled from --tool documents, which are fetched without credentials; --capture takes a single document`
       );
     }
-    if (isMarkdownFormat(formatFlags[name] ?? known?.format)) {
+    if (isMarkdownFormat(flags.formats[name] ?? known?.format)) {
       throw new Error(
         `${name} is a Markdown reference, read from an index and the pages it links to; --capture takes a single document`
       );
     }
   }
-  const isCaptured = (name: string): boolean =>
-    name in captures || previous?.sources[name]?.captured === true;
-  // A captured source is loaded from the document captured for it and nothing else: any other URL
-  // it needs, such as an external `$ref`, would only answer to credentials too.
-  const fetchTextOf =
+};
+
+/** How each source is read: from the flags, falling back to the manifest. */
+const sourceSettingsOf = (
+  flags: SourceFlags,
+  urls: Readonly<Record<string, string>>,
+  previous: VendorApiManifest | undefined,
+  fetchText: (url: string) => Promise<string>
+) => ({
+  isCaptured: (name: string): boolean =>
+    name in flags.captures || previous?.sources[name]?.captured === true,
+  // A captured source is loaded from the document captured for it and nothing else: any other
+  // URL it needs, such as an external `$ref`, would only answer to credentials too.
+  fetchTextOf:
     (name: string) =>
     async (url: string): Promise<string> => {
-      if (!(name in captures)) {
+      if (!(name in flags.captures)) {
         return fetchText(url);
       }
       if (url !== urls[name]) {
@@ -303,63 +284,95 @@ export const updateVendorApi = async ({
           `${name} is captured from one document, but loading it also needs ${url}; capture a self-contained document`
         );
       }
-      return captures[name];
-    };
+      return flags.captures[name];
+    },
   // The formats whose source can't be told from its document, so the loader has to be told.
-  const referenceFormatOf = (name: string): MarkdownSourceFormat | HtmlSourceFormat | undefined => {
-    const format = formatFlags[name] ?? previous?.sources[name]?.format;
+  referenceFormatOf: (name: string): MarkdownSourceFormat | HtmlSourceFormat | undefined => {
+    const format = flags.formats[name] ?? previous?.sources[name]?.format;
     return isMarkdownFormat(format) || isHtmlFormat(format) ? format : undefined;
-  };
-  const pagesOf = (name: string): readonly string[] | undefined =>
-    pageFlags[name] ?? previous?.sources[name]?.pages;
-  const toolsOf = (name: string): readonly string[] | undefined =>
-    toolFlags[name] ?? previous?.sources[name]?.tools;
+  },
+  pagesOf: (name: string): readonly string[] | undefined =>
+    flags.pages[name] ?? previous?.sources[name]?.pages,
+  toolsOf: (name: string): readonly string[] | undefined =>
+    flags.tools[name] ?? previous?.sources[name]?.tools,
+});
 
-  // A captured source's snapshot is the only copy of it, taken from the URL it names, so neither
-  // can change without capturing it again.
-  const rejectChangesToCapture = (name: string, known: ManifestSource) => {
-    const differs = (flag: unknown, current: unknown) =>
-      flag !== undefined && JSON.stringify(flag) !== JSON.stringify(current);
-    const changes = [
-      differs(sourceFlags[name], known.url),
-      differs(formatFlags[name], known.format),
-      differs(pageFlags[name], known.pages),
-      differs(endpointFlags[name], known.endpoints),
-      differs(toolFlags[name], known.tools),
-    ];
-    if (changes.some(Boolean)) {
-      throw new Error(
-        `${name} is captured from ${known.url}, so --source, --format, --pages, --endpoint and ` +
-          `--tool can't change it without capturing it again: pass --capture ${name}=<file> too.`
-      );
-    }
-  };
-  // Nothing takes the network to a captured source, which only answers to credentials: it is only
-  // ever read from its snapshot, or from the document passed with --capture.
-  const requireCapture = (name: string): never => {
+type SourceSettings = ReturnType<typeof sourceSettingsOf>;
+
+// A captured source's snapshot is the only copy of it, taken from the URL it names, so neither
+// can change without capturing it again.
+const rejectChangesToCapture = (flags: SourceFlags, name: string, known: ManifestSource) => {
+  const differs = (flag: unknown, current: unknown) =>
+    flag !== undefined && JSON.stringify(flag) !== JSON.stringify(current);
+  const changes = [
+    differs(flags.sources[name], known.url),
+    differs(flags.formats[name], known.format),
+    differs(flags.pages[name], known.pages),
+    differs(flags.endpoints[name], known.endpoints),
+    differs(flags.tools[name], known.tools),
+  ];
+  if (changes.some(Boolean)) {
     throw new Error(
-      `${name} is captured but has no snapshot; capture it again with --capture ${name}=<file>`
+      `${name} is captured from ${known.url}, so --source, --format, --pages, --endpoint and ` +
+        `--tool can't change it without capturing it again: pass --capture ${name}=<file> too.`
     );
-  };
+  }
+};
 
+// Nothing takes the network to a captured source, which only answers to credentials: it is only
+// ever read from its snapshot, or from the document passed with --capture.
+const requireCapture = (name: string): never => {
+  throw new Error(
+    `${name} is captured but has no snapshot; capture it again with --capture ${name}=<file>`
+  );
+};
+
+interface LoadedSources {
+  readonly raw: Record<string, OpenApiDocument>;
+  readonly protocols: Record<string, GraphQLSpec | McpSpec>;
+  readonly formats: Record<string, ManifestSource['format']>;
+  /** The `info.version` of each source loaded in full, rather than read from its snapshot. */
+  readonly loaded: Map<string, string | undefined>;
+}
+
+/** Each source's spec: from its snapshot, or loaded in full when a refresh or flag asks for it. */
+const loadSources = async ({
+  urls,
+  previous,
+  flags,
+  settings,
+  fetchAll,
+  read,
+  loaders,
+  log,
+}: {
+  readonly urls: Readonly<Record<string, string>>;
+  readonly previous: VendorApiManifest | undefined;
+  readonly flags: SourceFlags;
+  readonly settings: SourceSettings;
+  readonly fetchAll: boolean;
+  readonly read: (file: string) => Promise<string | undefined>;
+  readonly loaders: SpecLoaders;
+  readonly log: VendorApiLog;
+}): Promise<LoadedSources> => {
+  const { isCaptured, fetchTextOf, referenceFormatOf, pagesOf, toolsOf } = settings;
   const raw: Record<string, OpenApiDocument> = {};
   const protocols: Record<string, GraphQLSpec | McpSpec> = {};
   const formats: Record<string, ManifestSource['format']> = {};
-  // The `info.version` of each source loaded in full, rather than read from its snapshot.
   const loaded = new Map<string, string | undefined>();
   for (const [name, url] of Object.entries(urls)) {
     const known = previous?.sources[name];
-    const declaredFormat = formatFlags[name] ?? known?.format;
+    const declaredFormat = flags.formats[name] ?? known?.format;
     const captured = isCaptured(name);
-    const capturing = name in captures;
+    const capturing = name in flags.captures;
     if (known?.captured && !capturing) {
-      rejectChangesToCapture(name, known);
+      rejectChangesToCapture(flags, name, known);
     }
     // A capture replaces the snapshot. A captured source is never fetched again, so a refresh
     // keeps its snapshot; any other source is fetched in full when a refresh or flag asks for it.
     const readSnapshot = (format: ManifestSource['format'] | undefined) =>
       capturing || (fetchAll && !captured) ? undefined : read(snapshotFile(name, format));
-    const endpoints = endpointFlags[name] ?? known?.endpoints;
+    const endpoints = flags.endpoints[name] ?? known?.endpoints;
     if (isProtocolFormat(declaredFormat)) {
       if (endpoints === undefined) {
         throw new Error(`${name}: a ${declaredFormat} source needs --endpoint`);
@@ -388,10 +401,10 @@ export const updateVendorApi = async ({
       }
       continue;
     }
-    if (endpointFlags[name] !== undefined) {
+    if (flags.endpoints[name] !== undefined) {
       throw new Error(`${name}: --endpoint only applies to GraphQL and MCP sources; pass --format`);
     }
-    if (toolFlags[name] !== undefined) {
+    if (flags.tools[name] !== undefined) {
       throw new Error(`${name}: --tool only applies to MCP sources; pass --format`);
     }
     const snapshot = await readSnapshot(declaredFormat);
@@ -417,57 +430,47 @@ export const updateVendorApi = async ({
       formats[name] = previous?.sources[name]?.format ?? 'openapi';
     }
   }
+  return { raw, protocols, formats, loaded };
+};
 
-  // An overlay only applies to the OpenAPI sources, which are the ones in `raw`. A GraphQL or MCP
-  // source, captured or not, has nothing for it to match.
-  const fetchedEverySource = Object.keys(raw).every((name) => loaded.has(name));
-  const { specs, unmatchedActions } = applyOverlayWithFindings(raw, overlay);
-  // A snapshot only has the operations the connector calls, so an overlay action matching
-  // nothing there may still be needed.
-  const staleOverlayActions = fetchedEverySource ? unmatchedActions : [];
-  for (const index of staleOverlayActions) {
-    log.warning(
-      `${OVERLAY} action ${index} matches nothing in any source; the vendor may have fixed it`
-    );
-  }
-
-  log.info(
-    `Recording ${Object.keys(connector.actions).length} actions of ${connector.metadata.id}`
-  );
-  // So the latest specs adding a recorded path to another source don't move the actions there.
-  const preferredOperations = preferredOperationsOf(previous);
-  const recording = await recordActions({
-    connector,
-    specs: { ...specs, ...protocols },
-    fixtures,
-    trackFields,
-    preferredOperations,
-    invalidSchemas: 'skip',
-  });
-  // Each generated input reports its own findings, which are often the same.
-  const problems = new Set<string>();
-  const problemsByAction = new Map<string, Set<string>>();
-  const otherProblems = new Map<string, DriftProblem>();
-  // The list the script prints names the action a problem is about; `problemsByAction` keys by it.
-  // A problem about no action keeps its parts, so an issue can table it; `addOtherProblem` takes
-  // the parts, and `addProblem` the text of one that has none of its own.
-  const addOtherProblem = (problem: DriftProblem, text = problemTextOf(problem)) => {
-    problems.add(text);
-    otherProblems.set(text, problem);
+// Each generated input reports its own findings, which are often the same. The list the script
+// prints names the action a problem is about; `byAction` keys by it. A problem about no action
+// keeps its parts, so an issue can table it; `addOther` takes the parts, and `add` the text of
+// one that has none of its own.
+const createProblems = () => {
+  const all = new Set<string>();
+  const byAction = new Map<string, Set<string>>();
+  const other = new Map<string, DriftProblem>();
+  const addOther = (problem: DriftProblem, text = problemTextOf(problem)) => {
+    all.add(text);
+    other.set(text, problem);
   };
-  const addProblem = (text: string, action?: string) => {
+  const add = (text: string, action?: string) => {
     if (action === undefined) {
-      addOtherProblem(otherProblem(text), text);
+      addOther(otherProblem(text), text);
       return;
     }
-    problems.add(`${action}: ${text}`);
-    const own = problemsByAction.get(action) ?? new Set<string>();
+    all.add(`${action}: ${text}`);
+    const own = byAction.get(action) ?? new Set<string>();
     own.add(text);
-    problemsByAction.set(action, own);
+    byAction.set(action, own);
   };
+  return { all, byAction, other, add, addOther };
+};
+
+type Problems = ReturnType<typeof createProblems>;
+
+/**
+ * Sorts the recording's findings into problems and warnings, and returns, per action, the
+ * operations whose requests break the spec.
+ */
+const classifyFindings = (
+  findings: readonly RecordingFinding[],
+  problems: Problems,
+  warnings: Set<string>
+): UpdateVendorApiResult['violatedOperationsByAction'] => {
   const violated = new Map<string, Map<string, { source: string; operation: string }>>();
-  const warnings = new Set<string>();
-  for (const finding of recording.findings) {
+  for (const finding of findings) {
     if (finding.kind === 'request-violation' && finding.operation !== undefined) {
       const { source, method, path: operationPath } = finding.operation;
       const operation = operationLabel({ method, path: operationPath });
@@ -476,12 +479,31 @@ export const updateVendorApi = async ({
       violated.set(finding.action, own);
     }
     if (isProblem(finding)) {
-      addProblem(describeFinding(finding), actionOf(finding));
+      problems.add(describeFinding(finding), actionOf(finding));
     } else {
       warnings.add(problemText(finding));
     }
   }
+  return Object.fromEntries([...violated].map(([action, own]) => [action, [...own.values()]]));
+};
 
+/**
+ * The recorded operations as the manifest lists them, with the pagination the manifest declares,
+ * or one proposed from the spec for review.
+ */
+const manifestOperationsOf = ({
+  recording,
+  previous,
+  specs,
+  problems,
+  warnings,
+}: {
+  readonly recording: ActionsRecording;
+  readonly previous: VendorApiManifest | undefined;
+  readonly specs: Readonly<Record<string, OpenApiDocument>>;
+  readonly problems: Problems;
+  readonly warnings: Set<string>;
+}): VendorApiManifest['operations'] => {
   // Assessed operations too, so each is proposed or reported once across actions.
   const declared = new Map<string, ManifestPagination | undefined>(
     Object.values(previous?.operations ?? {})
@@ -507,7 +529,7 @@ export const updateVendorApi = async ({
       );
     } else if (assessment.listLike) {
       const { source, method, path: operationPath } = operation;
-      addOtherProblem({
+      problems.addOther({
         kind: 'undeclared-pagination',
         operation: operationLabel({ method, path: operationPath }),
         source,
@@ -517,7 +539,7 @@ export const updateVendorApi = async ({
     declared.set(key, proposed?.pagination);
     return proposed?.pagination;
   };
-  const operations = Object.fromEntries(
+  return Object.fromEntries(
     Object.entries(recording.operations).map(([action, entries]) => [
       action,
       entries.map((entry): ManifestCall => {
@@ -529,13 +551,23 @@ export const updateVendorApi = async ({
       }),
     ])
   );
-  for (const { operation, location, message } of recording.invalidOperations) {
-    warnings.add(
-      `${operation} is left out of the mock, as its schema in the spec is invalid (${location}): ${message}`
-    );
-  }
-  warnings.forEach((warning) => log.warning(warning));
+};
 
+/**
+ * The requests that matched no operation, as the manifest acknowledges them. Any other is a
+ * problem: with an operation whose schema is broken, or with the spec.
+ */
+const reconcileUnmatched = ({
+  recording,
+  previous,
+  problems,
+  fetchAll,
+}: {
+  readonly recording: ActionsRecording;
+  readonly previous: VendorApiManifest | undefined;
+  readonly problems: Problems;
+  readonly fetchAll: boolean;
+}): Record<string, UnmatchedRequest[]> => {
   // Operations the mock left out for their broken schemas, which their requests match instead.
   const brokenOperationOf = (method: string, requestPath: string) =>
     recording.invalidOperations.find(({ operation }) => {
@@ -559,20 +591,47 @@ export const updateVendorApi = async ({
       }
       const broken = brokenOperationOf(method, requestPath);
       if (broken) {
-        addProblem(
+        problems.add(
           `calls ${broken.operation}, whose schema in the spec is invalid (${broken.location}): ${broken.message}; correct the spec in ${OVERLAY}`,
           action
         );
       } else {
         const refreshHint = fetchAll ? '' : '; if it is new to the connector, rerun with --refresh';
-        addProblem(
+        problems.add(
           `${operationLabel({ method, path: requestPath })} matches no operation of any source; correct the spec in ${OVERLAY}, or add it to "unmatched" in ${MANIFEST} with a reason${refreshHint}`,
           action
         );
       }
     }
   }
+  return unmatched;
+};
 
+/** Each source's snapshot, projected to what the actions use, and its manifest entry. */
+const buildSources = async ({
+  urls,
+  previous,
+  flags,
+  settings,
+  sources: { raw, protocols, formats, loaded },
+  recording,
+  overlay,
+  read,
+  fetchedAtOf,
+  now,
+}: {
+  readonly urls: Readonly<Record<string, string>>;
+  readonly previous: VendorApiManifest | undefined;
+  readonly flags: SourceFlags;
+  readonly settings: SourceSettings;
+  readonly sources: LoadedSources;
+  readonly recording: ActionsRecording;
+  readonly overlay: OverlayDocument | undefined;
+  readonly read: (file: string) => Promise<string | undefined>;
+  readonly fetchedAtOf: UpdateVendorApiOptions['fetchedAt'];
+  readonly now: () => Date;
+}): Promise<{ files: Record<string, string>; sources: Record<string, ManifestSource> }> => {
+  const { isCaptured, pagesOf, toolsOf } = settings;
   // Offline runs apply the overlay to the snapshots, so they keep what its updates reference.
   const overlayRefs: string[] = [];
   overlay?.actions.forEach(({ update }) => forEachRef(update, (ref) => overlayRefs.push(ref)));
@@ -600,15 +659,16 @@ export const updateVendorApi = async ({
               overlayRefs
             )
           );
+    const known = previous?.sources[name];
     const unchanged = (await read(file)) === files[file];
-    const apiVersion = loaded.has(name) ? loaded.get(name) : previous?.sources[name]?.apiVersion;
+    const apiVersion = loaded.has(name) ? loaded.get(name) : known?.apiVersion;
     const pages = isMarkdownFormat(formats[name]) ? pagesOf(name) : undefined;
     // A capture is never read through the spec cache, which may hold an older copy of its URL.
     const fetchedAt = unchanged
-      ? previous?.sources[name]?.fetchedAt
-      : ((name in captures ? undefined : fetchedAtOf?.(urls[name])) ?? now()).toISOString();
-    const note = notes[name] ?? previous?.sources[name]?.note;
-    const endpoints = endpointFlags[name] ?? previous?.sources[name]?.endpoints;
+      ? known?.fetchedAt
+      : ((name in flags.captures ? undefined : fetchedAtOf?.(urls[name])) ?? now()).toISOString();
+    const note = flags.notes[name] ?? known?.note;
+    const endpoints = flags.endpoints[name] ?? known?.endpoints;
     const tools = formats[name] === 'mcp' ? toolsOf(name) : undefined;
     sources[name] = {
       format: formats[name],
@@ -619,25 +679,26 @@ export const updateVendorApi = async ({
       // Moving a pinned source to the vendor's next version is how it is refreshed, so both marks
       // stay; remove them by hand once a source follows the vendor. A capture replaces the source
       // with one that is never fetched, which can't also be pinned or follow a release page.
-      ...(!isCaptured(name) && previous?.sources[name]?.pinned ? { pinned: true as const } : {}),
-      ...(!isCaptured(name) && previous?.sources[name]?.latest
-        ? { latest: previous.sources[name].latest }
-        : {}),
+      ...(!isCaptured(name) && known?.pinned ? { pinned: true as const } : {}),
+      ...(!isCaptured(name) && known?.latest ? { latest: known.latest } : {}),
       ...(pages === undefined ? {} : { pages: [...pages] }),
       ...(apiVersion === undefined ? {} : { apiVersion }),
       fetchedAt: fetchedAt ?? now().toISOString(),
       ...(note === undefined ? {} : { note }),
     };
   }
-  files[MANIFEST] = serializeManifest({
-    sources,
-    operations,
-    ...(Object.keys(unmatched).length === 0 ? {} : { unmatched }),
-  });
+  return { files, sources };
+};
 
+/** Writes the files that differ and removes snapshots no source has, unless `check`. */
+const writeArtifacts = async (
+  directory: string,
+  files: Readonly<Record<string, string>>,
+  check: boolean
+): Promise<string[]> => {
   const changed: string[] = [];
   for (const [file, contents] of Object.entries(files)) {
-    if ((await read(file)) !== contents) {
+    if ((await readOptional(path.join(directory, file))) !== contents) {
       changed.push(file);
       if (!check) {
         await fs.mkdir(path.dirname(path.join(directory, file)), { recursive: true });
@@ -653,16 +714,139 @@ export const updateVendorApi = async ({
       }
     }
   }
+  return changed;
+};
+
+/**
+ * Regenerates a connector's `vendor_api` artifacts: records its actions against the vendor
+ * specs (the full ones with `refresh`, the committed snapshots otherwise), then writes the
+ * manifest and the snapshots projected from the raw specs, without the overlay.
+ */
+export const updateVendorApi = async ({
+  connector,
+  directory,
+  sources: sourceFlags = {},
+  formats = {},
+  pages = {},
+  endpoints = {},
+  tools = {},
+  captures = {},
+  notes = {},
+  refresh = false,
+  check = false,
+  trackFields = false,
+  fetchText,
+  fetchedAt: fetchedAtOf,
+  loaders = defaultSpecLoaders,
+  now,
+  log,
+}: UpdateVendorApiOptions): Promise<UpdateVendorApiResult> => {
+  const flags: SourceFlags = {
+    sources: sourceFlags,
+    formats,
+    pages,
+    endpoints,
+    tools,
+    captures,
+    notes,
+  };
+  const read = (file: string) => readOptional(path.join(directory, file));
+  const previous = await readManifest(directory);
+  const fixtures = await readFixtures(directory);
+  const overlay = await readOverlay(directory);
+
+  const urls: Record<string, string> = {
+    ...Object.fromEntries(
+      Object.entries(previous?.sources ?? {}).map(([name, { url }]) => [name, url])
+    ),
+    ...sourceFlags,
+  };
+  if (Object.keys(urls).length === 0) {
+    throw new Error(
+      `${connector.metadata.id} has no ${MANIFEST} yet; pass its sources with --source`
+    );
+  }
+  // Naming a source, or how to read one, means fetching it again.
+  const fetchAll =
+    refresh ||
+    [sourceFlags, formats, pages, endpoints, tools].some((flag) => Object.keys(flag).length > 0);
+  validateSourceFlags(flags, urls, previous);
+  const settings = sourceSettingsOf(flags, urls, previous, fetchText);
+  const sources = await loadSources({
+    urls,
+    previous,
+    flags,
+    settings,
+    fetchAll,
+    read,
+    loaders,
+    log,
+  });
+  const { raw, protocols, loaded } = sources;
+
+  // An overlay only applies to the OpenAPI sources, which are the ones in `raw`. A GraphQL or MCP
+  // source, captured or not, has nothing for it to match.
+  const fetchedEverySource = Object.keys(raw).every((name) => loaded.has(name));
+  const { specs, unmatchedActions } = applyOverlayWithFindings(raw, overlay);
+  // A snapshot only has the operations the connector calls, so an overlay action matching
+  // nothing there may still be needed.
+  const staleOverlayActions = fetchedEverySource ? unmatchedActions : [];
+  for (const index of staleOverlayActions) {
+    log.warning(
+      `${OVERLAY} action ${index} matches nothing in any source; the vendor may have fixed it`
+    );
+  }
+
+  log.info(
+    `Recording ${Object.keys(connector.actions).length} actions of ${connector.metadata.id}`
+  );
+  const recording = await recordActions({
+    connector,
+    specs: { ...specs, ...protocols },
+    fixtures,
+    trackFields,
+    // So the latest specs adding a recorded path to another source don't move the actions there.
+    preferredOperations: preferredOperationsOf(previous),
+    invalidSchemas: 'skip',
+  });
+  const problems = createProblems();
+  const warnings = new Set<string>();
+  const violatedOperationsByAction = classifyFindings(recording.findings, problems, warnings);
+  const operations = manifestOperationsOf({ recording, previous, specs, problems, warnings });
+  for (const { operation, location, message } of recording.invalidOperations) {
+    warnings.add(
+      `${operation} is left out of the mock, as its schema in the spec is invalid (${location}): ${message}`
+    );
+  }
+  warnings.forEach((warning) => log.warning(warning));
+  const unmatched = reconcileUnmatched({ recording, previous, problems, fetchAll });
+
+  const { files, sources: manifestSources } = await buildSources({
+    urls,
+    previous,
+    flags,
+    settings,
+    sources,
+    recording,
+    overlay,
+    read,
+    fetchedAtOf,
+    now,
+  });
+  files[MANIFEST] = serializeManifest({
+    sources: manifestSources,
+    operations,
+    ...(Object.keys(unmatched).length === 0 ? {} : { unmatched }),
+  });
+
   return {
-    changed,
-    problems: [...problems],
+    changed: await writeArtifacts(directory, files, check),
+    problems: [...problems.all],
     problemsByAction: Object.fromEntries(
-      [...problemsByAction].map(([action, own]) => [action, [...own]])
+      [...problems.byAction].map(([action, own]) => [action, [...own]])
     ),
-    violatedOperationsByAction: Object.fromEntries(
-      [...violated].map(([action, own]) => [action, [...own.values()]])
-    ),
-    otherProblems: [...otherProblems.values()],
+    violatedOperationsByAction,
+    otherProblems: [...problems.other.values()],
     specs: raw,
     protocols,
     staleOverlayActions,

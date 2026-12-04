@@ -893,6 +893,176 @@ const movesOf = (
   return moves;
 };
 
+// Each document is fetched and each spec loaded once, for the reachability check and the
+// recordings alike.
+const createSourceLoading = (fetchText: (url: string) => Promise<string>) => {
+  const fetched = new Map<string, Promise<string>>();
+  const fetchOnce = (url: string) => {
+    const text = fetched.get(url) ?? fetchText(url);
+    fetched.set(url, text);
+    return text;
+  };
+  const loaders = createSpecLoadersOnce();
+  // Why a source's spec doesn't load, if it doesn't, loading it as recording would.
+  const loadError = async (source: ManifestSource): Promise<string | undefined> => {
+    try {
+      await (isProtocolFormat(source.format)
+        ? loaders.protocol({
+            url: source.url,
+            fetchText: fetchOnce,
+            format: source.format,
+            endpoints: source.endpoints ?? [],
+            tools: source.tools,
+          })
+        : loaders.vendor(source.url, fetchOnce, source));
+      return undefined;
+    } catch (error) {
+      return errorMessage(error);
+    }
+  };
+  return { fetchOnce, loaders, loadError };
+};
+
+/** What every comparison of one connector shares. */
+interface DriftContext extends Pick<DetectDriftOptions, 'connector' | 'folder' | 'now' | 'log'> {
+  readonly manifest: VendorApiManifest;
+  readonly snapshot: SnapshotCheck;
+  readonly checkedAt: string;
+  readonly overlay?: OverlayDocument;
+  readonly newerVersions: Readonly<Record<string, NewerVersion>>;
+  readonly sourceLoading: ReturnType<typeof createSourceLoading>;
+  readonly diff: DiffSpecs;
+}
+
+// The drift against one comparison: the latest specs, or the newer versions.
+const driftOf = (
+  { connector, manifest, snapshot, checkedAt, folder, overlay }: DriftContext,
+  comparison: LatestComparison | undefined,
+  sourcesOf: Readonly<Record<string, SourceDrift>>
+): ConnectorDrift => {
+  const latestSpecs = comparison?.result?.specs;
+  const serversCorrection = overlay?.actions.findIndex(({ target }) =>
+    /^\$\.servers\b/.test(target.trim())
+  );
+  const actions = Object.keys(recordedActionsOf(connector))
+    .sort()
+    .map((action) =>
+      describeAction({
+        action,
+        manifest,
+        snapshotResult: snapshot.result,
+        latestResult: comparison?.result,
+        snapshotSpecs: snapshot.result?.specs,
+        latestSpecs,
+        snapshotResponseProblems: snapshot.responses.byAction,
+        latestResponseProblems: comparison?.responseProblems,
+      })
+    );
+  const drift = {
+    connector: connector.metadata.id,
+    sources: sourcesOf,
+    operationsChanged: comparison?.operationsChanged ?? false,
+    snapshotProblems: snapshot.problems,
+    ...(comparison ? { latestProblems: comparison.problems } : {}),
+    verdict: verdictOf(snapshot.problems, comparison?.problems),
+    displayName: connector.metadata.displayName,
+    ...(folder === undefined ? {} : { folder }),
+    checkedAt,
+    actions,
+    coverage: driftCoverageOf(manifest, actions),
+    otherProblems: {
+      snapshot: snapshot.result?.otherProblems ?? snapshot.failure ?? [],
+      ...(comparison
+        ? { latest: comparison.result?.otherProblems ?? comparison.failure ?? [] }
+        : {}),
+    },
+    staleCorrections: (comparison?.result?.staleOverlayActions ?? []).map((index) =>
+      describeStaleCorrection(index, overlay, latestSpecs)
+    ),
+    ...(serversCorrection === undefined || serversCorrection < 0 ? {} : { serversCorrection }),
+  };
+  return { ...drift, outcome: outcomeOf(drift) };
+};
+
+const compareWith = (
+  { connector, now, diff, snapshot, sourceLoading: { loaders, fetchOnce } }: DriftContext,
+  options: Pick<
+    Parameters<typeof compareWithLatest>[0],
+    'directory' | 'manifest' | 'moved' | 'keep'
+  >
+): Promise<LatestComparison> =>
+  compareWithLatest({
+    connector,
+    loaders,
+    fetchText: fetchOnce,
+    now,
+    diff,
+    knownResponseProblems: new Set(snapshot.responses.keys),
+    ...options,
+  });
+
+/**
+ * The connector against the newer versions, as if its sources had moved to them, compared with
+ * the artifacts regenerated from the latest specs in `baseline`: what moving changes on top of the
+ * refresh, which stays the same from week to week while neither version changes.
+ */
+const checkNewer = async (
+  context: DriftContext,
+  baseline: string,
+  skipped?: string
+): Promise<NewerVersionCheck> => {
+  const { connector, manifest, newerVersions, log, sourceLoading } = context;
+  const moves = movesOf(manifest, newerVersions);
+  const sentByConnector = Object.values(moves).some((move) => move.sentByConnector === true);
+  if (skipped !== undefined) {
+    return { sources: moves, validates: false, sentByConnector, error: skipped };
+  }
+  const moved: VendorApiManifest = {
+    ...manifest,
+    sources: {
+      ...manifest.sources,
+      ...Object.fromEntries(
+        Object.entries(moves).map(([name, { url }]) => [name, { ...manifest.sources[name], url }])
+      ),
+    },
+  };
+  const loadErrors = await Promise.all(
+    Object.entries(moves).map(async ([name, { url }]) => ({
+      name,
+      url,
+      error: await sourceLoading.loadError(moved.sources[name]),
+    }))
+  );
+  const unloaded = loadErrors.find(({ error }) => error !== undefined);
+  if (unloaded) {
+    const { name, url, error } = unloaded;
+    log.warning(
+      `${connector.metadata.id}: the newer version of ${name} at ${url} didn't load: ${error}`
+    );
+    return {
+      sources: moves,
+      validates: false,
+      sentByConnector,
+      error: `${name} at ${url} didn't load: ${error}`,
+    };
+  }
+  // Whatever goes wrong here is about the newer versions, not the connector's latest specs.
+  try {
+    const comparison = await compareWith(context, {
+      directory: baseline,
+      manifest: (await readManifest(baseline)) ?? manifest,
+      moved,
+    });
+    const drift = driftOf(context, comparison, checkedSourcesOf(moved, comparison.sources));
+    return { sources: moves, validates: drift.outcome !== 'issue', sentByConnector, drift };
+  } catch (error) {
+    log.warning(
+      `${connector.metadata.id}: couldn't check the newer versions: ${errorMessage(error)}`
+    );
+    return { sources: moves, validates: false, sentByConnector, error: errorMessage(error) };
+  }
+};
+
 /**
  * Compares a connector's committed `vendor_api` artifacts with the latest vendor specs: records
  * the actions against both (the latest in a temporary copy, so nothing is written), classifies
@@ -914,177 +1084,42 @@ export const detectDrift = async ({
     throw new Error(`${connector.metadata.id} has no ${MANIFEST}`);
   }
   const checkedAt = now().toISOString();
-
   const snapshot = await checkSnapshot(connector, directory, now);
-  const knownResponseProblems = new Set(snapshot.responses.keys);
-
-  // Each document is fetched once, for the reachability check and the recording alike.
-  const fetched = new Map<string, Promise<string>>();
-  const fetchOnce = (url: string) => {
-    const text = fetched.get(url) ?? fetchText(url);
-    fetched.set(url, text);
-    return text;
-  };
-  // Each spec is loaded once, for the reachability check and the recordings alike.
-  const loaders = createSpecLoadersOnce();
-  // Why a source's spec doesn't load, if it doesn't, loading it as recording would.
-  const loadError = async (source: ManifestSource): Promise<string | undefined> => {
-    try {
-      await (isProtocolFormat(source.format)
-        ? loaders.protocol({
-            url: source.url,
-            fetchText: fetchOnce,
-            format: source.format,
-            endpoints: source.endpoints ?? [],
-            tools: source.tools,
-          })
-        : loaders.vendor(source.url, fetchOnce, source));
-      return undefined;
-    } catch (error) {
-      return errorMessage(error);
-    }
-  };
+  const sourceLoading = createSourceLoading(fetchText);
   const sourceChecks = await checkSources({
     connector,
     manifest,
-    loadError,
+    loadError: sourceLoading.loadError,
     fetchLatestPage,
     log,
   });
   const { newerVersions } = sourceChecks;
+  const context: DriftContext = {
+    connector,
+    folder,
+    now,
+    log,
+    manifest,
+    snapshot,
+    checkedAt,
+    overlay: await readOverlay(directory),
+    newerVersions,
+    sourceLoading,
+    diff,
+  };
 
   // With a newer version to check, the regenerated artifacts stay as what it is compared with.
   const latest = Object.values(sourceChecks.sources).some(({ status }) => status === 'unreachable')
     ? undefined
-    : await compareWithLatest({
-        connector,
+    : await compareWith(context, {
         directory,
         manifest,
         keep: Object.keys(newerVersions).length > 0,
-        loaders,
-        fetchText: fetchOnce,
-        now,
-        diff,
-        knownResponseProblems,
       });
   // When another source didn't load there is no comparison, so the sources that did load are
   // reported as not compared rather than left out.
   const checked = checkedSourcesOf(manifest, latest?.sources ?? sourceChecks.sources, sourceChecks);
-
-  const overlay = await readOverlay(directory);
-  const serversCorrection = overlay?.actions.findIndex(({ target }) =>
-    /^\$\.servers\b/.test(target.trim())
-  );
-
-  // The drift against one comparison: the latest specs, or the newer versions.
-  const driftOf = (
-    comparison: LatestComparison | undefined,
-    sourcesOf: Readonly<Record<string, SourceDrift>>
-  ): ConnectorDrift => {
-    const latestSpecs = comparison?.result?.specs;
-    const actions = Object.keys(recordedActionsOf(connector))
-      .sort()
-      .map((action) =>
-        describeAction({
-          action,
-          manifest,
-          snapshotResult: snapshot.result,
-          latestResult: comparison?.result,
-          snapshotSpecs: snapshot.result?.specs,
-          latestSpecs,
-          snapshotResponseProblems: snapshot.responses.byAction,
-          latestResponseProblems: comparison?.responseProblems,
-        })
-      );
-    const drift = {
-      connector: connector.metadata.id,
-      sources: sourcesOf,
-      operationsChanged: comparison?.operationsChanged ?? false,
-      snapshotProblems: snapshot.problems,
-      ...(comparison ? { latestProblems: comparison.problems } : {}),
-      verdict: verdictOf(snapshot.problems, comparison?.problems),
-      displayName: connector.metadata.displayName,
-      ...(folder === undefined ? {} : { folder }),
-      checkedAt,
-      actions,
-      coverage: driftCoverageOf(manifest, actions),
-      otherProblems: {
-        snapshot: snapshot.result?.otherProblems ?? snapshot.failure ?? [],
-        ...(comparison
-          ? { latest: comparison.result?.otherProblems ?? comparison.failure ?? [] }
-          : {}),
-      },
-      staleCorrections: (comparison?.result?.staleOverlayActions ?? []).map((index) =>
-        describeStaleCorrection(index, overlay, latestSpecs)
-      ),
-      ...(serversCorrection === undefined || serversCorrection < 0 ? {} : { serversCorrection }),
-    };
-    return { ...drift, outcome: outcomeOf(drift) };
-  };
-
-  // The connector against the newer versions, as if its sources had moved to them, compared with
-  // the artifacts regenerated from the latest specs in `baseline`: what moving changes on top of
-  // the refresh, which stays the same from week to week while neither version changes.
-  const checkNewer = async (baseline: string, skipped?: string): Promise<NewerVersionCheck> => {
-    const moves = movesOf(manifest, newerVersions);
-    const sentByConnector = Object.values(moves).some((move) => move.sentByConnector === true);
-    if (skipped !== undefined) {
-      return { sources: moves, validates: false, sentByConnector, error: skipped };
-    }
-    const moved: VendorApiManifest = {
-      ...manifest,
-      sources: {
-        ...manifest.sources,
-        ...Object.fromEntries(
-          Object.entries(moves).map(([name, { url }]) => [name, { ...manifest.sources[name], url }])
-        ),
-      },
-    };
-    const loadErrors = await Promise.all(
-      Object.entries(moves).map(async ([name, { url }]) => ({
-        name,
-        url,
-        error: await loadError(moved.sources[name]),
-      }))
-    );
-    const unloaded = loadErrors.find(({ error }) => error !== undefined);
-    if (unloaded) {
-      const { name, url, error } = unloaded;
-      log.warning(
-        `${connector.metadata.id}: the newer version of ${name} at ${url} didn't load: ${error}`
-      );
-      return {
-        sources: moves,
-        validates: false,
-        sentByConnector,
-        error: `${name} at ${url} didn't load: ${error}`,
-      };
-    }
-    // Whatever goes wrong here is about the newer versions, not the connector's latest specs.
-    try {
-      const baselineManifest = await readManifest(baseline);
-      const comparison = await compareWithLatest({
-        connector,
-        directory: baseline,
-        manifest: baselineManifest ?? manifest,
-        moved,
-        loaders,
-        fetchText: fetchOnce,
-        now,
-        diff,
-        knownResponseProblems,
-      });
-      const drift = driftOf(comparison, checkedSourcesOf(moved, comparison.sources));
-      return { sources: moves, validates: drift.outcome !== 'issue', sentByConnector, drift };
-    } catch (error) {
-      log.warning(
-        `${connector.metadata.id}: couldn't check the newer versions: ${errorMessage(error)}`
-      );
-      return { sources: moves, validates: false, sentByConnector, error: errorMessage(error) };
-    }
-  };
-
-  const current = driftOf(latest, checked);
+  const current = driftOf(context, latest, checked);
   // Only once the latest specs compared: with a source unreachable, the connector has an issue
   // anyway. When they need an issue, nothing moves either, so the newer versions only get URLs.
   try {
@@ -1092,6 +1127,7 @@ export const detectDrift = async ({
       return current;
     }
     const newer = await checkNewer(
+      context,
       latest.copy,
       current.outcome === 'issue'
         ? 'Not checked, as the latest specs need an issue first.'
