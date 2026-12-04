@@ -19,16 +19,13 @@ import { createBasemapLayerDescriptor } from '../../classes/layers/create_basema
 import type { MapApi } from '../types';
 import { MAP_SAVED_OBJECT_TYPE } from '../../../common/constants';
 import type { MapEmbeddableState } from '../../../common';
-import { hasCamelCasedSource } from '../../../common/content_management/has_camel_cased_source';
 import { transformLayersOut } from '../../../common/content_management/transform_layers_out';
 import type { StoredLayer } from '../../../server';
 import type { RenderToolTipContent } from '../../classes/tooltips/tooltip_property';
 import { MAP_RENDERER_TYPE } from './types';
 
 function normalizeLayerList(layerList: LayerDescriptor[]) {
-  return hasCamelCasedSource(layerList)
-    ? (transformLayersOut(layerList as unknown as StoredLayer[]) as unknown as LayerDescriptor[])
-    : layerList;
+  return transformLayersOut(layerList as unknown as StoredLayer[]) as unknown as LayerDescriptor[];
 }
 
 function getLayers(layerList: LayerDescriptor[]) {
