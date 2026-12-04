@@ -264,6 +264,8 @@ const WEEKLY_EXCLUDED_SUITES: Record<string, string> = {
   'nightshift-investigations-writeup': 'runs in daily_evals.yml, not weekly',
   'observability-ai': 'removed from the weekly run (#289834)',
   'security-alert-analysis-workflow-batch': 'needs product input on cadence/cost',
+  'security-alert-analysis-workflow-behavior':
+    'long; runs on request via its ciLabel, not on a schedule (#308308)',
   'security-attack-discovery-fp-tp': 'needs product input on cadence/cost',
   'security-automatic-migrations': 'needs product input on cadence/cost',
   'security-persona-matrix': 'needs product input on cadence/cost',
