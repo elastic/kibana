@@ -39,6 +39,7 @@ import type {
 } from '@kbn/core/public';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import type { DataViewsContract } from '@kbn/data-views-plugin/public';
+import { SectionLoading } from '@kbn/es-ui-shared-plugin/public';
 import type { KibanaFeature } from '@kbn/features-plugin/common';
 import type { FeaturesPluginStart } from '@kbn/features-plugin/public';
 import { i18n } from '@kbn/i18n';
@@ -457,6 +458,19 @@ export const EditRolePage: FunctionComponent<Props> = ({
             })}
           </EuiButton>
         </EuiCallOut>
+      </div>
+    );
+  }
+
+  if (featureCheckState.loading) {
+    return (
+      <div className="editRolePage">
+        <SectionLoading data-test-subj="sectionLoading">
+          <FormattedMessage
+            id="xpack.security.management.editRole.loadingRoleDescription"
+            defaultMessage="Loading…"
+          />
+        </SectionLoading>
       </div>
     );
   }
