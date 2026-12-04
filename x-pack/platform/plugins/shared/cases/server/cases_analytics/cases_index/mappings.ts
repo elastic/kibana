@@ -138,12 +138,16 @@ export const CAI_CASES_INDEX_MAPPINGS: MappingTypeMapping = {
         type: {
           // called typeKey in the cases mapping
           type: 'keyword',
+          ignore_above: 8191,
         },
         value: {
           type: 'keyword',
+          ignore_above: 8191,
         },
       },
     },
+    // Lets synchronization also revisit cases whose last standalone observable was deleted.
+    observable_case_id: { type: 'keyword' },
     total_assignees: {
       type: 'integer',
     },
@@ -159,5 +163,6 @@ export const CAI_CASES_INDEX_MAPPINGS: MappingTypeMapping = {
     total_comments: {
       type: 'integer',
     },
+    total_observables: { type: 'integer' },
   },
 };
