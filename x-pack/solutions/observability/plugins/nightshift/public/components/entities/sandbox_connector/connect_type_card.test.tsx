@@ -37,7 +37,7 @@ const setup = (options: Parameters<typeof mockKibanaServices>[0] = {}) => {
     connectors: options.connectors ?? connectors,
     assignedCount: (options.assigned ?? ['a']).length,
   };
-  renderWithProviders(<ConnectTypeCard group={group} />);
+  renderWithProviders(<ConnectTypeCard group={group} ebtElement="test" />);
   return services;
 };
 
@@ -84,7 +84,10 @@ describe('ConnectTypeCard', () => {
     const github = actionType('.github', { source: 'spec' });
     const { getAddConnectorFlyout } = mockKibanaServices({ types: [github], connectors: [] });
     renderWithProviders(
-      <ConnectTypeCard group={{ actionType: github, connectors: [], assignedCount: 0 }} />
+      <ConnectTypeCard
+        group={{ actionType: github, connectors: [], assignedCount: 0 }}
+        ebtElement="test"
+      />
     );
     await waitFor(() => expect(screen.getByTestId('.github-connect')).toBeEnabled());
 
@@ -97,6 +100,37 @@ describe('ConnectTypeCard', () => {
     expect(props.initialConnector).toEqual({
       actionTypeId: '.github',
       config: { selectedActions: ['_test'] },
+    });
+  });
+
+  describe('flyout props', () => {
+    const openAddFlyoutProps = async (typeId: string) => {
+      const type = actionType(typeId, { source: 'spec' });
+      const { getAddConnectorFlyout } = mockKibanaServices({ types: [type], connectors: [] });
+      renderWithProviders(
+        <ConnectTypeCard
+          group={{ actionType: type, connectors: [], assignedCount: 0 }}
+          ebtElement="test"
+        />
+      );
+      await waitFor(() => expect(screen.getByTestId(`${typeId}-connect`)).toBeEnabled());
+      fireEvent.click(screen.getByTestId(`${typeId}-connect`));
+      await screen.findByTestId('addConnectorFlyoutStub');
+      return (getAddConnectorFlyout.mock.calls as unknown as Array<[unknown]>)[0][0] as {
+        hiddenSections?: string[];
+      };
+    };
+
+    it('hides the actions for External Elasticsearch', async () => {
+      const props = await openAddFlyoutProps('.elasticsearch');
+
+      expect(props.hiddenSections).toEqual(['actions']);
+    });
+
+    it('leaves the flyout of other spec connectors as is', async () => {
+      const props = await openAddFlyoutProps('.github');
+
+      expect(props.hiddenSections).toBeUndefined();
     });
   });
 

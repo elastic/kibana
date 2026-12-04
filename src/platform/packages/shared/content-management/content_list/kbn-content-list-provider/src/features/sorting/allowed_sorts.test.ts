@@ -8,11 +8,10 @@
  */
 
 import {
-  getAllowedSorts,
-  getInitialSort,
   getSortKey,
   isAllowedSort,
   parseSortKey,
+  resolveAllowedSorts,
   toSortDirectionsByField,
 } from './allowed_sorts';
 import { DEFAULT_INITIAL_SORT } from './types';
@@ -40,13 +39,16 @@ describe('allowed sorts', () => {
     });
   });
 
-  describe('getAllowedSorts', () => {
+  describe('resolved sort options', () => {
+    const getResolvedSortPairs = (sorting: Parameters<typeof resolveAllowedSorts>[0]) =>
+      resolveAllowedSorts(sorting).options.map(({ field, direction }) => ({ field, direction }));
+
     it.each([
       ['undefined', undefined],
       ['true', true],
       ['an empty config', {}],
     ])('falls back to the default fields for %s', (_, sorting) => {
-      expect(getAllowedSorts(sorting)).toEqual([
+      expect(getResolvedSortPairs(sorting)).toEqual([
         { field: 'title', direction: 'asc' },
         { field: 'title', direction: 'desc' },
         { field: 'updatedAt', direction: 'asc' },
@@ -56,7 +58,7 @@ describe('allowed sorts', () => {
 
     it('expands `fields` into both directions, honoring `allowedDirections`', () => {
       expect(
-        getAllowedSorts({
+        getResolvedSortPairs({
           fields: [
             { field: 'title', name: 'Name' },
             { field: 'accessedAt', name: 'Recently viewed', allowedDirections: ['desc'] },
@@ -71,7 +73,7 @@ describe('allowed sorts', () => {
 
     it('returns `options` as listed', () => {
       expect(
-        getAllowedSorts({
+        getResolvedSortPairs({
           options: [
             { label: 'Newest', field: 'updatedAt', direction: 'desc' },
             { label: 'Name', field: 'title', direction: 'asc' },
@@ -85,7 +87,7 @@ describe('allowed sorts', () => {
 
     it('prefers `fields` over `options`', () => {
       expect(
-        getAllowedSorts({
+        getResolvedSortPairs({
           fields: [{ field: 'title', name: 'Name', allowedDirections: ['asc'] }],
           options: [{ label: 'Newest', field: 'updatedAt', direction: 'desc' }],
         })
@@ -93,9 +95,11 @@ describe('allowed sorts', () => {
     });
   });
 
-  describe('getInitialSort', () => {
+  describe('resolved default sort', () => {
     it('returns the configured initial sort', () => {
-      expect(getInitialSort({ initialSort: { field: 'updatedAt', direction: 'desc' } })).toEqual({
+      expect(
+        resolveAllowedSorts({ initialSort: { field: 'updatedAt', direction: 'desc' } }).defaultSort
+      ).toEqual({
         field: 'updatedAt',
         direction: 'desc',
       });
@@ -106,7 +110,7 @@ describe('allowed sorts', () => {
       ['true', true],
       ['a config without `initialSort`', {}],
     ])('returns the default for %s', (_, sorting) => {
-      expect(getInitialSort(sorting)).toEqual(DEFAULT_INITIAL_SORT);
+      expect(resolveAllowedSorts(sorting).defaultSort).toEqual(DEFAULT_INITIAL_SORT);
     });
   });
 

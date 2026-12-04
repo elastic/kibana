@@ -197,19 +197,6 @@ describe('useEntityAnalyticsRoutes — executionContext propagation on feature-s
       (routes, ctx) => routes.fetchEntityStoreV2Privileges({ context: ctx }),
     ],
     [
-      'createPrivMonImportIndex',
-      (routes, ctx) =>
-        routes.createPrivMonImportIndex({ name: 'my-index', mode: 'standard', context: ctx }),
-    ],
-    [
-      'registerPrivMonMonitoredIndices',
-      (routes, ctx) => routes.registerPrivMonMonitoredIndices('index-1', ctx),
-    ],
-    [
-      'updatePrivMonMonitoredIndices',
-      (routes, ctx) => routes.updatePrivMonMonitoredIndices('source-1', 'index-1', ctx),
-    ],
-    [
       'createAssetCriticality',
       (routes, ctx) =>
         routes.createAssetCriticality({
@@ -225,14 +212,6 @@ describe('useEntityAnalyticsRoutes — executionContext propagation on feature-s
         routes.deleteAssetCriticality({ idField: 'host.name', idValue: 'host-1', context: ctx }),
     ],
     [
-      'initPrivilegedMonitoringEngine',
-      (routes, ctx) => routes.initPrivilegedMonitoringEngine({ context: ctx }),
-    ],
-    [
-      'fetchPrivilegeMonitoringPrivileges',
-      (routes, ctx) => routes.fetchPrivilegeMonitoringPrivileges({ context: ctx }),
-    ],
-    [
       'fetchWatchlistsPrivileges',
       (routes, ctx) => routes.fetchWatchlistsPrivileges({ context: ctx }),
     ],
@@ -245,18 +224,6 @@ describe('useEntityAnalyticsRoutes — executionContext propagation on feature-s
       'updateWatchlistEntitySource',
       (routes, ctx) =>
         routes.updateWatchlistEntitySource({ ...watchlistSource, body: { type: 'index' } }, ctx),
-    ],
-    [
-      'createWatchlistEntitySource',
-      (routes, ctx) =>
-        routes.createWatchlistEntitySource(
-          { watchlistId: 'watchlist-1', body: { type: 'index', name: 'source' } },
-          ctx
-        ),
-    ],
-    [
-      'deleteWatchlistEntitySource',
-      (routes, ctx) => routes.deleteWatchlistEntitySource(watchlistSource, ctx),
     ],
     [
       'searchWatchlistIndices',

@@ -15,7 +15,6 @@ import {
   buildExecutionContext,
   EA_EXECUTION_CONTEXT_NAMES,
 } from '../../../../../common/utils/execution_context';
-import type { SourceType } from './rule_based_source_helpers';
 
 const WATCHLIST_GET_CONTEXT = buildExecutionContext(
   EA_EXECUTION_CONTEXT_NAMES.WATCHLISTS,
@@ -89,22 +88,6 @@ export const useGetWatchlistFormData = (watchlistId?: string) => {
     [entitySourcesQuery.data]
   );
 
-  /**
-   * Maps source type → persisted ID so the mutation layer knows whether to
-   * create or update each source independently.
-   * A server-side upsert endpoint for entity sources would remove the need
-   * for this client side mapping. Issue here: https://github.com/elastic/security-team/issues/14466?issue=elastic%7Csecurity-team%7C16659
-   */
-  const ruleBasedSourceIds = useMemo<Partial<Record<SourceType, string>>>(() => {
-    const map: Partial<Record<SourceType, string>> = {};
-    for (const s of ruleBasedSources) {
-      if (s.id && (s.type === 'index' || s.type === 'store')) {
-        map[s.type] = s.id;
-      }
-    }
-    return map;
-  }, [ruleBasedSources]);
-
   const initialWatchlist = useMemo(() => {
     if (!watchlistQuery.data) {
       return null;
@@ -119,7 +102,6 @@ export const useGetWatchlistFormData = (watchlistId?: string) => {
 
   return {
     initialWatchlist,
-    ruleBasedSourceIds,
     indexSourceWithMissingApiKey,
     isLoading: watchlistQuery.isLoading || entitySourcesQuery.isLoading,
     isError: watchlistQuery.isError || entitySourcesQuery.isError,

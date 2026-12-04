@@ -5,22 +5,52 @@
  * 2.0.
  */
 
-import type { Writable } from '@kbn/utility-types';
+import { convertCamelCasedKeysToSnakeCase } from '@kbn/presentation-publishing';
 import { SOURCE_TYPES } from '../constants';
-import type { ESQLSourceDescriptor, LayerDescriptor } from '../descriptor_types';
+import type { ESQLSourceDescriptor } from '../descriptor_types';
+import { isMapsOwnedSource } from './is_maps_owned_source';
+import type { StoredLayer } from '../../server';
 
-export function transformLayersOut(layers: Writable<Partial<LayerDescriptor>>[]) {
+// Query state contains Elasticsearch DSL. Keys must be returned as stored.
+const SKIP_SNAKE_CASE_KEYS = ['query', 'whereQuery'] as const;
+
+export function transformLayersOut(layers: StoredLayer[]) {
   return layers.map((layer) => {
-    if ('sourceDescriptor' in layer && layer.sourceDescriptor) {
-      const source = layer.sourceDescriptor as { type?: string };
+    const transformed = { ...layer };
+    if ('style' in transformed && transformed.style) {
+      transformed.style = convertCamelCasedKeysToSnakeCase(
+        transformed.style
+      ) as typeof transformed.style;
+    }
+    if ('sourceDescriptor' in transformed && transformed.sourceDescriptor) {
+      const source = transformed.sourceDescriptor as { type?: string };
       if (source.type === SOURCE_TYPES.ESQL) {
         const { columns, dataViewId, ...restOfSource } = source as ESQLSourceDescriptor & {
           columns?: unknown;
           dataViewId?: string;
         };
-        layer.sourceDescriptor = restOfSource;
+        transformed.sourceDescriptor = restOfSource;
+      }
+      if (isMapsOwnedSource(transformed.sourceDescriptor)) {
+        transformed.sourceDescriptor = convertCamelCasedKeysToSnakeCase(
+          transformed.sourceDescriptor,
+          SKIP_SNAKE_CASE_KEYS
+        ) as typeof transformed.sourceDescriptor;
       }
     }
-    return layer;
+    if ('joins' in transformed && Array.isArray(transformed.joins)) {
+      transformed.joins = transformed.joins.map((join) =>
+        join.right && isMapsOwnedSource(join.right)
+          ? {
+              ...join,
+              right: convertCamelCasedKeysToSnakeCase(
+                join.right,
+                SKIP_SNAKE_CASE_KEYS
+              ) as typeof join.right,
+            }
+          : join
+      );
+    }
+    return transformed;
   });
 }

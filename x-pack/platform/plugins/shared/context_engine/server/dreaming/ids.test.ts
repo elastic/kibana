@@ -9,8 +9,8 @@ import {
   batchKeyOf,
   entityId,
   factId,
-  kiIdFromUri,
-  kiUri,
+  isMemoryKiId,
+  runFactId,
   memoryIdFromUri,
   memoryUri,
   relationshipId,
@@ -19,10 +19,10 @@ import {
 } from './ids';
 
 describe('dreaming ids', () => {
-  it('cites memory KIs as ki:// and rounds read from traces as trace://', () => {
+  it('cites memory KIs as ki:// and session turns as session://', () => {
     expect(memoryUri('m-1')).toBe('ki://m-1');
-    expect(memoryUri('trace:51fff8a2')).toBe('trace://51fff8a2');
-    for (const id of ['m-1', 'trace:51fff8a2']) {
+    expect(memoryUri('session:s-1/turn-2')).toBe('session://s-1/turn-2');
+    for (const id of ['m-1', 'session:s-1/turn-2']) {
       expect(memoryIdFromUri(memoryUri(id))).toBe(id);
     }
     expect(memoryIdFromUri('https://example.com')).toBeUndefined();
@@ -75,6 +75,15 @@ describe('dreaming ids', () => {
     );
   });
 
+  it('gives a new fact one id per run, audience, type and title, however the title is spelled', () => {
+    const id = runFactId('exec-1', 'note', 'Refund  Policy');
+
+    expect(id).toBe(runFactId('exec-1', 'note', 'refund policy'));
+    expect(id).not.toBe(runFactId('exec-2', 'note', 'refund policy'));
+    expect(id).not.toBe(runFactId('exec-1', 'rule', 'refund policy'));
+    expect(id).not.toBe(runFactId('exec-1', 'note', 'refund policy', 'team-a'));
+  });
+
   it('gives a relationship one id per from, type and to', () => {
     const key = relationshipKey('entity-person--priya', 'manages', 'entity-person--alex');
 
@@ -86,8 +95,22 @@ describe('dreaming ids', () => {
     );
   });
 
-  it('round-trips KI URIs', () => {
-    expect(kiIdFromUri(kiUri('mem-1'))).toBe('mem-1');
-    expect(kiIdFromUri('index://logs')).toBeUndefined();
+  it('cites each source of memories by a scheme of its own, and reads the citation back', () => {
+    for (const [memoryId, uri] of [
+      ['session-memory:m-1', 'session-memory://m-1'],
+      ['session:s-1/turn-2', 'session://s-1/turn-2'],
+      ['mem-1', 'ki://mem-1'],
+    ] as const) {
+      expect(memoryUri(memoryId)).toBe(uri);
+      expect(memoryIdFromUri(uri)).toBe(memoryId);
+    }
+    expect(memoryIdFromUri('index://logs')).toBeUndefined();
+    expect(memoryIdFromUri('ki://')).toBeUndefined();
+  });
+
+  it('tells a memory KI of the AI index from a memory read from outside it', () => {
+    expect(isMemoryKiId('mem-1')).toBe(true);
+    expect(isMemoryKiId('session-memory:m-1')).toBe(false);
+    expect(isMemoryKiId('session:s-1/turn-2')).toBe(false);
   });
 });

@@ -467,7 +467,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
         openEntityAlertsInsights({
           entityType,
           value:
-            entityType === SecurityEntityType.generic ? entity.entityId : entity.entityName ?? '',
+            entityType === SecurityEntityType.generic ? entity.entityId : (entity.entityName ?? ''),
           entityId: entity.entityId,
           scopeId,
           mode: getEntityViewMode(rowMode),
@@ -1706,6 +1706,7 @@ const EntityAnalyticsNewHomePageContent: React.FC<{
                 timeRange={timeRange}
                 watchlistNames={watchlistNames}
                 rowsMode={rowsMode}
+                columns={activeColumns}
                 searchExpression={gridSearchExpression}
                 entityExpression={gridEntityExpression}
                 isQueryReady={isGroupingQueryReady}

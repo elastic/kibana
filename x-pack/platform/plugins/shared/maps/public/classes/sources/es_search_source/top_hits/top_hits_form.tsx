@@ -18,12 +18,24 @@ import { DEFAULT_MAX_INNER_RESULT_WINDOW } from '../../../../../common/constants
 import { loadIndexSettings } from '../util/load_index_settings';
 import type { OnSourceChangeArgs } from '../../source';
 import { GroupByButtonGroup } from '../../es_geo_line_source/geo_line_form/group_by_button_group';
+import type { ESSearchSourceDescriptor } from '../../../../../common/descriptor_types';
+
+type TopHitsSourceChangeArgs = OnSourceChangeArgs<
+  Pick<
+    ESSearchSourceDescriptor,
+    | 'top_hits_group_by_timeseries'
+    | 'top_hits_split_field'
+    | 'top_hits_size'
+    | 'sort_field'
+    | 'sort_order'
+  >
+>;
 
 interface Props {
   indexPatternId: string;
   isColumnCompressed?: boolean;
   isTimeseries: boolean;
-  onChange: (args: OnSourceChangeArgs) => void;
+  onChange: (args: TopHitsSourceChangeArgs) => void;
   sortField: string;
   sortFields: DataViewField[];
   sortOrder: SortDirection;
@@ -53,26 +65,29 @@ export class TopHitsForm extends Component<Props, State> {
   }
 
   _onGroupByTimeseriesChange = (topHitsGroupByTimeseries: boolean) => {
-    this.props.onChange({ propName: 'topHitsGroupByTimeseries', value: topHitsGroupByTimeseries });
+    this.props.onChange({
+      propName: 'top_hits_group_by_timeseries',
+      value: topHitsGroupByTimeseries,
+    });
   };
 
   _onTopHitsSplitFieldChange = (topHitsSplitField?: string) => {
     if (!topHitsSplitField) {
       return;
     }
-    this.props.onChange({ propName: 'topHitsSplitField', value: topHitsSplitField });
+    this.props.onChange({ propName: 'top_hits_split_field', value: topHitsSplitField });
   };
 
   _onTopHitsSizeChange = (size: number) => {
-    this.props.onChange({ propName: 'topHitsSize', value: size });
+    this.props.onChange({ propName: 'top_hits_size', value: size });
   };
 
   _onSortFieldChange = (sortField?: string) => {
-    this.props.onChange({ propName: 'sortField', value: sortField });
+    this.props.onChange({ propName: 'sort_field', value: sortField });
   };
 
   _onSortOrderChange = (event: ChangeEvent<HTMLSelectElement>) => {
-    this.props.onChange({ propName: 'sortOrder', value: event.target.value });
+    this.props.onChange({ propName: 'sort_order', value: event.target.value });
   };
 
   async loadIndexSettings() {
