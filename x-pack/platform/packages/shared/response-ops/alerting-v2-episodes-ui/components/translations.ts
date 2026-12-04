@@ -364,3 +364,78 @@ export const EPISODES_GROUP_BY_UNGROUPED_LABEL = i18n.translate(
     defaultMessage: 'Ungrouped',
   }
 );
+
+export const EPISODES_GROUP_BY_BUTTON_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.groupByButtonLabel',
+  {
+    defaultMessage: 'Group by',
+  }
+);
+
+export const getEpisodesGroupByButtonTooltip = (selected: string) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.episodes.grouping.groupByButtonTooltip', {
+    defaultMessage: 'Group alerts by: {selected}',
+    values: { selected },
+  });
+
+export const EPISODES_GROUP_BY_POPOVER_ARIA_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.popoverAriaLabel',
+  {
+    defaultMessage: 'Group alerts by',
+  }
+);
+
+export const getEpisodesGroupByPanelTitle = (maxLevels: number) =>
+  i18n.translate('xpack.alertingV2EpisodesUi.episodes.grouping.selectGroupingsTitle', {
+    defaultMessage: 'Select up to {maxLevels} groupings',
+    values: { maxLevels },
+  });
+
+export const EPISODES_GROUP_BY_OPTION_NONE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.noneDropDownOptionLabel',
+  {
+    defaultMessage: 'None',
+  }
+);
+
+export const EPISODES_GROUP_BY_OPTION_CUSTOM_FIELD = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.customFieldDropDownOptionLabel',
+  {
+    defaultMessage: 'Custom field',
+  }
+);
+
+export const EPISODES_GROUP_BY_CUSTOM_PANEL_TITLE = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.customFieldPanelTitle',
+  {
+    defaultMessage: 'Group by custom field',
+  }
+);
+
+export const EPISODES_GROUP_BY_CUSTOM_FIELD_LABEL = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.customFieldLabel',
+  {
+    defaultMessage: 'Field',
+  }
+);
+
+export const EPISODES_GROUP_BY_CUSTOM_FIELD_HELP_TEXT = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.customFieldDescription',
+  {
+    defaultMessage: 'Select an alert data field or classic alert field to group by.',
+  }
+);
+
+export const EPISODES_GROUP_BY_CUSTOM_FIELD_PLACEHOLDER = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.customFieldPlaceholder',
+  {
+    defaultMessage: 'Select a field',
+  }
+);
+
+export const EPISODES_GROUP_BY_CUSTOM_FIELD_ADD_BUTTON = i18n.translate(
+  'xpack.alertingV2EpisodesUi.episodes.grouping.customFieldAddButtonLabel',
+  {
+    defaultMessage: 'Add',
+  }
+);
