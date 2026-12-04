@@ -207,5 +207,87 @@ spaceTest.describe(
         expect(getFlyoutV2Kinds(page.url())).toStrictEqual(['service']);
       }
     );
+
+    spaceTest(
+      'without a store record, the host and user titles link to their details pages in a new tab',
+      async ({ page, pageObjects }) => {
+        const { hostFlyout, userFlyout } = pageObjects;
+        await page.gotoApp(ALERTS_APP, {
+          params: {
+            [FLYOUT_V2_URL_PARAM]: encodeFlyoutV2([{ kind: 'host', hostName: HOST_NAME }]),
+          },
+        });
+        await expect(hostFlyout.title).toHaveText(HOST_NAME, { timeout: FLYOUT_OPEN_TIMEOUT_MS });
+        await expect(hostFlyout.titleLink).toHaveAttribute('target', '_blank');
+        await expect(hostFlyout.titleLink).toHaveAttribute(
+          'href',
+          new RegExp(`/app/security/hosts/name/${HOST_NAME}`)
+        );
+
+        await page.gotoApp(ALERTS_APP, {
+          params: {
+            [FLYOUT_V2_URL_PARAM]: encodeFlyoutV2([{ kind: 'user', userName: USER_NAME }]),
+          },
+        });
+        await expect(userFlyout.title).toHaveText(USER_NAME, { timeout: FLYOUT_OPEN_TIMEOUT_MS });
+        await expect(userFlyout.titleLink).toHaveAttribute('target', '_blank');
+        // The user link lands on the Events tab.
+        await expect(userFlyout.titleLink).toHaveAttribute(
+          'href',
+          new RegExp(`/app/security/users/name/${USER_NAME}/events`)
+        );
+      }
+    );
+
+    spaceTest(
+      'a second tab restores the same flyoutV2 URL on its own, and closing it there leaves the first tab alone',
+      async ({ page, pageObjects }) => {
+        const { hostFlyout } = pageObjects;
+        await page.gotoApp(ALERTS_APP, {
+          params: {
+            [FLYOUT_V2_URL_PARAM]: encodeFlyoutV2([{ kind: 'host', hostName: HOST_NAME }]),
+          },
+        });
+        await expect(hostFlyout.title).toHaveText(HOST_NAME, { timeout: FLYOUT_OPEN_TIMEOUT_MS });
+
+        const secondTab = await page.context().newPage();
+        await secondTab.goto(page.url());
+        const secondTabTitle = secondTab
+          .getByTestId('host-panel-header')
+          .getByTestId('flyoutTitleText');
+        await expect(secondTabTitle).toHaveText(HOST_NAME, { timeout: FLYOUT_OPEN_TIMEOUT_MS });
+
+        await secondTab.keyboard.press('Escape');
+        await expect(secondTabTitle).toBeHidden();
+        await expect.poll(() => getFlyoutV2Kinds(secondTab.url())).toStrictEqual([]);
+        await secondTab.close();
+
+        await expect(hostFlyout.title).toHaveText(HOST_NAME);
+        expect(getFlyoutV2Kinds(page.url())).toStrictEqual(['host']);
+      }
+    );
+
+    spaceTest(
+      'closing a flyout replaces the URL, so browser Back skips the closed flyout',
+      async ({ page, pageObjects }) => {
+        const { hostFlyout } = pageObjects;
+        await page.gotoApp('security/hosts');
+        await page.gotoApp(ALERTS_APP, {
+          params: {
+            [FLYOUT_V2_URL_PARAM]: encodeFlyoutV2([{ kind: 'host', hostName: HOST_NAME }]),
+          },
+        });
+        await expect(hostFlyout.title).toHaveText(HOST_NAME, { timeout: FLYOUT_OPEN_TIMEOUT_MS });
+
+        await page.keyboard.press('Escape');
+        await expect(hostFlyout.header).toBeHidden();
+        await expect.poll(() => getFlyoutV2Kinds(page.url())).toStrictEqual([]);
+
+        // A pushed close would leave the `[host]` entry behind, and Back would reopen the flyout.
+        await page.goBack();
+        await expect.poll(() => new URL(page.url()).pathname).toMatch(/\/app\/security\/hosts/);
+        await expect(hostFlyout.header).toBeHidden();
+      }
+    );
   }
 );

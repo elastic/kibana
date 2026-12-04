@@ -6,6 +6,7 @@
  */
 
 import type { ScoutPage, Locator } from '@kbn/scout';
+import { euiSelectors } from '@kbn/scout';
 
 /**
  * Page object for the flyout_v2 rule flyout, opened via `services.overlays.openSystemFlyout`
@@ -17,6 +18,16 @@ export class RuleFlyout {
    * subject with "Text" (the bare RuleDetailsTitle id is only used in the non-link branch).
    */
   public readonly title: Locator;
+  /** Link around the title to the rule details page; absent without rules read. */
+  public readonly titleLink: Locator;
+  /** The whole rule flyout. */
+  public readonly root: Locator;
+  /** EUI "Back" button, shown when the rule flyout replaced another flyout of its group. */
+  public readonly backButton: Locator;
+  /** "Deleted rule" badge, shown when the flyout is built from the alerts of a deleted rule. */
+  public readonly deletedRuleBadge: Locator;
+  /** Shown when neither the rule nor any of its alerts exists. */
+  public readonly notFound: Locator;
   /** Section headers toggle their section; Definition and Schedule start collapsed. */
   public readonly aboutSectionContent: Locator;
   public readonly definitionSectionHeader: Locator;
@@ -26,6 +37,13 @@ export class RuleFlyout {
 
   constructor(page: ScoutPage) {
     this.title = page.testSubj.locator('securitySolutionFlyoutRuleDetailsTitleText');
+    this.titleLink = page.testSubj.locator('securitySolutionFlyoutRuleDetailsTitleLink');
+    this.root = page.locator(euiSelectors.flyout.ROOT_SELECTOR, {
+      has: page.testSubj.locator('securitySolutionFlyoutRuleDetailsCreatedBy'),
+    });
+    this.backButton = this.root.locator(page.testSubj.locator('euiFlyoutMenuBackButton'));
+    this.deletedRuleBadge = page.testSubj.locator('securitySolutionFlyoutRuleDetailsSuppressed');
+    this.notFound = page.testSubj.locator('securitySolutionFlyoutRuleDetailsNotFound');
     this.aboutSectionContent = page.testSubj.locator(
       'securitySolutionFlyoutRuleDetailsAboutSectionContent'
     );

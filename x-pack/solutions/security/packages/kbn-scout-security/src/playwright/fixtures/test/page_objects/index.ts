@@ -35,6 +35,7 @@ import { ServiceFlyout } from './flyout_v2/entity/service_flyout';
 import { GenericFlyout } from './flyout_v2/entity/generic_flyout';
 import { EntityStoreContent } from './flyout_v2/entity/entity_store_content';
 import { CspFindingFlyouts } from './flyout_v2/csp/csp_finding_flyouts';
+import { FlyoutSettings } from './flyout_v2/shared/flyout_settings';
 import { IocFlyout } from './flyout_v2/ioc/ioc_flyout';
 import { CorrelationsTool } from './flyout_v2/document/tools/correlations_tool';
 import { PrevalenceTool } from './flyout_v2/document/tools/prevalence_tool';
@@ -100,6 +101,7 @@ export interface SecurityPageObjects extends PageObjects {
   entityStoreContent: EntityStoreContent;
   /** v2 CSP misconfiguration and vulnerability finding flyouts, and the entity tools that open them. */
   cspFindingFlyouts: CspFindingFlyouts;
+  flyoutSettings: FlyoutSettings;
   iocFlyout: IocFlyout;
   /** Correlations tool overlay inside the flyout v2 document flyout. */
   correlationsTool: CorrelationsTool;
@@ -164,6 +166,7 @@ export function extendPageObjects(
     genericFlyout: createLazyPageObject(GenericFlyout, page),
     entityStoreContent: createLazyPageObject(EntityStoreContent, page),
     cspFindingFlyouts: createLazyPageObject(CspFindingFlyouts, page),
+    flyoutSettings: createLazyPageObject(FlyoutSettings, page),
     iocFlyout: createLazyPageObject(IocFlyout, page),
     correlationsTool: createLazyPageObject(CorrelationsTool, page),
     prevalenceTool: createLazyPageObject(PrevalenceTool, page),

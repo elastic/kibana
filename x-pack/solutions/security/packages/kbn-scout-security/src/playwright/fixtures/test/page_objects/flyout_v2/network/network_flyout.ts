@@ -15,6 +15,8 @@ import { euiSelectors } from '@kbn/scout';
 export class NetworkFlyout {
   /** Header title text, showing the IP the flyout was opened for. */
   public readonly title: Locator;
+  /** Link around the title to the IP details page. */
+  public readonly titleLink: Locator;
   /** The whole network flyout (header and IP overview). */
   public readonly root: Locator;
   /** EUI "Back" button, shown when the network flyout replaced another flyout of its group. */
@@ -24,6 +26,7 @@ export class NetworkFlyout {
     this.title = page.testSubj.locator('network-details-flyout-headerText');
     this.root = page.locator(euiSelectors.flyout.ROOT_SELECTOR, { has: this.title });
     this.backButton = this.root.locator(page.testSubj.locator('euiFlyoutMenuBackButton'));
+    this.titleLink = this.root.locator('a', { has: this.title });
   }
 
   /** Link in the overview's "Host name" row that opens the host flyout as a child. */

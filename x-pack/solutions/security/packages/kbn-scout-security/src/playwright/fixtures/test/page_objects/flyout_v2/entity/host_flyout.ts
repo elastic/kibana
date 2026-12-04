@@ -20,6 +20,8 @@ export class HostFlyout {
   public readonly header: Locator;
   /** Title text (the host name). Scoped to the header to disambiguate from a parent document flyout. */
   public readonly title: Locator;
+  /** Link around the title to the Hosts details page, for an entity without a store record. */
+  public readonly titleLink: Locator;
   /** Link that opens the Alerts insight tool. */
   public readonly alertsInsightLink: Locator;
   /** Root of the stacked Alerts insight tool flyout. */
@@ -52,6 +54,9 @@ export class HostFlyout {
   constructor(page: ScoutPage) {
     this.header = page.testSubj.locator('host-panel-header');
     this.title = this.header.locator('[data-test-subj="flyoutTitleText"]');
+    this.titleLink = this.header.locator('a', {
+      has: page.testSubj.locator('flyoutTitleText'),
+    });
     this.observedData = page.testSubj.locator('observedEntity-accordion');
     this.sourceBadge = page.testSubj.locator('host-panel-header-observed-badge');
     this.alertsInsightCount = page.testSubj.locator('securitySolutionFlyoutInsightsAlertsCount');

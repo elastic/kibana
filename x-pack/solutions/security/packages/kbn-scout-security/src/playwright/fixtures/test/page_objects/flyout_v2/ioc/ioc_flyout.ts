@@ -28,6 +28,8 @@ export class IocFlyout {
   public readonly investigateInTimelineItem: Locator;
   /** "Add to existing case" item of the Take action menu. */
   public readonly addToCaseItem: Locator;
+  /** "Add to block list" item of the Take action menu; enabled for file-hash indicators only. */
+  public readonly addToBlockListItem: Locator;
   /** Toast shown once the indicator is attached to a case. */
   public readonly caseAttachedToast: Locator;
   /** Indicator name link of a `security.indicator` attachment on a case page. */
@@ -45,6 +47,7 @@ export class IocFlyout {
       'tiIndicatorFlyoutInvestigateInTimelineContextMenu'
     );
     this.addToCaseItem = page.testSubj.locator('tiIndicatorFlyoutAddToCaseContextMenu');
+    this.addToBlockListItem = page.testSubj.locator('tiIndicatorFlyoutAddToBlockListContextMenu');
     this.caseAttachedToast = page.testSubj.locator('cases-toast-success-attach');
     this.caseAttachmentIndicatorName = page.testSubj.locator('tiCasesIndicatorName');
   }

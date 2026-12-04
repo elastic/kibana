@@ -7,10 +7,11 @@
 
 import { spaceTest, tags } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
-import { getFlyoutV2Kinds } from '../../../fixtures/alerts';
+import { LEGACY_FLYOUT_URL_PARAM, getFlyoutV2Kinds } from '../../../fixtures/alerts';
 import {
   VULNERABILITY,
   deleteCspFindings,
+  getVulnerabilityEventId,
   getVulnerabilityResourceId,
   indexCspFindings,
 } from '../../../fixtures/csp_findings';
@@ -59,6 +60,33 @@ spaceTest.describe(
         await page.keyboard.press('Escape');
         await expect(title).toBeHidden();
         await expect.poll(() => getFlyoutV2Kinds(page.url())).toStrictEqual([]);
+      }
+    );
+
+    spaceTest(
+      'a legacy findings-vulnerability-panel link opens the vulnerability flyout',
+      async ({ page, pageObjects, scoutSpace }) => {
+        const legacyParams = [
+          `vulnerabilityId:'${VULNERABILITY.id}'`,
+          `resourceId:'${getVulnerabilityResourceId(scoutSpace.id)}'`,
+          `packageName:'${VULNERABILITY.packageName}'`,
+          `packageVersion:'${VULNERABILITY.packageVersion}'`,
+          `eventId:'${getVulnerabilityEventId(scoutSpace.id)}'`,
+        ].join(',');
+        await page.gotoApp('security/cloud_security_posture/findings/vulnerabilities', {
+          params: {
+            [LEGACY_FLYOUT_URL_PARAM]: `(right:(id:findings-vulnerability-panel,params:(${legacyParams})))`,
+          },
+        });
+
+        await expect(pageObjects.cspFindingFlyouts.findingTitle(VULNERABILITY.title)).toBeVisible({
+          timeout: PAGE_LOAD_TIMEOUT_MS,
+        });
+        await expect
+          .poll(() => new URL(page.url()).searchParams.has(LEGACY_FLYOUT_URL_PARAM))
+          .toBe(false);
+        // FIXME: assert `flyoutV2` is ['cspVulnerability'] once #309316 lands (right-only legacy
+        // links).
       }
     );
   }

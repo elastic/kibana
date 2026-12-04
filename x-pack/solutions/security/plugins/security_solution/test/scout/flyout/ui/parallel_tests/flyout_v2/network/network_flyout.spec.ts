@@ -114,6 +114,26 @@ spaceTest.describe(
     );
 
     spaceTest(
+      'the network flyout title links to the IP details page in a new tab',
+      async ({ page, pageObjects }) => {
+        const { networkFlyout } = pageObjects;
+        await page.gotoApp('security/alerts', {
+          params: {
+            [LEGACY_FLYOUT_URL_PARAM]: `(right:(id:network-details,params:(ip:'${NETWORK_SOURCE_IP}',flowTarget:source)))`,
+          },
+        });
+        await expect(networkFlyout.title).toContainText(NETWORK_SOURCE_IP, {
+          timeout: FLYOUT_OPEN_TIMEOUT_MS,
+        });
+        await expect(networkFlyout.titleLink).toHaveAttribute('target', '_blank');
+        await expect(networkFlyout.titleLink).toHaveAttribute(
+          'href',
+          new RegExp(`/app/security/network/ip/${NETWORK_SOURCE_IP}/source`)
+        );
+      }
+    );
+
+    spaceTest(
       'the overview shows the location, autonomous system and host of the IP',
       async ({ pageObjects }) => {
         const { alertsTablePage, networkFlyout } = pageObjects;

@@ -11,6 +11,7 @@ import { expect } from '@kbn/scout-security/ui';
 import {
   FLYOUT_V2_URL_PARAM,
   LEGACY_FLYOUT_URL_PARAM,
+  encodeFlyoutV2,
   getAlertDocument,
   getFlyoutV2Kinds,
   type AlertDocument,
@@ -188,6 +189,28 @@ spaceTest.describe(
 
         await page.gotoApp('security/alerts', {
           params: { [LEGACY_FLYOUT_URL_PARAM]: encode(legacyState) },
+        });
+
+        await expect(pageObjects.documentFlyout.notFoundCallout).toBeVisible({
+          timeout: FLYOUT_OPEN_TIMEOUT_MS,
+        });
+        await pageObjects.alertsTablePage.waitForRuleAlert(ruleName);
+      }
+    );
+
+    spaceTest(
+      'a flyoutV2 link to an alert that does not exist shows a not-found state',
+      async ({ page, pageObjects, scoutSpace }) => {
+        await page.gotoApp('security/alerts', {
+          params: {
+            [FLYOUT_V2_URL_PARAM]: encodeFlyoutV2([
+              {
+                kind: 'document',
+                documentId: 'scout-missing-alert-id',
+                indexName: `.alerts-security.alerts-${scoutSpace.id}`,
+              },
+            ]),
+          },
         });
 
         await expect(pageObjects.documentFlyout.notFoundCallout).toBeVisible({

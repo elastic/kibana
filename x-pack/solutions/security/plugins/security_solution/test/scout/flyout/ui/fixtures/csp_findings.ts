@@ -41,6 +41,10 @@ export const getMisconfigurationResourceId = (spaceId: string) =>
   `scout-misconfiguration-${getIntegration(spaceId)}`;
 export const getVulnerabilityResourceId = (spaceId: string) =>
   `scout-vulnerability-${getIntegration(spaceId)}`;
+/** The vulnerability flyout looks a finding up by `event.id` too, and requires it to be absent
+ * when the link carries none. */
+export const getVulnerabilityEventId = (spaceId: string) =>
+  `scout-vulnerability-event-${getIntegration(spaceId)}`;
 
 // The finding flyouts and the insights query with `term`/`terms`, so strings must be keywords.
 const MAPPINGS = {
@@ -120,7 +124,7 @@ export const indexCspFindings = async (esClient: EsClient, spaceId: string, host
         scanner: { vendor: 'Scout' },
         reference: 'https://example.com/scout',
       },
-      event: { id: `scout-vulnerability-event-${integration}`, kind: 'state' },
+      event: { id: getVulnerabilityEventId(spaceId), kind: 'state' },
       data_stream: { dataset: 'cloud_security_posture.vulnerabilities' },
       observer: { vendor: 'Scout' },
     },

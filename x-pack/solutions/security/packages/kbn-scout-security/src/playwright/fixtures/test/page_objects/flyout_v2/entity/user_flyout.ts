@@ -19,6 +19,8 @@ export class UserFlyout {
   public readonly header: Locator;
   /** Title text (the user name). Scoped to the header to disambiguate from a parent document flyout. */
   public readonly title: Locator;
+  /** Link around the title to the Users details page, for an entity without a store record. */
+  public readonly titleLink: Locator;
 
   /** "Observed attributes" accordion (data from the default Security data view). */
   public readonly observedData: Locator;
@@ -35,6 +37,9 @@ export class UserFlyout {
     this.header = page.testSubj.locator('user-panel-header');
     this.sourceBadge = page.testSubj.locator('user-panel-header-observed-badge');
     this.title = this.header.locator('[data-test-subj="flyoutTitleText"]');
+    this.titleLink = this.header.locator('a', {
+      has: page.testSubj.locator('flyoutTitleText'),
+    });
     this.observedData = page.testSubj.locator('observedEntity-accordion');
     this.alertsInsightCount = page.testSubj.locator('securitySolutionFlyoutInsightsAlertsCount');
     this.takeActionButton = page.testSubj
