@@ -49,8 +49,8 @@ export default ({ getService }: FtrProviderContext): void => {
 
     it('cases index should be created with the correct mappings and scripts on startup', async () => {
       const indexName = '.internal.cases.securitysolution-default';
-      const painlessScriptId = 'cai_cases_script_1';
-      const version = indexVersion;
+      const version = 2;
+      const painlessScriptId = `cai_cases_script_${version}`;
 
       await retry.try(async () => {
         expect(
