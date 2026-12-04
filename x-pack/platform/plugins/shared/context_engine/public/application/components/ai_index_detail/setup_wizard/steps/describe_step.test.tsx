@@ -7,6 +7,7 @@
 
 import { fireEvent, screen } from '@testing-library/react';
 import React from 'react';
+import { CONTEXT_ENGINE_UI_EBT } from '../../../../../../common/telemetry';
 import type { SetupWizardProgress } from '../../../../utils/setup_wizard_view';
 import { createTestLayoutControls, renderWithServices, testAiIndex } from '../test_utils';
 import { describeStep } from './describe_step';
@@ -19,8 +20,15 @@ const { useSaveAiIndexDescription } = jest.requireMock(
 
 const mockSaveDescription = jest.fn();
 
-const renderStep = ({ aiIndex = testAiIndex, isDone = false, isBusy = false } = {}) => {
-  const layout = createTestLayoutControls(describeStep, { isDone, isBusy });
+const { setupWizard: setupWizardAction } = CONTEXT_ENGINE_UI_EBT.action;
+
+const renderStep = ({
+  aiIndex = testAiIndex,
+  isDone = false,
+  isBusy = false,
+  isLastStep = false,
+} = {}) => {
+  const layout = createTestLayoutControls(describeStep, { isDone, isBusy, isLastStep });
   const { Content } = describeStep;
   renderWithServices(
     <Content aiIndex={aiIndex} onSaved={jest.fn()} onBusyChange={jest.fn()} layout={layout} />
@@ -65,22 +73,43 @@ describe('describeStep', () => {
     expect(screen.queryByRole('textbox', { name: /name/i })).not.toBeInTheDocument();
   });
 
-  it('offers Skip while the description is empty, with no message', () => {
-    renderStep();
+  it('Continue works while the description is empty, saves nothing and shows no message', () => {
+    const { onContinue } = renderStep();
 
-    expect(screen.getByTestId('contextSetupWizardSkip')).toBeEnabled();
-    expect(screen.queryByTestId('contextSetupWizardContinue')).not.toBeInTheDocument();
     expect(screen.queryByText('Enter a description.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+
+    expect(onContinue).toHaveBeenCalledWith(undefined);
   });
 
-  it('offers Skip again when the typed text is removed', () => {
-    renderStep();
+  it('Continue saves nothing again when the typed text is removed', () => {
+    const { onContinue } = renderStep();
 
     typeDescription('Checkout failures.');
-    expect(screen.getByTestId('contextSetupWizardContinue')).toBeEnabled();
-
     typeDescription('');
-    expect(screen.getByTestId('contextSetupWizardSkip')).toBeEnabled();
+    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+
+    expect(onContinue).toHaveBeenCalledWith(undefined);
+  });
+
+  it.each([
+    ['an empty description', '', 'Finish setup', setupWizardAction.FINISH],
+    [
+      'a typed description',
+      'Checkout failures.',
+      'Finish setup',
+      setupWizardAction.SAVE_AND_FINISH,
+    ],
+  ])('on the last step with %s, the button finishes setup', (_label, value, text, action) => {
+    renderStep({ isLastStep: true });
+
+    typeDescription(value);
+
+    expect(screen.getByTestId('contextSetupWizardContinue')).toHaveTextContent(text);
+    expect(screen.getByTestId('contextSetupWizardContinue')).toHaveAttribute(
+      'data-ebt-action',
+      action
+    );
   });
 
   it('Continue on a saved description that is not changed saves nothing', () => {

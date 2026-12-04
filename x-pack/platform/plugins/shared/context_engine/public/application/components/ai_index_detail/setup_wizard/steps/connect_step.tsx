@@ -29,16 +29,12 @@ const ConnectStepContent = ({ aiIndex, layout }: SetupWizardStepContentProps) =>
     [aiIndex.id, aiIndex.dest.value, kibanaUrl, isMemoryEnabled]
   );
 
-  // Done once the agent's first memory arrives.
-  const connectedState = layout.isDone ? 'connected' : 'not_connected';
-
   return (
-    // Without memory no agent can show it connected.
-    <SetupWizardStepLayout {...layout} canBeDone={isMemoryEnabled}>
+    <SetupWizardStepLayout {...layout}>
+      {/* The step is done once the agent's first memory arrives. */}
       <ConnectAgentPanel
-        aiIndexId={aiIndex.id}
         prompt={prompt}
-        connection={isMemoryEnabled ? connectedState : 'off'}
+        hasMemory={layout.isDone}
         variant="embedded"
         ebtElement={CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageSetupWizard}
       />
@@ -57,14 +53,14 @@ export const connectStep: SetupWizardStep = {
     }),
     description: i18n.translate('xpack.contextEngine.setupWizard.connect.description', {
       defaultMessage:
-        'Your agent saves what it learns to this index and looks up what the index knows. Connect a coding agent such as Claude Code, Cursor or Codex.',
+        'Your agent saves what it learns to this index and looks up what the index knows. Connect the agent you build, or a coding agent.',
     }),
     docsLinkLabel: i18n.translate('xpack.contextEngine.setupWizard.connect.docsLink', {
       defaultMessage: 'Connect an agent',
     }),
   },
   getDocsLink: ({ overview }) => overview,
-  // The first memory an agent saves shows it is connected. Without memory it can never be done.
+  // The first memory an agent saves shows it is connected. Without memory it is never done.
   isDone: ({ hasSessionMemory }) => hasSessionMemory,
   isOptional: true,
   Content: ConnectStepContent,

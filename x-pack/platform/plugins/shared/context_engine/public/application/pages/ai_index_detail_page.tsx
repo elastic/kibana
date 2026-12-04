@@ -10,8 +10,6 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiLoadingSpinner,
-  EuiPanel,
-  EuiSkeletonText,
   EuiSpacer,
 } from '@elastic/eui';
 import type { AppHeaderBadge, AppHeaderMenu, AppHeaderTab } from '@kbn/app-header';
@@ -78,16 +76,6 @@ const shrinkableFlexItemStyle = css({ minWidth: 0 });
 const managedBadgeLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.managedBadge', {
   defaultMessage: 'Managed',
 });
-
-const notConnectedBadgeLabel = i18n.translate(
-  'xpack.contextEngine.aiIndexDetail.notConnectedBadge',
-  { defaultMessage: 'Not connected' }
-);
-
-const notConnectedBadgeTooltip = i18n.translate(
-  'xpack.contextEngine.aiIndexDetail.notConnectedBadgeTooltip',
-  { defaultMessage: "Your agent hasn't saved a memory to this AI index yet." }
-);
 
 const overviewTabLabel = i18n.translate('xpack.contextEngine.aiIndexDetail.tabs.overview', {
   defaultMessage: 'Overview',
@@ -197,7 +185,6 @@ export const AiIndexDetailPage = () => {
       hasKnowledgeIndicators,
       // A failed count does not mean the AI index is empty.
       isKnowledgeIndicatorsLoading: isKiSummaryPending || kiSummaryError !== undefined,
-      agentConnection,
     });
   const pageTitle = aiIndex?.id ?? id ?? '';
   const backHref = createContextEngineUrl(CONTEXT_ENGINE_PATHS.landing);
@@ -257,29 +244,18 @@ export const AiIndexDetailPage = () => {
 
   useContextEngineBreadcrumbs(pageTitle ? [{ text: pageTitle }] : []);
 
-  const isAgentNotConnected = agentConnection.status === 'not_connected';
   const headerBadges = useMemo<AppHeaderBadge[] | undefined>(() => {
-    if (aiIndex?.managed) {
-      return [
-        {
-          label: managedBadgeLabel,
-          color: 'hollow',
-          'data-test-subj': 'contextAiIndexDetailManagedBadge',
-        },
-      ];
+    if (!aiIndex?.managed) {
+      return undefined;
     }
-    if (isAgentNotConnected) {
-      return [
-        {
-          label: notConnectedBadgeLabel,
-          color: 'hollow',
-          tooltip: notConnectedBadgeTooltip,
-          'data-test-subj': 'contextAiIndexDetailNotConnectedBadge',
-        },
-      ];
-    }
-    return undefined;
-  }, [aiIndex?.managed, isAgentNotConnected]);
+    return [
+      {
+        label: managedBadgeLabel,
+        color: 'hollow',
+        'data-test-subj': 'contextAiIndexDetailManagedBadge',
+      },
+    ];
+  }, [aiIndex?.managed]);
 
   const headerMenu = useMemo<AppHeaderMenu | undefined>(() => {
     if (!isKnowledgeIndicatorsTab || !aiIndex) {
@@ -382,11 +358,14 @@ export const AiIndexDetailPage = () => {
     />
   );
 
-  // Holds the place of the connect panel while the memory check loads, so it doesn't change shape.
-  const lowerOverviewLoading = (
-    <EuiPanel hasBorder paddingSize="l" data-test-subj="contextAiIndexOverviewLowerLoading">
-      <EuiSkeletonText lines={3} />
-    </EuiPanel>
+  const connectAgentPanel = (
+    <ConnectAgentPanel
+      prompt={onboardingPrompt}
+      // Unknown while the check loads, so the success message doesn't pop in and get read out.
+      hasMemory={
+        agentConnection.status === 'loading' ? undefined : agentConnection.status === 'connected'
+      }
+    />
   );
 
   // Shows the connect agent panel instead of empty widgets.
@@ -396,15 +375,7 @@ export const AiIndexDetailPage = () => {
       {aiIndex && (
         <FailedAutomationRunsCallout aiIndexId={aiIndex.id} workflowIds={visibleWorkflowIds} />
       )}
-      {agentConnection.status === 'loading' ? (
-        lowerOverviewLoading
-      ) : (
-        <ConnectAgentPanel
-          aiIndexId={resolvedAiIndexId}
-          prompt={onboardingPrompt}
-          connection={agentConnection.status}
-        />
-      )}
+      {connectAgentPanel}
     </>
   );
 
@@ -437,47 +408,35 @@ export const AiIndexDetailPage = () => {
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="l" />
-      {/* Below the sections that are always there, so it does not push them down when it shows.
-          The rest waits for the memory check too: the panel then never pops in above it. */}
-      {agentConnection.status === 'loading' ? (
-        lowerOverviewLoading
-      ) : (
+      {showOnboardingPanel && (
         <>
-          {showOnboardingPanel && (
-            <>
-              <ConnectAgentPanel
-                aiIndexId={resolvedAiIndexId}
-                prompt={onboardingPrompt}
-                connection={agentConnection.status}
-              />
-              <EuiSpacer size="l" />
-            </>
-          )}
-          {aiIndex && !isManaged && (
-            <FailedAutomationRunsCallout aiIndexId={aiIndex.id} workflowIds={visibleWorkflowIds} />
-          )}
-          <AutomationsSection
-            isLoading={isLoading}
-            aiIndex={aiIndex}
-            aiIndexId={resolvedAiIndexId}
-            onSaved={refetch}
-            isUnlocked={showAutomationsPanel}
-            headerAction={
-              hideEditControls ? undefined : <ManageAutomationsLink aiIndexId={resolvedAiIndexId} />
-            }
-          />
-          {showAutomationsPanel && (
-            <>
-              <EuiSpacer size="l" />
-              <SpendPanel aiIndexId={aiIndex?.id} />
-            </>
-          )}
-          {aiIndex && !isManaged && (
-            <>
-              <EuiSpacer size="l" />
-              <LearnMorePanel />
-            </>
-          )}
+          {connectAgentPanel}
+          <EuiSpacer size="l" />
+        </>
+      )}
+      {aiIndex && !isManaged && (
+        <FailedAutomationRunsCallout aiIndexId={aiIndex.id} workflowIds={visibleWorkflowIds} />
+      )}
+      <AutomationsSection
+        isLoading={isLoading}
+        aiIndex={aiIndex}
+        aiIndexId={resolvedAiIndexId}
+        onSaved={refetch}
+        isUnlocked={showAutomationsPanel}
+        headerAction={
+          hideEditControls ? undefined : <ManageAutomationsLink aiIndexId={resolvedAiIndexId} />
+        }
+      />
+      {showAutomationsPanel && (
+        <>
+          <EuiSpacer size="l" />
+          <SpendPanel aiIndexId={aiIndex?.id} />
+        </>
+      )}
+      {aiIndex && !isManaged && (
+        <>
+          <EuiSpacer size="l" />
+          <LearnMorePanel />
         </>
       )}
     </>

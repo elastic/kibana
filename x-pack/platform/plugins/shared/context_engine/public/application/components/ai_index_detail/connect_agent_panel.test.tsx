@@ -12,50 +12,73 @@ import React from 'react';
 import { ConnectAgentPanel } from './connect_agent_panel';
 
 const SAMPLE_PROMPT = '# Connect to my AI index\n\nUse these APIs...';
+const OWN_AGENT_TEXT = /It connects the agent you are building to this AI index/;
+const CODING_AGENT_TEXT =
+  /Paste this prompt into Claude Code, Cursor, Codex or another coding agent/;
 
-// The copy is remembered per AI index for the whole page, so each test uses its own index.
-let testAiIndexCount = 0;
-const nextAiIndexId = () => `ai-index-${++testAiIndexCount}`;
+const withProviders = (ui: React.ReactElement) => (
+  <I18nProvider>
+    <EuiProvider>{ui}</EuiProvider>
+  </I18nProvider>
+);
 
-const renderWithProviders = (ui: React.ReactElement) =>
-  render(
-    <I18nProvider>
-      <EuiProvider>{ui}</EuiProvider>
-    </I18nProvider>
-  );
+const renderWithProviders = (ui: React.ReactElement) => render(withProviders(ui));
 
 describe('ConnectAgentPanel', () => {
   beforeAll(() => {
     document.execCommand = jest.fn(() => true);
   });
 
-  it('renders the title and description', () => {
-    const aiIndexId = nextAiIndexId();
-    renderWithProviders(
-      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="off" />
-    );
+  it('renders the title in the standalone panel', () => {
+    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} />);
 
-    expect(screen.getByText('Connect your coding agent')).toBeInTheDocument();
-    expect(
-      screen.getByText(/Paste this prompt into Claude Code, Cursor, Codex, or another coding agent/)
-    ).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Connect your agent' })).toBeInTheDocument();
+  });
+
+  it('renders both tabs with the own agent tab selected first', () => {
+    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} />);
+
+    const ownAgentTab = screen.getByTestId('contextOnboardingAgentTab-ownAgent');
+    const codingAgentTab = screen.getByTestId('contextOnboardingAgentTab-codingAgent');
+    expect(ownAgentTab).toHaveTextContent('Your own agent');
+    expect(codingAgentTab).toHaveTextContent('Coding agent');
+    expect(ownAgentTab).toHaveAttribute('aria-selected', 'true');
+    expect(codingAgentTab).toHaveAttribute('aria-selected', 'false');
+  });
+
+  it('describes the own agent tab without naming coding tools', () => {
+    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} />);
+
+    expect(screen.getByText(OWN_AGENT_TEXT)).toBeInTheDocument();
+    expect(screen.queryByText(/Claude Code/)).not.toBeInTheDocument();
   });
 
   it('renders the prompt in the code block', () => {
-    const aiIndexId = nextAiIndexId();
-    renderWithProviders(
-      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="off" />
-    );
+    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} />);
 
     const codeBlock = screen.getByTestId('contextOnboardingPromptCodeBlock');
     expect(codeBlock.textContent ?? '').toBe(SAMPLE_PROMPT);
   });
 
-  it('copies the prompt and shows EuiCopy feedback when the copy button is clicked', () => {
-    const aiIndexId = nextAiIndexId();
-    renderWithProviders(
-      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="off" />
+  it('switches the description on tab click and keeps the prompt', () => {
+    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} />);
+
+    fireEvent.click(screen.getByTestId('contextOnboardingAgentTab-codingAgent'));
+
+    expect(screen.getByTestId('contextOnboardingAgentTab-codingAgent')).toHaveAttribute(
+      'aria-selected',
+      'true'
     );
+    expect(screen.getByText(CODING_AGENT_TEXT)).toBeInTheDocument();
+    expect(screen.queryByText(OWN_AGENT_TEXT)).not.toBeInTheDocument();
+    expect(screen.getByTestId('contextOnboardingPromptCodeBlock').textContent ?? '').toBe(
+      SAMPLE_PROMPT
+    );
+    expect(screen.getByTestId('contextOnboardingCopyPromptButton')).toBeInTheDocument();
+  });
+
+  it('copies the prompt and shows EuiCopy feedback when the copy button is clicked', () => {
+    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} />);
 
     fireEvent.click(screen.getByTestId('contextOnboardingCopyPromptButton'));
 
@@ -65,136 +88,39 @@ describe('ConnectAgentPanel', () => {
     );
   });
 
-  it('keeps the Copy prompt button and shows no waiting state with memory off', () => {
-    const aiIndexId = nextAiIndexId();
-    renderWithProviders(
-      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="off" />
-    );
+  it('tracks tab clicks with the tab id', () => {
+    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} />);
 
-    fireEvent.click(screen.getByTestId('contextOnboardingCopyPromptButton'));
-
-    expect(screen.getByTestId('contextOnboardingCopyPromptButton')).toHaveTextContent(
-      'Copy prompt'
+    const codingAgentTab = screen.getByTestId('contextOnboardingAgentTab-codingAgent');
+    expect(codingAgentTab).toHaveAttribute(
+      'data-ebt-element',
+      'contextEngine.aiIndexDetailPage.onboardingPanel'
     );
-    expect(screen.queryByTestId('contextOnboardingWaitingForAgent')).not.toBeInTheDocument();
+    expect(codingAgentTab).toHaveAttribute('data-ebt-action', 'select_agent_tab');
+    expect(codingAgentTab).toHaveAttribute('data-ebt-detail', 'codingAgent');
+    expect(screen.getByTestId('contextOnboardingAgentTab-ownAgent')).toHaveAttribute(
+      'data-ebt-detail',
+      'ownAgent'
+    );
   });
 
-  it('explains the first memory when it can track the agent', () => {
-    const aiIndexId = nextAiIndexId();
-    renderWithProviders(
-      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="not_connected" />
-    );
+  it('tracks the copy click with the selected tab', () => {
+    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} />);
 
-    expect(
-      screen.getByText(/asks you one thing about this project to save as its first memory/)
-    ).toBeInTheDocument();
+    const copyButton = () => screen.getByTestId('contextOnboardingCopyPromptButton');
+    expect(copyButton()).toHaveAttribute('data-ebt-action', 'copy_prompt');
+    expect(copyButton()).toHaveAttribute('data-ebt-detail', 'ownAgent');
+
+    fireEvent.click(screen.getByTestId('contextOnboardingAgentTab-codingAgent'));
+
+    expect(copyButton()).toHaveAttribute('data-ebt-detail', 'codingAgent');
   });
 
-  it('waits for the agent after the copy, and offers to copy again', () => {
-    const aiIndexId = nextAiIndexId();
-    renderWithProviders(
-      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="not_connected" />
-    );
-
-    expect(screen.queryByTestId('contextOnboardingWaitingForAgent')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('contextOnboardingCopyPromptButton'));
-
-    expect(screen.getByTestId('contextOnboardingWaitingForAgent')).toHaveTextContent(
-      'Waiting for your agent to save its first memory'
-    );
-    expect(screen.getByTestId('contextOnboardingCopyPromptButton')).toHaveTextContent('Copy again');
-  });
-
-  it('shows the agent as connected instead of the prompt', () => {
-    const aiIndexId = nextAiIndexId();
-    const { rerender } = renderWithProviders(
-      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="not_connected" />
-    );
-    fireEvent.click(screen.getByTestId('contextOnboardingCopyPromptButton'));
-
-    rerender(
-      <I18nProvider>
-        <EuiProvider>
-          <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="connected" />
-        </EuiProvider>
-      </I18nProvider>
-    );
-
-    expect(screen.getByTestId('contextOnboardingAgentConnected')).toHaveTextContent(
-      'Coding agent is connected'
-    );
-    expect(screen.getByTestId('contextOnboardingAgentConnected')).toHaveTextContent(
-      'First memory saved.'
-    );
-    expect(screen.queryByTestId('contextOnboardingWaitingForAgent')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('contextOnboardingPromptCodeBlock')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('contextOnboardingCopyPromptButton')).not.toBeInTheDocument();
-  });
-
-  describe('screen reader announcement', () => {
-    it('reads out the connection when it happens while the panel is open', async () => {
-      const aiIndexId = nextAiIndexId();
-      const { rerender } = renderWithProviders(
-        <ConnectAgentPanel
-          aiIndexId={aiIndexId}
-          prompt={SAMPLE_PROMPT}
-          connection="not_connected"
-        />
-      );
-
-      rerender(
-        <I18nProvider>
-          <EuiProvider>
-            <ConnectAgentPanel
-              aiIndexId={aiIndexId}
-              prompt={SAMPLE_PROMPT}
-              connection="connected"
-            />
-          </EuiProvider>
-        </I18nProvider>
-      );
-
-      // The callout's live announcer fills in its text after a short delay.
-      await waitFor(() =>
-        expect(screen.getByRole('status')).toHaveTextContent('Coding agent is connected')
-      );
-    });
-
-    it('does not read out an agent that was connected before the visit', () => {
-      const aiIndexId = nextAiIndexId();
-      renderWithProviders(
-        <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="connected" />
-      );
-
-      expect(screen.getByTestId('contextOnboardingAgentConnected')).toBeInTheDocument();
-      expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    });
-  });
-
-  it('shows only the prompt and the copy button when embedded', () => {
-    const aiIndexId = nextAiIndexId();
+  it('tracks tabs and the copy click with the EBT element it is given', () => {
     renderWithProviders(
       <ConnectAgentPanel
-        aiIndexId={aiIndexId}
         prompt={SAMPLE_PROMPT}
-        connection="not_connected"
-        variant="embedded"
-      />
-    );
-
-    expect(screen.queryByText('Connect your coding agent')).not.toBeInTheDocument();
-    expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).toBeInTheDocument();
-    expect(screen.getByTestId('contextOnboardingCopyPromptButton')).toBeInTheDocument();
-  });
-
-  it('tracks the copy click with the EBT element it is given', () => {
-    const aiIndexId = nextAiIndexId();
-    renderWithProviders(
-      <ConnectAgentPanel
-        aiIndexId={aiIndexId}
-        prompt={SAMPLE_PROMPT}
-        connection="not_connected"
+        hasMemory={false}
         ebtElement="contextEngine.aiIndexDetailPage.setupWizard"
       />
     );
@@ -203,51 +129,94 @@ describe('ConnectAgentPanel', () => {
       'data-ebt-element',
       'contextEngine.aiIndexDetailPage.setupWizard'
     );
-  });
-
-  it('moves keyboard focus to the connected message when the copy button goes away', () => {
-    const aiIndexId = nextAiIndexId();
-    const { rerender } = renderWithProviders(
-      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="not_connected" />
-    );
-    const copyButton = screen.getByTestId('contextOnboardingCopyPromptButton');
-    copyButton.focus();
-    fireEvent.click(copyButton);
-
-    rerender(
-      <I18nProvider>
-        <EuiProvider>
-          <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="connected" />
-        </EuiProvider>
-      </I18nProvider>
-    );
-
-    expect(document.activeElement).toContainElement(
-      screen.getByTestId('contextOnboardingAgentConnected')
+    expect(screen.getByTestId('contextOnboardingAgentTab-ownAgent')).toHaveAttribute(
+      'data-ebt-element',
+      'contextEngine.aiIndexDetailPage.setupWizard'
     );
   });
 
-  it('does not move focus when the agent was connected before any copy', () => {
-    const aiIndexId = nextAiIndexId();
+  it('shows no success message without a memory', () => {
+    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} />);
+
+    expect(screen.queryByTestId('contextOnboardingMemoryReceived')).not.toBeInTheDocument();
+  });
+
+  it('shows the success message with a memory and keeps the prompt', () => {
+    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory />);
+
+    expect(screen.getByTestId('contextOnboardingMemoryReceived')).toHaveTextContent(
+      'We received your first memory'
+    );
+    expect(screen.getByTestId('contextOnboardingAgentTabs')).toBeInTheDocument();
+    expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).toBeInTheDocument();
+    expect(screen.getByTestId('contextOnboardingCopyPromptButton')).toBeInTheDocument();
+  });
+
+  it('links each tab to the content it shows', () => {
+    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} />);
+
+    const panel = screen.getByRole('tabpanel');
+    expect(panel).toHaveAccessibleName('Your own agent');
+    for (const tab of screen.getAllByRole('tab')) {
+      expect(tab).toHaveAttribute('aria-controls', panel.id);
+    }
+
+    fireEvent.click(screen.getByTestId('contextOnboardingAgentTab-codingAgent'));
+
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Coding agent');
+  });
+
+  it('keeps the success message on both tabs', () => {
+    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory />);
+
+    fireEvent.click(screen.getByTestId('contextOnboardingAgentTab-codingAgent'));
+
+    expect(screen.getByTestId('contextOnboardingMemoryReceived')).toBeInTheDocument();
+  });
+
+  describe('screen reader announcement', () => {
+    it('reads out the memory when it arrives while the panel is open', async () => {
+      const { rerender } = renderWithProviders(
+        <ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} />
+      );
+
+      rerender(withProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory />));
+
+      // The callout's live announcer fills in its text after a short delay.
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('We received your first memory')
+      );
+    });
+
+    it('does not read out a memory found when the check finishes loading', () => {
+      const { rerender } = renderWithProviders(
+        <ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={undefined} />
+      );
+      expect(screen.queryByTestId('contextOnboardingMemoryReceived')).not.toBeInTheDocument();
+
+      rerender(withProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory />));
+
+      expect(screen.getByTestId('contextOnboardingMemoryReceived')).toBeInTheDocument();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+
+    it('does not read out a memory that was there before the visit', () => {
+      renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory />);
+
+      expect(screen.getByTestId('contextOnboardingMemoryReceived')).toBeInTheDocument();
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+  });
+
+  it('shows the tabs, the prompt and the copy button without a title when embedded', () => {
     renderWithProviders(
-      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="connected" />
+      <ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} variant="embedded" />
     );
 
-    expect(document.activeElement).toBe(document.body);
-  });
-
-  it('keeps waiting after the panel is shown again, like after Skip and Back', () => {
-    const aiIndexId = nextAiIndexId();
-    const { unmount } = renderWithProviders(
-      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="not_connected" />
-    );
-    fireEvent.click(screen.getByTestId('contextOnboardingCopyPromptButton'));
-    unmount();
-
-    renderWithProviders(
-      <ConnectAgentPanel aiIndexId={aiIndexId} prompt={SAMPLE_PROMPT} connection="not_connected" />
-    );
-
-    expect(screen.getByTestId('contextOnboardingWaitingForAgent')).toBeInTheDocument();
+    expect(screen.queryByRole('heading')).not.toBeInTheDocument();
+    expect(screen.queryByText('Connect your agent')).not.toBeInTheDocument();
+    expect(screen.getByTestId('contextOnboardingAgentTabs')).toBeInTheDocument();
+    expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).toBeInTheDocument();
+    expect(screen.getByTestId('contextOnboardingCopyPromptButton')).toBeInTheDocument();
   });
 });

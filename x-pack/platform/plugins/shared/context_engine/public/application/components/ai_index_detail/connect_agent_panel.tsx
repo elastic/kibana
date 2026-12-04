@@ -11,79 +11,133 @@ import {
   EuiCopy,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiLoadingSpinner,
   EuiPanel,
   EuiSpacer,
+  EuiTab,
+  EuiTabs,
   EuiText,
   EuiTitle,
+  useGeneratedHtmlId,
 } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
-import { KbnSuccessCallout } from '@kbn/ui-callout';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import React, { useEffect, useRef, useState } from 'react';
+import { KbnSuccessCallout } from '@kbn/ui-callout';
+import React, { useState } from 'react';
 import { CONTEXT_ENGINE_UI_EBT } from '../../../../common/telemetry';
-import type { AgentConnectionStatus } from '../../hooks/use_agent_connection';
-import { useCopiedPrompt } from '../../hooks/use_copied_prompt';
 
-interface ConnectAgentPanelProps {
-  /** The copy is remembered per AI index, so every panel of the index shows the wait. */
-  aiIndexId: string;
-  prompt: string;
-  /** `off`: the panel can't tell when an agent connects, so it never waits for one. */
-  connection: AgentConnectionStatus;
-  /** `standalone`: own bordered panel with a title. `embedded`: body only, for the setup wizard. */
-  variant?: 'standalone' | 'embedded';
-  /** EBT element of the place that shows the panel. */
-  ebtElement?: string;
+type ConnectAgentTabId = 'ownAgent' | 'codingAgent';
+
+interface ConnectAgentTab {
+  id: ConnectAgentTabId;
+  label: string;
+  description: string;
 }
+
+// Both tabs copy the same prompt for now. Each kind of agent gets its own prompt later.
+const tabs: readonly ConnectAgentTab[] = [
+  {
+    id: 'ownAgent',
+    label: i18n.translate('xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.ownAgentTab', {
+      defaultMessage: 'Your own agent',
+    }),
+    description: i18n.translate(
+      'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.ownAgentDescription',
+      {
+        defaultMessage:
+          'Paste this prompt into your coding agent. It connects the agent you are building to this AI index.',
+      }
+    ),
+  },
+  {
+    id: 'codingAgent',
+    label: i18n.translate(
+      'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.codingAgentTab',
+      { defaultMessage: 'Coding agent' }
+    ),
+    description: i18n.translate(
+      'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.codingAgentDescription',
+      {
+        defaultMessage:
+          'Paste this prompt into Claude Code, Cursor, Codex or another coding agent, so it uses this AI index while it works.',
+      }
+    ),
+  },
+];
+
+const tabsLabel = i18n.translate(
+  'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.tabsLabel',
+  { defaultMessage: 'Kind of agent' }
+);
 
 const copyPromptCopiedMessage = i18n.translate(
   'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.copyPromptSuccessToast',
   { defaultMessage: 'Prompt copied to clipboard' }
 );
 
-const waitingText = i18n.translate(
-  'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.waiting',
-  { defaultMessage: 'Waiting for your agent to save its first memory' }
+const memoryReceivedTitle = i18n.translate(
+  'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.memoryReceivedTitle',
+  { defaultMessage: 'We received your first memory' }
 );
 
-const connectedTitle = i18n.translate(
-  'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.connectedTitle',
-  { defaultMessage: 'Coding agent is connected' }
+const memoryReceivedText = i18n.translate(
+  'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.memoryReceivedText',
+  { defaultMessage: 'Memories become knowledge documents at the next dreaming run.' }
 );
 
-const connectedDescription = i18n.translate(
-  'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.connectedDescription',
-  { defaultMessage: 'First memory saved.' }
-);
+interface ConnectAgentPanelProps {
+  prompt: string;
+  /** The user's agent saved a memory for this AI index, from any tab. Undefined while it loads. */
+  hasMemory: boolean | undefined;
+  /** `standalone`: own bordered panel with a title. `embedded`: body only, for the setup wizard. */
+  variant?: 'standalone' | 'embedded';
+  /** EBT element of the place that shows the panel. */
+  ebtElement?: string;
+}
 
-/** Paste-in prompt for a coding agent, and whether the agent has connected yet. */
+/** Ways to connect an agent to an AI index, one tab per kind of agent. */
 export const ConnectAgentPanel = ({
-  aiIndexId,
   prompt,
-  connection,
+  hasMemory,
   variant = 'standalone',
   ebtElement = CONTEXT_ENGINE_UI_EBT.element.aiIndexDetailPageOnboardingPanel,
 }: ConnectAgentPanelProps) => {
-  const { hasCopied, markCopied } = useCopiedPrompt(aiIndexId);
-  const isConnected = connection === 'connected';
-  // After the copy the user has nothing more to do here, so the panel says what it waits for.
-  const isWaiting = connection !== 'off' && !isConnected && hasCopied;
-  const connectedRef = useRef<HTMLDivElement>(null);
-  // Read out only when the agent connects while the panel is open, not on every visit.
-  const [hasSeenNotConnected, setHasSeenNotConnected] = useState(false);
-  if (!hasSeenNotConnected && (connection === 'not_connected' || connection === 'unknown')) {
-    setHasSeenNotConnected(true);
+  const [selectedTabId, setSelectedTabId] = useState<ConnectAgentTabId>(tabs[0].id);
+  const selectedTab = tabs.find(({ id }) => id === selectedTabId) ?? tabs[0];
+  const tabPanelId = useGeneratedHtmlId({ prefix: 'contextOnboardingAgentTabPanel' });
+  // Read out only when the memory arrives while the panel is open, not on every visit.
+  const [hasSeenNoMemory, setHasSeenNoMemory] = useState(hasMemory === false);
+  if (!hasSeenNoMemory && hasMemory === false) {
+    setHasSeenNoMemory(true);
   }
 
-  // The copy button the keyboard user was on is gone now, so focus moves to the news.
-  useEffect(() => {
-    if (isConnected && hasCopied && document.activeElement === document.body) {
-      // No scroll: a mouse user who scrolled away while waiting stays where they are.
-      connectedRef.current?.focus({ preventScroll: true });
-    }
-  }, [isConnected, hasCopied]);
+  const tabsBar = (
+    <EuiTabs size="s" aria-label={tabsLabel} data-test-subj="contextOnboardingAgentTabs">
+      {tabs.map(({ id, label }) => (
+        <EuiTab
+          key={id}
+          id={`${tabPanelId}-${id}`}
+          isSelected={id === selectedTabId}
+          aria-controls={tabPanelId}
+          onClick={() => setSelectedTabId(id)}
+          data-test-subj={`contextOnboardingAgentTab-${id}`}
+          {...getEbtProps({
+            element: ebtElement,
+            action: CONTEXT_ENGINE_UI_EBT.action.onboarding.SELECT_AGENT_TAB,
+            detail: id,
+          })}
+        >
+          {label}
+        </EuiTab>
+      ))}
+    </EuiTabs>
+  );
+
+  const tabDescription = (
+    <EuiText size="s" color="subdued">
+      <p>{selectedTab.description}</p>
+    </EuiText>
+  );
 
   const copyButton = (
     <EuiCopy textToCopy={prompt} afterMessage={copyPromptCopiedMessage}>
@@ -91,30 +145,21 @@ export const ConnectAgentPanel = ({
         <EuiButton
           size="s"
           // In the wizard the footer button is the main action.
-          fill={variant === 'standalone' && !isWaiting}
+          fill={variant === 'standalone'}
           color="primary"
           iconType="copy"
-          onClick={() => {
-            markCopied();
-            copy();
-          }}
+          onClick={copy}
           data-test-subj="contextOnboardingCopyPromptButton"
           {...getEbtProps({
             element: ebtElement,
             action: CONTEXT_ENGINE_UI_EBT.action.onboarding.COPY_PROMPT,
+            detail: selectedTabId,
           })}
         >
-          {isWaiting ? (
-            <FormattedMessage
-              id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.copyAgainButton"
-              defaultMessage="Copy again"
-            />
-          ) : (
-            <FormattedMessage
-              id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.copyPromptButton"
-              defaultMessage="Copy prompt"
-            />
-          )}
+          <FormattedMessage
+            id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.copyPromptButton"
+            defaultMessage="Copy prompt"
+          />
         </EuiButton>
       )}
     </EuiCopy>
@@ -135,97 +180,64 @@ export const ConnectAgentPanel = ({
     </EuiPanel>
   );
 
-  // The live region is always rendered, so screen readers hear when the wait starts. The callout
-  // announces itself.
-  const connectionStatus = (
+  // Outside the tabs: a memory from any kind of agent counts.
+  const memoryReceived = hasMemory && (
     <>
-      <div aria-live="polite">
-        {isWaiting && (
-          <>
-            <EuiSpacer size="m" />
-            <EuiFlexGroup
-              gutterSize="s"
-              alignItems="center"
-              responsive={false}
-              data-test-subj="contextOnboardingWaitingForAgent"
-            >
-              <EuiFlexItem grow={false}>
-                <EuiLoadingSpinner size="m" />
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiText size="s" color="subdued">
-                  <p>{waitingText}</p>
-                </EuiText>
-              </EuiFlexItem>
-            </EuiFlexGroup>
-          </>
-        )}
-      </div>
-      {isConnected && (
-        <div ref={connectedRef} tabIndex={-1}>
-          <KbnSuccessCallout
-            announceOnMount={hasSeenNotConnected}
-            title={connectedTitle}
-            text={<p>{connectedDescription}</p>}
-            data-test-subj="contextOnboardingAgentConnected"
-          />
-        </div>
-      )}
+      <EuiSpacer size="m" />
+      <KbnSuccessCallout
+        size="s"
+        announceOnMount={hasSeenNoMemory}
+        title={memoryReceivedTitle}
+        text={<p>{memoryReceivedText}</p>}
+        data-test-subj="contextOnboardingMemoryReceived"
+      />
     </>
   );
+
+  const tabPanelProps = {
+    role: 'tabpanel',
+    id: tabPanelId,
+    'aria-labelledby': `${tabPanelId}-${selectedTabId}`,
+  };
 
   if (variant === 'embedded') {
     return (
       <div data-test-subj="contextOnboardingConnectAgentPanel">
-        {!isConnected && (
-          <>
-            {promptBlock}
-            <EuiSpacer size="m" />
-            {copyButton}
-          </>
-        )}
-        {connectionStatus}
+        {tabsBar}
+        <EuiSpacer size="m" />
+        <div {...tabPanelProps}>
+          {tabDescription}
+          <EuiSpacer size="s" />
+          {promptBlock}
+          <EuiSpacer size="m" />
+          {copyButton}
+        </div>
+        {memoryReceived}
       </div>
     );
   }
 
   return (
     <EuiPanel hasBorder paddingSize="l" data-test-subj="contextOnboardingConnectAgentPanel">
-      <EuiFlexGroup gutterSize="xl" responsive wrap alignItems="center">
+      <EuiTitle size="xs">
+        <h2>
+          <FormattedMessage
+            id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.title"
+            defaultMessage="Connect your agent"
+          />
+        </h2>
+      </EuiTitle>
+      <EuiSpacer size="s" />
+      {tabsBar}
+      <EuiSpacer size="m" />
+      <EuiFlexGroup {...tabPanelProps} gutterSize="xl" responsive wrap alignItems="flexStart">
         <EuiFlexItem grow={3}>
-          <EuiTitle size="xs">
-            <h2>
-              <FormattedMessage
-                id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.title"
-                defaultMessage="Connect your coding agent"
-              />
-            </h2>
-          </EuiTitle>
-          <EuiSpacer size="s" />
-          {!isConnected && (
-            <>
-              <EuiText size="s" color="subdued">
-                <p>
-                  {connection === 'off' ? (
-                    <FormattedMessage
-                      id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.description"
-                      defaultMessage="Paste this prompt into Claude Code, Cursor, Codex, or another coding agent. It explains this AI index, the APIs your agent can call, and how to start storing memories and knowledge documents."
-                    />
-                  ) : (
-                    <FormattedMessage
-                      id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.descriptionWithFirstMemory"
-                      defaultMessage="Paste this prompt into Claude Code, Cursor, Codex, or another coding agent. It explains this AI index and its APIs, and asks you one thing about this project to save as its first memory. The agent shows as connected when its first memory arrives."
-                    />
-                  )}
-                </p>
-              </EuiText>
-              <EuiSpacer size="m" />
-              {copyButton}
-            </>
-          )}
-          {connectionStatus}
+          {tabDescription}
+          <EuiSpacer size="m" />
+          {copyButton}
+          {memoryReceived}
         </EuiFlexItem>
-        {!isConnected && <EuiFlexItem grow={5}>{promptBlock}</EuiFlexItem>}
+        <EuiFlexItem grow={5}>{promptBlock}</EuiFlexItem>
       </EuiFlexGroup>
     </EuiPanel>
   );

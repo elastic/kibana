@@ -87,11 +87,17 @@ describe('sourcesStep', () => {
     );
   });
 
-  it('offers Skip until a source is picked, then Continue adds the picked sources', async () => {
+  it('Continue saves nothing until a source is picked', () => {
+    const { layout } = renderStep();
+
+    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+
+    expect(layout.onContinue).toHaveBeenCalledWith(undefined);
+  });
+
+  it('Continue adds the picked sources', async () => {
     const aiIndex = { ...testAiIndex, sources: [savedSource] };
     const { layout } = renderStep({ aiIndex });
-
-    expect(screen.getByTestId('contextSetupWizardSkip')).toBeInTheDocument();
 
     pickSources([pendingSource]);
     fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
@@ -101,12 +107,13 @@ describe('sourcesStep', () => {
     expect(mockSaveSources).toHaveBeenCalledWith(aiIndex, [savedSource, pendingSource]);
   });
 
-  it('offers Skip again when the picked sources are cleared', () => {
-    renderStep();
+  it('Continue saves nothing again when the picked sources are cleared', () => {
+    const { layout } = renderStep();
 
     pickSources([pendingSource]);
     pickSources([]);
+    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
 
-    expect(screen.getByTestId('contextSetupWizardSkip')).toBeInTheDocument();
+    expect(layout.onContinue).toHaveBeenCalledWith(undefined);
   });
 });

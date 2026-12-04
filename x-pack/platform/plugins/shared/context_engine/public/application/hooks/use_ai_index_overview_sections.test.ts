@@ -25,7 +25,6 @@ const baseParams = {
   isLoading: false,
   hasKnowledgeIndicators: false,
   isKnowledgeIndicatorsLoading: false,
-  agentConnection: { status: 'off', isNewlyConnected: false } as const,
 };
 
 describe('useAiIndexOverviewSections', () => {
@@ -107,112 +106,39 @@ describe('useAiIndexOverviewSections', () => {
     expect(result.current.hideEditControls).toBe(true);
   });
 
-  describe('with memory on', () => {
-    it('keeps the connect panel until an agent connects, also with knowledge documents', () => {
-      const { result } = renderHook(() =>
-        useAiIndexOverviewSections({
-          ...baseParams,
-          hasKnowledgeIndicators: true,
-          agentConnection: { status: 'not_connected', isNewlyConnected: false },
-        })
-      );
+  it('shows the connect panel on the full Overview', () => {
+    const { result } = renderHook(() =>
+      useAiIndexOverviewSections({ ...baseParams, hasKnowledgeIndicators: true })
+    );
 
-      expect(result.current.showOnboardingPanel).toBe(true);
-    });
+    expect(result.current.showOnboardingPanel).toBe(true);
+  });
 
-    it('keeps the connect panel right after the agent connects', () => {
-      const { result } = renderHook(() =>
-        useAiIndexOverviewSections({
-          ...baseParams,
-          hasKnowledgeIndicators: true,
-          agentConnection: { status: 'connected', isNewlyConnected: true },
-        })
-      );
+  it('shows the connect panel while the knowledge indicators summary is still loading', () => {
+    const { result } = renderHook(() =>
+      useAiIndexOverviewSections({ ...baseParams, isKnowledgeIndicatorsLoading: true })
+    );
 
-      expect(result.current.showOnboardingPanel).toBe(true);
-    });
+    expect(result.current.showOnboardingPanel).toBe(true);
+  });
 
-    it('hides the connect panel when an agent was connected before the page opened', () => {
-      const { result } = renderHook(() =>
-        useAiIndexOverviewSections({
-          ...baseParams,
-          hasKnowledgeIndicators: true,
-          agentConnection: { status: 'connected', isNewlyConnected: false },
-        })
-      );
+  it('hides the connect panel while the AI index loads', () => {
+    const { result } = renderHook(() =>
+      useAiIndexOverviewSections({ ...baseParams, aiIndex: undefined, isLoading: true })
+    );
 
-      expect(result.current.showOnboardingPanel).toBe(false);
-    });
+    expect(result.current.showOnboardingPanel).toBe(false);
+  });
 
-    it('hides the connect panel while the memory check loads, so it does not pop in later', () => {
-      const { result } = renderHook(() =>
-        useAiIndexOverviewSections({
-          ...baseParams,
-          hasKnowledgeIndicators: true,
-          agentConnection: { status: 'loading', isNewlyConnected: false },
-        })
-      );
+  it('hides the connect panel for a managed AI index with knowledge documents', () => {
+    const { result } = renderHook(() =>
+      useAiIndexOverviewSections({
+        ...baseParams,
+        aiIndex: { ...baseIndex, managed: true },
+        hasKnowledgeIndicators: true,
+      })
+    );
 
-      expect(result.current.showOnboardingPanel).toBe(false);
-    });
-
-    it('hides the connect panel when the memory check failed', () => {
-      const { result } = renderHook(() =>
-        useAiIndexOverviewSections({
-          ...baseParams,
-          hasKnowledgeIndicators: true,
-          agentConnection: { status: 'unknown', isNewlyConnected: false },
-        })
-      );
-
-      expect(result.current.showOnboardingPanel).toBe(false);
-    });
-
-    it('leaves the connect panel to the no docs Overview when the AI index is empty', () => {
-      const { result } = renderHook(() =>
-        useAiIndexOverviewSections({
-          ...baseParams,
-          agentConnection: { status: 'not_connected', isNewlyConnected: false },
-        })
-      );
-
-      expect(result.current.showNoDocsOverview).toBe(true);
-      expect(result.current.showOnboardingPanel).toBe(false);
-    });
-
-    it('shows the full Overview without the connect panel when an agent is connected and the AI index is empty', () => {
-      const { result } = renderHook(() =>
-        useAiIndexOverviewSections({
-          ...baseParams,
-          agentConnection: { status: 'connected', isNewlyConnected: false },
-        })
-      );
-
-      expect(result.current.showNoDocsOverview).toBe(false);
-      expect(result.current.showOnboardingPanel).toBe(false);
-    });
-
-    it('moves to the full Overview with the connected panel when the agent connects on an empty AI index', () => {
-      const { result } = renderHook(() =>
-        useAiIndexOverviewSections({
-          ...baseParams,
-          agentConnection: { status: 'connected', isNewlyConnected: true },
-        })
-      );
-
-      expect(result.current.showNoDocsOverview).toBe(false);
-      expect(result.current.showOnboardingPanel).toBe(true);
-    });
-
-    it('keeps the no docs Overview while the memory check loads on an empty AI index', () => {
-      const { result } = renderHook(() =>
-        useAiIndexOverviewSections({
-          ...baseParams,
-          agentConnection: { status: 'loading', isNewlyConnected: false },
-        })
-      );
-
-      expect(result.current.showNoDocsOverview).toBe(true);
-    });
+    expect(result.current.showOnboardingPanel).toBe(false);
   });
 });

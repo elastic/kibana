@@ -104,7 +104,6 @@ describe('useAgentConnection', () => {
     useSessionMemoryExists.mockReturnValue(existsResult({ exists: true }));
     expect(renderAgentConnection().result.current).toEqual({
       status: 'connected',
-      isNewlyConnected: false,
       refetch: mockRefetch,
     });
   });
@@ -125,26 +124,17 @@ describe('useAgentConnection', () => {
     expect(renderAgentConnection().result.current.status).toBe('connected');
   });
 
-  it('is newly connected when the first memory arrives while open', () => {
+  it('starts fresh for another AI index when its check fails', () => {
     const { result, rerender } = renderAgentConnection();
-    expect(result.current.isNewlyConnected).toBe(false);
+    expect(result.current.status).toBe('not_connected');
 
-    useSessionMemoryExists.mockReturnValue(existsResult({ exists: true }));
-    rerender({ aiIndexId: 'my-ai-index', aiIndex, isMemoryEnabled: true });
-
-    expect(result.current).toMatchObject({ status: 'connected', isNewlyConnected: true });
-  });
-
-  it('is not newly connected for another AI index', () => {
-    const { result, rerender } = renderAgentConnection();
-
-    useSessionMemoryExists.mockReturnValue(existsResult({ exists: true }));
+    useSessionMemoryExists.mockReturnValue(existsResult({ isError: true }));
     rerender({
       aiIndexId: 'other-ai-index',
       aiIndex: { ...aiIndex, id: 'other-ai-index' },
       isMemoryEnabled: true,
     });
 
-    expect(result.current.isNewlyConnected).toBe(false);
+    expect(result.current.status).toBe('unknown');
   });
 });

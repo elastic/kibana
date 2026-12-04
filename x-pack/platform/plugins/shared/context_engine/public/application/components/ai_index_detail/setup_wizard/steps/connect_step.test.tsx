@@ -23,6 +23,16 @@ const renderStep = ({ isDone = false } = {}) => {
   return { layout };
 };
 
+const expectContinueOnly = (layout: ReturnType<typeof renderStep>['layout']) => {
+  expect(screen.queryByTestId('contextSetupWizardSkip')).not.toBeInTheDocument();
+  const continueButton = screen.getByTestId('contextSetupWizardContinue');
+  expect(continueButton).toHaveTextContent('Continue');
+
+  fireEvent.click(continueButton);
+
+  expect(layout.onContinue).toHaveBeenCalledWith(undefined);
+};
+
 describe('connectStep content', () => {
   beforeAll(() => {
     document.execCommand = jest.fn(() => true);
@@ -33,52 +43,64 @@ describe('connectStep content', () => {
     useMemoryEnabled.mockReturnValue(true);
   });
 
-  it('shows the prompt for this AI index with the memory setup step, and Skip', () => {
+  it('shows the prompt for this AI index with the memory setup step', () => {
     renderStep();
 
     const codeBlock = screen.getByTestId('contextOnboardingPromptCodeBlock');
     expect(codeBlock).toHaveTextContent('"my-ai-index" AI index');
     expect(codeBlock).toHaveTextContent('ask the user for one thing about this project');
-    expect(screen.getByTestId('contextSetupWizardSkip')).toBeInTheDocument();
-    expect(screen.queryByTestId('contextSetupWizardContinue')).not.toBeInTheDocument();
   });
 
-  it('waits for the agent after the copy', () => {
+  it('shows the agent tabs and tracks them as the setup wizard', () => {
     renderStep();
 
-    fireEvent.click(screen.getByTestId('contextOnboardingCopyPromptButton'));
-
-    expect(screen.getByTestId('contextOnboardingWaitingForAgent')).toBeInTheDocument();
+    expect(screen.getByTestId('contextOnboardingAgentTab-ownAgent')).toHaveAttribute(
+      'aria-selected',
+      'true'
+    );
+    expect(screen.getByTestId('contextOnboardingAgentTab-codingAgent')).toHaveAttribute(
+      'data-ebt-element',
+      'contextEngine.aiIndexDetailPage.setupWizard'
+    );
     expect(screen.getByTestId('contextOnboardingCopyPromptButton')).toHaveAttribute(
       'data-ebt-element',
       'contextEngine.aiIndexDetailPage.setupWizard'
     );
   });
 
-  it('shows the agent as connected and offers Continue once the step is done', () => {
-    const { layout } = renderStep({ isDone: true });
+  it('does not name coding tools in the step description', () => {
+    renderStep();
 
-    expect(screen.getByTestId('contextOnboardingAgentConnected')).toBeInTheDocument();
-    expect(screen.queryByTestId('contextOnboardingPromptCodeBlock')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
-
-    expect(layout.onContinue).toHaveBeenCalledWith(undefined);
+    expect(screen.getByTestId('contextSetupWizardPanel-connect')).toHaveTextContent(
+      'Connect the agent you build, or a coding agent.'
+    );
+    expect(connectStep.texts.description).not.toMatch(/Claude Code|Cursor|Codex/);
   });
 
-  it('offers Continue right away with memory off, and never waits', () => {
+  it('offers Continue, not Skip, before the first memory', () => {
+    const { layout } = renderStep();
+
+    expect(screen.queryByTestId('contextOnboardingMemoryReceived')).not.toBeInTheDocument();
+    expectContinueOnly(layout);
+  });
+
+  it('shows the success message and keeps the prompt once the step is done', () => {
+    const { layout } = renderStep({ isDone: true });
+
+    expect(screen.getByTestId('contextOnboardingMemoryReceived')).toHaveTextContent(
+      'We received your first memory'
+    );
+    expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).toBeInTheDocument();
+    expectContinueOnly(layout);
+  });
+
+  it('offers Continue with memory off, and leaves out the memory setup step', () => {
     useMemoryEnabled.mockReturnValue(false);
     const { layout } = renderStep();
 
-    fireEvent.click(screen.getByTestId('contextOnboardingCopyPromptButton'));
-
-    expect(screen.queryByTestId('contextOnboardingWaitingForAgent')).not.toBeInTheDocument();
     expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).not.toHaveTextContent(
       'ask the user for one thing about this project'
     );
-
-    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
-
-    expect(layout.onContinue).toHaveBeenCalledWith(undefined);
+    expectContinueOnly(layout);
   });
 });

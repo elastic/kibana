@@ -8,12 +8,15 @@
 import { renderHook } from '@testing-library/react';
 import type { GetAiIndexResponse } from '../../../common/http_api/ai_indices';
 import { useAiIndexDreaming } from './use_ai_index_dreaming';
+import { useCanWriteContextEngine } from './use_can_write_context_engine';
 import { useSessionMemoryExists } from './use_session_memory_exists';
 import { useSetupWizardProgress } from './use_setup_wizard_progress';
 
 jest.mock('./use_ai_index_dreaming');
 jest.mock('./use_session_memory_exists');
+jest.mock('./use_can_write_context_engine');
 
+const mockUseCanWriteContextEngine = jest.mocked(useCanWriteContextEngine);
 const mockUseAiIndexDreaming = jest.mocked(useAiIndexDreaming);
 const mockUseSessionMemoryExists = jest.mocked(useSessionMemoryExists);
 
@@ -31,6 +34,7 @@ const aiIndex: GetAiIndexResponse = {
 describe('useSetupWizardProgress', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUseCanWriteContextEngine.mockReturnValue(true);
     mockUseSessionMemoryExists.mockReturnValue({
       exists: true,
       isLoading: false,
@@ -90,6 +94,20 @@ describe('useSetupWizardProgress', () => {
 
     expect(mockUseSessionMemoryExists).toHaveBeenCalledWith(index.id, { enabled: false, retry: 1 });
     expect(mockUseAiIndexDreaming).toHaveBeenCalledWith(index.id, { enabled: false, retry: 1 });
+  });
+
+  it('loads nothing for a user who cannot write', () => {
+    mockUseCanWriteContextEngine.mockReturnValue(false);
+
+    renderHook(() =>
+      useSetupWizardProgress({ aiIndex, isMemoryEnabled: true, isSetupWizardEnabled: true })
+    );
+
+    expect(mockUseSessionMemoryExists).toHaveBeenCalledWith(aiIndex.id, {
+      enabled: false,
+      retry: 1,
+    });
+    expect(mockUseAiIndexDreaming).toHaveBeenCalledWith(aiIndex.id, { enabled: false, retry: 1 });
   });
 
   it('is loading or failed when either request is', () => {

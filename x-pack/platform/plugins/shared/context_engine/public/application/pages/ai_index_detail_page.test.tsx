@@ -989,13 +989,10 @@ describe('AiIndexDetailPage', () => {
 
     await waitForAiIndexDetailLoaded();
 
-    // The setup wizard counts memories per type with its own requests, so those are left out.
-    const requests = mockUseListKi.mock.calls
-      .filter(([{ type }]) => type === undefined)
-      .map(([args]) => ({
-        ...args,
-        notifyOnError: undefined,
-      }));
+    const requests = mockUseListKi.mock.calls.map(([args]) => ({
+      ...args,
+      notifyOnError: undefined,
+    }));
     expect(requests).toContainEqual({ aiIndexId: aiIndex.id, ...RECENT_KNOWLEDGE_DOCUMENTS_QUERY });
     expect(new Set(requests.map((request) => JSON.stringify(request))).size).toBe(1);
   });
@@ -1038,7 +1035,7 @@ describe('AiIndexDetailPage', () => {
     );
   });
 
-  it('does not show the onboarding panel when the summary request fails', async () => {
+  it('shows the full Overview with the connect panel when the summary request fails', async () => {
     mockUseListKi.mockImplementation(() => ({
       ...defaultListKiMock,
       total: 0,
@@ -1052,7 +1049,7 @@ describe('AiIndexDetailPage', () => {
 
     await waitForAiIndexDetailLoaded();
 
-    expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
+    expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
     expect(screen.getByTestId('contextOverviewStatCards')).toBeInTheDocument();
   });
 
@@ -1076,7 +1073,6 @@ describe('AiIndexDetailPage', () => {
       screen.queryByTestId('contextOverviewStatCardValue-knowledgeDocuments')
     ).not.toBeInTheDocument();
     expect(screen.getByTestId('contextOverviewDocumentsChart')).toBeInTheDocument();
-    expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
     expect(
       screen.queryByTestId('contextAiIndexDetailTab-knowledge_indicators')
     ).not.toBeInTheDocument();
@@ -1763,7 +1759,7 @@ describe('AiIndexDetailPage', () => {
       expectOnlySetupOnOverview();
     });
 
-    it('shows the full Overview with empty sections once an agent is connected', async () => {
+    it('shows only the onboarding panel with a memory but no knowledge indicators', async () => {
       withEmptyKi();
       mockUseSessionMemoryExists.mockImplementation(() => sessionMemoryResult({ exists: true }));
       const services = createServices();
@@ -1773,9 +1769,8 @@ describe('AiIndexDetailPage', () => {
 
       await waitForAiIndexDetailLoaded();
 
-      expect(screen.getByTestId('contextOverviewStatCards')).toBeInTheDocument();
-      expect(screen.getByTestId('contextAutomationsLocked')).toBeInTheDocument();
-      expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
+      expectOnlySetupOnOverview();
+      expect(screen.getByTestId('contextOnboardingMemoryReceived')).toBeInTheDocument();
     });
 
     it('shows the AI index created callout above the onboarding panel', async () => {
@@ -1870,7 +1865,7 @@ describe('AiIndexDetailPage', () => {
       expect(within(settingsTab).getByRole('heading', { name: 'Automations' })).toHaveFocus();
     });
 
-    it('shows the full Overview without the onboarding panel once a knowledge indicator exists', async () => {
+    it('shows the full Overview with the onboarding panel once a knowledge indicator exists', async () => {
       const services = createServices();
       services.http.get.mockResolvedValue({ ...aiIndex, sources: [], automations: [] });
 
@@ -1878,7 +1873,7 @@ describe('AiIndexDetailPage', () => {
 
       await waitForAiIndexDetailLoaded();
 
-      expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
+      expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
       expect(screen.getByTestId('contextOverviewStatCards')).toBeInTheDocument();
       expect(screen.getByTestId('contextOverviewDocumentsChart')).toBeInTheDocument();
       expect(screen.getByTestId('contextOverviewLearnMore')).toBeInTheDocument();
@@ -1917,7 +1912,7 @@ describe('AiIndexDetailPage', () => {
       expect(services.notifications.toasts.addSuccess).not.toHaveBeenCalled();
     });
 
-    describe('waiting for an agent', () => {
+    describe('connect panel on the full Overview', () => {
       // Documents from sources, but no memory from an agent yet.
       const withoutMemories = () =>
         mockUseSessionMemoryExists.mockImplementation(() => sessionMemoryResult({ exists: false }));
@@ -1926,7 +1921,7 @@ describe('AiIndexDetailPage', () => {
         closeSetupWizard();
       });
 
-      it('keeps the connect panel and shows a Not connected badge, also with documents', async () => {
+      it('keeps the connect panel without a memory and shows no Not connected badge', async () => {
         withoutMemories();
         const services = createServices();
         services.http.get.mockResolvedValue(aiIndex);
@@ -1936,50 +1931,48 @@ describe('AiIndexDetailPage', () => {
         await waitForAiIndexDetailLoaded();
 
         expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
-        expect(screen.getByTestId('contextAiIndexDetailNotConnectedBadge')).toHaveTextContent(
-          'Not connected'
-        );
         expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).toHaveTextContent(
           'ask the user for one thing about this project'
         );
-      });
-
-      it('shows the waiting state after the prompt is copied', async () => {
-        withoutMemories();
-        const services = createServices();
-        services.http.get.mockResolvedValue(aiIndex);
-
-        renderWithProviders(services);
-
-        await waitForAiIndexDetailLoaded();
-        fireEvent.click(screen.getByTestId('contextOnboardingCopyPromptButton'));
-
-        expect(screen.getByTestId('contextOnboardingWaitingForAgent')).toHaveTextContent(
-          'Waiting for your agent to save its first memory'
-        );
-      });
-
-      it('shows no badge and no waiting state with memory off', async () => {
-        mockUseMemoryEnabled.mockReturnValue(false);
-        withEmptyKi();
-        const services = createServices();
-        services.http.get.mockResolvedValue(aiIndex);
-
-        renderWithProviders(services);
-
-        await waitForAiIndexDetailLoaded();
-        fireEvent.click(screen.getByTestId('contextOnboardingCopyPromptButton'));
-
+        expect(screen.queryByTestId('contextOnboardingMemoryReceived')).not.toBeInTheDocument();
         expect(
           screen.queryByTestId('contextAiIndexDetailNotConnectedBadge')
         ).not.toBeInTheDocument();
-        expect(screen.queryByTestId('contextOnboardingWaitingForAgent')).not.toBeInTheDocument();
+      });
+
+      it('keeps the connect panel and the prompt with a memory, and shows the success message', async () => {
+        const services = createServices();
+        services.http.get.mockResolvedValue(aiIndex);
+
+        renderWithProviders(services);
+
+        await waitForAiIndexDetailLoaded();
+
+        expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
+        expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).toBeInTheDocument();
+        expect(screen.getByTestId('contextOnboardingMemoryReceived')).toHaveTextContent(
+          'We received your first memory'
+        );
+        expect(screen.getByTestId('contextOverviewStatCards')).toBeInTheDocument();
+      });
+
+      it('shows the connect panel with memory off', async () => {
+        mockUseMemoryEnabled.mockReturnValue(false);
+        const services = createServices();
+        services.http.get.mockResolvedValue(aiIndex);
+
+        renderWithProviders(services);
+
+        await waitForAiIndexDetailLoaded();
+
+        expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
         expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).not.toHaveTextContent(
           'ask the user for one thing about this project'
         );
+        expect(screen.queryByTestId('contextOnboardingMemoryReceived')).not.toBeInTheDocument();
       });
 
-      it('holds the lower Overview with a placeholder while the memory check loads', async () => {
+      it('shows the connect panel and the lower Overview while the memory check loads', async () => {
         mockUseSessionMemoryExists.mockImplementation(() =>
           sessionMemoryResult({ exists: false, isLoading: true })
         );
@@ -1990,11 +1983,12 @@ describe('AiIndexDetailPage', () => {
 
         await waitForAiIndexDetailLoaded();
 
-        expect(screen.getByTestId('contextAiIndexOverviewLowerLoading')).toBeInTheDocument();
-        expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
+        expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
+        expect(screen.getByTestId('contextOverviewLearnMore')).toBeInTheDocument();
+        expect(screen.queryByTestId('contextAiIndexOverviewLowerLoading')).not.toBeInTheDocument();
       });
 
-      it('holds the no docs Overview with a placeholder while the memory check loads', async () => {
+      it('shows the onboarding panel on the no docs Overview while the memory check loads', async () => {
         withEmptyKi();
         mockUseSessionMemoryExists.mockImplementation(() =>
           sessionMemoryResult({ exists: false, isLoading: true })
@@ -2006,11 +2000,11 @@ describe('AiIndexDetailPage', () => {
 
         await waitForAiIndexDetailLoaded();
 
-        expect(screen.getByTestId('contextAiIndexOverviewLowerLoading')).toBeInTheDocument();
-        expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
+        expectOnlySetupOnOverview();
+        expect(screen.queryByTestId('contextAiIndexOverviewLowerLoading')).not.toBeInTheDocument();
       });
 
-      it('shows no badge and no waiting to a user who cannot write', async () => {
+      it('shows the connect panel to a user who cannot write', async () => {
         withoutMemories();
         const services = createServices();
         services.application.capabilities = {
@@ -2023,23 +2017,20 @@ describe('AiIndexDetailPage', () => {
 
         await waitForAiIndexDetailLoaded();
 
-        expect(
-          screen.queryByTestId('contextAiIndexDetailNotConnectedBadge')
-        ).not.toBeInTheDocument();
-        expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
+        expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
+        expect(screen.queryByTestId('contextOnboardingMemoryReceived')).not.toBeInTheDocument();
       });
 
-      it('shows no badge once an agent is connected', async () => {
+      it('shows no connect panel for a managed AI index', async () => {
         const services = createServices();
-        services.http.get.mockResolvedValue(aiIndex);
+        services.http.get.mockResolvedValue({ ...aiIndex, managed: true });
 
         renderWithProviders(services);
 
-        await waitForAiIndexDetailLoaded();
+        await screen.findByTestId('contextAiIndexDetailManagedBadge');
 
-        expect(
-          screen.queryByTestId('contextAiIndexDetailNotConnectedBadge')
-        ).not.toBeInTheDocument();
+        expect(screen.getByTestId('contextOverviewStatCards')).toBeInTheDocument();
+        expect(screen.queryByTestId('contextOnboardingConnectAgentPanel')).not.toBeInTheDocument();
       });
     });
 

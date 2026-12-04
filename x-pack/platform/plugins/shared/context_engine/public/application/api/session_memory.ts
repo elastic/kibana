@@ -7,11 +7,11 @@
 
 import { buildPath } from '@kbn/core-http-browser';
 import type { HttpStart } from '@kbn/core-http-browser';
+import type { SessionMemoryExistsResponse } from '@kbn/context-engine-common';
 import {
   AI_INDEX_INTERNAL_API_VERSION,
   AI_INDEX_SESSION_MEMORY_EXISTS_PATH,
 } from '../../../common/constants';
-import type { SessionMemoryExistsResponse } from '../../../common/http_api/session_memory';
 
 /** Whether the current user saved a session memory for an AI index. */
 export const getSessionMemoryExists = (

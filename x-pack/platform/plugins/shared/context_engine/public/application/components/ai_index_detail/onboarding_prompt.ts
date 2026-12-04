@@ -13,9 +13,9 @@ export interface AiIndexOnboardingPromptParams {
   isMemoryEnabled: boolean;
 }
 
-// The page shows an agent as connected once its first real memory for this AI index arrives.
+// The page confirms the first real memory for this AI index when it arrives.
 const MEMORY_SETUP_STEP = `
-Right after that check works, ask the user for one thing about this project that is worth remembering for later work. Save the answer with \`platform_context_engine_remember\`. Do not save made-up or test content. The Kibana page shows you as connected when this memory arrives. If the call fails, tell the user why.
+Right after that check works, ask the user for one thing about this project that is worth remembering for later work. Save the answer with \`platform_context_engine_remember\`. Do not save made-up or test content. The Kibana page confirms when this memory arrives. If the call fails, tell the user why.
 `;
 
 /** Onboarding prompt for coding agents, filled with values for the viewed AI index. */

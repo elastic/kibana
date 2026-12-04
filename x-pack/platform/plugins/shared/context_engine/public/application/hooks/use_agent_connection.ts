@@ -23,13 +23,11 @@ export type AgentConnectionStatus = 'off' | 'loading' | 'unknown' | 'not_connect
 
 export interface UseAgentConnectionResult {
   status: AgentConnectionStatus;
-  /** Connected while this page was open, so the page shows the moment it happened. */
-  isNewlyConnected: boolean;
   /** Checks for a memory again. */
   refetch: () => void;
 }
 
-/** Whether the user's coding agent is connected to an AI index: its first memory shows it is. */
+/** Whether the user's agent is connected to an AI index: its first memory shows it is. */
 export const useAgentConnection = ({
   aiIndexId,
   aiIndex,
@@ -74,7 +72,5 @@ export const useAgentConnection = ({
     setNotConnectedAiIndexId(aiIndex.id);
   }
 
-  const isNewlyConnected = status === 'connected' && wasNotConnected;
-
-  return { status, isNewlyConnected, refetch };
+  return { status, refetch };
 };
