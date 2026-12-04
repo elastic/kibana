@@ -10,6 +10,7 @@ import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import type { ResponseActionStepExecutionErrorCode } from '../../../../../common/workflows/step_types/response_actions/constants';
 import { RESPONSE_ACTION_STEP_PERMISSION_ERROR_CODES } from '../../../../../common/workflows/step_types/response_actions/constants';
 import { HOST_NOT_ENROLLED } from '../../../../endpoint/services/actions/clients/lib/base_response_actions_client';
+import { buildActionNotFoundMessage } from '../../../../endpoint/services/actions/action_details_by_id';
 
 export const toResponseActionExecutionError = (
   code: ResponseActionStepExecutionErrorCode,
@@ -27,8 +28,18 @@ export const toResponseActionExecutionError = (
     retryable: false,
   });
 
-/** `getActionDetailsById`'s NotFoundError message, returned when the route cannot read back the action it created. */
-const ACTION_READ_BACK_NOT_FOUND = /^Action with id '.+' not found\.$/;
+/**
+ * Matches `getActionDetailsById`'s NotFoundError message for any action id, returned when the route cannot
+ * read back the action it created. Built from the source message so a rewording cannot silently turn this
+ * 404 into "No action was created".
+ */
+const ACTION_ID_PLACEHOLDER = '\u0000';
+const [READ_BACK_PREFIX, READ_BACK_SUFFIX] =
+  buildActionNotFoundMessage(ACTION_ID_PLACEHOLDER).split(ACTION_ID_PLACEHOLDER);
+const isActionReadBackNotFound = (message: string): boolean =>
+  message.length > READ_BACK_PREFIX.length + READ_BACK_SUFFIX.length &&
+  message.startsWith(READ_BACK_PREFIX) &&
+  message.endsWith(READ_BACK_SUFFIX);
 
 export type DispatchFailure =
   | { kind: 'rejected'; error: ExecutionError }
@@ -60,7 +71,7 @@ export const mapDispatchError = (
     if (
       status === 404 &&
       typeof bodyMessage === 'string' &&
-      ACTION_READ_BACK_NOT_FOUND.test(bodyMessage)
+      isActionReadBackNotFound(bodyMessage)
     ) {
       return { kind: 'unconfirmed', reason: `action read-back failed: ${routeMessage}` };
     }

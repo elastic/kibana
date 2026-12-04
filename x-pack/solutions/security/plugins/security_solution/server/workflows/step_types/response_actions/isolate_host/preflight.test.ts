@@ -129,18 +129,13 @@ describe('response action preflight', () => {
       });
     });
 
-    it('should skip unconfigured product features', async () => {
+    it('should fail closed when product features are unconfigured', async () => {
+      const error = new Error('Not configured');
       jest.mocked(service.getProductFeaturesService().isEnabled).mockImplementation(() => {
-        throw new Error('Not configured');
+        throw error;
       });
-      const logger = { warn: jest.fn() };
-      expect(
-        await runResponseActionPreflight(service, request, requirements, logger)
-      ).toBeUndefined();
-      expect(service.getEndpointAuthz).toHaveBeenCalledWith(request);
-      expect(logger.warn).toHaveBeenCalledWith(
-        'Response action pre-flight skipped the product tier check: Not configured'
-      );
+      await expect(runResponseActionPreflight(service, request, requirements)).rejects.toBe(error);
+      expect(service.getEndpointAuthz).not.toHaveBeenCalled();
     });
 
     it('should skip the tier check with no product feature requirements', async () => {

@@ -24,6 +24,7 @@ import {
 } from '../poll_settings';
 import { createIsolateHostStepDefinition } from './isolate_host_step';
 import type { ResponseActionStepState } from './dispatch';
+import { firstPollDelayMs, nextPollDelayMs } from './poll';
 
 const apiError = (status: number, message = 'refused') =>
   new KibanaApiCallError({ status, body: { message }, headers: {}, message });
@@ -119,12 +120,16 @@ describe('isolate host step', () => {
         expect(callKibanaApi).not.toHaveBeenCalled();
       }
     );
-    it('should allow unconfigured product features before sending', async () => {
+    it('should fail closed with a retryable error when product features are unconfigured', async () => {
       jest.mocked(service.getProductFeaturesService().isEnabled).mockImplementation(() => {
         throw new Error('unconfigured');
       });
-      callKibanaApi.mockResolvedValue(reply({ id: 'action-1', agents: ['a'] }));
-      expect(await start()).toEqual({ state });
+      const result = await start();
+      expect(result).toMatchObject({ error: { message: 'unconfigured' } });
+      const { error } = result as { error: ExecutionError };
+      expect(error.details).toBeUndefined();
+      expect(error.retryable).not.toBe(false);
+      expect(callKibanaApi).not.toHaveBeenCalled();
     });
     it('should send exactly one request with optional fields omitted and persist the default deadline', async () => {
       callKibanaApi.mockResolvedValue(reply({ id: 'action-1', agents: ['a'] }));
@@ -387,11 +392,84 @@ describe('isolate host step', () => {
       callKibanaApi.mockRejectedValue(apiError(500));
       expect(await poll()).toEqual({ nextPollDelayMs: expectedDelay });
     });
-    it('should time the first poll from a short wait_timeout', async () => {
+    it.each([
+      ['uses the poll policy when its first delay fits', '10s', undefined],
+      ['polls by the shortest policy delay for a short wait', '4s', 2_500],
+      ['polls by the deadline for a very short wait', '1s', 1_000],
+    ])('should time the first poll: %s', async (_, waitTimeout, expectedDelay) => {
       callKibanaApi.mockResolvedValueOnce(reply({ id: 'action-1', agents: ['a', 'b'] }));
-      expect(await start({ ...initialInput, wait_timeout: '3s' })).toMatchObject({
-        nextPollDelayMs: 3_000,
+      const result = await start({ ...initialInput, wait_timeout: waitTimeout });
+      expect(result).toHaveProperty('state');
+      expect(result && 'nextPollDelayMs' in result ? result.nextPollDelayMs : undefined).toBe(
+        expectedDelay
+      );
+    });
+    it('should poll right away when the dispatch used up the whole wait', async () => {
+      callKibanaApi.mockImplementationOnce(async () => {
+        jest.setSystemTime(Date.parse(state.started_at) + 2_000);
+        return reply({ id: 'action-1', agents: ['a', 'b'] });
       });
+      expect(await start({ ...initialInput, wait_timeout: '1s' })).toMatchObject({
+        nextPollDelayMs: 1,
+      });
+    });
+    it('should end the step when a slow status read crosses the deadline', async () => {
+      jest.setSystemTime(Date.parse(state.deadline_at) - 1_000);
+      callKibanaApi.mockImplementationOnce(async () => {
+        jest.setSystemTime(Date.parse(state.deadline_at) + 1_000);
+        return reply({
+          agents: ['a'],
+          agentType: 'endpoint',
+          agentState: { a: { isCompleted: false } },
+        });
+      });
+      expect(await poll()).toMatchObject({
+        output: { status: 'timed_out', results: [{ status: 'pending' }, { status: 'dropped' }] },
+      });
+    });
+    it.each([
+      [404, 'ACTION_NOT_VISIBLE'],
+      [403, 'STATUS_UNREADABLE_FORBIDDEN'],
+    ])(
+      'should report partial when poll HTTP %s follows a confirmed host',
+      async (status, errorCode) => {
+        callKibanaApi.mockRejectedValueOnce(apiError(status));
+        expect(
+          await poll({
+            ...state,
+            last_results: [
+              { endpoint_id: 'a', agent_type: 'endpoint', status: 'success' },
+              { endpoint_id: 'b', agent_type: 'endpoint', status: 'dropped' },
+            ],
+          })
+        ).toMatchObject({
+          output: {
+            status: 'partial',
+            error_code: errorCode,
+            results: [
+              { endpoint_id: 'a', status: 'success' },
+              { endpoint_id: 'b', status: 'dropped' },
+            ],
+          },
+        });
+      }
+    );
+    it('should stay under the attempt ceiling for the longest wait at the shortest delays', () => {
+      const { initialMs, maxMs } = RESPONSE_ACTION_STEP_POLL_POLICY;
+      const { maxAttempts } = RESPONSE_ACTION_STEP_POLL_CEILINGS.confirm;
+      const startedAt = Date.parse(state.started_at);
+      const deadlineAt = new Date(startedAt + 60 * 60_000).toISOString();
+      // Walk the schedule the engine would run: the step's override when it returns one, otherwise the
+      // policy's delay at the bottom of its jitter range. Every result before the deadline is an attempt.
+      let attempts = 0;
+      let override = firstPollDelayMs(deadlineAt);
+      while (Date.now() < Date.parse(deadlineAt)) {
+        const delay = override ?? Math.min(initialMs * 2 ** attempts, maxMs) / 2;
+        attempts++;
+        jest.setSystemTime(Date.now() + delay);
+        override = nextPollDelayMs(deadlineAt);
+      }
+      expect(attempts).toBeLessThan(maxAttempts);
     });
     it.each([{}, { data: {} }, null])(
       'should handle unusable poll response %j until the deadline',

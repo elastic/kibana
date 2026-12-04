@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { KibanaRequest, Logger } from '@kbn/core/server';
+import type { KibanaRequest } from '@kbn/core/server';
 import type { ProductFeatureKeyType } from '@kbn/security-solution-features';
 import type { ExecutionError } from '@kbn/workflows/server';
 import type { EndpointAuthz } from '../../../../../common/endpoint/types/authz';
@@ -29,8 +29,7 @@ export const runResponseActionPreflight = async (
     'getEndpointAuthz' | 'getLicenseService' | 'getProductFeaturesService'
   >,
   request: KibanaRequest,
-  { privileges, productFeatures }: ResponseActionRequirements,
-  logger?: Pick<Logger, 'warn'>
+  { privileges, productFeatures }: ResponseActionRequirements
 ): Promise<ExecutionError | undefined> => {
   if (!endpointAppContextService.getLicenseService().isPlatinumPlus()) {
     return toResponseActionExecutionError(
@@ -39,21 +38,14 @@ export const runResponseActionPreflight = async (
     );
   }
 
+  // Fails closed: if product features cannot be read, the throw reaches the step's pre-dispatch handler,
+  // which returns a retryable error before anything is sent.
   if (productFeatures.length > 0) {
-    try {
-      const service = endpointAppContextService.getProductFeaturesService();
-      if (!productFeatures.some((key) => service.isEnabled(key))) {
-        return toResponseActionExecutionError(
-          'TIER_UNAVAILABLE',
-          "Response actions are not included in this deployment's product tier. No action was created."
-        );
-      }
-    } catch (error) {
-      // Product features may not have been configured yet; route authorization still applies.
-      logger?.warn(
-        `Response action pre-flight skipped the product tier check: ${
-          error instanceof Error ? error.message : String(error)
-        }`
+    const service = endpointAppContextService.getProductFeaturesService();
+    if (!productFeatures.some((key) => service.isEnabled(key))) {
+      return toResponseActionExecutionError(
+        'TIER_UNAVAILABLE',
+        "Response actions are not included in this deployment's product tier. No action was created."
       );
     }
   }

@@ -25,13 +25,32 @@ import type { ResponseActionStepState, responseActionStepStateSchema } from './d
 import { buildFallbackResults, buildTerminalOutput } from './outputs';
 
 /**
+ * The engine ignores a `nextPollDelayMs` of 0, so this is the smallest delay that still overrides the policy.
+ * Used once the deadline has passed, so the terminal poll runs now instead of after a full backoff interval.
+ */
+const POLL_NOW_MS = 1;
+
+/**
  * Keeps the wait bounded by `wait_timeout`: once less than the policy's longest delay is left, poll at least
  * every `initialMs` and land on the deadline instead of sleeping past it. `undefined` uses the poll policy.
  */
 export const nextPollDelayMs = (deadlineAt: string): number | undefined => {
   const remaining = Date.parse(deadlineAt) - Date.now();
-  if (!(remaining > 0) || remaining >= RESPONSE_ACTION_STEP_POLL_POLICY.maxMs) return undefined;
+  if (!(remaining > 0)) return POLL_NOW_MS;
+  if (remaining >= RESPONSE_ACTION_STEP_POLL_POLICY.maxMs) return undefined;
   return Math.min(remaining, RESPONSE_ACTION_STEP_POLL_POLICY.initialMs);
+};
+
+/**
+ * Delay before the first poll. The policy's first delay is at most `initialMs`, so it is used whenever that
+ * fits before the deadline. With less time left, poll no later than the policy's shortest first delay
+ * (`initialMs / 2`) so a short `wait_timeout` still gets a poll before the one at the deadline.
+ */
+export const firstPollDelayMs = (deadlineAt: string): number | undefined => {
+  const remaining = Date.parse(deadlineAt) - Date.now();
+  if (!(remaining > 0)) return POLL_NOW_MS;
+  if (remaining >= RESPONSE_ACTION_STEP_POLL_POLICY.initialMs) return undefined;
+  return Math.min(remaining, RESPONSE_ACTION_STEP_POLL_POLICY.initialMs / 2);
 };
 
 interface PollContinuation {
@@ -72,12 +91,14 @@ export const pollResponseAction = async (
         }),
       };
     }
-    const deadlinePassed = !(Date.now() < Date.parse(state.deadline_at));
     const { body } = await contextManager.callKibanaApi<{ data?: Partial<ActionDetails> }>({
       method: 'GET',
       path: ACTION_DETAILS_ROUTE.replace('{action_id}', encodeURIComponent(state.action_id)),
       headers: { ...RESPONSE_ACTION_API_HEADERS },
     });
+    // Checked after the read: a slow response that crosses the deadline must end the step, not schedule
+    // another poll.
+    const deadlinePassed = !(Date.now() < Date.parse(state.deadline_at));
     const data = body?.data;
     if (!data || !Array.isArray(data.agents)) throw new Error('Unusable action details response');
     const { agents, agentState, hosts, agentType } = data;
@@ -126,9 +147,14 @@ export const pollResponseAction = async (
       }),
     });
     if (error instanceof KibanaApiCallError) {
-      if (error.status === 404) return terminal('failed', 'ACTION_NOT_VISIBLE');
-      if ([401, 403].includes(error.status))
-        return terminal('failed', 'STATUS_UNREADABLE_FORBIDDEN');
+      // A host that already confirmed stays confirmed: report `partial`, as the status rules do.
+      const unreadableStatus = results.some(({ status }) => status === 'success')
+        ? 'partial'
+        : 'failed';
+      if (error.status === 404) return terminal(unreadableStatus, 'ACTION_NOT_VISIBLE');
+      if (error.status === 401 || error.status === 403) {
+        return terminal(unreadableStatus, 'STATUS_UNREADABLE_FORBIDDEN');
+      }
     }
     logger.warn(
       `${stepId}: action ${state?.action_id ?? 'unknown'}, poll attempt ${attempt}: ${error instanceof Error ? error.message : 'Unknown poll error'}`

@@ -58,6 +58,7 @@ describe('isolate_host_step_common', () => {
       expect(details).toContain('approver');
       expect(details).toContain('STATUS_UNREADABLE_FORBIDDEN');
       expect(details).toContain('host may be isolated');
+      expect(details).toContain('unless the workflow runs as a service account');
       expect(details).not.toMatch(/[{}]/);
     });
 
@@ -90,6 +91,9 @@ describe('isolate_host_step_common', () => {
         condition: '${{ steps.approve.output.response.approved == true }}',
         steps: [{ name: 'isolate', type: 'security.isolateHost' }],
       });
+      // A decline must never isolate: no `else` branch, and the only isolate step is the approved one.
+      expect(steps[1]).not.toHaveProperty('else');
+      expect(yaml?.match(/type: security\.isolateHost/g)).toHaveLength(1);
     });
   });
 

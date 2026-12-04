@@ -26,7 +26,7 @@ describe('response action step poll settings', () => {
 
   it('should have the contract ceilings', () => {
     expect(RESPONSE_ACTION_STEP_POLL_CEILINGS).toEqual({
-      confirm: { maxAttempts: 250, maxWaitMs: 30000 },
+      confirm: { maxAttempts: 300, maxWaitMs: 30000 },
       retrieve: { maxAttempts: 5800, maxWaitMs: 30000 },
     });
   });

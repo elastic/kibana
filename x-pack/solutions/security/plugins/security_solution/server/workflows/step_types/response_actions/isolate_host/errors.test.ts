@@ -9,6 +9,7 @@ import { ExecutionError } from '@kbn/workflows/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import { RESPONSE_ACTION_STEP_EXECUTION_ERROR_CODES } from '../../../../../common/workflows/step_types/response_actions/constants';
 import { HOST_NOT_ENROLLED } from '../../../../endpoint/services/actions/clients/lib/base_response_actions_client';
+import { buildActionNotFoundMessage } from '../../../../endpoint/services/actions/action_details_by_id';
 import { mapDispatchError, toResponseActionExecutionError } from './errors';
 
 const options = { stepId: 'security.isolateHost', privilege: 'canIsolateHost' };
@@ -81,8 +82,18 @@ describe('response action errors', () => {
       }
     );
 
+    it('should treat only a non-empty read-back action id as the read-back 404', () => {
+      expect(
+        mapDispatchError(apiError(404, { message: buildActionNotFoundMessage('') }), options)
+      ).toMatchObject({ kind: 'rejected', error: { details: { code: 'INVALID_INPUT' } } });
+      expect(
+        mapDispatchError(apiError(404, { message: buildActionNotFoundMessage('a-1') }), options)
+      ).toMatchObject({ kind: 'unconfirmed' });
+    });
+
     it('should leave a 404 from the route reading back the created action unconfirmed', () => {
-      const message = "Action with id 'action-1' not found.";
+      const message = buildActionNotFoundMessage('action-1');
+      expect(message).toBe("Action with id 'action-1' not found.");
       expect(mapDispatchError(apiError(404, { message }), options)).toEqual({
         kind: 'unconfirmed',
         reason: `action read-back failed: ${message}`,

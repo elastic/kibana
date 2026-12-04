@@ -21,10 +21,9 @@ import type { ValidatedResponseActionInput } from './validate_input';
 import { validateResponseActionInput } from './validate_input';
 import { runResponseActionPreflight } from './preflight';
 import { dispatchResponseAction, responseActionStepStateSchema } from './dispatch';
-import { nextPollDelayMs, pollResponseAction } from './poll';
+import { firstPollDelayMs, pollResponseAction } from './poll';
 
 const ISOLATE_STEP_KIND = 'confirm';
-const ISOLATE_ROUTE = ISOLATE_HOST_ROUTE_V2;
 const ISOLATE_REQUIREMENTS = {
   privileges: [
     'canReadSecuritySolution',
@@ -61,8 +60,7 @@ export const createIsolateHostStepDefinition = ({
         const error = await runResponseActionPreflight(
           endpointAppContextService,
           context.contextManager.getFakeRequest(),
-          ISOLATE_REQUIREMENTS,
-          context.logger
+          ISOLATE_REQUIREMENTS
         );
         if (error) return { error };
       } catch (error) {
@@ -75,7 +73,7 @@ export const createIsolateHostStepDefinition = ({
         };
       }
       const outcome = await dispatchResponseAction(context, {
-        path: ISOLATE_ROUTE,
+        path: ISOLATE_HOST_ROUTE_V2,
         stepId: isolateHostStepCommonDefinition.id,
         privilege: 'canIsolateHost',
         input,
@@ -83,7 +81,7 @@ export const createIsolateHostStepDefinition = ({
       if (outcome.kind === 'dispatched') {
         return {
           state: outcome.state,
-          nextPollDelayMs: nextPollDelayMs(outcome.state.deadline_at),
+          nextPollDelayMs: firstPollDelayMs(outcome.state.deadline_at),
         };
       }
       if (outcome.kind === 'rejected') return { error: outcome.error };

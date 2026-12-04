@@ -22,6 +22,13 @@ import { EndpointError, isEndpointError } from '../../../../common/endpoint/erro
 import { NotFoundError } from '../../errors';
 
 /**
+ * Message of the NotFoundError thrown when an action id has no action request. Exported so callers that
+ * classify this error (e.g. the response action workflow steps) stay in sync with it.
+ */
+export const buildActionNotFoundMessage = (actionId: string): string =>
+  `Action with id '${actionId}' not found.`;
+
+/**
  * Get Action Details for a single action id
  * @param endpointService
  * @param spaceId
@@ -77,7 +84,7 @@ export const getActionDetailsById = async <T extends ActionDetails = ActionDetai
 
   // If action id was not found, error out
   if (!normalizedActionRequest) {
-    throw new NotFoundError(`Action with id '${actionId}' not found.`);
+    throw new NotFoundError(buildActionNotFoundMessage(actionId));
   }
 
   // get host metadata info with queried agents
