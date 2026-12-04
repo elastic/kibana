@@ -216,7 +216,6 @@ export interface ConversationClient {
     request: CreateThreadRequest,
     options: ConversationWriteOptions
   ): Promise<ConversationWithPermissions>;
-  /** The threads of a parent the caller can converse on, newest activity first, up to `THREADS_PER_PARENT_MAX`. */
   listThreads(parentId: string): Promise<ListThreadsResponse>;
   update(
     conversation: ConversationUpdateRequest,
@@ -2020,7 +2019,6 @@ class ConversationClientImpl implements ConversationClient {
     return this.storage.getClient().search({
       size,
       track_total_hits: THREADS_PER_PARENT_MAX,
-      sort: [{ updated_at: { order: 'desc' } }, { created_at: { order: 'desc' } }],
       _source: THREAD_SUMMARY_SOURCE_FIELDS,
       query: {
         bool: {

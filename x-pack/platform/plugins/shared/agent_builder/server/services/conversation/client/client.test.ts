@@ -638,7 +638,7 @@ describe('ConversationClient', () => {
 
       await client.listThreads(PARENT_ID);
 
-      const [{ query, sort, size }] = mockEsClient.search.mock.calls[0];
+      const [{ query, size }] = mockEsClient.search.mock.calls[0];
 
       expect(query).toEqual({
         bool: {
@@ -650,7 +650,6 @@ describe('ConversationClient', () => {
         },
       });
       expect(JSON.stringify(query)).not.toContain('access_control');
-      expect(sort).toEqual([{ updated_at: { order: 'desc' } }, { created_at: { order: 'desc' } }]);
       expect(size).toBe(100);
     });
 
