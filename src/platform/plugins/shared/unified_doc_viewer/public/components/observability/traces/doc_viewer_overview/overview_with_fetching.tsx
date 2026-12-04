@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { EuiLoadingSpinner, EuiText } from '@elastic/eui';
+import { EuiEmptyPrompt, EuiLoadingSpinner } from '@elastic/eui';
 import type { ObservabilityIndexes } from '@kbn/discover-utils/src';
 import { i18n } from '@kbn/i18n';
 import React from 'react';
@@ -57,11 +57,27 @@ export const OverviewWithFetching = ({
 
   if (!hit || !dataView) {
     return (
-      <EuiText size="s" color="subdued">
-        {i18n.translate('unifiedDocViewer.observability.traces.overviewWithFetching.noTraceData', {
-          defaultMessage: 'No trace data found.',
-        })}
-      </EuiText>
+      <EuiEmptyPrompt
+        data-test-subj="unifiedDocViewerTracesOverviewNoTraceData"
+        iconType="magnify"
+        titleSize="s"
+        title={
+          <h2>
+            {i18n.translate(
+              'unifiedDocViewer.observability.traces.overviewWithFetching.noTraceData.title',
+              { defaultMessage: 'No trace data found' }
+            )}
+          </h2>
+        }
+        body={
+          <p>
+            {i18n.translate(
+              'unifiedDocViewer.observability.traces.overviewWithFetching.noTraceData.body',
+              { defaultMessage: 'The trace may no longer be available.' }
+            )}
+          </p>
+        }
+      />
     );
   }
 
