@@ -10,6 +10,7 @@ import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { ToolHandlerStandardReturn } from '@kbn/agent-builder-server';
 import type { KibanaRequest } from '@kbn/core/server';
 import type { SloClient } from '../../client';
+import { SLOError } from '../../errors';
 import type { SloToolDeps } from './types';
 
 export const runSloTool = async ({
@@ -28,7 +29,11 @@ export const runSloTool = async ({
     return { results: [{ type: ToolResultType.other, data: await run(sloClient) }] };
   } catch (error) {
     const message = `Failed to ${action}: ${error instanceof Error ? error.message : String(error)}`;
-    logger.debug(message);
+    if (error instanceof SLOError) {
+      logger.debug(message);
+    } else {
+      logger.warn(message);
+    }
     return { results: [{ type: ToolResultType.error, data: { message } }] };
   }
 };

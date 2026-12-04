@@ -19,9 +19,11 @@ import type { SloToolDeps } from '../types';
 const sloUpdateSchema = lazySchema(() =>
   z.object({
     id: sloIdField('The SLO to update.'),
-    changes: updateSLOParamsSchema.shape.body.describe(
-      'Only the fields to change. A field that is left out keeps its current value.'
-    ),
+    changes: updateSLOParamsSchema.shape.body
+      .refine((changes) => Object.keys(changes).length > 0, {
+        message: 'At least one field to change is required.',
+      })
+      .describe('Only the fields to change. A field that is left out keeps its current value.'),
   })
 );
 

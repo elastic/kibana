@@ -7,5 +7,5 @@
 
 import { z } from '@kbn/zod/v4';
 
-export const sloIdField = (description: string) =>
+export const sloIdField = (description: string): z.ZodString =>
   z.string().min(1).max(48).describe(`The SLO id. ${description}`);

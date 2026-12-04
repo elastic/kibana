@@ -27,7 +27,7 @@ export const createSloCreateTool = ({
   type: ToolType.builtin,
   description: `Create an SLO in the current space. Only call this tool when the user explicitly asks to create an SLO, never to explore or test a definition.
 The user is asked to confirm before the SLO is created. Creating an SLO starts transforms that compute its SLI and summary data.
-If the creation fails, the error message says which field is invalid: fix it and ask again, do not retry blindly.`,
+If the creation fails, the error message says which field is invalid: fix that field and try again once; if it still fails, report the error to the user.`,
   annotations: {
     title: 'Create SLO',
     readOnlyHint: false,

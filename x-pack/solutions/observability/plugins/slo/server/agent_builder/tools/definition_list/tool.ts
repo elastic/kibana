@@ -17,7 +17,12 @@ const sloDefinitionListSchema = lazySchema(() =>
   z.object({
     search: z.string().max(256).optional().describe('Only return the SLOs whose name matches.'),
     tags: z
-      .array(z.string().max(256))
+      .array(
+        z
+          .string()
+          .max(256)
+          .regex(/^[^,]*$/, 'A tag cannot contain a comma.')
+      )
       .max(20)
       .optional()
       .describe('Only return the SLOs with these tags.'),
