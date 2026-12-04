@@ -26,6 +26,7 @@ export class TransformPanelsInError extends Error {
         message: 'Bad request',
         panel_errors: this.panelErrors.map((panelError) => ({
           message: panelError.message,
+          panel_id: panelError.id,
           panel_type: panelError.type,
           panel_config: panelError.config,
         })),
@@ -37,10 +38,12 @@ export class TransformPanelsInError extends Error {
 export class TransformPanelInError extends Error {
   public readonly type: string;
   public readonly config: object;
+  public readonly id?: string;
 
-  constructor(message: string, type: string, config: object) {
+  constructor(message: string, type: string, config: object, id?: string) {
     super(message);
     this.name = 'TransformPanelInError';
+    this.id = id;
     this.type = type;
     this.config = config;
   }

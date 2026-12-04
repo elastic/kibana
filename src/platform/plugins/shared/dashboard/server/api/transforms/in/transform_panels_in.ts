@@ -53,7 +53,9 @@ export function transformPanelsIn(
           });
           panelReferences.push(...references);
         } catch (e) {
-          panelErrors.push(new TransformPanelInError(e.message, panel.type, panel.config));
+          panelErrors.push(
+            new TransformPanelInError(e.message, panel.type, panel.config, panel.id)
+          );
         }
       });
     } else {
@@ -63,7 +65,9 @@ export function transformPanelsIn(
         panels.push(storedPanel);
         panelReferences.push(...references);
       } catch (e) {
-        panelErrors.push(new TransformPanelInError(e.message, widget.type, widget.config));
+        panelErrors.push(
+          new TransformPanelInError(e.message, widget.type, widget.config, widget.id)
+        );
       }
     }
   });
