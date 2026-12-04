@@ -74,10 +74,10 @@ export interface SavedObjectsFindInternalOptions {
   disableExtensions?: boolean;
   /**
    * Set by the `GET /api/saved_objects/_find` route only. Applies that endpoint's stricter `aggs` rules:
-   * `top_hits` never returns encrypted attributes or accepts `highlight`. When `namespaces` is `true`,
-   * aggregations also cannot reveal the spaces of multi-space objects.
+   * `top_hits` never returns encrypted attributes or accepts `highlight`, and aggregations cannot
+   * reveal the spaces of multi-space objects.
    */
-  restrictAggregations?: { namespaces: boolean };
+  restrictAggregations?: boolean;
 }
 
 /**

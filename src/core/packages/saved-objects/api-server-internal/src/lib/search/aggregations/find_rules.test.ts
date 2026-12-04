@@ -8,7 +8,7 @@
  */
 
 import type { estypes } from '@elastic/elasticsearch';
-import { hasRootNamespacesTerms, scopeNamespacesTerms } from './find_rules';
+import { hasNamespacesTerms, scopeNamespacesTerms } from './find_rules';
 
 type Aggs = Record<string, estypes.AggregationsAggregationContainer>;
 
@@ -16,24 +16,21 @@ const spacesTerms = (include?: string[]): Aggs => ({
   spaces: { terms: { field: 'namespaces', ...(include && { include }) } },
 });
 const nested = (aggs: Aggs): Aggs => ({ refs: { nested: { path: 'references' }, aggs } });
-const backAtRoot = (aggs: Aggs, path?: string): Aggs =>
-  nested({ back: { reverse_nested: path ? { path } : {}, aggregations: aggs } });
+const backAtRoot = (aggs: Aggs): Aggs =>
+  nested({ back: { reverse_nested: {}, aggregations: aggs } });
 
-describe('hasRootNamespacesTerms', () => {
+describe('hasNamespacesTerms', () => {
   it.each([
     ['at the root', spacesTerms()],
     ['under a bucket aggregation', { t: { terms: { field: 'type' }, aggs: spacesTerms() } }],
+    ['under a nested', nested(spacesTerms())],
     ['back at the root after reverse_nested', backAtRoot(spacesTerms())],
   ])('finds a terms on namespaces %s', (_, aggs) => {
-    expect(hasRootNamespacesTerms(aggs as Aggs)).toBe(true);
+    expect(hasNamespacesTerms(aggs as Aggs)).toBe(true);
   });
 
-  it.each([
-    ['in nested scope', nested(spacesTerms())],
-    ['after a reverse_nested with a path', backAtRoot(spacesTerms(), 'references')],
-    ['on another field', { t: { terms: { field: 'type' } } }],
-  ])('ignores a terms %s', (_, aggs) => {
-    expect(hasRootNamespacesTerms(aggs as Aggs)).toBe(false);
+  it('ignores a terms on another field', () => {
+    expect(hasNamespacesTerms({ t: { terms: { field: 'type' } } })).toBe(false);
   });
 });
 
@@ -71,7 +68,7 @@ describe('scopeNamespacesTerms', () => {
     expect(() => scopeNamespacesTerms(spacesTerms(), spaces.slice(1))).not.toThrow();
   });
 
-  it('scopes under aggs and aggregations, and leaves nested scope and other fields alone', () => {
+  it('scopes under aggs, aggregations, and nested, and leaves other fields alone', () => {
     const aggs: Aggs = {
       t: { terms: { field: 'type' }, aggs: spacesTerms(), aggregations: spacesTerms(['x']) },
       ...nested(spacesTerms()),
@@ -82,7 +79,7 @@ describe('scopeNamespacesTerms', () => {
         aggs: spacesTerms(authorized),
         aggregations: spacesTerms(['']),
       },
-      ...nested(spacesTerms()),
+      ...nested(spacesTerms(authorized)),
     });
   });
 });

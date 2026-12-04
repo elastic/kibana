@@ -759,7 +759,7 @@ describe('SavedObjectsRepository Security Extension', () => {
       });
 
       test('scopes a terms to the default space and *', async () => {
-        const restricting = { restrictAggregations: { namespaces: true } };
+        const restricting = { restrictAggregations: true };
         await repository.find({ type, aggs: spacesTerms() }, restricting);
         client.search.mockResponseOnce(generateIndexPatternSearchResults(namespace));
         await repository.find({ type, aggs: spacesTerms(['default', 'private']) }, restricting);
@@ -771,20 +771,14 @@ describe('SavedObjectsRepository Security Extension', () => {
 
       test('refuses another aggregation on namespaces', async () => {
         await expect(
-          repository.find(
-            { type, aggs: cardinality },
-            { restrictAggregations: { namespaces: true } }
-          )
+          repository.find({ type, aggs: cardinality }, { restrictAggregations: true })
         ).rejects.toThrow('Invalid aggregation: [count.cardinality.field] Invalid attribute path');
         expect(mockSecurityExt.authorizeFind).not.toHaveBeenCalled();
       });
 
-      test.each([
-        ['with the mark set to namespaces: false', { restrictAggregations: { namespaces: false } }],
-        ['without the mark', undefined],
-      ])('keeps the aggregations as they are %s', async (_, internalOptions) => {
+      test('keeps the aggregations as they are without the mark', async () => {
         const aggs = { ...spacesTerms(['private']), ...cardinality };
-        await repository.find({ type, aggs }, internalOptions);
+        await repository.find({ type, aggs });
         expect(client.search.mock.calls[0][0]?.aggs).toEqual(aggs);
       });
     });

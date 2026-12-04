@@ -49,7 +49,7 @@ export const registerFindRoute = (
       description: 'The boolean operator to use when combining multiple values.',
     },
   });
-  const { allowHttpApiAccess, allowLegacyNamespaceAggregations } = config;
+  const { allowHttpApiAccess } = config;
   router.get(
     {
       path: '/_find',
@@ -258,7 +258,7 @@ For transferring or backing up saved objects, prefer the export API (\`POST /api
           namespaces,
           migrationVersionCompatibility: 'compatible',
         },
-        { restrictAggregations: { namespaces: !allowLegacyNamespaceAggregations } }
+        { restrictAggregations: true }
       );
 
       return response.ok({ body: result });

@@ -731,7 +731,7 @@ describe('SavedObjectsRepository Encryption Extension', () => {
     describe('with a top_hits aggregation', () => {
       const { type } = encryptedSO;
       const aggs = { top: { top_hits: { size: 1 } } };
-      const restricting = { restrictAggregations: { namespaces: true } };
+      const restricting = { restrictAggregations: true };
       const topHitsResponse = (fields: Record<string, unknown>) => ({
         ...generateSearchResults(),
         aggregations: { top: { hits: { hits: [{ _id: `${type}:1`, fields }] } } },

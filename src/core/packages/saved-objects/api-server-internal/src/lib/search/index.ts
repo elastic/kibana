@@ -12,7 +12,7 @@ export {
   validateAndConvertAggregations,
   hasTopHits,
   removeHiddenFieldsFromTopHits,
-  hasRootNamespacesTerms,
+  hasNamespacesTerms,
   scopeNamespacesTerms,
   type FindAggregationRules,
 } from './aggregations';

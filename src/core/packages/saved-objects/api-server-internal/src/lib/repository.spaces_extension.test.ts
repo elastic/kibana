@@ -797,7 +797,7 @@ describe('SavedObjectsRepository Spaces Extension', () => {
 
         describe('with a terms aggregation on namespaces', () => {
           const allSpaces = availableSpaces.map(({ id }) => id);
-          const restricting = { restrictAggregations: { namespaces: true } };
+          const restricting = { restrictAggregations: true };
           const spacesTerms = (include?: string[]) => ({
             spaces: { terms: { field: 'namespaces', ...(include && { include }) } },
           });
@@ -812,17 +812,18 @@ describe('SavedObjectsRepository Spaces Extension', () => {
           const searchedAggs = () => client.search.mock.calls[0][0]?.aggs;
           const searchedNamespaces = () => mockGetSearchDsl.mock.calls[0][2].namespaces;
 
-          test('looks up all spaces once for explicit namespaces, and scopes the buckets to them', async () => {
+          test('scopes the buckets to all searchable spaces for explicit namespaces', async () => {
             await find({ namespaces: ['ns-4', 'private'], aggs: spacesTerms() }, restricting);
-            expect(mockSpacesExt.getSearchableNamespaces).toHaveBeenCalledTimes(1);
-            expect(mockSpacesExt.getSearchableNamespaces).toHaveBeenCalledWith(['*']);
+            expect(mockSpacesExt.getSearchableNamespaces.mock.calls).toEqual([
+              [['ns-4', 'private']],
+              [['*']],
+            ]);
             expect(searchedNamespaces()).toEqual(['ns-4']);
             expect(searchedAggs()).toEqual(spacesTerms([...allSpaces, '*']));
           });
 
           test('searches every space for namespaces: [*]', async () => {
             await find({ namespaces: ['*'], aggs: spacesTerms(['ns-1', 'private']) }, restricting);
-            expect(mockSpacesExt.getSearchableNamespaces).toHaveBeenCalledTimes(1);
             expect(searchedNamespaces()).toEqual(allSpaces);
             expect(searchedAggs()).toEqual(spacesTerms(['ns-1']));
           });
@@ -885,24 +886,15 @@ describe('SavedObjectsRepository Spaces Extension', () => {
             expect(mockSpacesExt.getSearchableNamespaces).not.toHaveBeenCalled();
           });
 
-          test.each([
-            [
-              'with the mark set to namespaces: false',
-              { restrictAggregations: { namespaces: false } },
-            ],
-            ['without the mark', undefined],
-          ])(
-            'keeps the spaces lookup and the aggregations as they are %s',
-            async (_, internalOptions) => {
-              const aggs = {
-                ...spacesTerms(['private']),
-                count: { cardinality: { field: 'namespaces' } },
-              };
-              await find({ namespaces: ['ns-4'], aggs }, internalOptions);
-              expect(mockSpacesExt.getSearchableNamespaces.mock.calls).toEqual([[['ns-4']]]);
-              expect(searchedAggs()).toEqual(aggs);
-            }
-          );
+          test('keeps the spaces lookup and the aggregations as they are without the mark', async () => {
+            const aggs = {
+              ...spacesTerms(['private']),
+              count: { cardinality: { field: 'namespaces' } },
+            };
+            await find({ namespaces: ['ns-4'], aggs });
+            expect(mockSpacesExt.getSearchableNamespaces.mock.calls).toEqual([[['ns-4']]]);
+            expect(searchedAggs()).toEqual(aggs);
+          });
         });
       });
 
@@ -1050,7 +1042,7 @@ describe('SavedObjectsRepository Spaces Extension', () => {
         setupAuthorizeFind(mockSecurityExt, 'unauthorized');
         const result = await repository.find(
           { type: 'index-pattern', aggs: { spaces: { terms: { field: 'namespaces' } } } },
-          { restrictAggregations: { namespaces: true } }
+          { restrictAggregations: true }
         );
         expect(result.total).toBe(0);
         expect(mockSpacesExt.getSearchableNamespaces.mock.calls).toEqual([[undefined]]);

@@ -221,7 +221,7 @@ describe('the stored ACL in repository APIs', () => {
             },
           },
         },
-        { restrictAggregations: { namespaces: true } }
+        { restrictAggregations: true }
       );
 
       expect(aggregations!.refs.top.hits.hits).toEqual([

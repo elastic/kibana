@@ -692,27 +692,6 @@ describe('validateAndConvertAggregations with the _find rules', () => {
     });
   });
 
-  describe('container shape', () => {
-    const several = {
-      a: { max: { field: 'updated_at' }, min: { field: 'updated_at' } },
-    } as unknown as AggsMap;
-    const none = { a: { aggs: { b: { max: { field: 'updated_at' } } } } } as AggsMap;
-
-    it.each([
-      ['several aggregation types', several],
-      ['no aggregation type', none],
-    ])('refuses a container with %s', (_, aggs) => {
-      expect(() => validate(aggs, findRules)).toThrow(
-        '[a] an aggregation must define exactly one aggregation type'
-      );
-    });
-
-    it('keeps accepting both shapes on calls without the rules', () => {
-      expect(validate(several)).toEqual(several);
-      expect(validate(none)).toEqual(none);
-    });
-  });
-
   describe('explain', () => {
     it.each([
       ['at the root', topHits({ explain: true })],
@@ -739,7 +718,7 @@ describe('validateAndConvertAggregations with the _find rules', () => {
       ['a wildcard sort', { sort: ['*'] }],
       ['docvalue_fields', { docvalue_fields: ['type', 'namespaces'] }],
       ['stored_fields', { stored_fields: 'namespaces' }],
-    ])('refuses %s at root scope', (_, options) => {
+    ])('refuses %s', (_, options) => {
       expect(() => validate(topHits(options), restricting)).toThrow(
         '[top.top_hits] Invalid attribute path'
       );
@@ -765,20 +744,14 @@ describe('validateAndConvertAggregations with the _find rules', () => {
       });
     });
 
-    it('keeps namespaces in nested scope, and hides it again back at the root', () => {
-      const sorted = { sort: ['namespaces'] };
-      expect(validate(underNested(topHits(sorted)), restricting)).toEqual(
-        underNested(topHits({ ...sorted, _source: { excludes: ACL_EXCLUDES } }))
+    it.each([
+      ['under a nested', underNested],
+      ['back at the root after reverse_nested', backAtRoot],
+    ])('hides namespaces %s', (_, wrap) => {
+      expect(validate(wrap(topHits({})), restricting)).toEqual(
+        wrap(topHits({ _source: { excludes: [...ACL_EXCLUDES, 'namespaces'] } }))
       );
-      const withPath = (aggs: AggsMap) =>
-        underNested({ path: { reverse_nested: { path: 'references' }, aggs } });
-      expect(validate(withPath(topHits({})), restricting)).toEqual(
-        withPath(topHits({ _source: { excludes: ACL_EXCLUDES } }))
-      );
-      expect(validate(backAtRoot(topHits({})), restricting)).toEqual(
-        backAtRoot(topHits({ _source: { excludes: [...ACL_EXCLUDES, 'namespaces'] } }))
-      );
-      expect(() => validate(backAtRoot(topHits(sorted)), restricting)).toThrow(
+      expect(() => validate(wrap(topHits({ sort: ['namespaces'] })), restricting)).toThrow(
         'Invalid attribute path: namespaces'
       );
     });
@@ -791,13 +764,13 @@ describe('validateAndConvertAggregations with the _find rules', () => {
   });
 
   describe('top_hits and encrypted attributes', () => {
-    it('excludes each encrypted attribute from the source at root scope', () => {
+    it('excludes each encrypted attribute from the source', () => {
       expect(validate(topHits({ _source: ['bar'] }), encrypting).top.top_hits?._source).toEqual({
         includes: ['bar'],
         excludes: [...ACL_EXCLUDES, 'bar.secret', 'bar.secret.*', 'bar.ssl.key', 'bar.ssl.key.*'],
       });
-      expect(validate(underNested(topHits({ sort: ['bar.secret'] })), encrypting)).toEqual(
-        underNested(topHits({ sort: ['bar.secret'], _source: { excludes: ACL_EXCLUDES } }))
+      expect(() => validate(underNested(topHits({ sort: ['bar.secret'] })), encrypting)).toThrow(
+        'Invalid attribute path: bar.secret'
       );
     });
 
@@ -867,6 +840,10 @@ describe('validateAndConvertAggregations with the _find rules', () => {
         },
       ],
       [
+        'a cardinality under a nested',
+        underNested({ a: { cardinality: { field: 'namespaces' } } }),
+      ],
+      [
         'a cardinality back at the root',
         backAtRoot({ a: { cardinality: { field: 'namespaces' } } }),
       ],
@@ -889,7 +866,6 @@ describe('validateAndConvertAggregations with the _find rules', () => {
           },
         },
       ],
-      ['nested scope', underNested({ a: { cardinality: { field: 'namespaces' } } })],
     ])('accepts %s', (_, aggs) => {
       expect(() => validate(aggs as AggsMap, restricting)).not.toThrow();
     });

@@ -29,7 +29,6 @@ import { MAIN_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
 import { nodeServiceMock } from '@kbn/core-node-server-mocks';
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
-import { loggerMock } from '@kbn/logging-mocks';
 import { httpServiceMock, httpServerMock } from '@kbn/core-http-server-mocks';
 import type {
   SavedObjectsClientFactoryProvider,
@@ -93,13 +92,7 @@ describe('SavedObjectsService', () => {
     skipMigration = true,
     env,
     accessControlEnabled,
-    allowLegacyNamespaceAggregations = false,
-  }: {
-    skipMigration?: boolean;
-    env?: Env;
-    accessControlEnabled?: boolean;
-    allowLegacyNamespaceAggregations?: boolean;
-  } = {}) => {
+  }: { skipMigration?: boolean; env?: Env; accessControlEnabled?: boolean } = {}) => {
     const configService = configServiceMock.create({ atPath: { skip: true } });
     configService.atPath.mockImplementation((path) => {
       if (path === 'migrations') {
@@ -109,7 +102,6 @@ describe('SavedObjectsService', () => {
         maxImportPayloadBytes: new ByteSizeValue(0),
         maxImportExportSize: 10000,
         enableAccessControl: accessControlEnabled ?? true, // default to true
-        unsafe: { allowLegacyNamespaceAggregations },
       });
     });
     return mockCoreContext.create({ configService, env });
@@ -488,27 +480,6 @@ describe('SavedObjectsService', () => {
         await soService.start(createStartDeps());
         expect(migratorInstanceMock.runMigrations).not.toHaveBeenCalled();
       });
-
-      it.each([true, false])(
-        'warns about savedObjects.unsafe.allowLegacyNamespaceAggregations only when it is on (%s)',
-        async (allowLegacyNamespaceAggregations) => {
-          const logger = loggerMock.create();
-          const coreContext = {
-            ...createCoreContext({ allowLegacyNamespaceAggregations }),
-            logger,
-          };
-          const soService = new SavedObjectsService(coreContext);
-          await soService.setup(createSetupDeps());
-          await soService.start(createStartDeps());
-
-          const warnings = loggerMock
-            .collect(logger)
-            .warn.filter(([message]) =>
-              String(message).includes('savedObjects.unsafe.allowLegacyNamespaceAggregations')
-            );
-          expect(warnings).toHaveLength(allowLegacyNamespaceAggregations ? 1 : 0);
-        }
-      );
 
       it('calls KibanaMigrator with correct version', async () => {
         const pkg = loadJsonFile<RawPackageInfo>(join(REPO_ROOT, 'package.json'));

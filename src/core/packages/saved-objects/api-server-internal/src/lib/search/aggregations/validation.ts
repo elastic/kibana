@@ -9,7 +9,7 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import type { ObjectType } from '@kbn/config-schema';
-import { isPlainObject, isArray } from 'lodash';
+import { isPlainObject, isArray, castArray } from 'lodash';
 
 import type { IndexMapping } from '@kbn/core-saved-objects-base-server-internal';
 import { getRootFields, matchesAclField, reachesLeafField } from '../../utils';
@@ -21,12 +21,11 @@ import {
 } from './validation_utils';
 import { aggregationSchemas } from './aggs_types';
 import {
-  childScope,
   NAMESPACES_FIELD,
-  type AggregationScope,
+  reachesTarget,
+  topHitsTargets,
   type FindAggregationRules,
 } from './find_rules';
-import { hideFromTopHits } from './hide_from_top_hits';
 
 const aggregationKeys = ['aggs', 'aggregations'];
 
@@ -34,7 +33,6 @@ interface ValidationContext {
   allowedTypes: string[];
   indexMapping: IndexMapping;
   currentPath: string[];
-  scope: AggregationScope;
   rules?: FindAggregationRules;
   aggregationType?: string;
 }
@@ -58,7 +56,6 @@ export const validateAndConvertAggregations = (
     allowedTypes,
     indexMapping,
     currentPath: [],
-    scope: 'root',
     rules,
   });
 };
@@ -89,16 +86,15 @@ const validateAggregation = (
   context: ValidationContext
 ) => {
   const container = validateAggregationContainer(aggregation, context);
-  const subContext = { ...context, scope: childScope(aggregation, context.scope) };
 
   if (aggregation.aggregations) {
     container.aggregations = validateAggregations(
       aggregation.aggregations,
-      childContext(subContext, 'aggregations')
+      childContext(context, 'aggregations')
     );
   }
   if (aggregation.aggs) {
-    container.aggs = validateAggregations(aggregation.aggs, childContext(subContext, 'aggs'));
+    container.aggs = validateAggregations(aggregation.aggs, childContext(context, 'aggs'));
   }
 
   return container;
@@ -112,13 +108,6 @@ const validateAggregationContainer = (
   container: estypes.AggregationsAggregationContainer,
   context: ValidationContext
 ) => {
-  const aggregationTypes = Object.keys(container).filter((key) => !aggregationKeys.includes(key));
-  // One aggregation per container keeps the scope of its sub-aggregations unambiguous.
-  if (context.rules && aggregationTypes.length !== 1) {
-    throw new Error(
-      `[${context.currentPath.join('.')}] an aggregation must define exactly one aggregation type`
-    );
-  }
   return Object.entries(container).reduce<estypes.AggregationsAggregationContainer>(
     (memo, [aggName, aggregation]) => {
       if (!aggregationKeys.includes(aggName)) {
@@ -155,8 +144,7 @@ const validateAggregationType = (
   return aggregationType === 'top_hits' ? hideFromTopHits(rewritten, context) : rewritten;
 };
 
-const restrictsNamespaces = ({ rules, scope }: ValidationContext): boolean =>
-  Boolean(rules?.namespaces) && scope === 'root';
+const restrictsNamespaces = ({ rules }: ValidationContext): boolean => Boolean(rules?.namespaces);
 
 /** A regex `include` or `exclude` cannot be limited to the caller's spaces, so it is refused. */
 const rejectNamespacesRegex = (terms: Record<string, any>, { currentPath }: ValidationContext) => {
@@ -167,6 +155,89 @@ const rejectNamespacesRegex = (terms: Record<string, any>, { currentPath }: Vali
     );
   }
 };
+
+/**
+ * Keeps hidden fields out of the documents that a `top_hits` aggregation returns: the stored ACL,
+ * and with the `_find` rules, the fields of `topHitsTargets`. Whenever the request fetches
+ * `_source`, its source filter excludes them. Elasticsearch fetches no `_source` for a request that
+ * sets `stored_fields` without `_source`, so that request stays as it is, unless `stored_fields`
+ * names `_source`: then Elasticsearch fetches it whatever `_source` says, so the excludes are always
+ * added. A sort on a hidden field is refused, because the order of the hits would show its values.
+ * `docvalue_fields`, `stored_fields`, and `highlight.fields` entries that name one are refused too.
+ * Patterns such as `*` stay accepted, as before, and `find` removes the values they return (see
+ * `removeHiddenFieldsFromTopHits`). The `_find` rules also refuse `highlight`, which takes its own
+ * queries, and when they hide `namespaces`, any `explain` but `false`, which can print the values a
+ * query matched. The schema and Elasticsearch both accept `explain` as the string `"true"`.
+ */
+const hideFromTopHits = (
+  topHits: Record<string, any>,
+  { currentPath, rules }: ValidationContext
+): Record<string, any> => {
+  const path = currentPath.join('.');
+  rejectUnsupportedOptions(topHits, path, rules);
+
+  const targets = topHitsTargets(rules);
+  const isHidden = reachesTarget(targets);
+  const hiddenField =
+    sortFieldNames(topHits.sort).find(isHidden) ??
+    [
+      ...fieldNames(topHits.docvalue_fields),
+      ...fieldNames(topHits.stored_fields),
+      ...highlightFieldNames(topHits.highlight),
+    ].find((name) => !name.includes('*') && isHidden(name));
+  if (hiddenField !== undefined) {
+    throw new Error(`[${path}] Invalid attribute path: ${hiddenField}`);
+  }
+
+  const { _source: source } = topHits;
+  const storedFieldsFetchSource = fieldNames(topHits.stored_fields).includes('_source');
+  if (
+    !storedFieldsFetchSource &&
+    (source === false || (source === undefined && topHits.stored_fields !== undefined))
+  ) {
+    return topHits;
+  }
+  return {
+    ...topHits,
+    _source: {
+      ...(typeof source === 'boolean' || source === undefined
+        ? {}
+        : { includes: castArray(source) }),
+      excludes: targets.flatMap(({ sourceExcludes }) => sourceExcludes),
+    },
+  };
+};
+
+const rejectUnsupportedOptions = (
+  topHits: Record<string, any>,
+  path: string,
+  rules?: FindAggregationRules
+) => {
+  if (rules && 'highlight' in topHits) {
+    throw new Error(`[${path}] highlight is not supported`);
+  }
+  if (rules?.namespaces && topHits.explain !== undefined && topHits.explain !== false) {
+    throw new Error(`[${path}] explain is not supported`);
+  }
+};
+
+/** The strings of a field option: one field, or a list of fields. */
+const fieldNames = (fields: unknown): string[] =>
+  castArray(fields ?? []).filter((field): field is string => typeof field === 'string');
+
+/** The field names of a `sort` option: a field, an object keyed by field, or a list of either. */
+const sortFieldNames = (sort: unknown): string[] =>
+  castArray(sort ?? []).flatMap((entry) =>
+    isPlainObject(entry) ? Object.keys(entry as object) : fieldNames(entry)
+  );
+
+/** The field names of a `highlight` option: `fields` is keyed by field, or lists such objects. */
+const highlightFieldNames = (highlight: unknown): string[] =>
+  isPlainObject(highlight)
+    ? castArray((highlight as Record<string, unknown>).fields ?? []).flatMap((entry) =>
+        isPlainObject(entry) ? Object.keys(entry as object) : fieldNames(entry)
+      )
+    : [];
 
 /**
  * Validate an aggregation structure against its declared schema.

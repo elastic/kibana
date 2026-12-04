@@ -169,7 +169,7 @@ describe('SavedObjectsClient', () => {
   test(`#find forwards only the restrictAggregations internal option`, async () => {
     const client = new SavedObjectsClient(mockRepository);
     const options: SavedObjectsFindOptions = { type: 'a' };
-    const restrictAggregations = { namespaces: true };
+    const restrictAggregations = true;
 
     await client.find(options, {
       restrictAggregations,

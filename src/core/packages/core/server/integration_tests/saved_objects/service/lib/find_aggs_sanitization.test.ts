@@ -34,7 +34,7 @@ const OBJECTS = [
   { id: 'space-a-only', namespaces: ['space-a'] },
   { id: 'private-only', namespaces: ['private'] },
 ];
-const MARK: SavedObjectsFindInternalOptions = { restrictAggregations: { namespaces: true } };
+const MARK: SavedObjectsFindInternalOptions = { restrictAggregations: true };
 
 type Aggs = Record<string, estypes.AggregationsAggregationContainer>;
 interface Hit {

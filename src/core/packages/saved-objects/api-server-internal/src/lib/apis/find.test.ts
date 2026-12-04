@@ -180,7 +180,7 @@ describe('find', () => {
       });
 
       describe('on _find calls', () => {
-        const restricting = { restrictAggregations: { namespaces: true } };
+        const restricting = { restrictAggregations: true };
 
         it('refuses a top_hits highlight, which calls without the mark accept', async () => {
           const aggs = { top: { top_hits: { highlight: { fields: { '*': {} } } } } };

@@ -24,7 +24,7 @@ type TopHitsAggs = Record<string, estypes.AggregationsTopHitsAggregate>;
 const PARAM = 'synthetics-param';
 const MONITOR = 'synthetics-monitor';
 const PRIVATE_SPACE = 'private-space';
-const MARK = { restrictAggregations: { namespaces: true } };
+const MARK = { restrictAggregations: true };
 
 const PARAM_PLAIN = { key: 'param-key', description: 'param' };
 const PARAM_SECRETS = { value: 'param-secret' };
@@ -49,184 +49,142 @@ const waitForHttpAuthentication = async (root: KibanaRoot) => {
   }
 };
 
-const startRoot = async (allowLegacyNamespaceAggregations: boolean) => {
-  const root = createRootWithCorePlugins(
-    { savedObjects: { unsafe: { allowLegacyNamespaceAggregations } } },
-    { oss: false }
-  );
-  await root.preboot();
-  await root.setup();
-  const coreStart = await root.start();
-  await waitForHttpAuthentication(root);
-  return { root, coreStart };
-};
-
-const describeHttpFind = (getRoot: () => KibanaRoot, allowLegacy: boolean) =>
-  describe('GET /api/saved_objects/_find', () => {
-    it(`${
-      allowLegacy ? 'returns' : 'hides'
-    } namespaces in top_hits, and hides encrypted attributes`, async () => {
-      const { body } = await findOverHttp(getRoot(), { top: { top_hits: { size: 10 } } }).expect(
-        200
-      );
-      const [{ _source: source }] = body.aggregations.top.hits.hits;
-      expect(source[PARAM]).toEqual(PARAM_PLAIN);
-      expect(source.namespaces).toEqual(allowLegacy ? ['default', PRIVATE_SPACE] : undefined);
-    });
-
-    it(`${allowLegacy ? 'accepts' : 'refuses'} a cardinality on namespaces`, async () => {
-      await findOverHttp(getRoot(), { a: { cardinality: { field: 'namespaces' } } }).expect(
-        allowLegacy ? 200 : 400
-      );
-    });
-
-    it('refuses a top_hits highlight', async () => {
-      const { body } = await findOverHttp(getRoot(), {
-        top: { top_hits: { highlight: { fields: { '*': {} } } } },
-      }).expect(400);
-      expect(body.message).toContain('highlight is not supported');
-    });
-  });
-
 describe('_find aggregation sanitization with real extensions', () => {
   let esServer: TestElasticsearchUtils;
+  let root: KibanaRoot;
+  let coreStart: KibanaStart;
+  let client: SavedObjectsClientContract;
+
+  const topHits = async (
+    type: string | string[],
+    options: estypes.AggregationsTopHitsAggregation = {},
+    internalOptions: Partial<typeof MARK> = MARK
+  ) => {
+    const { aggregations } = await client.find<unknown, TopHitsAggs>(
+      { type, perPage: 0, aggs: { top: { top_hits: { size: 10, sort: ['type'], ...options } } } },
+      internalOptions
+    );
+    return aggregations?.top.hits.hits as Array<estypes.SearchHit<Source>>;
+  };
 
   beforeAll(async () => {
     const { startES } = createTestServers({ adjustTimeout: (t: number) => jest.setTimeout(t) });
     esServer = await startES();
+
+    root = createRootWithCorePlugins({}, { oss: false });
+    await root.preboot();
+    await root.setup();
+    coreStart = await root.start();
+    await waitForHttpAuthentication(root);
+
+    client = coreStart.savedObjects.getUnsafeInternalClient();
+    await client.create(
+      PARAM,
+      { ...PARAM_PLAIN, ...PARAM_SECRETS },
+      { initialNamespaces: ['default', PRIVATE_SPACE], refresh: 'wait_for' }
+    );
+    await client.create(MONITOR, { ...MONITOR_PLAIN, ...MONITOR_SECRETS }, { refresh: 'wait_for' });
   });
 
   afterAll(async () => {
+    await root?.shutdown();
     await esServer?.stop();
   });
 
-  describe('with allowLegacyNamespaceAggregations off', () => {
-    let root: KibanaRoot;
-    let coreStart: KibanaStart;
-    let client: SavedObjectsClientContract;
+  it('removes the flat dotted keys of synthetics-monitor with _source.excludes alone, in a raw search', async () => {
+    const { asInternalUser } = coreStart.elasticsearch.client;
+    const search = jest.spyOn(asInternalUser, 'search');
+    await topHits(MONITOR);
+    const sanitized = search.mock.calls
+      .map(([params]) => params?.aggs?.top?.top_hits)
+      .find(Boolean);
+    search.mockRestore();
 
-    const topHits = async (
-      type: string | string[],
-      options: estypes.AggregationsTopHitsAggregation = {},
-      internalOptions: Partial<typeof MARK> = MARK
-    ) => {
-      const { aggregations } = await client.find<unknown, TopHitsAggs>(
-        { type, perPage: 0, aggs: { top: { top_hits: { size: 10, sort: ['type'], ...options } } } },
-        internalOptions
-      );
-      return aggregations?.top.hits.hits as Array<estypes.SearchHit<Source>>;
+    const rawSource = async (topHitsOptions?: estypes.AggregationsTopHitsAggregation) => {
+      const { aggregations } = await asInternalUser.search<unknown, TopHitsAggs>({
+        index: coreStart.savedObjects.getIndexForType(MONITOR),
+        size: 0,
+        query: { term: { type: MONITOR } },
+        aggs: { top: { top_hits: { ...topHitsOptions } } },
+      });
+      return (aggregations?.top.hits.hits[0]._source as Source)[MONITOR];
     };
 
-    beforeAll(async () => {
-      ({ root, coreStart } = await startRoot(false));
-      client = coreStart.savedObjects.getUnsafeInternalClient();
-      await client.create(
-        PARAM,
-        { ...PARAM_PLAIN, ...PARAM_SECRETS },
-        { initialNamespaces: ['default', PRIVATE_SPACE], refresh: 'wait_for' }
-      );
-      await client.create(
-        MONITOR,
-        { ...MONITOR_PLAIN, ...MONITOR_SECRETS },
-        { refresh: 'wait_for' }
-      );
+    expect(await rawSource()).toEqual({
+      ...MONITOR_PLAIN,
+      'ssl.key': expect.any(String),
+      'check.request.body': expect.any(String),
     });
-
-    afterAll(async () => {
-      await root?.shutdown();
+    expect(sanitized?._source).toEqual({
+      excludes: expect.arrayContaining([`${MONITOR}.ssl.key`, `${MONITOR}.check.request.body`]),
     });
-
-    it('removes the flat dotted keys of synthetics-monitor with _source.excludes alone, in a raw search', async () => {
-      const { asInternalUser } = coreStart.elasticsearch.client;
-      const search = jest.spyOn(asInternalUser, 'search');
-      await topHits(MONITOR);
-      const sanitized = search.mock.calls
-        .map(([params]) => params?.aggs?.top?.top_hits)
-        .find(Boolean);
-      search.mockRestore();
-
-      const rawSource = async (topHitsOptions?: estypes.AggregationsTopHitsAggregation) => {
-        const { aggregations } = await asInternalUser.search<unknown, TopHitsAggs>({
-          index: coreStart.savedObjects.getIndexForType(MONITOR),
-          size: 0,
-          query: { term: { type: MONITOR } },
-          aggs: { top: { top_hits: { ...topHitsOptions } } },
-        });
-        return (aggregations?.top.hits.hits[0]._source as Source)[MONITOR];
-      };
-
-      expect(await rawSource()).toEqual({
-        ...MONITOR_PLAIN,
-        'ssl.key': expect.any(String),
-        'check.request.body': expect.any(String),
-      });
-      expect(sanitized?._source).toEqual({
-        excludes: expect.arrayContaining([`${MONITOR}.ssl.key`, `${MONITOR}.check.request.body`]),
-      });
-      expect(await rawSource(sanitized)).toEqual(MONITOR_PLAIN);
-    });
-
-    it("hides each type's own encrypted attributes and the namespaces, and keeps the rest", async () => {
-      const hits = await topHits([PARAM, MONITOR]);
-      expect(hits.map(({ _source: source }) => source)).toEqual([
-        expect.objectContaining({ type: MONITOR, [MONITOR]: MONITOR_PLAIN }),
-        expect.objectContaining({ type: PARAM, [PARAM]: PARAM_PLAIN }),
-      ]);
-      expect(hits.map(({ _source: source }) => source?.namespaces)).toEqual([undefined, undefined]);
-    });
-
-    it('hides the flat dotted keys when _source names only the type', async () => {
-      const [{ _source: source }] = await topHits(MONITOR, { _source: [MONITOR] });
-      expect(source).toEqual({ [MONITOR]: MONITOR_PLAIN });
-    });
-
-    it('returns no encrypted attribute in wildcard docvalue_fields and stored_fields', async () => {
-      const [{ fields }] = await topHits(MONITOR, {
-        docvalue_fields: [`${MONITOR}.*.keyword`],
-        stored_fields: ['*'],
-      });
-      expect(Object.keys(fields ?? {})).toEqual([`${MONITOR}.name.keyword`]);
-    });
-
-    it.each([
-      [{ sort: [`${PARAM}.value`] }, `${PARAM}.value`],
-      [{ docvalue_fields: [`${MONITOR}.ssl.key`] }, `${MONITOR}.ssl.key`],
-      [{ stored_fields: [`${MONITOR}.check.request.body`] }, `${MONITOR}.check.request.body`],
-    ])('refuses %j', async (options, path) => {
-      const result = topHits([PARAM, MONITOR], options);
-      await expect(result).rejects.toMatchObject({ output: { statusCode: 400 } });
-      await expect(result).rejects.toThrow(`Invalid attribute path: ${path}`);
-    });
-
-    it('keeps returning encrypted attributes and namespaces to calls without the mark', async () => {
-      const [monitor, param] = await topHits([PARAM, MONITOR], {}, {});
-      expect(monitor._source?.[MONITOR]).toEqual({
-        ...MONITOR_PLAIN,
-        'ssl.key': expect.any(String),
-        'check.request.body': expect.any(String),
-      });
-      expect(param._source).toEqual(
-        expect.objectContaining({
-          namespaces: ['default', PRIVATE_SPACE],
-          [PARAM]: { ...PARAM_PLAIN, value: expect.any(String) },
-        })
-      );
-    });
-
-    describeHttpFind(() => root, false);
+    expect(await rawSource(sanitized)).toEqual(MONITOR_PLAIN);
   });
 
-  describe('with allowLegacyNamespaceAggregations on', () => {
-    let root: KibanaRoot;
+  it("hides each type's own encrypted attributes and the namespaces, and keeps the rest", async () => {
+    const hits = await topHits([PARAM, MONITOR]);
+    expect(hits.map(({ _source: source }) => source)).toEqual([
+      expect.objectContaining({ type: MONITOR, [MONITOR]: MONITOR_PLAIN }),
+      expect.objectContaining({ type: PARAM, [PARAM]: PARAM_PLAIN }),
+    ]);
+    expect(hits.map(({ _source: source }) => source?.namespaces)).toEqual([undefined, undefined]);
+  });
 
-    beforeAll(async () => {
-      ({ root } = await startRoot(true));
+  it('hides the flat dotted keys when _source names only the type', async () => {
+    const [{ _source: source }] = await topHits(MONITOR, { _source: [MONITOR] });
+    expect(source).toEqual({ [MONITOR]: MONITOR_PLAIN });
+  });
+
+  it('returns no encrypted attribute in wildcard docvalue_fields and stored_fields', async () => {
+    const [{ fields }] = await topHits(MONITOR, {
+      docvalue_fields: [`${MONITOR}.*.keyword`],
+      stored_fields: ['*'],
+    });
+    expect(Object.keys(fields ?? {})).toEqual([`${MONITOR}.name.keyword`]);
+  });
+
+  it.each([
+    [{ sort: [`${PARAM}.value`] }, `${PARAM}.value`],
+    [{ docvalue_fields: [`${MONITOR}.ssl.key`] }, `${MONITOR}.ssl.key`],
+    [{ stored_fields: [`${MONITOR}.check.request.body`] }, `${MONITOR}.check.request.body`],
+  ])('refuses %j', async (options, path) => {
+    const result = topHits([PARAM, MONITOR], options);
+    await expect(result).rejects.toMatchObject({ output: { statusCode: 400 } });
+    await expect(result).rejects.toThrow(`Invalid attribute path: ${path}`);
+  });
+
+  it('keeps returning encrypted attributes and namespaces to calls without the mark', async () => {
+    const [monitor, param] = await topHits([PARAM, MONITOR], {}, {});
+    expect(monitor._source?.[MONITOR]).toEqual({
+      ...MONITOR_PLAIN,
+      'ssl.key': expect.any(String),
+      'check.request.body': expect.any(String),
+    });
+    expect(param._source).toEqual(
+      expect.objectContaining({
+        namespaces: ['default', PRIVATE_SPACE],
+        [PARAM]: { ...PARAM_PLAIN, value: expect.any(String) },
+      })
+    );
+  });
+
+  describe('GET /api/saved_objects/_find', () => {
+    it('hides namespaces and encrypted attributes in top_hits', async () => {
+      const { body } = await findOverHttp(root, { top: { top_hits: { size: 10 } } }).expect(200);
+      const [{ _source: source }] = body.aggregations.top.hits.hits;
+      expect(source[PARAM]).toEqual(PARAM_PLAIN);
+      expect(source.namespaces).toBeUndefined();
     });
 
-    afterAll(async () => {
-      await root?.shutdown();
+    it('refuses a cardinality on namespaces', async () => {
+      await findOverHttp(root, { a: { cardinality: { field: 'namespaces' } } }).expect(400);
     });
 
-    describeHttpFind(() => root, true);
+    it('refuses a top_hits highlight', async () => {
+      const { body } = await findOverHttp(root, {
+        top: { top_hits: { highlight: { fields: { '*': {} } } } },
+      }).expect(400);
+      expect(body.message).toContain('highlight is not supported');
+    });
   });
 });

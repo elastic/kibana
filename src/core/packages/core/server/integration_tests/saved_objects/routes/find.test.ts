@@ -42,7 +42,6 @@ describe('GET /api/saved_objects/_find', () => {
   let coreUsageStatsClient: jest.Mocked<ICoreUsageStatsClient>;
   let loggerWarnSpy: jest.SpyInstance;
   let registrationSpy: jest.SpyInstance;
-  let allowLegacyNamespaceAggregations = false;
 
   const clientResponse = {
     total: 0,
@@ -73,7 +72,7 @@ describe('GET /api/saved_objects/_find', () => {
     loggerWarnSpy = jest.spyOn(logger, 'warn').mockImplementation();
     registrationSpy = jest.spyOn(router, 'get');
 
-    const config = { ...setupConfig(), allowLegacyNamespaceAggregations };
+    const config = setupConfig();
     const access = 'public';
 
     registerFindRoute(router, {
@@ -201,9 +200,7 @@ describe('GET /api/saved_objects/_find', () => {
       .set('x-elastic-internal-origin', 'kibana')
       .expect(200);
 
-    expect(savedObjectsClient.find.mock.calls[0][1]).toEqual({
-      restrictAggregations: { namespaces: true },
-    });
+    expect(savedObjectsClient.find.mock.calls[0][1]).toEqual({ restrictAggregations: true });
   });
 
   it('sends no aggregations for an empty aggs query parameter', async () => {
@@ -213,26 +210,6 @@ describe('GET /api/saved_objects/_find', () => {
       .expect(200);
 
     expect(savedObjectsClient.find.mock.calls[0][0].aggs).toBeUndefined();
-  });
-
-  describe('with savedObjects.unsafe.allowLegacyNamespaceAggregations', () => {
-    beforeAll(() => {
-      allowLegacyNamespaceAggregations = true;
-    });
-    afterAll(() => {
-      allowLegacyNamespaceAggregations = false;
-    });
-
-    it('marks the find call without the namespace restrictions', async () => {
-      await supertest(server.listener)
-        .get('/api/saved_objects/_find?type=foo')
-        .set('x-elastic-internal-origin', 'kibana')
-        .expect(200);
-
-      expect(savedObjectsClient.find.mock.calls[0][1]).toEqual({
-        restrictAggregations: { namespaces: false },
-      });
-    });
   });
 
   it('accepts the query parameter page/per_page', async () => {

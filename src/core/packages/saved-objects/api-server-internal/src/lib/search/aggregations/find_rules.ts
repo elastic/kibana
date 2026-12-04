@@ -22,9 +22,6 @@ export interface FindAggregationRules {
   readonly encryptedAttributes: readonly string[];
 }
 
-/** Whether an aggregation runs on saved object documents (`root`) or on nested documents. */
-export type AggregationScope = 'root' | 'nested';
-
 export type FieldMatcher = (pattern: string) => boolean;
 
 /** A field that `top_hits` must not return: the patterns that reach it, and the source filter that leaves it out. */
@@ -52,62 +49,24 @@ const encryptedAttributeTarget = (path: string): TopHitsTarget => ({
   sourceExcludes: [path, `${path}.*`],
 });
 
-/** The fields that the `_find` rules hide from the root-scope hits of `top_hits`. */
-export const ruleTargets = ({
-  namespaces,
-  encryptedAttributes,
-}: FindAggregationRules): TopHitsTarget[] => [
-  ...(namespaces ? [NAMESPACES_TARGET] : []),
-  ...encryptedAttributes.map(encryptedAttributeTarget),
+/** The fields that a `top_hits` must not return: the ACL, and with the `_find` rules, the fields they hide. */
+export const topHitsTargets = (rules?: FindAggregationRules): TopHitsTarget[] => [
+  ACL_TARGET,
+  ...(rules?.namespaces ? [NAMESPACES_TARGET] : []),
+  ...(rules?.encryptedAttributes ?? []).map(encryptedAttributeTarget),
 ];
-
-/** The fields that a `top_hits` running in `scope` must not return. The ACL is hidden at any depth. */
-export const topHitsTargets = (
-  scope: AggregationScope,
-  rules?: FindAggregationRules
-): TopHitsTarget[] => [ACL_TARGET, ...(rules && scope === 'root' ? ruleTargets(rules) : [])];
 
 export const reachesTarget =
   (targets: readonly TopHitsTarget[]): FieldMatcher =>
   (pattern) =>
     targets.some(({ reaches }) => reaches(pattern));
 
-/** The scope that the sub-aggregations of a container run in. */
-export const childScope = (
-  container: estypes.AggregationsAggregationContainer,
-  scope: AggregationScope
-): AggregationScope => {
-  if (container.nested) {
-    return 'nested';
-  }
-  if (container.reverse_nested) {
-    return container.reverse_nested.path ? 'nested' : 'root';
-  }
-  return scope;
-};
-
-/**
- * The sub-aggregations of a container, under `aggs` or `aggregations`. Elasticsearch refuses a
- * container that sets both.
- */
-export const subAggregations = (
-  container: estypes.AggregationsAggregationContainer
-): Aggregations => ({ ...container.aggregations, ...container.aggs });
-
-const isNamespacesTerms = (
-  container: estypes.AggregationsAggregationContainer,
-  scope: AggregationScope
-) => scope === 'root' && container.terms?.field === NAMESPACES_FIELD;
-
-/** Checks whether a validated request has a `terms` aggregation on `namespaces` at root scope. */
-export const hasRootNamespacesTerms = (
-  aggregations: Aggregations,
-  scope: AggregationScope = 'root'
-): boolean =>
+/** Checks whether a validated request has a `terms` aggregation on `namespaces` at any depth. */
+export const hasNamespacesTerms = (aggregations: Aggregations): boolean =>
   Object.values(aggregations).some(
     (container) =>
-      isNamespacesTerms(container, scope) ||
-      hasRootNamespacesTerms(subAggregations(container), childScope(container, scope))
+      container.terms?.field === NAMESPACES_FIELD ||
+      hasNamespacesTerms({ ...container.aggregations, ...container.aggs })
   );
 
 /** A caller's `include` list keeps only the given spaces; without one, the spaces are the list. */
@@ -129,25 +88,21 @@ const scopeInclude = (
 };
 
 /**
- * Limits every root-scope `terms` aggregation on `namespaces` to the given spaces before
- * Elasticsearch collects buckets, so neither the buckets nor their counts and order can show other spaces.
+ * Limits every `terms` aggregation on `namespaces` to the given spaces before Elasticsearch
+ * collects buckets, so neither the buckets nor their counts and order can show other spaces.
  */
 export const scopeNamespacesTerms = (
   aggregations: Aggregations,
-  spaces: readonly string[],
-  scope: AggregationScope = 'root'
+  spaces: readonly string[]
 ): Aggregations =>
   mapValues(aggregations, (container) => {
     const { terms, aggs, aggregations: nestedAggregations } = container;
-    const inner = childScope(container, scope);
     const scoped = {
       ...container,
-      ...(aggs && { aggs: scopeNamespacesTerms(aggs, spaces, inner) }),
-      ...(nestedAggregations && {
-        aggregations: scopeNamespacesTerms(nestedAggregations, spaces, inner),
-      }),
+      ...(aggs && { aggs: scopeNamespacesTerms(aggs, spaces) }),
+      ...(nestedAggregations && { aggregations: scopeNamespacesTerms(nestedAggregations, spaces) }),
     };
-    return terms && isNamespacesTerms(container, scope)
+    return terms?.field === NAMESPACES_FIELD
       ? ({
           ...scoped,
           terms: { ...terms, include: scopeInclude(terms.include, spaces) },
