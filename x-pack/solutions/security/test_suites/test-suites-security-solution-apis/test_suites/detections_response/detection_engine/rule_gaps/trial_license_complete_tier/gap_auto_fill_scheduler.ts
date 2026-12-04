@@ -209,9 +209,10 @@ export default ({ getService }: FtrProviderContext) => {
       const { body: fetched } = await getScheduler().expect(200);
       expect(fetched.enabled).toBe(false);
 
-      // Repeating the disable is a no-op once the task and its backfills are gone
+      // Repeating the disable rewrites the scheduler (new updated_at) but changes nothing else
       const { body: repeated } = await upsertScheduler({ enabled: false }).expect(200);
-      expect(repeated).toEqual(body);
+      expect({ ...repeated, updated_at: body.updated_at }).toEqual(body);
+      expect(await getSchedulerTask()).toBeUndefined();
     });
 
     it('re-enables a disabled scheduler', async () => {
