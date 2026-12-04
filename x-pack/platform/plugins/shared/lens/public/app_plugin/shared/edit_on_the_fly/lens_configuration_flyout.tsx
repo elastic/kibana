@@ -643,7 +643,12 @@ export function LensEditConfigurationFlyout({
             gutterSize="none"
           >
             {/* Container for ES|QL editor - fixed height, doesn't grow */}
-            <EuiFlexItem grow={false}>
+            <EuiFlexItem
+              grow={false}
+              css={css`
+                padding-inline: ${euiTheme.euiTheme.size.base};
+              `}
+            >
               <EuiFlexGroup
                 css={css`
                   > * {
@@ -662,8 +667,22 @@ export function LensEditConfigurationFlyout({
                 .euiAccordion__childWrapper {
                   flex: ${isLayerAccordionOpen ? 1 : 'none'};
                 }
-                padding: ${isReferenceLineOrAnnotationLayer ? euiTheme.euiTheme.size.base : '0'}
-                  ${euiTheme.euiTheme.size.base} 0;
+                ${
+                  isReferenceLineOrAnnotationLayer
+                    ? `padding: ${euiTheme.euiTheme.size.base} ${euiTheme.euiTheme.size.base} 0;`
+                    : `
+                      .euiAccordion__triggerWrapper {
+                        padding-inline: ${euiTheme.euiTheme.size.base};
+                      }
+                      .euiAccordion__children {
+                        padding: 0;
+                        .lnsLayerPanel__layerHeader,
+                        .lnsLayerPanel__row {
+                          padding-inline: ${euiTheme.euiTheme.size.base};
+                        }
+                      }
+                    `
+                }
               `}
             >
               {isReferenceLineOrAnnotationLayer ? (
@@ -712,10 +731,14 @@ export function LensEditConfigurationFlyout({
                 css={css`
                   border-top: ${euiTheme.euiTheme.border.thin};
                   border-bottom: ${euiTheme.euiTheme.border.thin};
-                  padding-left: ${euiTheme.euiTheme.size.base};
-                  padding-right: ${euiTheme.euiTheme.size.base};
                   .euiAccordion__childWrapper {
                     flex: ${isSuggestionsAccordionOpen ? 1 : 'none'};
+                  }
+                  .euiAccordion__triggerWrapper {
+                    padding-inline: ${euiTheme.euiTheme.size.base};
+                  }
+                  .euiAccordion__children {
+                    padding: 0 ${euiTheme.euiTheme.size.base};
                   }
                 `}
               >

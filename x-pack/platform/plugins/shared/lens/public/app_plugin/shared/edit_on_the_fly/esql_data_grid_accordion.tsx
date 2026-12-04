@@ -26,7 +26,7 @@ interface ESQLDataGridAccordionProps {
   query: AggregateQuery;
   isTableView: boolean;
   isApproximate: boolean;
-  /** Set when rendered inside a padded panel, which already provides the horizontal inset. */
+  /** Set when rendered inside a padded panel, which already provides the content inset. */
   isEmbedded?: boolean;
   setIsAccordionOpen: (flag: boolean) => void;
   onAccordionToggleCb: (status: boolean) => void;
@@ -58,17 +58,26 @@ export const ESQLDataGridAccordion = ({
         .euiAccordion__childWrapper {
           flex: ${isAccordionOpen ? 1 : 'none'};
         }
-        padding: ${isEmbedded ? 0 : `0 ${euiTheme.size.base}`};
         border-bottom: ${euiTheme.border.thin};
       `}
     >
       <EuiAccordion
         id="esql-results"
         css={css`
+          ${
+            !isEmbedded
+              ? `
+                .euiAccordion__triggerWrapper {
+                  padding-inline: ${euiTheme.size.base};
+                }
+              `
+              : ''
+          }
           .euiAccordion__children {
             display: flex;
             flex-direction: column;
             height: 100%;
+            padding: ${isEmbedded ? 0 : `0 ${euiTheme.size.base}`};
           }
           .euiDataGrid__virtualized {
             /* Prevents the horizontal scrollbar from toggling on/off as the accordion's

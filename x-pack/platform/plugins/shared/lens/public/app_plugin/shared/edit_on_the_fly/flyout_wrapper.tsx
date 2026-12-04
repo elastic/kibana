@@ -219,9 +219,11 @@ export const FlyoutWrapper = ({
               pointer-events: auto;
             }
           }
-          .euiFlyoutBody__overflowContent {
+          // Beat EuiFlyout paddingSize="m" (.euiFlyout--paddingMedium .euiFlyoutBody .overflowContent)
+          // so section hairlines can span the flyout chrome. Header/footer keep EUI padding.
+          &.euiFlyoutBody.lnsEditFlyoutBody .euiFlyoutBody__overflowContent {
             background-color: ${euiTheme.colors.emptyShade};
-            padding: 0;
+            padding: 0 !important;
           }
         `}
       >
