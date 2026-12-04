@@ -44,10 +44,15 @@ import {
   type RunSessionsTaskParams,
   type SessionsTaskState,
 } from './sessions_task';
+import { reconcileDirtyBuckets } from './reconcile_buckets';
 import { INITIAL_WINDOW_MS, summarizeSessions } from './summarize_sessions';
 
 jest.mock('./sessions_index');
 jest.mock('./summarize_sessions');
+jest.mock('./reconcile_buckets', () => ({
+  ...jest.requireActual('./reconcile_buckets'),
+  reconcileDirtyBuckets: jest.fn(),
+}));
 
 const NOW = Date.parse('2026-11-10T12:00:00.000Z');
 const AT = new Date(NOW).toISOString();
@@ -109,6 +114,12 @@ describe('runSessionsTask', () => {
     jest.mocked(createSessionsIndex).mockResolvedValue(false);
     jest.mocked(sessionsIndexExists).mockResolvedValue(true);
     jest.mocked(summarizeSessions).mockResolvedValue(summarized);
+    jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
+      state,
+      dirtyBuckets: 0,
+      rebuiltSessions: 0,
+      finished: true,
+    }));
   });
 
   afterEach(() => {
@@ -227,6 +238,9 @@ describe('runSessionsTask', () => {
           lastError: null,
           apiKeyInvalid: false,
           failedApiKeyId: null,
+          bucketCounts: {},
+          bucketTrackedFrom: null,
+          lastReconcileProbeAt: null,
         },
       });
     });
@@ -519,6 +533,88 @@ describe('runSessionsTask', () => {
       expect(summarizeSessions).toHaveBeenCalledTimes(1);
     });
   });
+
+  describe('bucket reconciliation for browser sessions', () => {
+    const trackedFrom = minutesAgo(120);
+    const bucketKey = String(
+      Math.floor(Date.parse(minutesAgo(10)) / (5 * MINUTE_MS)) * 5 * MINUTE_MS
+    );
+
+    it('tracks regular-pass bucket counts once initialized and passes merged state to reconcileDirtyBuckets', async () => {
+      jest.mocked(summarizeSessions).mockResolvedValue({
+        ...summarized,
+        observedBucketCounts: { [bucketKey]: 15 },
+      });
+
+      await run({
+        ...caughtUpState,
+        bucketTrackedFrom: trackedFrom,
+        bucketCounts: { [bucketKey]: 40 },
+        lastReconcileProbeAt: minutesAgo(10),
+      });
+
+      expect(summarizeSessions).toHaveBeenCalledWith(
+        expect.objectContaining({
+          bucketTracking: { bucketMs: 5 * MINUTE_MS, horizonMs: 2 * 60 * MINUTE_MS },
+        })
+      );
+      expect(reconcileDirtyBuckets).toHaveBeenCalledWith(
+        expect.objectContaining({
+          state: expect.objectContaining({
+            bucketCounts: { [bucketKey]: 55 },
+            bucketTrackedFrom: trackedFrom,
+          }),
+        })
+      );
+    });
+
+    it('preserves regular-pass checkpoint and merged bucket counts when bucket reconcile fails', async () => {
+      jest.mocked(summarizeSessions).mockResolvedValue({
+        ...summarized,
+        observedBucketCounts: { [bucketKey]: 7 },
+      });
+      jest.mocked(reconcileDirtyBuckets).mockRejectedValue(new Error('probe failed'));
+
+      const { state } = await run({
+        ...caughtUpState,
+        bucketTrackedFrom: trackedFrom,
+        bucketCounts: { [bucketKey]: 20 },
+      });
+
+      expect(state).toEqual(
+        expect.objectContaining({
+          checkpoint: summarized.checkpoint,
+          bucketCounts: { [bucketKey]: 27 },
+          bucketTrackedFrom: trackedFrom,
+          lastError: { message: 'probe failed', at: AT },
+        })
+      );
+    });
+
+    it('resets bucket tracking on a full rebuild so baselines re-seed once caught up', async () => {
+      jest.mocked(sessionsIndexExists).mockResolvedValue(false);
+      jest.mocked(createSessionsIndex).mockResolvedValue(true);
+
+      await run({
+        ...caughtUpState,
+        bucketTrackedFrom: trackedFrom,
+        bucketCounts: { [bucketKey]: 99 },
+      });
+
+      expect(summarizeSessions).toHaveBeenCalledWith(
+        expect.not.objectContaining({ bucketTracking: expect.anything() })
+      );
+      expect(reconcileDirtyBuckets).toHaveBeenCalledWith(
+        expect.objectContaining({
+          state: {
+            bucketCounts: {},
+            bucketTrackedFrom: null,
+            lastReconcileProbeAt: null,
+          },
+        })
+      );
+    });
+  });
 });
 
 describe('reconcilePassOf', () => {
@@ -564,6 +660,12 @@ describe('registerSessionsTask', () => {
   beforeEach(() => {
     jest.mocked(createSessionsIndex).mockResolvedValue(false);
     jest.mocked(summarizeSessions).mockResolvedValue(summarized);
+    jest.mocked(reconcileDirtyBuckets).mockImplementation(async ({ state }) => ({
+      state,
+      dirtyBuckets: 0,
+      rebuiltSessions: 0,
+      finished: true,
+    }));
   });
 
   afterEach(() => {
@@ -593,6 +695,19 @@ describe('registerSessionsTask', () => {
 
     expect(version1?.schema.validate(caughtUpState)).toEqual(caughtUpState);
     expect(version1?.schema.validate({})).toEqual({});
+    expect(
+      version1?.schema.validate({
+        ...caughtUpState,
+        bucketCounts: { '1762770000000': 42 },
+        bucketTrackedFrom: minutesAgo(120),
+        lastReconcileProbeAt: minutesAgo(1),
+      })
+    ).toEqual({
+      ...caughtUpState,
+      bucketCounts: { '1762770000000': 42 },
+      bucketTrackedFrom: minutesAgo(120),
+      lastReconcileProbeAt: minutesAgo(1),
+    });
     expect(() => version1?.schema.validate({ caughtUp: 'yes' })).toThrow();
     expect(version1?.up(caughtUpState)).toBe(caughtUpState);
     expect(() => version1?.schema.validate({ reconcileFrom: minutesAgo(1) })).toThrow();

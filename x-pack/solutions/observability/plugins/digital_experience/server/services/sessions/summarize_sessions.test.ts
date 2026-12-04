@@ -594,4 +594,50 @@ describe('summarizeSessions', () => {
       new Date(UNTIL - 2 * MINUTE - 48 * HOUR).toISOString()
     );
   });
+
+  it('records per-bucket event counts before fetching changed session IDs when bucketTracking is set', async () => {
+    const bucketMs = 5 * MINUTE;
+    const bucketStart = Math.floor((UNTIL - 2 * MINUTE) / bucketMs) * bucketMs;
+    const esClient = setUp();
+    const baseImpl = esClient.esql.query.getMockImplementation();
+    esClient.esql.query.mockImplementation(async (request) => {
+      if (request.query.includes('BUCKET(@timestamp')) {
+        return {
+          columns: [
+            { name: 'events', type: 'long' },
+            { name: 'bucket', type: 'date' },
+          ],
+          values: [[42, new Date(bucketStart).toISOString()]],
+        };
+      }
+      return baseImpl!(request);
+    });
+
+    const progress = await run(esClient, {
+      bucketTracking: { bucketMs, horizonMs: 2 * HOUR },
+    });
+
+    const queries = esClient.esql.query.mock.calls.map(([{ query }]) => query);
+    const bucketIdx = queries.findIndex((q) => q.includes('BUCKET(@timestamp'));
+    const idsIdx = queries.findIndex((q) => q.includes('VALUES(session_id)'));
+    expect(bucketIdx).toBeGreaterThan(-1);
+    expect(bucketIdx).toBeLessThan(idsIdx);
+    expect(progress.observedBucketCounts).toEqual({ [String(bucketStart)]: 42 });
+  });
+
+  it('skips bucket count queries for windows outside the tracking horizon or with zero changed sessions', async () => {
+    const esClient = setUp({ changed: () => 0 });
+
+    const progress = await run(esClient, {
+      checkpoint: new Date(UNTIL - 4 * HOUR).toISOString(),
+      windowMs: HOUR,
+      bucketTracking: { bucketMs: 5 * MINUTE, horizonMs: 2 * HOUR },
+    });
+
+    const bucketQueries = esClient.esql.query.mock.calls.filter(([{ query }]) =>
+      query.includes('BUCKET(@timestamp')
+    );
+    expect(bucketQueries).toHaveLength(0);
+    expect(progress.observedBucketCounts).toEqual({});
+  });
 });

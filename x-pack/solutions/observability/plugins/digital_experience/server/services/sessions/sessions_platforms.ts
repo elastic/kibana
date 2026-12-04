@@ -38,6 +38,25 @@ export interface SummaryDocument {
   service: { name: string };
 }
 
+/** Configuration for bucket-count-gated reconciliation of late-arriving events. */
+export interface BucketReconcileConfig {
+  /** Fixed bucket width in ms (must be a whole number of seconds). */
+  bucketMs: number;
+  /** How far back from the checkpoint to track and probe buckets for late arrivals. */
+  horizonMs: number;
+  /** Minimum interval between probes when caught up and no dirty buckets remain. */
+  probeIntervalMs: number;
+}
+
+const MINUTE_MS = 60 * 1000;
+const HOUR_MS = 60 * MINUTE_MS;
+
+export const BROWSER_RECONCILE_CONFIG: BucketReconcileConfig = {
+  bucketMs: 5 * MINUTE_MS,
+  horizonMs: 2 * HOUR_MS,
+  probeIntervalMs: 5 * MINUTE_MS,
+};
+
 /** A platform whose sessions a task of its own summarizes into an index of its own. */
 export interface SessionsPlatform extends SessionsIndex {
   name: string;
@@ -54,6 +73,8 @@ export interface SessionsPlatform extends SessionsIndex {
   taskDescription: string;
   /** Rebuilds the recent sessions every so often, for a platform whose events arrive late. */
   reconcile: boolean;
+  /** Probes fixed time buckets for late arrivals and rebuilds only stale sessions in dirty ones. */
+  bucketReconcile?: BucketReconcileConfig;
   /** How far before its window a changed session is rebuilt from. */
   rebuildHours: number;
 }
@@ -73,6 +94,7 @@ export const BROWSER_SESSIONS_PLATFORM: SessionsPlatform = {
   taskDescription:
     'Summarizes the RUM sessions with new events into the Digital Experience sessions index.',
   reconcile: false,
+  bucketReconcile: BROWSER_RECONCILE_CONFIG,
   rebuildHours: SESSIONS_MAX_SESSION_HOURS,
 };
 

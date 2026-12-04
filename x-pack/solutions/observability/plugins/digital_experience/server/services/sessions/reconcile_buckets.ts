@@ -1,0 +1,600 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { ElasticsearchClient, Logger } from '@kbn/core/server';
+import { OTEL_EVENT_NAME } from '@kbn/apm-types';
+import { escapeStringValue } from '@kbn/esql-utils';
+import { chunk } from 'lodash';
+import { EVENT_REPLAY_START } from '../../../common/otel_data';
+import {
+  NULLIFY_UNMAPPED_FIELDS,
+  SOURCE_SERVICE_NAME_FIELD,
+  SOURCE_SESSION_ID_FIELD,
+} from '../../../common/otel_source_fields';
+import { numberOr, stringOrNull } from '../../lib/helpers/values';
+import type { BucketReconcileConfig, SessionsPlatform } from './sessions_platforms';
+import {
+  changedSessionIds,
+  countChangedSessions,
+  lookbackStart,
+  queryBucketEventCounts,
+  queryEsql,
+  sessionsPerQuery,
+  summarizeSessionIds,
+} from './summarize_sessions';
+import { toEsqlRows } from './summary_documents';
+import {
+  ESQL_MAX_ROWS,
+  texts,
+  type ChangedWindow,
+  type RebuildWindow,
+  type SessionEvents,
+  type SummaryQuery,
+} from './summary_queries';
+
+const HOUR_MS = 60 * 60 * 1000;
+
+export type BucketCounts = Record<string, number>;
+
+export interface BucketReconcileState {
+  bucketCounts?: BucketCounts;
+  bucketTrackedFrom?: string | null;
+  lastReconcileProbeAt?: string | null;
+}
+
+export interface DirtyBucket {
+  startMs: number;
+  endMs: number;
+  actualCount: number;
+}
+
+export interface RawSessionCount {
+  service: string;
+  session: string;
+  eventCount: number;
+  replayStartCount: number;
+}
+
+export interface ExistingSessionCount {
+  service: string;
+  session: string;
+  eventCount: number;
+  hasReplay: boolean;
+}
+
+const iso = (timeMs: number): string => new Date(timeMs).toISOString();
+
+const sessionPairKey = (service: string, session: string): string => `${service}\0${session}`;
+
+/** Aligns a timestamp down to its bucket start, matching ES|QL `BUCKET(@timestamp, ...)`. */
+export const floorToBucket = (timeMs: number, bucketMs: number): number =>
+  Math.floor(timeMs / bucketMs) * bucketMs;
+
+/** Adds per-bucket observed counts from a completed regular-pass window into the baseline. */
+export const mergeBucketCounts = (
+  base: BucketCounts | undefined,
+  delta: BucketCounts
+): BucketCounts => {
+  const merged: BucketCounts = { ...base };
+  for (const [key, count] of Object.entries(delta)) {
+    if (count > 0) {
+      merged[key] = (merged[key] ?? 0) + count;
+    }
+  }
+  return merged;
+};
+
+/** Drops buckets older than `horizonFromMs` and zero counts so persisted task state stays bounded. */
+export const pruneBucketCounts = (
+  counts: BucketCounts | undefined,
+  horizonFromMs: number
+): BucketCounts => {
+  const pruned: BucketCounts = {};
+  if (!counts) {
+    return pruned;
+  }
+  for (const [key, count] of Object.entries(counts)) {
+    const startMs = Number(key);
+    if (Number.isFinite(startMs) && startMs >= horizonFromMs && count > 0) {
+      pruned[key] = count;
+    }
+  }
+  return pruned;
+};
+
+/**
+ * Finds sealed buckets in `[trackedFromMs, sealedToMs)` whose current event count exceeds the
+ * baseline (late arrivals), oldest first, plus any buckets whose count shrank (e.g. ILM deletion).
+ */
+export const findDirtyBuckets = ({
+  trackedFromMs,
+  sealedToMs,
+  bucketMs,
+  baseline,
+  actual,
+}: {
+  trackedFromMs: number;
+  sealedToMs: number;
+  bucketMs: number;
+  baseline: BucketCounts;
+  actual: BucketCounts;
+}): { dirty: DirtyBucket[]; decayed: BucketCounts } => {
+  const dirty: DirtyBucket[] = [];
+  const decayed: BucketCounts = {};
+  for (let startMs = trackedFromMs; startMs < sealedToMs; startMs += bucketMs) {
+    const key = String(startMs);
+    const actualCount = actual[key] ?? 0;
+    const baseCount = baseline[key] ?? 0;
+    if (actualCount > baseCount) {
+      dirty.push({ startMs, endMs: startMs + bucketMs, actualCount });
+    } else if (actualCount < baseCount) {
+      decayed[key] = actualCount;
+    }
+  }
+  return { dirty, decayed };
+};
+
+/**
+ * Returns the unique session IDs in a dirty bucket that actually need rebuilding: sessions missing
+ * from the summary index, or whose raw event count grew, or that gained a late replay start.
+ * Using `>` avoids shrinking an existing summary if an old session straddled `rebuildFrom`.
+ */
+export const diffStaleSessionIds = ({
+  rawCounts,
+  existingCounts,
+}: {
+  rawCounts: readonly RawSessionCount[];
+  existingCounts: readonly ExistingSessionCount[];
+}): string[] => {
+  const existingByPair = new Map<string, ExistingSessionCount>();
+  for (const existing of existingCounts) {
+    existingByPair.set(sessionPairKey(existing.service, existing.session), existing);
+  }
+  const stale = new Set<string>();
+  for (const raw of rawCounts) {
+    const existing = existingByPair.get(sessionPairKey(raw.service, raw.session));
+    if (!existing) {
+      // Sessions with only replay-start events have no start/end time and are not written.
+      if (raw.eventCount > 0) {
+        stale.add(raw.session);
+      }
+      continue;
+    }
+    if (raw.eventCount > existing.eventCount || (raw.replayStartCount > 0 && !existing.hasReplay)) {
+      stale.add(raw.session);
+    }
+  }
+  return [...stale];
+};
+
+/** Columnar doc_values read of existing summary counts for a batch of candidate session IDs. */
+export const existingSessionCountsQuery = (
+  index: string,
+  sessionIds: readonly string[],
+  maxRows: number = ESQL_MAX_ROWS
+): SummaryQuery => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
+FROM ${index}
+| WHERE session.id IN (${texts(sessionIds)})
+| KEEP service.name, session.id, event_count, has_replay
+| LIMIT ${maxRows}`,
+  params: [],
+});
+
+/** Lightweight raw per-session event + replay-start counts over `rebuildWindow` (no FORK). */
+export const rawSessionCountsQuery = (
+  window: RebuildWindow,
+  sessionIds: readonly string[],
+  events: SessionEvents,
+  maxRows: number = ESQL_MAX_ROWS
+): SummaryQuery => ({
+  query: `${NULLIFY_UNMAPPED_FIELDS}
+${events('rebuild_from', 'changed_to')}
+  AND ${SOURCE_SESSION_ID_FIELD} IN (${texts(sessionIds)})
+| EVAL is_replay_start = COALESCE(${OTEL_EVENT_NAME}, "") == ${escapeStringValue(
+    EVENT_REPLAY_START
+  )}
+| STATS event_count = COUNT(*) WHERE NOT is_replay_start,
+        replay_start_count = COUNT(*) WHERE is_replay_start
+  BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}
+| LIMIT ${maxRows}`,
+  params: [{ rebuild_from: window.rebuildFrom }, { changed_to: window.changedTo }],
+});
+
+/** Seeds bucket baselines across `[horizonFrom, checkpoint)` after a full rebuild or upgrade. */
+export const seedBucketCounts = async ({
+  platform,
+  config,
+  esClient,
+  checkpointMs,
+  now,
+  signal,
+  maxRows = ESQL_MAX_ROWS,
+}: {
+  platform: SessionsPlatform;
+  config: BucketReconcileConfig;
+  esClient: ElasticsearchClient;
+  checkpointMs: number;
+  now: number;
+  signal: AbortSignal;
+  maxRows?: number;
+}): Promise<BucketReconcileState> => {
+  const earliestMs = lookbackStart(now);
+  const trackedFromMs = Math.max(
+    earliestMs,
+    floorToBucket(checkpointMs - config.horizonMs, config.bucketMs)
+  );
+  const counts =
+    trackedFromMs < checkpointMs
+      ? await queryBucketEventCounts(
+          esClient,
+          { changedFrom: iso(trackedFromMs), changedTo: iso(checkpointMs) },
+          platform.events,
+          config.bucketMs,
+          signal,
+          maxRows
+        )
+      : {};
+  return {
+    bucketCounts: pruneBucketCounts(counts, trackedFromMs),
+    bucketTrackedFrom: iso(trackedFromMs),
+    lastReconcileProbeAt: iso(now),
+  };
+};
+
+type DiffBatchResult = { staleIds: string[] } | { halves: [string[], string[]] };
+
+const indexBySession = (
+  entries: readonly ExistingSessionCount[] | undefined
+): ReadonlyMap<string, ExistingSessionCount[]> | undefined => {
+  if (!entries || entries.length === 0) {
+    return undefined;
+  }
+  const bySession = new Map<string, ExistingSessionCount[]>();
+  for (const entry of entries) {
+    const list = bySession.get(entry.session);
+    if (list) {
+      list.push(entry);
+    } else {
+      bySession.set(entry.session, [entry]);
+    }
+  }
+  return bySession;
+};
+
+const mergeRecentlyWritten = (
+  existingCounts: ExistingSessionCount[],
+  batch: readonly string[],
+  recentlyWrittenBySession: ReadonlyMap<string, ExistingSessionCount[]> | undefined
+): ExistingSessionCount[] => {
+  if (!recentlyWrittenBySession) {
+    return existingCounts;
+  }
+  const merged = new Map<string, ExistingSessionCount>();
+  for (const entry of existingCounts) {
+    merged.set(`${entry.service}\0${entry.session}`, entry);
+  }
+  for (const id of batch) {
+    const recentEntries = recentlyWrittenBySession.get(id);
+    if (!recentEntries) {
+      continue;
+    }
+    for (const recent of recentEntries) {
+      const key = `${recent.service}\0${recent.session}`;
+      const prev = merged.get(key);
+      merged.set(key, {
+        service: recent.service,
+        session: recent.session,
+        eventCount: prev ? Math.max(prev.eventCount, recent.eventCount) : recent.eventCount,
+        hasReplay: prev ? prev.hasReplay || recent.hasReplay : recent.hasReplay,
+      });
+    }
+  }
+  return [...merged.values()];
+};
+
+const diffBatch = async (
+  platform: SessionsPlatform,
+  esClient: ElasticsearchClient,
+  window: RebuildWindow,
+  batch: string[],
+  signal: AbortSignal,
+  maxRows: number,
+  recentlyWrittenBySession?: ReadonlyMap<string, ExistingSessionCount[]>
+): Promise<DiffBatchResult> => {
+  const [rawResp, existingResp] = await Promise.all([
+    queryEsql(esClient, rawSessionCountsQuery(window, batch, platform.events, maxRows), signal),
+    queryEsql(esClient, existingSessionCountsQuery(platform.index, batch, maxRows), signal),
+  ]);
+  if (
+    (rawResp.values.length >= maxRows || existingResp.values.length >= maxRows) &&
+    batch.length > 1
+  ) {
+    const half = Math.ceil(batch.length / 2);
+    return { halves: [batch.slice(0, half), batch.slice(half)] };
+  }
+  const rawCounts: RawSessionCount[] = toEsqlRows(rawResp).flatMap((row) => {
+    const service = stringOrNull(row.service);
+    const session = stringOrNull(row.session);
+    return service && session
+      ? [
+          {
+            service,
+            session,
+            eventCount: numberOr(row.event_count, 0),
+            replayStartCount: numberOr(row.replay_start_count, 0),
+          },
+        ]
+      : [];
+  });
+  const esExistingCounts: ExistingSessionCount[] = toEsqlRows(existingResp).flatMap((row) => {
+    const service = stringOrNull(row['service.name']);
+    const session = stringOrNull(row['session.id']);
+    return service && session
+      ? [
+          {
+            service,
+            session,
+            eventCount: numberOr(row.event_count, 0),
+            hasReplay: row.has_replay === true,
+          },
+        ]
+      : [];
+  });
+  const existingCounts = mergeRecentlyWritten(esExistingCounts, batch, recentlyWrittenBySession);
+  return { staleIds: diffStaleSessionIds({ rawCounts, existingCounts }) };
+};
+
+/** Filters candidate session IDs down to only those missing or stale in the summary index. */
+export const filterStaleSessionIds = async ({
+  platform,
+  esClient,
+  window,
+  ids,
+  signal,
+  concurrency,
+  maxRows,
+  stopAt,
+  recentlyWritten,
+}: {
+  platform: SessionsPlatform;
+  esClient: ElasticsearchClient;
+  window: RebuildWindow;
+  ids: string[];
+  signal: AbortSignal;
+  concurrency: number;
+  maxRows: number;
+  stopAt: number;
+  recentlyWritten?: readonly ExistingSessionCount[];
+}): Promise<{ staleIds: string[]; finished: boolean }> => {
+  const recentlyWrittenBySession = indexBySession(recentlyWritten);
+  const batches = chunk(ids, sessionsPerQuery(maxRows));
+  const stale = new Set<string>();
+  while (batches.length > 0) {
+    if (Date.now() >= stopAt) {
+      return { staleIds: [...stale], finished: false };
+    }
+    const round = batches.splice(0, Math.max(1, concurrency));
+    const results = await Promise.allSettled(
+      round.map((batch) =>
+        diffBatch(platform, esClient, window, batch, signal, maxRows, recentlyWrittenBySession)
+      )
+    );
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        throw result.reason;
+      }
+      if ('halves' in result.value) {
+        batches.push(...result.value.halves);
+      } else {
+        for (const id of result.value.staleIds) {
+          stale.add(id);
+        }
+      }
+    }
+  }
+  return { staleIds: [...stale], finished: true };
+};
+
+export interface ReconcileDirtyBucketsResult {
+  state: BucketReconcileState;
+  dirtyBuckets: number;
+  rebuiltSessions: number;
+  finished: boolean;
+}
+
+/**
+ * Probes sealed buckets within the configured horizon and rebuilds only the sessions inside dirty
+ * buckets that are missing or stale in the summary index. Runs only after the regular pass has
+ * caught up, sharing the remaining run budget without delaying regular freshness.
+ */
+export const reconcileDirtyBuckets = async ({
+  platform,
+  config,
+  state,
+  esClient,
+  checkpointMs,
+  now,
+  budgetMs,
+  timeLimitMs,
+  concurrency,
+  logger,
+  maxRows = ESQL_MAX_ROWS,
+  recentlyWritten,
+  signal,
+}: {
+  platform: SessionsPlatform;
+  config: BucketReconcileConfig;
+  state: BucketReconcileState;
+  esClient: ElasticsearchClient;
+  checkpointMs: number;
+  now: number;
+  budgetMs: number;
+  timeLimitMs: number;
+  concurrency: number;
+  logger: Logger;
+  maxRows?: number;
+  /** Summaries written earlier in the same task run (avoid re-diffing stale pre-refresh reads). */
+  recentlyWritten?: readonly ExistingSessionCount[];
+  signal: AbortSignal;
+}): Promise<ReconcileDirtyBucketsResult> => {
+  if (!state.bucketTrackedFrom) {
+    const seeded = await seedBucketCounts({
+      platform,
+      config,
+      esClient,
+      checkpointMs,
+      now,
+      signal,
+      maxRows,
+    });
+    return { state: seeded, dirtyBuckets: 0, rebuiltSessions: 0, finished: true };
+  }
+
+  const earliestMs = lookbackStart(now);
+  const horizonFromMs = Math.max(
+    earliestMs,
+    floorToBucket(checkpointMs - config.horizonMs, config.bucketMs)
+  );
+  const trackedFromMs = Math.max(Date.parse(state.bucketTrackedFrom), horizonFromMs);
+  const sealedToMs = floorToBucket(checkpointMs, config.bucketMs);
+  const counts = pruneBucketCounts(state.bucketCounts, horizonFromMs);
+
+  const lastProbeMs = state.lastReconcileProbeAt ? Date.parse(state.lastReconcileProbeAt) : null;
+  if (
+    trackedFromMs >= sealedToMs ||
+    (lastProbeMs !== null && now - lastProbeMs < config.probeIntervalMs)
+  ) {
+    return {
+      state: {
+        bucketCounts: counts,
+        bucketTrackedFrom: iso(trackedFromMs),
+        lastReconcileProbeAt: state.lastReconcileProbeAt ?? null,
+      },
+      dirtyBuckets: 0,
+      rebuiltSessions: 0,
+      finished: true,
+    };
+  }
+
+  const actual = await queryBucketEventCounts(
+    esClient,
+    { changedFrom: iso(trackedFromMs), changedTo: iso(sealedToMs) },
+    platform.events,
+    config.bucketMs,
+    signal,
+    maxRows
+  );
+  const { dirty, decayed } = findDirtyBuckets({
+    trackedFromMs,
+    sealedToMs,
+    bucketMs: config.bucketMs,
+    baseline: counts,
+    actual,
+  });
+
+  // Lower baselines for buckets whose docs aged out / were deleted so future late arrivals still trigger.
+  for (const [key, count] of Object.entries(decayed)) {
+    if (count > 0) {
+      counts[key] = count;
+    } else {
+      delete counts[key];
+    }
+  }
+
+  const started = Date.now();
+  const deadline = started + budgetMs;
+  const stopAt = started + timeLimitMs;
+  let rebuiltSessions = 0;
+  let completedBuckets = 0;
+  // Sessions already rebuilt in an earlier dirty bucket of this pass have already incorporated
+  // every event visible to the upfront probe (and used an equal-or-earlier rebuildFrom).
+  const rebuiltIds = new Set<string>();
+
+  for (const bucket of dirty) {
+    if (Date.now() >= deadline) {
+      break;
+    }
+    const bucketWindow: ChangedWindow = {
+      changedFrom: iso(bucket.startMs),
+      changedTo: iso(bucket.endMs),
+    };
+    const changed = await countChangedSessions(esClient, bucketWindow, platform.events, signal);
+    if (changed === 0) {
+      counts[String(bucket.startMs)] = bucket.actualCount;
+      completedBuckets += 1;
+      continue;
+    }
+    const allIds = await changedSessionIds(
+      esClient,
+      bucketWindow,
+      platform.events,
+      changed,
+      signal,
+      maxRows
+    );
+    const ids = rebuiltIds.size > 0 ? allIds.filter((id) => !rebuiltIds.has(id)) : allIds;
+    if (ids.length === 0) {
+      counts[String(bucket.startMs)] = bucket.actualCount;
+      completedBuckets += 1;
+      continue;
+    }
+    const rebuildWindow: RebuildWindow = {
+      rebuildFrom: iso(Math.max(earliestMs, bucket.startMs - platform.rebuildHours * HOUR_MS)),
+      changedTo: iso(checkpointMs),
+    };
+    const diff = await filterStaleSessionIds({
+      platform,
+      esClient,
+      window: rebuildWindow,
+      ids,
+      signal,
+      concurrency,
+      maxRows,
+      stopAt,
+      recentlyWritten,
+    });
+    if (!diff.finished) {
+      break;
+    }
+    if (diff.staleIds.length > 0) {
+      const { written, finished } = await summarizeSessionIds(
+        platform,
+        esClient,
+        rebuildWindow,
+        diff.staleIds,
+        signal,
+        concurrency,
+        logger,
+        maxRows,
+        stopAt
+      );
+      rebuiltSessions += written;
+      if (!finished) {
+        break;
+      }
+      for (const id of diff.staleIds) {
+        rebuiltIds.add(id);
+      }
+    }
+    counts[String(bucket.startMs)] = bucket.actualCount;
+    completedBuckets += 1;
+  }
+
+  const allFinished = completedBuckets === dirty.length;
+  return {
+    state: {
+      bucketCounts: pruneBucketCounts(counts, horizonFromMs),
+      bucketTrackedFrom: iso(trackedFromMs),
+      // Leave probe time unchanged when budget cut us off so the next run resumes immediately.
+      lastReconcileProbeAt: allFinished ? iso(now) : (state.lastReconcileProbeAt ?? null),
+    },
+    dirtyBuckets: dirty.length,
+    rebuiltSessions,
+    finished: allFinished,
+  };
+};
