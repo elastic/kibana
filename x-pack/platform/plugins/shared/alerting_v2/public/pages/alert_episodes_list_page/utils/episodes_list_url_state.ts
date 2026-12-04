@@ -8,7 +8,7 @@
 import { ALERTING_V2_EPISODES_STATUS_ALL } from '@kbn/alerting-v2-constants';
 import type { EpisodesFilterState } from '@kbn/alerting-v2-common-queries';
 import type { TimeRange } from '@kbn/es-query';
-import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-plugin/public';
+import type { IKbnUrlStateStorage } from '@kbn/kibana-utils-browser';
 import { isArray, isEqual, isNil, isPlainObject, isString, sortBy } from 'lodash';
 
 /** Namespace for alerts list state inside the `_a` app-state blob */
@@ -70,6 +70,9 @@ function decodeFilterFields(o: Record<string, unknown>): EpisodesFilterState {
   if (isStringArray(o.severity)) {
     result.severity = [...o.severity];
   }
+  if (isStringArray(o.sources)) {
+    result.sources = [...o.sources];
+  }
   if (isNonEmptyString(o.assigneeUid)) {
     result.assigneeUid = o.assigneeUid;
   }
@@ -122,6 +125,9 @@ function encodeFilterFields(state: EpisodesFilterState): Record<string, unknown>
   }
   if (isStringArray(state.severity)) {
     result.severity = [...state.severity];
+  }
+  if (isStringArray(state.sources)) {
+    result.sources = [...state.sources];
   }
   if (isNonEmptyString(state.assigneeUid)) {
     result.assigneeUid = state.assigneeUid;

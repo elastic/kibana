@@ -17,6 +17,12 @@ import type {
   HuntIncompleteness,
   HuntIncompleteReason,
 } from '@kbn/alertzero-common';
+import {
+  HUNT_EVIDENCE_FIELD_KEYS,
+  HUNT_EVIDENCE_FIELDS_MAX_KEYS,
+  HUNT_EVIDENCE_FIELD_VALUE_MAX,
+  HUNT_HIT_NAME_MAX,
+} from '@kbn/alertzero-common';
 import type { MitreAttackDataClient } from '@kbn/mitre-attack-plugin/server';
 import type { HuntBehaviorModels } from '../types';
 import { isIndexExclusion } from '../../../../../common/remote_cluster';
@@ -42,7 +48,7 @@ import {
   HUNT_PROMPT_TEMPLATE_VERSION,
   clampHuntTemplateString,
 } from '../common/hunt_prompt_templates';
-import { prepareEsqlForExecute } from './prepare_esql_for_execute';
+import { addFromExclusions, prepareEsqlForExecute } from './prepare_esql_for_execute';
 import type {
   BehaviorExecution,
   HuntBehaviorParams,
@@ -197,6 +203,39 @@ const DEFAULT_GENERATION_INDEX = 'logs-*';
 const columnIndex = (columns: Array<{ name: string }> | undefined, name: string): number =>
   columns?.findIndex((c) => c.name === name) ?? -1;
 
+const cellAsString = (value: unknown): string | undefined => {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const str = cellAsString(item);
+      if (str !== undefined) return str;
+    }
+    return undefined;
+  }
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return undefined;
+};
+
+/** Allowlisted evidence columns present on a row. Empty when none kept. */
+const evidenceFieldsFromRow = (
+  row: unknown[],
+  columns: Array<{ name: string }>
+): Record<string, string> => {
+  const fields: Record<string, string> = {};
+  for (const key of HUNT_EVIDENCE_FIELD_KEYS) {
+    if (Object.keys(fields).length >= HUNT_EVIDENCE_FIELDS_MAX_KEYS) break;
+    const col = columnIndex(columns, key);
+    if (col < 0) continue;
+    const str = cellAsString(row[col]);
+    if (str === undefined) continue;
+    fields[key] =
+      str.length > HUNT_EVIDENCE_FIELD_VALUE_MAX
+        ? str.slice(0, HUNT_EVIDENCE_FIELD_VALUE_MAX)
+        : str;
+  }
+  return fields;
+};
+
 const uniqueTrimmed = (values: unknown[], max: number): { items: string[]; truncated: boolean } => {
   const seen = new Set<string>();
   for (const value of values) {
@@ -263,6 +302,8 @@ const executeValidatedEsql = async ({
   window,
   row_limit,
   allowedIndices,
+  crossProjectSearch,
+  excludedIndices,
 }: {
   esClient: ElasticsearchClient;
   logger: Logger;
@@ -271,6 +312,8 @@ const executeValidatedEsql = async ({
   window: { from: string; to: string };
   row_limit: number;
   allowedIndices: string[];
+  crossProjectSearch: boolean;
+  excludedIndices: string[];
 }): Promise<{
   execution: BehaviorExecution;
   affected_hosts?: string[];
@@ -283,8 +326,10 @@ const executeValidatedEsql = async ({
   const matchesRequired = buildMatchesRequired(allowedIndices);
 
   try {
-    const prepared = prepareEsqlForExecute(esql);
-    const sourcesAllowed = assertEsqlSourcesAllowed(prepared, allowedIndices);
+    const prepared = prepareEsqlForExecute(esql, { excludedIndices });
+    const sourcesAllowed = assertEsqlSourcesAllowed(prepared, allowedIndices, {
+      crossProjectSearch,
+    });
     if (!sourcesAllowed.ok) {
       logger.warn(
         `[hunt:esql] execute for ${techniqueId} refused — ${sourcesAllowed.reason}. ` +
@@ -367,10 +412,19 @@ const executeValidatedEsql = async ({
         if (typeof id !== 'string' || id.length === 0) continue;
         if (typeof index !== 'string' || index.length === 0) continue;
         const timestamp = tsCol >= 0 ? row[tsCol] : undefined;
+        // The wire schema caps both names; a longer computed value would fail the envelope.
+        const hostRaw =
+          hostCol >= 0 ? cellAsString(row[hostCol])?.slice(0, HUNT_HIT_NAME_MAX) : undefined;
+        const userRaw =
+          userCol >= 0 ? cellAsString(row[userCol])?.slice(0, HUNT_HIT_NAME_MAX) : undefined;
+        const fields = evidenceFieldsFromRow(row, columns);
         hits.push({
           id,
           index,
           ...(typeof timestamp === 'string' && timestamp.length > 0 ? { timestamp } : {}),
+          ...(hostRaw && hostRaw.length > 0 ? { host: hostRaw } : {}),
+          ...(userRaw && userRaw.length > 0 ? { user: userRaw } : {}),
+          fields,
         });
       }
     }
@@ -392,8 +446,8 @@ const executeValidatedEsql = async ({
         ...(rowsUnclassifiable
           ? { inconclusive_reason: 'rows_unclassifiable' as const }
           : refsUnavailable
-          ? { inconclusive_reason: 'refs_unavailable' as const }
-          : {}),
+            ? { inconclusive_reason: 'refs_unavailable' as const }
+            : {}),
       },
       ...(hosts && hosts.items.length > 0
         ? {
@@ -530,6 +584,8 @@ const generateGroundedEsql = async ({
   excludedIocs,
   articleContext,
   allowedIndices,
+  crossProjectSearch,
+  excludedIndices,
   rowLimit,
 }: {
   esqlModel: ScopedModel;
@@ -541,6 +597,8 @@ const generateGroundedEsql = async ({
   excludedIocs?: HuntBehaviorIoc[];
   articleContext?: HuntBehaviorArticleContext;
   allowedIndices: string[];
+  crossProjectSearch: boolean;
+  excludedIndices: string[];
   rowLimit: number;
 }): Promise<{ generated: Map<string, string>; ungrounded: Map<string, string> }> => {
   const index = resolveGenerationIndex(allowedIndices);
@@ -548,7 +606,10 @@ const generateGroundedEsql = async ({
   // The schema probe runs the model's FROM before the publish/execute scope gate, so gate the
   // client it runs on with the same allowlist — an out-of-scope probe is refused before it
   // reaches Elasticsearch, and generation falls back to the non-executable placeholder.
-  const probeClient = scopedEsqlProbeClient(esClient, allowedIndices);
+  const probeClient = scopedEsqlProbeClient(esClient, allowedIndices, {
+    crossProjectSearch,
+    excludedIndices,
+  });
   const iocValues = (iocs ?? []).map((ioc) => ioc.value);
   const excludedIocValues = (excludedIocs ?? []).map((ioc) => ioc.value);
 
@@ -593,7 +654,8 @@ const generateGroundedEsql = async ({
         // `query_out_of_scope` exactly as today.
         const sourcesAllowed = assertEsqlSourcesAllowed(
           prepareEsqlForExecute(esql),
-          allowedIndices
+          allowedIndices,
+          { crossProjectSearch }
         );
         if (!sourcesAllowed.ok) {
           return { outcome: 'generated', techniqueId: behavior.technique_id, esql };
@@ -727,7 +789,7 @@ const renderArticleContext = (context: HuntBehaviorArticleContext | undefined): 
     }
   }
   if (atomicRules?.length) {
-    lines.push('- Proposed atomic rules (already drafted from Tier 1 IOC hits):');
+    lines.push('- Proposed atomic rules (already drafted from IOC Hunt hits):');
     for (const rule of atomicRules.slice(0, 10)) {
       lines.push(`    • ${rule.rule_name}  [${rule.ioc_type}=${rule.ioc_value}]`);
     }
@@ -736,7 +798,9 @@ const renderArticleContext = (context: HuntBehaviorArticleContext | undefined): 
     }
   }
   if (lines.length === 0) return '';
-  return `\n\n--- ENVIRONMENT CONTEXT (Tier 1 hits) ---\n${CONTEXT_PREAMBLE}\n${lines.join('\n')}`;
+  return `\n\n--- ENVIRONMENT CONTEXT (IOC Hunt hits) ---\n${CONTEXT_PREAMBLE}\n${lines.join(
+    '\n'
+  )}`;
 };
 
 export const huntBehavior = async (
@@ -757,7 +821,27 @@ export const huntBehavior = async (
     size,
     row_limit: rowLimitFromParams,
     allowed_indices: allowedIndices = [],
+    cross_project_search: crossProjectSearch = false,
+    excluded_indices: excludedIndices = [],
+    already_searched_technique_ids: alreadySearchedIds = [],
+    pending_technique_ids: pendingIds = [],
   } = params;
+  const alreadySearched = new Set(alreadySearchedIds);
+  // A technique an earlier run left for this one that nothing in this run accounts for: the model
+  // did not name it this time (or named it below the threshold), so it was never searched. Reported
+  // as a gap so the report does not read as complete because extraction varied. The coordinator
+  // gives up on it after this one run: only an extracted technique is ever searched, so a technique
+  // the model never names again would otherwise be re-reported every sweep.
+  const pendingGaps = (accountedFor: ReadonlySet<string>): HuntIncompleteness[] =>
+    [...new Set(pendingIds)]
+      .filter((techniqueId) => !alreadySearched.has(techniqueId) && !accountedFor.has(techniqueId))
+      .map((technique_id) => ({
+        reason: 'generation_budget' as const,
+        technique_id,
+        detail:
+          `${technique_id} was left unsearched by an earlier run and this run's extraction did ` +
+          `not return it, so it was not searched and gets no further run.`,
+      }));
 
   const rowLimit = size ?? rowLimitFromParams;
   const canExecute =
@@ -768,17 +852,20 @@ export const huntBehavior = async (
 
   // Load the catalog first so a run without one pays for no model call. An empty catalog is a
   // deployment-side gap (population failed or data missing), not evidence the model invented ids.
-  const { techniqueById, subtechniqueById } = await getMitreCatalog({
+  const catalog = await getMitreCatalog({
     mitreDataClient,
     logger,
   });
+  const { techniqueById, subtechniqueById } = catalog;
   if (techniqueById.size === 0 && subtechniqueById.size === 0) {
+    const isDisabled =
+      catalog.unavailableReason === 'disabled' || catalog.unavailableReason === 'no_client';
+    const reason = isDisabled ? 'catalog_disabled' : 'catalog_unavailable';
     logger.warn(
-      '[hunt:extract] the managed MITRE ATT&CK data is unavailable; extraction was skipped and ' +
-        'no technique was verified or hunted.'
+      `[hunt:extract] the managed MITRE ATT&CK data is ${
+        isDisabled ? 'disabled' : 'temporarily unavailable'
+      }; extraction was skipped and ` + 'no technique was verified or hunted.'
     );
-    // Nothing was extracted, so there is no per-technique gap to name: one report-level
-    // entry (no technique_id), retryable by `completeness.ts`.
     return {
       status: 'no_behaviors_validated',
       report_id: reportId,
@@ -787,16 +874,19 @@ export const huntBehavior = async (
       has_hit: false,
       incomplete: [
         {
-          reason: 'catalog_unavailable',
-          detail:
-            'The managed MITRE ATT&CK data is unavailable (mitreAttack plugin disabled, ' +
-            'population failed, or data missing), so no technique could be extracted or ' +
-            'verified and the report was not hunted.',
+          reason,
+          detail: isDisabled
+            ? 'The mitreAttack plugin is disabled or its managed source is off. ' +
+              'This is a permanent configuration; retrying cannot resolve it.'
+            : 'The managed MITRE ATT&CK data is temporarily unavailable (population failed ' +
+              'or data missing), so no technique could be extracted or verified and the report ' +
+              'was not hunted.',
         },
       ],
-      next_step:
-        'Managed MITRE ATT&CK data is unavailable; retry the hunt once the mitreAttack plugin ' +
-        'has populated its data.',
+      next_step: isDisabled
+        ? 'The mitreAttack plugin is disabled; enable it to allow technique extraction and hunting.'
+        : 'Managed MITRE ATT&CK data is temporarily unavailable; retry the hunt once the mitreAttack plugin ' +
+          'has populated its data.',
     };
   }
 
@@ -830,23 +920,33 @@ export const huntBehavior = async (
     .filter((c) => c.llm_confidence >= llmThreshold);
 
   if (candidates.length === 0) {
+    const leftPending = pendingGaps(new Set());
     return {
       status: 'no_behaviors_found',
       report_id: reportId,
       behaviors: [],
       indexed_behaviors: [],
       has_hit: false,
+      ...(leftPending.length > 0 && { incomplete: leftPending }),
       message:
         'No behavioral candidates passed the LLM-confidence threshold. ' +
         'The report may be IOC-only or describe known/already-covered techniques.',
       next_step:
-        'Lower `llm_confidence_threshold` or fall back to IOC matching if the report is IOC-only.',
+        'Lower `llm_confidence_threshold` or fall back to IOC matching if the report is IOC-only.' +
+        (leftPending.length > 0
+          ? ` ${leftPending.length} technique${
+              leftPending.length === 1 ? '' : 's'
+            } an earlier run left unsearched ${
+              leftPending.length === 1 ? 'was' : 'were'
+            } not returned either, so they were not searched and the report is settled.`
+          : ''),
     };
   }
 
   const validated: ValidatedBehavior[] = [];
   const droppedIds: string[] = [];
   const ungroundedQuoteIds: string[] = [];
+  const skippedAsSearched = new Set<string>();
 
   for (const candidate of candidates) {
     const technique = techniqueById.get(candidate.technique_id);
@@ -854,6 +954,16 @@ export const huntBehavior = async (
     const entry = technique ?? subtechnique;
     if (!entry) {
       droppedIds.push(candidate.technique_id);
+      continue;
+    }
+    // A revoked id resolves to its live successor; carry the live id forward so
+    // the hunt query and the indexed projection never cite a retired technique.
+    const techniqueId = entry.id;
+    // An earlier run already searched this technique. Dropped here, before the quote check and any
+    // generation, so it takes no slot of the budget and is not reported as a gap: it was covered,
+    // not missed, and a quote that does not ground this time must not undo that.
+    if (alreadySearched.has(techniqueId)) {
+      skippedAsSearched.add(techniqueId);
       continue;
     }
     // The extraction contract promises a verbatim quote, but only the technique id is
@@ -864,9 +974,6 @@ export const huntBehavior = async (
       ungroundedQuoteIds.push(candidate.technique_id);
       continue;
     }
-    // A revoked id resolves to its live successor; carry the live id forward so
-    // the hunt query and the indexed projection never cite a retired technique.
-    const techniqueId = entry.id;
     // One behavior per live technique id. The LLM can emit the same id twice
     // (or a revoked id alongside its successor); generation, execution, and the
     // indexed `reportId:techniqueId` projection are all keyed by that id, so a
@@ -909,6 +1016,13 @@ export const huntBehavior = async (
     });
   }
 
+  if (skippedAsSearched.size > 0) {
+    logger.info(
+      `[hunt:extract] skipped ${skippedAsSearched.size} technique(s) an earlier run on this ` +
+        `report already searched: ${[...skippedAsSearched].join(', ')}.`
+    );
+  }
+
   if (ungroundedQuoteIds.length > 0) {
     logger.warn(
       `[hunt:extract] dropped ${ungroundedQuoteIds.length} candidate(s) whose evidence_quote ` +
@@ -922,9 +1036,13 @@ export const huntBehavior = async (
   // optional field is one more a caller can miss and read silence as coverage.
   const incomplete: HuntIncompleteness[] = [
     ...droppedIds.map((technique_id) => ({
-      reason: 'unknown_technique_id' as const,
+      reason: catalog.degraded
+        ? ('catalog_unavailable' as const)
+        : ('unknown_technique_id' as const),
       technique_id,
-      detail: `${technique_id} is not in the ATT&CK catalog, so it was never searched for.`,
+      detail: catalog.degraded
+        ? `${technique_id} is absent from a degraded ATT&CK catalog; it may exist once population completes.`
+        : `${technique_id} is not in the ATT&CK catalog, so it was never searched for.`,
     })),
     ...ungroundedQuoteIds.map((technique_id) => ({
       reason: 'quote_ungrounded' as const,
@@ -937,6 +1055,13 @@ export const huntBehavior = async (
   const gap = (technique_id: string, reason: HuntIncompleteReason, detail: string): void => {
     incomplete.push({ reason, technique_id, detail });
   };
+  const leftPending = pendingGaps(
+    new Set([
+      ...validated.map(({ technique_id: techniqueId }) => techniqueId),
+      ...incomplete.map(({ technique_id: techniqueId }) => techniqueId ?? ''),
+    ])
+  );
+  incomplete.push(...leftPending);
 
   if (validated.length > 0 && !esClient) {
     logger.debug(
@@ -1032,7 +1157,9 @@ export const huntBehavior = async (
       // as one — it keeps the non-executable placeholder instead. The allowlist is
       // the one generation was steered by; an empty one allows nothing, so a caller
       // that passed no scope cannot reach `.kibana-*` or `*`.
-      const sourcesAllowed = assertEsqlSourcesAllowed(prepareEsqlForExecute(esql), allowedIndices);
+      const sourcesAllowed = assertEsqlSourcesAllowed(prepareEsqlForExecute(esql), allowedIndices, {
+        crossProjectSearch,
+      });
       if (!sourcesAllowed.ok) {
         logger.warn(
           `[hunt:esql] discarding the generated query for ${behavior.technique_id} — ` +
@@ -1071,8 +1198,10 @@ export const huntBehavior = async (
         );
         return undefined;
       }
-      behavior.validated_esql = `${buildGroundedEsqlHeader(behavior)}\n${esql}`;
-      if (!canExecute) return esql;
+      // The hunt reads with the universe's exclusions, so the query handed on carries them too.
+      const published = addFromExclusions(esql, excludedIndices);
+      behavior.validated_esql = `${buildGroundedEsqlHeader(behavior)}\n${published}`;
+      if (!canExecute) return published;
       const executed = await executeValidatedEsql({
         esClient,
         logger,
@@ -1081,6 +1210,8 @@ export const huntBehavior = async (
         window: window!,
         row_limit: rowLimit!,
         allowedIndices,
+        crossProjectSearch,
+        excludedIndices,
       });
       behavior.execution = executed.execution;
       const executeReason = executed.execution.inconclusive_reason;
@@ -1103,7 +1234,7 @@ export const huntBehavior = async (
       if (executed.affected_hosts_truncated) behavior.affected_hosts_truncated = true;
       if (executed.affected_users_truncated) behavior.affected_users_truncated = true;
       if (executed.hits) behavior.hits = executed.hits;
-      return esql;
+      return published;
     };
 
     const firstWave = await generateGroundedEsql({
@@ -1116,6 +1247,8 @@ export const huntBehavior = async (
       excludedIocs,
       articleContext,
       allowedIndices,
+      crossProjectSearch,
+      excludedIndices,
       rowLimit: rowLimit ?? DEFAULT_HUNT_QUERY_LIMIT,
     });
     const published = new Map<string, string>();
@@ -1196,6 +1329,8 @@ export const huntBehavior = async (
         excludedIocs,
         articleContext,
         allowedIndices,
+        crossProjectSearch,
+        excludedIndices,
         rowLimit: rowLimit ?? DEFAULT_HUNT_QUERY_LIMIT,
       });
       for (const behavior of validated) {
@@ -1227,13 +1362,21 @@ export const huntBehavior = async (
     has_hit: hasHit,
     ...(incomplete.length > 0 && { incomplete }),
     next_step:
-      validated.length === 0
-        ? 'No extracted candidate survived validation: each was either absent from the ' +
-          'canonical ATT&CK catalog or offered a quote the report does not contain. ' +
-          'Consider lowering the LLM threshold or falling back to IOC matching for this ' +
-          `report.${partialSuffix}`
-        : hasHit
-        ? `Behaviors proposed; at least one grounded query hit a required index.${partialSuffix}`
-        : `Behaviors proposed for Investigation staging.${partialSuffix}`,
+      validated.length === 0 && skippedAsSearched.size > 0 && incomplete.length === 0
+        ? 'Every extracted technique was already searched by an earlier run on this report, so ' +
+          'there was nothing new to hunt.'
+        : validated.length === 0 &&
+            leftPending.length > 0 &&
+            incomplete.length === leftPending.length
+          ? 'Nothing new was extracted to hunt, and the techniques an earlier run left unsearched ' +
+            `were not returned either, so they were not searched and the report is settled.${partialSuffix}`
+          : validated.length === 0
+            ? 'No extracted candidate survived validation: each was either absent from the ' +
+              'canonical ATT&CK catalog or offered a quote the report does not contain. ' +
+              'Consider lowering the LLM threshold or falling back to IOC matching for this ' +
+              `report.${partialSuffix}`
+            : hasHit
+              ? `Behaviors proposed; at least one grounded query hit a required index.${partialSuffix}`
+              : `Behaviors proposed for Investigation staging.${partialSuffix}`,
   };
 };

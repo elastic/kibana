@@ -46,23 +46,6 @@ steps:
           FTR_TEST_CHANNELS: '${TEST_CHANNELS}'
           LIMIT_CONFIG_TYPE: functional
           ALLOW_ZERO_JEST_OR_FTR_CONFIGS: true
-        plugins:
-          - sparse-checkout#v1.6.0:
-              no_cone: true
-              paths:
-                - '/.buildkite/'
-                - '/.nvmrc'
-                - '/package.json'
-                - '/tsconfig.base.json'
-                - '/versions.json'
-                - '/kibana.jsonc'
-                - '**/kibana.jsonc'
-                - '**/tsconfig.json'
-                - '**/*.test.js'
-                - '**/*.test.mjs'
-                - '**/*.test.ts'
-                - '**/*.test.tsx'
-              cleanup_sparse_state: true
         retry:
           automatic:
             - exit_status: '*'
@@ -88,6 +71,22 @@ steps:
           automatic:
             - exit_status: '*'
               limit: 1
+
+  - command: .buildkite/scripts/steps/test/scout/publish_test_config_stats.sh
+    label: 'Publish Scout test config stats'
+    key: publish-scout-test-config-stats
+    if: "build.env('SCOUT_TEST_RUN_SCOPE') == 'batch-3h'"
+    agents:
+      image: family/kibana-ubuntu-2404
+      imageProject: elastic-images-prod
+      provider: gcp
+      machineType: n2-standard-2
+    timeout_in_minutes: 15
+    soft_fail: true
+    retry:
+      automatic:
+        - exit_status: '*'
+          limit: 1
 
   - wait: ~
     continue_on_failure: true

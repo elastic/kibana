@@ -5,12 +5,14 @@
  * 2.0.
  */
 
+import type { KibanaRequest } from '@kbn/core/server';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import {
   settleIncompleteProposalStatusSchema,
   settleIncompleteProposalStepCommonDefinition,
 } from '@kbn/proposals-common';
 import type { ProposalsService } from '../services/proposals_service';
+import { getWorkflowCaller } from './get_workflow_caller';
 import { parseStepInput } from './parse_step_input';
 import { toStepError } from './to_step_error';
 
@@ -19,12 +21,15 @@ import { toStepError } from './to_step_error';
  * is running under a resumer who lacks `manage_proposals`. Privilege checks
  * live on the decide path (`checkDecidePrivileges` + `updateProposal`); this
  * step deliberately skips them so gate expiry, attempt-budget exhaustion, and
- * the workflow-level fallback can still leave the record terminal.
+ * the workflow-level fallback can still leave the record terminal. In exchange
+ * it may only settle a proposal its own run owns.
  */
 export const getSettleIncompleteProposalStepDefinition = ({
   getProposalsService,
+  getSpaceId,
 }: {
   getProposalsService: () => ProposalsService;
+  getSpaceId: (request: KibanaRequest) => string;
 }) =>
   createServerStepDefinition({
     ...settleIncompleteProposalStepCommonDefinition,
@@ -34,17 +39,15 @@ export const getSettleIncompleteProposalStepDefinition = ({
           settleIncompleteProposalStepCommonDefinition.inputSchema,
           context.input
         );
-        const spaceId = context.contextManager.getContext().workflow.spaceId;
+        const workflowContext = context.contextManager.getContext();
+        const request = context.contextManager.getFakeRequest();
+        const spaceId = getSpaceId(request);
         const service = getProposalsService();
 
         // Same adopt the loop does before every write: a revision appended
         // while the gate was parked would leave the carried id superseded.
         const latest = await service.getLatestRevision(input.proposalId, spaceId);
-        const proposal = await service.get(
-          latest.proposalId,
-          spaceId,
-          context.contextManager.getFakeRequest()
-        );
+        const proposal = await service.get(latest.proposalId, spaceId, request);
 
         const status = input.status ?? (proposal.decision !== undefined ? 'failed' : 'expired');
 
@@ -54,7 +57,9 @@ export const getSettleIncompleteProposalStepDefinition = ({
             status,
             executionError: input.executionError,
           },
-          spaceId
+          spaceId,
+          getWorkflowCaller(workflowContext, request),
+          { unprivileged: true }
         );
 
         return {
