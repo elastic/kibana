@@ -5,15 +5,13 @@
  * 2.0.
  */
 
-import { renderHook } from '@testing-library/react';
+import { act, renderHook } from '@testing-library/react';
 import { Observable } from 'rxjs';
-import { RequestCancellationManager } from '@kbn/ml-cancellable-search';
+import { dataPluginMock } from '@kbn/data-plugin/public/mocks';
 import { AbortReason } from '@kbn/kibana-utils-plugin/common';
 
-import { useAiopsAppContext } from './use_aiops_app_context';
+import { RequestCancellationManager } from './request_cancellation_manager';
 import { useCancellableSearch } from './use_cancellable_search';
-
-jest.mock('./use_aiops_app_context');
 
 // jsdom 20's AbortSignal does not implement AbortSignal.any, which current browsers do.
 if (typeof AbortSignal.any !== 'function') {
@@ -31,24 +29,24 @@ if (typeof AbortSignal.any !== 'function') {
 }
 
 describe('useCancellableSearch', () => {
-  const search = jest.fn();
+  const data = dataPluginMock.createStartContract();
+  const search = jest.spyOn(data.search, 'search');
 
   beforeEach(() => {
     // Mimics `data.search.search`, which errors with an `AbortError` for aborted signals.
     search.mockImplementation(
-      (_request, { abortSignal }: { abortSignal: AbortSignal }) =>
+      (_request, { abortSignal } = {}) =>
         new Observable((subscriber) => {
           const abortError = Object.assign(new Error('Aborted'), { name: 'AbortError' });
-          if (abortSignal.aborted) {
+          if (abortSignal?.aborted) {
             subscriber.error(abortError);
             return;
           }
-          abortSignal.addEventListener('abort', () => subscriber.error(abortError));
+          abortSignal?.addEventListener('abort', () => subscriber.error(abortError));
           subscriber.next({ rawResponse: { ok: true } });
           subscriber.complete();
         })
     );
-    (useAiopsAppContext as jest.Mock).mockReturnValue({ data: { search: { search } } });
   });
 
   afterEach(() => {
@@ -56,9 +54,11 @@ describe('useCancellableSearch', () => {
   });
 
   it('runs requests without a request cancellation manager', async () => {
-    const { result } = renderHook(() => useCancellableSearch());
-    await expect(result.current.runRequest({ params: {} })).resolves.toEqual({
-      rawResponse: { ok: true },
+    const { result } = renderHook(() => useCancellableSearch(data));
+    await act(async () => {
+      await expect(result.current.runRequest({ params: {} })).resolves.toEqual({
+        rawResponse: { ok: true },
+      });
     });
   });
 
@@ -67,7 +67,7 @@ describe('useCancellableSearch', () => {
     manager.startLoad();
     manager.cancel(AbortReason.CANCELED);
 
-    const { result } = renderHook(() => useCancellableSearch(manager));
+    const { result } = renderHook(() => useCancellableSearch(data, manager));
     await expect(result.current.runRequest({ params: {} })).resolves.toBeNull();
   });
 
@@ -76,12 +76,14 @@ describe('useCancellableSearch', () => {
     manager.startLoad();
     manager.cancel(AbortReason.CANCELED);
 
-    const { result } = renderHook(() => useCancellableSearch(manager));
+    const { result } = renderHook(() => useCancellableSearch(data, manager));
     await expect(result.current.runRequest({ params: {} })).resolves.toBeNull();
 
     manager.startLoad();
-    await expect(result.current.runRequest({ params: {} })).resolves.toEqual({
-      rawResponse: { ok: true },
+    await act(async () => {
+      await expect(result.current.runRequest({ params: {} })).resolves.toEqual({
+        rawResponse: { ok: true },
+      });
     });
   });
 });
