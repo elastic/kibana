@@ -166,6 +166,7 @@ import {
   threadAccessControlError,
   threadMetadataError,
   threadCreatedEvent,
+  threadLimitError,
   threadStartedEvent,
   threadSummary,
   THREAD_SUMMARY_SOURCE_FIELDS,
@@ -1227,6 +1228,13 @@ class ConversationClientImpl implements ConversationClient {
       throw createBadRequestError(`Conversation ${parentId} is a thread and cannot have threads`);
     }
 
+    const { total } = (await this.searchThreads(parentId, 0)).hits;
+    const threadCount = typeof total === 'number' ? total : (total?.value ?? 0);
+
+    if (threadCount >= THREADS_PER_PARENT_MAX) {
+      throw threadLimitError(parentId);
+    }
+
     const copy = copyForThread(parent, cutEventId);
 
     const thread = await this.create(
@@ -2004,11 +2012,14 @@ class ConversationClientImpl implements ConversationClient {
     };
   }
 
-  /** Threads inherit their parent's access, so the caller checks the parent before searching. */
-  private async searchThreads(parentId: string) {
+  /**
+   * Threads inherit their parent's access, so the caller checks the parent before searching.
+   * The total is counted up to `THREADS_PER_PARENT_MAX`; `size: 0` only counts.
+   */
+  private async searchThreads(parentId: string, size = THREADS_PER_PARENT_MAX) {
     return this.storage.getClient().search({
-      size: THREADS_PER_PARENT_MAX,
-      track_total_hits: false,
+      size,
+      track_total_hits: THREADS_PER_PARENT_MAX,
       sort: [{ updated_at: { order: 'desc' } }, { created_at: { order: 'desc' } }],
       _source: THREAD_SUMMARY_SOURCE_FIELDS,
       query: {

@@ -70,6 +70,15 @@ export const threadMetadataError = (conversationId: string) =>
     `Conversation ${conversationId} is a thread: its template and metadata follow its parent`
   );
 
+/** The most threads a parent lists, and so the most it can have. */
+export const THREADS_PER_PARENT_MAX = 50;
+
+/** A parent lists at most `THREADS_PER_PARENT_MAX` threads, so it cannot have more. */
+export const threadLimitError = (conversationId: string) =>
+  createBadRequestError(
+    `Conversation ${conversationId} already has ${THREADS_PER_PARENT_MAX} threads`
+  );
+
 export interface ThreadCopy {
   events: ConversationEvent[];
   rounds: ConversationRound[];
@@ -157,9 +166,6 @@ export const threadWithoutParentHistory = (
     ...(thread.state ? { state } : {}),
   };
 };
-
-/** The most threads a parent lists. */
-export const THREADS_PER_PARENT_MAX = 50;
 
 /** `_source` allowlist of a thread summary: no step data, only what the first message and the count need. */
 export const THREAD_SUMMARY_SOURCE_FIELDS = [

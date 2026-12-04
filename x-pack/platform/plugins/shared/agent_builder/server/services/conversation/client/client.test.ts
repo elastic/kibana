@@ -357,8 +357,9 @@ describe('ConversationClient', () => {
 
     let stored: Map<string, { source: Document['_source']; seqNo: number }>;
 
-    const serveParentAndIndexed = (parent: Document) => {
+    const serveParentAndIndexed = (parent: Document, threadCount = 0) => {
       stored = new Map([[PARENT_ID, { source: parent._source, seqNo: 1 }]]);
+      mockEsClient.search.mockResolvedValue({ hits: { hits: [], total: threadCount } });
 
       mockEsClient.index.mockImplementation(
         async ({
@@ -528,6 +529,40 @@ describe('ConversationClient', () => {
       );
 
       expect(indexedDocument(PARENT_ID)?.read_by).toEqual([{ userId: 'user-1' }]);
+    });
+
+    it('counts the threads of the parent in the space', async () => {
+      serveParentAndIndexed(parentDocument());
+
+      await client.createThread(
+        { parentId: PARENT_ID, threadId: THREAD_ID },
+        { source: 'http_api' }
+      );
+
+      expect(mockEsClient.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          size: 0,
+          track_total_hits: 50,
+          query: {
+            bool: {
+              filter: [
+                { term: { 'parent_conversation.id': PARENT_ID } },
+                { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
+                expect.anything(),
+              ],
+            },
+          },
+        })
+      );
+    });
+
+    it('refuses a thread past the most a parent lists', async () => {
+      serveParentAndIndexed(parentDocument(), 50);
+
+      await expect(
+        client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
+      ).rejects.toThrow(/already has 50 threads/);
+      expect(mockEsClient.index).not.toHaveBeenCalled();
     });
 
     it('refuses to start a thread from a thread', async () => {
