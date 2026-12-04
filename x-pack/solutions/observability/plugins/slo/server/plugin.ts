@@ -20,15 +20,16 @@ import { AlertsLocatorDefinition, sloFeatureId } from '@kbn/observability-plugin
 import { SLO_ALERTING_FEATURES } from '@kbn/rule-data-utils';
 import { mapValues } from 'lodash';
 import { registerDataProviders } from './agent_builder/register_data_provider';
-import { getSloClientWithRequest } from './client';
+import { createGetScopedClients } from './client/create_get_scoped_clients';
+import type { SloClientFactory } from './client/create_slo_client_factory';
+import { createSloClientFactory } from './client/create_slo_client_factory';
 import { registerSloUsageCollector } from './lib/collectors/register';
 import { registerAlertsEmbeddable } from './lib/embeddables/register_alerts_embeddable';
 import { registerBurnRateEmbeddable } from './lib/embeddables/register_burn_rate_embeddable';
 import { registerErrorBudgetEmbeddable } from './lib/embeddables/register_error_budget_embeddable';
 import { registerOverviewEmbeddable } from './lib/embeddables/register_overview_embeddable';
-import { getScopedClusterClientWithInspect } from './lib/inspect/create_inspectable_scoped_cluster_client';
 import { registerBurnRateRule } from './lib/rules/register_burn_rate_rule';
-import { registerSloEbtEvents, SloTelemetryService, toEventOrigin } from './lib/telemetry';
+import { registerSloEbtEvents, SloTelemetryService } from './lib/telemetry';
 import { getSloServerRouteRepository } from './routes/utils/get_slo_server_route_repository';
 import { registerServerRoutes } from './routes/utils/register_routes';
 import type { SLORoutesDependencies } from './routes/utils/types';
@@ -43,18 +44,7 @@ import {
   SO_SLO_TEMPLATE_TYPE,
   SO_SLO_TYPE,
 } from './saved_objects';
-import {
-  DefaultResourceInstaller,
-  DefaultSLODefinitionRepository,
-  DefaultSummaryTransformManager,
-  DefaultTransformManager,
-  ResourceInstallState,
-} from './services';
-import { DefaultCompositeSLORepository } from './services/composites/composite_slo_repository';
-import { DefaultSLOGlobalSettingsRepository } from './services/global_settings';
-import { DefaultSLOSettingsRepository } from './services/slo_settings_repository';
-import { DefaultSLOTemplateRepository } from './services/slo_template_repository';
-import { DefaultSummaryTransformGenerator } from './services/summary_transform_generator/summary_transform_generator';
+import { DefaultResourceInstaller, ResourceInstallState } from './services';
 import { BulkDeleteTask } from './services/tasks/bulk_delete/bulk_delete_task';
 import { CompositeSloSummaryTask } from './services/tasks/composite_slo_summary_task/composite_slo_summary_task';
 import { HealthScanTask } from './services/tasks/health_scan_task/health_scan_task';
@@ -63,8 +53,7 @@ import { ResourcesReconcileTask } from './services/tasks/resources_reconcile_tas
 import { SliRetentionTask } from './services/tasks/sli_retention_task/sli_retention_task';
 import { StaleInstancesCleanupTask } from './services/tasks/stale_instances_cleanup_task/stale_instances_cleanup_task';
 import { TempSummaryCleanupTask } from './services/tasks/temp_summary_cleanup_task/temp_summary_cleanup_task';
-import { createTransformGenerators } from './services/transform_generators';
-import { DEFAULT_RETRY_OPTIONS, REQUEST_RETRY_OPTIONS } from './utils/retry';
+import { DEFAULT_RETRY_OPTIONS } from './utils/retry';
 import type {
   SLOConfig,
   SLOPluginSetupDependencies,
@@ -90,6 +79,7 @@ export class SLOPlugin implements Plugin<
   private compositeSloSummaryTask?: CompositeSloSummaryTask;
   private resourcesReconcileTask?: ResourcesReconcileTask;
   private sliRetentionTask?: SliRetentionTask;
+  private getSloClient?: SloClientFactory;
 
   constructor(private readonly initContext: PluginInitializerContext) {
     this.logger = this.initContext.logger.get();
@@ -196,7 +186,7 @@ export class SLOPlugin implements Plugin<
       };
     }) as SLORoutesDependencies['plugins'];
 
-    registerDataProviders({ core, plugins, logger: this.logger });
+    registerDataProviders({ core, plugins });
 
     const resourceInstallState = new ResourceInstallState({
       installerFactory: async (retryOptions) => {
@@ -215,6 +205,24 @@ export class SLOPlugin implements Plugin<
       this.logger.error(`Failed to install SLO common resources: ${err.message}`);
     });
 
+    const getScopedClients = createGetScopedClients({
+      core,
+      cps: plugins.cps,
+      isServerless: this.isServerless,
+      isCpsEnabled: this.isCpsEnabled,
+      isDev: this.isDev,
+      telemetryService,
+    });
+
+    const getSloClient = createSloClientFactory({
+      core,
+      getScopedClients,
+      resourceInstallState,
+      authz: plugins.security?.authz,
+      logger: this.logger,
+    });
+    this.getSloClient = getSloClient;
+
     registerServerRoutes({
       core,
       dependencies: {
@@ -227,81 +235,8 @@ export class SLOPlugin implements Plugin<
           compositeSloSummaryTaskEnabled: this.config.compositeSloSummaryTaskEnabled,
           sliRetention: this.config.sliRetention,
         },
-        getScopedClients: async ({ request, logger }) => {
-          const [coreStart, pluginsStart] = await core.getStartServices();
-
-          const internalSoClient = new SavedObjectsClient(
-            coreStart.savedObjects.createInternalRepository()
-          );
-
-          const soClient = coreStart.savedObjects.getScopedClient(request, {
-            includedHiddenTypes: [
-              SO_SLO_TEMPLATE_TYPE,
-              SO_SLO_COMPOSITE_TYPE,
-              SO_SLO_GLOBAL_SETTINGS_TYPE,
-            ],
-          });
-          const rawScopedClusterClient = coreStart.elasticsearch.client.asScoped(request);
-
-          const uiSettingsClient = coreStart.uiSettings.asScopedToClient(soClient);
-
-          const scopedClusterClient = await getScopedClusterClientWithInspect({
-            scopedClusterClient: rawScopedClusterClient,
-            uiSettingsClient,
-            request,
-            isDev: this.isDev,
-          });
-
-          const [dataViewsService, rulesClient, { id: spaceId }, racClient, isCpsAvailable] =
-            await Promise.all([
-              pluginsStart.dataViews.dataViewsServiceFactory(
-                soClient,
-                scopedClusterClient.asCurrentUser
-              ),
-              pluginsStart.alerting.getRulesClientWithRequest(request),
-              pluginsStart.spaces?.spacesService.getActiveSpace(request) ?? { id: 'default' },
-              pluginsStart.ruleRegistry.getRacClientWithRequest(request),
-              this.isCpsEnabled ? (plugins.cps?.isTierEligible() ?? false) : false,
-            ]);
-
-          const repository = new DefaultSLODefinitionRepository(soClient, logger);
-          const compositeRepository = new DefaultCompositeSLORepository(soClient, logger);
-          const settingsRepository = new DefaultSLOSettingsRepository(soClient);
-          const globalSettingsRepository = new DefaultSLOGlobalSettingsRepository(soClient, logger);
-          const templateRepository = new DefaultSLOTemplateRepository(soClient);
-
-          const transformManager = new DefaultTransformManager(
-            createTransformGenerators(spaceId, dataViewsService, this.isServerless, isCpsAvailable),
-            scopedClusterClient,
-            logger,
-            { retryOptions: REQUEST_RETRY_OPTIONS }
-          );
-          const summaryTransformManager = new DefaultSummaryTransformManager(
-            new DefaultSummaryTransformGenerator(this.isServerless, isCpsAvailable),
-            scopedClusterClient,
-            logger,
-            { retryOptions: REQUEST_RETRY_OPTIONS }
-          );
-
-          return {
-            scopedClusterClient,
-            soClient,
-            internalSoClient,
-            dataViewsService,
-            rulesClient,
-            spaceId,
-            isCpsAvailable,
-            repository,
-            compositeRepository,
-            settingsRepository,
-            globalSettingsRepository,
-            templateRepository,
-            transformManager,
-            summaryTransformManager,
-            racClient,
-            telemetry: telemetryService.getReporter(toEventOrigin(request)),
-          };
-        },
+        getScopedClients,
+        getSloClient: (request) => getSloClient(request, { enforcePrivileges: false }),
       },
       logger: this.logger,
       repository: getSloServerRouteRepository({
@@ -374,8 +309,6 @@ export class SLOPlugin implements Plugin<
   }
 
   public start(core: CoreStart, plugins: SLOPluginStartDependencies): SLOServerStart {
-    const internalEsClient = core.elasticsearch.client.asInternalUser;
-
     this.orphanSummaryCleanupTask?.start(plugins).catch(() => {});
     this.tempSummaryCleanupTask?.start(plugins).catch(() => {});
     this.staleInstancesCleanupTask?.start(plugins).catch(() => {});
@@ -387,17 +320,11 @@ export class SLOPlugin implements Plugin<
 
     return {
       getSloClientWithRequest: async (request: KibanaRequest) => {
-        const spaceId =
-          (await plugins.spaces?.spacesService.getActiveSpace(request))?.id ?? 'default';
+        if (!this.getSloClient) {
+          throw new Error('SLO client is not available before the SLO plugin setup');
+        }
 
-        return getSloClientWithRequest({
-          request,
-          soClient: core.savedObjects.getScopedClient(request),
-          esClient: internalEsClient,
-          scopedClusterClient: core.elasticsearch.client.asScoped(request),
-          spaceId,
-          logger: this.logger,
-        });
+        return this.getSloClient(request, { enforcePrivileges: true });
       },
     };
   }

@@ -7,9 +7,7 @@
 
 import path from 'path';
 import { findSloDefinitionsParamsSchema, findSloDefinitionsResponseSchema } from '@kbn/slo-schema';
-import { FindSLODefinitions } from '../services/find_slo_definitions';
 import { createSloServerRoute } from './utils/create_slo_server_route';
-import { assertPlatinumLicense } from './utils/assert_platinum_license';
 
 export const findSloDefinitionsRoute = createSloServerRoute({
   endpoint: 'GET /api/observability/slos/_definitions 2023-10-31',
@@ -30,11 +28,8 @@ export const findSloDefinitionsRoute = createSloServerRoute({
   responses: {
     200: { description: 'Successful request', body: () => findSloDefinitionsResponseSchema },
   },
-  handler: async ({ request, logger, params, plugins, getScopedClients }) => {
-    await assertPlatinumLicense(plugins);
-    const { repository, scopedClusterClient } = await getScopedClients({ request, logger });
-    const findSloDefinitions = new FindSLODefinitions(repository, scopedClusterClient, logger);
-
-    return await findSloDefinitions.execute(params?.query ?? {});
+  handler: async ({ request, params, getSloClient }) => {
+    const sloClient = await getSloClient(request);
+    return await sloClient.findDefinitions(params?.query ?? {});
   },
 });
