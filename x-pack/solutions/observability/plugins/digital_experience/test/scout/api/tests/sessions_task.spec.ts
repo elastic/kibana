@@ -272,6 +272,7 @@ const ingestUnionEvents = async (esClient: EsClient, startMs: number) => {
       doc(5 * SECOND_MS, 'browser.navigation_timing', {
         'url.full': url('/union'),
         'browser.navigation_timing.load_event_end': 1200.5,
+        'http.response.status_code': '200',
         'user.id': 'user-42',
       }),
       { create: { _index: UNION_FLOAT_INDEX } },
