@@ -5,8 +5,15 @@
  * 2.0.
  */
 
-export { clampEscapedMrkdwn } from './clamp_escaped_mrkdwn';
 export { definePrimitive, type ComponentsPackTypes, type ComponentsRenderContext } from './define';
 export { componentIcon, type IconPaint } from './icon';
 export { oneLine, plainText } from './plain_text';
-export type { SlackBlockOf, SlackButtonElement, SlackRichTextPreformatted } from './slack_blocks';
+export type {
+  SlackActionsBlock,
+  SlackButtonElement,
+  SlackContextBlock,
+  SlackRichTextBlock,
+  SlackRichTextPreformatted,
+  SlackSectionBlock,
+  SlackTableBlock,
+} from './slack_blocks';

@@ -5,14 +5,14 @@
  * 2.0.
  */
 
-import { SLACK_LIMITS, bold } from '@elastic/isomer-sdk/slack';
+import { SLACK_LIMITS, bold, clampEscapedMrkdwn } from '@elastic/isomer-sdk/slack';
 
-import { clampEscapedMrkdwn, type SlackBlockOf } from '../../lib';
+import type { SlackSectionBlock } from '../../lib';
 import { fieldEntries } from './field_entries';
 import type { FieldsNode } from './fields';
 
 /** One section, a `mrkdwn` field per item: the label in bold over its value. */
-export const fieldsSlackRenderer = (node: FieldsNode): SlackBlockOf<'section'> => ({
+export const fieldsSlackRenderer = (node: FieldsNode): SlackSectionBlock => ({
   type: 'section',
   fields: fieldEntries(node).map(({ label, value }) => {
     const heading = `${bold(label)}\n`;

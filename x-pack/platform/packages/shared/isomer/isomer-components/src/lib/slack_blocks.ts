@@ -7,13 +7,19 @@
 
 import type { SlackBlock, SlackRichTextBlockElement } from '@elastic/isomer-sdk/slack';
 
+// The SDK exports only the `SlackBlock` union; these name the members this pack renders.
+// TODO(elastic/isomer#522): use the SDK's utility types once they ship.
+
 /** The {@link SlackBlock} whose `type` is `TType`. */
 export type SlackBlockOf<TType extends SlackBlock['type']> = Extract<SlackBlock, { type: TType }>;
 
-export type SlackButtonElement = Extract<
-  SlackBlockOf<'actions'>['elements'][number],
-  { type: 'button' }
->;
+export type SlackActionsBlock = SlackBlockOf<'actions'>;
+export type SlackContextBlock = SlackBlockOf<'context'>;
+export type SlackRichTextBlock = SlackBlockOf<'rich_text'>;
+export type SlackSectionBlock = SlackBlockOf<'section'>;
+export type SlackTableBlock = SlackBlockOf<'table'>;
+
+export type SlackButtonElement = Extract<SlackActionsBlock['elements'][number], { type: 'button' }>;
 
 export type SlackRichTextPreformatted = Extract<
   SlackRichTextBlockElement,
