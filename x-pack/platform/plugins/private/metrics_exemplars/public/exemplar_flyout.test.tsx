@@ -6,22 +6,22 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { coreMock } from '@kbn/core/public/mocks';
-import type { DataTableRecord, ObservabilityIndexes } from '@kbn/discover-utils';
+import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
+import type { ObservabilityIndexes } from '@kbn/discover-utils';
 import { DocViewsRegistry } from '@kbn/unified-doc-viewer';
 import type { DocViewRenderProps } from '@kbn/unified-doc-viewer/types';
 import {
   UnifiedDocViewer,
-  UnifiedDocViewerObservabilityTracesOverview,
-  useAdhocDataView,
-  useSpanFlyoutData,
+  UnifiedDocViewerObservabilityTracesOverviewWithFetching,
 } from '@kbn/unified-doc-viewer-plugin/public';
 import {
   EXEMPLAR_FLYOUT_HISTORY_KEY,
   EXEMPLARS_INDEX_PATTERN,
   METRICS_EXEMPLARS_PLUGIN_ID,
   TABLE_TAB_ID,
+  TIMESTAMP_COLUMN,
   TRACE_OVERVIEW_TAB_ID,
 } from './constants';
 import { openExemplarFlyout } from './exemplar_flyout';
@@ -31,15 +31,12 @@ import type { Exemplar } from './types';
 jest.mock('@kbn/unified-doc-viewer-plugin/public', () => {
   const ReactActual = jest.requireActual('react');
   return {
-    FlyoutHistoryKeyContext: ReactActual.createContext(undefined),
     UnifiedDocViewer: jest.fn(() =>
       ReactActual.createElement('div', { 'data-test-subj': 'docViewer' })
     ),
-    UnifiedDocViewerObservabilityTracesOverview: jest.fn(() =>
-      ReactActual.createElement('div', { 'data-test-subj': 'tracesOverview' })
+    UnifiedDocViewerObservabilityTracesOverviewWithFetching: jest.fn(() =>
+      ReactActual.createElement('div', { 'data-test-subj': 'traceOverview' })
     ),
-    useAdhocDataView: jest.fn(),
-    useSpanFlyoutData: jest.fn(),
   };
 });
 
@@ -48,12 +45,6 @@ const indexes: ObservabilityIndexes = {
   logs: 'logs-*',
 };
 const exemplarsDataView = { id: 'exemplars' };
-const spanDataView = { id: 'span' };
-const spanHit = {
-  id: 'span',
-  raw: { _index: '.ds-traces-generic.otel-default', _id: 'span' },
-  flattened: { 'trace.id': 'abc', 'span.id': 'def' },
-} as DataTableRecord;
 
 const getExemplar = (fields: Exemplar['fields']): Exemplar => ({
   timestamp: '2026-11-06T11:24:40.964Z',
@@ -63,59 +54,56 @@ const getExemplar = (fields: Exemplar['fields']): Exemplar => ({
 const exemplarWithSpan = getExemplar({ trace_id: 'abc', span_id: 'def' });
 const exemplarWithoutSpan = getExemplar({ trace_id: 'abc', span_id: null });
 
-const mockDataViews = ({ exemplars = exemplarsDataView, error = null as string | null } = {}) =>
-  jest.mocked(useAdhocDataView).mockImplementation(
-    ({ index }) =>
-      ({
-        dataView: index === EXEMPLARS_INDEX_PATTERN ? exemplars : index ? spanDataView : null,
-        error,
-        loading: false,
-      }) as unknown as ReturnType<typeof useAdhocDataView>
-  );
+const getDataViews = (create = jest.fn().mockResolvedValue(exemplarsDataView)) =>
+  ({ create }) as unknown as DataViewsPublicPluginStart;
 
-const mockSpan = ({ hit = spanHit as DataTableRecord | null, loading = false } = {}) =>
-  jest
-    .mocked(useSpanFlyoutData)
-    .mockReturnValue({ hit, loading } as ReturnType<typeof useSpanFlyoutData>);
-
-const openFlyout = (exemplar: Exemplar) => {
+const openFlyout = (exemplar: Exemplar, dataViews = getDataViews()) => {
   const core = coreMock.createStart();
-  openExemplarFlyout(core, exemplar, indexes);
+  openExemplarFlyout(core, exemplar, indexes, dataViews);
   const [options, FlyoutContent] = core.overlays.openFlyoutTemplate.mock.calls[0];
   render(<FlyoutContent onClose={jest.fn()} />);
-  return options;
+  return { options, dataViews };
 };
 
 const getDocViewerProps = () => (UnifiedDocViewer as unknown as jest.Mock).mock.calls.at(-1)?.[0];
 
-/** Renders the Overview tab the flyout adds to the doc viewer registry. */
-const renderTraceOverviewTab = (exemplar: Exemplar) => {
-  openFlyout(exemplar);
-  const [overviewTab] = getDocViewerProps().docViewsRegistry(new DocViewsRegistry()).getAll();
-  render(<>{overviewTab.render({} as DocViewRenderProps)}</>);
-};
-
 describe('openExemplarFlyout', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockDataViews();
-    mockSpan();
   });
 
-  it('opens a managed flyout with its own history key', () => {
-    expect(openFlyout(exemplarWithoutSpan)).toEqual({
+  it('opens a managed flyout with its own history key', async () => {
+    expect(openFlyout(exemplarWithoutSpan).options).toEqual({
       session: 'start',
       historyKey: EXEMPLAR_FLYOUT_HISTORY_KEY,
-      size: 's',
+      size: 'm',
       'aria-label': 'Exemplar details',
     });
+
+    await screen.findByTestId('docViewer');
   });
 
-  it('shows the exemplar document in the default tabs when it has no span', () => {
+  it('shows the flyout title', async () => {
     openFlyout(exemplarWithoutSpan);
 
+    expect(await screen.findByText('Exemplar details')).toBeInTheDocument();
+  });
+
+  it('shows the exemplar document in the default tabs when it has no span', async () => {
+    const { dataViews } = openFlyout(exemplarWithoutSpan);
+
+    expect(await screen.findByTestId('docViewer')).toBeInTheDocument();
+    expect(dataViews.create).toHaveBeenCalledWith(
+      // The id is stable so the service caches the view across flyout openings.
+      {
+        id: 'metrics-exemplars-ad-hoc',
+        title: EXEMPLARS_INDEX_PATTERN,
+        timeFieldName: TIMESTAMP_COLUMN,
+      },
+      undefined,
+      false
+    );
     const record = getExemplarRecord(exemplarWithoutSpan);
-    expect(useAdhocDataView).toHaveBeenCalledWith({ index: EXEMPLARS_INDEX_PATTERN });
     expect(getDocViewerProps()).toEqual({
       hit: record,
       dataView: exemplarsDataView,
@@ -125,73 +113,55 @@ describe('openExemplarFlyout', () => {
     });
   });
 
-  it('adds the trace Overview tab and opens on it when the exemplar has a span', () => {
+  it('asks for the same data view id on every opening, so the service can cache it', async () => {
+    const dataViews = getDataViews();
+    const create = dataViews.create as jest.Mock;
+
+    openFlyout(exemplarWithoutSpan, dataViews);
+    openFlyout(exemplarWithSpan, dataViews);
+
+    // Once per opening, not once per render.
+    await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+    const [[firstSpec], [secondSpec]] = create.mock.calls;
+    expect(firstSpec.id).toEqual(expect.any(String));
+    expect(secondSpec.id).toBe(firstSpec.id);
+  });
+
+  it('adds the trace Overview tab and opens on it when the exemplar has a span', async () => {
     openFlyout(exemplarWithSpan);
+    expect(await screen.findByTestId('docViewer')).toBeInTheDocument();
 
     const { docViewsRegistry, initialTabId } = getDocViewerProps();
     const tabs = docViewsRegistry(new DocViewsRegistry()).getAll();
     expect(tabs.map(({ id }: { id: string }) => id)).toEqual([TRACE_OVERVIEW_TAB_ID]);
+    // Named after the document it shows, since the default tabs show the exemplar itself.
+    expect(tabs[0].title).toBe('Trace overview');
     expect(initialTabId).toBe(TRACE_OVERVIEW_TAB_ID);
-  });
 
-  it('waits for the data view before showing the tabs', () => {
-    mockDataViews({ exemplars: null as unknown as typeof exemplarsDataView });
-
-    openFlyout(exemplarWithoutSpan);
-
-    expect(screen.queryByTestId('docViewer')).not.toBeInTheDocument();
-  });
-
-  it('shows the data view error', () => {
-    mockDataViews({
-      exemplars: null as unknown as typeof exemplarsDataView,
-      error: 'No data view',
-    });
-
-    openFlyout(exemplarWithoutSpan);
-
-    expect(screen.getByText('No data view')).toBeInTheDocument();
-    expect(screen.queryByTestId('docViewer')).not.toBeInTheDocument();
-  });
-});
-
-describe('trace Overview tab', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockDataViews();
-  });
-
-  it('shows the exemplar span in the traces overview', () => {
-    mockSpan();
-
-    renderTraceOverviewTab(exemplarWithSpan);
-
-    expect(useSpanFlyoutData).toHaveBeenCalledWith({ traceId: 'abc', spanId: 'def' });
-    expect(useAdhocDataView).toHaveBeenCalledWith({ index: spanHit.raw._index });
-    expect(screen.getByTestId('tracesOverview')).toBeInTheDocument();
-    expect(jest.mocked(UnifiedDocViewerObservabilityTracesOverview).mock.calls[0][0]).toEqual({
-      hit: spanHit,
-      dataView: spanDataView,
+    render(<>{tabs[0].render({} as DocViewRenderProps)}</>);
+    expect(screen.getByTestId('traceOverview')).toBeInTheDocument();
+    expect(
+      jest.mocked(UnifiedDocViewerObservabilityTracesOverviewWithFetching).mock.calls[0][0]
+    ).toEqual({
+      traceId: 'abc',
+      spanId: 'def',
       indexes,
       profileId: METRICS_EXEMPLARS_PLUGIN_ID,
+      flyoutHistoryKey: EXEMPLAR_FLYOUT_HISTORY_KEY,
     });
   });
 
-  it('waits for the span before showing the traces overview', () => {
-    mockSpan({ hit: null, loading: true });
+  it('waits for the data view before showing the tabs', async () => {
+    openFlyout(exemplarWithoutSpan);
 
-    renderTraceOverviewTab(exemplarWithSpan);
-
-    expect(screen.queryByTestId('tracesOverview')).not.toBeInTheDocument();
-    expect(screen.queryByText('No trace data found for this exemplar.')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('docViewer')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('docViewer')).toBeInTheDocument();
   });
 
-  it('tells when the span is not found', () => {
-    mockSpan({ hit: null });
+  it('tells when the data view could not be created', async () => {
+    openFlyout(exemplarWithoutSpan, getDataViews(jest.fn().mockRejectedValue(new Error('boom'))));
 
-    renderTraceOverviewTab(exemplarWithSpan);
-
-    expect(screen.getByText('No trace data found for this exemplar.')).toBeInTheDocument();
-    expect(screen.queryByTestId('tracesOverview')).not.toBeInTheDocument();
+    expect(await screen.findByText('The exemplar fields could not be loaded.')).toBeInTheDocument();
+    expect(screen.queryByTestId('docViewer')).not.toBeInTheDocument();
   });
 });

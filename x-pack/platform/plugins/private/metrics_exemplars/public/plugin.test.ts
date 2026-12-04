@@ -9,6 +9,7 @@ import { of } from 'rxjs';
 import { waitFor } from '@testing-library/react';
 import { coreMock } from '@kbn/core/public/mocks';
 import type { LensXYOverlayMatchContext, LensXYOverlayProvider } from '@kbn/lens-common';
+import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { LensPublicSetup } from '@kbn/lens-plugin/public';
 import type { LogsDataAccessPluginStart } from '@kbn/logs-data-access-plugin/public';
 import { openExemplarFlyout } from './exemplar_flyout';
@@ -26,6 +27,10 @@ const context: LensXYOverlayMatchContext = {
   executionContext: { type: 'dashboard' },
 };
 
+const dataViewsMock = {
+  create: jest.fn().mockResolvedValue({ id: 'exemplars' }),
+} as unknown as DataViewsPublicPluginStart;
+
 const datum = { '@timestamp': '2026-11-06T11:24:40.964Z', value: 0.015, trace_id: 'abc' };
 
 const startPlugin = ({
@@ -35,7 +40,7 @@ const startPlugin = ({
 }: {
   isFeatureFlagEnabled?: boolean;
   solution?: 'oblt' | 'security' | 'es' | null;
-  deps?: MetricsExemplarsStartDependencies;
+  deps?: Partial<MetricsExemplarsStartDependencies>;
 } = {}) => {
   const registerXYOverlayProvider = jest.fn();
   const plugin = new MetricsExemplarsPlugin();
@@ -46,7 +51,7 @@ const startPlugin = ({
   const core = coreMock.createStart();
   core.featureFlags.getBooleanValue$.mockReturnValue(of(isFeatureFlagEnabled));
   core.chrome.getActiveSolutionNavId.mockReturnValue(solution);
-  plugin.start(core, deps);
+  plugin.start(core, { dataViews: dataViewsMock, ...deps });
 
   const provider: LensXYOverlayProvider = registerXYOverlayProvider.mock.calls[0][0];
   return { core, provider };
@@ -85,7 +90,8 @@ describe('MetricsExemplarsPlugin', () => {
       expect(openExemplarFlyout).toHaveBeenCalledWith(
         core,
         { timestamp: datum['@timestamp'], value: datum.value, fields: datum },
-        { apm: { traces: undefined, errors: undefined }, logs: undefined }
+        { apm: { traces: undefined, errors: undefined }, logs: undefined },
+        dataViewsMock
       )
     );
   });
@@ -104,7 +110,8 @@ describe('MetricsExemplarsPlugin', () => {
       expect(openExemplarFlyout).toHaveBeenCalledWith(
         expect.anything(),
         expect.anything(),
-        expect.objectContaining({ logs: 'logs-*' })
+        expect.objectContaining({ logs: 'logs-*' }),
+        dataViewsMock
       )
     );
   });

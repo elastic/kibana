@@ -16,6 +16,7 @@
     "@kbn/unified-doc-viewer",
     "@kbn/object-utils",
     "@kbn/discover-utils",
+    "@kbn/data-views-plugin",
     "@kbn/apm-sources-access-plugin",
     "@kbn/logs-data-access-plugin"
   ],

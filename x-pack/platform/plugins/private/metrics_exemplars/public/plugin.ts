@@ -8,6 +8,7 @@
 import type { Subscription } from 'rxjs';
 import type { CoreSetup, CoreStart, Plugin } from '@kbn/core/public';
 import type { ApmSourceAccessPluginStart } from '@kbn/apm-sources-access-plugin/public';
+import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import {
   createApmContextService,
   createLogsContextService,
@@ -24,6 +25,7 @@ export interface MetricsExemplarsSetupDependencies {
 }
 
 export interface MetricsExemplarsStartDependencies {
+  dataViews: DataViewsPublicPluginStart;
   apmSourcesAccess?: ApmSourceAccessPluginStart;
   logsDataAccess?: LogsDataAccessPluginStart;
 }
@@ -95,6 +97,6 @@ export class MetricsExemplarsPlugin implements Plugin<
       loadObservabilityIndexes(this.startDeps),
       import('./exemplar_flyout'),
     ]);
-    openExemplarFlyout(this.coreStart, exemplar, indexes);
+    openExemplarFlyout(this.coreStart, exemplar, indexes, this.startDeps.dataViews);
   }
 }
