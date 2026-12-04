@@ -22,6 +22,7 @@ import type {
   SavedObjectsCollectMultiNamespaceReferencesOptions,
   SavedObjectsCreatePointInTimeFinderOptions,
   SavedObjectsFindOptions,
+  SavedObjectsFindInternalOptions,
   SavedObjectsUpdateObjectsSpacesObject,
   SavedObjectsUpdateObjectsSpacesOptions,
   SavedObjectsBulkDeleteOptions,
@@ -163,6 +164,23 @@ describe('SavedObjectsClient', () => {
 
     expect(mockRepository.find).toHaveBeenCalledWith(options);
     expect(result).toBe(returnValue);
+  });
+
+  test(`#find forwards only the restrictAggregations internal option`, async () => {
+    const client = new SavedObjectsClient(mockRepository);
+    const options: SavedObjectsFindOptions = { type: 'a' };
+    const restrictAggregations = { namespaces: true };
+
+    await client.find(options, {
+      restrictAggregations,
+      disableExtensions: true,
+    } as SavedObjectsFindInternalOptions);
+    await client.find(options, { disableExtensions: true } as SavedObjectsFindInternalOptions);
+
+    expect(mockRepository.find.mock.calls).toEqual([
+      [options, { restrictAggregations }],
+      [options],
+    ]);
   });
 
   test(`#search`, async () => {

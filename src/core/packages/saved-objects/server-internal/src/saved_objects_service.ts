@@ -263,6 +263,14 @@ export class SavedObjectsService implements CoreService<
 
     this.assertNoUnallowedWipTypes();
 
+    if (this.config.allowLegacyNamespaceAggregations) {
+      this.logger.warn(
+        `'savedObjects.unsafe.allowLegacyNamespaceAggregations' is enabled: aggregations on ` +
+          `'GET /api/saved_objects/_find' can expose the IDs of private spaces that shared objects ` +
+          `belong to. This setting is temporary and will be removed.`
+      );
+    }
+
     const client = elasticsearch.client;
 
     const waitForMigrationCompletion = node.roles.backgroundTasks && !node.roles.ui;

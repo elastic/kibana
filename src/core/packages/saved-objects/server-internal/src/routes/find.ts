@@ -49,7 +49,7 @@ export const registerFindRoute = (
       description: 'The boolean operator to use when combining multiple values.',
     },
   });
-  const { allowHttpApiAccess } = config;
+  const { allowHttpApiAccess, allowLegacyNamespaceAggregations } = config;
   router.get(
     {
       path: '/_find',
@@ -238,25 +238,28 @@ For transferring or backing up saved objects, prefer the export API (\`POST /api
         throwOnHttpHiddenTypes(unsupportedTypes);
       }
 
-      const result = await savedObjects.client.find({
-        perPage: query.per_page,
-        page: query.page,
-        type: types,
-        search: query.search,
-        defaultSearchOperator: query.default_search_operator,
-        searchFields:
-          typeof query.search_fields === 'string' ? [query.search_fields] : query.search_fields,
-        sortField: query.sort_field,
-        hasReference: query.has_reference,
-        hasReferenceOperator: query.has_reference_operator,
-        hasNoReference: query.has_no_reference,
-        hasNoReferenceOperator: query.has_no_reference_operator,
-        fields: typeof query.fields === 'string' ? [query.fields] : query.fields,
-        filter: query.filter,
-        aggs,
-        namespaces,
-        migrationVersionCompatibility: 'compatible',
-      });
+      const result = await savedObjects.client.find(
+        {
+          perPage: query.per_page,
+          page: query.page,
+          type: types,
+          search: query.search,
+          defaultSearchOperator: query.default_search_operator,
+          searchFields:
+            typeof query.search_fields === 'string' ? [query.search_fields] : query.search_fields,
+          sortField: query.sort_field,
+          hasReference: query.has_reference,
+          hasReferenceOperator: query.has_reference_operator,
+          hasNoReference: query.has_no_reference,
+          hasNoReferenceOperator: query.has_no_reference_operator,
+          fields: typeof query.fields === 'string' ? [query.fields] : query.fields,
+          filter: query.filter,
+          aggs,
+          namespaces,
+          migrationVersionCompatibility: 'compatible',
+        },
+        { restrictAggregations: { namespaces: !allowLegacyNamespaceAggregations } }
+      );
 
       return response.ok({ body: result });
     })
