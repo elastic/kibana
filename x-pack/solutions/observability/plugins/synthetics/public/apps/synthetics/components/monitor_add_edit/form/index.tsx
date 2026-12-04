@@ -60,10 +60,10 @@ export const MonitorForm: FC<
           noValidate
         >
           {children}
+          <Disclaimer />
           <EuiSpacer />
           <ActionBar readOnly={readOnly} canUsePublicLocations={canUsePublicLocations} />
         </EuiForm>
-        <Disclaimer />
       </FormProvider>
     </ContextWrapper>
   );
