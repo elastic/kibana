@@ -417,6 +417,26 @@ describe('diffUnits', () => {
       ]);
     });
 
+    it('reads the signal edits of a routing node with the id constructor', () => {
+      const routed = routedAllSignals();
+      const saved: Unit = JSON.parse(
+        JSON.stringify(routed).split(routingPipelineId(routed)).join('constructor')
+      );
+      expect(routingPipelineId(saved)).toBe('constructor');
+      const unsaved = limitToLogs(saved);
+
+      expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([{ kind: 'other' }]);
+      expect(diffUnits(saved, unsaved, appliedIn(unsaved, 'constructor'))).toEqual<UnitChange[]>([
+        {
+          kind: 'routing',
+          op: 'edited',
+          pipelineId: 'constructor',
+          label: 'constructor',
+          newRuleLines: [],
+        },
+      ]);
+    });
+
     it('drops a flyout signal edit that Undo took back', () => {
       const saved = routedAllSignals();
       const pipelineId = routingPipelineId(saved);

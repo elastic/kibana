@@ -76,6 +76,28 @@ describe('applySourceCreate', () => {
   });
 });
 
+describe('getSourceCreationToken', () => {
+  it.each(['constructor', '__proto__', 'toString'])(
+    'reads no token for a source %s that has none',
+    (id) => {
+      expect(getSourceCreationToken(saved, id)).toBeUndefined();
+    }
+  );
+
+  it.each(['constructor', '__proto__'])('keeps the token of a created source %s', (id) => {
+    const source = { id, type: 'otlp', supported_telemetry: ['logs' as const] };
+    const created = withNewSourceCreationToken(
+      { ...saved, unit: { ...saved.unit, sources: [...saved.unit.sources, source] } },
+      id
+    );
+    const result = applySourceCreate(saved, created, [id]);
+
+    expect(getSourceCreationToken(result, id)).toEqual(expect.any(String));
+    expect(getSourceCreationToken(result, id)).toBe(getSourceCreationToken(created, id));
+    expect(Object.getPrototypeOf(result.ui_metadata)).toBe(Object.prototype);
+  });
+});
+
 describe('withNewSourceCreationToken', () => {
   it('writes a new token each time a source is created', () => {
     const first = withNewSourceCreationToken(saved, 'in');

@@ -10,7 +10,11 @@ import type { XYPosition } from '@xyflow/react';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { Unit } from '../../../../../services/unit_repository';
 import type { RoutingDiagnostic } from '../../../../../services/unit_diagnostics';
-import { diffUnits, type UnitChange } from '../../../../../services/unit_changes';
+import {
+  diffUnits,
+  type RoutingSignalEdits,
+  type UnitChange,
+} from '../../../../../services/unit_changes';
 import type { ProcessingNodeRef, UnitLine } from '../../../../../services/unit_graph';
 import type { RoutingFlyoutTarget } from '../../../../stream_routing_flyout/state_management/routing_flyout_machine';
 import type { ProcessingStepPosition } from '../../../../stream_processing_flyout/state_management/processing_flyout_machine';
@@ -77,13 +81,16 @@ export const useCanvasPersistedUnit = () => {
 
 const NO_NEW_SOURCES: readonly string[] = [];
 
+export const useCanvasRoutingSignalEdits = (): RoutingSignalEdits | undefined =>
+  useCanvasStateSelector((state) => state.context.routingSignalEdits);
+
 export const useCanvasUnitChanges = (): UnitChange[] => {
   const unit = useCanvasStateSelector((state) => state.context.unit);
   const nextUnit = useCanvasStateSelector((state) => state.context.nextUnit);
   const newSourceIds = useCanvasStateSelector(
     (state) => state.context.newSourceIds ?? NO_NEW_SOURCES
   );
-  const routingSignalEdits = useCanvasStateSelector((state) => state.context.routingSignalEdits);
+  const routingSignalEdits = useCanvasRoutingSignalEdits();
   return useMemo(
     () => diffUnits(unit, nextUnit, { newSourceIds, routingSignalEdits }),
     [unit, nextUnit, newSourceIds, routingSignalEdits]
@@ -223,6 +230,9 @@ export const useCanvasEvents = () => {
       },
       changeUnitConnection: (unitDefinition: Unit) => {
         service.send({ type: 'unit.stage', unitDefinition });
+      },
+      restoreUnit: (unitDefinition: Unit, routingSignalEdits?: RoutingSignalEdits) => {
+        service.send({ type: 'unit.restore', unitDefinition, routingSignalEdits });
       },
       /** `readOnly` opens the rules without editing, for users who cannot manage the stream. */
       openRoutingFlyout: (target: RoutingFlyoutTarget, readOnly = false) => {

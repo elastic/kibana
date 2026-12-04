@@ -7,26 +7,26 @@
 
 import { isEqual } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
+import { STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY as SOURCE_CREATIONS_KEY } from '@kbn/streams-schema';
 import { replaceUnit } from './unit_pipeline';
 import type { Unit } from './unit_repository';
 
-const SOURCE_CREATIONS_KEY = 'source_creations';
-
-type SourceCreationTokens = Record<string, string>;
+// A Map, so a source id such as `constructor` or `__proto__` never reads or writes the prototype.
+type SourceCreationTokens = Map<string, string>;
 
 const creationTokensOf = (unit: Unit): SourceCreationTokens => {
   const value: unknown = unit.ui_metadata?.[SOURCE_CREATIONS_KEY];
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return {};
+    return new Map();
   }
-  return Object.fromEntries(
+  return new Map(
     Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
   );
 };
 
 const withCreationTokens = (unit: Unit, tokens: SourceCreationTokens): Unit => {
   const present = new Set(unit.unit.sources.map(({ id }) => id));
-  const kept = Object.fromEntries(Object.entries(tokens).filter(([id]) => present.has(id)));
+  const kept: SourceCreationTokens = new Map(Array.from(tokens).filter(([id]) => present.has(id)));
   if (isEqual(kept, creationTokensOf(unit))) {
     return unit;
   }
@@ -34,7 +34,9 @@ const withCreationTokens = (unit: Unit, tokens: SourceCreationTokens): Unit => {
   return {
     ...unit,
     ui_metadata:
-      Object.keys(kept).length > 0 ? { ...uiMetadata, [SOURCE_CREATIONS_KEY]: kept } : uiMetadata,
+      kept.size > 0
+        ? { ...uiMetadata, [SOURCE_CREATIONS_KEY]: Object.fromEntries(kept) }
+        : uiMetadata,
   };
 };
 
@@ -43,10 +45,10 @@ const withCreationTokens = (unit: Unit, tokens: SourceCreationTokens): Unit => {
  * same id gets a new one, so Discard can tell it apart from its own.
  */
 export const getSourceCreationToken = (unit: Unit, sourceId: string): string | undefined =>
-  creationTokensOf(unit)[sourceId];
+  creationTokensOf(unit).get(sourceId);
 
 export const withNewSourceCreationToken = (unit: Unit, sourceId: string): Unit =>
-  withCreationTokens(unit, { ...creationTokensOf(unit), [sourceId]: uuidv4() });
+  withCreationTokens(unit, new Map(creationTokensOf(unit)).set(sourceId, uuidv4()));
 
 /** `base` with the sources `sourceIds` and their creation tokens taken from `created`, and nothing else. */
 export const applySourceCreate = (
@@ -64,10 +66,11 @@ export const applySourceCreate = (
   const tokens = creationTokensOf(base);
   const createdTokens = creationTokensOf(created);
   for (const id of selected) {
-    if (createdTokens[id] === undefined) {
-      delete tokens[id];
+    const token = createdTokens.get(id);
+    if (token === undefined) {
+      tokens.delete(id);
     } else {
-      tokens[id] = createdTokens[id];
+      tokens.set(id, token);
     }
   }
   return withCreationTokens(replaceUnit(base, { sources: Array.from(sources.values()) }), tokens);

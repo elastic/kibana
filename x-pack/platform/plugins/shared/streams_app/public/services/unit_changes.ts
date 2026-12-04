@@ -273,7 +273,9 @@ export const diffUnits = (
     (published ??= [withPublishedTelemetry(saved), withPublishedTelemetry(unsaved)]);
   /** A flyout signal edit counts while the node still publishes it (Undo or a line can change that). */
   const hasActiveSignalEdit = (pipelineId: string): boolean => {
-    const applied = routingSignalEdits[pipelineId];
+    const applied = Object.hasOwn(routingSignalEdits, pipelineId)
+      ? routingSignalEdits[pipelineId]
+      : undefined;
     if (!applied) {
       return false;
     }

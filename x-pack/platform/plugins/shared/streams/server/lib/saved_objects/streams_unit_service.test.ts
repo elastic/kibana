@@ -19,7 +19,7 @@ import {
 } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { Logger } from '@kbn/logging';
 import { loggerMock } from '@kbn/logging-mocks';
-import type { StreamsUnit } from '@kbn/streams-schema';
+import { STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY, type StreamsUnit } from '@kbn/streams-schema';
 import { StatusError } from '../streams/errors/status_error';
 import { StreamsUnitService } from './streams_unit_service';
 import { createConfigDistributorClient } from '../unit_config/config_distributor_client';
@@ -2323,6 +2323,60 @@ describe('StreamsUnitService', () => {
           'otlp-input': { x: 1, y: 2 },
         },
       },
+    });
+  });
+
+  it('drops the creation token of a source that a PUT without UI metadata removed', async () => {
+    const unitWithFileDrop: StreamsUnit.Configuration = {
+      ...unit,
+      sources: [...unit.sources, { id: 'file-drop', type: 'file', supported_telemetry: ['logs'] }],
+    };
+    let storedMetadata: StreamsUnit.UiMetadata | undefined;
+    let hasConfiguration = false;
+    const soClient = createSoClient();
+    soClient.get.mockImplementation(async (type: string) => {
+      if (type === 'streams-configuration') {
+        if (!hasConfiguration) {
+          throw notFoundError;
+        }
+        return storedConfiguration;
+      }
+      if (storedMetadata === undefined) {
+        throw notFoundError;
+      }
+      return asSavedObject<StreamsUiMetadataSavedObjectAttributes>(
+        'streams-ui-metadata',
+        { metadata: storedMetadata },
+        { id: 'default-streams-ui-metadata' }
+      );
+    });
+    soClient.create.mockImplementation(async (type: string, attributes) => {
+      if (type === 'streams-configuration') {
+        hasConfiguration = true;
+      }
+      if (type === 'streams-ui-metadata') {
+        storedMetadata = (attributes as StreamsUiMetadataSavedObjectAttributes).metadata;
+      }
+      return asSavedObject(type, attributes);
+    });
+    const service = createService({ soClient });
+
+    await service.upsertUnit({
+      unitId: 'default',
+      unit: unitWithFileDrop,
+      secrets,
+      ui_metadata: {
+        [STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY]: {
+          'otlp-input': 'token-0',
+          'file-drop': 'token-1',
+        },
+      },
+    });
+    await service.upsertUnit({ unitId: 'default', unit, secrets });
+    await service.upsertUnit({ unitId: 'default', unit: unitWithFileDrop, secrets });
+
+    expect(storedMetadata).toEqual({
+      [STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY]: { 'otlp-input': 'token-0' },
     });
   });
 

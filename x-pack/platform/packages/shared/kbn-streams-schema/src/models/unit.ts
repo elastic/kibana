@@ -160,6 +160,9 @@ export const streamsUnitSchema = z.strictObject({
 
 export const streamsUnitUiMetadataSchema = recursiveRecord.default({});
 
+/** The `ui_metadata` key that maps a source id to the token written when the Map created it. */
+export const STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY = 'source_creations';
+
 /**
  * Named plaintext credentials for a unit. Each key is a credential name that a
  * config value references as `{ credential: <name> }`; values are never stored

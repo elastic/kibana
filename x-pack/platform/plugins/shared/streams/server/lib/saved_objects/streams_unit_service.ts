@@ -9,7 +9,11 @@ import type { Logger, SavedObject, SavedObjectsClientContract } from '@kbn/core/
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { ALL_SPACES_ID } from '@kbn/core-spaces-common';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-plugin/server';
-import { collectUnitComponentIds, type StreamsUnit } from '@kbn/streams-schema';
+import {
+  collectUnitComponentIds,
+  STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY,
+  type StreamsUnit,
+} from '@kbn/streams-schema';
 import { StatusError } from '../streams/errors/status_error';
 import {
   STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
@@ -76,26 +80,31 @@ const emptyUnit = (): StreamsUnit.Configuration => ({
 const isKeyOnly = (attributes: StreamsConfigurationSavedObjectAttributes): boolean =>
   attributes.key_only === true;
 
-const pruneStaleNodeMetadata = (
+const pruneEntries = (
+  metadata: StreamsUnit.UiMetadata,
+  key: string,
+  keptIds: ReadonlySet<string>
+): StreamsUnit.UiMetadata => {
+  const value = metadata[key];
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return {};
+  }
+  return { [key]: Object.fromEntries(Object.entries(value).filter(([id]) => keptIds.has(id))) };
+};
+
+/** A source deleted and created again under the same id must not keep its old creation token. */
+const pruneStaleMetadata = (
   metadata: StreamsUnit.UiMetadata,
   unit: StreamsUnit.Configuration
-): StreamsUnit.UiMetadata => {
-  const nodes = metadata.nodes;
-
-  if (!nodes || typeof nodes !== 'object' || Array.isArray(nodes)) {
-    return metadata;
-  }
-
-  const componentIds = new Set(collectUnitComponentIds(unit));
-  const prunedNodes = Object.fromEntries(
-    Object.entries(nodes).filter(([nodeId]) => componentIds.has(nodeId))
-  );
-
-  return {
-    ...metadata,
-    nodes: prunedNodes,
-  };
-};
+): StreamsUnit.UiMetadata => ({
+  ...metadata,
+  ...pruneEntries(metadata, 'nodes', new Set(collectUnitComponentIds(unit))),
+  ...pruneEntries(
+    metadata,
+    STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY,
+    new Set(unit.sources.map(({ id }) => id))
+  ),
+});
 
 const emptySecrets = (): StreamsUnit.Secrets => ({});
 
@@ -359,7 +368,7 @@ export class StreamsUnitService {
     try {
       await this.writeUiMetadata({
         configurationSavedObjectId: unitId,
-        metadata: pruneStaleNodeMetadata(metadataToWrite, unit),
+        metadata: pruneStaleMetadata(metadataToWrite, unit),
       });
     } catch (error) {
       // The unit is already stored and published. Fail the metadata write

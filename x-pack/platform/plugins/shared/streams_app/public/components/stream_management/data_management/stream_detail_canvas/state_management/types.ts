@@ -38,6 +38,7 @@ import type { SourceEnvironmentLoader } from '../../../../streams_layout/sources
 export interface CanvasEditSnapshot {
   unit: Unit;
   nodePositions: Record<string, XYPosition>;
+  routingSignalEdits?: RoutingSignalEdits;
 }
 
 export interface CanvasCreateHistoryHandlers {
@@ -108,6 +109,11 @@ export interface CanvasSaveResult {
   undeletedDestinationKeys: DestinationKeyRef[];
 }
 
+export interface CanvasDiscardResult extends CanvasSaveResult {
+  /** Sources created on the Map that are still stored because Discard could not delete them. */
+  keptSourceIds: string[];
+}
+
 export interface CanvasRoutingFlyout {
   /** A new routing node on a line, or an existing routing node. */
   target: RoutingFlyoutTarget;
@@ -167,6 +173,8 @@ export type CanvasUrlEvent =
       draftApiKeyPatterns?: string[];
     }
   | { type: 'unit.stage'; unitDefinition: Unit }
+  /** Undo or Redo puts back a unit with the routing signal edits recorded next to it. */
+  | { type: 'unit.restore'; unitDefinition: Unit; routingSignalEdits?: RoutingSignalEdits }
   | { type: 'unit.save' }
   | { type: 'unit.discard' }
   | { type: 'unit.reload' }
@@ -182,7 +190,7 @@ export type CanvasUrlEvent =
   | { type: 'xstate.error.actor.persistUnitDefinition'; error: unknown }
   | { type: 'xstate.done.actor.persistSourceCreate'; output: Unit }
   | { type: 'xstate.error.actor.persistSourceCreate'; error: unknown }
-  | { type: 'xstate.done.actor.discardUnitChanges'; output: CanvasSaveResult }
+  | { type: 'xstate.done.actor.discardUnitChanges'; output: CanvasDiscardResult }
   | { type: 'xstate.error.actor.discardUnitChanges'; error: unknown }
   | { type: 'flyout.open'; flyoutName: string; flyoutKind?: CanvasFlyoutKind }
   | { type: 'flyout.tab'; flyoutTab: string }

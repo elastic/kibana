@@ -95,6 +95,7 @@ import {
   useBindCanvasCreateHistory,
   useCanvasEvents,
   useCanvasUnitChanges,
+  useCanvasRoutingSignalEdits,
   useCanvasSaveDiagnostics,
   useCanvasSaveError,
   useCanvasDiscardError,
@@ -259,6 +260,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     saveUnit,
     discardUnit,
     changeUnitConnection,
+    restoreUnit,
     openProcessingFlyout,
     openRoutingFlyout,
     markCheckDiagnostics,
@@ -493,10 +495,11 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
     [canEditConnections, visible.edges]
   );
   const labeledFlow = useUnsavedAriaLabels(visible.nodes, visibleEdges);
+  const routingSignalEdits = useCanvasRoutingSignalEdits();
   const restoreHistory = useCallback(
     (extra: CanvasEditSnapshot) => {
-      if (extra.unit !== unitDefinition) {
-        changeUnitConnection(extra.unit);
+      if (extra.unit !== unitDefinition || extra.routingSignalEdits !== routingSignalEdits) {
+        restoreUnit(extra.unit, extra.routingSignalEdits);
       }
       // Stored positions go back with the unit, or the graph sync below would
       // re-apply the ones written after this snapshot was taken.
@@ -504,15 +507,17 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
         restoreNodePositions(extra.nodePositions);
       }
     },
-    [changeUnitConnection, nodePositions, restoreNodePositions, unitDefinition]
+    [nodePositions, restoreNodePositions, restoreUnit, routingSignalEdits, unitDefinition]
   );
+  const historyExtra: CanvasEditSnapshot = {
+    unit: unitDefinition,
+    nodePositions,
+    routingSignalEdits,
+  };
   const { record, reset, rebase, undo, redo, canUndo, canRedo, restoreCount } = useCanvasHistory({
     nodes,
     edges,
-    extra: {
-      unit: unitDefinition,
-      nodePositions,
-    },
+    extra: historyExtra,
     setNodes,
     setEdges,
     onRestore: restoreHistory,

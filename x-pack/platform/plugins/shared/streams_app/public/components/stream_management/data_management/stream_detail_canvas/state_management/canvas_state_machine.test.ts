@@ -6,6 +6,7 @@
  */
 
 import { createMemoryHistory } from 'history';
+import { omit } from 'lodash';
 import type { TimeState } from '@kbn/es-query';
 import { EMPTY } from 'rxjs';
 import { coreMock } from '@kbn/core/public/mocks';
@@ -19,12 +20,17 @@ import {
   disconnectLine,
 } from '../../../../../services/unit_connections';
 import type { ProcessingNodeRef } from '../../../../../services/unit_graph';
+import type { UnitSignal } from '../../../../../services/unit_pipeline';
 import { createDefaultUnit, type Unit } from '../../../../../services/unit_repository';
 import {
   getSourceCreationToken,
   withNewSourceCreationToken,
 } from '../../../../../services/unit_component_save';
-import type { UnitDestination } from '@kbn/streams-schema';
+import {
+  STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY,
+  type UnitDestination,
+} from '@kbn/streams-schema';
+import { diffUnits } from '../../../../../services/unit_changes';
 import {
   getUnitDestinations,
   localElasticsearchCredentialName,
@@ -41,7 +47,7 @@ import {
   withUnitSources,
   type UnitSource,
 } from '../../../../streams_layout/sources/source_models';
-import { defaultCanvasUrlState } from './types';
+import { defaultCanvasUrlState, type CanvasEditSnapshot } from './types';
 
 const timeState: TimeState = {
   timeRange: { from: 'now-15m', to: 'now' },
@@ -862,8 +868,13 @@ describe('canvas save', () => {
 
     expect(history.rebase).toHaveBeenCalledTimes(1);
     const [[update]] = history.rebase.mock.calls;
-    const olderStep = update({ unit: saved, nodePositions: {} });
+    const olderStep = update({
+      unit: saved,
+      nodePositions: {},
+      routingSignalEdits: { p: ['logs'] },
+    });
     expect(sourceIds(olderStep.unit)).toContain('new-intake');
+    expect(olderStep.routingSignalEdits).toEqual({ p: ['logs'] });
 
     // Undo restores the step from before the staged edit.
     canvas.send({ type: 'unit.stage', unitDefinition: olderStep.unit });
@@ -1896,6 +1907,49 @@ describe('canvas destination keys', () => {
       expect(context().newSourceIds).toBeUndefined();
       expect(context().nextUnit).toBe(context().unit);
       expect(sourceIds(context().unit)).not.toContain('intake');
+      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'its token is missing in the stored unit, as after a failed metadata write at create',
+        (current: Unit): Unit => ({
+          ...current,
+          ui_metadata: omit(current.ui_metadata, STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY),
+        }),
+      ],
+      [
+        'its token in the stored unit is different',
+        (current: Unit): Unit => withNewSourceCreationToken(current, 'intake'),
+      ],
+      [
+        'another tab connected it',
+        (current: Unit): Unit => ({
+          ...current,
+          unit: {
+            ...current.unit,
+            pipelines: [
+              {
+                id: 'p-intake',
+                supported_telemetry: ['logs'],
+                config: [{ name: 'sources', value: ['intake'] }],
+              },
+            ],
+          },
+        }),
+      ],
+    ])('warns that it kept a new source when %s', async (_, change) => {
+      await createSource();
+      stored = change(stored);
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(sourceIds(context().unit)).toContain('intake');
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
+        title: 'Discard kept a new source',
+        text: expect.stringMatching(/^intake is still saved and its API key still works\./),
+      });
     });
 
     it('keeps a new source that a stored pipeline reads from', async () => {
@@ -1947,6 +2001,39 @@ describe('canvas destination keys', () => {
       await createSource();
       expect(getSourceCreationToken(stored, 'intake')).toBeDefined();
       stored = withNewSourceCreationToken(stored, 'intake');
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(sourceIds(context().unit)).toContain('intake');
+      expect(context().newSourceIds).toBeUndefined();
+    });
+
+    it('keeps a source that another client deleted and created again without UI metadata', async () => {
+      await createSource();
+      // The server drops the token of a removed source, so the source created again has none.
+      stored = {
+        ...stored,
+        ui_metadata: omit(stored.ui_metadata, STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY),
+      };
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(sourceIds(context().unit)).toContain('intake');
+      expect(context().newSourceIds).toBeUndefined();
+    });
+
+    it('keeps a new source when neither the Map nor the stored unit has its creation token', async () => {
+      actor.send({
+        type: 'unit.changed',
+        unitDefinition: withUnitSources(unit, [
+          ...getUnitSources(unit),
+          { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
+        ]),
+        sourceIds: ['intake'],
+        intent: 'create',
+      });
+      await waitFor(actor, ready);
+      expect(getSourceCreationToken(stored, 'intake')).toBeUndefined();
       await discard();
 
       expect(persist).toHaveBeenCalledTimes(1);
@@ -2449,6 +2536,74 @@ describe('canvas save diagnostics', () => {
       (snapshot) => persist.mock.calls.length > 0 && snapshot.matches({ ready: { unit: 'ready' } })
     );
     expect(canvas.getSnapshot().context.routingSignalEdits).toBeUndefined();
+  });
+
+  it('puts the routing signal edits back with the unit on Undo and Redo', async () => {
+    const persist = jest.fn(async (unit: Unit) => unit);
+    const unit = routedUnit();
+    unit.unit.sources[0].supported_telemetry = ['logs', 'metrics'];
+    unit.unit.sources.push({ id: 'src2', type: 'otlp', supported_telemetry: ['logs', 'metrics'] });
+    unit.unit.destinations[0].supported_telemetry = ['logs', 'metrics'];
+    unit.unit.pipelines[0].supported_telemetry = ['logs', 'metrics'];
+    const { canvas } = startCanvas(persist, unit);
+    await waitForUnitReady(canvas);
+    const context = () => canvas.getSnapshot().context;
+    const count = () =>
+      diffUnits(context().unit, context().nextUnit, {
+        newSourceIds: [],
+        routingSignalEdits: context().routingSignalEdits,
+      }).length;
+    // Stands in for the canvas history, which records a step before each edit and the flyout Apply.
+    const past: CanvasEditSnapshot[] = [];
+    const future: CanvasEditSnapshot[] = [];
+    const current = (): CanvasEditSnapshot => ({
+      unit: context().nextUnit,
+      nodePositions: {},
+      routingSignalEdits: context().routingSignalEdits,
+    });
+    const restore = (from: CanvasEditSnapshot[], to: CanvasEditSnapshot[]) => {
+      const step = from.pop();
+      if (step) {
+        to.push(current());
+        canvas.send({
+          type: 'unit.restore',
+          unitDefinition: step.unit,
+          routingSignalEdits: step.routingSignalEdits,
+        });
+      }
+    };
+    const applyTelemetry = (telemetry: UnitSignal[]) => {
+      past.push(current());
+      canvas.send({ type: 'routing.open', target: { kind: 'pipeline', pipelineId: 'p-src' } });
+      const ref = context().routingFlyout?.ref;
+      ['rule-0', 'rule-1'].forEach((key) =>
+        ref?.send({ type: 'rule.update', key, changes: { telemetry } })
+      );
+      ref?.send({ type: 'flyout.save' });
+    };
+
+    past.push(current());
+    canvas.send({
+      type: 'unit.stage',
+      unitDefinition: connectLine(
+        context().nextUnit,
+        { kind: 'source', id: 'src2' },
+        { kind: 'pipeline', id: 'p-src' }
+      ),
+    });
+    expect(count()).toBe(1);
+    applyTelemetry(['logs']);
+    expect(count()).toBe(2);
+    applyTelemetry(['logs', 'metrics']);
+    expect(count()).toBe(1);
+
+    restore(past, future);
+    expect(context().routingSignalEdits).toEqual({ 'p-src': ['logs'] });
+    expect(count()).toBe(2);
+    restore(future, past);
+    expect(count()).toBe(1);
+    restore(past, future);
+    expect(count()).toBe(2);
   });
 
   it('drops the routing node diagnostics once its rules are staged again', async () => {

@@ -82,6 +82,7 @@ import {
   type CanvasUrlInput,
   type CanvasUrlEvent,
   type CanvasState,
+  type CanvasDiscardResult,
   type CanvasSaveResult,
   type UnitValidationInput,
 } from './types';
@@ -191,11 +192,13 @@ const isSameCreatedSource = (stored: UnitSource, created: UnitSource): boolean =
 const isOwnCreatedSource = (stored: Unit, created: Unit, sourceId: string): boolean => {
   const ours = getUnitSources(created).find(({ id }) => id === sourceId);
   const theirs = getUnitSources(stored).find(({ id }) => id === sourceId);
+  const token = getSourceCreationToken(created, sourceId);
   return (
     ours !== undefined &&
     theirs !== undefined &&
     isSameCreatedSource(theirs, ours) &&
-    getSourceCreationToken(stored, sourceId) === getSourceCreationToken(created, sourceId)
+    token !== undefined &&
+    token === getSourceCreationToken(stored, sourceId)
   );
 };
 
@@ -286,6 +289,9 @@ export const canvasStateMachine = setup({
     restoreNodePositions: assign(({ event }) =>
       event.type === 'nodes.positions.restore' ? { nodePositions: event.positions } : {}
     ),
+    restoreRoutingSignalEdits: assign(({ event }) =>
+      event.type === 'unit.restore' ? { routingSignalEdits: event.routingSignalEdits } : {}
+    ),
     storeDraftDestinationCredentials: assign(({ context, event }) => {
       if (event.type !== 'unit.changed' || !('destinationIds' in event)) {
         return {};
@@ -305,7 +311,7 @@ export const canvasStateMachine = setup({
       };
     }),
     storeNextUnit: assign(({ context, event }) =>
-      event.type === 'unit.stage' || event.type === 'unit.changed'
+      event.type === 'unit.stage' || event.type === 'unit.restore' || event.type === 'unit.changed'
         ? {
             nextUnit: isEqual(event.unitDefinition, context.unit)
               ? context.unit
@@ -533,6 +539,7 @@ export const canvasStateMachine = setup({
     notifyUnitFailure: getPlaceholderFor(createNotifyUnitFailureAction),
     notifyUnitSaved: getPlaceholderFor(createNotifyUnitSavedAction),
     notifyDiscardKeysMayRemain: getPlaceholderFor(createNotifyDiscardKeysMayRemainAction),
+    notifyDiscardKeptSources: getPlaceholderFor(createNotifyDiscardKeptSourcesAction),
     recordHistory: getPlaceholderFor(createRecordHistoryAction),
     resetHistory: getPlaceholderFor(createResetHistoryAction),
     notifySourcesUnitSaveStarted: sendTo(
@@ -719,6 +726,16 @@ export const canvasStateMachine = setup({
           actions: [
             'reserveComponentIds',
             'storeNextUnit',
+            'syncNextUnitToSources',
+            'syncNextUnitToDestinations',
+          ],
+        },
+        'unit.restore': {
+          guard: 'canEditUnit',
+          actions: [
+            'reserveComponentIds',
+            'storeNextUnit',
+            'restoreRoutingSignalEdits',
             'syncNextUnitToSources',
             'syncNextUnitToDestinations',
           ],
@@ -1007,6 +1024,7 @@ export const canvasStateMachine = setup({
                   target: 'ready',
                   actions: [
                     'notifyDiscardKeysMayRemain',
+                    'notifyDiscardKeptSources',
                     'storeDiscardedUnit',
                     'syncNextUnitToSources',
                     'syncNextUnitToDestinations',
@@ -1119,6 +1137,7 @@ export function createCanvasMachineImplementations({
       notifyDiscardUnconfirmed: createNotifyDiscardUnconfirmedAction({ core }),
       notifyUnitSaved: createNotifyUnitSavedAction({ core }),
       notifyDiscardKeysMayRemain: createNotifyDiscardKeysMayRemainAction({ core }),
+      notifyDiscardKeptSources: createNotifyDiscardKeptSourcesAction({ core }),
       recordHistory: createRecordHistoryAction(createHistoryRef),
       resetHistory: createResetHistoryAction(createHistoryRef),
       rebaseHistoryOnSavedSource: createRebaseHistoryOnSavedSourceAction(createHistoryRef),
@@ -1331,11 +1350,15 @@ function createDiscardUnitChangesActor({
         supersededDestinationKeys: DestinationKeyRef[];
         saveOutcomeUnknown: boolean;
       };
-    }): Promise<CanvasSaveResult> => {
+    }): Promise<CanvasDiscardResult> => {
       const base = await loadUnitDefinition();
       // Another tab may have put a different source under the id of ours. That one stays.
       const ownSourceIds = newSourceIds.filter((id) => isOwnCreatedSource(base, created, id));
       const sourceIdsToDelete = new Set(getUnreferencedSourceIds(base, ownSourceIds));
+      const storedSourceIds = new Set(getUnitSources(base).map(({ id }) => id));
+      const keptSourceIds = newSourceIds.filter(
+        (id) => storedSourceIds.has(id) && !sourceIdsToDelete.has(id)
+      );
       let stored = base;
       if (sourceIdsToDelete.size > 0) {
         try {
@@ -1352,7 +1375,7 @@ function createDiscardUnitChangesActor({
       // A Save without an answer may still land with any key it or an earlier Save sent, so all are
       // forgotten. The first save after the server's grace period revokes those of absent destinations.
       if (saveOutcomeUnknown) {
-        return { unit: stored, undeletedDestinationKeys: [] };
+        return { unit: stored, undeletedDestinationKeys: [], keptSourceIds };
       }
       // A stored local Elasticsearch destination may use a held key, so it is forgotten, not deleted.
       const storedLocalIds = new Set(
@@ -1366,7 +1389,7 @@ function createDiscardUnitChangesActor({
           .filter(([destinationId]) => !storedLocalIds.has(destinationId))
           .map(([destinationId, { id: apiKeyId }]) => ({ destinationId, apiKeyId })),
       ];
-      return { unit: stored, undeletedDestinationKeys: await deleteKeys(keys) };
+      return { unit: stored, undeletedDestinationKeys: await deleteKeys(keys), keptSourceIds };
     }
   );
 }
@@ -1425,6 +1448,33 @@ function createNotifyDiscardKeysMayRemainAction({ core }: Pick<CanvasStateServic
     ) {
       notifyApiKeysMayRemain(core.notifications.toasts);
     }
+  };
+}
+
+function createNotifyDiscardKeptSourcesAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
+  return ({ event }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
+    if (event.type !== 'xstate.done.actor.discardUnitChanges') {
+      return;
+    }
+    const kept = new Set(event.output.keptSourceIds);
+    const names = getUnitSources(event.output.unit)
+      .filter(({ id }) => kept.has(id))
+      .map(({ id, name }) => name?.trim() || id);
+    if (names.length === 0) {
+      return;
+    }
+    core.notifications.toasts.addWarning({
+      title: i18n.translate('xpack.streams.streamDetailCanvas.discardKeptSourcesTitle', {
+        defaultMessage:
+          '{count, plural, one {Discard kept a new source} other {Discard kept # new sources}}',
+        values: { count: names.length },
+      }),
+      text: i18n.translate('xpack.streams.streamDetailCanvas.discardKeptSourcesText', {
+        defaultMessage:
+          '{names} {count, plural, one {is still saved and its API key still works} other {are still saved and their API keys still work}}. {count, plural, one {It was} other {They were}} changed or connected outside this map, or {count, plural, one {its creation was} other {their creation was}} not fully recorded.',
+        values: { count: names.length, names: names.join(', ') },
+      }),
+    });
   };
 }
 
