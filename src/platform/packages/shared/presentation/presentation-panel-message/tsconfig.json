@@ -23,5 +23,6 @@
     "@kbn/i18n-react",
     "@kbn/router-utils",
     "@kbn/chart-icons",
+    "@kbn/search-errors",
   ]
 }

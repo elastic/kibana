@@ -25,7 +25,7 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { EmbeddableApiContext } from '@kbn/presentation-publishing';
 import { useStateFromPublishingSubject } from '@kbn/presentation-publishing';
-import { PanelMessage } from '@kbn/presentation-panel-message';
+import { PanelMessage, resolvePanelMessage } from '@kbn/presentation-panel-message';
 import { useErrorTextStyle } from '@kbn/react-hooks';
 import { renderSearchError } from '@kbn/search-errors';
 import { Markdown } from '@kbn/shared-ux-markdown';
@@ -36,7 +36,6 @@ import { triggers } from '@kbn/ui-actions-plugin/public';
 import { uiActions } from '../../kibana_services';
 import { ACTION_EDIT_PANEL } from '../../ui_actions/edit_panel_action/constants';
 import { executeEditPanelAction } from '../../ui_actions/edit_panel_action/execute_edit_action';
-import { getPanelMessageProps } from './panel_messages/get_panel_message_props';
 import type { DefaultPresentationPanelApi } from './types';
 
 export interface PresentationPanelErrorProps {
@@ -145,7 +144,7 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
     };
   }, [api]);
 
-  const panelMessageProps = getPanelMessageProps(error);
+  const panelMessageProps = resolvePanelMessage(error);
   const searchErrorDisplay = renderSearchError(error);
 
   const actions = searchErrorDisplay?.actions ?? [];
