@@ -269,9 +269,53 @@ describe('reconcileSourceCatalog', () => {
         maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
         request,
       })
-    ).resolves.toBeDefined();
+    ).resolves.toEqual(expect.objectContaining({ reconcileIds: [] }));
 
     expect(cancelBySource).toHaveBeenCalledTimes(1);
+    expect(kiClient.deleteOwnedRules).toHaveBeenCalledWith('gone-1');
+  });
+
+  it('does not fail the sweep when every orphan cancel failure is a retryable conflict', async () => {
+    const kiClient = makeKiClient(['gone-1']);
+    cancelBySource.mockRejectedValueOnce(
+      new AggregateError(
+        [new TaskAlreadyRunningError('workflow-wake-1'), new StatusError('lease held', 409)],
+        'Failed to cancel several executions'
+      )
+    );
+
+    await expect(
+      reconcileSourceCatalog({
+        sourcesClient: makeSourcesClient([]),
+        kiClient,
+        onboardingClient: onboardingWithRuns(['orphan-a-slug']),
+        maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
+        request,
+      })
+    ).resolves.toEqual(expect.objectContaining({ reconcileIds: [] }));
+
+    expect(kiClient.deleteOwnedRules).toHaveBeenCalledWith('gone-1');
+  });
+
+  it('still reports an orphan cancel failure that arrives with a task already running', async () => {
+    const kiClient = makeKiClient(['gone-1']);
+    cancelBySource.mockRejectedValueOnce(
+      new AggregateError(
+        [new TaskAlreadyRunningError('workflow-wake-1'), new Error('cancel rejected')],
+        'Failed to cancel several executions'
+      )
+    );
+
+    await expect(
+      reconcileSourceCatalog({
+        sourcesClient: makeSourcesClient([]),
+        kiClient,
+        onboardingClient: onboardingWithRuns(['orphan-a-slug']),
+        maintenanceService: { getState: jest.fn().mockResolvedValue('enabled') },
+        request,
+      })
+    ).rejects.toThrow('Failed to cancel several executions');
+
     expect(kiClient.deleteOwnedRules).toHaveBeenCalledWith('gone-1');
   });
 

@@ -676,11 +676,14 @@ export async function reconcileSourceCatalog({
 
 /**
  * A 409, or a Task Manager task that is already running, means a held lease or a cancelled run
- * still winding down, which the next sweep retries.
+ * still winding down, which the next sweep retries. An aggregate is retryable only when every
+ * error in it is.
  */
 export const isRetryableConflict = (error: unknown): boolean =>
-  (error instanceof StatusError && error.statusCode === 409) ||
-  error instanceof TaskAlreadyRunningError;
+  error instanceof AggregateError
+    ? error.errors.every(isRetryableConflict)
+    : (error instanceof StatusError && error.statusCode === 409) ||
+      error instanceof TaskAlreadyRunningError;
 
 /** The sources with a run going, by source id. A run carries the slug its source had at the time. */
 async function loadRunningSources(
