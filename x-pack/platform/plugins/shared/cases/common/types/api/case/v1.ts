@@ -514,8 +514,6 @@ export const CasesSimilarResponseSchema = lazySchema(() =>
     total: z.number(),
     /** `gte` when more cases are similar than the search kept, so `total` is a minimum. */
     total_relation: CasesTotalRelationSchema.optional(),
-    /** Source observables left out of the match because too many other cases hold them. */
-    skipped_common_observables: z.number().optional(),
   })
 );
 

@@ -7,7 +7,6 @@
 
 import { attributes } from './test_utils';
 import {
-  buildCaseFieldKeyCountAggregations,
   buildSort,
   caseFieldKeysQuery,
   compareSortValues,
@@ -17,7 +16,6 @@ import {
   groupValuesByTypeKey,
   isSortValues,
   observableKey,
-  readCaseFieldKeyCounts,
   startsWithIgnoringCase,
   toObservable,
 } from './utils';
@@ -232,64 +230,5 @@ describe('caseFieldKeysQuery', () => {
         },
       },
     });
-  });
-});
-
-describe('case field key counts', () => {
-  const keys = [
-    { typeKey: 'hostname', value: 'host-1' },
-    { typeKey: 'ipv4', value: '10.0.0.8' },
-    { typeKey: 'ipv4', value: '10.0.0.9' },
-  ];
-
-  it('counts the cases holding each value inside the nested field', () => {
-    expect(buildCaseFieldKeyCountAggregations(keys)).toEqual({
-      observables: {
-        nested: { path: 'cases.observables' },
-        aggs: {
-          type0: {
-            filter: { term: { 'cases.observables.typeKey': 'hostname' } },
-            aggs: {
-              values: {
-                terms: { field: 'cases.observables.value', include: ['host-1'], size: 1 },
-                aggs: { cases: { reverse_nested: {} } },
-              },
-            },
-          },
-          type1: {
-            filter: { term: { 'cases.observables.typeKey': 'ipv4' } },
-            aggs: {
-              values: {
-                terms: {
-                  field: 'cases.observables.value',
-                  include: ['10.0.0.8', '10.0.0.9'],
-                  size: 2,
-                },
-                aggs: { cases: { reverse_nested: {} } },
-              },
-            },
-          },
-        },
-      },
-    });
-  });
-
-  it('reads the case counts in key order, counting a key no case holds as 0', () => {
-    expect(
-      readCaseFieldKeyCounts(keys, {
-        observables: {
-          type0: {
-            values: { buckets: [{ key: 'host-1', doc_count: 4, cases: { doc_count: 2 } }] },
-          },
-          type1: {
-            values: { buckets: [{ key: '10.0.0.9', doc_count: 1, cases: { doc_count: 1 } }] },
-          },
-        },
-      })
-    ).toEqual([2, 0, 1]);
-  });
-
-  it('counts nothing without aggregations', () => {
-    expect(readCaseFieldKeyCounts(keys, undefined)).toEqual([0, 0, 0]);
   });
 });

@@ -8,11 +8,7 @@
 import Boom from '@hapi/boom';
 import type { ObservableType } from '../../../common/types/domain/observable/v1';
 import type { Similarity } from '../../../common/types/domain';
-import {
-  MAX_OBSERVABLES_PER_CASE,
-  MAX_SIMILAR_OBSERVABLE_CASES,
-  MAX_SIMILAR_SOURCE_OBSERVABLES,
-} from '../../../common/constants';
+import { MAX_OBSERVABLES_PER_CASE } from '../../../common/constants';
 import type { CasesSimilarResponse, SimilarCasesSearchRequest } from '../../../common/types/api';
 import {
   SimilarCasesSearchRequestSchema,
@@ -29,10 +25,7 @@ import { getAvailableObservableTypesMap } from '../observable_types';
 import type { ObservableKey } from '../../services/observables';
 import { observableKey } from '../../services/observables';
 import { DEFAULT_PER_PAGE } from '../../routes/api';
-import {
-  countCasesByObservableKeys,
-  searchCasesByObservableKeys,
-} from './search_cases_by_observables';
+import { searchCasesByObservableKeys } from './search_cases_by_observables';
 
 /** The keys, once each, in first-seen order. */
 const uniqueKeys = (observables: ObservableKey[]): ObservableKey[] => {
@@ -64,37 +57,12 @@ const toSimilarities = (
 };
 
 /**
- * Picks the source observables similar cases matches on, from how many other cases hold each. It
- * drops those no other case holds (they match nothing) and those more than
- * `MAX_SIMILAR_OBSERVABLE_CASES` cases hold (common values that carry no signal), then keeps the
- * ones the fewest cases hold, up to `MAX_SIMILAR_SOURCE_OBSERVABLES`.
- */
-export const selectSimilarKeys = (
-  keys: ObservableKey[],
-  counts: number[]
-): { matchKeys: ObservableKey[]; skippedCommon: number } => {
-  const held = keys
-    .map((key, index) => ({ key, count: counts[index] ?? 0 }))
-    .filter(({ count }) => count > 0);
-  const rare = held.filter(({ count }) => count <= MAX_SIMILAR_OBSERVABLE_CASES);
-
-  return {
-    matchKeys: rare
-      .sort((a, b) => a.count - b.count)
-      .slice(0, MAX_SIMILAR_SOURCE_OBSERVABLES)
-      .map(({ key }) => key),
-    skippedCommon: held.length - rare.length,
-  };
-};
-
-/**
  * Retrieves the cases that share at least one observable with a case, in either store.
  *
- * The source case's observables come from its field and its `cases-observables` objects. Each is
- * counted first, and only the rarer ones are matched (see `selectSimilarKeys`). Other cases match
- * through their field or their objects; one case search pages and sorts both together. Each similar
- * case lists up to 50 of the source observables it shares, common ones included, and how many it
- * shares in all.
+ * The source case's observables come from its field and its `cases-observables` objects, and every
+ * one of them is matched. Other cases match through their field or their objects; one case search
+ * pages and sorts both together. Each similar case lists up to 50 of the source observables it
+ * shares and how many it shares in all.
  */
 export const similar = async (
   caseId: string,
@@ -134,33 +102,20 @@ export const similar = async (
       ...typeKeys,
     ]).filter(({ typeKey }) => availableObservableTypesMap.has(typeKey));
 
-    const noSimilarCases = (skippedCommon: number): CasesSimilarResponse => ({
-      cases: [],
-      page: 1,
-      per_page: paramArgs.perPage ?? 0,
-      total: 0,
-      total_relation: 'eq',
-      skipped_common_observables: skippedCommon,
-    });
-
     // NOTE: a case without observables has no similar cases.
     if (sourceKeys.length === 0) {
-      return noSimilarCases(0);
-    }
-
-    const counts = await countCasesByObservableKeys(
-      { keys: sourceKeys, owner, excludeCaseId: caseId, authorizationFilter },
-      clientArgs
-    );
-    const { matchKeys, skippedCommon } = selectSimilarKeys(sourceKeys, counts);
-
-    if (matchKeys.length === 0) {
-      return noSimilarCases(skippedCommon);
+      return {
+        cases: [],
+        page: 1,
+        per_page: paramArgs.perPage ?? 0,
+        total: 0,
+        total_relation: 'eq',
+      };
     }
 
     const { cases, total, totalRelation } = await searchCasesByObservableKeys(
       {
-        keys: matchKeys,
+        keys: sourceKeys,
         owner,
         excludeCaseId: caseId,
         authorizationFilter,
@@ -180,7 +135,6 @@ export const similar = async (
 
     const [commentTotals, typeMatches, observablesPreviews] = await Promise.all([
       attachmentService.getter.getCaseAttatchmentStats({ caseIds }),
-      // Every source observable a similar case shares is listed, common ones included.
       observableService.getter.getMatchesForCases({
         caseIds,
         keys: sourceKeys,
@@ -223,7 +177,6 @@ export const similar = async (
       per_page: paramArgs.perPage ?? DEFAULT_PER_PAGE,
       total,
       total_relation: totalRelation,
-      skipped_common_observables: skippedCommon,
     };
 
     return decodeOrThrowZod(CasesSimilarResponseSchema)(res);
