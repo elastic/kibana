@@ -27,7 +27,7 @@ export const AlertAssignees = lazySchema(() =>
 );
 export type AlertAssignees = z.infer<typeof AlertAssignees>;
 
-export const SetAlertAssigneesBody = lazySchema(() =>
+export const SetAlertAssigneesByIds = lazySchema(() =>
   z.object({
     /**
      * Details about the assignees to assign and unassign.
@@ -35,5 +35,42 @@ export const SetAlertAssigneesBody = lazySchema(() =>
     assignees: AlertAssignees.describe('Details about the assignees to assign and unassign.'),
     ids: AlertIds,
   })
+);
+export type SetAlertAssigneesByIds = z.infer<typeof SetAlertAssigneesByIds>;
+
+export const SetAlertAssigneesByQuery = lazySchema(() =>
+  z.object({
+    /**
+     * Details about the assignees to assign and unassign.
+     */
+    assignees: AlertAssignees.describe('Details about the assignees to assign and unassign.'),
+    /**
+     * An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it. The query size and nesting depth are limited.
+     */
+    query: z
+      .object({})
+      .catchall(z.unknown())
+      .describe(
+        'An Elasticsearch query DSL object. Kibana assigns and unassigns the users on all alerts that match it. The query size and nesting depth are limited.'
+      ),
+    /**
+     * How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues.
+     */
+    conflicts: z
+      .enum(['abort', 'proceed'])
+      .optional()
+      .default('abort')
+      .describe(
+        'How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues.'
+      ),
+  })
+);
+export type SetAlertAssigneesByQuery = z.infer<typeof SetAlertAssigneesByQuery>;
+
+/**
+ * Select the alerts either by explicit `ids` or by a `query`. A request must contain exactly one of the two.
+ */
+export const SetAlertAssigneesBody = lazySchema(() =>
+  z.union([SetAlertAssigneesByIds, SetAlertAssigneesByQuery])
 );
 export type SetAlertAssigneesBody = z.infer<typeof SetAlertAssigneesBody>;
