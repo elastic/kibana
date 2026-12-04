@@ -27,6 +27,12 @@ import {
 } from './budget';
 import { COMMON_INPUT_DESCRIPTIONS } from './schemas';
 
+/** A JSON Schema property can be a boolean schema, which has no description. */
+const descriptionOf = (property: unknown): string | undefined =>
+  typeof property === 'object' && property !== null && 'description' in property
+    ? (property as { description?: string }).description
+    : undefined;
+
 describe.each([
   ['runPackInputSchema', runPackInputSchema],
   ['runQueryInputSchema', runQueryInputSchema],
@@ -37,16 +43,18 @@ describe.each([
     it('describes every property with 1 to 120 characters', () => {
       expect(Object.keys(properties).length).toBeGreaterThan(0);
       for (const property of Object.values(properties)) {
-        expect(property.description).toEqual(expect.any(String));
-        expect(property.description?.length).toBeGreaterThanOrEqual(1);
-        expect(property.description?.length).toBeLessThanOrEqual(120);
+        const description = descriptionOf(property);
+
+        expect(description).toEqual(expect.any(String));
+        expect(description?.length).toBeGreaterThanOrEqual(1);
+        expect(description?.length).toBeLessThanOrEqual(120);
       }
     });
 
     it.each(Object.entries(COMMON_INPUT_DESCRIPTIONS))(
       'includes the shared description for %s',
       (field, description) => {
-        expect(properties[field]?.description).toBe(description);
+        expect(descriptionOf(properties[field])).toBe(description);
       }
     );
 
@@ -56,12 +64,14 @@ describe.each([
       ['max_rows', MAX_ROWS],
       ['max_rows', DEFAULT_MAX_ROWS],
     ] as const)('states the real %s bound of %s', (field, bound) => {
-      expect(properties[field]?.description).toContain(String(bound));
+      expect(descriptionOf(properties[field])).toContain(String(bound));
     });
 
     it('states the default and maximum wait from the budget in minutes', () => {
-      expect(properties.wait_timeout?.description).toContain(`Default ${DEFAULT_WAIT_MS / 60000}m`);
-      expect(properties.wait_timeout?.description).toContain(`maximum ${MAX_WAIT_MS / 60000}m`);
+      const description = descriptionOf(properties.wait_timeout);
+
+      expect(description).toContain(`Default ${DEFAULT_WAIT_MS / 60000}m`);
+      expect(description).toContain(`maximum ${MAX_WAIT_MS / 60000}m`);
     });
   });
 });
@@ -88,7 +98,7 @@ describe('runPackInputSchema', () => {
       ],
     ])('uses the approved text for %s', (field, description, expected) => {
       expect(description).toBe(expected);
-      expect(properties?.[field]?.description).toBe(description);
+      expect(descriptionOf(properties?.[field])).toBe(description);
     });
   });
 
@@ -126,8 +136,8 @@ describe('runQueryInputSchema', () => {
       expect(SAVED_QUERY_DESCRIPTION).toBe(
         'ID of the saved query in this space, as shown in Osquery (e.g. processes_elastic). Same value as API saved_query_id.'
       );
-      expect(properties?.saved_query?.description).toBe(SAVED_QUERY_DESCRIPTION);
-      expect(properties?.saved_query?.description).toContain('saved_query_id');
+      expect(descriptionOf(properties?.saved_query)).toBe(SAVED_QUERY_DESCRIPTION);
+      expect(descriptionOf(properties?.saved_query)).toContain('saved_query_id');
     });
   });
 });
