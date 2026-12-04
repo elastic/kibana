@@ -6,7 +6,8 @@
  */
 
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
-import type { SessionListRow } from '../sessions/build_session_list';
+import type { InventoryAlertSession } from '../../../../../common/entity_analytics/ai_security/groups/inventory_read';
+import type { ReviewAlert } from '../sessions/build_session_list';
 import { buildLeads, leadTitle } from './where_to_investigate';
 
 const finding = (overrides: Partial<PolicyFinding> & { actionKey: string }): PolicyFinding =>
@@ -25,23 +26,39 @@ const finding = (overrides: Partial<PolicyFinding> & { actionKey: string }): Pol
     ...overrides,
   } as PolicyFinding);
 
-const alertRow = (rule: string, severity: string, start: string, isMock = false): SessionListRow =>
-  ({
-    session: { id: rule + start, start, agentName: 'claude_code', hostName: 'ci-build-01', isMock },
-    detection: { alertId: `alert-${rule}-${start}`, rule, severity, openAlerts: 1, alertCount: 1 },
-  } as unknown as SessionListRow);
+const alertRow = (ruleName: string, severity: string, start: string, isMock = false) => {
+  const alert: ReviewAlert = {
+    id: `alert-${ruleName}-${start}`,
+    timestamp: start,
+    ancestry: [],
+    sourceIds: [],
+    ruleName,
+    severity,
+  };
+  const session: InventoryAlertSession = {
+    sessionId: ruleName + start,
+    start,
+    toolName: 'claude_code',
+    hostName: 'ci-build-01',
+    sources: ['claude_code'],
+    kind: 'conversation',
+    isMock,
+  };
+  return { alert, session };
+};
 
 const build = (
   findings: PolicyFinding[],
-  sessions: SessionListRow[] = [],
+  rows: ReturnType<typeof alertRow>[] = [],
   extra: { includeMock?: boolean; inSession?: boolean } = {}
 ) =>
   buildLeads({
     findings,
-    sessions,
+    alerts: rows.map(({ alert }) => alert),
+    alertSessions: Object.fromEntries(rows.map(({ alert, session }) => [alert.id, session])),
     groupsByKey: new Map(),
     includeMock: extra.includeMock ?? false,
-    findingSessions: () => (extra.inSession ? sessions[0] : undefined),
+    sessionForFinding: () => (extra.inSession ? rows[0].session : undefined),
   });
 
 describe('buildLeads', () => {
@@ -104,11 +121,42 @@ describe('buildLeads', () => {
   it('opens a finding in the finding view when it is in no session, and leaves mock rows out unless asked', () => {
     expect(build([finding({ actionKey: 'x' })])[0].target.kind).toBe('finding');
     const rows = [alertRow('Rule A', 'high', '2026-12-03T10:00:00.000Z', true)];
+    const matched = finding({ actionKey: 'x' });
     expect(
-      build([finding({ actionKey: 'x' })], rows, { inSession: true, includeMock: true })[0].target
-        .kind
-    ).toBe('session');
+      build([matched], rows, { inSession: true, includeMock: true }).find(
+        ({ key }) => key === 'finding|x'
+      )?.target
+    ).toEqual({ kind: 'finding', finding: matched });
     expect(build([], rows)).toEqual([]);
     expect(build([], rows, { includeMock: true })).toHaveLength(1);
+  });
+
+  it('takes the highest-risk open alert in a session and leaves unplaced alerts out', () => {
+    const winner = alertRow('Winner', 'high', '2026-12-03T10:00:00.000Z');
+    const closed = alertRow('Closed', 'critical', '2026-12-03T10:00:00.000Z');
+    const other = alertRow('Other', 'medium', '2026-12-03T10:00:00.000Z');
+    const unplaced = alertRow('Unplaced', 'critical', '2026-12-03T10:00:00.000Z');
+    const leads = buildLeads({
+      findings: [],
+      alerts: [
+        { ...winner.alert, riskScore: 71 },
+        { ...closed.alert, riskScore: 99, workflowStatus: 'closed' },
+        { ...other.alert, riskScore: 45 },
+        unplaced.alert,
+      ],
+      alertSessions: {
+        [winner.alert.id]: winner.session,
+        [closed.alert.id]: winner.session,
+        [other.alert.id]: winner.session,
+      },
+      groupsByKey: new Map(),
+      includeMock: false,
+      sessionForFinding: () => undefined,
+    });
+    expect(leads.map(({ key }) => key)).toEqual([`alert|${winner.alert.id}`]);
+    expect(leads[0].target).toMatchObject({
+      kind: 'session',
+      row: { detection: { alertId: winner.alert.id, alertCount: 3, openAlerts: 2 } },
+    });
   });
 });

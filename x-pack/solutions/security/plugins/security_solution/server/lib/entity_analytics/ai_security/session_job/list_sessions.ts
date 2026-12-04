@@ -31,7 +31,7 @@ export interface ListSessionsResult {
     readonly took: number;
     /** `direct`: rows the readers' queries returned. `stored`: summaries the search returned. */
     readonly recordsRead: number;
-    /** `direct` only: ES|QL queries the readers ran. */
+    /** `direct` only: ES|QL and search requests the readers ran. */
     readonly queries?: number;
     /** Sessions in the window before the filter. */
     readonly sessionsInWindow: number;
@@ -89,7 +89,7 @@ export const summariseSources = (
   );
 };
 
-/** Counts the rows the readers' ES|QL queries return, so a read can say how much it read. */
+/** Counts ES|QL rows and all the requests readers make to Elasticsearch. */
 const withRowCount = (esClient: ElasticsearchClient) => {
   const tally = { rows: 0, queries: 0 };
   const esql = new Proxy(esClient.esql, {
@@ -104,7 +104,14 @@ const withRowCount = (esClient: ElasticsearchClient) => {
     },
   });
   const client = new Proxy(esClient, {
-    get: (target, property) => (property === 'esql' ? esql : Reflect.get(target, property)),
+    get: (target, property) => {
+      if (property === 'esql') return esql;
+      if (property !== 'search') return Reflect.get(target, property);
+      return (...args: Parameters<ElasticsearchClient['search']>) => {
+        tally.queries += 1;
+        return target.search(...args);
+      };
+    },
   }) as ElasticsearchClient;
   return { client, tally };
 };

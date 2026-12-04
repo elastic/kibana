@@ -17,8 +17,16 @@ import {
   type AiAgentSessionGetResponse,
   type AiAgentSessionsForEntityResponse,
 } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
+import {
+  AI_AGENT_SESSIONS_INVENTORY_URL,
+  INVENTORY_MAX_ALERTS,
+  INVENTORY_MAX_ANCESTORS,
+  INVENTORY_MAX_FINDINGS,
+  type InventoryReadRequest,
+  type InventoryReadResponse,
+} from '../../../../../common/entity_analytics/ai_security/groups/inventory_read';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
-import { readAiToolsSessions, readSessionById } from './scoped_sessions';
+import { readAiToolsSessions, readSessionById, readSessionInventory } from './scoped_sessions';
 
 const MAX_KEYS = 100;
 
@@ -45,10 +53,34 @@ const forEntitySchema = lazySchema(() =>
   })
 );
 
-/**
- * Two reads that build no list. One session by its ID, and the sessions of one person's accounts or one
- * machine. Each reads only the sources' records the key names, and says when a source hit a row cap.
- */
+const inventorySchema = lazySchema(() => {
+  const id = z.string().min(1).max(512);
+  return z.object({
+    alerts: z
+      .array(
+        z.object({
+          alertId: id,
+          sessionId: id.optional(),
+          processEntityId: id.optional(),
+          parentEntityId: id.optional(),
+          ancestry: z.array(id).max(INVENTORY_MAX_ANCESTORS),
+        })
+      )
+      .max(INVENTORY_MAX_ALERTS),
+    findings: z
+      .array(
+        z.object({
+          actionKey: z.string().min(1).max(1400),
+          conversationId: id.optional(),
+          processEntityId: id.optional(),
+          hostId: id.optional(),
+        })
+      )
+      .max(INVENTORY_MAX_FINDINGS),
+  });
+});
+
+/** Reads for one session, one entity's tools and the inventory, with source coverage. */
 export const registerAiAgentScopedSessionRoutes = ({
   router,
   logger: rootLogger,
@@ -108,6 +140,15 @@ export const registerAiAgentScopedSessionRoutes = ({
     read: async (input, { sessionId }) => {
       const { data, partial, queries } = await readSessionById(input, sessionId);
       return { summary: data, partial, queries };
+    },
+  });
+
+  add<InventoryReadRequest, Omit<InventoryReadResponse, 'took'>>({
+    path: AI_AGENT_SESSIONS_INVENTORY_URL,
+    body: inventorySchema,
+    read: async (input, refs) => {
+      const { data, partial, queries } = await readSessionInventory(input, refs);
+      return { ...data, partial, queries };
     },
   });
 

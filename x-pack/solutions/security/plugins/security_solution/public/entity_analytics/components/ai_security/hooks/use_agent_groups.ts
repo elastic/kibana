@@ -5,35 +5,73 @@
  * 2.0.
  */
 
-import { useMemo } from 'react';
-import { getGroupAlertStats } from '../sessions/agent_alerts';
-import { buildAgentGroups } from '../sessions/agent_groups';
-import { getSessionsState, type SessionsState } from '../sessions/sessions_state';
-import { useSessionAlerts } from '../sessions/use_session_alerts';
+import { useEffect, useMemo, useRef } from 'react';
+import { useQuery } from '@kbn/react-query';
+import {
+  AI_AGENT_SESSIONS_INVENTORY_URL,
+  type InventoryReadResponse,
+} from '../../../../../common/entity_analytics/ai_security/groups/inventory_read';
+import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
+import { API_VERSIONS } from '../../../../../common/entity_analytics/constants';
+import { useSpaceId } from '../../../../common/hooks/use_space_id';
+import { useKibana } from '../../../../common/lib/kibana';
+import { AI_AGENTS_QUERY_KEYS } from '../constants';
+import {
+  buildInventoryRequest,
+  buildInventoryRows,
+  getInventoryAlertStats,
+} from '../inventory/inventory_rows';
+import type { ReviewAlert } from '../sessions/build_session_list';
+import { getSessionsState } from '../sessions/sessions_state';
 import type { AgentGroupRow } from '../types';
-import { useSessionRecords } from './use_session_summaries';
 import { getRequesterKey, useRequesterPeople } from './use_requester_people';
 
-/**
- * The Agents tab's rows: sessions grouped by `getAgentGroup`, their alerts from each session's own
- * source, and, when Entity Store is installed, the person and their risk read through the requester's
- * user row. The store is read last and adds columns. It is never needed for a row to exist.
- */
-export const useAgentGroups = () => {
-  const sessions = useSessionRecords();
-  const alerts = useSessionAlerts();
-  const state: SessionsState = getSessionsState({
-    isLoading: sessions.isLoading,
-    isError: sessions.isError,
-    missing: sessions.data?.missing,
+const NO_ALERTS: ReviewAlert[] = [];
+const NO_FINDINGS: PolicyFinding[] = [];
+
+/** The inventory's rows, with the person and their risk added where Entity Store is available. */
+export const useAgentGroups = ({
+  alerts = NO_ALERTS,
+  findings = NO_FINDINGS,
+  evidenceReady,
+  alertsUnavailable,
+}: {
+  alerts?: readonly ReviewAlert[];
+  findings?: readonly PolicyFinding[];
+  evidenceReady: boolean;
+  alertsUnavailable: boolean;
+}) => {
+  const { http } = useKibana().services;
+  const spaceId = useSpaceId();
+  const { body, partial } = useMemo(
+    () => buildInventoryRequest(alerts, findings),
+    [alerts, findings]
+  );
+  const inventory = useQuery({
+    queryKey: [AI_AGENTS_QUERY_KEYS.inventory, spaceId, body],
+    enabled: !!spaceId && evidenceReady,
+    queryFn: ({ signal }) =>
+      http.post<InventoryReadResponse>(AI_AGENT_SESSIONS_INVENTORY_URL, {
+        version: API_VERSIONS.internal.v1,
+        body: JSON.stringify(body),
+        signal,
+      }),
   });
+  const previous = useRef<{ spaceId: typeof spaceId; data: InventoryReadResponse }>();
+  useEffect(() => {
+    if (inventory.data) previous.current = { spaceId, data: inventory.data };
+  }, [inventory.data, spaceId]);
+  const data =
+    inventory.data ?? (previous.current?.spaceId === spaceId ? previous.current?.data : undefined);
+  const isLoading = !data && (!evidenceReady || inventory.isLoading);
+  const isError = inventory.isError && !data;
   const alertStats = useMemo(
-    () => getGroupAlertStats(sessions.data?.data ?? [], alerts.data ?? [], Date.now()),
-    [sessions.data, alerts.data]
+    () => getInventoryAlertStats(alerts, data?.alerts, Date.now()),
+    [alerts, data?.alerts]
   );
   const base = useMemo(
-    () => buildAgentGroups(sessions.data?.data ?? [], alertStats.counts),
-    [sessions.data, alertStats.counts]
+    () => buildInventoryRows(data?.groups, alertStats.counts),
+    [data?.groups, alertStats.counts]
   );
   const people = useRequesterPeople(base);
   const rows = useMemo((): readonly AgentGroupRow[] => {
@@ -57,9 +95,12 @@ export const useAgentGroups = () => {
     detectionCounts: alertStats.detections,
     /** The space has an Entity Store index. */
     storeInstalled: people.data?.installed ?? false,
-    sessionsState: state,
-    isLoading: sessions.isLoading,
-    isError: sessions.isError,
-    alertsUnavailable: alerts.isError,
+    sessionsState: getSessionsState({ isLoading, isError }),
+    isLoading,
+    isError,
+    alertsUnavailable,
+    alertSessions: data?.alerts,
+    findingSessions: data?.findings,
+    partial: partial || data?.partial === true || (inventory.isError && !!data),
   };
 };

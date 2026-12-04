@@ -7,10 +7,15 @@
 
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
+import type {
+  InventoryFindingSession,
+  InventoryReadResponse,
+} from '../../../../../common/entity_analytics/ai_security/groups/inventory_read';
+import { rankSessionAlerts } from '../activity/notable_session';
 import type { AgentGroupRow } from '../types';
-import type { SessionListRow } from '../sessions/build_session_list';
-import { getSessionGroup } from '../sessions/agent_groups';
+import type { ReviewAlert, SessionListRow } from '../sessions/build_session_list';
 import { getAgentDisplayName } from '../utils';
+import { placeInventoryAlerts } from './inventory_rows';
 
 export const LEADS_MAX = 4;
 
@@ -28,7 +33,7 @@ export interface LeadReason {
   readonly matches?: number;
 }
 
-/** What opens an action: the finding view for a finding in no session, else the session on its action. */
+/** The alert row or the finding that identifies the exact action to open. */
 export type LeadTarget =
   | { readonly kind: 'finding'; readonly finding: PolicyFinding }
   | { readonly kind: 'session'; readonly row: SessionListRow };
@@ -72,18 +77,19 @@ const findingSubject = (
  */
 export const buildLeads = ({
   findings,
-  sessions,
+  alerts,
+  alertSessions,
   groupsByKey,
   includeMock,
-  findingSessions,
+  sessionForFinding,
   max = LEADS_MAX,
 }: {
   findings: readonly PolicyFinding[];
-  sessions: readonly SessionListRow[];
+  alerts: readonly ReviewAlert[];
+  alertSessions: InventoryReadResponse['alerts'] | undefined;
   groupsByKey: ReadonlyMap<string, AgentGroupRow>;
   includeMock: boolean;
-  /** Whether a finding is in a session the page lists, which decides whether it opens there or in the finding view. */
-  findingSessions: (finding: PolicyFinding) => SessionListRow | undefined;
+  sessionForFinding: (finding: PolicyFinding) => InventoryFindingSession | undefined;
   max?: number;
 }): Lead[] => {
   const matching = findings.filter(({ stillMatches }) => stillMatches);
@@ -107,7 +113,7 @@ export const buildLeads = ({
       )
       .sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
     const [first] = group;
-    const row = findingSessions(first);
+    const session = sessionForFinding(first);
     return {
       key: `finding|${actionKey}`,
       reasons,
@@ -115,28 +121,57 @@ export const buildLeads = ({
       tool: first.tool ?? 'claude_code',
       subject: findingSubject(first, groupsByKey),
       when: first.time ?? '',
-      isMock: !!row?.session.isMock,
-      target: row ? { kind: 'session', row } : { kind: 'finding', finding: first },
+      isMock: !!session?.isMock,
+      target: { kind: 'finding', finding: first },
     };
   });
 
-  const fromAlerts = sessions.flatMap((row): Lead[] => {
-    const { detection, session } = row;
-    if (!detection?.alertId || detection.openAlerts === 0) return [];
-    const group = getSessionGroup(session);
+  const alertsBySession = placeInventoryAlerts(alerts, alertSessions);
+  const fromAlerts = [...alertsBySession.values()].flatMap((placed): Lead[] => {
+    const ranked = rankSessionAlerts(
+      placed.map(({ id }) => id),
+      placed
+    ).alerts;
+    const open = ranked.filter(({ workflowStatus }) => workflowStatus !== 'closed');
+    const [top] = open;
+    const match = top && alertSessions?.[top.id];
+    if (!match) return [];
+    const group = match.assetKey && groupsByKey.get(match.assetKey);
+    const row: SessionListRow = {
+      session: {
+        id: match.sessionId,
+        start: match.start,
+        agentName: match.toolName,
+        kind: match.kind,
+        sources: match.sources,
+        isMock: match.isMock,
+        requesterEmail: match.requesterEmail,
+        hostId: match.hostId,
+        hostName: match.hostName,
+      },
+      detection: {
+        alertId: top.id,
+        rule: top.ruleName ?? '',
+        severity: top.severity,
+        evidence: placed.find(({ id }) => id === top.id)?.evidence,
+        riskScore: top.riskScore,
+        alertCount: ranked.length,
+        openAlerts: open.length,
+      },
+    };
     return [
       {
-        key: `alert|${detection.alertId}`,
-        reasons: [{ kind: 'alert', name: detection.rule, severity: detection.severity ?? '' }],
-        severity: detection.severity ?? '',
-        tool: session.agentName,
+        key: `alert|${top.id}`,
+        reasons: [{ kind: 'alert', name: top.ruleName ?? '', severity: top.severity ?? '' }],
+        severity: top.severity ?? '',
+        tool: match.toolName,
         subject: [
-          getAgentDisplayName(session.agentName),
-          (group && groupsByKey.get(group.key)?.person?.name) ?? session.requesterEmail ?? '',
-          session.hostName ?? session.hostId ?? '',
+          getAgentDisplayName(match.toolName),
+          (group ? group.person?.name : undefined) ?? match.requesterEmail ?? '',
+          match.hostName ?? match.hostId ?? '',
         ].filter(Boolean),
-        when: session.start,
-        isMock: !!session.isMock,
+        when: match.start,
+        isMock: match.isMock,
         target: { kind: 'session', row },
       },
     ];

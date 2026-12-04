@@ -42,6 +42,15 @@ const records = [
   }),
 ];
 
+const sessionForFinding = ({ conversationId, processEntityId, hostId }: PolicyFinding) => {
+  if (conversationId === 'conv-1') {
+    return { sessionId: 'claude_code:conv-1', assetKey: 'account|claude_code|avery@example.org' };
+  }
+  if (processEntityId === 'proc-1' && hostId === 'host-1') {
+    return { sessionId: 'cursor:proc-1', assetKey: 'install|cursor|host-1|ec2-user' };
+  }
+};
+
 describe('policy findings in sessions', () => {
   it('finds a conversation by its ID and a launch by its host and process', () => {
     expect(findSessionOfFinding(finding({ conversationId: 'conv-1' }), records)?.id).toBe(
@@ -73,7 +82,7 @@ describe('policy findings in sessions', () => {
       time: '2026-12-03T09:45:45.000Z',
     });
     expect(findSessionOfFinding(other, [...records, running])).toBeUndefined();
-    expect(countPolicyFindings([other], [...records, running]).byGroup.size).toBe(0);
+    expect(countPolicyFindings([other], sessionForFinding).byGroup.size).toBe(0);
   });
 
   it('counts the findings of each session and of each inventory row, and drops one in no session', () => {
@@ -84,14 +93,15 @@ describe('policy findings in sessions', () => {
         finding({ actionKey: 'c', processEntityId: 'proc-1', hostId: 'host-1' }),
         finding({ actionKey: 'd', conversationId: 'gone' }),
       ],
-      records
+      sessionForFinding
     );
     expect(Object.fromEntries([...bySession].map(([id, { count }]) => [id, count]))).toEqual({
       'claude_code:conv-1': 2,
       'cursor:proc-1': 1,
     });
     expect(byGroup.get('account|claude_code|avery@example.org')?.count).toBe(2);
-    expect([...byGroup.values()].reduce((total, { count }) => total + count, 0)).toBe(3);
+    expect(byGroup.get('install|cursor|host-1|ec2-user')?.count).toBe(1);
+    expect(byGroup.size).toBe(2);
   });
 
   it('counts a finding only while it still matches', () => {
@@ -100,7 +110,7 @@ describe('policy findings in sessions', () => {
         finding({ actionKey: 'a', conversationId: 'conv-1' }),
         finding({ actionKey: 'b', conversationId: 'conv-1', stillMatches: false }),
       ],
-      records
+      sessionForFinding
     );
     expect(bySession.get('claude_code:conv-1')?.count).toBe(1);
     expect(byGroup.get('account|claude_code|avery@example.org')?.count).toBe(1);
@@ -117,7 +127,7 @@ describe('policy findings in sessions', () => {
           time: '2026-12-03T10:05:00.000Z',
         }),
       ],
-      records
+      sessionForFinding
     );
     expect(bySession.get('claude_code:conv-1')?.newest.actionKey).toBe('new');
   });

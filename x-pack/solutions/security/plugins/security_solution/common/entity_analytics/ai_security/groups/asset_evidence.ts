@@ -16,7 +16,7 @@ export interface AssetEvidenceIndex<T extends EvidenceSession = EvidenceSession>
   byConversation: ReadonlyMap<string, T>;
   byProcess: ReadonlyMap<string, T>;
 }
-type AlertEvidence = {
+export type AlertEvidence = {
   sessionId?: string;
   processEntityId?: string;
   parentEntityId?: string;
@@ -25,7 +25,9 @@ type AlertEvidence = {
 
 /** Resolve evidence to its session and inventory row using only identities recorded by its source. */
 export const getEvidenceAsset = <T extends EvidenceSession>(
-  evidence: PolicyFinding | AlertEvidence,
+  evidence:
+    | Pick<PolicyFinding, 'actionKey' | 'conversationId' | 'processEntityId' | 'hostId'>
+    | AlertEvidence,
   index: AssetEvidenceIndex<T>
 ): T | undefined => {
   if ('actionKey' in evidence) {

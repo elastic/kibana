@@ -6,7 +6,7 @@
  */
 
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
-import { getSessionGroup } from './agent_groups';
+import type { EvidenceSession } from '../../../../../common/entity_analytics/ai_security/groups/asset_evidence';
 import type { SessionRecord } from './session_records';
 
 /**
@@ -54,21 +54,20 @@ const add = (map: Map<string, FindingSummary>, key: string, finding: PolicyFindi
   });
 };
 
-/** One pass over the findings the page already loaded. A finding in no session the page lists is counted nowhere. */
+/** Count the findings still matching by the session and asset named in the source evidence. */
 export const countPolicyFindings = (
   findings: readonly PolicyFinding[],
-  records: readonly SessionRecord[]
+  sessionForFinding: (finding: PolicyFinding) => EvidenceSession | undefined
 ): PolicyFindingCounts => {
   const bySession = new Map<string, FindingSummary>();
   const byGroup = new Map<string, FindingSummary>();
   findings.forEach((finding) => {
     // A finding whose latest evaluation was a recovery is in no count.
     if (!finding.stillMatches) return;
-    const record = findSessionOfFinding(finding, records);
-    if (!record) return;
-    add(bySession, record.id, finding);
-    const group = getSessionGroup(record);
-    if (group) add(byGroup, group.key, finding);
+    const session = sessionForFinding(finding);
+    if (!session) return;
+    add(bySession, session.sessionId, finding);
+    if (session.assetKey) add(byGroup, session.assetKey, finding);
   });
   return { bySession, byGroup };
 };

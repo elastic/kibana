@@ -5,27 +5,50 @@
  * 2.0.
  */
 
-import { useMemo, useState } from 'react';
-import { useApprovedLists, usePolicyFindings } from '../hooks/use_policies';
-import { buildLeads } from '../inventory/where_to_investigate';
-import type { HeaderOption, LinkFilter } from '../components/inventory_header';
-import type { AiPolicyId } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
-import { useAgentGroups } from '../hooks/use_agent_groups';
-import { useStartSessionJob } from '../hooks/use_start_session_job';
-import { useSourceData } from '../hooks/use_source_data';
-import { useDetections } from '../hooks/use_detections';
+import { useCallback, useMemo, useState } from 'react';
+import { useQueries } from '@kbn/react-query';
+import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
+import {
+  getPolicy,
+  type AiPolicyId,
+} from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
+import {
+  AI_AGENT_SESSION_GET_URL,
+  type AiAgentSessionGetResponse,
+} from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
+import { API_VERSIONS } from '../../../../../common/entity_analytics/constants';
+import { useSpaceId } from '../../../../common/hooks/use_space_id';
+import { useKibana } from '../../../../common/lib/kibana';
 import { filterBySearch } from '../components/agent_filters';
-import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
-import { getSessionsState } from '../sessions/sessions_state';
-import { countPolicyFindings, findSessionOfFinding } from '../sessions/policy_finding_counts';
-import { useSessionAlerts } from '../sessions/use_session_alerts';
-import { buildSessionList } from '../sessions/build_session_list';
-import { useSessionRecords, useSessionsStored } from '../hooks/use_session_summaries';
+import type { HeaderOption, LinkFilter } from '../components/inventory_header';
 import { SOURCE_CONFIG, type SourceKey } from '../components/source_badge_config';
+import { AI_AGENTS_QUERY_KEYS } from '../constants';
+import { buildLeads, type Lead } from '../inventory/where_to_investigate';
+import { buildSessionList } from '../sessions/build_session_list';
+import { countPolicyFindings } from '../sessions/policy_finding_counts';
+import { summaryToRow, toSessionRecord } from '../sessions/session_records';
+import { getSessionsState } from '../sessions/sessions_state';
+import { useSessionAlerts } from '../sessions/use_session_alerts';
+import { useAgentGroups } from './use_agent_groups';
+import { useApprovedLists, usePolicyFindings } from './use_policies';
+import { useSessionsRead } from './use_session_summaries';
+import { useSourceData } from './use_source_data';
+import { useDetections } from './use_detections';
 
-export const useInventoryData = () => {
-  const inventory = useAgentGroups();
+export const useInventoryData = (activityOpen: boolean) => {
+  const { http } = useKibana().services;
+  const spaceId = useSpaceId();
   const approved = useApprovedLists();
+  const sessionAlerts = useSessionAlerts();
+  const policyFindings = usePolicyFindings();
+  const findingsReady =
+    !policyFindings.isLoading || (!approved.isLoading && policyFindings.fetchStatus === 'idle');
+  const inventory = useAgentGroups({
+    alerts: sessionAlerts.data,
+    findings: policyFindings.data?.findings,
+    evidenceReady: !sessionAlerts.isLoading && findingsReady,
+    alertsUnavailable: sessionAlerts.isError,
+  });
   const { rows: allRows, isLoading, isError, storeInstalled } = inventory;
   // Mock rows stay in the list and sort after the real ones. They count in the headline numbers only when asked.
   const [includeMock, setIncludeMock] = useState(false);
@@ -41,7 +64,6 @@ export const useInventoryData = () => {
     () => (includeMock ? rows : rows.filter(({ mockOnly }) => !mockOnly)),
     [rows, includeMock]
   );
-  const policyFindings = usePolicyFindings();
   const sourceData = useSourceData();
   const sourceSending = useMemo(
     () => new Map([...(sourceData.data ?? [])].map(([source, { events }]) => [source, events > 0])),
@@ -50,18 +72,14 @@ export const useInventoryData = () => {
   const sourcesMissingData = [...(sourceData.data?.values() ?? [])].some(
     ({ events }) => events === 0
   );
-  const sessionsStored = useSessionsStored();
   const statsState = inventory.sessionsState;
   const groupsByKey = useMemo(() => new Map(rows.map((row) => [row.key, row])), [rows]);
-  const sessionRecords = useSessionRecords();
-  const sessionAlerts = useSessionAlerts();
+  const sessionRecords = useSessionsRead(undefined, activityOpen, 'direct');
   const listState = getSessionsState({
     isLoading: sessionRecords.isLoading,
     isError: sessionRecords.isError,
     missing: sessionRecords.data?.missing,
   });
-  // The job only exists with the stored mode on. A direct read never waits for it.
-  useStartSessionJob({ enabled: sessionsStored, missing: listState === 'missing' });
   const allSessionRows = useMemo(
     () => buildSessionList(sessionRecords.data?.data ?? [], sessionAlerts.data ?? []),
     [sessionRecords.data, sessionAlerts.data]
@@ -71,9 +89,16 @@ export const useInventoryData = () => {
     () => countedRows.filter(({ kind }) => kind === 'account'),
     [countedRows]
   );
+  const findingMatch = useCallback(
+    ({ actionKey }: PolicyFinding) => {
+      const match = inventory.findingSessions?.[actionKey];
+      return match?.sessionId ? match : undefined;
+    },
+    [inventory.findingSessions]
+  );
   const findingCounts = useMemo(
-    () => countPolicyFindings(policyFindings.data?.findings ?? [], sessionRecords.data?.data ?? []),
-    [policyFindings.data, sessionRecords.data]
+    () => countPolicyFindings(policyFindings.data?.findings ?? [], findingMatch),
+    [policyFindings.data, findingMatch]
   );
   const [search, setSearch] = useState('');
   const detections = useDetections(countedRows, inventory.detectionCounts);
@@ -124,22 +149,73 @@ export const useInventoryData = () => {
     return filterBySearch(ruleRows, search);
   }, [rows, linkFilter, sourceFilter, ruleFilter, detections.strip, findingCounts.byGroup, search]);
 
-  const leads = useMemo(
+  const selectedLeads = useMemo(
     () =>
       buildLeads({
         findings: policyFindings.data?.findings ?? [],
-        sessions: allSessionRows,
+        alerts: sessionAlerts.data ?? [],
+        alertSessions: inventory.alertSessions,
         groupsByKey,
         includeMock,
-        findingSessions: (finding) => {
-          const record = findSessionOfFinding(finding, sessionRecords.data?.data ?? []);
-          return record
-            ? allSessionRows.find(({ session }) => session.id === record.id)
-            : undefined;
-        },
+        sessionForFinding: findingMatch,
       }),
-    [policyFindings.data, allSessionRows, groupsByKey, includeMock, sessionRecords.data]
+    [
+      policyFindings.data,
+      sessionAlerts.data,
+      inventory.alertSessions,
+      groupsByKey,
+      includeMock,
+      findingMatch,
+    ]
   );
+  const selectedIds = [
+    ...new Set(
+      selectedLeads.flatMap(({ target }) => {
+        const id =
+          target.kind === 'session'
+            ? target.row.session.id
+            : findingMatch(target.finding)?.sessionId;
+        return id ? [id] : [];
+      })
+    ),
+  ];
+  const selectedReads = useQueries({
+    queries: selectedIds.map((sessionId) => ({
+      queryKey: [AI_AGENTS_QUERY_KEYS.sessionList, spaceId, 'by-id', sessionId],
+      enabled: !!spaceId,
+      queryFn: async ({ signal }: { signal?: AbortSignal }) => {
+        const response = await http.post<AiAgentSessionGetResponse>(AI_AGENT_SESSION_GET_URL, {
+          version: API_VERSIONS.internal.v1,
+          body: JSON.stringify({ sessionId }),
+          signal,
+        });
+        return {
+          record: response.summary && toSessionRecord(summaryToRow(response.summary)),
+          partial: response.partial,
+          took: response.took,
+        };
+      },
+    })),
+  });
+  const readForSession = (id: string) => selectedReads[selectedIds.indexOf(id)];
+  const leads = selectedLeads.map((lead): Lead => {
+    if (lead.target.kind !== 'session') return lead;
+    const { row } = lead.target;
+    const record = readForSession(row.session.id)?.data?.record;
+    return record
+      ? { ...lead, target: { kind: 'session', row: { ...row, session: record } } }
+      : lead;
+  });
+  const sessionForFinding = (finding: PolicyFinding) => {
+    const match = findingMatch(finding);
+    if (!match) return undefined;
+    const read = readForSession(match.sessionId);
+    return read?.isError || (read?.isSuccess && !read.data.record) ? undefined : match;
+  };
+  const partial =
+    inventory.partial ||
+    (findingsReady && !policyFindings.data) ||
+    selectedReads.some(({ data, isError }) => isError || (data && (data.partial || !data.record)));
   return {
     inventory,
     approved,
@@ -176,5 +252,7 @@ export const useInventoryData = () => {
     isLoading,
     isError,
     storeInstalled,
+    sessionForFinding,
+    partial,
   };
 };
