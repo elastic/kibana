@@ -17142,7 +17142,6 @@
     "xpack.agenticInvestigations.subjects.nestedAlertTriggerLabel": "Gatilho · Alerta · {start}",
     "xpack.agenticInvestigations.subjects.opensInNewTab": "Abre em uma nova aba",
     "xpack.agenticInvestigations.subjects.slackChannel": "#{channel}",
-    "xpack.agenticInvestigations.subjects.trigger": "Gatilho",
     "xpack.agenticInvestigations.subjects.triggerLabel": "Gatilho · {type}",
     "xpack.agenticInvestigations.subjects.type.alert": "Alerta",
     "xpack.agenticInvestigations.subjects.type.manual": "Pergunta",
