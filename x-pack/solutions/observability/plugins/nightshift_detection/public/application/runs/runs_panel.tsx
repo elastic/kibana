@@ -33,20 +33,21 @@ const STATUS_COLOR: Record<RunStatus, string> = {
   aborted: 'danger',
   busy: 'hollow',
   paused: 'hollow',
+  refused: 'danger',
 };
 
 const formatTime = (iso: string): string => `${iso.slice(0, 19).replace('T', ' ')}Z`;
 
 const strategyColumns: Array<EuiBasicTableColumn<StrategyRunSummary>> = [
-  { field: 'id', name: 'Strategy', width: '16%' },
+  { field: 'id', name: 'Strategy', width: '12em' },
   {
     name: 'Window',
-    width: '24%',
+    width: '18em',
     render: ({ from, to }: StrategyRunSummary) => `${formatMinute(from)} to ${formatMinute(to)}`,
   },
   {
     name: 'Signals',
-    width: '12%',
+    width: '12em',
     render: ({ signals, breached }: StrategyRunSummary) => `${signals} (${breached} breached)`,
   },
   {
@@ -109,19 +110,19 @@ export function RunsPanel({ engineRuns }: RunsPanelProps) {
   const columns: Array<EuiBasicTableColumn<RunSummary>> = [
     {
       name: 'Started',
-      width: '16%',
+      width: '12em',
       render: ({ started_at: startedAt }: RunSummary) => formatTime(startedAt),
     },
     {
       name: 'Status',
-      width: '9%',
+      width: '7em',
       render: ({ status }: RunSummary) => (
         <EuiBadge color={STATUS_COLOR[status]}>{status}</EuiBadge>
       ),
     },
     {
       name: 'Duration',
-      width: '9%',
+      width: '7em',
       render: ({ duration_ms: durationMs }: RunSummary) => `${durationMs} ms`,
     },
     {
@@ -135,7 +136,7 @@ export function RunsPanel({ engineRuns }: RunsPanelProps) {
               )
               .join(', '),
     },
-    { field: 'run_id', name: 'Run', width: '22%' },
+    { field: 'run_id', name: 'Run', width: '22em' },
     {
       width: '40px',
       isExpander: true,

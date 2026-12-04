@@ -3463,7 +3463,8 @@ steps:
         'run-1',
         mockRequest,
         'agent_builder',
-        'default'
+        'default',
+        undefined
       );
       const claimOrder = (mockWorkflowsService.markStepAsResponded as jest.Mock).mock
         .invocationCallOrder[0];
@@ -3489,7 +3490,37 @@ steps:
         'run-1',
         mockRequest,
         undefined,
-        'default'
+        'default',
+        undefined
+      );
+    });
+
+    it('refreshes the claim immediately only for a fast resume', async () => {
+      await api.resumeWorkflowExecution('run-1', 'default', { approved: true }, mockRequest, {
+        stepExecutionId: 'step-exec-1',
+        fastResume: true,
+      });
+      await api.resumeWorkflowExecution('run-2', 'default', { approved: true }, mockRequest, {
+        stepExecutionId: 'step-exec-2',
+      });
+
+      expect(mockWorkflowsService.markStepAsResponded).toHaveBeenNthCalledWith(
+        1,
+        'step-exec-1',
+        'run-1',
+        mockRequest,
+        undefined,
+        'default',
+        { refreshImmediately: true }
+      );
+      expect(mockWorkflowsService.markStepAsResponded).toHaveBeenNthCalledWith(
+        2,
+        'step-exec-2',
+        'run-2',
+        mockRequest,
+        undefined,
+        'default',
+        undefined
       );
     });
 
