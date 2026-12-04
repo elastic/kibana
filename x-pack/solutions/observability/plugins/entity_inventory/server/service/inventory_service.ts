@@ -55,6 +55,7 @@ import type { ListAttributeValuesRequest, ListRequest } from '../inventory/types
 import { alertCountLimitReason, partialAlertCountsReason } from '../inventory/reasons';
 import {
   ALERT_COUNT_COLUMN,
+  IN_MAINTENANCE_COUNT_COLUMN,
   buildClassicAlertCountQuery,
   CLASSIC_ALERT_INDICES,
   MAX_ALERT_COUNT_ROWS,
@@ -298,7 +299,13 @@ export class InventoryService {
       unavailableColumns,
       unsupportedMetrics: unsupportedMetricsForPlans(plans),
       ...(alerts
-        ? { alertCounts: { ...alerts, byEntityId: restrictToRows(alerts.byEntityId, rows) } }
+        ? {
+            alertCounts: {
+              ...alerts,
+              byEntityId: restrictToRows(alerts.byEntityId, rows),
+              inMaintenanceByEntityId: restrictToRows(alerts.inMaintenanceByEntityId, rows),
+            },
+          }
         : {}),
     };
   };
@@ -323,6 +330,7 @@ export class InventoryService {
       }
       return {
         byEntityId: {},
+        inMaintenanceByEntityId: {},
         query: null,
         errors: [
           {
@@ -341,6 +349,7 @@ export class InventoryService {
       const detail = toErrorDetail(outcome.reason);
       return {
         byEntityId: {},
+        inMaintenanceByEntityId: {},
         query: toQueryDiagnostic(queryPlan, query, outcome, { kind: 'failed', ...detail }),
         errors: [{ indexPattern: CLASSIC_ALERT_INDICES, kind: 'failed', ...detail }],
       };
@@ -365,14 +374,21 @@ export class InventoryService {
         reason: alertCountLimitReason(MAX_ALERT_COUNT_ROWS),
       });
     }
-    const byEntityId = Object.fromEntries(
-      rows.flatMap((row) => {
-        const entityId = row[ENTITY_ID_COLUMN];
-        const count = row[ALERT_COUNT_COLUMN];
-        return typeof entityId === 'string' && typeof count === 'number' ? [[entityId, count]] : [];
-      })
-    );
-    return { byEntityId, query: diagnostic, errors };
+    const byEntityId: Record<string, number> = {};
+    const inMaintenanceByEntityId: Record<string, number> = {};
+    for (const row of rows) {
+      const entityId = row[ENTITY_ID_COLUMN];
+      const count = row[ALERT_COUNT_COLUMN];
+      if (typeof entityId !== 'string' || typeof count !== 'number') {
+        continue;
+      }
+      byEntityId[entityId] = count;
+      const inMaintenance = row[IN_MAINTENANCE_COUNT_COLUMN];
+      if (typeof inMaintenance === 'number' && inMaintenance > 0) {
+        inMaintenanceByEntityId[entityId] = inMaintenance;
+      }
+    }
+    return { byEntityId, inMaintenanceByEntityId, query: diagnostic, errors };
   };
 
   /** Lists the values a dropdown can offer for an attribute; see `listAttributeValues`. */
