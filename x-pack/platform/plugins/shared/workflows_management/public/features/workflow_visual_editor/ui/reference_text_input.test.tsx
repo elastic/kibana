@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useEuiTheme } from '@elastic/eui';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { ReferenceCapableBind } from './reference_capable_field';
@@ -65,6 +66,23 @@ const renderInput = (
 );
 
 describe('ReferenceTextInput', () => {
+  it('has the radius of the other controls of the form, resting and while it is edited', () => {
+    const { result } = renderHook(() => useEuiTheme());
+    const radius = result.current.euiTheme.border.radius.control;
+    render(renderInput(jest.fn(), 'abc'));
+
+    // The read view and the edit view both sit in the box that draws the border.
+    const boxRadius = (): string => {
+      const box = document.querySelector('[data-mode]')?.parentElement;
+      return box ? getComputedStyle(box).borderRadius : '';
+    };
+    expect(boxRadius()).toBe(radius);
+
+    fireEvent.focusIn(screen.getByTestId('field'));
+
+    expect(boxRadius()).toBe(radius);
+  });
+
   it('calls the latest onBlur, not the one from when the editor mounted', () => {
     const first = jest.fn();
     const latest = jest.fn();
