@@ -39,6 +39,21 @@ describe('useAlertsIndexFieldNames', () => {
     await waitFor(() => expect(result.current.data).toEqual(new Set(['host.name', '@timestamp'])));
   });
 
+  it('should request fields without recent values, since they are mapped and so sortable', async () => {
+    const { result } = renderHook(
+      () => useAlertsIndexFieldNames({ http, ruleTypeIds: ['siem.queryRule'], enabled: true }),
+      { wrapper }
+    );
+    await waitFor(() => expect(result.current.data).toBeDefined());
+
+    expect(http.get).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({
+        query: { rule_type_ids: ['siem.queryRule'], include_empty_fields: true },
+      })
+    );
+  });
+
   it('should return the same Set across renders, so memoised columns do not recompute', async () => {
     const { result, rerender } = renderHook(
       () => useAlertsIndexFieldNames({ http, ruleTypeIds: ['siem.queryRule'], enabled: true }),
