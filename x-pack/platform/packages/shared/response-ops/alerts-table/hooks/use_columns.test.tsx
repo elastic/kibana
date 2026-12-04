@@ -10,6 +10,7 @@ import type { FunctionComponent } from 'react';
 import type { EuiDataGridColumn } from '@elastic/eui';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import type { MappingRuntimeFields } from '@elastic/elasticsearch/lib/api/types';
 import type { BrowserFields } from '@kbn/alerting-types';
 import { testQueryClientConfig } from '@kbn/alerts-ui-shared/src/common/test_utils/test_query_client_config';
 import { AlertsQueryContext } from '@kbn/alerts-ui-shared/src/common/contexts/alerts_query_context';
@@ -159,8 +160,13 @@ describe('useColumns', () => {
         },
       };
       const userAddedColumns: EuiDataGridColumn[] = [{ id: 'host.name' }, { id: unmappedField }];
+      const stableIndexFieldNames = new Set(['host.name']);
+      const stableVisibleColumns = userAddedColumns.map((col) => col.id);
 
-      const renderColumns = (alertsIndexFieldNames?: ReadonlySet<string>) =>
+      const renderColumns = (
+        alertsIndexFieldNames?: ReadonlySet<string>,
+        runtimeMappings?: MappingRuntimeFields
+      ) =>
         renderHook(
           () =>
             useColumns({
@@ -172,6 +178,7 @@ describe('useColumns', () => {
               defaultVisibleColumns: userAddedColumns.map((col) => col.id),
               alertsFields: dataViewFields,
               alertsIndexFieldNames,
+              runtimeMappings,
             }),
           { wrapper }
         ).result.current.columnsWithFieldsData;
@@ -181,6 +188,39 @@ describe('useColumns', () => {
 
         expect(columns.find(({ id }) => id === unmappedField)?.isSortable).toBe(false);
         expect(columns.find(({ id }) => id === 'host.name')?.isSortable).toBe(true);
+      });
+
+      it('should keep a runtime field sortable even though the alerts indices do not map it', () => {
+        // Runtime fields are computed by the search request, so they can be sorted on
+        const columns = renderColumns(new Set(['host.name']), {
+          [unmappedField]: { type: 'keyword' },
+        });
+
+        expect(columns.find(({ id }) => id === unmappedField)?.isSortable).toBe(true);
+      });
+
+      it('should not recompute the columns when runtimeMappings is a new but equal object', () => {
+        // An unstable columns reference re-triggers the table's updates and can loop it
+        const { result, rerender } = renderHook(
+          () =>
+            useColumns({
+              columns: userAddedColumns,
+              updateColumns: jest.fn(),
+              defaultColumns: userAddedColumns,
+              visibleColumns: stableVisibleColumns,
+              updateVisibleColumns: jest.fn(),
+              defaultVisibleColumns: stableVisibleColumns,
+              alertsFields: dataViewFields,
+              alertsIndexFieldNames: stableIndexFieldNames,
+              runtimeMappings: { [unmappedField]: { type: 'keyword' } },
+            }),
+          { wrapper }
+        );
+        const first = result.current.columnsWithFieldsData;
+
+        rerender();
+
+        expect(result.current.columnsWithFieldsData).toBe(first);
       });
 
       it('should keep columns sortable while the alerts index fields are unknown', () => {
