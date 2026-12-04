@@ -59,10 +59,13 @@ export const TopDetectionBadge = ({
         color={(key && colors[key]) || 'subdued'}
         textSize="xs"
         tabIndex={0}
-        css={{ minWidth: 0 }}
+        css={{ minWidth: 0, maxWidth: '100%', alignItems: 'flex-start' }}
         data-test-subj={dataTestSubj}
       >
-        <span className="eui-textTruncate">{getShortRuleName(rule)}</span>
+        {/* The rule name wraps, to two lines or more, and is whole in the tooltip. */}
+        <span css={{ whiteSpace: 'normal', overflowWrap: 'anywhere' }}>
+          {getShortRuleName(rule)}
+        </span>
       </EuiHealth>
     </EuiToolTip>
   );

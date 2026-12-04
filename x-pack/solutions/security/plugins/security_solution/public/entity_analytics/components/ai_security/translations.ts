@@ -628,7 +628,7 @@ export const COLUMN_PERSON = i18n.translate(
 
 export const COLUMN_PERSON_RISK = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.personRisk',
-  { defaultMessage: 'Person’s risk' }
+  { defaultMessage: 'Person risk' }
 );
 
 export const COLUMN_PERSON_RISK_TOOLTIP = i18n.translate(
@@ -753,7 +753,7 @@ export const ASSETS_TITLE = i18n.translate(
 );
 export const FILTER_LINKED = (count: number) =>
   i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.header.linked', {
-    defaultMessage: '{count, plural, one {# account} other {# accounts}} linked to a person',
+    defaultMessage: '{count} linked',
     values: { count },
   });
 export const FILTER_UNLINKED = (count: number) =>
@@ -761,6 +761,10 @@ export const FILTER_UNLINKED = (count: number) =>
     defaultMessage: '{count} unlinked',
     values: { count },
   });
+export const LAST_30_DAYS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.header.last30Days',
+  { defaultMessage: 'Last 30 days' }
+);
 export const FILTER_ALL_ACCOUNTS = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.header.allAccounts',
   { defaultMessage: 'Show all assets' }

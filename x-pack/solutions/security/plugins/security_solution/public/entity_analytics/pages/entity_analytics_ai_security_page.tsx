@@ -452,14 +452,6 @@ export const EntityAnalyticsAiSecurityPage = () => {
               <EuiSpacer size="l" />
             </>
           )}
-          {!storeInstalled && !isLoading && (
-            <>
-              <EuiText size="xs" color="subdued" data-test-subj="aiSecurityStoreAdds">
-                {STORE_ADDS_LINE}
-              </EuiText>
-              <EuiSpacer size="m" />
-            </>
-          )}
           <EuiSpacer size="m" />
           {inventory.alertsUnavailable && (
             <>
@@ -471,6 +463,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
             <InventoryHeader
               count={countedRows.length}
               storeInstalled={storeInstalled}
+              storeNote={isLoading ? undefined : STORE_ADDS_LINE}
               linked={accountRows.filter(({ person }) => !!person).length}
               unlinked={accountRows.filter(({ person }) => !person).length}
               linkFilter={linkFilter}

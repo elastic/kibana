@@ -7,11 +7,14 @@
 
 import React from 'react';
 import {
+  EuiButtonEmpty,
   EuiFieldSearch,
+  EuiFilterButton,
+  EuiFilterGroup,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiLink,
   EuiNotificationBadge,
+  EuiSpacer,
   EuiSelect,
   EuiSwitch,
   EuiText,
@@ -26,9 +29,9 @@ import {
   FILTER_RULE_LABEL,
   FILTER_SOURCE_LABEL,
   FILTER_UNLINKED,
+  LAST_30_DAYS,
   MOCK_SWITCH,
   SEARCH_PLACEHOLDER,
-  WINDOW_LINE,
 } from '../translations';
 
 export type LinkFilter = 'all' | 'linked' | 'unlinked';
@@ -47,6 +50,7 @@ export const INVENTORY_HEADER_TEST_ID = 'aiSecurityInventoryHeader';
 export const InventoryHeader = ({
   count,
   storeInstalled,
+  storeNote,
   linked,
   unlinked,
   linkFilter,
@@ -65,6 +69,8 @@ export const InventoryHeader = ({
 }: {
   count: number;
   storeInstalled: boolean;
+  /** With the store off, what it would add, in place of the identity filters. */
+  storeNote?: string;
   linked: number;
   unlinked: number;
   linkFilter: LinkFilter;
@@ -82,9 +88,10 @@ export const InventoryHeader = ({
   onIncludeMock: (include: boolean) => void;
 }) => (
   <div data-test-subj={INVENTORY_HEADER_TEST_ID}>
-    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+    {/* Line one: the heading, its count and the scope. */}
+    <EuiFlexGroup gutterSize="s" alignItems="baseline" responsive={false} wrap>
       <EuiFlexItem grow={false}>
-        <EuiTitle size="xs">
+        <EuiTitle size="s">
           <h3>{ASSETS_TITLE}</h3>
         </EuiTitle>
       </EuiFlexItem>
@@ -93,42 +100,61 @@ export const InventoryHeader = ({
           {count}
         </EuiNotificationBadge>
       </EuiFlexItem>
-      {storeInstalled && (
-        <>
-          <EuiFlexItem grow={false}>
-            <EuiText size="xs" data-test-subj="aiSecurityLinkedAccounts">
-              <EuiLink
-                onClick={() => onLinkFilter(linkFilter === 'linked' ? 'all' : 'linked')}
-                data-test-subj="aiSecurityShowLinked"
-              >
-                {FILTER_LINKED(linked)}
-              </EuiLink>
-              {' · '}
-              <EuiLink
-                onClick={() => onLinkFilter(linkFilter === 'unlinked' ? 'all' : 'unlinked')}
-                data-test-subj="aiSecurityShowUnlinked"
-              >
-                {FILTER_UNLINKED(unlinked)}
-              </EuiLink>
-              {linkFilter !== 'all' && (
-                <>
-                  {' · '}
-                  <EuiLink onClick={() => onLinkFilter('all')}>{FILTER_ALL_ACCOUNTS}</EuiLink>
-                </>
-              )}
-            </EuiText>
-          </EuiFlexItem>
-        </>
-      )}
       <EuiFlexItem grow={false}>
         <EuiText size="xs" color="subdued">
-          {WINDOW_LINE}
+          {LAST_30_DAYS}
         </EuiText>
       </EuiFlexItem>
     </EuiFlexGroup>
-    <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false} css={{ paddingTop: 8 }}>
-      <EuiFlexItem>
+    {/* Line two: the identity filters, or with the store off what it would add. */}
+    <EuiSpacer size="s" />
+    {storeInstalled ? (
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+        <EuiFlexItem grow={false}>
+          <EuiFilterGroup compressed data-test-subj="aiSecurityLinkedAccounts">
+            <EuiFilterButton
+              isToggle
+              isSelected={linkFilter === 'linked'}
+              hasActiveFilters={linkFilter === 'linked'}
+              iconType={linkFilter === 'linked' ? 'check' : undefined}
+              onClick={() => onLinkFilter(linkFilter === 'linked' ? 'all' : 'linked')}
+              data-test-subj="aiSecurityShowLinked"
+            >
+              {FILTER_LINKED(linked)}
+            </EuiFilterButton>
+            <EuiFilterButton
+              isToggle
+              isSelected={linkFilter === 'unlinked'}
+              hasActiveFilters={linkFilter === 'unlinked'}
+              iconType={linkFilter === 'unlinked' ? 'check' : undefined}
+              onClick={() => onLinkFilter(linkFilter === 'unlinked' ? 'all' : 'unlinked')}
+              data-test-subj="aiSecurityShowUnlinked"
+            >
+              {FILTER_UNLINKED(unlinked)}
+            </EuiFilterButton>
+          </EuiFilterGroup>
+        </EuiFlexItem>
+        {linkFilter !== 'all' && (
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty size="xs" onClick={() => onLinkFilter('all')}>
+              {FILTER_ALL_ACCOUNTS}
+            </EuiButtonEmpty>
+          </EuiFlexItem>
+        )}
+      </EuiFlexGroup>
+    ) : (
+      storeNote && (
+        <EuiText size="xs" color="subdued" data-test-subj="aiSecurityStoreAdds">
+          {storeNote}
+        </EuiText>
+      )
+    )}
+    {/* Line three: search, the two filters and the mock switch, at one density. */}
+    <EuiSpacer size="s" />
+    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
+      <EuiFlexItem css={{ minWidth: 220 }}>
         <EuiFieldSearch
+          compressed
           fullWidth
           incremental
           value={search}
@@ -155,6 +181,7 @@ export const InventoryHeader = ({
           options={[{ value: '', text: FILTER_ALL_RULES }, ...toOptions(ruleOptions)]}
           value={rule}
           onChange={(event) => onRule(event.target.value)}
+          css={{ maxWidth: 280 }}
           data-test-subj="aiSecurityRuleFilter"
         />
       </EuiFlexItem>

@@ -12,11 +12,14 @@ import {
   EuiFlexItem,
   EuiIcon,
   EuiInMemoryTable,
+  EuiLink,
   EuiText,
   EuiToolTip,
   type EuiBasicTableColumn,
 } from '@elastic/eui';
 import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
+import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
+import { AI_SECURITY_SCOPE_ID } from '../constants';
 import { RiskScoreCell } from '../../home/entities_table/risk_score_cell';
 import type { ApprovedLists } from '../../../../../common/entity_analytics/ai_security/approved/approval';
 import type { AgentGroupRow } from '../types';
@@ -62,6 +65,10 @@ export const AI_AGENTS_TABLE_TEST_ID = 'aiAgentsTable';
 
 const LAST_SEEN_RELATIVE_HOURS = 24 * 7;
 
+/** The account as the source recorded it, which the second line of the first column shows. */
+export const getRecordedAccount = (row: AgentGroupRow): string =>
+  row.kind === 'account' ? row.accountEmail ?? '' : getGroupLabel(row);
+
 /** What names the grouping next to its tool: the account, the OS user and machine, or the vendor's agent ID. */
 export const getGroupLabel = (row: AgentGroupRow): string =>
   row.kind === 'hosted'
@@ -104,6 +111,7 @@ export const AiAgentsTable = memo(
     initialPageSize = 25,
     'data-test-subj': dataTestSubj = AI_AGENTS_TABLE_TEST_ID,
   }: AiAgentsTableProps) => {
+    const { openUserFlyout } = useFlyoutApi();
     const columns = useMemo<Array<EuiBasicTableColumn<AgentGroupRow>>>(() => {
       const base: Array<EuiBasicTableColumn<AgentGroupRow>> = [
         {
@@ -126,8 +134,7 @@ export const AiAgentsTable = memo(
         {
           field: 'toolName',
           name: COLUMN_ASSET,
-          width: '26%',
-          truncateText: true,
+          width: '24%',
           sortable: true,
           render: (toolName: string, row: AgentGroupRow) => {
             const approval = getRowApproval(row, approvedLists);
@@ -163,21 +170,22 @@ export const AiAgentsTable = memo(
                     <EuiFlexItem grow={false} className="eui-textNoWrap">
                       <strong>{getAgentDisplayName(toolName)}</strong>
                     </EuiFlexItem>
-                    <EuiFlexItem css={{ minWidth: 0 }}>
-                      <EuiText
-                        size="s"
-                        className="eui-textTruncate"
-                        data-test-subj="aiAgentsTableLabel"
-                      >
-                        {getGroupLabel(row)}
-                      </EuiText>
-                    </EuiFlexItem>
                     {row.mockOnly && (
                       <EuiFlexItem grow={false}>
                         <MockBadge />
                       </EuiFlexItem>
                     )}
                   </EuiFlexGroup>
+                  {/* The account as the source recorded it, under the tool: the person is in their own column. */}
+                  <EuiText
+                    size="xs"
+                    color="subdued"
+                    css={{ paddingLeft: 24 }}
+                    className="eui-textBreakAll"
+                    data-test-subj="aiAgentsTableLabel"
+                  >
+                    {getRecordedAccount(row)}
+                  </EuiText>
                 </EuiFlexItem>
                 {badges.length > 0 && (
                   <EuiFlexItem grow={false}>
@@ -196,7 +204,7 @@ export const AiAgentsTable = memo(
         },
         {
           name: COLUMN_ALERT_OR_POLICY,
-          width: '22%',
+          width: '24%',
           render: (row: AgentGroupRow) => {
             const top = topDetections?.get(row.key);
             const findings = findingsByRow?.get(row.key);
@@ -208,21 +216,15 @@ export const AiAgentsTable = memo(
                 direction="column"
                 gutterSize="xs"
                 responsive={false}
-                css={{ minWidth: 0, overflow: 'hidden' }}
+                css={{ minWidth: 0 }}
               >
                 {top && (
-                  <EuiFlexItem
-                    grow={false}
-                    css={{ minWidth: 0, maxWidth: '100%', overflow: 'hidden' }}
-                  >
+                  <EuiFlexItem grow={false} css={{ minWidth: 0, maxWidth: '100%' }}>
                     <TopDetectionBadge {...top} />
                   </EuiFlexItem>
                 )}
                 {!top && hasSuspiciousActivity(row) && (
-                  <EuiFlexItem
-                    grow={false}
-                    css={{ minWidth: 0, maxWidth: '100%', overflow: 'hidden' }}
-                  >
+                  <EuiFlexItem grow={false} css={{ minWidth: 0, maxWidth: '100%' }}>
                     <SuspiciousActivityBadge
                       count={row.recentSevereAlerts}
                       data-test-subj="aiAgentsTableSuspiciousActivityBadge"
@@ -230,10 +232,7 @@ export const AiAgentsTable = memo(
                   </EuiFlexItem>
                 )}
                 {findings && (
-                  <EuiFlexItem
-                    grow={false}
-                    css={{ minWidth: 0, maxWidth: '100%', overflow: 'hidden' }}
-                  >
+                  <EuiFlexItem grow={false} css={{ minWidth: 0, maxWidth: '100%' }}>
                     <PolicyFindingBadge
                       count={findings.count}
                       policyName={getPolicy(findings.newest.policyId)?.name}
@@ -248,13 +247,13 @@ export const AiAgentsTable = memo(
         },
         {
           name: COLUMN_SEEN_BY,
-          width: '16%',
+          width: '14%',
           truncateText: true,
           render: (row: AgentGroupRow) => <SeenByCell row={row} />,
         },
         {
           name: COLUMN_SESSIONS,
-          width: '16%',
+          width: '13%',
           nameTooltip: { content: COLUMN_SESSIONS_TOOLTIP },
           render: (row: AgentGroupRow) => (
             <EuiFlexGroup
@@ -273,8 +272,7 @@ export const AiAgentsTable = memo(
         {
           field: 'lastSeen',
           name: COLUMN_LAST_SEEN,
-          width: '9%',
-          truncateText: true,
+          width: '112px',
           sortable: true,
           render: (value: string | undefined) =>
             value ? (
@@ -291,8 +289,8 @@ export const AiAgentsTable = memo(
         {
           field: 'openAlerts',
           name: COLUMN_ALERTS,
-          width: '7%',
-          truncateText: true,
+          width: '116px',
+          align: 'right',
           sortable: true,
           render: (count: number) =>
             alertsUnavailable ? (
@@ -307,13 +305,26 @@ export const AiAgentsTable = memo(
         ? [
             {
               name: COLUMN_PERSON,
-              width: '12%',
-              truncateText: true,
+              width: '13%',
               render: (row: AgentGroupRow) =>
                 row.kind !== 'account' ? (
                   <span>{'-'}</span>
                 ) : row.person ? (
-                  <span data-test-subj="aiAgentsTablePerson">{row.person.name}</span>
+                  <EuiLink
+                    onClick={(event: React.MouseEvent) => {
+                      event.stopPropagation();
+                      openUserFlyout({
+                        userName: row.person?.name ?? '',
+                        entityId: row.person?.entityId,
+                        // The group view holds the person's risk, which comes from every account linked to them.
+                        mode: 'resolved',
+                        scopeId: AI_SECURITY_SCOPE_ID,
+                      });
+                    }}
+                    data-test-subj="aiAgentsTablePerson"
+                  >
+                    {row.person.name}
+                  </EuiLink>
                 ) : (
                   <EuiToolTip content={NO_PERSON_WHY} display="block">
                     <span tabIndex={0} data-test-subj="aiAgentsTableNoPerson">
@@ -325,7 +336,8 @@ export const AiAgentsTable = memo(
             {
               field: 'personRisk',
               name: COLUMN_PERSON_RISK,
-              width: '10%',
+              width: '116px',
+              align: 'right',
               nameTooltip: { content: COLUMN_PERSON_RISK_TOOLTIP },
               sortable: ({ personRisk }: AgentGroupRow) => personRisk?.score ?? -1,
               render: (_risk: unknown, row: AgentGroupRow) =>
@@ -344,6 +356,7 @@ export const AiAgentsTable = memo(
       findingsByRow,
       onOpenFinding,
       onOpenGroup,
+      openUserFlyout,
       storeInstalled,
       topDetections,
     ]);
