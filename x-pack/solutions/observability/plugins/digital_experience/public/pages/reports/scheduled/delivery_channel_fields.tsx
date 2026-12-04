@@ -11,6 +11,7 @@ import { i18n } from '@kbn/i18n';
 import {
   MAX_SLACK_CHANNEL_LENGTH,
   REPORT_DELIVERY_CHANNELS,
+  type DeliveryConnectorOption,
   type ReportDeliveryChannel,
   type SlackConnectorTypeId,
 } from '../../../../common/types/scheduled_reports';
@@ -68,10 +69,16 @@ export function DeliveryChannelPicker({
   );
 }
 
+type SlackConnectorInfo = Pick<DeliveryConnectorOption, 'connectorTypeId' | 'canAttachFiles'>;
+
+/** Whether a Slack connector uploads the PDF: the legacy connectors and the Elastic Slack app do not. */
+export const slackConnectorAttachesPdf = (connector?: SlackConnectorInfo): boolean =>
+  connector?.connectorTypeId === '.slack2' && connector.canAttachFiles !== false;
+
 /** What the connector of a channel does with the report, so the user knows whether the PDF arrives. */
 export const describeChannelDelivery = (
   channel: ReportDeliveryChannel,
-  connectorTypeId?: string
+  connector?: SlackConnectorInfo
 ): string | undefined => {
   if (channel === 'teams') {
     return i18n.translate('xpack.digitalExperience.reports.scheduleForm.teamsDelivery', {
@@ -80,12 +87,18 @@ export const describeChannelDelivery = (
     });
   }
   if (channel === 'slack') {
-    if (connectorTypeId === '.slack2') {
+    if (slackConnectorAttachesPdf(connector)) {
       return i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackV2Delivery', {
         defaultMessage: 'Posts the summary and attaches the PDF.',
       });
     }
-    if (connectorTypeId) {
+    if (connector?.connectorTypeId === '.slack2') {
+      return i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackAppDelivery', {
+        defaultMessage:
+          'Posts the summary with a link to the scorecard in Kibana. A connector that uses the Elastic Slack app cannot attach the PDF; use a Slack v2 connector with its own token to send it.',
+      });
+    }
+    if (connector) {
       return i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackLegacyDelivery', {
         defaultMessage:
           'Posts the summary with a link to the scorecard in Kibana. This connector cannot attach the PDF; use a Slack v2 connector to send it.',
@@ -102,11 +115,14 @@ export const slackConnectorTakesChannel = (connectorTypeId: string | undefined):
 /** The Slack channel to post to, which only the connectors that are not a webhook take. */
 export function SlackChannelField({
   connectorTypeId,
+  attachesPdf,
   value,
   onChange,
   error,
 }: {
   connectorTypeId: SlackConnectorTypeId | string;
+  /** Whether the connector uploads the PDF, which needs the ID of the channel. */
+  attachesPdf: boolean;
   value: string;
   onChange: (channel: string) => void;
   error?: string;
@@ -126,22 +142,27 @@ export function SlackChannelField({
       </EuiText>
     );
   }
-  const isV2 = connectorTypeId === '.slack2';
+  const postsToAppChannel = connectorTypeId === '.slack2' && !attachesPdf;
   return (
     <EuiFormRow
       label={i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelLabel', {
         defaultMessage: 'Slack channel',
       })}
       helpText={
-        isV2
+        attachesPdf
           ? i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelIdHelp', {
               defaultMessage:
                 'The ID of the channel, like C0123456789, from its details in Slack. The Slack app must be in the channel.',
             })
-          : i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelNameHelp', {
-              defaultMessage:
-                'The ID of the channel, like C0123456789, or its name, like #web-performance.',
-            })
+          : postsToAppChannel
+            ? i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackAppChannelHelp', {
+                defaultMessage:
+                  'The ID or the name of a channel connected to the Elastic Slack app, like #web-performance.',
+              })
+            : i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelNameHelp', {
+                defaultMessage:
+                  'The ID of the channel, like C0123456789, or its name, like #web-performance.',
+              })
       }
       isInvalid={Boolean(error)}
       error={error}
@@ -151,7 +172,7 @@ export function SlackChannelField({
         fullWidth
         value={value}
         maxLength={MAX_SLACK_CHANNEL_LENGTH}
-        placeholder={isV2 ? 'C0123456789' : '#web-performance'}
+        placeholder={attachesPdf ? 'C0123456789' : '#web-performance'}
         isInvalid={Boolean(error)}
         onChange={(event) => onChange(event.target.value)}
         data-test-subj="digitalExperienceScheduleReportSlackChannel"

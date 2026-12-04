@@ -607,6 +607,69 @@ describe('ScheduleReportFlyout', () => {
       expect(fetchMock.mock.calls[0][1].params.body.slack).toEqual({ connectorId: 'slack-1' });
     });
 
+    describe('a Slack (v2) connector of the Elastic Slack app', () => {
+      const withAppConnector = () =>
+        mockConnectors({
+          channels: {
+            slack: {
+              enabled: true,
+              connectorTypeIds: ['.slack2'],
+              connectors: [
+                {
+                  id: 'slack2-app-1',
+                  name: 'Workspace app',
+                  connectorTypeId: '.slack2',
+                  canAttachFiles: false,
+                },
+                { id: 'slack2-1', name: 'Slack workspace', connectorTypeId: '.slack2' },
+              ],
+            },
+          },
+        });
+
+      it('is labelled, and says it cannot attach the PDF', () => {
+        withAppConnector();
+        renderFlyout();
+        fireEvent.click(channelButton('email'));
+        fireEvent.click(channelButton('slack'));
+
+        const select = screen.getByTestId('digitalExperienceScheduleReportSlackConnector');
+        expect(Array.from((select as HTMLSelectElement).options).map(({ text }) => text)).toEqual([
+          'Workspace app (Slack v2, Elastic Slack app)',
+          'Slack workspace (Slack v2)',
+        ]);
+        expect(
+          screen.getByText(/uses the Elastic Slack app cannot attach the PDF/)
+        ).toBeInTheDocument();
+
+        // A Slack (v2) connector with a token of its own still attaches it.
+        fireEvent.change(select, { target: { value: 'slack2-1' } });
+        expect(screen.getByText('Posts the summary and attaches the PDF.')).toBeInTheDocument();
+      });
+
+      it('takes the name of a connected channel, which a connector that uploads the PDF does not', async () => {
+        withAppConnector();
+        fetchMock.mockResolvedValue(EXISTING_REPORT);
+        renderFlyout();
+        fireEvent.click(channelButton('email'));
+        fireEvent.click(channelButton('slack'));
+
+        fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackChannel'), {
+          target: { value: '#web-performance' },
+        });
+        expect(
+          screen.queryByText('Use the ID of the channel, like C0123456789, instead of its name.')
+        ).not.toBeInTheDocument();
+        fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+        expect(fetchMock.mock.calls[0][1].params.body.slack).toEqual({
+          connectorId: 'slack2-app-1',
+          channel: '#web-performance',
+        });
+      });
+    });
+
     it('requires the ID of a Slack (v2) channel, not its name, before calling the API', () => {
       renderFlyout();
       fireEvent.click(channelButton('email'));

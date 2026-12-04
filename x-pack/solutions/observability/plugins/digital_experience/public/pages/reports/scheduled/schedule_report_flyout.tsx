@@ -93,6 +93,7 @@ import {
   DeliveryChannelPicker,
   SlackChannelField,
   describeChannelDelivery,
+  slackConnectorAttachesPdf,
   slackConnectorTakesChannel,
 } from './delivery_channel_fields';
 import { getReportChannels } from './delivery_channels';
@@ -446,10 +447,12 @@ export function ScheduleReportFlyout({
   const emailChosen = channels.includes('email');
   const slackChosen = channels.includes('slack');
   const teamsChosen = channels.includes('teams');
-  const selectedSlackConnectorTypeId = channelConnectors.slack.connectors.find(
+  const selectedSlackConnector = channelConnectors.slack.connectors.find(
     ({ id }) => id === slackConnectorId
-  )?.connectorTypeId;
+  );
+  const selectedSlackConnectorTypeId = selectedSlackConnector?.connectorTypeId;
   const slackTakesChannel = slackConnectorTakesChannel(selectedSlackConnectorTypeId);
+  const slackAttachesPdf = slackConnectorAttachesPdf(selectedSlackConnector);
 
   const nameError =
     submitted && name.trim().length === 0
@@ -480,7 +483,7 @@ export function ScheduleReportFlyout({
         defaultMessage: "Must not contain template delimiters ('{{' or '{%').",
       });
     }
-    if (selectedSlackConnectorTypeId === '.slack2' && trimmed.startsWith('#')) {
+    if (slackAttachesPdf && trimmed.startsWith('#')) {
       return i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelIdOnly', {
         defaultMessage: 'Use the ID of the channel, like C0123456789, instead of its name.',
       });
@@ -1288,13 +1291,14 @@ export function ScheduleReportFlyout({
                     submitted={submitted}
                     onRefresh={refreshConnectors}
                     onConnectorCreated={(connector) => handleConnectorCreated('slack', connector)}
-                    helpText={describeChannelDelivery('slack', selectedSlackConnectorTypeId)}
+                    helpText={describeChannelDelivery('slack', selectedSlackConnector)}
                   />
                   {selectedSlackConnectorTypeId ? (
                     <>
                       <EuiSpacer size="m" />
                       <SlackChannelField
                         connectorTypeId={selectedSlackConnectorTypeId}
+                        attachesPdf={slackAttachesPdf}
                         value={slackChannel}
                         onChange={setSlackChannel}
                         error={slackChannelError}

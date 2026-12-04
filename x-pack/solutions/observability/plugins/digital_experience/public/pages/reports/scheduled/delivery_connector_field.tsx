@@ -211,11 +211,18 @@ const CREATE_VALUE_PREFIX = '__create-connector__';
 
 const describeConnector = (
   channel: ReportDeliveryChannel,
-  { name, isDeprecated, connectorTypeId }: DeliveryConnectorOption
+  { name, isDeprecated, connectorTypeId, canAttachFiles }: DeliveryConnectorOption
 ): string => {
   const details = [
     ...(channel === 'slack' && CONNECTOR_TYPE_LABELS[connectorTypeId]
       ? [CONNECTOR_TYPE_LABELS[connectorTypeId]]
+      : []),
+    ...(channel === 'slack' && canAttachFiles === false
+      ? [
+          i18n.translate('xpack.digitalExperience.reports.scheduleForm.elasticSlackAppType', {
+            defaultMessage: 'Elastic Slack app',
+          }),
+        ]
       : []),
     ...(isDeprecated
       ? [

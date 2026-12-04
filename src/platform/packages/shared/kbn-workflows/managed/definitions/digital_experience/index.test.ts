@@ -257,6 +257,27 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
       ]);
     });
 
+    it('only posts the summary through a Slack (v2) connector that cannot upload a file', () => {
+      const parsed = render({
+        connectorId: undefined,
+        recipients: undefined,
+        slack: { ...SLACK_V2, channel: '#general', attachesPdf: false },
+      });
+
+      expect(parsed.steps.slice(2)).toEqual([
+        {
+          name: 'send_slack_message',
+          type: 'slack2.sendMessage',
+          if: '${{ steps.scorecard.output.should_send == true }}',
+          'connector-id': 'slack-connector-1',
+          with: {
+            channel: '#general',
+            text: '{{ steps.scorecard.output.slack_summary }}',
+          },
+        },
+      ]);
+    });
+
     it('posts the summary to a channel ID or a channel name of the Slack API connector', () => {
       const byId = render({
         connectorId: undefined,

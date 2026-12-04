@@ -38,6 +38,7 @@ dependsOn:
   - '@kbn/core-ui-settings-common'
   - '@kbn/core-ui-settings-server-mocks'
   - '@kbn/config-schema'
+  - '@kbn/connector-specs'
   - '@kbn/css-utils'
   - '@kbn/dashboard-plugin'
   - '@kbn/data-plugin'

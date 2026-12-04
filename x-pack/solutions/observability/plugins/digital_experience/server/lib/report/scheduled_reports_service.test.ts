@@ -272,6 +272,45 @@ describe('scheduled_reports_service', () => {
       expect(actionsClient.getAll).toHaveBeenCalledWith({ includeSystemActions: false });
     });
 
+    it('marks a Slack (v2) connector of the Elastic Slack app as unable to attach files', async () => {
+      const { services, actionsClient } = makeServices();
+      const { getAll } = actionsClient;
+      const connectors = await getAll();
+      getAll.mockResolvedValue([
+        ...connectors,
+        {
+          id: 'slack2-relay-1',
+          name: 'Elastic Slack app',
+          actionTypeId: '.slack2',
+          config: { authType: 'relay' },
+          isPreconfigured: false,
+        },
+        {
+          id: 'slack2-token-2',
+          name: 'Slack token',
+          actionTypeId: '.slack2',
+          config: { authType: 'bearer' },
+          isPreconfigured: false,
+        },
+      ]);
+
+      const { slack } = await listDeliveryConnectors({ services, request: makeRequest() });
+
+      expect(slack.connectors.find(({ id }) => id === 'slack2-relay-1')).toEqual({
+        id: 'slack2-relay-1',
+        name: 'Elastic Slack app',
+        connectorTypeId: '.slack2',
+        canAttachFiles: false,
+        isPreconfigured: false,
+      });
+      expect(slack.connectors.find(({ id }) => id === 'slack2-token-2')).not.toHaveProperty(
+        'canAttachFiles'
+      );
+      expect(slack.connectors.find(({ id }) => id === 'slack2-1')).not.toHaveProperty(
+        'canAttachFiles'
+      );
+    });
+
     it('reports a channel as disabled with no connectors when its connector types are disabled', async () => {
       const { services, actionsClient } = makeServices({ emailTypeEnabled: false });
       actionsClient.listTypes.mockResolvedValue([
@@ -673,6 +712,71 @@ describe('scheduled_reports_service', () => {
 
         const apiMissing = await createWith(slackOnly({ connectorId: 'slack-api-1' }));
         expect(apiMissing.created).toMatchObject({ output: { statusCode: 400 } });
+      });
+
+      describe('a Slack (v2) connector of the Elastic Slack app', () => {
+        const createWithRelay = async (channel?: string) => {
+          const ctx = makeServices();
+          const connectors = await ctx.actionsClient.getAll();
+          ctx.actionsClient.getAll.mockResolvedValue([
+            ...connectors,
+            {
+              id: 'slack2-relay-1',
+              name: 'Elastic Slack app',
+              actionTypeId: '.slack2',
+              config: { authType: 'relay' },
+              isPreconfigured: false,
+            },
+          ]);
+          ctx.managedWorkflows.getInstalledWorkflowState.mockImplementation(
+            async (workflowId: string) => makeState(workflowId)
+          );
+          const created = await createScheduledReport({
+            services: ctx.services,
+            request: makeRequest(),
+            serviceName: 'shop',
+            input: slackOnly({ connectorId: 'slack2-relay-1', channel }),
+            logger,
+          }).catch((error) => error);
+          return { ...ctx, created };
+        };
+
+        it('stores that it posts the summary only, to a channel by name or by ID', async () => {
+          const byName = await createWithRelay('#general');
+          const byId = await createWithRelay('C0123456789');
+
+          for (const { created, requestManagedWorkflows } of [byName, byId]) {
+            expect(created.slack).toMatchObject({
+              connectorId: 'slack2-relay-1',
+              connectorTypeId: '.slack2',
+            });
+            expect(requestManagedWorkflows.install.mock.calls[0][2].values.slack).toEqual(
+              expect.objectContaining({ attachesPdf: false })
+            );
+          }
+          expect(byName.created.slack.channel).toBe('#general');
+        });
+
+        it('still needs a channel', async () => {
+          const { created, requestManagedWorkflows } = await createWithRelay();
+
+          expect(created).toMatchObject({
+            output: { statusCode: 400 },
+            message: 'Enter the Slack channel to post to.',
+          });
+          expect(requestManagedWorkflows.install).not.toHaveBeenCalled();
+        });
+
+        it('leaves the upload to the connectors that can do it', async () => {
+          const { created, requestManagedWorkflows } = await createWith(
+            slackOnly({ connectorId: 'slack2-1', channel: 'C0123456789' })
+          );
+
+          expect(created.slack).toBeDefined();
+          expect(requestManagedWorkflows.install.mock.calls[0][2].values.slack).not.toHaveProperty(
+            'attachesPdf'
+          );
+        });
       });
 
       it('posts to Microsoft Teams', async () => {

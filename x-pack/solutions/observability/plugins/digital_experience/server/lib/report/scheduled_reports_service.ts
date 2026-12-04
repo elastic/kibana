@@ -11,6 +11,7 @@ import { isEqual } from 'lodash';
 import { WorkflowsConnectorFeatureId } from '@kbn/actions-plugin/common';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
+import { RELAY_AUTH_ID } from '@kbn/connector-specs';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import type { LicensingPluginStart } from '@kbn/licensing-plugin/server';
@@ -196,6 +197,7 @@ const templateValuesSchema = lazySchema(
           connectorId: z.string(),
           connectorTypeId: z.enum(DIGITAL_EXPERIENCE_REPORT_SLACK_CONNECTOR_TYPES),
           channel: z.string().optional(),
+          attachesPdf: z.literal(false).optional(),
         })
         .optional(),
       teams: z.object({ connectorId: z.string() }).optional(),
@@ -232,6 +234,7 @@ const templateValuesSchema = lazySchema(
                   connectorId: slack.connectorId,
                   connectorTypeId: slack.connectorTypeId,
                   ...(slack.channel !== undefined ? { channel: slack.channel } : {}),
+                  ...(slack.attachesPdf === false ? { attachesPdf: false as const } : {}),
                 },
               }
             : {}),
@@ -290,6 +293,7 @@ const toTemplateValues = (
           slack: {
             connectorId: delivery.slack.id,
             connectorTypeId: delivery.slack.connectorTypeId,
+            ...(delivery.slack.canAttachFiles === false ? { attachesPdf: false as const } : {}),
             // The webhook connector posts to the channel of its webhook.
             ...(slackChannel && delivery.slack.connectorTypeId !== '.slack'
               ? { channel: slackChannel }
@@ -462,6 +466,14 @@ const CHANNEL_CONNECTOR_TYPE_IDS = {
   teams: [TEAMS_CONNECTOR_TYPE_ID],
 } as const;
 
+// A Slack (v2) connector connected through the Elastic Slack app holds no token of its own, and the
+// app only posts messages: it rejects the upload of a file. The auth type is kept in the plain
+// config, so it is known without reading the secrets.
+const usesElasticSlackApp = (
+  actionTypeId: string,
+  config: Record<string, unknown> | undefined
+): boolean => actionTypeId === '.slack2' && config?.authType === RELAY_AUTH_ID;
+
 const fetchDeliveryConnectors = async (
   actions: ActionsPluginStart,
   request: KibanaRequest
@@ -485,10 +497,11 @@ const fetchDeliveryConnectors = async (
         ({ actionTypeId }) =>
           channelTypeIds.includes(actionTypeId) && enabledTypeIds.has(actionTypeId)
       )
-      .map(({ id, name, actionTypeId, isPreconfigured, isDeprecated }) => ({
+      .map(({ id, name, actionTypeId, isPreconfigured, isDeprecated, config }) => ({
         id,
         name,
         connectorTypeId: actionTypeId,
+        ...(usesElasticSlackApp(actionTypeId, config) ? { canAttachFiles: false as const } : {}),
         ...(isPreconfigured !== undefined ? { isPreconfigured } : {}),
         ...(isDeprecated !== undefined ? { isDeprecated } : {}),
       })),
@@ -558,8 +571,12 @@ const findDeliveryConnector = (
   return matched;
 };
 
-// A Slack (v2) channel is named by its ID: uploading the PDF cannot resolve a name.
-const assertValidSlackChannel = (connectorTypeId: SlackConnectorTypeId, channel?: string): void => {
+// A Slack (v2) channel is named by its ID: uploading the PDF cannot resolve a name. The Elastic Slack
+// app does not upload it and posts to a channel connected to it, by its name or its ID.
+const assertValidSlackChannel = (
+  { connectorTypeId, canAttachFiles }: DeliveryConnectorOption,
+  channel?: string
+): void => {
   if (connectorTypeId === '.slack') {
     return;
   }
@@ -570,7 +587,7 @@ const assertValidSlackChannel = (connectorTypeId: SlackConnectorTypeId, channel?
       })
     );
   }
-  if (connectorTypeId === '.slack2' && channel.trim().startsWith('#')) {
+  if (connectorTypeId === '.slack2' && canAttachFiles !== false && channel.trim().startsWith('#')) {
     throw badRequest(
       i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelId', {
         defaultMessage: 'Use the ID of the Slack channel, like C0123456789, instead of its name.',
@@ -620,7 +637,7 @@ const resolveDelivery = async ({
     if (!isSlackConnectorTypeId(connector.connectorTypeId)) {
       throw deliveryConnectorNotFoundError('Slack');
     }
-    assertValidSlackChannel(connector.connectorTypeId, input.slack.channel);
+    assertValidSlackChannel(connector, input.slack.channel);
     delivery.slack = { ...connector, connectorTypeId: connector.connectorTypeId };
   }
   if (input.teams) {

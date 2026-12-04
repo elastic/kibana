@@ -48,6 +48,11 @@ export interface DigitalExperienceReportSlackDelivery {
    * webhook connector, which posts to the channel its webhook belongs to.
    */
   channel?: string;
+  /**
+   * False for a Slack (v2) connector that cannot upload a file, which is one that uses the Elastic
+   * Slack app: it posts the summary only. Unset for the others, which also upload the PDF.
+   */
+  attachesPdf?: false;
 }
 
 export interface DigitalExperienceReportTeamsDelivery {
@@ -112,6 +117,14 @@ const SLACK_DELIVERY_FILES = {
   '.slack_api': 'delivery_slack_api.yaml',
   '.slack': 'delivery_slack_webhook.yaml',
 } as const satisfies Record<DigitalExperienceReportSlackConnectorType, string>;
+
+const getSlackDeliveryFile = ({
+  connectorTypeId,
+  attachesPdf,
+}: DigitalExperienceReportSlackDelivery): string =>
+  connectorTypeId === '.slack2' && attachesPdf === false
+    ? 'delivery_slack_v2_message.yaml'
+    : SLACK_DELIVERY_FILES[connectorTypeId];
 
 const joinWithAnd = (items: string[]): string =>
   items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
@@ -187,7 +200,7 @@ const renderScorecardReportYaml = ({
       : []),
     ...(slack
       ? [
-          render(SLACK_DELIVERY_FILES[slack.connectorTypeId], {
+          render(getSlackDeliveryFile(slack), {
             __SLACK_CONNECTOR_ID__: slack.connectorId,
             __SLACK_CHANNEL__: slackChannel,
             // The Slack API connector takes a channel name or an ID, each in its own field.

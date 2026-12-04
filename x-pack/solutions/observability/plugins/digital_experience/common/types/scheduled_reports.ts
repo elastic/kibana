@@ -143,6 +143,11 @@ export interface DeliveryConnectorOption {
   name: string;
   /** The connector type, like `.email` or `.slack2`. */
   connectorTypeId: string;
+  /**
+   * False for a connector that cannot upload a file: a Slack (v2) connector that uses the Elastic
+   * Slack app, which only posts messages. Unset for the others.
+   */
+  canAttachFiles?: false;
   isPreconfigured?: boolean;
   isDeprecated?: boolean;
 }
