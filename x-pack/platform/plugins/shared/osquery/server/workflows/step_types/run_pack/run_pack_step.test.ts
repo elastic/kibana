@@ -10,6 +10,8 @@ import { OSQUERY_MAX_AGENTS_HEADER } from '../../../../common/constants';
 import {
   DEADLINE_READ_GRACE_POLLS,
   OUTPUT_BUDGET_BYTES,
+  RESULTS_GRACE_MS,
+  RESULTS_GRACE_POLL_MS,
   RESULTS_SETTLE_POLLS,
   TARGET_AGENT_LIMIT,
 } from '../../../../common/workflows/contract/budget';
@@ -125,6 +127,8 @@ const poll = (routes: Routes, state: Record<string, unknown> = {}) =>
   );
 
 const pastDeadline = () => new Date(Date.now() - 1000).toISOString();
+/** Past the post-deadline wait for result documents, so rows are read at once. */
+const pastGrace = () => new Date(Date.now() - RESULTS_GRACE_MS - 1000).toISOString();
 
 describe('osquery.runPack step', () => {
   describe('start', () => {
@@ -593,14 +597,51 @@ describe('osquery.runPack step', () => {
           [DETAILS]: twoQueries({ docs: 20 }, { docs: 0 }),
           [resultsFor('qa-cron')]: () => apiError(500),
         },
-        { deadline: pastDeadline() }
+        { deadline: pastGrace() }
       )) as { output: Record<string, any> };
 
-      expect(output).toMatchObject({ status: 'success', error_code: 'RESULTS_UNREADABLE' });
-      expect(output.queries[0]).toMatchObject({ rows: [], row_count: 20, truncated: true });
+      expect(output).toMatchObject({ status: 'partial', error_code: 'RESULTS_UNREADABLE' });
+      expect(output.queries[0]).toMatchObject({
+        status: 'partial',
+        rows: [],
+        row_count: 20,
+        truncated: true,
+      });
       for (const query of output.queries) {
         expect(query).not.toHaveProperty('results_unreadable');
       }
+    });
+
+    it('judges each query on its own: one with missing rows makes the pack partial', async () => {
+      const { output } = (await poll(
+        {
+          [DETAILS]: twoQueries({ docs: 20 }, { docs: 3 }),
+          // The first query's rows never became searchable; the second one's did.
+          [resultsFor('qa-cron')]: () => ({ data: { edges: [] } }),
+          [resultsFor('qa-launchd')]: resultsRoute(3),
+        },
+        { deadline: pastGrace() }
+      )) as { output: Record<string, any> };
+
+      expect(output).toMatchObject({ status: 'partial', error_code: 'RESULTS_UNREADABLE' });
+      expect(output.queries.map((q: any) => q.status)).toEqual(['partial', 'success']);
+      expect(output.queries[0].rows).toEqual([]);
+      expect(output.queries[1].rows).toHaveLength(3);
+    });
+
+    it('passes nextPollDelayMs on while waiting for result documents inside the grace', async () => {
+      const result = await poll(
+        {
+          [DETAILS]: twoQueries({ docs: 5 }, { docs: 0 }),
+          [resultsFor('qa-cron')]: resultsRoute(0),
+        },
+        { deadline: pastDeadline() }
+      );
+
+      expect(result).toEqual({
+        state: expect.any(Object),
+        nextPollDelayMs: RESULTS_GRACE_POLL_MS,
+      });
     });
 
     it.each([401, 403])(

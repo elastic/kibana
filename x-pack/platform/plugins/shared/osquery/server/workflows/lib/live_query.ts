@@ -8,6 +8,8 @@
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
 import {
   DEADLINE_READ_GRACE_POLLS,
+  RESULTS_GRACE_MS,
+  RESULTS_GRACE_POLL_MS,
   RESULTS_SETTLE_POLLS,
 } from '../../../common/workflows/contract/budget';
 import { OutputErrorCode } from '../../../common/workflows/contract/error_codes';
@@ -18,7 +20,7 @@ import { collectResults, countIndexedResults } from './collect_results';
 import type { OutputBudget } from './collect_results';
 import type { ResultRow } from './build_rows';
 import { toDispatchRejection } from './errors';
-import { deriveStepStatus } from './poll_contract';
+import { deriveStepStatus, statusForIncompleteRows } from './poll_contract';
 import type { QueryCounters } from './poll_contract';
 import type { KibanaApiCaller, StepLogger } from './types';
 
@@ -51,12 +53,21 @@ export interface QueryResult {
   rows: ResultRow[];
   row_count: number;
   truncated: boolean;
-  /** The rows could not be read and the deadline passed, so there was no poll left to retry. */
+  /**
+   * Fewer rows were read than the agents counted (up to `max_rows`), and the output budget did
+   * not cut them: the rows could not be read before the step had to finish. `status` is never
+   * `success` when this is set.
+   */
   results_unreadable?: boolean;
 }
 
 export type LiveQueryReading =
-  | { type: 'pending'; state: LiveQueryPollState }
+  | {
+      type: 'pending';
+      state: LiveQueryPollState;
+      /** Set only while waiting for result documents inside the post-deadline grace. */
+      nextPollDelayMs?: number;
+    }
   | { type: 'failed'; errorCode: OutputErrorCodeValue }
   | { type: 'done'; results: QueryResult[] };
 
@@ -174,6 +185,24 @@ export const readLiveQuery = async ({
   budget: OutputBudget;
 }): Promise<LiveQueryReading> => {
   const pending: LiveQueryReading = { type: 'pending', state };
+  // After the deadline the step keeps waiting, for a bounded time, for result documents the
+  // agents already counted. The window is measured from the deadline, so it needs no state, and a
+  // first poll that lands past it simply skips the wait.
+  const graceEndMs = new Date(state.deadline).getTime() + RESULTS_GRACE_MS;
+  const inGrace = deadlinePassed && Date.now() < graceEndMs;
+  const pendingResults = (next: LiveQueryPollState): LiveQueryReading => ({
+    type: 'pending',
+    state: next,
+    // The poll policy spaces polls up to 30 s apart: ask for the next one before the grace ends.
+    ...(inGrace
+      ? {
+          nextPollDelayMs: Math.max(
+            1,
+            Math.min(RESULTS_GRACE_POLL_MS, graceEndMs - Date.now() + 250)
+          ),
+        }
+      : {}),
+  });
   let details: DetailsResponse['data']['queries'] = [];
   try {
     const { body } = await contextManager.callKibanaApi<DetailsResponse>({
@@ -228,10 +257,10 @@ export const readLiveQuery = async ({
   }
 
   // The response counters are written before the result documents become searchable. Until the
-  // deadline, a poll only counts them; the rows are read once, when all of them can be, or once
-  // the searchable count stopped moving for RESULTS_SETTLE_POLLS polls (documents the agents
-  // reported can be lost before they are indexed).
-  if (!deadlinePassed) {
+  // deadline and during the grace after it, a poll only counts them; the rows are read once, when
+  // all of them can be, or once the searchable count stopped moving for RESULTS_SETTLE_POLLS polls
+  // (documents the agents reported can be lost before they are indexed).
+  if (!deadlinePassed || inGrace) {
     const queries: PollQuerySpec[] = [];
     let waiting = false;
     for (const { spec, rowCount } of finished) {
@@ -257,7 +286,7 @@ export const readLiveQuery = async ({
           `Live query ${state.action_id} results count failed: ${(error as Error).message}`
         );
 
-        return pending;
+        return pendingResults(state);
       }
 
       if (indexed >= wanted) {
@@ -276,7 +305,7 @@ export const readLiveQuery = async ({
       }
     }
 
-    if (waiting) return { type: 'pending', state: { ...state, queries } };
+    if (waiting) return pendingResults({ ...state, queries });
   }
 
   const results: QueryResult[] = [];
@@ -316,12 +345,25 @@ export const readLiveQuery = async ({
         if (!deadlinePassed) return pending;
         unreadable = true;
       }
+
+      // Judged right after this query's own read: `budget.exhausted` is shared across a pack's
+      // queries and is set by the read that hit it, so a query read after the cut returns early
+      // with no rows and counts as truncated, not incomplete. `max_rows` is excluded by the `min`.
+      if (!unreadable && rows.length < Math.min(rowCount, state.max_rows) && !budget.exhausted) {
+        logger.warn(
+          `Live query ${state.action_id}: read ${rows.length} of ${Math.min(
+            rowCount,
+            state.max_rows
+          )} counted rows; the rest were not searchable in time`
+        );
+        unreadable = true;
+      }
     }
 
     results.push({
       query_id: spec.query_id,
       action_id: spec.action_id,
-      status,
+      status: unreadable ? statusForIncompleteRows(status) : status,
       agents: {
         total: state.agents_total,
         responded: counters.responded,

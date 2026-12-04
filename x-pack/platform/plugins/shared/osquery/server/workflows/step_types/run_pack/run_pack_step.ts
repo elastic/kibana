@@ -134,7 +134,13 @@ export const runPackStepDefinition = createPollServerStepDefinition({
       // One budget for all queries: the 8MB bound is on the whole step output.
       budget: { remainingBytes: OUTPUT_BUDGET_BYTES, exhausted: false },
     });
-    if (reading.type === 'pending') return { state: reading.state };
+    if (reading.type === 'pending') {
+      return {
+        state: reading.state,
+        ...(reading.nextPollDelayMs ? { nextPollDelayMs: reading.nextPollDelayMs } : {}),
+      };
+    }
+
     if (reading.type === 'failed') {
       return { output: failedOutput(reading.errorCode, state.action_id) };
     }
