@@ -52,7 +52,7 @@ describe('transformSourceOut', () => {
     });
   });
 
-  test('should only return known keys for metrics and mvt fields', () => {
+  test('should drop unknown keys from aggregation metrics and metric masks', () => {
     expect(
       transformSourceOut({
         type: SOURCE_TYPES.ES_GEO_GRID,
@@ -69,6 +69,9 @@ describe('transformSourceOut', () => {
       type: SOURCE_TYPES.ES_GEO_GRID,
       metrics: [{ type: 'max', field: 'bytes', mask: { operator: 'ABOVE', value: 1 } }],
     });
+  });
+
+  test('should drop client-only keys from MVT source fields', () => {
     expect(
       transformSourceOut({
         type: SOURCE_TYPES.MVT_SINGLE_LAYER,
@@ -82,11 +85,8 @@ describe('transformSourceOut', () => {
     });
   });
 
-  test.each([SOURCE_TYPES.ES_ML_ANOMALIES, SOURCE_TYPES.TABLE_SOURCE, SOURCE_TYPES.GEOJSON_FILE])(
-    'should pass %s source through unchanged',
-    (type) => {
-      const source = { type, someKey: 'value', nestedKey: { innerKey: 1 } };
-      expect(transformSourceOut(source)).toEqual(source);
-    }
-  );
+  test('should pass sources from source registry through unchanged', () => {
+    const source = { type: 'typeFromSourceRegistry', someKey: 'value', nestedKey: { innerKey: 1 } };
+    expect(transformSourceOut(source)).toEqual(source);
+  });
 });

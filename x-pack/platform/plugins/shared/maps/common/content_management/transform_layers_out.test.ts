@@ -78,18 +78,6 @@ describe('transformLayersOut', () => {
         },
       ]);
     });
-
-    test.each([SOURCE_TYPES.ES_ML_ANOMALIES, SOURCE_TYPES.TABLE_SOURCE, SOURCE_TYPES.GEOJSON_FILE])(
-      'should pass %s source through unchanged',
-      (type) => {
-        const sourceDescriptor = {
-          type,
-          someKey: 'value',
-          nestedKey: { innerKey: 1 },
-        };
-        expect(transformLayersOut([{ sourceDescriptor } as any])).toEqual([{ sourceDescriptor }]);
-      }
-    );
   });
 
   describe('joins', () => {
