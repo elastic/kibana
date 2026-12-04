@@ -898,14 +898,28 @@ describe('config validation', () => {
       ).toBe(url);
     });
 
-    test('rejects an http URL outside development mode', () => {
-      expect(() =>
-        configSchema.validate({ catalog: { url: 'http://catalog.test' } }, { dev: false })
-      ).toThrow(/expected URI with scheme \[https\]/);
+    test('accepts an https URL in development mode', () => {
+      const url = 'https://catalog.test';
+      expect(configSchema.validate({ catalog: { url } }, { dev: true }).catalog.url).toBe(url);
+    });
+
+    test.each(['http://catalog.test', 'https://catalog.test'])(
+      'rejects %s outside development mode',
+      (url) => {
+        expect(() => configSchema.validate({ catalog: { url } }, { dev: false })).toThrow(
+          "[catalog.url]: a value wasn't expected to be present"
+        );
+      }
+    );
+
+    test('is optional outside development mode', () => {
+      expect(configSchema.validate({}, { dev: false }).catalog.url).toBeUndefined();
     });
 
     test('rejects a value that is not a URL', () => {
-      expect(() => configSchema.validate({ catalog: { url: 'catalog' } })).toThrow(/catalog\.url/);
+      expect(() => configSchema.validate({ catalog: { url: 'catalog' } }, { dev: true })).toThrow(
+        /catalog\.url/
+      );
     });
   });
 
