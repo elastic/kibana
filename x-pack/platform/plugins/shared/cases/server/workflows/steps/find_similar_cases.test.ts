@@ -61,7 +61,6 @@ describe('findSimilarCasesStepDefinition', () => {
       per_page: 20,
       total: 10_000,
       total_relation: 'gte',
-      skipped_common_observables: 2,
     });
     const getCasesClient = jest.fn().mockResolvedValue({
       cases: { similar },
@@ -76,6 +75,5 @@ describe('findSimilarCasesStepDefinition', () => {
       total: 10_000,
       total_relation: 'gte',
     });
-    expect(result.output).not.toHaveProperty('skipped_common_observables');
   });
 });

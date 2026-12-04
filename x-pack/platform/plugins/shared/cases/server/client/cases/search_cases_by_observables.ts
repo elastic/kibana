@@ -35,8 +35,6 @@ interface CasesByObservableKeysScope {
   authorizationFilter?: AuthFilterHelpers;
 }
 
-export type CountCasesByObservableKeysArgs = CasesByObservableKeysScope;
-
 export interface SearchCasesByObservableKeysArgs extends CasesByObservableKeysScope {
   /** Most cases kept from `cases-observables` objects; defaults to the shared cap. */
   candidateCap?: number;
@@ -84,51 +82,6 @@ const getAuthorizationFilter = async (
   { authorization }: CasesClientArgs
 ): Promise<AuthFilterHelpers> =>
   givenAuthorizationFilter ?? authorization.getAuthorizationFilter(Operations.findCases);
-
-/**
- * For each observable key, in key order, how many cases of an owner, in the request's space and
- * readable by the user, hold it in either store. Two searches per 1,000 keys and no cap: each store
- * counts the cases holding each key, with no join between them.
- *
- * Adds skip a key a case already holds in either store, so the two counts add up. They run high
- * only when two adds of one key land at the same moment, or for a deleted case until its objects
- * are removed.
- */
-export const countCasesByObservableKeys = async (
-  {
-    keys,
-    owner,
-    excludeCaseId,
-    authorizationFilter: givenAuthorizationFilter,
-  }: CountCasesByObservableKeysArgs,
-  clientArgs: CasesClientArgs
-): Promise<number[]> => {
-  const {
-    services: { caseService, observableService },
-    spaceId,
-  } = clientArgs;
-
-  if (keys.length === 0) {
-    return [];
-  }
-
-  const authorizationFilter = await getAuthorizationFilter(givenAuthorizationFilter, clientArgs);
-
-  const [fieldCounts, typeCounts] = await Promise.all([
-    caseService.countCasesByObservableKeys({
-      namespaces: requestNamespaces(spaceId),
-      query: casesScopeQuery(owner, authorizationFilter.filter, excludeCaseId),
-      keys,
-    }),
-    observableService.getter.countCasesByKeys({
-      keys,
-      owners: getObservableValueOwners([owner], authorizationFilter.authorizedOwners),
-      excludeCaseId,
-    }),
-  ]);
-
-  return keys.map((_, index) => (fieldCounts[index] ?? 0) + (typeCounts[index] ?? 0));
-};
 
 /**
  * One sorted page of the cases of an owner, in the request's space and readable by the user, that

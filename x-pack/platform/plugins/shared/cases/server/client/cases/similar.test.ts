@@ -7,16 +7,11 @@
 
 import Boom from '@hapi/boom';
 import type { Case, Observable } from '../../../common/types/domain';
-import {
-  MAX_SIMILAR_OBSERVABLE_CASES,
-  MAX_SIMILAR_SOURCE_OBSERVABLES,
-  OBSERVABLE_TYPE_HOSTNAME,
-  OBSERVABLE_TYPE_IPV4,
-} from '../../../common/constants';
+import { OBSERVABLE_TYPE_HOSTNAME, OBSERVABLE_TYPE_IPV4 } from '../../../common/constants';
 import { mockCases } from '../../mocks';
 import { flattenCaseSavedObject } from '../../common/utils';
 import { createCasesClientMock, createCasesClientMockArgs } from '../mocks';
-import { selectSimilarKeys, similar } from './similar';
+import { similar } from './similar';
 
 const mockClientArgs = createCasesClientMockArgs();
 const mockCasesClient = createCasesClientMock();
@@ -53,12 +48,6 @@ const setSourceObservables = (fieldObservables: Observable[]) =>
     attributes: { ...mockCases[0].attributes, observables: fieldObservables },
   });
 
-/** Counts each key in the case field and in `cases-observables` objects. */
-const setCounts = (fieldCounts: number[], typeCounts: number[] = fieldCounts.map(() => 0)) => {
-  caseService.countCasesByObservableKeys.mockResolvedValue(fieldCounts);
-  observableService.getter.countCasesByKeys.mockResolvedValue(typeCounts);
-};
-
 const runSimilar = (params = { page: 1, perPage: 10 }) =>
   similar(SOURCE_CASE_ID, params, mockClientArgs, mockCasesClient);
 
@@ -68,7 +57,6 @@ describe('similar', () => {
     licensingService.isAtLeastPlatinum.mockResolvedValue(true);
     setSourceObservables([observable(ipv4Key)]);
     observableService.getter.getKeysForCase.mockResolvedValue([]);
-    setCounts([1]);
     observableService.getter.findCasesByKeys.mockResolvedValue({ cases: [], capped: false });
     observableService.getter.getMatchesForCases.mockResolvedValue(new Map());
     observableService.getter.getPreviews.mockResolvedValue(new Map());
@@ -76,22 +64,12 @@ describe('similar', () => {
     attachmentService.getter.getCaseAttatchmentStats.mockResolvedValue(new Map());
   });
 
-  it('matches the source observables of both stores, each counted first', async () => {
+  it('matches every source observable of both stores, once each', async () => {
     observableService.getter.getKeysForCase.mockResolvedValue([hostKey, ipv4Key]);
-    setCounts([1, 0], [0, 2]);
 
     await runSimilar();
 
     expect(observableService.getter.getKeysForCase).toHaveBeenCalledWith(SOURCE_CASE_ID);
-    expect(caseService.countCasesByObservableKeys).toHaveBeenCalledWith(
-      expect.objectContaining({ keys: [ipv4Key, hostKey] })
-    );
-    expect(observableService.getter.countCasesByKeys).toHaveBeenCalledWith({
-      keys: [ipv4Key, hostKey],
-      owners: ['securitySolution'],
-      excludeCaseId: SOURCE_CASE_ID,
-    });
-    // The rarest first: the IP is held by 1 other case, the host by 2.
     expect(observableService.getter.findCasesByKeys).toHaveBeenCalledWith({
       keys: [ipv4Key, hostKey],
       owners: ['securitySolution'],
@@ -102,6 +80,21 @@ describe('similar', () => {
       expect.objectContaining({
         caseOptions: { sortField: 'created_at', sortOrder: 'asc', page: 1, perPage: 10 },
       })
+    );
+  });
+
+  it('matches on more than 1,000 source observables', async () => {
+    const keys = Array.from({ length: 1_001 }, (_, index) => ({
+      typeKey: IPV4,
+      value: `10.0.${Math.floor(index / 256)}.${index % 256}`,
+    }));
+    setSourceObservables([]);
+    observableService.getter.getKeysForCase.mockResolvedValue(keys);
+
+    await runSimilar();
+
+    expect(observableService.getter.findCasesByKeys).toHaveBeenCalledWith(
+      expect.objectContaining({ keys })
     );
   });
 
@@ -136,28 +129,8 @@ describe('similar', () => {
       per_page: 10,
       total: 0,
       total_relation: 'eq',
-      skipped_common_observables: 0,
     });
-    expect(caseService.countCasesByObservableKeys).not.toHaveBeenCalled();
-    expect(caseService.searchCasesPage).not.toHaveBeenCalled();
-  });
-
-  it('reports the common observables it skipped, and searches nothing when every one is', async () => {
-    setCounts([MAX_SIMILAR_OBSERVABLE_CASES], [1]);
-
-    await expect(runSimilar()).resolves.toMatchObject({
-      cases: [],
-      total: 0,
-      total_relation: 'eq',
-      skipped_common_observables: 1,
-    });
-    expect(caseService.searchCasesPage).not.toHaveBeenCalled();
-  });
-
-  it('searches nothing when no other case holds a source observable', async () => {
-    setCounts([0]);
-
-    await expect(runSimilar()).resolves.toMatchObject({ skipped_common_observables: 0 });
+    expect(observableService.getter.findCasesByKeys).not.toHaveBeenCalled();
     expect(caseService.searchCasesPage).not.toHaveBeenCalled();
   });
 
@@ -171,7 +144,6 @@ describe('similar', () => {
     await expect(runSimilar()).resolves.toMatchObject({
       total: 10_000,
       total_relation: 'gte',
-      skipped_common_observables: 0,
     });
   });
 
@@ -180,7 +152,6 @@ describe('similar', () => {
 
     beforeEach(() => {
       observableService.getter.getKeysForCase.mockResolvedValue([hostKey]);
-      setCounts([1, 1]);
       caseService.searchCasesPage.mockResolvedValue({
         cases: [
           withFieldObservables(1, [observable(ipv4Key, 'field-ip'), observable(otherKey)]),
@@ -223,7 +194,6 @@ describe('similar', () => {
         per_page: 10,
         total: 2,
         total_relation: 'eq',
-        skipped_common_observables: 0,
       });
     });
 
@@ -239,20 +209,6 @@ describe('similar', () => {
         ipv4Key.value,
         hostKey.value,
       ]);
-    });
-
-    it('lists the common observables a case shares, though it was not matched on them', async () => {
-      setCounts([MAX_SIMILAR_OBSERVABLE_CASES + 1, 1]);
-
-      const res = await runSimilar();
-
-      expect(observableService.getter.findCasesByKeys).toHaveBeenCalledWith(
-        expect.objectContaining({ keys: [hostKey] })
-      );
-      expect(res.cases[0].similarities.observables).toEqual([
-        { ...ipv4Key, typeLabel: OBSERVABLE_TYPE_IPV4.label },
-      ]);
-      expect(res.skipped_common_observables).toBe(1);
     });
 
     it("fills each case's observables and total from both stores", async () => {
@@ -320,37 +276,5 @@ describe('similar', () => {
         'In order to use the similar cases feature, you must be subscribed to an Elastic Platinum license'
       )
     );
-  });
-});
-
-describe('selectSimilarKeys', () => {
-  const key = (value: string) => ({ typeKey: IPV4, value });
-
-  it('drops keys no other case holds and common keys, rarest first', () => {
-    expect(
-      selectSimilarKeys(
-        [key('a'), key('b'), key('c'), key('d')],
-        [3, 0, MAX_SIMILAR_OBSERVABLE_CASES + 1, 1]
-      )
-    ).toEqual({ matchKeys: [key('d'), key('a')], skippedCommon: 1 });
-  });
-
-  it('keeps a key exactly at the common-value threshold', () => {
-    expect(selectSimilarKeys([key('a')], [MAX_SIMILAR_OBSERVABLE_CASES])).toEqual({
-      matchKeys: [key('a')],
-      skippedCommon: 0,
-    });
-  });
-
-  it('matches at most the limit of source observables, the rarest', () => {
-    const keys = Array.from({ length: MAX_SIMILAR_SOURCE_OBSERVABLES + 1 }, (_, index) =>
-      key(`${index}`)
-    );
-    const counts = keys.map((_, index) => (index === 0 ? 5 : 1));
-
-    const { matchKeys } = selectSimilarKeys(keys, counts);
-
-    expect(matchKeys).toHaveLength(MAX_SIMILAR_SOURCE_OBSERVABLES);
-    expect(matchKeys).not.toContainEqual(key('0'));
   });
 });
