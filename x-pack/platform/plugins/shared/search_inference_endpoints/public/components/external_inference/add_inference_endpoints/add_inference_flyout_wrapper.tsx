@@ -9,9 +9,9 @@ import React, { useCallback } from 'react';
 
 import InferenceFlyoutWrapper from '@kbn/inference-endpoint-ui-common';
 import { ServiceProviderKeys } from '@kbn/inference-endpoint-ui-common';
-import { useKibana } from '../../hooks/use_kibana';
-import { useUsageTracker } from '../../contexts/usage_tracker_context';
-import { EventType } from '../../analytics/constants';
+import { useKibana } from '../../../hooks/use_kibana';
+import { useUsageTracker } from '../../../contexts/usage_tracker_context';
+import { EventType } from '../../../analytics/constants';
 
 const EXCLUDED_PROVIDERS = [ServiceProviderKeys.elasticsearch, ServiceProviderKeys.elastic];
 

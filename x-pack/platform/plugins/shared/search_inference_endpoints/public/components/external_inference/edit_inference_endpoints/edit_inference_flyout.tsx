@@ -10,10 +10,10 @@ import React, { useCallback } from 'react';
 import type { InferenceEndpoint } from '@kbn/inference-endpoint-ui-common';
 import { flattenObject } from '@kbn/object-utils';
 import type { InferenceInferenceEndpointInfo } from '@elastic/elasticsearch/lib/api/types';
-import { useKibana } from '../../hooks/use_kibana';
-import { useQueryInferenceEndpoints } from '../../hooks/use_inference_endpoints';
-import { useUsageTracker } from '../../contexts/usage_tracker_context';
-import { EventType } from '../../analytics/constants';
+import { useKibana } from '../../../hooks/use_kibana';
+import { useQueryInferenceEndpoints } from '../../../hooks/use_inference_endpoints';
+import { useUsageTracker } from '../../../contexts/usage_tracker_context';
+import { EventType } from '../../../analytics/constants';
 
 interface EditInterfaceFlyoutProps {
   onFlyoutClose: () => void;

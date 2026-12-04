@@ -19,11 +19,11 @@ import { InferenceEndpoints } from './inference_endpoints';
 
 const mockRefetch = jest.fn();
 
-jest.mock('../hooks/use_inference_endpoints', () => ({
+jest.mock('../../hooks/use_inference_endpoints', () => ({
   useQueryInferenceEndpoints: jest.fn(),
 }));
 
-jest.mock('../hooks/use_delete_endpoint', () => ({
+jest.mock('../../hooks/use_delete_endpoint', () => ({
   useDeleteEndpoint: () => ({
     mutate: jest.fn().mockImplementation(() => Promise.resolve()),
   }),
@@ -50,7 +50,7 @@ jest.mock('@kbn/kibana-react-plugin/public', () => {
 
 const mockUseKibana = jest.requireMock('@kbn/kibana-react-plugin/public').useKibana as jest.Mock;
 
-const { useQueryInferenceEndpoints } = jest.requireMock('../hooks/use_inference_endpoints');
+const { useQueryInferenceEndpoints } = jest.requireMock('../../hooks/use_inference_endpoints');
 
 const mixedEndpoints: InferenceAPIConfigResponse[] = [
   {
