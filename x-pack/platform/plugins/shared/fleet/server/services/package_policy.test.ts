@@ -86,6 +86,7 @@ import {
   _validateRestrictedFieldsNotModifiedOrThrow,
   _normalizePackagePolicyKuery,
   _getAssetForTemplatePath,
+  withYamlSecretVarTypes,
 } from './package_policy';
 import { appContextService } from '.';
 
@@ -15655,6 +15656,40 @@ describe('Package policy service', () => {
     });
   });
 
+  describe('getSpacesForPoliciesUsingOutput', () => {
+    function startWith(savedObjects: any[], total = savedObjects.length) {
+      const soClient = createSavedObjectClientMock();
+      soClient.find.mockResolvedValue({ saved_objects: savedObjects, total } as any);
+      appContextService.start(
+        createAppContextStartContractMock(undefined, false, {
+          internal: soClient,
+          withoutSpaceExtensions: soClient,
+        })
+      );
+    }
+
+    it('collects the namespaces of space-aware package policies', async () => {
+      startWith([
+        { id: 'p1', namespaces: ['default'] },
+        { id: 'p2', namespaces: ['space-a'] },
+      ]);
+
+      const { spaceIds } =
+        await packagePolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
+
+      expect(spaceIds).toEqual(new Set(['default', 'space-a']));
+    });
+
+    it('reports truncation when more policies match than were returned', async () => {
+      startWith([{ id: 'p1', namespaces: ['default'] }], 2);
+
+      const { truncated } =
+        await packagePolicyService.getSpacesForPoliciesUsingOutput('output-id-123');
+
+      expect(truncated).toBe(true);
+    });
+  });
+
   describe('Package policy rollback', () => {
     const mockSoClient = createSavedObjectClientMock();
     const id = 'test-package-policy';
@@ -17692,6 +17727,64 @@ describe('Package policy service agent version guard', () => {
           .filter(({ error }) => error === agentQueryError)
           .map(({ packagePolicy }) => packagePolicy.id)
       ).toEqual(['with-condition']);
+    });
+  });
+
+  describe('withYamlSecretVarTypes', () => {
+    it('restores type yaml only for omitted-type secret refs defined as yaml secrets in the manifest', () => {
+      const yamlRef = {
+        isSecretRef: true,
+        ids: ['s-1'],
+        yaml: '{"Authorization":"$co.elastic.secret{s-1}"}',
+      };
+      const result = withYamlSecretVarTypes(
+        {
+          headers: { value: yamlRef },
+          plain_yaml: { value: yamlRef },
+          text_secret: { value: yamlRef },
+          explicit_text: { type: 'text', value: yamlRef },
+        },
+        [
+          { name: 'headers', type: 'yaml', secret: true } as RegistryVarsEntry,
+          { name: 'plain_yaml', type: 'yaml', secret: false } as RegistryVarsEntry,
+          { name: 'text_secret', type: 'text', secret: true } as RegistryVarsEntry,
+          { name: 'explicit_text', type: 'yaml', secret: true } as RegistryVarsEntry,
+        ]
+      );
+
+      expect(result.headers.type).toBe('yaml');
+      expect(result.plain_yaml.type).toBeUndefined();
+      expect(result.text_secret.type).toBeUndefined();
+      expect(result.explicit_text.type).toBe('text');
+    });
+
+    it('respects stream > input > package precedence when variable names collide across scopes', () => {
+      const yamlRef = {
+        isSecretRef: true,
+        ids: ['s-1'],
+        yaml: 'Authorization: "$co.elastic.secret{s-1}"\n',
+      };
+      const result = withYamlSecretVarTypes(
+        {
+          pkg_yaml_stream_text: { value: yamlRef },
+          pkg_text_stream_yaml: { value: yamlRef },
+          truthy_non_bool: { value: { isSecretRef: 1, ids: ['s-1'], yaml: yamlRef.yaml } },
+        },
+        [
+          { name: 'pkg_yaml_stream_text', type: 'yaml', secret: true } as RegistryVarsEntry,
+          { name: 'pkg_text_stream_yaml', type: 'text', secret: true } as RegistryVarsEntry,
+          { name: 'truthy_non_bool', type: 'yaml', secret: true } as RegistryVarsEntry,
+        ],
+        undefined,
+        [
+          { name: 'pkg_yaml_stream_text', type: 'text', secret: true } as RegistryVarsEntry,
+          { name: 'pkg_text_stream_yaml', type: 'yaml', secret: true } as RegistryVarsEntry,
+        ]
+      );
+
+      expect(result.pkg_yaml_stream_text.type).toBeUndefined();
+      expect(result.pkg_text_stream_yaml.type).toBe('yaml');
+      expect(result.truthy_non_bool.type).toBeUndefined();
     });
   });
 });
