@@ -7,7 +7,9 @@
 
 import { createPublicStepDefinition } from '@kbn/workflows-extensions/public';
 import { classifyDetectionsStepCommonDefinition } from '../../../common/workflows/steps/classify_detections';
+import { significantEventsIcon } from './significant_events_icon';
 
 export const classifyDetectionsPublicStepDefinition = createPublicStepDefinition({
   ...classifyDetectionsStepCommonDefinition,
+  icon: significantEventsIcon,
 });

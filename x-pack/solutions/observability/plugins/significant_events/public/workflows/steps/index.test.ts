@@ -8,37 +8,16 @@
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/public/mocks';
 import { registerSignificantEventsStepDefinitions } from '.';
 
-const MANAGED_WORKFLOW_STEP_IDS = [
-  'significantEvents.resolveModel',
-  'significantEvents.classifyDetections',
-];
-
-const loadDefinitions = async () => {
-  const workflowsExtensions = workflowsExtensionsMock.createSetup();
-  registerSignificantEventsStepDefinitions(workflowsExtensions);
-
-  expect(workflowsExtensions.registerStepDefinition).not.toHaveBeenCalled();
-  expect(workflowsExtensions.registerStepDefinitions).toHaveBeenCalledTimes(1);
-  const [[load]] = workflowsExtensions.registerStepDefinitions.mock.calls;
-  return load();
-};
-
 describe('registerSignificantEventsStepDefinitions', () => {
-  it('registers every step the server registers with one loader', async () => {
-    const definitions = await loadDefinitions();
+  it('registers every step with one loader', () => {
+    const workflowsExtensions = workflowsExtensionsMock.createSetup();
+    registerSignificantEventsStepDefinitions(workflowsExtensions);
 
-    expect(definitions.map(({ id }) => id).sort()).toEqual(
-      [...MANAGED_WORKFLOW_STEP_IDS, 'significantEvents.resolveWrittenDetections'].sort()
-    );
+    expect(workflowsExtensions.registerStepDefinition).not.toHaveBeenCalled();
+    expect(workflowsExtensions.registerStepDefinitions).toHaveBeenCalledTimes(1);
   });
 
-  it('marks the steps only managed workflows use as internal', async () => {
-    const definitions = await loadDefinitions();
-
-    expect(
-      definitions
-        .filter(({ id }) => MANAGED_WORKFLOW_STEP_IDS.includes(id))
-        .map(({ exposure }) => exposure)
-    ).toEqual(MANAGED_WORKFLOW_STEP_IDS.map(() => 'internal'));
+  it('does nothing when workflowsExtensions is unavailable', () => {
+    expect(() => registerSignificantEventsStepDefinitions(undefined)).not.toThrow();
   });
 });

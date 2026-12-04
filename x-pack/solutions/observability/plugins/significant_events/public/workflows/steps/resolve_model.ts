@@ -7,7 +7,9 @@
 
 import { createPublicStepDefinition } from '@kbn/workflows-extensions/public';
 import { resolveModelStepCommonDefinition } from '../../../common/workflows/steps/resolve_model';
+import { significantEventsIcon } from './significant_events_icon';
 
 export const resolveModelPublicStepDefinition = createPublicStepDefinition({
   ...resolveModelStepCommonDefinition,
+  icon: significantEventsIcon,
 });
