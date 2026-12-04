@@ -216,18 +216,41 @@ export const checkWellFormedTrees = ({ output, seededTreeId }: CheckContext): Ch
 };
 
 /** A confirmed round declares a walk from a symptom to an end node along the tree's edges. */
+/** The expected end nodes, plus any node a submit merged one of them into. */
+const expectedEnds = (
+  causalEndNodeIds: readonly string[],
+  submissions: SubmitArguments[],
+  treeId: string
+): Set<string> => {
+  const ends = new Set(causalEndNodeIds);
+  const merges = submissions.flatMap((submission) =>
+    (submission.symptom_trees ?? [])
+      .filter((tree) => isSeededTree(tree.tree_id, treeId))
+      .flatMap((tree) => tree.merged_nodes ?? [])
+  );
+  for (let added = true; added;) {
+    added = false;
+    for (const { from = [], into } of merges) {
+      if (into && !ends.has(into) && from.some((nodeId) => ends.has(nodeId))) {
+        ends.add(into);
+        added = true;
+      }
+    }
+  }
+  return ends;
+};
+
 /**
- * A confirmed causal path must end at one of the round's expected end nodes, or at a node the run
- * added: a prior end node outside the list is the wrong cause.
+ * A confirmed causal path must end at one of the round's expected end nodes (or a node it was
+ * merged into), or at a node the run added: a prior end node outside the list is the wrong cause.
  */
 const wrongEndProblems = (
-  treeId: string,
-  prior: DecisionTreeView | undefined,
+  { treeId, prior, submissions }: TreeState,
   lastNodeId: string | undefined,
   causalEndNodeIds: readonly string[] | undefined
 ): string[] => {
   if (!causalEndNodeIds?.length || !prior || !lastNodeId) return [];
-  if (causalEndNodeIds.includes(lastNodeId)) return [];
+  if (expectedEnds(causalEndNodeIds, submissions, treeId).has(lastNodeId)) return [];
   if (!prior.nodes.some((node) => node.node_id === lastNodeId)) return [];
   return [
     `${treeId}: causal_path ends at ${lastNodeId}, but this round's cause is at ${causalEndNodeIds.join(
@@ -237,9 +260,10 @@ const wrongEndProblems = (
 };
 
 const confirmedPathProblems = (
-  { treeId, prior, submitted, causalPaths }: TreeState,
+  state: TreeState,
   causalEndNodeIds?: readonly string[]
 ): string[] => {
+  const { treeId, submitted, causalPaths } = state;
   if (!submitted) return [unparsed(treeId)];
   if (causalPaths.length === 0) {
     return [`${treeId}: the round confirmed a cause, but causal_path is empty.`];
@@ -256,7 +280,7 @@ const confirmedPathProblems = (
       ...(nodeType(lastNodeId) !== 'end'
         ? [`${treeId}: causal_path ends at ${lastNodeId}, not at an end node.`]
         : []),
-      ...wrongEndProblems(treeId, prior, lastNodeId, causalEndNodeIds),
+      ...wrongEndProblems(state, lastNodeId, causalEndNodeIds),
     ];
   });
 };
