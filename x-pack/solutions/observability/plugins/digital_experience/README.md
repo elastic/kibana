@@ -105,16 +105,21 @@ on serverless and stateful.
   header, as the Session page does: the title, a badge per platform the application reported on,
   Share, the Overview tab, and **Open in Discover**, which opens the application's
   mobile events with the URL's filters, newest first, built in the browser from the URL
-  (`use_mobile_discover_href.ts`, `common/mobile/discover.ts`). It fetches the KPIs
+  (`use_mobile_discover_href.ts`, `common/mobile/discover.ts`); a crash is on the release and OS
+  version filters by the ones in its EDOT iOS report, as the KPIs count it. It fetches the KPIs
   (`use_mobile_kpis.ts`) for the header's badges and the Overview, and remounts per application, so
   none shows another's badges, options or KPIs while loading. Any other tab's URL is replaced by
   the Overview's.
 - **Mobile Overview:** the toolbar of every application tab (`ApplicationTabToolbar`), with the
-  environment, OS (`osName`, the `os.name` values in the time range, e.g. `iPadOS`) and release
-  filters as `FacetFilter`s, each option with its sessions as the Sessions list's facets, and the
-  date picker pinned to the right. A picked value fits its capped button (`12em`), so picking one
-  never moves the page. The filters are in the URL, so a reload or a shared link keeps them; the
-  router drops a value longer than the KPI route accepts (`common/filter_lengths.ts`). Below, the
+  environment, and the **OS** (the `os.name` values, e.g. `iPadOS`), **OS version**, **Release** and
+  **Network** filters as `MultiFacetFilter`s, each value included or excluded, with its sessions in
+  the time range and the other filters, but not its own. What they select shows as pills below the
+  toolbar. The filters fill the row up to the date picker, and all of it when they do not fit beside
+  it, the date picker then at the end of the row below: their labels are never truncated. The
+  filters are in the URL (`mobileFilters`, Kibana filters as rison, as the Overview's), so a reload
+  or a shared link keeps them, and a link with the `osName` and `release` params it replaces is
+  moved into it; the router drops a value longer than the KPI route accepts
+  (`common/filter_lengths.ts`). Below, the
   **Health summary**: its title, a **Compare to the previous period** toggle (`compare=true` in the
   URL, so a reload or Share keeps it) and the KPI tiles in two rows of four (sessions, users, crash
   rate, crash-free sessions, crash-free users, error rate, average cold start, average warm start;
@@ -132,14 +137,15 @@ on serverless and stateful.
   can't read every OTel index, as the counts may then miss data. Without mobile data it links to
   the EDOT Android and iOS setup docs, unless the user can't read every OTel index: then it says
   nothing matched in the indices they can read and asks them to check their access, on this page
-  and on the list's Mobile tab. With a filter set (environment, OS or release) and full access, it
-  says no data matches the filters instead of linking to the setup docs. Both prompts then offer
-  **Clear filters**, which removes the three filters in one history entry, and the list keeps its
-  "Show all environments" action.
+  and on the list's Mobile tab. With a filter set (the environment or any of the four) and full
+  access, it says no data matches the filters instead of linking to the setup docs. Both prompts
+  then offer **Clear filters**, which removes every filter in one history entry, and the list keeps
+  its "Show all environments" action.
 - **Route:** `GET /internal/digital_experience/mobile_applications/{serviceName}/kpis`, with an
-  optional `osName` and `release`. It also lists, for the pickers, the OS names (whatever the OS
-  and release filters) and releases (on the selected OS), each with its sessions, and the
-  platforms and environments.
+  optional `filters` (the `mobileFilters` param). It also lists, for the pickers, the OS names, OS
+  versions, releases and connection types, each with its sessions in the other filters, and the
+  environments with the header's platforms, the application's in every environment whatever the
+  filters, in one query.
 - **Release health** (`mobile_overview/release_health/`), below the KPI tiles and only when it
   shows: a table of sessions, users, crash rate, error rate (exceptions per session, as the KPI
   tile) and freeze rate (see **Stability**) per release, the crash and error rates by release over time side by side, the release
@@ -186,9 +192,11 @@ on serverless and stateful.
   false)` from `common/mobile/crash_time.ts`, matching the Crashes tab and session summaries).
   Queries read the crashes sent up to 24 hours past the range (`CRASH_DELAY_MS`, a Query DSL
   filter in `mobileTimeFilter`, so no other late document is read), date crashes at `CRASH_TIME`,
-  and attribute EDOT iOS PLCrashReporter reports to the `Version:` in the report
-  (`reportRelease()`) before grouping or filtering by release, so delayed reports land in the
-  period and release that crashed rather than the relaunch that sent them. The KPIs, crash rate
+  and attribute EDOT iOS PLCrashReporter reports to the `Version:` and `OS Version:` in the report
+  (`reportRelease()`, `reportOsVersion()`) before grouping or filtering by release or OS version,
+  so delayed reports land in the period, release and OS that crashed rather than the relaunch that
+  sent them. A crash keeps the connection of the launch that sent it, which the Network filter's
+  note says. The KPIs, crash rate
   and release health queries and the applications list do (`withCrashEventsInRange`), the latest
   release and the 30-day release-marker lookback included. A report without a `Version:` counts on
   its resource's release in the rates, but on no release for the latest release and the lookback

@@ -22,6 +22,7 @@ import {
   MOBILE_APPS,
   TIMESTAMP,
 } from '../../common/fixtures/mobile_data';
+import { mobileFilters } from '../../common/fixtures/mobile_filters';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { findMobileApplication, testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -143,19 +144,59 @@ apiTest.describe(
           { key: 'iOS', count: 1 },
           { key: 'iPadOS', count: 1 },
         ]);
+        // Each OS version, by its OS name and major, and each connection, with its sessions.
+        expect([...all.osVersions].sort((a, b) => a.key.localeCompare(b.key))).toStrictEqual([
+          { key: 'Android 14', count: 1 },
+          { key: 'Android 15', count: 1 },
+          { key: 'iOS 18', count: 1 },
+          { key: 'iPadOS 17', count: 1 },
+        ]);
+        expect(all.networkTypes).toStrictEqual([
+          { key: 'wifi', count: 3 },
+          { key: 'cell', count: 1 },
+        ]);
         // The OS filter narrows the KPIs, not the OS names.
-        const android = await getKpis({ osName: 'Android' });
+        const android = await getKpis({ filters: mobileFilters({ os: ['Android'] }) });
         expect(android).toMatchObject({
           sessions: { value: 2 },
           users: { value: 1 },
           errorRate: { value: 0.5 },
         });
         expect(android.osNames).toHaveLength(3);
-        // The releases, and their sessions, are those of the OS.
+        // The other pickers, and their sessions, are those of the OS.
         expect(android.releases).toStrictEqual([{ key: '1.0.0', count: 2 }]);
-        expect((await getKpis({ osName: 'iPadOS' })).sessions.value).toBe(1);
-        expect((await getKpis({ release: '1.0.0' })).sessions.value).toBe(4);
-        expect((await getKpis({ release: '9.9.9' })).hasData).toBe(false);
+        expect(android.osVersions.map(({ key }) => key).sort()).toStrictEqual([
+          'Android 14',
+          'Android 15',
+        ]);
+        expect(android.networkTypes.map(({ key }) => key).sort()).toStrictEqual(['cell', 'wifi']);
+        expect((await getKpis({ filters: mobileFilters({ os: ['iPadOS'] }) })).sessions.value).toBe(
+          1
+        );
+        // Several values of a filter, and an excluded one.
+        expect(
+          (await getKpis({ filters: mobileFilters({ os: ['iOS', 'iPadOS'] }) })).sessions.value
+        ).toBe(2);
+        expect(
+          (await getKpis({ filters: mobileFilters({}, { os: ['Android'] }) })).sessions.value
+        ).toBe(2);
+        expect(
+          (await getKpis({ filters: mobileFilters({ osVersion: ['Android 14'] }) })).errorRate.value
+        ).toBe(1);
+        const cell = await getKpis({ filters: mobileFilters({ network: ['cell'] }) });
+        expect(cell).toMatchObject({ sessions: { value: 1 }, errorRate: { value: 0 } });
+        // The network picker keeps every connection while one is picked.
+        expect(cell.networkTypes).toHaveLength(2);
+        expect(
+          (await getKpis({ filters: mobileFilters({ release: ['1.0.0'] }) })).sessions.value
+        ).toBe(4);
+        expect((await getKpis({ filters: mobileFilters({ release: ['9.9.9'] }) })).hasData).toBe(
+          false
+        );
+        // The header's platforms are the application's, whatever the filters.
+        expect(
+          (await getKpis({ filters: mobileFilters({ os: ['iPadOS'] }) })).platforms
+        ).toStrictEqual(['android', 'ios']);
       }
     );
 
@@ -246,14 +287,25 @@ apiTest.describe(
           crashFreeUsers: { value: 0, previous: 0, delta: 0 },
         });
         // Sent by 8.5.0 after updating, but attributed to 8.4.0 from the PLCrashReporter header.
-        expect(await getIosKpis({ release: IOS_CRASHED_RELEASE })).toMatchObject({
+        expect(
+          await getIosKpis({ filters: mobileFilters({ release: [IOS_CRASHED_RELEASE] }) })
+        ).toMatchObject({
+          hasData: true,
+          sessions: { value: 1 },
+          crashRate: { value: 1 },
+          crashFreeSessions: { value: 0 },
+        });
+        // And to the OS that crashed, from its `OS Version:` line.
+        expect(
+          await getIosKpis({ filters: mobileFilters({ osVersion: ['iOS 16'] }) })
+        ).toMatchObject({
           hasData: true,
           sessions: { value: 1 },
           crashRate: { value: 1 },
           crashFreeSessions: { value: 0 },
         });
         // Both 8.5.0 users crashed: device 2 in its sessionless crash, which counts no session.
-        expect(await getIosKpis({ release: '8.5.0' })).toMatchObject({
+        expect(await getIosKpis({ filters: mobileFilters({ release: ['8.5.0'] }) })).toMatchObject({
           sessions: { value: 2 },
           users: { value: 2 },
           crashRate: { value: 0.5 },
@@ -264,7 +316,9 @@ apiTest.describe(
         // The crash sent at 13:20 is in the bucket it happened in, on the release that crashed;
         // one session is below the bucket floor for a rate.
         const seriesResponse = await apiClient.get(
-          mobileCrashRatePath(CRASH_APPS.ios, { release: IOS_CRASHED_RELEASE }),
+          mobileCrashRatePath(CRASH_APPS.ios, {
+            filters: mobileFilters({ release: [IOS_CRASHED_RELEASE] }),
+          }),
           { headers: { ...COMMON_HEADERS, ...cookieHeader }, responseType: 'json' }
         );
         expect(seriesResponse).toHaveStatusCode(200);

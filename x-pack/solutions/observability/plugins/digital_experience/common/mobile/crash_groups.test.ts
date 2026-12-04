@@ -26,8 +26,11 @@ const END = Date.parse('2021-01-18T13:00:00.000Z');
 describe('crashEvents', () => {
   const { query, params } = crashEvents({
     serviceName: 'ride-ios',
-    osName: 'iOS',
-    release: '8.5.0',
+    filters: {
+      os: [{ value: 'iOS', exclude: false }],
+      release: [{ value: '8.5.0', exclude: false }],
+      osVersion: [{ value: 'iOS 17', exclude: true }],
+    },
     start: START,
     end: END,
   }).toRequest();
@@ -69,18 +72,26 @@ describe('crashEvents', () => {
     );
     expect(params).toEqual([
       { service_name: 'ride-ios' },
-      { os_name: 'iOS' },
       { crash_start: '2021-01-18T12:00:00.000Z' },
       { crash_end: '2021-01-18T13:00:00.000Z' },
-      { release: '8.5.0' },
     ]);
   });
 
   it("filters by the release that crashed, and reads the OS that crashed: an iOS report's own, else the resource's", () => {
     expect(query).toContain(
-      '| EVAL crash_release = CASE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*", REPLACE(`attributes.exception.stacktrace`, "(?s)^(?:.*?\\\\nVersion: +(\\\\S+))?.*$", "$1"), NULL), crash_os_version = CASE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*", REPLACE(`attributes.exception.stacktrace`, "(?s)^(?:.*?\\\\nOS Version: +[^0-9\\\\n]*([0-9][0-9.]*).*|.*)$", "$1"), NULL) | EVAL crash_release = COALESCE(CASE(crash_release != "", crash_release, NULL), CASE(`service.version` != "", `service.version`, NULL)), crash_os_version = COALESCE(CASE(crash_os_version != "", crash_os_version, NULL), CASE(`resource.attributes.os.version` != "", `resource.attributes.os.version`, NULL)) | WHERE crash_release == ?release'
+      '| EVAL crash_release = CASE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*", REPLACE(`attributes.exception.stacktrace`, "(?s)^(?:.*?\\\\nVersion: +(\\\\S+))?.*$", "$1"), NULL), crash_os_version = CASE(`attributes.exception.stacktrace` LIKE "Incident Identifier:*", REPLACE(`attributes.exception.stacktrace`, "(?s)^(?:.*?\\\\nOS Version: +[^0-9\\\\n]*([0-9][0-9.]*).*|.*)$", "$1"), NULL) | EVAL crash_release = COALESCE(CASE(crash_release != "", crash_release, NULL), CASE(`service.version` != "", `service.version`, NULL)), crash_os_version = COALESCE(CASE(crash_os_version != "", crash_os_version, NULL), CASE(`resource.attributes.os.version` != "", `resource.attributes.os.version`, NULL)) |'
     );
-    expect(query).not.toContain('WHERE `service.version` ==');
+    expect(query).toContain('| WHERE crash_release IN ("8.5.0")');
+    expect(query).not.toContain('`service.version` IN');
+    // The OS name is the resource's, which every crash carries.
+    expect(query).toContain('| WHERE `resource.attributes.os.name` IN ("iOS")');
+  });
+
+  it('filters by the OS version that crashed, its name and major', () => {
+    expect(query).toContain(
+      '| WHERE CASE(crash_os_version IS NULL OR crash_os_version == "", NULL, CONCAT(`resource.attributes.os.name`, " ", MV_FIRST(SPLIT(crash_os_version, ".")))) IS NULL OR NOT (CASE('
+    );
+    expect(query).not.toContain('MV_FIRST(SPLIT(`resource.attributes.os.version`');
   });
 
   it('lets the timestamp filter reach a day past the range, for crashes sent on the next launch', () => {
@@ -91,7 +102,12 @@ describe('crashEvents', () => {
     'reads the freezes when asked, dated when they were sent, as none is sent late (includeSentLate: %s)',
     (includeSentLate) => {
       const freezes = crashEvents(
-        { serviceName: 'ride-ios', release: '8.5.0', start: START, end: END },
+        {
+          serviceName: 'ride-ios',
+          filters: { release: [{ value: '8.5.0', exclude: false }] },
+          start: START,
+          end: END,
+        },
         { kind: 'freezes', includeSentLate }
       ).print('basic');
 
@@ -102,7 +118,7 @@ describe('crashEvents', () => {
       expect(freezes).not.toContain('event_name IN');
       expect(freezes).not.toContain('observed_timestamp');
       // Filtered by release as the crashes are
-      expect(freezes).toContain('WHERE crash_release == ?release');
+      expect(freezes).toContain('WHERE crash_release IN ("8.5.0")');
     }
   );
 });

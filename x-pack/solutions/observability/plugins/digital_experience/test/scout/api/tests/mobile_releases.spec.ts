@@ -22,6 +22,7 @@ import {
   TAIL_OTHER_SESSIONS,
   TIMESTAMP,
 } from '../../common/fixtures/mobile_data';
+import { mobileFilters } from '../../common/fixtures/mobile_filters';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -248,6 +249,30 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
   );
 
   apiTest(
+    'answers a row per included release, out of the top 5, with no Other row',
+    async ({ apiClient, samlAuth }) => {
+      const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
+
+      const response = await apiClient.get(
+        mobileReleasesPath(MOBILE_APPS.android, {
+          filters: mobileFilters({ release: ['2.9.0', '2.10.0'] }),
+        }),
+        { headers: { ...COMMON_HEADERS, ...cookieHeader }, responseType: 'json' }
+      );
+
+      expect(response).toHaveStatusCode(200);
+      const { releases, series } = response.body as MobileReleasesResponse;
+      expect(
+        releases.map(({ release, isOther, sessions }) => ({ release, isOther, sessions }))
+      ).toStrictEqual([
+        { release: '2.9.0', isOther: false, sessions: 2 },
+        { release: '2.10.0', isOther: false, sessions: 1 },
+      ]);
+      expect(series.map(({ isOther }) => isOther)).toStrictEqual([false, false]);
+    }
+  );
+
+  apiTest(
     'computes the crash, error and freeze rates and cold start of a release, and the rates of its time bucket, above the floors',
     async ({ apiClient, samlAuth }) => {
       const { cookieHeader } = await samlAuth.asInteractiveUser('viewer');
@@ -352,8 +377,15 @@ apiTest.describe('Digital Experience mobile releases API', { tag: DIGITAL_EXPERI
       return response.body as MobileReleasesResponse;
     };
 
-    expect((await getReleases({ release: '1.0.0' })).releases).toHaveLength(1);
-    expect((await getReleases({ release: '9.9.9' })).releases).toStrictEqual([]);
+    expect(
+      (await getReleases({ filters: mobileFilters({ release: ['1.0.0'] }) })).releases
+    ).toHaveLength(1);
+    expect(
+      (await getReleases({ filters: mobileFilters({ release: ['9.9.9'] }) })).releases
+    ).toStrictEqual([]);
+    expect(
+      (await getReleases({ filters: mobileFilters({ network: ['cell'] }) })).releases
+    ).toMatchObject([{ release: '1.0.0', sessions: 1 }]);
     expect((await getReleases({ environment: 'no-such-environment' })).releases).toStrictEqual([]);
   });
 

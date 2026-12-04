@@ -31,7 +31,13 @@ const setup = ({
   const run = () =>
     getMobileFreezes({
       esClient,
-      filters: { serviceName: 'shop-mobile', osName: 'Android', release: '2.0.0' },
+      filters: {
+        serviceName: 'shop-mobile',
+        filters: {
+          os: [{ value: 'Android', exclude: false }],
+          release: [{ value: '2.0.0', exclude: false }],
+        },
+      },
       start: START,
       end: END,
       environment: 'production',
@@ -121,11 +127,9 @@ describe('getMobileFreezes', () => {
       },
     });
     expect(request.time_zone).toBe('Europe/Madrid');
-    expect(request.params).toEqual([
-      { service_name: 'shop-mobile' },
-      { os_name: 'Android' },
-      { release: '2.0.0' },
-    ]);
+    expect(request.params).toEqual([{ service_name: 'shop-mobile' }]);
+    expect(request.query).toContain('`resource.attributes.os.name` IN ("Android")');
+    expect(request.query).toContain('`service.version` IN ("2.0.0")');
     // The empty buckets come from a date histogram over the logs, in the same time zone
     expect(client.search).toHaveBeenCalledWith(
       expect.objectContaining({

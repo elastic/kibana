@@ -9,8 +9,16 @@ import { expect } from '@kbn/scout-oblt/ui';
 import { test } from '../fixtures';
 import { CRASH_APPS, NPE_LATEST_SESSION } from '../../common/fixtures/mobile_crash_data';
 import { MOBILE_APPS } from '../../common/fixtures/mobile_data';
+import { mobileFilters } from '../../common/fixtures/mobile_filters';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
+
+const NPE_TYPE = 'java.lang.NullPointerException';
+
+const WIDE_VIEWPORT = { width: 1800, height: 900 };
+
+/** Room in the type's cell beyond the badge: its padding, but not a shortened type beside it. */
+const NARROW_CELL_ROOM = 48;
 
 test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAGS }, () => {
   test.beforeAll(async ({ apiServices }) => {
@@ -92,6 +100,41 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
     });
   });
 
+  test("keeps a group's New badge whole, under its type when the column is too narrow for both", async ({
+    page,
+    pageObjects: { digitalExperience },
+  }) => {
+    await page.setViewportSize(WIDE_VIEWPORT);
+    await digitalExperience.gotoMobileCrashes(CRASH_APPS.android);
+    const cell = digitalExperience.mobileCrashGroupCell(NPE_TYPE);
+    const type = cell.getByTestId('digitalExperienceMobileCrashGroup');
+    const badge = cell.getByTestId('digitalExperienceMobileCrashGroupNew');
+    await expect(badge).toHaveText('New in 4.2.0');
+
+    const wideBadge = await badge.boundingBox();
+    const wideCell = await cell.boundingBox();
+    const badgeWidth = wideBadge?.width ?? 0;
+    expect(badgeWidth).toBeGreaterThan(0);
+
+    // The other columns have fixed widths, so the type's takes all that the window loses.
+    await page.setViewportSize({
+      width: Math.round(
+        WIDE_VIEWPORT.width - (wideCell?.width ?? 0) + badgeWidth + NARROW_CELL_ROOM
+      ),
+      height: WIDE_VIEWPORT.height,
+    });
+
+    await expect
+      .poll(async () => {
+        const [typeBox, badgeBox] = await Promise.all([type.boundingBox(), badge.boundingBox()]);
+        return {
+          isUnderType: (badgeBox?.y ?? 0) >= (typeBox?.y ?? 0) + (typeBox?.height ?? 0) - 1,
+          isWhole: Math.abs((badgeBox?.width ?? 0) - badgeWidth) <= 1,
+        };
+      })
+      .toStrictEqual({ isUnderType: true, isWhole: true });
+  });
+
   test('switches to the ANRs and hangs, kept in the URL, and opens a freeze group', async ({
     page,
     pageObjects: { digitalExperience },
@@ -123,7 +166,9 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
     page,
     pageObjects: { digitalExperience },
   }) => {
-    await digitalExperience.gotoMobileCrashes(CRASH_APPS.android, { release: '4.1.0' });
+    await digitalExperience.gotoMobileCrashes(CRASH_APPS.android, {
+      mobileFilters: mobileFilters({ release: ['4.1.0'] }),
+    });
     await expect(digitalExperience.mobileCrashGroupLinks).toHaveText([
       'java.lang.IllegalStateException',
     ]);
@@ -132,7 +177,8 @@ test.describe('Digital Experience mobile crashes', { tag: DIGITAL_EXPERIENCE_TAG
     await expect(digitalExperience.mobileKpis).toBeVisible();
     await digitalExperience.mobileCrashesTab.click();
 
-    await expect(page).toHaveURL(/\/crashes\?.*release=4\.1\.0/);
+    await expect(page).toHaveURL(/\/crashes\?/);
+    expect(new URL(page.url()).searchParams.get('mobileFilters')).toContain('4.1.0');
     await expect(digitalExperience.mobileCrashGroupLinks).toHaveText([
       'java.lang.IllegalStateException',
     ]);

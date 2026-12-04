@@ -98,7 +98,7 @@ describe('getCrashGroup', () => {
 
     const detail = await getCrashGroup({
       esClient,
-      filters: { serviceName: 'ride-ios', osName: 'iOS' },
+      filters: { serviceName: 'ride-ios', filters: { os: [{ value: 'iOS', exclude: false }] } },
       fingerprint: FINGERPRINT,
       start: START,
       end: END,

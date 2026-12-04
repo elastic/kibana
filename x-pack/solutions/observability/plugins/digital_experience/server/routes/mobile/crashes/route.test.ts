@@ -12,6 +12,7 @@ import type {
   MobileCrashGroupDetailResponse,
   MobileCrashGroupsResponse,
 } from '../../../../common/types/mobile';
+import { mobileFiltersParam, type MobileFilters } from '../../../../common/mobile/mobile_filters';
 import { hasPartialReadAccess } from '../../applications/get_partial_access';
 import { getCrashGroup } from './get_crash_group';
 import { getCrashFilterOptions, getCrashGroups, getCrashReleases } from './get_crash_groups';
@@ -81,10 +82,22 @@ beforeEach(() => {
   jest
     .mocked(getCrashFilterOptions)
     .mockReset()
-    .mockResolvedValue({ osNames: [{ key: 'Android', count: 3 }], environments: ['production'] });
+    .mockResolvedValue({
+      osNames: [{ key: 'Android', count: 3 }],
+      osVersions: [{ key: 'Android 14', count: 3 }],
+      networkTypes: [{ key: 'wifi', count: 2 }],
+      environments: ['production'],
+    });
   jest.mocked(getCrashGroup).mockReset().mockResolvedValue(DETAIL);
   jest.mocked(hasPartialReadAccess).mockReset().mockResolvedValue(false);
 });
+
+const SELECTION: MobileFilters = {
+  os: [{ value: 'Android', exclude: false }],
+  release: [{ value: '4.2.0', exclude: false }],
+};
+const FILTERS = mobileFiltersParam.encode(SELECTION) ?? '';
+const SERVICE_FILTERS = { serviceName: 'trailmap-android', filters: SELECTION };
 
 describe('mobile crash groups route', () => {
   it('queries the crash groups with the filters and the time range', async () => {
@@ -92,31 +105,30 @@ describe('mobile crash groups route', () => {
       start: START,
       end: END,
       environment: 'production',
-      osName: 'Android',
-      release: '4.2.0',
+      filters: FILTERS,
     });
 
     expect(response).toStrictEqual({
       crashGroups: [GROUP],
       releases: [{ key: '4.2.0', count: 3 }],
       osNames: [{ key: 'Android', count: 3 }],
+      osVersions: [{ key: 'Android 14', count: 3 }],
+      networkTypes: [{ key: 'wifi', count: 2 }],
       environments: ['production'],
       isPartial: false,
     });
     // The other pickers' options are of the crashes too, with the same search.
     expect(jest.mocked(getCrashFilterOptions)).toHaveBeenCalledWith(
-      expect.objectContaining({ filters: expect.objectContaining({ osName: 'Android' }) })
+      expect.objectContaining({ filters: SERVICE_FILTERS })
     );
     // The picker's releases are read with the same filters, which drop the release itself.
     expect(jest.mocked(getCrashReleases)).toHaveBeenCalledWith(
-      expect.objectContaining({
-        filters: { serviceName: 'trailmap-android', osName: 'Android', release: '4.2.0' },
-      })
+      expect.objectContaining({ filters: SERVICE_FILTERS })
     );
     expect(jest.mocked(getCrashGroups)).toHaveBeenCalledWith(
       expect.objectContaining({
         esClient: expect.objectContaining({ client: esClient }),
-        filters: { serviceName: 'trailmap-android', osName: 'Android', release: '4.2.0' },
+        filters: SERVICE_FILTERS,
         start: Date.parse(START),
         end: Date.parse(END),
         environment: 'production',
@@ -166,7 +178,7 @@ describe('mobile crash group route', () => {
     return handler({
       params: {
         path: { serviceName: 'trailmap-android', fingerprint },
-        query: { start: START, end: END, release: '4.2.0', ...query },
+        query: { start: START, end: END, filters: FILTERS, ...query },
       },
       context: {
         core: Promise.resolve({
@@ -189,7 +201,7 @@ describe('mobile crash group route', () => {
     expect(jest.mocked(getCrashGroup)).toHaveBeenCalledWith(
       expect.objectContaining({
         fingerprint: 'npe',
-        filters: { serviceName: 'trailmap-android', osName: undefined, release: '4.2.0' },
+        filters: SERVICE_FILTERS,
         start: Date.parse(START),
         end: Date.parse(END),
       })

@@ -14,7 +14,9 @@ import type { FacetBucket } from '../../../common/sessions';
 import {
   MAX_ENVIRONMENTS,
   MAX_ENVIRONMENT_LENGTH,
+  MAX_NETWORK_TYPE_LENGTH,
   MAX_OS_NAME_LENGTH,
+  MAX_OS_VERSION_LENGTH,
   MAX_RELEASE_LENGTH,
 } from '../constants';
 import { withNotDefined } from '../helpers/environment';
@@ -27,6 +29,8 @@ export interface EnvironmentRow {
   [RESULT_COLUMNS.docs]: number;
   [MOBILE_FIELDS.environment]: string | null;
   [MOBILE_FIELDS.environmentName]: string | null;
+  /** With `withPlatforms`, a `VALUES` column. */
+  [RESULT_COLUMNS.platforms]?: string | string[] | null;
 }
 export interface ReleaseRow {
   [RESULT_COLUMNS.release]: string | null;
@@ -37,7 +41,14 @@ export interface OsRow {
   [RESULT_COLUMNS.platform]: string | null;
   [RESULT_COLUMNS.sessions]: number;
 }
-
+export interface OsVersionRow {
+  [RESULT_COLUMNS.osVersion]: string | null;
+  [RESULT_COLUMNS.sessions]: number;
+}
+export interface NetworkTypeRow {
+  [RESULT_COLUMNS.networkType]: string | null;
+  [RESULT_COLUMNS.sessions]: number;
+}
 /** The platforms of `values`, sorted: a `VALUES` column is a single value when there is one. */
 export const toPlatforms = (values: string | string[] | null | undefined): MobilePlatform[] =>
   sortBy(uniq(castArray(values ?? []).filter(isMobilePlatform)));
@@ -68,6 +79,22 @@ export const toReleases = (rows: ReleaseRow[]): FacetBucket[] =>
       : []
   );
 
+/** The OS majors of rows with their sessions, in their order, for the OS version picker. */
+export const toOsVersions = (rows: OsVersionRow[]): FacetBucket[] =>
+  rows.flatMap(({ [RESULT_COLUMNS.osVersion]: osVersion, [RESULT_COLUMNS.sessions]: sessions }) =>
+    osVersion && accepted([osVersion], MAX_OS_VERSION_LENGTH).length > 0
+      ? [{ key: osVersion, count: sessions ?? 0 }]
+      : []
+  );
+
+/** The connection types of rows with their sessions, in their order, for the network picker. */
+export const toNetworkTypes = (rows: NetworkTypeRow[]): FacetBucket[] =>
+  rows.flatMap(({ [RESULT_COLUMNS.networkType]: type, [RESULT_COLUMNS.sessions]: sessions }) =>
+    type && accepted([type], MAX_NETWORK_TYPE_LENGTH).length > 0
+      ? [{ key: type, count: sessions ?? 0 }]
+      : []
+  );
+
 /** An OS name the KPI route accepts as a filter, or `null`. */
 export const toOsName = (osName: string | null | undefined): string | null =>
   accepted([osName ?? null], MAX_OS_NAME_LENGTH)[0] ?? null;
@@ -75,6 +102,14 @@ export const toOsName = (osName: string | null | undefined): string | null =>
 /** A release the KPI route accepts as a filter, or `null`. */
 export const toRelease = (release: string | null | undefined): string | null =>
   accepted([release ?? null], MAX_RELEASE_LENGTH)[0] ?? null;
+
+/** An OS major, e.g. `iOS 18`, the KPI route accepts as a filter, or `null`. */
+export const toOsVersion = (osVersion: string | null | undefined): string | null =>
+  accepted([osVersion ?? null], MAX_OS_VERSION_LENGTH)[0] ?? null;
+
+/** A connection type the KPI route accepts as a filter, or `null`. */
+export const toNetworkType = (type: string | null | undefined): string | null =>
+  accepted([type ?? null], MAX_NETWORK_TYPE_LENGTH)[0] ?? null;
 
 /**
  * "Not defined" as the KPI filters (`withEnvironment`, `environmentNotDefinedFilter`) apply it:

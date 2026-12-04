@@ -5,10 +5,11 @@
  * 2.0.
  */
 
+import { pick } from 'lodash';
 import { Builder, esql, type ComposerQuery } from '@elastic/esql';
 import type { ESQLAstExpression, ESQLColumn } from '@elastic/esql/types';
 import { CRASH_EVENTS, OTEL_LOGS_INDEX } from '../otel_data';
-import { ERROR_GROUPS_ROWS, OS_NAME_ROWS } from '../top_rows';
+import { ERROR_GROUPS_ROWS, NETWORK_TYPE_ROWS, OS_NAME_ROWS, OS_VERSION_ROWS } from '../top_rows';
 import {
   computedCrashFingerprint,
   crashFingerprint,
@@ -26,12 +27,19 @@ import {
   MAX_OBSERVED_CRASH_AGE_DAYS,
   inDiscoverRange,
 } from './crash_time';
-import { isCrashEvent } from './crash_rate';
+import { CRASHED_FILTER_NAMES, isCrashEvent } from './crash_rate';
 import { mobileDocuments } from './documents';
 import type { RESULT_COLUMNS } from './fields';
 import { deviceModelOf, inValues, mobileColumn, nonEmpty, resultColumn } from './fields';
-import { mobilePanelQuery, type MobilePanelFilters } from './filters';
+import {
+  MOBILE_FILTER_VALUES,
+  mobilePanelQuery,
+  osMajorVersion,
+  withMobileFilters,
+  type MobilePanelFilters,
+} from './filters';
 import { isFreeze } from './freezes';
+import { omitMobileFilters } from './mobile_filters';
 
 export { CRASH_DELAY_MS };
 
@@ -101,16 +109,19 @@ const withCrashTimes = (
  * The crashes of an application, but those sent late, or its freezes, that `inRange` keeps by their
  * `crash_time`, each with its `crash_release` and `crash_os_version`, the release and OS that
  * crashed: EDOT iOS sends a crash with the resource of the next launch, which may run an update, so
- * an iOS report's own lines win. The release filter is on `crash_release`.
+ * an iOS report's own lines win. The release and OS version filters are on those.
  */
 const crashesInRange = (
-  { release, ...filters }: MobilePanelFilters,
+  { serviceName, filters = {} }: MobilePanelFilters,
   inRange: (query: ComposerQuery, crashTime: ESQLColumn) => ComposerQuery,
   options: CrashEventsOptions = {}
 ): ComposerQuery => {
   const crashTime = resultColumn('crashTime');
   const crashRelease = resultColumn('crashRelease');
-  const logs = mobilePanelQuery(filters, mobileDocuments({ indices: [OTEL_LOGS_INDEX] }));
+  const logs = mobilePanelQuery(
+    { serviceName, filters: omitMobileFilters(filters, CRASHED_FILTER_NAMES) },
+    mobileDocuments({ indices: [OTEL_LOGS_INDEX] })
+  );
   const crashes = withCrashTimes(logs, crashTime, options);
   const crashOsVersion = resultColumn('crashOsVersion');
   const query = inRange(crashes, crashTime).pipe`EVAL ${crashRelease} = ${reportRelease()},
@@ -121,7 +132,11 @@ const crashesInRange = (
       ${crashOsVersion} = COALESCE(${nonEmpty(crashOsVersion)}, ${nonEmpty(
         mobileColumn('osVersion')
       )})`;
-  return release ? query.pipe`WHERE ${crashRelease} == ${{ release }}` : query;
+  return withMobileFilters(query, pick(filters, CRASHED_FILTER_NAMES), {
+    ...MOBILE_FILTER_VALUES,
+    release: () => crashRelease,
+    osVersion: () => osMajorVersion(crashOsVersion),
+  });
 };
 
 /** The crashes of an application that happened in `[start, end)`, as `crashesInRange` reads them. */
@@ -202,6 +217,48 @@ export const withCrashOsCounts = (query: ComposerQuery): ComposerQuery =>
 /** The row of `withCrashOsCounts`. */
 export interface CrashOsRow {
   [RESULT_COLUMNS.osName]?: string | null;
+  [RESULT_COLUMNS.events]: number;
+}
+
+/** The crashes per value of `value` as `column`, most first, without the crashes that have none. */
+const withCrashCounts = (
+  query: ComposerQuery,
+  column: 'osVersion' | 'networkType',
+  value: ESQLAstExpression,
+  limit: number
+): ComposerQuery =>
+  query.pipe`STATS ${resultColumn('events')} = COUNT(*)
+      BY ${resultColumn(column)} = ${value}`.pipe`WHERE ${resultColumn(column)} IS NOT NULL`
+    .pipe`SORT ${resultColumn('events')} DESC, ${resultColumn(column)}`.pipe`LIMIT ${limit}`;
+
+/**
+ * The crashes per OS name and major of the OS that crashed, e.g. `iOS 18`, most first, for the
+ * OS version picker, as the release picker counts them.
+ */
+export const withCrashOsVersionCounts = (query: ComposerQuery): ComposerQuery =>
+  withCrashCounts(
+    query,
+    'osVersion',
+    osMajorVersion(resultColumn('crashOsVersion')),
+    OS_VERSION_ROWS
+  );
+
+/** The row of `withCrashOsVersionCounts`. */
+export interface CrashOsVersionRow {
+  [RESULT_COLUMNS.osVersion]?: string | null;
+  [RESULT_COLUMNS.events]: number;
+}
+
+/**
+ * The crashes per connection type of the launch that sent them, most first, for the network
+ * picker, as the release picker counts them.
+ */
+export const withCrashNetworkCounts = (query: ComposerQuery): ComposerQuery =>
+  withCrashCounts(query, 'networkType', mobileColumn('networkConnectionType'), NETWORK_TYPE_ROWS);
+
+/** The row of `withCrashNetworkCounts`. */
+export interface CrashNetworkTypeRow {
+  [RESULT_COLUMNS.networkType]?: string | null;
   [RESULT_COLUMNS.events]: number;
 }
 

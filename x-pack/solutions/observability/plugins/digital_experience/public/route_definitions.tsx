@@ -16,6 +16,8 @@ import {
   mobilePlatformRt,
 } from './utils/application_source';
 import { MAX_CRASH_FINGERPRINT_LENGTH } from '../common/mobile/crash_fingerprint';
+import { mobileFiltersParam } from '../common/mobile/mobile_filters';
+import { filtersParamRt } from './utils/filters_param_rt';
 import { overviewQueryProps } from './utils/overview_filters_query';
 import { boundedParamRt, sessionsListQueryRt } from './utils/sessions_list_query';
 import {
@@ -90,8 +92,11 @@ export const createDigitalExperienceRoutes = (
             path: t.type({ serviceName: t.string }),
             query: t.intersection([
               t.type({ source: applicationSourceRt }),
-              // The mobile page's OS and release filters, bounded as the KPI route's validation.
               t.partial({
+                // The mobile page's filters, as the mobile routes take them.
+                mobileFilters: filtersParamRt('MobileFiltersParam', mobileFiltersParam),
+                // Its OS and release from links made before `mobileFilters`, which the page moves
+                // into it.
                 osName: boundedParamRt(MAX_OS_NAME_LENGTH),
                 release: boundedParamRt(MAX_RELEASE_LENGTH),
                 // Its Compare toggle: on when `true`, off when unset, so a reload or Share keeps it.

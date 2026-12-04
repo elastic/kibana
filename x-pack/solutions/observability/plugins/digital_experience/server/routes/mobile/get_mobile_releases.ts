@@ -9,6 +9,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import type { Logger } from '@kbn/core/server';
 import { termsQuery } from '@kbn/es-query';
 import { groupBy, orderBy, sortBy } from 'lodash';
+import { partitionFilterValues } from '../../../common/filter_values';
 import { toAppStart } from '../../../common/mobile/app_starts';
 import { crashRateOf, mobilePanelRangeQuery } from '../../../common/mobile/crash_rate';
 import { shareOf } from '../../../common/mobile/series';
@@ -95,7 +96,10 @@ const releasesSeenFilter = (
   },
 });
 
-/** The release health of an application: its top releases and "Other", their trends and markers. */
+/**
+ * The release health of an application, its trends and markers: the included releases when the
+ * release filter has any, its top releases and "Other" otherwise.
+ */
 export const getMobileReleases = async ({
   esClient,
   filters,
@@ -179,9 +183,12 @@ export const getMobileReleases = async ({
     return { otherRows, seriesRows, seenRows, bucketTimestamps };
   };
 
-  // The release filter is the only group, so every query runs at once
-  const fetchRelease = async (release: string): Promise<ReleaseRows> => {
-    const [statsRows, details] = await Promise.all([statsOf(1), detailsOf([release], false)]);
+  // The included releases are the only groups, so every query runs at once
+  const fetchIncludedReleases = async (releases: string[]): Promise<ReleaseRows> => {
+    const [statsRows, details] = await Promise.all([
+      statsOf(releases.length),
+      detailsOf(releases, false),
+    ]);
     return { statsRows, ...details };
   };
 
@@ -196,9 +203,11 @@ export const getMobileReleases = async ({
     return { statsRows, ...(await detailsOf(releases, rows.length > TOP_RELEASES)) };
   };
 
+  // Excluded releases only narrow the top ones, as the query leaves them out.
+  const { include: includedReleases } = partitionFilterValues(filters.filters?.release ?? []);
   const [{ statsRows, otherRows, seriesRows, seenRows, bucketTimestamps }, reports] =
     await Promise.all([
-      filters.release ? fetchRelease(filters.release) : fetchTopReleases(),
+      includedReleases.length > 0 ? fetchIncludedReleases(includedReleases) : fetchTopReleases(),
       freezeReports,
     ]);
   if (statsRows.length === 0) {

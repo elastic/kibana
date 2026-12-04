@@ -7,13 +7,13 @@
 
 import { useCallback } from 'react';
 import { useEnvironment } from '../../../hooks/use_environment';
-import { useQueryParam } from '../../../hooks/use_query_param';
+import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useTimeRange } from '../../../hooks/use_time_range';
 import { toTimeRangeQuery, type TimeRangeQuery } from '../../../utils/time_range_query';
 
 export interface MobileFiltersQuery extends TimeRangeQuery {
-  osName?: string;
-  release?: string;
+  /** The page's filters, as `mobileFiltersParam` encodes them. */
+  filters?: string;
 }
 
 export interface MobileFiltersQueryState {
@@ -24,18 +24,17 @@ export interface MobileFiltersQueryState {
 }
 
 /**
- * The URL's range, environment, OS and release, as the mobile routes take them. A fetch calls
+ * The URL's range, environment and filters, as the mobile routes take them. A fetch calls
  * `toQuery` each time, so a refresh resolves "now" again.
  */
 export const useMobileFiltersQuery = (timeZone?: string): MobileFiltersQueryState => {
   const { timeRange } = useTimeRange();
   const { environment } = useEnvironment();
-  const { value: osName } = useQueryParam('osName');
-  const { value: release } = useQueryParam('release');
+  const { param: filters } = useMobileFilters();
 
   const toQuery = useCallback(
-    () => ({ ...toTimeRangeQuery(timeRange, environment, timeZone), osName, release }),
-    [timeRange, environment, timeZone, osName, release]
+    () => ({ ...toTimeRangeQuery(timeRange, environment, timeZone), filters }),
+    [timeRange, environment, timeZone, filters]
   );
-  return { toQuery, key: JSON.stringify([timeRange, environment, timeZone, osName, release]) };
+  return { toQuery, key: JSON.stringify([timeRange, environment, timeZone, filters]) };
 };

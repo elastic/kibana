@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { castArray, omit } from 'lodash';
+import { castArray } from 'lodash';
 import type { TracedElasticsearchClient } from '@kbn/traced-es-client';
 import {
   crashScanEnd,
@@ -15,23 +15,43 @@ import {
   withCrashFingerprint,
   withCrashGroupHistory,
   withCrashGroupStats,
+  withCrashNetworkCounts,
   withCrashOsCounts,
+  withCrashOsVersionCounts,
   withCrashReleaseCounts,
   withCrashTypes,
   withReleaseSightings,
   type CrashGroupHistoryRow,
   type CrashGroupKind,
   type CrashGroupRow,
+  type CrashNetworkTypeRow,
   type CrashOsRow,
+  type CrashOsVersionRow,
   type CrashReleaseRow,
 } from '../../../../common/mobile/crash_groups';
 import { RESULT_COLUMNS, resultColumn } from '../../../../common/mobile/fields';
-import { mobilePanelQuery, type MobilePanelFilters } from '../../../../common/mobile/filters';
+import {
+  mobilePanelQuery,
+  withoutMobileFilters,
+  type MobilePanelFilters,
+} from '../../../../common/mobile/filters';
+import type { MobileFilterName } from '../../../../common/mobile/mobile_filters';
 import type { FacetBucket } from '../../../../common/sessions';
 import type { MobileCrashGroup, MobileCrashGroupsResponse } from '../../../../common/types/mobile';
 import { runEsql, timeFilter } from '../../../lib/esql';
-import { withEnvironmentCounts, withLatestReleases } from '../../../lib/mobile/queries';
-import { toEnvironments, toOsName, toRelease, type EnvironmentRow } from '../../../lib/mobile/rows';
+import {
+  withEnvironmentCounts,
+  withLatestReleases,
+  withNewestReleasesFirst,
+} from '../../../lib/mobile/queries';
+import {
+  toEnvironments,
+  toNetworkType,
+  toOsName,
+  toOsVersion,
+  toRelease,
+  type EnvironmentRow,
+} from '../../../lib/mobile/rows';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -102,8 +122,9 @@ export const getCrashGroups = async ({
     return [];
   }
 
-  // A group the newest release brought can't be told apart on that release alone.
-  const allReleases = omit(filters, 'release');
+  // A group the newest release brought can't be told apart on that release alone, nor on the OS
+  // versions or connections that split one application's history.
+  const allReleases = withoutMobileFilters(filters, ['release', 'osVersion', 'network']);
   // The whole range too, so a group the range shows on an older release is never new.
   const lookbackStart = Math.min(start, end - CRASH_NEW_LOOKBACK_DAYS * DAY_MS);
   const lookbackCrashes = crashEvents(
@@ -172,8 +193,9 @@ export const getCrashGroups = async ({
 };
 
 /**
- * The releases that crashed in the range, whatever the release filter, most crashes first: what
- * the Crashes tab's release picker lists, as its filter is on the release that crashed.
+ * The releases that crashed in the range and the other filters, whatever the release filter,
+ * newest first: what the Crashes tab's release picker lists, as its filter is on the release that
+ * crashed.
  */
 export const getCrashReleases = async ({
   esClient,
@@ -186,20 +208,32 @@ export const getCrashReleases = async ({
   const rows = await runEsql<CrashReleaseRow>(
     esClient,
     'get_mobile_crash_releases',
-    withCrashReleaseCounts(crashEvents({ ...omit(filters, 'release'), start, end }, { kind })),
+    withNewestReleasesFirst(
+      withCrashReleaseCounts(
+        crashEvents({ ...withoutMobileFilters(filters, ['release']), start, end }, { kind })
+      )
+    ),
     timeFilter(start, crashScanEnd(end, kind), environment)
   );
-  return rows.flatMap((row) => {
-    const release = toRelease(row[RESULT_COLUMNS.release]);
-    return release ? [{ key: release, count: row[RESULT_COLUMNS.events] }] : [];
-  });
+  return toCrashBuckets(rows, (row) => toRelease(row[RESULT_COLUMNS.release]));
 };
 
+/** The picker options of rows with their crashes, in their order, those the routes accept. */
+const toCrashBuckets = <Row extends { [RESULT_COLUMNS.events]: number }>(
+  rows: Row[],
+  toKey: (row: Row) => string | null
+): FacetBucket[] =>
+  rows.flatMap((row) => {
+    const key = toKey(row);
+    return key ? [{ key, count: row[RESULT_COLUMNS.events] }] : [];
+  });
+
 /**
- * The OS names and environments that crashed in the range: the OS names on any release, with their
- * crashes as the release picker counts them, and the environments whatever the environment filter.
- * From the crashes, so a crash sent after the range, maybe the only telemetry of its OS or
- * environment, can still be picked.
+ * The OS names, OS versions, connection types and environments that crashed in the range: each
+ * but the environments in the other filters, whatever its own, with their crashes as the release
+ * picker counts them, and the environments whatever the filters. From the crashes, so a crash sent
+ * after the range, maybe the only telemetry of its OS or environment, can still be picked, and an
+ * OS version is the one that crashed, as its filter.
  */
 export const getCrashFilterOptions = async ({
   esClient,
@@ -208,14 +242,31 @@ export const getCrashFilterOptions = async ({
   end,
   environment,
   kind,
-}: GetCrashGroupsParams): Promise<Pick<MobileCrashGroupsResponse, 'osNames' | 'environments'>> => {
+}: GetCrashGroupsParams): Promise<
+  Pick<MobileCrashGroupsResponse, 'osNames' | 'osVersions' | 'networkTypes' | 'environments'>
+> => {
   const application = { serviceName: filters.serviceName, start, end };
-  const [osRows, environmentRows] = await Promise.all([
+  const crashesWithout = (name: MobileFilterName) =>
+    crashEvents({ ...withoutMobileFilters(filters, [name]), start, end }, { kind });
+  const crashFilter = timeFilter(start, crashScanEnd(end, kind), environment);
+  const [osRows, osVersionRows, networkRows, environmentRows] = await Promise.all([
     runEsql<CrashOsRow>(
       esClient,
       'get_mobile_crash_os_names',
-      withCrashOsCounts(crashEvents(application, { kind })),
-      timeFilter(start, crashScanEnd(end, kind), environment)
+      withCrashOsCounts(crashesWithout('os')),
+      crashFilter
+    ),
+    runEsql<CrashOsVersionRow>(
+      esClient,
+      'get_mobile_crash_os_versions',
+      withCrashOsVersionCounts(crashesWithout('osVersion')),
+      crashFilter
+    ),
+    runEsql<CrashNetworkTypeRow>(
+      esClient,
+      'get_mobile_crash_network_types',
+      withCrashNetworkCounts(crashesWithout('network')),
+      crashFilter
     ),
     runEsql<EnvironmentRow>(
       esClient,
@@ -224,9 +275,12 @@ export const getCrashFilterOptions = async ({
       timeFilter(start, crashScanEnd(end, kind), undefined)
     ),
   ]);
-  const osNames = osRows.flatMap((row) => {
-    const osName = toOsName(row[RESULT_COLUMNS.osName]);
-    return osName ? [{ key: osName, count: row[RESULT_COLUMNS.events] }] : [];
-  });
-  return { osNames, environments: toEnvironments(environmentRows) };
+  return {
+    osNames: toCrashBuckets(osRows, (row) => toOsName(row[RESULT_COLUMNS.osName])),
+    osVersions: toCrashBuckets(osVersionRows, (row) => toOsVersion(row[RESULT_COLUMNS.osVersion])),
+    networkTypes: toCrashBuckets(networkRows, (row) =>
+      toNetworkType(row[RESULT_COLUMNS.networkType])
+    ),
+    environments: toEnvironments(environmentRows),
+  };
 };

@@ -60,7 +60,10 @@ export interface MobileReleaseMarker {
 /** The release health of a mobile application. */
 export interface MobileReleasesResponse {
   histogram: HistogramBuckets;
-  /** The top releases by sessions, then "Other" when more have data. */
+  /**
+   * The included releases of the release filter; without any, the top releases by sessions, then
+   * "Other" when more have data.
+   */
   releases: MobileReleaseRow[];
   series: MobileReleaseSeries[];
   /** The top releases first seen in the time range. */
@@ -210,14 +213,17 @@ export interface MobileKpisResponse {
   errorRate: ComparedValue;
   coldStart: ComparedAppStart;
   warmStart: ComparedAppStart;
-  /** Releases in the time range and OS, whatever the release filter, most sessions first. */
+  // The values of each filter in the time range with their sessions, narrowed by the other filters
+  // but not by its own, so its other values stay selectable.
+  /** Releases, newest first. */
   releases: FacetBucket[];
-  /**
-   * The resource `os.name` values in the time range with their sessions, whatever the OS and
-   * release filters.
-   */
+  /** The resource `os.name` values, most sessions first. */
   osNames: FacetBucket[];
-  /** The platforms in the time range, whatever the OS and release filters, sorted. */
+  /** The OS names and majors, e.g. `iOS 18`, most sessions first. */
+  osVersions: FacetBucket[];
+  /** The `network.connection.type` values, most sessions first. */
+  networkTypes: FacetBucket[];
+  /** The platforms in the time range, whatever the filters, sorted. */
   platforms: MobilePlatform[];
   /** Environments in the time range, whatever the environment filter. */
   environments: string[];
@@ -254,12 +260,23 @@ export interface MobileCrashGroupsResponse {
   /** Most affected users first. */
   crashGroups: MobileCrashGroup[];
   /**
-   * The releases that crashed in the range, whatever the release filter, with their crashes: the
-   * Crashes tab's release picker, which filters on the release that crashed.
+   * The releases that crashed in the range and the other filters, whatever the release filter,
+   * newest first, with their crashes: the Crashes tab's release picker, which filters on the
+   * release that crashed.
    */
   releases: FacetBucket[];
-  /** The OS names that crashed in the range, whatever the OS and release filters, with their crashes. */
+  /** The OS names that crashed in the range and the other filters, whatever the OS filter. */
   osNames: FacetBucket[];
+  /**
+   * The OS majors, e.g. `iOS 18`, that crashed in the range and the other filters, whatever the
+   * OS version filter: an EDOT iOS report's own, as the filter's.
+   */
+  osVersions: FacetBucket[];
+  /**
+   * The connection types of the launches that sent the crashes in the range and the other filters,
+   * whatever the network filter.
+   */
+  networkTypes: FacetBucket[];
   /** The environments that crashed in the range, whatever the environment filter. */
   environments: string[];
   /**

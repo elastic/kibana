@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useCallback, useMemo } from 'react';
+import { orderBy } from 'lodash';
 import {
   EuiEmptyPrompt,
   EuiFlexGrid,
@@ -27,6 +28,7 @@ import { MobileOnboardingPrompt } from '../../../components/mobile_onboarding_pr
 import { MobileUnreadableDataPrompt } from '../../../components/mobile_unreadable_data_prompt';
 import { LoadErrorPrompt } from '../../../components/load_error_prompt';
 import { useFormatters, type Formatters } from '../../../hooks/use_formatters';
+import { useMobileFilters } from '../../../hooks/use_mobile_filters';
 import { useQueryParam } from '../../../hooks/use_query_param';
 import {
   COMPARE_LABEL,
@@ -50,7 +52,7 @@ import { Stability } from './stability/stability';
 import { useMobileCrashRate } from './stability/use_mobile_crash_rate';
 import { useMobileFreezeRates } from './stability/use_mobile_freeze_rates';
 import { useMobileFreezes } from './stability/use_mobile_freezes';
-import { MobileToolbar, useMobileFilters } from './mobile_toolbar';
+import { MobileToolbar, useMobileFilterState } from './mobile_toolbar';
 import type { MobileKpisState } from './use_mobile_kpis';
 
 const APP_START_KPIS = { cold: 'coldStart', warm: 'warmStart' } as const;
@@ -220,7 +222,7 @@ const NO_MATCHES_TITLE = i18n.translate('xpack.digitalExperience.mobile.noMatche
 
 const NO_MATCHES_BODY = i18n.translate('xpack.digitalExperience.mobile.noMatches.body', {
   defaultMessage:
-    'No mobile data for this application matches the selected environment, OS and release. Clear the filters, or try a wider time range.',
+    'No mobile data for this application matches the selected environment and filters. Clear the filters, or try a wider time range.',
 });
 
 /**
@@ -252,19 +254,37 @@ export function MobileOverview({
   };
   const formatters = useFormatters();
   const { formatNumber } = formatters;
-  // In the URL, so a reload or a shared link keeps them; the toolbar sets the OS and release.
-  const { value: release, setValue: setRelease } = useQueryParam('release');
+  // In the URL, so a reload or a shared link keeps them; the toolbar sets the filters.
+  const { filters, setFilter } = useMobileFilters();
   const { value: compare, setValue: setCompare } = useQueryParam('compare');
   const isComparing = compare === 'true';
   const healthSummaryTitleId = useGeneratedHtmlId({ prefix: 'healthSummaryTitle' });
-  // Every release of the OS whatever the release filter, so colours don't change when filtering
+  // Every release whatever the release filter, the most used first, so colours don't change when
+  // filtering; the picker lists them newest first.
   const rankedReleases = useMemo(
-    () => (kpis?.releases ?? []).map(({ key }) => key),
+    () => orderBy(kpis?.releases ?? [], 'count', 'desc').map(({ key }) => key),
     [kpis?.releases]
+  );
+  const releaseValues = filters.release;
+  const selectedReleases = useMemo(
+    () => (releaseValues ?? []).filter(({ exclude }) => !exclude).map(({ value }) => value),
+    [releaseValues]
+  );
+  const onToggleRelease = useCallback(
+    (release: string) => {
+      const values = releaseValues ?? [];
+      setFilter(
+        'release',
+        values.some(({ value, exclude }) => value === release && !exclude)
+          ? values.filter(({ value }) => value !== release)
+          : [...values.filter(({ value }) => value !== release), { value: release, exclude: false }]
+      );
+    },
+    [releaseValues, setFilter]
   );
 
   const hasNoData = currentKpis !== undefined && !currentKpis.hasData;
-  const { isFiltered, clearFiltersButton } = useMobileFilters();
+  const { isFiltered, clearFiltersButton } = useMobileFilterState();
   const errorPrompt = error ? (
     <LoadErrorPrompt
       data-test-subj="digitalExperienceMobileKpisError"
@@ -353,8 +373,8 @@ export function MobileOverview({
             <EuiSpacer size="l" />
             <ReleaseHealth
               releasesState={releasesState}
-              selectedRelease={release}
-              onSelectRelease={setRelease}
+              selectedReleases={selectedReleases}
+              onToggleRelease={onToggleRelease}
               rankedReleases={rankedReleases}
             />
             <EuiSpacer size="l" />

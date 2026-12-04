@@ -61,6 +61,10 @@ interface MobileDocument {
   sdkName?: string;
   sdkLanguage: string;
   osName?: string;
+  /** The resource `os.version`; none unless set. */
+  osVersion?: string;
+  /** The event's `network.connection.type`; none unless set. */
+  networkType?: string;
   version: string;
   /** Android `versionCode` and iOS `CFBundleVersion`, apart from the release as the SDKs send it. */
   buildId?: string;
@@ -233,15 +237,19 @@ export const FREEZES_AT_TIMESTAMP = { anr: 2, hang: 1 };
 export const FREEZES_AT_LATER_TIMESTAMP = { anr: 1, hang: 0 };
 
 const MOBILE_DOCUMENTS: MobileDocument[] = [
-  // React Native, Android: `versionName` as the release, `versionCode` as the build.
-  ...['rn-a-1', 'rn-a-2'].map((sessionId, index) => ({
+  // React Native, Android: `versionName` as the release, `versionCode` as the build. Two Android
+  // versions, one session on Wi-Fi and one on a cellular connection.
+  ...[
+    { sessionId: 'rn-a-1', osVersion: '14', networkType: 'wifi' },
+    { sessionId: 'rn-a-2', osVersion: '15.0.1', networkType: 'cell' },
+  ].map((doc, index) => ({
     ...EDOT_MOBILE,
     serviceName: MOBILE_APPS.reactNative,
     sdkLanguage: 'java',
     osName: 'Android',
     buildId: '10',
     installationId: 'installation-rn-android',
-    sessionId,
+    ...doc,
     exception: index === 0,
   })),
   // A span of a session that has a log event too: still one session.
@@ -250,6 +258,8 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     serviceName: MOBILE_APPS.reactNative,
     sdkLanguage: 'java',
     osName: 'Android',
+    osVersion: '15.0.1',
+    networkType: 'cell',
     buildId: '10',
     installationId: 'installation-rn-android',
     sessionId: 'rn-a-2',
@@ -262,6 +272,8 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     serviceName: MOBILE_APPS.reactNative,
     sdkLanguage: 'swift',
     osName: 'iOS',
+    osVersion: '18.1',
+    networkType: 'wifi',
     buildId: '5',
     installationId: 'installation-rn-iphone',
     sessionId: 'RN-I-1',
@@ -271,6 +283,8 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     serviceName: MOBILE_APPS.reactNative,
     sdkLanguage: 'swift',
     osName: 'iPadOS',
+    osVersion: '17.5',
+    networkType: 'wifi',
     buildId: '5',
     installationId: 'installation-rn-ipad',
     sessionId: 'RN-I-2',
@@ -522,6 +536,7 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
         'telemetry.sdk.name': doc.sdkName ?? 'opentelemetry',
         'telemetry.sdk.language': doc.sdkLanguage,
         ...(doc.osName ? { 'os.name': doc.osName } : {}),
+        ...(doc.osVersion ? { 'os.version': doc.osVersion } : {}),
         ...(doc.installationId ? { 'app.installation.id': doc.installationId } : {}),
         ...(doc.environment ? { 'deployment.environment.name': doc.environment } : {}),
         ...(doc.deviceModel ? { 'device.model.identifier': doc.deviceModel } : {}),
@@ -529,6 +544,7 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
     },
     attributes: {
       'session.id': doc.sessionId,
+      ...(doc.networkType ? { 'network.connection.type': doc.networkType } : {}),
       ...(doc.exception ? { 'exception.type': 'java.lang.IllegalStateException' } : {}),
       ...(doc.freeze
         ? {

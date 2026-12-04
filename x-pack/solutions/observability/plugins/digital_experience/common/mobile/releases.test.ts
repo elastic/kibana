@@ -19,7 +19,11 @@ const START = Date.parse('2021-01-18T12:00:00.000Z');
 const END = Date.parse('2021-01-18T13:00:00.000Z');
 
 // A new query each time: `pipe` adds to the query it's called on.
-const query = () => mobilePanelQuery({ serviceName: 'shop-mobile', release: '2.0.0' });
+const query = () =>
+  mobilePanelQuery({
+    serviceName: 'shop-mobile',
+    filters: { release: [{ value: '2.0.0', exclude: false }] },
+  });
 
 const ANRS_ONLY = { anr: true, hang: false };
 const BOTH_KINDS = { anr: true, hang: true };
@@ -34,7 +38,7 @@ describe('release queries', () => {
     const { query: esql, params } = withReleaseStats(query(), 6, ANRS_ONLY).toRequest();
 
     expect(esql).toContain('WHERE `service.name` == ?service_name');
-    expect(esql).toContain('WHERE `service.version` == ?release');
+    expect(esql).toContain('WHERE `service.version` IN ("2.0.0")');
     expect(esql).toContain('`service.version` IS NOT NULL');
     expect(esql).toContain('STATS sessions = COUNT_DISTINCT(');
     expect(esql).toContain('android_sessions = COUNT_DISTINCT(');
@@ -44,9 +48,7 @@ describe('release queries', () => {
       'first_seen = MIN(@timestamp) WHERE release_sighting BY release = `service.version`'
     );
     expect(esql).toContain('SORT sessions DESC, release DESC | LIMIT 6');
-    expect(params).toEqual(
-      expect.arrayContaining([{ service_name: 'shop-mobile' }, { release: '2.0.0' }])
-    );
+    expect(params).toEqual([{ service_name: 'shop-mobile' }]);
   });
 
   it('reads the release in an EDOT iOS crash report once, for both the attribution and the sighting', () => {
@@ -56,7 +58,9 @@ describe('release queries', () => {
       ANRS_ONLY
     ).toRequest().query;
 
-    expect(esql.split('LIKE "Incident Identifier:*"')).toHaveLength(2);
+    // Once for the release and once for the OS version.
+    expect(esql.split('LIKE "Incident Identifier:*"')).toHaveLength(3);
+    expect(esql.split('crash_release = CASE(')).toHaveLength(2);
   });
 
   it('counts every release but the top ones together for "Other"', () => {

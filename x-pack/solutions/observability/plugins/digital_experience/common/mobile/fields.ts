@@ -91,6 +91,8 @@ export const MOBILE_FIELDS = {
   httpMethod: attributeField(HTTP_REQUEST_METHOD),
   httpStatusCode: attributeField(HTTP_RESPONSE_STATUS_CODE),
   urlFull: attributeField('url.full'),
+  /** The connection an event was sent on, e.g. `wifi` or `cell`; `exception` span events have none. */
+  networkConnectionType: attributeField('network.connection.type'),
   screenName: attributeField(APP_SCREEN_NAME),
   widgetName: attributeField(APP_WIDGET_NAME),
   widgetId: attributeField(APP_WIDGET_ID),
@@ -125,6 +127,7 @@ export const RESULT_COLUMNS = {
   lastSeen: 'last_seen',
   release: 'release',
   osVersion: 'os_version',
+  networkType: 'network_type',
   deviceModel: 'device_model',
   latestRelease: 'latest_release',
   numericRelease: 'numeric_release',
@@ -209,6 +212,15 @@ export const resultColumn = (column: keyof typeof RESULT_COLUMNS): ESQLColumn =>
 export const nonEmpty = (column: ESQLAstExpression): ESQLAstExpression =>
   esql.exp`CASE(${column} != "", ${column}, NULL)`;
 
+/**
+ * `column` unless it's empty or missing, else `fallback`. One `CASE` rather than `COALESCE` over
+ * `nonEmpty`, which Elasticsearch evaluates about ten times slower on every document.
+ */
+export const nonEmptyOr = (
+  column: ESQLAstExpression,
+  fallback: ESQLAstExpression
+): ESQLAstExpression => esql.exp`CASE(${column} != "", ${column}, ${fallback})`;
+
 /** Lowercased `session.id`, as EDOT iOS writes uppercase UUIDs in crash reports; `NULL` when empty. */
 export const normalizedSessionId = (): ESQLAstExpression =>
   esql.exp`TO_LOWER(${nonEmpty(mobileColumn('sessionId'))})`;
@@ -223,17 +235,23 @@ export const deviceModelOf = (): ESQLAstExpression =>
 export const sessionsStat = (): ESQLSingleAstItem =>
   esql.exp`${resultColumn('sessions')} = COUNT_DISTINCT(${normalizedSessionId()})`;
 
+/** `value IN (values)`, the values as escaped string literals. */
+export const isAnyOf = (
+  value: ESQLAstExpression,
+  values: readonly string[]
+): ESQLBinaryExpression =>
+  Builder.expression.func.binary('in', [
+    value,
+    Builder.expression.list.tuple({
+      values: values.map((item) => Builder.expression.literal.string(item)),
+    }),
+  ]);
+
 /** `field IN (values)`, the values as escaped string literals. */
 export const inValues = (
   field: keyof typeof MOBILE_FIELDS,
   values: readonly string[]
-): ESQLBinaryExpression =>
-  Builder.expression.func.binary('in', [
-    mobileColumn(field),
-    Builder.expression.list.tuple({
-      values: values.map((value) => Builder.expression.literal.string(value)),
-    }),
-  ]);
+): ESQLBinaryExpression => isAnyOf(mobileColumn(field), values);
 
 /**
  * The resource `os.name` of each platform. Not `os.type`, which can't tell them apart (Android

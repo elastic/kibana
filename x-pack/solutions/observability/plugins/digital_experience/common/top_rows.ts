@@ -19,3 +19,9 @@ export const ERROR_GROUPS_ROWS = 100;
 
 /** The OS names an OS picker lists, at most: Android, iOS and iPadOS today. */
 export const OS_NAME_ROWS = 100;
+
+/** The OS majors an OS version picker lists, at most, e.g. `iOS 18`. */
+export const OS_VERSION_ROWS = 100;
+
+/** The connection types a network picker lists, at most, e.g. `wifi` and `cell`. */
+export const NETWORK_TYPE_ROWS = 100;

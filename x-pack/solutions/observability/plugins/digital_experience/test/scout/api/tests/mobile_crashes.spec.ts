@@ -31,6 +31,7 @@ import {
   LATEST_ANR,
   MOBILE_APPS,
 } from '../../common/fixtures/mobile_data';
+import { mobileFilters } from '../../common/fixtures/mobile_filters';
 import { FLAG_ON_OVERRIDE, FLAG_RESET_OVERRIDE } from '../../feature_flag';
 import { testData } from '../fixtures';
 import { DIGITAL_EXPERIENCE_TAGS } from '../../tags';
@@ -119,7 +120,9 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
   apiTest(
     'narrows the groups to a release, and still marks new by every release',
     async ({ apiClient }) => {
-      const older = await getGroups(apiClient, CRASH_APPS.android, { release: '4.1.0' });
+      const older = await getGroups(apiClient, CRASH_APPS.android, {
+        filters: mobileFilters({ release: ['4.1.0'] }),
+      });
       expect(older.crashGroups.map(({ type }) => type)).toStrictEqual([
         'java.lang.IllegalStateException',
       ]);
@@ -128,7 +131,9 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
       // The crash the older release had before the range stays not new with the newest release
       // picked: the new check looks at every release.
       // The first crash is looked for on every release too.
-      const newest = await getGroups(apiClient, CRASH_APPS.android, { release: '4.2.0' });
+      const newest = await getGroups(apiClient, CRASH_APPS.android, {
+        filters: mobileFilters({ release: ['4.2.0'] }),
+      });
       expect(
         newest.crashGroups.map(({ type, firstSeen, newInRelease }) => ({
           type,
@@ -209,11 +214,13 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
   apiTest(
     'filters iOS crashes by the release that crashed, not the one that sent them',
     async ({ apiClient }) => {
-      const crashed = await getGroups(apiClient, CRASH_APPS.ios, { release: IOS_CRASHED_RELEASE });
+      const crashed = await getGroups(apiClient, CRASH_APPS.ios, {
+        filters: mobileFilters({ release: [IOS_CRASHED_RELEASE] }),
+      });
       expect(crashed.crashGroups.map(({ events }) => events)).toStrictEqual([1]);
       const [group] = crashed.crashGroups;
       const detail = await getDetail(apiClient, CRASH_APPS.ios, group.fingerprint, {
-        release: IOS_CRASHED_RELEASE,
+        filters: mobileFilters({ release: [IOS_CRASHED_RELEASE] }),
       });
       // The OS too: its report's, not the updated one of the launch that sent it.
       expect(detail.latestCrash).toMatchObject({
@@ -230,11 +237,20 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
         other: 0,
       });
 
-      const sending = await getGroups(apiClient, CRASH_APPS.ios, { release: '8.5.0' });
+      const sending = await getGroups(apiClient, CRASH_APPS.ios, {
+        filters: mobileFilters({ release: ['8.5.0'] }),
+      });
       expect(sending.crashGroups.map(({ events }) => events)).toStrictEqual([2]);
-      // The OS and environment pickers too: the environment's only crash, and one of the three
-      // crashes on iOS, were sent after the range.
-      expect(sending.osNames).toStrictEqual([{ key: 'iOS', count: 3 }]);
+      // The OS and environment pickers too, with the crashes sent after the range: the OS names
+      // and versions in the release that crashed, every environment whatever the filters.
+      expect(sending.osNames).toStrictEqual([{ key: 'iOS', count: 2 }]);
+      expect(sending.osVersions).toStrictEqual([{ key: 'iOS 17', count: 2 }]);
+      expect(crashed.osVersions).toStrictEqual([{ key: 'iOS 16', count: 1 }]);
+      // The OS version filter is on the OS that crashed too.
+      const onCrashedOs = await getGroups(apiClient, CRASH_APPS.ios, {
+        filters: mobileFilters({ osVersion: ['iOS 16'] }),
+      });
+      expect(onCrashedOs.crashGroups.map(({ events }) => events)).toStrictEqual([1]);
       expect(sending.environments).toContain(IOS_LATE_CRASH_ENVIRONMENT);
       // The picker lists the release that crashed, which no resource has, whatever the filter.
       expect(sending.releases).toStrictEqual([
@@ -407,7 +423,7 @@ apiTest.describe('Digital Experience mobile crashes API', { tag: DIGITAL_EXPERIE
 
       // The NPE only crashed on 4.2.0.
       const detail = await getDetail(apiClient, CRASH_APPS.android, npe.fingerprint, {
-        release: '4.1.0',
+        filters: mobileFilters({ release: ['4.1.0'] }),
       });
 
       expect(detail.latestCrash).toBeNull();

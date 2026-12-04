@@ -13,6 +13,10 @@ import { DIGITAL_EXPERIENCE_FEATURE_ID } from '../../common/feature';
 import type { OverviewFilters } from '../../common/overview_filters';
 import { encodeOverviewFilters } from '../../common/overview_filters_param';
 import { APPLICATION_TYPE } from '../../common/application_source';
+import {
+  MOBILE_FILTERS_URL_PARAM,
+  withLegacyMobileFilters,
+} from '../../common/mobile/mobile_filters';
 import type { ApplicationSource } from '../../common/types/applications';
 import { SHARED_FILTER_NAMES } from '../utils/overview_filters_query';
 import type { SessionsListUrlQuery } from '../utils/sessions_list_query';
@@ -77,7 +81,7 @@ export const useApplicationLinks = (
   const { query: urlQuery } = useDigitalExperienceParams('/');
   // Every page using these links is an application's, so the route has validated these already.
   const {
-    query: { osName, release, compare, crashKind },
+    query: { mobileFilters, osName, release, compare, crashKind },
   } = useDigitalExperienceParams('/{serviceName}');
   const { search } = useLocation();
 
@@ -94,10 +98,16 @@ export const useApplicationLinks = (
       ...(filters ? { filters } : {}),
       // Compare, so it is still on back on the Overview after another tab.
       compare,
-      // The mobile page's filters and crash kind; the list's `applicationType` gives it the mobile
-      // page.
+      // The mobile page's filters, with those of a URL from before `mobileFilters` that the page
+      // hasn't moved yet, and its crash kind; the list's `applicationType` gives it the mobile page.
       ...(listQuery.applicationType === APPLICATION_TYPE.mobile
-        ? { osName: osName || undefined, release: release || undefined, crashKind }
+        ? {
+            [MOBILE_FILTERS_URL_PARAM]: withLegacyMobileFilters(mobileFilters, {
+              osName,
+              release,
+            }),
+            crashKind,
+          }
         : {}),
       source,
     };
@@ -157,6 +167,7 @@ export const useApplicationLinks = (
     search,
     serviceName,
     source,
+    mobileFilters,
     osName,
     release,
     compare,

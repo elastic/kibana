@@ -5,8 +5,15 @@
  * 2.0.
  */
 
-import { toEnvironments, toOsNames, toRelease, toReleases } from './rows';
-import type { EnvironmentRow, OsRow, ReleaseRow } from './rows';
+import {
+  toEnvironments,
+  toNetworkTypes,
+  toOsNames,
+  toOsVersions,
+  toRelease,
+  toReleases,
+} from './rows';
+import type { EnvironmentRow, NetworkTypeRow, OsRow, OsVersionRow, ReleaseRow } from './rows';
 
 // A column every row has null for is dropped from the response, so rows can miss any value.
 const environmentRows = (rows: Array<Partial<EnvironmentRow>>) => rows as EnvironmentRow[];
@@ -158,5 +165,37 @@ describe('toEnvironments', () => {
 
     expect(environments).toHaveLength(100);
     expect(environments[0]).toBe('env-0');
+  });
+});
+
+describe('toOsVersions', () => {
+  it('lists the OS versions of the rows in their order, without an empty or too long one', () => {
+    expect(
+      toOsVersions([
+        { os_version: 'iOS 18', sessions: 5 },
+        { os_version: 'Android 15', sessions: 3 },
+        { os_version: null, sessions: 2 },
+        { os_version: `iOS ${'1'.repeat(80)}`, sessions: 1 },
+      ] as OsVersionRow[])
+    ).toEqual([
+      { key: 'iOS 18', count: 5 },
+      { key: 'Android 15', count: 3 },
+    ]);
+  });
+});
+
+describe('toNetworkTypes', () => {
+  it('lists the connection types of the rows in their order, without an empty or too long one', () => {
+    expect(
+      toNetworkTypes([
+        { network_type: 'wifi', sessions: 4 },
+        { network_type: 'cell', sessions: 2 },
+        { network_type: '', sessions: 1 },
+        { network_type: 'x'.repeat(65), sessions: 1 },
+      ] as NetworkTypeRow[])
+    ).toEqual([
+      { key: 'wifi', count: 4 },
+      { key: 'cell', count: 2 },
+    ]);
   });
 });

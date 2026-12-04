@@ -16,7 +16,11 @@ import {
   toApplicationSearch,
 } from '../../application_tab_route';
 import { createDigitalExperienceServerRoute } from '../../create_digital_experience_server_route';
-import { mobileCrashGroupParams, mobileCrashGroupsParams } from '../mobile_params';
+import {
+  mobileCrashGroupParams,
+  mobileCrashGroupsParams,
+  toMobilePanelFilters,
+} from '../mobile_params';
 import { isMobilePartialRead } from '../partial_read';
 import { getCrashGroup } from './get_crash_group';
 import { getCrashFilterOptions, getCrashGroups, getCrashReleases } from './get_crash_groups';
@@ -32,28 +36,22 @@ const listRoute = createDigitalExperienceServerRoute({
   security: APPLICATION_TAB_ROUTE_SECURITY,
   params: lazySchema(mobileCrashGroupsParams),
   handler: async ({ params, context, request, logger }): Promise<MobileCrashGroupsResponse> => {
-    const { osName, release, kind } = params.query;
+    const { kind } = params.query;
     const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
       params,
       context,
       request,
       logger,
     });
-    const search = {
-      esClient,
-      filters: { serviceName, osName, release },
-      start,
-      end,
-      environment,
-      kind,
-    };
-    const [crashGroups, releases, { osNames, environments }, isPartial] = await Promise.all([
+    const filters = toMobilePanelFilters(serviceName, params.query.filters);
+    const search = { esClient, filters, start, end, environment, kind };
+    const [crashGroups, releases, filterOptions, isPartial] = await Promise.all([
       getCrashGroups(search),
       getCrashReleases(search),
       getCrashFilterOptions(search),
       isMobilePartialRead({ context, request, logger }),
     ]);
-    return { crashGroups, releases, osNames, environments, isPartial };
+    return { crashGroups, releases, ...filterOptions, isPartial };
   },
 });
 
@@ -68,7 +66,7 @@ const detailRoute = createDigitalExperienceServerRoute({
     request,
     logger,
   }): Promise<MobileCrashGroupDetailResponse> => {
-    const { osName, release, crashType, kind } = params.query;
+    const { filters, crashType, kind } = params.query;
     const { esClient, serviceName, start, end, environment } = await toApplicationSearch({
       params,
       context,
@@ -78,7 +76,7 @@ const detailRoute = createDigitalExperienceServerRoute({
     const [detail, isPartial] = await Promise.all([
       getCrashGroup({
         esClient,
-        filters: { serviceName, osName, release },
+        filters: toMobilePanelFilters(serviceName, filters),
         fingerprint: params.path.fingerprint,
         crashType: crashType === undefined ? undefined : crashType || null,
         start,

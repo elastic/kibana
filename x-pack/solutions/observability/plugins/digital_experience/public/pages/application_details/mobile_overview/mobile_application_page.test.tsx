@@ -13,6 +13,7 @@ import { MockAppHeaderProvider } from '@kbn/app-header/mocks';
 import { openAppMenuOverflow } from '@kbn/app-header/test_helpers';
 import { useRouteBreadcrumb } from '../../../breadcrumbs/use_route_breadcrumb';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
+import { useLegacyMobileFiltersRedirect } from '../../../hooks/use_mobile_filters';
 import { useShareAction } from '../../../hooks/use_share_action';
 import { MobileApplicationPage } from './mobile_application_page';
 import { MobileCrashesTab } from '../mobile_crashes/mobile_crashes_tab';
@@ -35,6 +36,7 @@ jest.mock('../../../hooks/use_applications_href', () => ({
   useApplicationsHref: () => '/app/digital_experience/?rangeFrom=now-7d&rangeTo=now',
 }));
 jest.mock('../../../hooks/use_application_links');
+jest.mock('../../../hooks/use_mobile_filters');
 jest.mock('../../../hooks/use_share_action');
 jest.mock('./use_mobile_discover_href');
 jest.mock('./use_mobile_kpis');
@@ -75,6 +77,8 @@ const KPIS_STATE: MobileKpisState = {
     warmStart: { value: 400, previous: null, delta: null, count: 2, previousCount: 0 },
     releases: [{ key: '1.0.0', count: 4 }],
     osNames: [{ key: 'Android', count: 2 }],
+    osVersions: [{ key: 'Android 15', count: 2 }],
+    networkTypes: [{ key: 'wifi', count: 4 }],
     platforms: ['android', 'ios'],
     environments: ['production'],
   },
@@ -182,6 +186,15 @@ describe('MobileApplicationPage', () => {
     expect(historyReplace).not.toHaveBeenCalled();
     expect(screen.getByTestId('mobileOverview')).toBeInTheDocument();
   });
+
+  it.each(['overview', 'crashes'] as const)(
+    'moves the filters of an older URL into the page filters on the %s tab',
+    (tab) => {
+      render(<MobileApplicationPage serviceName="shop-mobile" selectedTab={tab} />);
+
+      expect(useLegacyMobileFiltersRedirect).toHaveBeenCalled();
+    }
+  );
 
   it('shows the platforms the application reported on as header badges', () => {
     render(<MobileApplicationPage serviceName="shop-mobile" selectedTab="overview" />);

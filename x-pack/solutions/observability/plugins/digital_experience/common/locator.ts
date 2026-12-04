@@ -10,6 +10,7 @@ import type { TimeRange } from '@kbn/es-query';
 import type { LocatorDefinition } from '@kbn/share-plugin/common';
 import type { SerializableRecord } from '@kbn/utility-types';
 import { DIGITAL_EXPERIENCE_FEATURE_ID } from './feature';
+import { withLegacyMobileFilters } from './mobile/mobile_filters';
 import {
   APPLICATION_TAB_IDS,
   REPORT_TEMPLATE_IDS,
@@ -22,8 +23,10 @@ export const DIGITAL_EXPERIENCE_LOCATOR_ID = 'DIGITAL_EXPERIENCE_LOCATOR';
 /**
  * The params of the app's pages that a link keeps, as the URL holds them: the time range,
  * environment and source, the Overview's filters, KQL query and percentile, the mobile page's
- * filters and open crash group, and the Sessions list's own state. Any other param is left out of the location, so a stored link can only set
- * these. The routes check their values, and replace an invalid one by its default.
+ * filters and open crash group, and the Sessions list's own state. Any other param is left out of
+ * the location, so a stored link can only set these. The routes check their values, and replace an
+ * invalid one by its default. `osName` and `release` are the mobile filters of links made before
+ * `mobileFilters`, which the location moves into it.
  *
  * The params of a locator end up in short URLs and in whatever else stores a link, so they live as
  * long as those do: a key that is renamed or removed here needs a migration of the locator's
@@ -37,6 +40,7 @@ export const DIGITAL_EXPERIENCE_LOCATOR_QUERY_KEYS = [
   'sourceFilter',
   'platformFilter',
   'applicationType',
+  'mobileFilters',
   'osName',
   'release',
   'compare',
@@ -120,8 +124,13 @@ export class DigitalExperienceLocatorDefinition implements LocatorDefinition<Dig
   public readonly id = DIGITAL_EXPERIENCE_LOCATOR_ID;
 
   public readonly getLocation = async (params: DigitalExperienceLocatorParams) => {
+    const { osName, release, mobileFilters, ...query } = pickLocatorQuery(params);
+    const filters = withLegacyMobileFilters(
+      typeof mobileFilters === 'string' ? mobileFilters : undefined,
+      { osName, release }
+    );
     // Sorted like the typed router's links, so a link matches the URL the app writes.
-    const search = qs.stringify(pickLocatorQuery(params));
+    const search = qs.stringify(filters ? { ...query, mobileFilters: filters } : query);
     return {
       app: DIGITAL_EXPERIENCE_FEATURE_ID,
       path: search ? `${pathOf(params)}?${search}` : pathOf(params),

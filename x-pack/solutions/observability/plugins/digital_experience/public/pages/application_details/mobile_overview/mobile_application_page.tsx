@@ -21,6 +21,7 @@ import { useRouteBreadcrumb } from '../../../breadcrumbs/use_route_breadcrumb';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS } from '../../../ebt_constants';
 import { useApplicationLinks } from '../../../hooks/use_application_links';
 import { useApplicationsHref } from '../../../hooks/use_applications_href';
+import { useLegacyMobileFiltersRedirect } from '../../../hooks/use_mobile_filters';
 import { useShareAction } from '../../../hooks/use_share_action';
 import {
   APPLICATIONS_LABEL,
@@ -72,6 +73,7 @@ export function MobileApplicationPage({
   const discoverHref = useMobileDiscoverHref(serviceName, tab);
   const kpisState = useMobileKpis(serviceName);
   const isUnsupportedTab = !isMobileTab(selectedTab);
+  useLegacyMobileFiltersRedirect();
   useEffect(() => {
     if (isUnsupportedTab) {
       history.replace(overviewPath);

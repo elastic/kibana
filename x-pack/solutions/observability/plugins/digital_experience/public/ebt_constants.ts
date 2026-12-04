@@ -121,6 +121,8 @@ export const DIGITAL_EXPERIENCE_EBT_ELEMENTS = {
 export const MOBILE_APPLICATION_EBT_ELEMENTS = {
   RELEASE_FILTER: 'mobileReleaseFilter',
   OS_FILTER: 'mobileOsFilter',
+  OS_VERSION_FILTER: 'mobileOsVersionFilter',
+  NETWORK_FILTER: 'mobileNetworkFilter',
   RETRY: 'mobileRetry',
   CLEAR_FILTERS: 'mobileClearFilters',
   COMPARE_TOGGLE: 'mobileCompareToggle',

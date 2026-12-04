@@ -51,7 +51,10 @@ const setup = (
   const run = () =>
     getMobileFreezeRates({
       esClient,
-      filters: { serviceName: 'shop-mobile', osName: 'Android' },
+      filters: {
+        serviceName: 'shop-mobile',
+        filters: { os: [{ value: 'Android', exclude: false }] },
+      },
       start,
       end,
       environment: 'production',
@@ -427,11 +430,10 @@ describe('getMobileFreezeRates', () => {
     expect(client.esql.query).toHaveBeenCalledTimes(5);
     client.esql.query.mock.calls
       .filter(([request]) => kindOf(String(request.query)) !== 'reports')
-      .forEach(([request]) =>
-        expect(request.params).toEqual(
-          expect.arrayContaining([{ service_name: 'shop-mobile' }, { os_name: 'Android' }])
-        )
-      );
+      .forEach(([request]) => {
+        expect(request.params).toEqual(expect.arrayContaining([{ service_name: 'shop-mobile' }]));
+        expect(request.query).toContain('`resource.attributes.os.name` IN ("Android")');
+      });
     [...requests('anr'), ...requests('hang'), ...requests('device')].forEach((request) => {
       // Every user counts, not only those with a log
       expect(request.query).toContain('FROM traces-*.otel-*, logs-*.otel-* |');
