@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { useEuiTheme } from '@elastic/eui';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import React from 'react';
 import { I18nProvider } from '@kbn/i18n-react';
 import { CodeField } from './code_field';
@@ -95,6 +96,15 @@ const setup = ({
 };
 
 describe('CodeField', () => {
+  it('leaves room beside the inline editor text for the Insert data control in the corner', () => {
+    const { result } = renderHook(() => useEuiTheme());
+    setup({ language: 'esql', value: 'FROM logs' });
+
+    expect(getComputedStyle(screen.getByTestId(TEST_ID)).paddingRight).toBe(
+      result.current.euiTheme.size.xxl
+    );
+  });
+
   describe('a value that collapsing would change', () => {
     const multiline = 'first line\nsecond line';
 

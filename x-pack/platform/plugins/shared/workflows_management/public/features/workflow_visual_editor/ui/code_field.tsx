@@ -240,6 +240,8 @@ export function CodeField({
                 borderRadius: euiTheme.border.radius.small,
                 background: euiTheme.colors.backgroundBaseSubdued,
                 boxSizing: 'border-box',
+                // Keeps the text clear of the Insert data control pinned in the top right corner.
+                paddingRight: euiTheme.size.xxl,
                 ...chipCss,
               }}
               data-test-subj={testSubj}
