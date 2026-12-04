@@ -31,6 +31,14 @@ const STATUS_COLOR = {
 
 const STATUSES = ['found', 'empty', 'error', 'skipped'] as const;
 
+// TEMPORARY (debugging view until #2080): colors of the comparison with normal.
+const BASELINE_COLOR = {
+  above_normal: 'danger',
+  within_normal: 'success',
+  warming_up: 'warning',
+  not_compared: 'default',
+} as const;
+
 interface CaseEntryViewProps {
   entry: JudgeCaseReplayEntry;
 }
@@ -41,6 +49,18 @@ function CaseEntryView({ entry }: CaseEntryViewProps) {
     <EuiText size="s">
       <strong>{entry.title}</strong> ·{' '}
       {entry.age_minutes === undefined ? 'age unknown' : `${entry.age_minutes} min old`}
+      {entry.baseline && (
+        <>
+          {' · '}
+          <EuiBadge
+            color={BASELINE_COLOR[entry.baseline.comparison]}
+            data-test-subj="nightshiftDetectionInspectorCaseBaseline"
+          >
+            {entry.baseline.comparison}
+          </EuiBadge>{' '}
+          {entry.baseline.reason}
+        </>
+      )}
     </EuiText>
   );
 

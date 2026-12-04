@@ -13,11 +13,11 @@ import type { CoreStart } from '@kbn/core/public';
 import type {
   CreateCloudOnboardingDeploymentRequest,
   UpdateCloudOnboardingDeploymentRequest,
-} from '../../../..';
+} from '../../../../../common/types/rest_spec/cloud_onboarding_deployment';
 import {
   sendCreateCloudOnboardingDeployment,
   sendUpdateCloudOnboardingDeployment,
-} from '../../../..';
+} from '../../../../hooks/use_request/cloud_onboarding_deployment';
 
 import { useOnboardingFlow } from '../../onboarding_flow_context';
 import { useAwsServiceMatrix } from '../../use_aws_service_matrix';

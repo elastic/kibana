@@ -140,7 +140,7 @@ export class DashboardPlugin implements Plugin<
       );
     }
 
-    plugins.embeddable.registerEmbeddableFactory(
+    plugins.embeddable.registerLegacyPersistableState(
       dashboardPersistableStateServiceFactory(plugins.embeddable)
     );
 
