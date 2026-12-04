@@ -147,9 +147,12 @@ const withoutOpeningQuote = (condition: string): string =>
 
 /**
  * Older parsers left ✅ or its U+FE0F in stored conditions; the parser's own rule removes them.
- * A key that still names no edge of the tree is tried without the opening quote they kept.
+ * A key that still names no edge of the tree is tried without the opening quote they kept. A
+ * stored key that already names an edge of the tree, such as the quoted condition `"✅"`, is kept.
  */
 const storedEdgeKey = (entry: DecisionEdgeCounts, treeEdgeKeys: ReadonlySet<string>): string => {
+  const exactKey = decisionEdgeKey(entry);
+  if (treeEdgeKeys.has(exactKey)) return exactKey;
   const condition = conditionWithoutCheckmarks(entry.condition);
   const key = decisionEdgeKey({ ...entry, condition });
   const legacyKey = decisionEdgeKey({ ...entry, condition: withoutOpeningQuote(condition) });

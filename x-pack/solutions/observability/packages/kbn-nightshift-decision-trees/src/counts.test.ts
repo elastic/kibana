@@ -118,6 +118,14 @@ describe('countsForTree', () => {
         expect(edgeCount(quoted, 'D1', 'E2', condition)).toEqual(legacyEntry(condition, 4, T1));
       }
     }
+
+    // A quoted ✅ is the condition itself, so its stored key is kept as it is.
+    const markOnly = countsForTree(
+      parseMermaidDecisionTree(`flowchart TD
+        D1{{Pool exhausted?}} -->|✅"✅"| E2[Check deploys]`),
+      { nodes: [], edges: [legacyEntry('✅', 4, T1)] }
+    );
+    expect(edgeCount(markOnly, 'D1', 'E2', '✅')).toEqual(legacyEntry('✅', 4, T1));
   });
 
   it('keeps one entry for an edge line repeated in the Mermaid', () => {
