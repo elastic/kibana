@@ -76,7 +76,8 @@ export function UnitLeaveModal({
           <p>
             {i18n.translate('xpack.streams.canvas.leaveModal.body', {
               defaultMessage:
-                'Review and save to apply them to your ingest, or discard them to keep the map as it was last saved.',
+                'Review and save to apply {count, plural, one {it} other {them}} to your ingest, or discard {count, plural, one {it} other {them}} to keep the map as it was last saved.',
+              values: { count: changeCount },
             })}
           </p>
           {newSourceNames.length > 0 ? (
