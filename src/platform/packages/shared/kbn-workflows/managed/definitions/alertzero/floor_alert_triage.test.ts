@@ -80,10 +80,8 @@ describe('floor_alert_triage — the scheduled sweep', () => {
   });
 
   describe('order', () => {
-    it('checks analysis, then headroom, then matches decisions, then plans, then starts batches, then reports', () => {
+    it('checks headroom, then matches decisions, then plans, then starts batches, then reports', () => {
       expect(rendered.steps.map(({ name }) => name)).toEqual([
-        'fetch_analysis_runtime_config',
-        'require_analysis_enabled',
         'read_headroom',
         'match_fp_decisions',
         'plan_sweep',
@@ -236,10 +234,27 @@ describe('floor_alert_triage — the scheduled sweep', () => {
     });
   });
 
-  describe('analysis preflight', () => {
-    it('fails the sweep, not the batches, when Alert Analysis is off', () => {
-      expect(stepByName('abort_analysis_disabled').type).toBe('workflow.fail');
-      expect(stepByName('require_analysis_enabled').if).toBeUndefined();
+  // Triage must not depend on the standalone Alert Analysis feature: its settings route and its
+  // workflow go away, and a space that turns the feature off must keep triaging.
+  describe('independence from the standalone Alert Analysis feature', () => {
+    it.each([
+      ['the sweep', FLOOR_ALERT_TRIAGE_YAML],
+      ['the batch', FLOOR_ALERT_TRIAGE_BATCH_YAML],
+    ])('%s reads no Alert Analysis setting and calls no standalone workflow', (_label, yaml) => {
+      expect(yaml).not.toContain('runtime_config');
+      expect(yaml).not.toContain('system-security-alert-analysis');
+      expect(yaml).not.toContain('workflowEnabled');
+    });
+
+    it('has no step that aborts the sweep when Alert Analysis is off', () => {
+      const names = allSteps.map(({ name }) => name);
+      expect(names).not.toContain('fetch_analysis_runtime_config');
+      expect(names).not.toContain('require_analysis_enabled');
+    });
+
+    it('skips alerts the standalone feature tagged with its default prefix, fixed in the sweep', () => {
+      expect(stepByName('plan_sweep').with?.analysis_tag_prefix).toBe('alert-analysis');
+      expect(stepByName('match_fp_decisions').with?.analysis_tag_prefix).toBe('alert-analysis');
     });
   });
 });
