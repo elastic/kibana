@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import { tags } from '@kbn/scout-search';
+import { spaceTest, tags } from '@kbn/scout-search';
 import { expect } from '@kbn/scout-search/ui';
-import { spaceTest } from '../fixtures';
 
 spaceTest.describe('Search solution navigation', { tag: [...tags.stateful.classic] }, () => {
   spaceTest.beforeAll(async ({ scoutSpace }) => {
@@ -21,8 +20,8 @@ spaceTest.describe('Search solution navigation', { tag: [...tags.stateful.classi
     });
   });
 
-  spaceTest('stack management footer item opens its panel', async ({ page, pageObjects }) => {
-    await pageObjects.homepage.goto();
+  spaceTest('stack management footer item opens its panel', async ({ page }) => {
+    await page.gotoApp('elasticsearch/home');
 
     await page.testSubj.click('~nav-item-id-stack_management');
 
@@ -33,13 +32,13 @@ spaceTest.describe('Search solution navigation', { tag: [...tags.stateful.classi
   });
 
   spaceTest('header logo navigates to the Search homepage', async ({ page, pageObjects }) => {
-    const { chrome, homepage } = pageObjects;
+    const { chrome } = pageObjects;
     await page.gotoApp('discover');
     await chrome.primaryNavigation.waitFor({ state: 'visible' });
 
     await chrome.clickLogo();
 
-    await expect(homepage.container).toBeVisible();
+    await expect(page.testSubj.locator('elasticsearchHomePage')).toBeVisible();
     await expect(
       page.testSubj.locator('~nav-item-deepLinkId-searchHomepage & ~nav-item-isActive')
     ).toBeVisible();

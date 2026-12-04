@@ -42,6 +42,7 @@ plugins:
     - discoverCustomizationExamples
     - discoveries
     - embeddable_alerts_table
+    - enterprise_search
     - entity_inventory
     - entity_store
     - error_boundary_example
