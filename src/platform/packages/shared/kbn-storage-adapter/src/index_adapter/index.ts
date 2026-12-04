@@ -345,7 +345,7 @@ export class StorageIndexAdapter<
   private retryBootstrap<T>(
     operation: string,
     esCall: () => Promise<T>,
-    retryOnResult?: (result: T) => string | undefined
+    { retryOnResult }: { retryOnResult?: (result: T) => string | undefined } = {}
   ): Promise<T> {
     return wrapEsCall(
       retryTransientEsErrors(operation, esCall, { logger: this.logger, retryOnResult })
@@ -374,10 +374,12 @@ export class StorageIndexAdapter<
         this.esClient.indices.simulateIndexTemplate({
           name: getIndexName(this.storage.name, 999999),
         }),
-      (response) =>
-        response.template?.mappings
-          ? undefined
-          : `template simulation for storage [${this.storage.name}] did not include mappings`
+      {
+        retryOnResult: (response) =>
+          response.template?.mappings
+            ? undefined
+            : `template simulation for storage [${this.storage.name}] did not include mappings`,
+      }
     );
 
     const mappings = simulateIndexTemplateResponse.template?.mappings;

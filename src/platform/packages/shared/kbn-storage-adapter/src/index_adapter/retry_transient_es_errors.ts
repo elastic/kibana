@@ -23,7 +23,10 @@ const backoff = (attempt: number) =>
   Math.random() * Math.min(BASE_DELAY_MS * 2 ** attempt, MAX_DELAY_MS);
 
 /**
- * Retries transient Elasticsearch errors and incomplete bootstrap results while the cluster starts.
+ * Runs an index bootstrap call, retrying transient Elasticsearch errors and results the caller
+ * marks as incomplete. Bootstrap checks can run on the first read or write after a deploy, when the
+ * cluster is least likely to be ready; if resource creation is needed, a failure there fails the
+ * caller's request rather than only the installation.
  */
 export const retryTransientEsErrors = async <T>(
   operation: string,
@@ -63,7 +66,7 @@ export const retryTransientEsErrors = async <T>(
       );
     }
 
-    const delayMs = backoff(attempt);
+    const delayMs = BASE_DELAY_MS + backoff(attempt);
     logger.debug(
       `Retrying ${operation} in ${Math.round(delayMs)}ms after an incomplete response: ${retryReason}`
     );

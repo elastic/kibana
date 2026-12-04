@@ -849,8 +849,10 @@ describe('StorageIndexAdapter - transient error retries', () => {
     expect(esClient.indices.get).toHaveBeenCalledTimes(1);
   });
 
-  it('retries index template simulation when the response has no mappings', async () => {
+  it('waits at least 500ms before retrying an incomplete template simulation', async () => {
     jest.useFakeTimers();
+    const minimumDelayMs = 500;
+    const randomSpy = jest.spyOn(Math, 'random').mockReturnValue(0);
     (esClient.indices.get as jest.Mock).mockResolvedValue({
       'test_index-000001': {
         mappings: { _meta: { version: 'old' } },
@@ -869,16 +871,19 @@ describe('StorageIndexAdapter - transient error retries', () => {
       const adapter = new StorageIndexAdapter(esClient, loggerMock, storageSettings);
       const write = adapter.getClient().index({ id: 'doc1', document: { foo: 'bar' } });
       const assertion = expect(write).resolves.toBeDefined();
-      await jest.advanceTimersByTimeAsync(60_000);
+      await jest.advanceTimersByTimeAsync(minimumDelayMs - 1);
+      expect(esClient.indices.simulateIndexTemplate).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(1);
+      expect(esClient.indices.simulateIndexTemplate).toHaveBeenCalledTimes(2);
       await assertion;
 
-      expect(esClient.indices.simulateIndexTemplate).toHaveBeenCalledTimes(2);
       expect(esClient.indices.putMapping).toHaveBeenCalledWith({
         index: 'test_index-000001',
         dynamic: 'strict',
       });
       expect(esClient.index).toHaveBeenCalledTimes(1);
     } finally {
+      randomSpy.mockRestore();
       jest.useRealTimers();
     }
   });
