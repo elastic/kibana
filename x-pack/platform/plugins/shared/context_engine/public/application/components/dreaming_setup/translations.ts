@@ -22,7 +22,7 @@ export const summaryLabel = i18n.translate('xpack.contextEngine.dreamingTemplate
 export const summaryHelpText = i18n.translate(
   'xpack.contextEngine.dreamingTemplate.summaryHelpText',
   {
-    defaultMessage: 'The instructions dreaming follows.',
+    defaultMessage: 'Your text is the start of the instructions dreaming follows.',
   }
 );
 

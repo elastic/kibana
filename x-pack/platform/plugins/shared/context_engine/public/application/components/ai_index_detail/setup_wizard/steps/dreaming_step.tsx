@@ -264,7 +264,7 @@ export const dreamingStep: SetupWizardStep = {
       defaultMessage: 'Shape dreaming',
     }),
     title: i18n.translate('xpack.contextEngine.setupWizard.dreaming.title', {
-      defaultMessage: 'Shape what dreaming learns',
+      defaultMessage: 'What should dreaming learn?',
     }),
     description: i18n.translate('xpack.contextEngine.setupWizard.dreaming.description', {
       defaultMessage:
