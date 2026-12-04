@@ -11,11 +11,10 @@ import type {
   ConversationAccessControlEntryInput,
   ConversationAccessControlMode,
   ConversationAddEventInput,
+  Conversation,
   ConversationEvent,
-  ConversationRoundStatus,
   ConversationWithPermissions,
   ConversationWithoutRoundsWithPermissions,
-  UserIdAndName,
 } from '@kbn/agent-builder-common';
 
 export type {
@@ -97,19 +96,15 @@ export interface CreateThreadRequest {
 export type CreateThreadResponse = ConversationWithPermissions;
 
 /** What a parent shows of one of its threads. */
-export interface ThreadSummary {
-  id: string;
-  title: string;
-  created_at: string;
-  updated_at: string;
-  user: UserIdAndName;
+export type ThreadSummary = Pick<
+  Conversation,
+  'id' | 'title' | 'created_at' | 'updated_at' | 'user' | 'status' | 'read'
+> & {
   /** The events a bubble shows, not the thread's timeline: today only its first user message after `thread_started`. */
   events: ConversationEvent[];
   /** User messages and agent responses after `thread_started`. */
   message_count: number;
-  status?: ConversationRoundStatus;
-  read: boolean;
-}
+};
 
 export interface ListThreadsResponse {
   results: ThreadSummary[];
