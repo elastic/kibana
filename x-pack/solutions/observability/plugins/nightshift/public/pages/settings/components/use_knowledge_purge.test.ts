@@ -133,7 +133,7 @@ describe('followKnowledgePurge', () => {
     expect(getStatus).not.toHaveBeenCalled();
   });
 
-  it('reports a vanished result at once, not as a transient failure', async () => {
+  it('reports a vanished task as stopped at once, not as a transient failure', async () => {
     const notFound = Object.assign(new Error('Not Found'), {
       name: 'HttpFetchError',
       request: {},
@@ -148,7 +148,7 @@ describe('followKnowledgePurge', () => {
         getStatus,
         pollIntervalMs: 0,
       })
-    ).rejects.toThrow('The purge result is no longer available');
+    ).rejects.toThrow('The purge stopped before it finished. Some knowledge may already');
     expect(getStatus).toHaveBeenCalledTimes(1);
   });
 });

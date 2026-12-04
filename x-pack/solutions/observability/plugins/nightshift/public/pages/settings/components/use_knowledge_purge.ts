@@ -96,12 +96,13 @@ export const followKnowledgePurge = async ({
       status = await getStatus();
       failedPolls = 0;
     } catch (error) {
-      // The result is gone, so retrying cannot recover it and the purge may well have succeeded.
+      // The purge was running a moment ago, so a missing status means its task was dropped (it
+      // timed out or was lost) and the server kept no record of how far it got.
       if (isHttpNotFoundError(error)) {
         throw new Error(
-          i18n.translate('xpack.nightshift.settings.purge.resultUnavailableError', {
+          i18n.translate('xpack.nightshift.settings.purge.stoppedError', {
             defaultMessage:
-              'The purge result is no longer available. Preview the cutoff again to see what is left.',
+              'The purge stopped before it finished. Some knowledge may already have been deleted: preview the cutoff again and purge what is left.',
           })
         );
       }
