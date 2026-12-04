@@ -108,11 +108,11 @@ describe('slackSurface', () => {
       type: 'image',
       alt_text: 'Checkout latency',
       title: { type: 'plain_text', text: 'chart.png' },
-      slack_file: { ref: 'kibana-0' },
+      slack_file: { ref: 'asset-0' },
     });
     expect(payload.assets).toEqual([
       {
-        ref: 'kibana-0',
+        ref: 'asset-0',
         data: Buffer.alloc(3, 1).toString('base64'),
         mime_type: 'image/png',
         filename: 'chart.png',
@@ -155,7 +155,7 @@ describe('slackSurface', () => {
       block.type === 'image' && block.slack_file?.ref ? [block.slack_file.ref] : []
     );
 
-    expect(refs).toEqual(['kibana-1']);
+    expect(refs).toEqual(['asset-1']);
     expect(assets.map(({ ref }) => ref)).toEqual(refs);
     expect(blocks).toContainEqual({
       type: 'context',

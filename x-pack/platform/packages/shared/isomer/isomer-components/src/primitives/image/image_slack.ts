@@ -5,14 +5,10 @@
  * 2.0.
  */
 
-import type {
-  SlackAssetCollector,
-  SlackContextBlock,
-  SlackImageBlock,
-} from '@elastic/isomer-sdk/slack';
-import { SLACK_LIMITS, clampSlackText } from '@elastic/isomer-sdk/slack';
+import type { SlackAssetCollector } from '@elastic/isomer-sdk/slack';
+import { SLACK_LIMITS, clampEscapedMrkdwn, clampSlackText } from '@elastic/isomer-sdk/slack';
 
-import { clampEscapedMrkdwn, oneLine } from '../../lib';
+import { oneLine, type SlackContextBlock, type SlackImageBlock } from '../../lib';
 import type { ImageNode } from './image';
 import { imageLabel } from './image_label';
 

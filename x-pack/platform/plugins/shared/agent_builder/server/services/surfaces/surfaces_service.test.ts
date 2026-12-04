@@ -238,10 +238,10 @@ describe('renderPayload', () => {
       const payload = await render(true);
 
       expect(payload?.blocks).toContainEqual(
-        expect.objectContaining({ type: 'image', slack_file: { ref: 'kibana-0' } })
+        expect.objectContaining({ type: 'image', slack_file: { ref: 'asset-0' } })
       );
       expect(payload?.assets).toEqual([
-        expect.objectContaining({ ref: 'kibana-0', data: Buffer.from('png').toString('base64') }),
+        expect.objectContaining({ ref: 'asset-0', data: Buffer.from('png').toString('base64') }),
       ]);
       expect(load).toHaveBeenCalledWith(
         expect.objectContaining({ fileId: 'file-1' }),

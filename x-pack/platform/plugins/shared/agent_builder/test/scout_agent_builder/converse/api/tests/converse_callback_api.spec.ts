@@ -466,11 +466,11 @@ apiTest.describe(
           type: 'image',
           alt_text: 'Checkout latency by region',
           title: { type: 'plain_text', text: 'checkout-latency.png' },
-          slack_file: { ref: 'kibana-0' },
+          slack_file: { ref: 'asset-0' },
         });
         expect(assets).toStrictEqual([
           {
-            ref: 'kibana-0',
+            ref: 'asset-0',
             data: png.toString('base64'),
             mime_type: 'image/png',
             filename: 'checkout-latency.png',

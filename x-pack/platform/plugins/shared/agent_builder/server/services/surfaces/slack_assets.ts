@@ -6,11 +6,7 @@
  */
 
 import type { PrimitiveNode } from '@elastic/isomer-sdk';
-import type {
-  SlackAssetRequest,
-  SlackBlock,
-  SlackContainerChildBlock,
-} from '@elastic/isomer-sdk/slack';
+import type { SlackAssetRequest, SlackBlock } from '@elastic/isomer-sdk/slack';
 import type { AttachmentSurfaceCompositionContext } from '@kbn/agent-builder-server/attachments';
 import type { Logger } from '@kbn/logging';
 
@@ -100,6 +96,8 @@ export const loadSlackAssets = async ({
 
 const imageRef = (block: SlackBlock): string | undefined =>
   block.type === 'image' ? block.slack_file?.ref : undefined;
+
+type SlackContainerChildBlock = Extract<SlackBlock, { type: 'container' }>['child_blocks'][number];
 
 /** Blocks a container can hold: Slack rejects a nested `container`. */
 const containerChildren = (blocks: readonly SlackBlock[]): SlackContainerChildBlock[] =>

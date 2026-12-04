@@ -9,9 +9,6 @@ import { ConversationOriginType, type SlackPayloadAsset } from '@kbn/agent-build
 import { loadSlackAssets, replaceAssetBlocks } from './slack_assets';
 import type { SurfaceRenderer } from './types';
 
-/** Prefix of the placeholder refs this surface's `image` blocks carry. */
-export const SLACK_ASSET_PREFIX = 'kibana';
-
 /**
  * Renders the response message as Block Kit, for Slack.
  *
@@ -40,7 +37,6 @@ export const slackSurface: SurfaceRenderer = {
       heading: false,
       ...links,
       collectAssets: true,
-      assetPrefix: SLACK_ASSET_PREFIX,
     });
 
     if (requests.length === 0) {
@@ -58,16 +54,14 @@ export const slackSurface: SurfaceRenderer = {
       logger,
     });
 
-    const payloadAssets = loaded.map(
-      ({ ref, node, altText, file }): SlackPayloadAsset => ({
-        ref,
-        data: file.data.toString('base64'),
-        mime_type: file.mimeType,
-        filename: file.filename,
-        alt_text: altText,
-        fallback_blocks: fallbackBlocks(node),
-      })
-    );
+    const payloadAssets = loaded.map(({ ref, node, altText, file }): SlackPayloadAsset => ({
+      ref,
+      data: file.data.toString('base64'),
+      mime_type: file.mimeType,
+      filename: file.filename,
+      alt_text: altText,
+      fallback_blocks: fallbackBlocks(node),
+    }));
 
     return {
       text,
