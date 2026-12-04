@@ -32,6 +32,8 @@ import { NetworkFlyout } from './flyout_v2/network/network_flyout';
 import { HostFlyout } from './flyout_v2/entity/host_flyout';
 import { UserFlyout } from './flyout_v2/entity/user_flyout';
 import { ServiceFlyout } from './flyout_v2/entity/service_flyout';
+import { GenericFlyout } from './flyout_v2/entity/generic_flyout';
+import { EntityStoreContent } from './flyout_v2/entity/entity_store_content';
 import { IocFlyout } from './flyout_v2/ioc/ioc_flyout';
 import { CorrelationsTool } from './flyout_v2/document/tools/correlations_tool';
 import { PrevalenceTool } from './flyout_v2/document/tools/prevalence_tool';
@@ -91,6 +93,10 @@ export interface SecurityPageObjects extends PageObjects {
   /** v2 user entity flyout — opened from a user.name value (alerts table user cell / document flyout entities section). */
   userFlyout: UserFlyout;
   serviceFlyout: ServiceFlyout;
+  /** v2 generic entity flyout — an entity store v2 record that isn't a host, user or service. */
+  genericFlyout: GenericFlyout;
+  /** Entity store v2 content of the host, user and service flyouts (summary grid, tabs). */
+  entityStoreContent: EntityStoreContent;
   iocFlyout: IocFlyout;
   /** Correlations tool overlay inside the flyout v2 document flyout. */
   correlationsTool: CorrelationsTool;
@@ -152,6 +158,8 @@ export function extendPageObjects(
     hostFlyout: createLazyPageObject(HostFlyout, page),
     userFlyout: createLazyPageObject(UserFlyout, page),
     serviceFlyout: createLazyPageObject(ServiceFlyout, page),
+    genericFlyout: createLazyPageObject(GenericFlyout, page),
+    entityStoreContent: createLazyPageObject(EntityStoreContent, page),
     iocFlyout: createLazyPageObject(IocFlyout, page),
     correlationsTool: createLazyPageObject(CorrelationsTool, page),
     prevalenceTool: createLazyPageObject(PrevalenceTool, page),

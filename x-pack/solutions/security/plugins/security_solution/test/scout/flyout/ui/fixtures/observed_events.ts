@@ -22,13 +22,19 @@ export const OBSERVED_NETWORK = {
   hostId: 'scout-net-id',
 } as const;
 
+/** Values the service flyout renders in its "Observed attributes" section. */
+export const OBSERVED_SERVICE = {
+  id: 'scout-service-id',
+  environment: 'scout-env',
+} as const;
+
 /**
- * The host, user and network flyouts read their overview from the default Security data view. The
+ * The host, user, service and network flyouts read their overview from the default Security data view. The
  * worker fixtures write to their own indices outside it, so the observed event goes to a
  * space-scoped index the data view matches. `winlogbeat-*` rather than `auditbeat-*`: the specs of
  * this config point rules at `auditbeat-*`, and this event must not raise alerts for them.
  */
-const getObservedIndex = (spaceId: string) => `winlogbeat-scout-flyout-observed-${spaceId}`;
+export const getObservedIndex = (spaceId: string) => `winlogbeat-scout-flyout-observed-${spaceId}`;
 
 // Explicit mapping: the overview queries aggregate on `host.ip` and `source.ip`, which need `ip`.
 const OBSERVED_MAPPINGS = {
@@ -43,6 +49,13 @@ const OBSERVED_MAPPINGS = {
       },
     },
     user: { properties: { name: { type: 'keyword' }, domain: { type: 'keyword' } } },
+    service: {
+      properties: {
+        id: { type: 'keyword' },
+        name: { type: 'keyword' },
+        environment: { type: 'keyword' },
+      },
+    },
     source: {
       properties: {
         ip: { type: 'ip' },
@@ -100,6 +113,16 @@ export const indexObservedNetworkEvent = (esClient: EsClient, spaceId: string, i
       },
     },
     host: { id: OBSERVED_NETWORK.hostId, name: OBSERVED_NETWORK.hostName, ip },
+  });
+
+/** One event for the service with the observed service values. */
+export const indexObservedServiceEvent = (
+  esClient: EsClient,
+  spaceId: string,
+  serviceName: string
+) =>
+  indexObservedEvent(esClient, spaceId, {
+    service: { name: serviceName, ...OBSERVED_SERVICE },
   });
 
 export const deleteObservedEvent = async (esClient: EsClient, spaceId: string) => {

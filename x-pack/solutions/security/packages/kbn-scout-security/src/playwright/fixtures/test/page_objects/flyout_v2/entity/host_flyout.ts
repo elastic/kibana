@@ -36,6 +36,14 @@ export class HostFlyout {
   public readonly observedData: Locator;
   /** Number of alerts in the alerts insight. */
   public readonly alertsInsightCount: Locator;
+  /** "Observed" / "Entity Store" source badge. */
+  public readonly sourceBadge: Locator;
+  /** Title link of the risk summary's entity risk inputs panel; it opens the risk inputs tool. */
+  public readonly riskInputsLink: Locator;
+  /** Root of the stacked risk inputs tool flyout. */
+  public readonly riskInputsTool: Locator;
+  /** Title of the risk inputs tool's header; it opens the host flyout. */
+  public readonly riskInputsToolTitle: Locator;
   /** Footer "Take action" button. */
   public readonly takeActionButton: Locator;
   /** "Investigate in Timeline" item of the Take action menu. */
@@ -45,6 +53,7 @@ export class HostFlyout {
     this.header = page.testSubj.locator('host-panel-header');
     this.title = this.header.locator('[data-test-subj="flyoutTitleText"]');
     this.observedData = page.testSubj.locator('observedEntity-accordion');
+    this.sourceBadge = page.testSubj.locator('host-panel-header-observed-badge');
     this.alertsInsightCount = page.testSubj.locator('securitySolutionFlyoutInsightsAlertsCount');
     this.takeActionButton = page.testSubj
       .locator('take-action-button')
@@ -53,6 +62,11 @@ export class HostFlyout {
       'investigate-in-timeline-take-action-button'
     );
     this.alertsInsightLink = page.testSubj.locator('securitySolutionFlyoutInsightsAlertsTitleLink');
+    this.riskInputsLink = page.testSubj.locator('entityRiskInputsTitleLink');
+    this.riskInputsTool = page.testSubj.locator('securitySolutionFlyoutRiskInputsTool');
+    this.riskInputsToolTitle = page
+      .locator(euiSelectors.flyout.ROOT_SELECTOR, { has: this.riskInputsTool })
+      .getByTestId('securitySolutionFlyoutToolsFlyoutHeaderTitle');
     this.alertsInsightsTool = page.testSubj.locator('alertsInsightsTool');
     this.alertsInsightsToolTitle = page
       .locator(euiSelectors.flyout.ROOT_SELECTOR, { has: this.alertsInsightsTool })
@@ -83,6 +97,14 @@ export class HostFlyout {
       .getByRole('row')
       .filter({ hasText: ruleName })
       .getByTestId('securitySolutionFlyoutAlertsFindingsTableExpandButton');
+  }
+
+  /** The expand button of the risk input row of the alert raised by `ruleName`. */
+  riskInputExpandButton(ruleName: string): Locator {
+    return this.riskInputsTool
+      .getByRole('row')
+      .filter({ hasText: ruleName })
+      .getByTestId('risk-input-alert-preview-button');
   }
 
   /** Open the footer Take action menu and pick "Investigate in Timeline". */

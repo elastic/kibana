@@ -22,6 +22,8 @@ export class UserFlyout {
 
   /** "Observed attributes" accordion (data from the default Security data view). */
   public readonly observedData: Locator;
+  /** "Observed" / "Entity Store" source badge. */
+  public readonly sourceBadge: Locator;
   /** Number of alerts in the alerts insight. */
   public readonly alertsInsightCount: Locator;
   /** Footer "Take action" button. */
@@ -31,6 +33,7 @@ export class UserFlyout {
 
   constructor(page: ScoutPage) {
     this.header = page.testSubj.locator('user-panel-header');
+    this.sourceBadge = page.testSubj.locator('user-panel-header-observed-badge');
     this.title = this.header.locator('[data-test-subj="flyoutTitleText"]');
     this.observedData = page.testSubj.locator('observedEntity-accordion');
     this.alertsInsightCount = page.testSubj.locator('securitySolutionFlyoutInsightsAlertsCount');
