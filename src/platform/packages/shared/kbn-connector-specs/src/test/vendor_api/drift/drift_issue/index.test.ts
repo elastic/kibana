@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorDrift, NewerVersionCheck, SpecChange } from '../detect_drift';
+import type { ConnectorDrift, NewerVersionCheck, SpecChange } from '../drift_types';
 import type { DriftProblem } from '../../common/drift_problem';
 import { drifted, healthy } from '../drift_fixtures';
 import { renderDriftIssue, renderNewerVersionIssue } from '.';

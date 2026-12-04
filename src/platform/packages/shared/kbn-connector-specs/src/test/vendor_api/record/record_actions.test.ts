@@ -10,7 +10,9 @@
 import { z } from '@kbn/zod/v4';
 import type { ActionDefinition, ConnectorSpec } from '../../../connector_spec';
 import { createFieldUse } from '../contract/field_use';
-import { NoUsableAuthTypeError, recordActions, toRecordedFieldUse } from './record_actions';
+import { recordActions } from './record_actions';
+import { toRecordedFieldUse } from './recorded_field_use';
+import { NoUsableAuthTypeError } from './fixture_inputs';
 
 const item = { type: 'object', required: ['name'], properties: { name: { type: 'string' } } };
 const ok = (schema: unknown) => ({

@@ -12,7 +12,7 @@
  * what to do about it. Everything below it is detail; this is the part an owner reads first.
  */
 
-import type { ConnectorDrift } from '../detect_drift';
+import type { ConnectorDrift } from '../drift_types';
 import { OVERLAY } from '../../common/vendor_api_files';
 import type { FailureReason } from './action_status';
 import type { Attention, DriftConclusions } from './drift_conclusions';

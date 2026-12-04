@@ -9,12 +9,9 @@
 
 import { z } from '@kbn/zod/v4';
 import type { ActionDefinition, ConnectorSpec } from '../../../connector_spec';
-import type { ResponseHandlingFinding } from './check_response_handling';
-import {
-  checkResponseHandling,
-  formatResponseFindings,
-  responseFindingKey,
-} from './check_response_handling';
+import type { ResponseHandlingFinding } from './response_findings';
+import { checkResponseHandling } from './check_response_handling';
+import { formatResponseFindings, responseFindingKey } from './response_findings';
 
 const V1 = 'https://api.example.com/v1';
 

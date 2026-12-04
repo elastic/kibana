@@ -17,7 +17,7 @@
  * know, gives no type rather than a guess.
  */
 
-import type { SpecChange } from './detect_drift';
+import type { SpecChange } from './drift_types';
 import { resolveLocalRef } from '../spec/json_pointer';
 import { isSuccessStatus, pathItemOf } from '../spec/openapi_paths';
 import { quoted, requestParameterOf } from './oasdiff_text';
@@ -27,6 +27,7 @@ type Json = Record<string, unknown>;
 
 export interface SnapshotDocuments {
   /** The snapshot as committed. */
+
   readonly committed?: unknown;
   /** The snapshot regenerated from the latest vendor spec. */
   readonly current?: unknown;

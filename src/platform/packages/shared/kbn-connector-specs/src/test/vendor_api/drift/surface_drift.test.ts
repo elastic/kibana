@@ -8,7 +8,7 @@
  */
 
 import type { ConnectorCoverageDocument } from '../connector_coverage/connector_coverage';
-import type { ConnectorDrift, DriftReportEntry, NewerVersionCheck } from './detect_drift';
+import type { ConnectorDrift, DriftReportEntry, NewerVersionCheck } from './drift_types';
 import { DRIFT_ISSUE_LABEL } from './issue_marker';
 import { drifted, healthy } from './drift_fixtures';
 import { renderDriftIssue, renderNewerVersionIssue } from './drift_issue';

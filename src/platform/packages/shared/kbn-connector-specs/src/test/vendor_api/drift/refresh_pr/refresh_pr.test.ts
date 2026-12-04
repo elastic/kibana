@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ActionDrift, ConnectorDrift, SpecChange } from '../detect_drift';
+import type { ActionDrift, ConnectorDrift, SpecChange } from '../drift_types';
 import { healthy } from '../drift_fixtures';
 import { renderRefreshPr } from './refresh_pr';
 

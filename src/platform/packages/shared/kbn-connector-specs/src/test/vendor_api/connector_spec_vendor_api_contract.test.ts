@@ -24,10 +24,7 @@ import type { FoundConnector } from './common/find_connector';
 import { listConnectors } from './common/find_connector';
 import { updateVendorApi } from './record/update_vendor_api';
 import { checkRecordedConnector } from './response_checks/check_recorded_connector';
-import {
-  formatResponseFindings,
-  isResponseProblem,
-} from './response_checks/check_response_handling';
+import { formatResponseFindings, isResponseProblem } from './response_checks/response_findings';
 
 const SPECS_DIR = path.join(__dirname, '..', '..', 'specs');
 const SCRIPT = 'node scripts/connector_vendor_api';

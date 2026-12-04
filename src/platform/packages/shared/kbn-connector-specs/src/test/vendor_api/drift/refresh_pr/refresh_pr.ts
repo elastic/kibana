@@ -13,18 +13,14 @@
  * changed on each and the actions that call it.
  */
 
-import type { ConnectorDrift, SpecChange } from '../detect_drift';
+import type { ConnectorDrift, SpecChange } from '../drift_types';
 import type { NewerVersion } from '../newer_version';
 import { byText } from '../../common/values';
 import { code, listed, plural } from '../drift_issue/issue_markdown';
-import type { ChangeArea, ChangePart, ListPart } from './refresh_changes';
-import {
-  areaLines,
-  changeAreas,
-  countChanges,
-  DEFAULT_NAMES_SHOWN,
-  partLines,
-} from './refresh_changes';
+import type { ChangeArea, ChangePart, ListPart } from './change_parts';
+import { changeAreas } from './refresh_changes';
+import { areaLines, countChanges, partLines } from './change_parts';
+import { DEFAULT_NAMES_SHOWN } from './change_entry';
 
 // GitHub rejects a pull request description over 65,536 characters. A Microsoft Graph connector
 // alone can report thousands of changes, each naming a schema path of up to 2.7 KB.
@@ -35,6 +31,7 @@ const NO_ENDPOINT = '—';
 interface EndpointRow {
   readonly endpoint: string;
   /** The source, named when the same endpoint changed in more than one. */
+
   readonly source?: string;
   readonly actions: readonly string[];
   readonly areas: readonly ChangeArea[];

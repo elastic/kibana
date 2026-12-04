@@ -9,7 +9,7 @@
 
 /** The sections about the connector's own actions: the facts, the Actions table and its legend. */
 
-import type { ConnectorDrift } from '../detect_drift';
+import type { ConnectorDrift } from '../drift_types';
 import { OVERLAY, snapshotFile } from '../../common/vendor_api_files';
 import type { DriftConclusions } from './drift_conclusions';
 import { ICONS, MOVED_STATUS, OUTCOMES, PASSES, RANKS } from './action_status';

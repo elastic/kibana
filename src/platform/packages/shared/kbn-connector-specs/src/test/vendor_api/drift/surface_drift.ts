@@ -13,7 +13,7 @@ import type {
   DriftReportEntry,
   FailedDrift,
   NewerVersionCheck,
-} from './detect_drift';
+} from './drift_types';
 import type { DriftCoverageSummary } from './drift_coverage';
 import { renderCoverageAnnotation, summarizeDriftCoverage } from './drift_coverage';
 import { connectorOf, DRIFT_ISSUE_LABEL, markerOf, reportsNewerVersion } from './issue_marker';

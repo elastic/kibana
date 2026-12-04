@@ -13,7 +13,7 @@ import path from 'path';
 import { z } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../../connector_spec';
 import { parseManifest, serializeManifest } from '../common/manifest';
-import type { UpdateVendorApiOptions } from './update_vendor_api';
+import type { UpdateVendorApiOptions } from './update_vendor_api_types';
 import { updateVendorApi } from './update_vendor_api';
 
 const BASE = 'https://api.example.com';

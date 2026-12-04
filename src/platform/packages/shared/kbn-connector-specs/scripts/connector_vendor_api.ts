@@ -14,7 +14,7 @@ import { createFailError, createFlagError } from '@kbn/dev-cli-errors';
 import { REPO_ROOT } from '@kbn/repo-info';
 import { timeoutSignal } from '@kbn/std';
 import { getCodeOwnersEntries, getOwningTeamsForPath } from '@kbn/code-owners';
-import type { DriftReportEntry } from '../src/test/vendor_api/drift/detect_drift';
+import type { DriftReportEntry } from '../src/test/vendor_api/drift/drift_types';
 import { detectDrift } from '../src/test/vendor_api/drift/detect_drift';
 import {
   findConnector,

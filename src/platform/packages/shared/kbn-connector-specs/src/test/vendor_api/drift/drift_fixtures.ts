@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ConnectorDrift } from './detect_drift';
+import type { ConnectorDrift } from './drift_types';
 
 /** A connector whose actions pass against both the committed snapshot and the latest spec. */
 export const healthy: ConnectorDrift = {

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ActionDrift, ConnectorDrift, SpecChange } from './detect_drift';
+import type { ActionDrift, ConnectorDrift, SpecChange } from './drift_types';
 import { newInVendorApi } from './new_in_vendor_api';
 
 const added = (id: string, text: string, operation = 'POST /scrape'): SpecChange => ({

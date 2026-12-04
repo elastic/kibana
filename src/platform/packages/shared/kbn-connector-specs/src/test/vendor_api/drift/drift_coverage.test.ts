@@ -9,7 +9,7 @@
 
 import type { ConnectorCoverageDocument } from '../connector_coverage/connector_coverage';
 import type { VendorApiManifest } from '../common/manifest';
-import type { ActionDrift, ConnectorDrift, DriftReportEntry } from './detect_drift';
+import type { ActionDrift, ConnectorDrift, DriftReportEntry } from './drift_types';
 import type { DriftCoverage } from './drift_coverage';
 import {
   driftCoverageOf,

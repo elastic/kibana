@@ -7,13 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import {
-  compareGraphQLFields,
-  diffGraphQLSchemas,
-  locateGraphQLRootField,
-  resolveGraphQLFieldUse,
-  usesCoordinate,
-} from './graphql_drift';
+import { diffGraphQLSchemas } from './graphql_drift';
+import { compareGraphQLFields } from './compare_graphql_fields';
+import { resolveGraphQLFieldUse, usesCoordinate } from './resolve_graphql_field_use';
+import { locateGraphQLRootField } from './graphql_schema';
 
 const before = `
   type Query { items(ids: [ID!], limit: Int = 10, state: State): [Item!]!, old: Int @deprecated }

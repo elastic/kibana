@@ -20,7 +20,7 @@ import {
   isObjectType,
 } from 'graphql';
 import { differenceWith, isEqual } from 'lodash';
-import type { SpecChange } from './detect_drift';
+import type { SpecChange } from './drift_types';
 import type { ProtocolFormat } from '../common/manifest';
 import { readTools } from '../spec/protocol_sources';
 import { isRecord } from '../../../lib/is_record';
