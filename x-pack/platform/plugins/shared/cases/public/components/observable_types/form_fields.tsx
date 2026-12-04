@@ -16,7 +16,10 @@ interface FormFieldsProps {
   showValuePattern?: boolean;
 }
 
-const FormFieldsComponent: React.FC<FormFieldsProps> = ({ isSubmitting, showValuePattern = true }) => {
+const FormFieldsComponent: React.FC<FormFieldsProps> = ({
+  isSubmitting,
+  showValuePattern = true,
+}) => {
   const labelFieldProps = useMemo(
     () => ({
       euiFieldProps: {
