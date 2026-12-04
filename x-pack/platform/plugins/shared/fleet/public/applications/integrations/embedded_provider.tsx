@@ -13,7 +13,6 @@ import { Router } from '@kbn/shared-ux-router';
 import { QueryClientProvider } from '@kbn/react-query';
 import { EuiThemeProvider } from '@kbn/kibana-react-plugin/common';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
-import { RedirectAppLinks } from '@kbn/shared-ux-link-redirect-app';
 
 import { ConfigContext, FleetStatusProvider, KibanaVersionContext } from '../../hooks';
 import { SpaceSettingsContextProvider } from '../../hooks/use_space_settings_context';
@@ -77,38 +76,36 @@ export const EmbeddedIntegrationsProvider: React.FC<EmbeddedIntegrationsProvider
     );
 
     return (
-      <RedirectAppLinks coreStart={{ application: startServices.application }}>
-        <KibanaContextProvider services={services}>
-          <ConfigContext.Provider value={config}>
-            <KibanaVersionContext.Provider value={kibanaVersion}>
-              {/* Needed by styled-components that read `props.theme.eui`, as in IntegrationsAppContext */}
-              <EuiThemeProvider darkMode={darkMode}>
-                <QueryClientProvider client={integrationsQueryClient}>
-                  <UIExtensionsContext.Provider value={extensions}>
-                    <FleetStatusProvider>
-                      <SpaceSettingsContextProvider>
-                        <startServices.customIntegrations.ContextProvider>
-                          <CloudContext>
-                            <Router history={history}>
-                              <ReadOnlyContextProvider>
-                                <AgentPolicyContextProvider>
-                                  <PackageInstallProvider startServices={services}>
-                                    <FlyoutContextProvider>{children}</FlyoutContextProvider>
-                                  </PackageInstallProvider>
-                                </AgentPolicyContextProvider>
-                              </ReadOnlyContextProvider>
-                            </Router>
-                          </CloudContext>
-                        </startServices.customIntegrations.ContextProvider>
-                      </SpaceSettingsContextProvider>
-                    </FleetStatusProvider>
-                  </UIExtensionsContext.Provider>
-                </QueryClientProvider>
-              </EuiThemeProvider>
-            </KibanaVersionContext.Provider>
-          </ConfigContext.Provider>
-        </KibanaContextProvider>
-      </RedirectAppLinks>
+      <KibanaContextProvider services={services}>
+        <ConfigContext.Provider value={config}>
+          <KibanaVersionContext.Provider value={kibanaVersion}>
+            {/* Needed by styled-components that read `props.theme.eui`, as in IntegrationsAppContext */}
+            <EuiThemeProvider darkMode={darkMode}>
+              <QueryClientProvider client={integrationsQueryClient}>
+                <UIExtensionsContext.Provider value={extensions}>
+                  <FleetStatusProvider>
+                    <SpaceSettingsContextProvider>
+                      <startServices.customIntegrations.ContextProvider>
+                        <CloudContext>
+                          <Router history={history}>
+                            <ReadOnlyContextProvider>
+                              <AgentPolicyContextProvider>
+                                <PackageInstallProvider startServices={services}>
+                                  <FlyoutContextProvider>{children}</FlyoutContextProvider>
+                                </PackageInstallProvider>
+                              </AgentPolicyContextProvider>
+                            </ReadOnlyContextProvider>
+                          </Router>
+                        </CloudContext>
+                      </startServices.customIntegrations.ContextProvider>
+                    </SpaceSettingsContextProvider>
+                  </FleetStatusProvider>
+                </UIExtensionsContext.Provider>
+              </QueryClientProvider>
+            </EuiThemeProvider>
+          </KibanaVersionContext.Provider>
+        </ConfigContext.Provider>
+      </KibanaContextProvider>
     );
   }
 );
