@@ -23,6 +23,13 @@ const buildLifecycle = (data: Partial<RuleAttachmentData>) =>
     : {};
 
 /**
+ * The payload feeds a PUT, which replaces the rule, so a reason left out is deleted. The API only
+ * accepts a reason on alert rules, so a signal rule never sends one.
+ */
+const buildReason = (data: Partial<RuleAttachmentData>) =>
+  data.kind === 'alert' && data.reason ? { reason: data.reason } : {};
+
+/**
  * Maps partial rule attachment data to the API request payload,
  * filling in required defaults for missing fields. Used by both the canvas
  * save/update flow and the server-side validation operation.
@@ -35,6 +42,7 @@ export const buildRulePayload = (data: Partial<RuleAttachmentData>): CreateRuleD
   state_transition: data.state_transition,
   time_field: data.time_field ?? DEFAULT_TIME_FIELD,
   ...buildLifecycle(data),
+  ...buildReason(data),
   ...(data.grouping !== undefined ? { grouping: data.grouping } : {}),
   ...(data.artifacts !== undefined ? { artifacts: data.artifacts } : {}),
 });
