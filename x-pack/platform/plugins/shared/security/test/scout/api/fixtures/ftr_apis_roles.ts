@@ -37,6 +37,10 @@ export const UNAUTHORIZED_CALLERS: readonly UnauthorizedCaller[] = [
     role: defaultSpaceRole({ base: ['read'] }),
   },
   {
+    description: 'rbac user with all on default space',
+    role: defaultSpaceRole({ base: ['all'] }),
+  },
+  {
     description: 'rbac user with all on SO management on default space',
     role: defaultSpaceRole({ feature: { savedObjectsManagement: ['all'] } }),
   },
