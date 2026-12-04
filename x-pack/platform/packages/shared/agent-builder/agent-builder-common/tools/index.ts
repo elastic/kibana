@@ -20,6 +20,7 @@ export {
   platformCoreCasesTools,
   platformSignificantEventsTools,
   observabilityNightshiftSourceTools,
+  observabilitySloTools,
   contextEngineAiIndexTools,
   contextEngineMemoryTools,
   contextEngineAutomationTools,

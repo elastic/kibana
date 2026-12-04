@@ -90,6 +90,15 @@ export const observabilityNightshiftSourceTools = {
   deleteSource: `${internalNamespaces.observability}.nightshift.source_delete`,
 } as const;
 
+/** SLO tools, registered by the SLO plugin. */
+export const observabilitySloTools = {
+  listDefinitions: `${internalNamespaces.observability}.slo.definition_list`,
+  getDefinition: `${internalNamespaces.observability}.slo.definition_get`,
+  create: `${internalNamespaces.observability}.slo.create`,
+  update: `${internalNamespaces.observability}.slo.update`,
+  delete: `${internalNamespaces.observability}.slo.delete`,
+} as const;
+
 /** AI-index tools, registered by the Context Engine Agent Builder plugin. */
 export const contextEngineAiIndexTools = {
   listAiIndices: `${internalNamespaces.platformContextEngine}.list_ai_indices`,
