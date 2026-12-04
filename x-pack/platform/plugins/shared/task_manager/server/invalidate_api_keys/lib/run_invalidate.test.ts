@@ -6,7 +6,7 @@
  */
 
 import sinon from 'sinon';
-import type { KibanaRequest } from '@kbn/core/server';
+import type { KibanaRequest, SavedObjectsFindResult } from '@kbn/core/server';
 import { HTTPAuthorizationHeader, isUiamCredential } from '@kbn/core-security-server';
 import { loggingSystemMock, savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import type {
@@ -14,6 +14,7 @@ import type {
   EncryptedSavedObjectsClientOptions,
 } from '@kbn/encrypted-saved-objects-shared';
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
+import type { ApiKeyToInvalidate } from '../../saved_objects/schemas/api_key_to_invalidate';
 import { runInvalidate } from './run_invalidate';
 
 let clock: sinon.SinonFakeTimers;
@@ -21,6 +22,17 @@ const logger: ReturnType<typeof loggingSystemMock.createLogger> = loggingSystemM
 let internalSavedObjectsRepository: ReturnType<typeof savedObjectsRepositoryMock.create>;
 const invalidateApiKeyFn = jest.fn();
 const pit = { id: 'pit-id', keepAlive: '2m' };
+
+interface TaskSavedObject {
+  id: string;
+  type: string;
+  attributes: { status: string; startedAt: string | null; retryAt: string };
+  references: [];
+}
+// What the lookups of the keys that a running task still holds find: the pending invalidations
+// with the same API key ids, and the tasks they name.
+let pendingInvalidationsForApiKeyIds: Array<SavedObjectsFindResult<ApiKeyToInvalidate>>;
+let tasks: TaskSavedObject[];
 
 const mockInvalidatePendingApiKeyObject1 = {
   id: '1',
@@ -63,8 +75,47 @@ describe('runInvalidate', () => {
     // reads its pages with `find`.
     internalSavedObjectsRepository = savedObjectsRepositoryMock.create();
     internalSavedObjectsRepository.openPointInTimeForType.mockResolvedValue({ id: pit.id });
-    // Reads a pending invalidation back from the page that `find` returned it in.
+    pendingInvalidationsForApiKeyIds = [];
+    tasks = [];
+    // The queue is read with the finder of the mock. The pending invalidations with the same API
+    // key ids are read with a finder of their own, which is the only one that sorts with a list.
+    const createQueueFinder =
+      internalSavedObjectsRepository.createPointInTimeFinder.getMockImplementation();
+    internalSavedObjectsRepository.createPointInTimeFinder.mockImplementation(
+      (findOptions, dependencies) => {
+        if (createQueueFinder && !findOptions.sort) {
+          return createQueueFinder(findOptions, dependencies);
+        }
+        return {
+          find: async function* find() {
+            if (pendingInvalidationsForApiKeyIds.length > 0) {
+              yield {
+                saved_objects: pendingInvalidationsForApiKeyIds,
+                total: pendingInvalidationsForApiKeyIds.length,
+                per_page: pendingInvalidationsForApiKeyIds.length,
+                page: 1,
+              };
+            }
+          },
+          close: jest.fn().mockResolvedValue(undefined),
+        };
+      }
+    );
+    // Reads a task from `tasks`, and a pending invalidation back from the page that `find`
+    // returned it in.
     internalSavedObjectsRepository.bulkGet.mockImplementation(async (objects = []) => {
+      const notFound = ({ id, type }: { id: string; type: string }) => ({
+        id,
+        type,
+        error: { statusCode: 404, error: 'Not Found', message: 'Not found' },
+      });
+      if (objects.length > 0 && objects.every(({ type }) => type === 'task')) {
+        return {
+          saved_objects: objects.map(
+            (object) => tasks.find(({ id }) => id === object.id) ?? notFound(object)
+          ),
+        };
+      }
       const pages = await Promise.allSettled(
         internalSavedObjectsRepository.find.mock.results.map(({ value }) => value)
       );
@@ -73,12 +124,7 @@ describe('runInvalidate', () => {
       );
       return {
         saved_objects: objects.map(
-          ({ id, type }) =>
-            pendingInvalidations.find((pendingInvalidation) => pendingInvalidation.id === id) ?? {
-              id,
-              type,
-              error: { statusCode: 404, error: 'Not Found', message: 'Not found' },
-            }
+          (object) => pendingInvalidations.find(({ id }) => id === object.id) ?? notFound(object)
         ),
       };
     });
@@ -1116,6 +1162,146 @@ describe('runInvalidate', () => {
         },
         undefined
       );
+    });
+  });
+
+  describe('keys replaced during a task run', () => {
+    const type = 'api_key_to_invalidate';
+    const startedAt = '2021-01-01T11:00:00.000Z';
+    const futureRetryAt = '2021-01-01T13:00:00.000Z';
+
+    const pendingSo = (
+      id: string,
+      apiKeyId: string,
+      task?: { taskId: string; taskStartedAt: string }
+    ) => ({
+      id,
+      type,
+      score: 0,
+      attributes: {
+        apiKeyId,
+        createdAt: '2020-01-01T00:00:00.000Z',
+        ...(task ?? {}),
+      },
+      references: [],
+    });
+
+    const findPage = (
+      savedObjects: Array<ReturnType<typeof pendingSo>>,
+      total: number,
+      page: number
+    ) => ({
+      saved_objects: savedObjects,
+      total,
+      per_page: 100,
+      page,
+      pit_id: pit.id,
+    });
+
+    const runningTask = (id: string, taskStartedAt: string): TaskSavedObject => ({
+      id,
+      type: 'task',
+      attributes: { status: 'running', startedAt: taskStartedAt, retryAt: futureRetryAt },
+      references: [],
+    });
+
+    const run = () =>
+      runInvalidate({
+        removalDelay: '1h',
+        invalidateApiKeyFn,
+        logger,
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: type,
+        savedObjectTypesToQuery: [],
+      });
+
+    const mockPendingObjects = (savedObjects: Array<ReturnType<typeof pendingSo>>) => {
+      pendingInvalidationsForApiKeyIds = savedObjects;
+    };
+
+    beforeEach(() => {
+      invalidateApiKeyFn.mockResolvedValue({
+        invalidated_api_keys: ['other-key'],
+        previously_invalidated_api_keys: [],
+        error_count: 0,
+      });
+    });
+
+    test('leaves a key in place when a newer running-task marker is not eligible yet', async () => {
+      internalSavedObjectsRepository.find.mockResolvedValueOnce(
+        findPage([pendingSo('1', 'other-key'), pendingSo('2', 'shared-key')], 2, 1)
+      );
+      mockPendingObjects([
+        pendingSo('3', 'shared-key', { taskId: 'task-1', taskStartedAt: startedAt }),
+      ]);
+      tasks = [runningTask('task-1', startedAt)];
+
+      const result = await run();
+
+      expect(result.totalInvalidated).toEqual(1);
+      expect(invalidateApiKeyFn).toHaveBeenCalledTimes(1);
+      expect(invalidateApiKeyFn).toHaveBeenCalledWith({ ids: ['other-key'] });
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledTimes(1);
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, '1');
+      expect(internalSavedObjectsRepository.find).toHaveBeenCalledTimes(1);
+      expect(internalSavedObjectsRepository.createPointInTimeFinder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type,
+          filter: `${type}.attributes.apiKeyId: "other-key" OR ${type}.attributes.apiKeyId: "shared-key"`,
+          sort: [
+            { field: 'createdAt', order: 'asc' },
+            { field: '_shard_doc', order: 'asc' },
+          ],
+        })
+      );
+      // The queue is read first, with the removal delay. The lookup by API key id has no delay.
+      const [, [lookupByApiKeyId]] =
+        internalSavedObjectsRepository.createPointInTimeFinder.mock.calls;
+      expect(internalSavedObjectsRepository.createPointInTimeFinder).toHaveBeenCalledTimes(2);
+      expect(lookupByApiKeyId.filter).not.toContain('createdAt');
+    });
+
+    test('invalidates the eligible object once the recorded run has finished', async () => {
+      internalSavedObjectsRepository.find.mockResolvedValueOnce(
+        findPage([pendingSo('1', 'shared-key')], 1, 1)
+      );
+      mockPendingObjects([
+        pendingSo('2', 'shared-key', { taskId: 'task-1', taskStartedAt: startedAt }),
+      ]);
+      tasks = [
+        {
+          id: 'task-1',
+          type: 'task',
+          attributes: { status: 'idle', startedAt: null, retryAt: futureRetryAt },
+          references: [],
+        },
+      ];
+
+      const result = await run();
+
+      expect(result.totalInvalidated).toEqual(1);
+      expect(invalidateApiKeyFn).toHaveBeenCalledWith({ ids: ['shared-key'] });
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(type, '1');
+    });
+
+    test('leaves every object for a key when its marker is on the eligible page', async () => {
+      internalSavedObjectsRepository.find.mockResolvedValueOnce(
+        findPage(
+          [
+            pendingSo('1', 'shared-key', { taskId: 'task-1', taskStartedAt: startedAt }),
+            pendingSo('2', 'shared-key'),
+          ],
+          2,
+          1
+        )
+      );
+      tasks = [runningTask('task-1', startedAt)];
+
+      const result = await run();
+
+      expect(result.totalInvalidated).toEqual(0);
+      expect(internalSavedObjectsRepository.find).toHaveBeenCalledTimes(1);
+      expect(invalidateApiKeyFn).not.toHaveBeenCalled();
     });
   });
 });

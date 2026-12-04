@@ -57,6 +57,15 @@ function createEncryptedSavedObjectsClientMock(opts?: EncryptedSavedObjectsClien
 }
 
 describe('getApiKeyIdsToInvalidate', () => {
+  beforeEach(() => {
+    // The repository mock is shared, so drop calls recorded by earlier tests.
+    jest.clearAllMocks();
+    internalSavedObjectsRepository.createPointInTimeFinder.mockImplementation(() => ({
+      find: async function* find() {},
+      close: jest.fn().mockResolvedValue(undefined),
+    }));
+  });
+
   describe('with encryptedSavedObjectsClient', () => {
     afterEach(() => {
       jest.clearAllMocks();
@@ -559,7 +568,74 @@ describe('getApiKeyIdsToInvalidate', () => {
 
       expect(internalSavedObjectsRepository.bulkGet).not.toHaveBeenCalled();
     });
+
+    test('excludes a key when a newer object still belongs to the same run', async () => {
+      internalSavedObjectsRepository.createPointInTimeFinder.mockImplementation(() => ({
+        find: async function* find() {
+          yield {
+            saved_objects: [pendingSO('2', 'key-1', 'task-1')],
+            total: 1,
+            per_page: 1,
+            page: 1,
+          };
+        },
+        close: jest.fn().mockResolvedValue(undefined),
+      }));
+      internalSavedObjectsRepository.bulkGet.mockResolvedValueOnce({
+        saved_objects: [
+          runningTaskSO('task-1', {
+            status: 'running',
+            startedAt: taskStartedAt,
+            retryAt: futureRetryAt,
+          }),
+        ],
+      });
+
+      const result = await getResult([pendingSO('1', 'key-1')]);
+
+      expect(internalSavedObjectsRepository.createPointInTimeFinder).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: 'api_key_to_invalidate',
+          filter: 'api_key_to_invalidate.attributes.apiKeyId: "key-1"',
+          sort: [
+            { field: 'createdAt', order: 'asc' },
+            { field: '_shard_doc', order: 'asc' },
+          ],
+        })
+      );
+      expect(result).toEqual({
+        apiKeyIdsToInvalidate: [],
+        apiKeyIdsToExclude: [{ id: '1', apiKeyId: 'key-1' }],
+      });
+    });
   });
+
+  test.each(['api_key_pending_invalidation', 'alerting_api_key_pending_invalidation'])(
+    'does not look up pending objects for %s',
+    async (savedObjectType) => {
+      await getApiKeyIdsToInvalidate({
+        apiKeySOsPendingInvalidation: {
+          saved_objects: [
+            {
+              id: '1',
+              type: savedObjectType,
+              attributes: {
+                apiKeyId: 'abcd====!',
+                createdAt: '2024-04-11T17:08:44.035Z',
+              },
+              references: [],
+            },
+          ],
+        },
+        logger,
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType,
+        savedObjectTypesToQuery: [],
+      });
+
+      expect(internalSavedObjectsRepository.createPointInTimeFinder).not.toHaveBeenCalled();
+    }
+  );
 
   describe('pending invalidations that cannot be decrypted', () => {
     const encryptedSO = (id: string) => ({
