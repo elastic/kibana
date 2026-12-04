@@ -106,8 +106,10 @@ interface PagePathOptions {
 const buildPagePath = (
   filter: Filter,
   createdAt: string,
-  keepOpenForMs?: number,
-  { showBuildingBlockAlerts = false }: PagePathOptions = {}
+  {
+    keepOpenForMs,
+    showBuildingBlockAlerts = false,
+  }: { keepOpenForMs?: number } & PagePathOptions = {}
 ): string =>
   [
     [URL_PARAM_KEY.filters, encode([filter])],
@@ -132,7 +134,7 @@ export const buildAlertsPagePath = (
     showBuildingBlockAlerts,
   }: { tags?: readonly string[]; dataViewId?: string } & PagePathOptions = {}
 ): string =>
-  buildPagePath(buildSelectionFilter({ alertIds, tags }, dataViewId), createdAt, undefined, {
+  buildPagePath(buildSelectionFilter({ alertIds, tags }, dataViewId), createdAt, {
     showBuildingBlockAlerts,
   });
 
@@ -145,4 +147,4 @@ export const buildAlertsPageTagPath = (
   createdAt: string,
   { keepOpenForMs, showBuildingBlockAlerts }: { keepOpenForMs?: number } & PagePathOptions = {}
 ): string =>
-  buildPagePath(buildTagFilter(tag), createdAt, keepOpenForMs, { showBuildingBlockAlerts });
+  buildPagePath(buildTagFilter(tag), createdAt, { keepOpenForMs, showBuildingBlockAlerts });
