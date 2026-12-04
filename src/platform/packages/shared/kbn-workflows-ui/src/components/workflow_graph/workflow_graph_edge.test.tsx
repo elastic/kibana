@@ -470,4 +470,66 @@ describe('WorkflowGraphEdge — execution state', () => {
     );
     expect(labelOf()).toHaveAttribute('data-traversed', 'false');
   });
+
+  describe('a path that continued past a failed step', () => {
+    const strokeOf = (data: Record<string, unknown>): string | undefined => {
+      renderSingleEdge(makeEdgeProps({ id: 'e-stroke', data }));
+      const path = document.querySelector('path.react-flow__edge-path') as SVGPathElement | null;
+      const stroke = path?.style.stroke;
+      cleanup();
+      return stroke;
+    };
+
+    it('draws the edge in its own colour, even where it is also marked traversed', () => {
+      const idle = strokeOf({ traversed: false });
+      const taken = strokeOf({ traversed: true });
+      const continued = strokeOf({ traversed: true, continued: true });
+
+      expect(continued).toBeTruthy();
+      expect(continued).not.toBe(idle);
+      expect(continued).not.toBe(taken);
+      expect(strokeOf({ traversed: false, continued: true })).toBe(continued);
+    });
+
+    it('draws the label pill in the same colour as the stroke', () => {
+      const idle = strokeOf({ traversed: false });
+      const continued = strokeOf({ traversed: false, continued: true });
+      renderSingleEdge(
+        makeEdgeProps({
+          id: 'e-continued',
+          data: { label: 'continued', traversed: false, continued: true },
+        })
+      );
+
+      expect(labelOf()).toHaveTextContent('continued');
+      expect(window.getComputedStyle(labelOf()).borderColor.toLowerCase()).toBe(
+        continued?.toLowerCase()
+      );
+      expect(continued).not.toBe(idle);
+    });
+
+    it('exposes that the edge and its label continued', () => {
+      renderSingleEdge(
+        makeEdgeProps({
+          id: 'e-continued',
+          data: { label: 'continued', traversed: false, continued: true },
+        })
+      );
+
+      expect(screen.getByTestId('workflowGraphEdge-e-continued')).toHaveAttribute(
+        'data-continued',
+        'true'
+      );
+      expect(labelOf()).toHaveAttribute('data-continued', 'true');
+    });
+
+    it('is not marked continued on an ordinary edge', () => {
+      renderSingleEdge(makeEdgeProps({ id: 'e-plain', data: { traversed: true } }));
+
+      expect(screen.getByTestId('workflowGraphEdge-e-plain')).toHaveAttribute(
+        'data-continued',
+        'false'
+      );
+    });
+  });
 });

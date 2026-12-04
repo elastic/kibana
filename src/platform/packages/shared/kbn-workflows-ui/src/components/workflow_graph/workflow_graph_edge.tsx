@@ -84,17 +84,22 @@ function WorkflowGraphEdgeInner(props: WorkflowEdgeProps) {
   });
 
   const traversed = edgeData?.traversed ?? false;
+  const continued = edgeData?.continued ?? false;
   const isFailure = edgeData?.isFailure ?? false;
   const drawIn = edgeData?.drawIn ?? false;
   // Failure edges: always dashed; colour = danger when the lane has run, neutral
   // otherwise (ADR-0010 decision 9). All other edges: success when traversed.
+  // A path that continued past a failed step is the warning colour, whether or not it is also
+  // marked traversed (the edge after a join is both).
   const stroke = isFailure
     ? traversed
       ? euiTheme.colors.danger
       : euiTheme.colors.borderBaseProminent
-    : traversed
-      ? euiTheme.colors.success
-      : euiTheme.colors.borderBaseProminent;
+    : continued
+      ? euiTheme.colors.warning
+      : traversed
+        ? euiTheme.colors.success
+        : euiTheme.colors.borderBaseProminent;
   const strokeDasharray = isFailure ? '6 3' : undefined;
   const strokeWidth = 1;
 
@@ -125,6 +130,7 @@ function WorkflowGraphEdgeInner(props: WorkflowEdgeProps) {
         id={id}
         data-test-subj={`workflowGraphEdge-${id}`}
         data-traversed={traversed}
+        data-continued={continued}
         pathLength={drawIn ? 1 : undefined}
         // Edges are display-only: a hit-testable 1px stroke (React Flow lifts edges inside containers
         // above the add-step hover strips) would un-hover the strip on the wire's centre line.
@@ -177,15 +183,19 @@ function WorkflowGraphEdgeInner(props: WorkflowEdgeProps) {
                 border: `1px ${isBranchEdge && !isFailure ? 'dashed' : 'solid'} ${
                   isFailure
                     ? euiTheme.colors.borderBaseDanger
-                    : traversed
-                      ? euiTheme.colors.success
-                      : euiTheme.colors.borderBaseProminent
+                    : continued
+                      ? euiTheme.colors.warning
+                      : traversed
+                        ? euiTheme.colors.success
+                        : euiTheme.colors.borderBaseProminent
                 }`,
                 color: isFailure
                   ? euiTheme.colors.textDanger
-                  : traversed
-                    ? euiTheme.colors.textSuccess
-                    : euiTheme.colors.textParagraph,
+                  : continued
+                    ? euiTheme.colors.textWarning
+                    : traversed
+                      ? euiTheme.colors.textSuccess
+                      : euiTheme.colors.textParagraph,
                 whiteSpace: 'nowrap',
               },
               pillShadow,
@@ -193,6 +203,7 @@ function WorkflowGraphEdgeInner(props: WorkflowEdgeProps) {
             data-test-subj={isFailure ? 'workflowGraphEdgeFailureLabel' : 'workflowGraphEdgeLabel'}
             data-label={fullLabel}
             data-traversed={traversed}
+            data-continued={continued}
           >
             <EuiToolTip content={fullLabel} position="top">
               {/* eslint-disable-next-line @elastic/eui/tooltip-focusable-anchor */}
@@ -219,6 +230,7 @@ function edgePropsAreEqual(prev: WorkflowEdgeProps, next: WorkflowEdgeProps): bo
   const { data: nd } = next;
   return (
     pd?.traversed === nd?.traversed &&
+    pd?.continued === nd?.continued &&
     pd?.label === nd?.label &&
     pd?.branchType === nd?.branchType &&
     pd?.isMerge === nd?.isMerge &&

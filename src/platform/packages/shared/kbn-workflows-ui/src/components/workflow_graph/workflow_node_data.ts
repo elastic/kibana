@@ -14,6 +14,11 @@ import type { EdgeBranchType } from '@kbn/workflows';
 export interface WorkflowEdgeData extends Record<string, unknown> {
   readonly label?: string;
   readonly traversed?: boolean;
+  /**
+   * True on the edges from a step that failed but whose `on-failure: continue` let the run go on,
+   * through any joins, up to the next node. Drawn in the warning colour.
+   */
+  readonly continued?: boolean;
   /** Switch bus routing marker — present on all case/default edges of a switch node. */
   readonly branchType?: EdgeBranchType;
   /** Position of this edge among its fork's branches (switch cases, parallel branches). */
