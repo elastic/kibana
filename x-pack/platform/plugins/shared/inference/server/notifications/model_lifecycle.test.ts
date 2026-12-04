@@ -95,7 +95,7 @@ describe('model lifecycle notifications', () => {
       ...gemini,
       severity: SEVERITY.critical,
       linkText: 'Review Gemini',
-      profile_uid: 'u_abc',
+      profile_uid: ['u_abc'],
       space_ids: ['default'],
       sender: { id: 'catalog.sync', name: 'Model catalog' },
     });
@@ -104,7 +104,7 @@ describe('model lifecycle notifications', () => {
       expect.objectContaining({
         severity: SEVERITY.critical,
         cta: expect.objectContaining({ linkText: 'Review Gemini' }),
-        profile_uid: 'u_abc',
+        profile_uid: ['u_abc'],
         space_ids: ['default'],
         sender: { id: 'catalog.sync', name: 'Model catalog' },
       })

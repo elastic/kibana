@@ -52,7 +52,7 @@ export interface ModelLifecycleNotificationInput {
   severity?: Severity;
   /** Action label used with `searchQuery`. Defaults to "View model". */
   linkText?: string;
-  profile_uid?: string;
+  profile_uid?: string[];
   space_ids?: string[];
   sender?: NotificationSender;
 }

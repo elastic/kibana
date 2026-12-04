@@ -73,7 +73,7 @@ describe('NotificationSubmitService', () => {
 
     await service.submit(modelStatus, {
       ...content,
-      profile_uid: 'u_abc',
+      profile_uid: ['u_abc'],
       space_ids: ['default'],
       sender: { id: 'inference.lifecycle', name: 'Inference' },
     });
@@ -81,7 +81,7 @@ describe('NotificationSubmitService', () => {
     const [request] = index.mock.calls[0];
     expect(appendedDocument(request)).toEqual(
       expect.objectContaining({
-        profile_uid: 'u_abc',
+        profile_uid: ['u_abc'],
         space_ids: ['default'],
         sender: { id: 'inference.lifecycle', name: 'Inference' },
       })

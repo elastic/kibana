@@ -224,9 +224,10 @@ result cap.
 notification is visible in every space. A caller only receives notifications for the space
 they are currently in, plus those unscoped notifications.
 
-`profile_uid` addresses one user. Read privilege matches that field to the caller. All
-privilege also includes documents with no `profile_uid` (system notifications). The server
-annotates per-user read state; it does not filter or order by it.
+`profile_uid` is the list of profile ids a notification is addressed to. Read privilege
+matches the caller against any element. All privilege also includes documents with no
+`profile_uid` (system notifications). The server annotates per-user read state; it does not
+filter or order by it.
 
 An older high-severity notification can now fall outside the cap; server-side pagination and/or a higher cap will address this.
 
@@ -294,8 +295,8 @@ export const reportDeprecatedEndpoint = async (
       link: `/app/management/modelManagement/elastic_inference_service?q=${endpoint.searchQuery}`,
       linkText: 'View model',
     },
-    // optional: address one user, limit to spaces, and record who sent it
-    // profile_uid: user.profile_uid,
+    // optional: address users, limit to spaces, and record who sent it
+    // profile_uid: [user.profile_uid],
     // space_ids: [spaceId],
     // sender: { id: 'inference.lifecycle', name: 'Inference' },
   });

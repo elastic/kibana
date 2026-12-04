@@ -54,8 +54,8 @@ export interface NotificationContent {
   /** Defaults to `info`; reference the exported `SEVERITY` members. */
   severity?: Severity;
   cta?: Cta;
-  /** One uid, or several for a notification that mentions more than one user. Omit for a system notification. */
-  profile_uid?: string | string[];
+  /** Recipients. Omit for a system notification. */
+  profile_uid?: string[];
   /** Omit to show the notification in every space. */
   space_ids?: string[];
   sender?: NotificationSender;

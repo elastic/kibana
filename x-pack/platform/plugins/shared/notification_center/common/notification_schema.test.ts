@@ -228,17 +228,24 @@ describe('notificationWriteSchema', () => {
       expect(parsed).not.toHaveProperty('space_ids');
     });
 
-    it('accepts a target user and spaces', () => {
-      const targeted = { ...validInput, profile_uid: 'u_abc123', space_ids: ['default', 'ops'] };
+    it('accepts recipients and spaces', () => {
+      const targeted = {
+        ...validInput,
+        profile_uid: ['u_abc123'],
+        space_ids: ['default', 'ops'],
+      };
       expect(notificationWriteSchema.parse(targeted)).toEqual(targeted);
     });
 
-    it('accepts several recipients as an array', () => {
+    it('accepts several recipients', () => {
       const input = { ...validInput, profile_uid: ['u_a', 'u_b'] };
       expect(notificationWriteSchema.parse(input).profile_uid).toEqual(['u_a', 'u_b']);
     });
 
-    it('rejects an empty recipient array, an empty uid inside it, and more than 100 recipients', () => {
+    it('rejects a string, an empty array, an empty uid, and more than 100 recipients', () => {
+      expect(() =>
+        notificationWriteSchema.parse({ ...validInput, profile_uid: 'u_abc' })
+      ).toThrow();
       expect(() => notificationWriteSchema.parse({ ...validInput, profile_uid: [] })).toThrow();
       expect(() => notificationWriteSchema.parse({ ...validInput, profile_uid: [''] })).toThrow();
       expect(() =>
@@ -249,13 +256,9 @@ describe('notificationWriteSchema', () => {
       ).toThrow();
     });
 
-    it('rejects an empty profile_uid', () => {
-      expect(() => notificationWriteSchema.parse({ ...validInput, profile_uid: '' })).toThrow();
-    });
-
-    it('rejects a profile_uid longer than 256 characters', () => {
+    it('rejects a profile uid longer than 256 characters', () => {
       expect(() =>
-        notificationWriteSchema.parse({ ...validInput, profile_uid: 'x'.repeat(257) })
+        notificationWriteSchema.parse({ ...validInput, profile_uid: ['x'.repeat(257)] })
       ).toThrow();
     });
 
