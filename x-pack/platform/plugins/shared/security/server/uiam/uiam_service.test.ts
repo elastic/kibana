@@ -2300,6 +2300,29 @@ describe('UiamService', () => {
         'socket hang up'
       );
     });
+
+    it('rejects a 204, which says nothing about the account', async () => {
+      fetchSpy.mockResolvedValue({ ok: true, status: 204 });
+
+      await expect(uiamService.getServiceAccount('service-account-id')).rejects.toThrow(
+        'UIAM answered with an unexpected response'
+      );
+      expect(uiamServiceLogger.error).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['a `null` body', null],
+      ['an account without an `id`', { ...mockResponse, id: undefined }],
+      ['an account whose `revoked` is not a boolean', { ...mockResponse, revoked: 'false' }],
+      ['an account without `revoked`', { ...mockResponse, revoked: undefined }],
+    ])('rejects a 200 with %s', async (_, body) => {
+      fetchSpy.mockResolvedValue({ ok: true, status: 200, json: async () => body });
+
+      await expect(uiamService.getServiceAccount('service-account-id')).rejects.toThrow(
+        'UIAM answered with an unexpected response'
+      );
+      expect(uiamServiceLogger.error).toHaveBeenCalledTimes(1);
+    });
   });
 
   describe('#revokeServiceAccount', () => {

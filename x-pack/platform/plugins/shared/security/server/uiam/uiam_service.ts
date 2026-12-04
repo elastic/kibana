@@ -243,6 +243,15 @@ const apiKeyAuthenticateResponseSchema = lazySchema(() =>
 export type UiamApiKeyCreator = z.infer<typeof apiKeyCreatorSchema>;
 
 /**
+ * The part of UIAM's answer for one service account that decides whether the account is there.
+ * Callers remove bindings when an account is gone, so an answer without these fields must not be
+ * read as one.
+ */
+const serviceAccountResponseSchema = lazySchema(() =>
+  z.object({ id: z.string(), revoked: z.boolean() })
+);
+
+/**
  * Background tasks use the same key over and over. A key's creator never changes, so `max` is what
  * bounds the cache, and the TTL only keeps idle entries from lingering. The cache says who created
  * a key, not that the key is still valid, so callers must authenticate the key before they trust
@@ -391,8 +400,8 @@ export interface UiamServicePublic {
    * Fetches one service account via the UIAM service. Only returns the account when its
    * `assumable_by` policy names this Kibana's project. Resolves `null` when UIAM does not know the
    * account, which it says with one of two error codes, on a 403 or a 404. Any other 404 rejects,
-   * because it may be about something else or may not come from UIAM at all.
-   * `signal` aborts the request.
+   * because it may be about something else or may not come from UIAM at all. So does a success
+   * without the account's `id` and a boolean `revoked`. `signal` aborts the request.
    */
   getServiceAccount(
     serviceAccountId: string,
@@ -1091,6 +1100,13 @@ export class UiamService implements UiamServicePublic {
           }
         )
       );
+
+      // A 204, a `null` body, or a `revoked` that is not a boolean is not a clear answer either
+      // way, so it fails like any other unclear answer instead of reading as a missing account.
+      const parsed = serviceAccountResponseSchema.safeParse(response);
+      if (!parsed.success) {
+        throw new Error(`UIAM answered with an unexpected response: ${parsed.error.message}`);
+      }
 
       this.#logger.debug(`Successfully got service account [${serviceAccountId}].`);
       return response;
