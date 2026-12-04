@@ -70,6 +70,7 @@ overrides:
   '@babel/runtime': '7.29.7'
   '@babel/traverse': '7.29.8'
   '@babel/types': '7.29.8'
+  '@elastic/distillate': '0.2.1-main.20261102191001.g998dd05'
   '@elastic/transport>@opentelemetry/api': '1.10.0'
   '@emotion/sheet': 'npm:@elastic/emotion-sheet@1.4.1'
   '@hapi/mimos>mime-db': '1.53.0'
