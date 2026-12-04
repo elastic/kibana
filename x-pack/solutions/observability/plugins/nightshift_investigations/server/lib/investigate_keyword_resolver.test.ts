@@ -8,7 +8,6 @@
 import { isBoom } from '@hapi/boom';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
 import { ConversationOriginType, isAgentBuilderError } from '@kbn/agent-builder-common';
-import { INVESTIGATION_STARTED_TRIGGER_ID } from '../../common/workflows/triggers';
 import { InvestigationQuotaDeniedError, InvestigationUnavailableError } from '../client/errors';
 import { createInvestigateKeywordResolver } from './investigate_keyword_resolver';
 import { USER_FACING_ERROR_HEADER } from './slack_turn_admission';
@@ -35,18 +34,16 @@ const setup = ({
     release: jest.fn(),
   }),
 }: { available?: boolean; open?: jest.Mock } = {}) => {
-  const emitter = jest.fn();
   const telemetry = { reportInvestigationStarted: jest.fn() };
   const resolve = createInvestigateKeywordResolver({
     getClient: () => ({ isAvailable: async () => available, open }),
-    getTriggerEmitter: () => emitter,
     telemetry,
     getSettingsUrl: (spaceId) => `https://kibana.example/s/${spaceId}/app/nightshift/settings`,
     logger: { info: jest.fn() } as unknown as Logger,
   });
   const run = (input: string, originOverride = origin) =>
     resolve({ origin: originOverride, spaceId: 'default', request: {} as KibanaRequest, input });
-  return { run, open, emitter, telemetry };
+  return { run, open, telemetry };
 };
 
 describe('createInvestigateKeywordResolver', () => {
@@ -136,10 +133,10 @@ describe('createInvestigateKeywordResolver', () => {
     ['opened', true, true],
     ['continued', false, false],
   ] as const)(
-    'for a %s investigation emits the started event: %s, and returns a release: %s',
+    'for a %s investigation reports the started telemetry: %s, and returns a release: %s',
     async (outcome, emits, hasRelease) => {
       const release = jest.fn();
-      const { run, emitter, telemetry } = setup({
+      const { run, telemetry } = setup({
         open: jest.fn().mockResolvedValue({
           investigationId: 'inv-1',
           outcome,
@@ -152,26 +149,17 @@ describe('createInvestigateKeywordResolver', () => {
 
       expect(Boolean(resolved?.release)).toBe(hasRelease);
       if (emits) {
-        expect(emitter).toHaveBeenCalledWith(
-          INVESTIGATION_STARTED_TRIGGER_ID,
-          expect.objectContaining({
-            investigation_id: 'inv-1',
-            subject: { type: 'slack_thread', id: origin.external_conversation_id },
-            status: 'running',
-          })
-        );
         expect(telemetry.reportInvestigationStarted).toHaveBeenCalledWith(startedEvent);
         await resolved?.release?.();
         expect(release).toHaveBeenCalledTimes(1);
       } else {
-        expect(emitter).not.toHaveBeenCalled();
         expect(telemetry.reportInvestigationStarted).not.toHaveBeenCalled();
       }
     }
   );
 
   it('refuses with the user-facing 429 when the quota is denied', async () => {
-    const { run, emitter } = setup({
+    const { run } = setup({
       open: jest.fn().mockRejectedValue(new InvestigationQuotaDeniedError('manual')),
     });
 
@@ -180,7 +168,6 @@ describe('createInvestigateKeywordResolver', () => {
     expect(isBoom(error) && error.output.statusCode).toBe(429);
     expect(error.output.headers[USER_FACING_ERROR_HEADER]).toBe('true');
     expect(error.message).toContain('An admin can raise it in [nightshift settings](https://');
-    expect(emitter).not.toHaveBeenCalled();
   });
 
   it('refuses with a 503 when investigations become unavailable while opening', async () => {

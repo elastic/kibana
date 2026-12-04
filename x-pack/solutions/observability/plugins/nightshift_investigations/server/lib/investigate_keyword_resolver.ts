@@ -10,14 +10,12 @@ import { ConversationOriginType, createInternalError } from '@kbn/agent-builder-
 import type { CallbackConversationResolver } from '@kbn/agent-builder-server';
 import { parseSlackThreadKey } from '../../common';
 import type { StartInvestigationRequest } from '../../common';
-import { INVESTIGATION_STARTED_TRIGGER_ID } from '../../common/workflows/triggers';
 import type {
   OpenedInvestigation,
   OpenInvestigationOptions,
 } from '../client/investigations_client';
 import { InvestigationQuotaDeniedError, InvestigationUnavailableError } from '../client/errors';
 import type { NightshiftTelemetryClient } from '../telemetry';
-import type { GetTriggerEmitter } from '../types';
 import { createQuotaRefusal } from './slack_turn_admission';
 
 const INVESTIGATE_KEYWORD = /^\s*(?:@\S+[^\S\r\n]+)*investigate(?=$|[\s:,])[\s:,]*/i;
@@ -34,13 +32,11 @@ interface InvestigateKeywordClient {
 export const createInvestigateKeywordResolver =
   ({
     getClient,
-    getTriggerEmitter,
     telemetry,
     getSettingsUrl,
     logger,
   }: {
     getClient: (request: KibanaRequest) => InvestigateKeywordClient;
-    getTriggerEmitter: GetTriggerEmitter;
     telemetry?: Pick<NightshiftTelemetryClient, 'reportInvestigationStarted'>;
     getSettingsUrl: (spaceId: string) => string | undefined;
     logger: Logger;
@@ -82,13 +78,7 @@ export const createInvestigateKeywordResolver =
       return { conversationId: opened.investigationId };
     }
 
-    getTriggerEmitter(request)?.(INVESTIGATION_STARTED_TRIGGER_ID, {
-      investigation_id: opened.investigationId,
-      subject,
-      trigger_type: 'manual',
-      started_at: new Date().toISOString(),
-      status: 'running',
-    });
+    // No started trigger here: Agent Builder can still refuse the turn, and the release then rolls the Investigation back.
     telemetry?.reportInvestigationStarted(opened.startedEvent);
     logger.info(`Opened investigation "${opened.investigationId}" for ${subject.id}`);
     return {
