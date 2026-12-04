@@ -10,6 +10,7 @@ import { Router } from '@kbn/shared-ux-router';
 import { createMemoryHistory } from 'history';
 import { act, renderHook } from '@testing-library/react';
 import { TableId } from '@kbn/securitysolution-data-table';
+import { buildAlertsPagePath } from '@kbn/securitysolution-alerts-page-url';
 import { createMockStore, TestProviders } from '../mock';
 import { useDataTableFilters } from './use_data_table_filters';
 import { useReplaceUrlParams } from '../utils/global_query_string/helpers';
@@ -57,6 +58,16 @@ describe('useDataTableFilters', () => {
         TableId.alertsOnAlertsPage,
         '/alerts?showBuildingBlockAlerts=!t'
       );
+
+      expect(result.current.showBuildingBlockAlerts).toBe(true);
+    });
+
+    it('is on for a link the package builds, so the param name cannot drift between the two sides', () => {
+      const link = buildAlertsPagePath(['a'], '2026-09-01T00:00:00.000Z', {
+        showBuildingBlockAlerts: true,
+      });
+
+      const { result } = renderFilters(TableId.alertsOnAlertsPage, `/alerts${link}`);
 
       expect(result.current.showBuildingBlockAlerts).toBe(true);
     });
