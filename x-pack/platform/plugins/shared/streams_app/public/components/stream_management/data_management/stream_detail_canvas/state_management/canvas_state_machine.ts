@@ -183,11 +183,17 @@ const hasUnitChanges = ({
 }: CanvasState): boolean =>
   diffUnits(unit, nextUnit, { newSourceIds, routingSignalEdits }).length > 0;
 
-/** Compares only what the create form sets, so server ordering or added fields do not count. */
+/**
+ * Compares everything a caller can author on a source, so another caller's edit makes it not
+ * ours. Signal order does not count.
+ */
 const isSameCreatedSource = (stored: UnitSource, created: UnitSource): boolean =>
   stored.id === created.id &&
   stored.type === created.type &&
   stored.name === created.name &&
+  stored.description === created.description &&
+  stored.path_template === created.path_template &&
+  isEqual(stored.config, created.config) &&
   isEqual([...stored.supported_telemetry].sort(), [...created.supported_telemetry].sort());
 
 /** Whether `stored` still has the source this tab created on `created`, not one created again. */

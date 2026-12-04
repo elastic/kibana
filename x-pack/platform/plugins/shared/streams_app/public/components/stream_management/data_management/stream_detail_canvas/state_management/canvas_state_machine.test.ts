@@ -39,6 +39,7 @@ import type { destinationsStateMachine } from '../../../../streams_layout/destin
 import type { DestinationApiKeyGenerationDeps } from '../../../../streams_layout/destinations/destination_api_keys';
 import type { sourcesStateMachine } from '../../../../streams_layout/sources/state_machines/sources_state_machine';
 import {
+  createUnitSource,
   getUnitSources,
   withUnitSources,
   type UnitSource,
@@ -1890,13 +1891,14 @@ describe('canvas destination keys', () => {
     });
     const createSource = async (
       id = 'intake',
-      telemetry: UnitSource['supported_telemetry'] = ['logs']
+      telemetry: UnitSource['supported_telemetry'] = ['logs'],
+      fields: Partial<UnitSource> = {}
     ) => {
       actor.send({
         type: 'unit.changed',
         unitDefinition: withUnitSources(unit, [
           ...getUnitSources(unit),
-          { id, type: 'otlp', supported_telemetry: telemetry },
+          { id, type: 'otlp', supported_telemetry: telemetry, ...fields },
         ]),
         sourceIds: [id],
         intent: 'create',
@@ -1908,6 +1910,22 @@ describe('canvas destination keys', () => {
       await waitFor(actor, outcome);
     };
     const context = () => actor.getSnapshot().context;
+    const withIntakeFields =
+      (fields: Partial<UnitSource>) =>
+      (current: Unit): Unit =>
+        withUnitSources(
+          current,
+          getUnitSources(current).map((source) =>
+            source.id === 'intake' ? { ...source, ...fields } : source
+          )
+        );
+    const expectKeptWarning = () => {
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
+        title: 'Discard kept a new source',
+        text: 'Discard kept intake. It did not revoke any API keys for this source.',
+      });
+    };
 
     it('discards edits locally when nothing is stored or kept', async () => {
       stageLocal(unitWithLocal, 'local-es');
@@ -1960,6 +1978,11 @@ describe('canvas destination keys', () => {
           },
         }),
       ],
+      ['another caller added a description', withIntakeFields({ description: 'Shop logs' })],
+      [
+        'another caller added a config entry',
+        withIntakeFields({ config: [{ name: 'endpoint', value: 'https://intake.example' }] }),
+      ],
     ])('warns that it kept a new source when %s', async (_, change) => {
       await createSource();
       stored = change(stored);
@@ -1972,6 +1995,48 @@ describe('canvas destination keys', () => {
         title: 'Discard kept a new source',
         text: 'Discard kept intake. It did not revoke any API keys for this source.',
       });
+    });
+
+    it('warns that it kept a new source when another caller changed its config entry', async () => {
+      await createSource('intake', ['logs'], {
+        config: [{ name: 'endpoint', value: 'https://ours.example' }],
+      });
+      stored = withIntakeFields({
+        config: [{ name: 'endpoint', value: 'https://theirs.example' }],
+      })(stored);
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(sourceIds(context().unit)).toContain('intake');
+      expectKeptWarning();
+    });
+
+    it('deletes a new source whose signals the server stored in another order', async () => {
+      await createSource('intake', ['logs', 'metrics']);
+      stored = withIntakeFields({ supported_telemetry: ['metrics', 'logs'] })(stored);
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(2);
+      expect(sourceIds(context().unit)).not.toContain('intake');
+      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+    });
+
+    it('deletes an untouched new source as the create form builds it', async () => {
+      actor.send({
+        type: 'unit.changed',
+        unitDefinition: withUnitSources(unit, [
+          ...getUnitSources(unit),
+          createUnitSource({ id: 'intake', name: 'intake', type: 'otlp' }),
+        ]),
+        sourceIds: ['intake'],
+        intent: 'create',
+      });
+      await waitFor(actor, ready);
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(2);
+      expect(sourceIds(context().unit)).not.toContain('intake');
+      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
     });
 
     it('keeps a new source that a stored pipeline reads from', async () => {
@@ -2306,6 +2371,90 @@ describe('canvas destination keys', () => {
         });
       });
 
+      /** Another client saves an edit on `intake`, which keeps its creation id. */
+      const editStoredIntake = (
+        server: ReturnType<typeof createServer>['server'],
+        fields: Partial<UnitSource>
+      ) => {
+        const current = server.get();
+        server.put({
+          unit: {
+            ...current.unit,
+            sources: current.unit.sources.map((source) =>
+              source.id === 'intake' ? { ...source, ...fields } : source
+            ),
+          },
+          ui_metadata: current.ui_metadata,
+        });
+      };
+
+      it.each([
+        ['adds a description', { description: 'Shop logs' }],
+        [
+          'adds a config entry',
+          { config: [{ name: 'endpoint', value: 'https://intake.example' }] },
+        ],
+        ['adds a path template', { path_template: '/intake' }],
+      ])('keeps and warns for a new source when another client %s', async (_, fields) => {
+        const { server } = createServer();
+        await createSource();
+        const creationId = getSourceCreationId(server.get(), 'intake');
+        editStoredIntake(server, fields);
+        expect(getSourceCreationId(server.get(), 'intake')).toBe(creationId);
+
+        await discard();
+
+        expect(getUnitSources(server.get()).find(({ id }) => id === 'intake')).toMatchObject(
+          fields
+        );
+        expectKeptWarning();
+      });
+
+      it('keeps and warns for a new source when another client changes its config entry', async () => {
+        const { server } = createServer();
+        await createSource('intake', ['logs'], {
+          config: [{ name: 'endpoint', value: 'https://ours.example' }],
+        });
+        editStoredIntake(server, {
+          config: [{ name: 'endpoint', value: 'https://theirs.example' }],
+        });
+
+        await discard();
+
+        expect(sourceIds(server.get())).toContain('intake');
+        expectKeptWarning();
+      });
+
+      it('deletes its own new source when only the order of its signals differs', async () => {
+        const { server } = createServer();
+        await createSource('intake', ['logs', 'metrics']);
+        editStoredIntake(server, { supported_telemetry: ['metrics', 'logs'] });
+
+        await discard();
+
+        expect(sourceIds(server.get())).not.toContain('intake');
+        expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+      });
+
+      it('deletes its own untouched new source as the create form builds it', async () => {
+        const { server } = createServer();
+        actor.send({
+          type: 'unit.changed',
+          unitDefinition: withUnitSources(unit, [
+            ...getUnitSources(unit),
+            createUnitSource({ id: 'intake', name: 'intake', type: 'otlp' }),
+          ]),
+          sourceIds: ['intake'],
+          intent: 'create',
+        });
+        await waitFor(actor, ready);
+
+        await discard();
+
+        expect(sourceIds(server.get())).not.toContain('intake');
+        expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+      });
+
       it('deletes its own new source when the layout write failed at create', async () => {
         const { server, streamsRepositoryClient } = createServer();
         server.failLayoutWrite = true;
@@ -2325,20 +2474,17 @@ describe('canvas destination keys', () => {
       });
     });
 
-    it('deletes a new source that the server stored with its signals reordered and a field added', async () => {
+    it('warns that it kept a new source when another caller added a path template', async () => {
       await createSource('intake', ['logs', 'metrics']);
-      stored = withUnitSources(
-        stored,
-        getUnitSources(stored).map((source) =>
-          source.id === 'intake'
-            ? { ...source, supported_telemetry: ['metrics', 'logs'], path_template: '/intake' }
-            : source
-        )
-      );
+      stored = withIntakeFields({
+        supported_telemetry: ['metrics', 'logs'],
+        path_template: '/intake',
+      })(stored);
       await discard();
 
-      expect(persist).toHaveBeenCalledTimes(2);
-      expect(sourceIds(context().unit)).not.toContain('intake');
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(sourceIds(context().unit)).toContain('intake');
+      expectKeptWarning();
     });
 
     it('only loads the stored unit when the last Save may have landed', async () => {
