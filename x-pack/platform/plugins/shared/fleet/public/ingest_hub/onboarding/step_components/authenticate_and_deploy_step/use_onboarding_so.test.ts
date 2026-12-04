@@ -9,13 +9,14 @@ import { renderHook } from '@testing-library/react';
 import {
   sendCreateCloudOnboardingDeployment,
   sendUpdateCloudOnboardingDeployment,
-} from '../../../..';
+} from '../../../../hooks/use_request/cloud_onboarding_deployment';
 
 import { useAwsServiceMatrix } from '../../use_aws_service_matrix';
 
 import { useOnboardingSO } from './use_onboarding_so';
 
-jest.mock('../../../..', () => ({
+jest.mock('../../../../hooks/use_request/cloud_onboarding_deployment', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/cloud_onboarding_deployment'),
   sendCreateCloudOnboardingDeployment: jest.fn(),
   sendUpdateCloudOnboardingDeployment: jest.fn(),
 }));
