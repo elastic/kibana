@@ -72341,7 +72341,6 @@
     "xpack.synthetics.server.monitors.invalidAuthConfigurationError": "Die Authentifizierungskonfiguration des Monitors ist ungültig",
     "xpack.synthetics.server.monitors.invalidConfigurationError": "Der Monitor konnte aufgrund einer ungültigen Konfiguration nicht gespeichert oder aktualisiert werden.",
     "xpack.synthetics.server.monitors.invalidKerberosConfigDetails": "Kerberos erfordert genau eine der Optionen config_path (Datei auf dem Agenten) oder krb5_conf (inline angegebener Inhalt von krb5.conf).",
-    "xpack.synthetics.server.monitors.invalidKerberosHostFilePublicLocationDetails": "Kerberos-Hostdateieinstellungen (config_path oder keytab) werden nur an privaten Standorten unterstützt. Verwenden Sie auf öffentlichen Standorten eine inline krb5_conf oder für die Keytab-Authentifizierung einen privaten Standort.",
     "xpack.synthetics.server.monitors.invalidKerberosKeytabCredentialsDetails": "Die Kerberos-Keytab-Authentifizierung erfordert sowohl einen Benutzernamen als auch einen Keytab-Pfad.",
     "xpack.synthetics.server.monitors.invalidKerberosPasswordCredentialsDetails": "Die Kerberos-Passwort-Authentifizierung erfordert sowohl einen Benutzernamen als auch ein Passwort.",
     "xpack.synthetics.server.monitors.invalidNtlmCredentialsDetails": "Die NTLM-Authentifizierung erfordert sowohl einen Benutzernamen als auch ein Passwort.",
