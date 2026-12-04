@@ -25,6 +25,8 @@ export class HostFlyout {
   public readonly alertsInsightsTool: Locator;
   /** Alerts table rendered inside the Alerts insight tool. */
   public readonly alertsInsightsToolTable: Locator;
+  /** "Copy link to Entity Analytics" button in the header actions. */
+  public readonly copyLinkButton: Locator;
   constructor(page: ScoutPage) {
     this.header = page.testSubj.locator('host-panel-header');
     this.title = this.header.locator('[data-test-subj="flyoutTitleText"]');
@@ -33,6 +35,7 @@ export class HostFlyout {
     this.alertsInsightsToolTable = page.testSubj.locator(
       'securitySolutionFlyoutAlertsFindingsTable'
     );
+    this.copyLinkButton = page.testSubj.locator('entity-analytics-flyout-copy-link');
   }
 
   /** Wait for the host flyout to be visible and its header rendered. */

@@ -15,6 +15,11 @@
 import { spaceTest, tags, CUSTOM_QUERY_RULE } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 import { AUDITBEAT_ARCHIVE_INDEX } from '../../../fixtures';
+import { getFlyoutV2Kinds } from '../../../fixtures/alerts';
+
+const FLYOUT_OPEN_TIMEOUT_MS = 15_000;
+// A URL-restored flyout opens once the whole page has loaded.
+const FLYOUT_RESTORE_TIMEOUT_MS = 30_000;
 
 spaceTest.describe(
   'Rule flyout v2',
@@ -46,9 +51,31 @@ spaceTest.describe(
 
       // The v2 rule flyout opens, titled with the rule name.
       await expect(pageObjects.ruleFlyout.title).toBeVisible({
-        timeout: 15_000,
+        timeout: FLYOUT_OPEN_TIMEOUT_MS,
       });
       await expect(pageObjects.ruleFlyout.title).toContainText(ruleName);
     });
+
+    spaceTest(
+      'the rule flyout is written to the URL, restored on reload and cleared on close',
+      async ({ page, pageObjects }) => {
+        const { alertsTablePage, ruleFlyout } = pageObjects;
+        await alertsTablePage.navigate();
+        await alertsTablePage.waitForRuleAlert(ruleName);
+        await alertsTablePage.clickRuleName(ruleName);
+        await expect(ruleFlyout.title).toContainText(ruleName, { timeout: FLYOUT_OPEN_TIMEOUT_MS });
+        await expect.poll(() => getFlyoutV2Kinds(page.url())).toStrictEqual(['rule']);
+
+        await page.reload();
+        await expect(ruleFlyout.title).toContainText(ruleName, {
+          timeout: FLYOUT_RESTORE_TIMEOUT_MS,
+        });
+        expect(getFlyoutV2Kinds(page.url())).toStrictEqual(['rule']);
+
+        await page.keyboard.press('Escape');
+        await expect(ruleFlyout.title).toBeHidden();
+        await expect.poll(() => getFlyoutV2Kinds(page.url())).toStrictEqual([]);
+      }
+    );
   }
 );

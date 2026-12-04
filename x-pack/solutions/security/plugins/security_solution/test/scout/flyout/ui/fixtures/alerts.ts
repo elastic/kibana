@@ -6,7 +6,7 @@
  */
 
 import type { EsClient } from '@kbn/scout-security';
-import { decode } from '@kbn/rison';
+import { decode, encode } from '@kbn/rison';
 
 /** The URL param the document flyout (alerts page) writes its state to. */
 export const FLYOUT_V2_URL_PARAM = 'flyoutV2';
@@ -52,3 +52,8 @@ export const getFlyoutV2Kinds = (url: string): string[] => {
   const decoded = decode(raw) as Array<{ kind: string }> | null;
   return (decoded ?? []).map(({ kind }) => kind);
 };
+
+/** Encodes flyout descriptors (root first, then child) into a `flyoutV2` URL param value. */
+export const encodeFlyoutV2 = (
+  descriptors: Array<{ kind: string } & Record<string, string>>
+): string => encode(descriptors);

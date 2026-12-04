@@ -13,6 +13,10 @@
 
 import { spaceTest, tags, CUSTOM_QUERY_RULE, NETWORK_SOURCE_IP } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
+import { LEGACY_FLYOUT_URL_PARAM, getFlyoutV2Kinds } from '../../../fixtures/alerts';
+
+// A URL-restored flyout opens once the whole page has loaded.
+const FLYOUT_OPEN_TIMEOUT_MS = 30_000;
 
 spaceTest.describe(
   'Network flyout v2',
@@ -54,6 +58,50 @@ spaceTest.describe(
         // The network flyout opens, titled with the clicked IP.
         await pageObjects.networkFlyout.waitForNetworkFlyout();
         await expect(pageObjects.networkFlyout.title).toContainText(NETWORK_SOURCE_IP);
+      }
+    );
+
+    spaceTest(
+      'the network flyout is written to the URL, restored on reload and cleared on close',
+      async ({ page, pageObjects }) => {
+        const { alertsTablePage, networkFlyout } = pageObjects;
+        await alertsTablePage.navigate({
+          visibleColumns: ['kibana.alert.rule.name', 'source.ip'],
+        });
+        await alertsTablePage.waitForRuleAlert(ruleName);
+        await alertsTablePage.clickNetworkIpCell(NETWORK_SOURCE_IP);
+        await networkFlyout.waitForNetworkFlyout();
+        await expect.poll(() => getFlyoutV2Kinds(page.url())).toStrictEqual(['network']);
+
+        await page.reload();
+        await expect(networkFlyout.title).toContainText(NETWORK_SOURCE_IP, {
+          timeout: FLYOUT_OPEN_TIMEOUT_MS,
+        });
+        expect(getFlyoutV2Kinds(page.url())).toStrictEqual(['network']);
+
+        await page.keyboard.press('Escape');
+        await expect(networkFlyout.title).toBeHidden();
+        await expect.poll(() => getFlyoutV2Kinds(page.url())).toStrictEqual([]);
+      }
+    );
+
+    spaceTest(
+      'a legacy network-details flyout link opens the network flyout',
+      async ({ page, pageObjects }) => {
+        const { networkFlyout } = pageObjects;
+        await page.gotoApp('security/alerts', {
+          params: {
+            [LEGACY_FLYOUT_URL_PARAM]: `(right:(id:network-details,params:(ip:'${NETWORK_SOURCE_IP}',flowTarget:source)))`,
+          },
+        });
+
+        await expect(networkFlyout.title).toContainText(NETWORK_SOURCE_IP, {
+          timeout: FLYOUT_OPEN_TIMEOUT_MS,
+        });
+        await expect
+          .poll(() => new URL(page.url()).searchParams.has(LEGACY_FLYOUT_URL_PARAM))
+          .toBe(false);
+        // FIXME: assert `flyoutV2` is ['network'] once #309316 lands (right-only legacy links).
       }
     );
   }
