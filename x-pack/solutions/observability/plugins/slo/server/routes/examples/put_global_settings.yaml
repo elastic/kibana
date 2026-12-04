@@ -32,6 +32,9 @@ responses:
               sliIndexRounding:
                 rounding: automatic
                 updatedAt: null
+                schedule:
+                  - from: null
+                    rounding: monthly
   '400':
     description: Bad request
     content:

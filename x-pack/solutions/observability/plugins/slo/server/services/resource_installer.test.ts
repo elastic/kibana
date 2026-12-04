@@ -20,6 +20,7 @@ import {
   SLI_COMPONENT_TEMPLATE_SETTINGS_NAME,
   SLI_DESTINATION_INDEX_NAME,
   SLI_INDEX_TEMPLATE_NAME,
+  SLI_ROUTING_PIPELINE_NAME,
   SLO_RESOURCES_VERSION,
   SUMMARY_COMPONENT_TEMPLATE_MAPPINGS_NAME,
   SUMMARY_COMPONENT_TEMPLATE_SETTINGS_NAME,
@@ -27,12 +28,33 @@ import {
   SUMMARY_INDEX_TEMPLATE_NAME,
   SUMMARY_TEMP_INDEX_NAME,
 } from '../../common/constants';
+import { getSLIRoutingPipelineTemplate } from '../assets/ingest_templates/sli_routing_pipeline_template';
 import { DefaultResourceInstaller } from './resource_installer';
+import type { RoundingSchedule } from './sli_rounding_schedule/rounding_schedule';
+import type { RoundingScheduleStore } from './sli_rounding_schedule/rounding_schedule_store';
 
 type EsClientMock = ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
 
-const createInstaller = (esClient: EsClientMock) =>
-  new DefaultResourceInstaller(esClient, loggerMock.create());
+const NOW = new Date('2026-12-10T10:00:00.000Z');
+const SCHEDULE: RoundingSchedule = [
+  { from: null, rounding: 'legacy' },
+  { from: '2027-01-01T00:00:00.000Z', rounding: 'M' },
+];
+
+const createScheduleStore = (): jest.Mocked<Pick<RoundingScheduleStore, 'ensureSchedule'>> => ({
+  ensureSchedule: jest.fn().mockResolvedValue(SCHEDULE),
+});
+
+const createInstaller = (esClient: EsClientMock, scheduleStore = createScheduleStore()) =>
+  new DefaultResourceInstaller(esClient, loggerMock.create(), {
+    scheduleStore,
+    now: () => NOW,
+  });
+
+const installedRoutingPipeline = (schedule: RoundingSchedule) => {
+  const { id, ...pipeline } = getSLIRoutingPipelineTemplate(schedule);
+  return { [id]: pipeline };
+};
 
 const mockTemplatesUpToDate = (esClient: EsClientMock) => {
   esClient.cluster.getComponentTemplate.mockImplementation((params) => {
@@ -176,6 +198,77 @@ describe('resourceInstaller', () => {
     expect(esClient.indices.createDataStream).toHaveBeenCalledTimes(2);
   });
 
+  it('installs the routing pipeline rendered from the rounding schedule when it is missing', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.ingest.getPipeline.mockResolvedValue({});
+    const scheduleStore = createScheduleStore();
+
+    await createInstaller(esClient, scheduleStore).install();
+
+    expect(scheduleStore.ensureSchedule).toHaveBeenCalledWith(
+      expect.objectContaining({ now: NOW })
+    );
+    expect(esClient.ingest.putPipeline).toHaveBeenCalledWith(
+      getSLIRoutingPipelineTemplate(SCHEDULE),
+      { signal: undefined }
+    );
+  });
+
+  it('keeps an installed routing pipeline rendered from the same schedule', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.ingest.getPipeline.mockResolvedValue(installedRoutingPipeline(SCHEDULE));
+
+    await createInstaller(esClient).install();
+
+    expect(esClient.ingest.getPipeline).toHaveBeenCalledWith(
+      { id: SLI_ROUTING_PIPELINE_NAME },
+      expect.objectContaining({ ignore: [404] })
+    );
+    expect(esClient.ingest.putPipeline).not.toHaveBeenCalled();
+  });
+
+  it('updates the routing pipeline when the schedule changed', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.ingest.getPipeline.mockResolvedValue(
+      installedRoutingPipeline([{ from: null, rounding: 'legacy' }])
+    );
+
+    await createInstaller(esClient).install();
+
+    expect(esClient.ingest.putPipeline).toHaveBeenCalledWith(
+      getSLIRoutingPipelineTemplate(SCHEDULE),
+      { signal: undefined }
+    );
+  });
+
+  it('measures the SLI data volume when the schedule is created', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    const scheduleStore = createScheduleStore();
+    scheduleStore.ensureSchedule.mockImplementation(async ({ measure }) => {
+      await measure();
+      return SCHEDULE;
+    });
+    const { signal } = new AbortController();
+
+    await createInstaller(esClient, scheduleStore).install(signal);
+
+    expect(esClient.indices.stats).toHaveBeenCalledWith(
+      expect.objectContaining({ metric: 'docs' }),
+      { signal }
+    );
+  });
+
+  it('does not install the routing pipeline when the schedule cannot be stored, naming it', async () => {
+    const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    const scheduleStore = createScheduleStore();
+    scheduleStore.ensureSchedule.mockRejectedValue(new Error('conflict'));
+
+    await expect(createInstaller(esClient, scheduleStore).install()).rejects.toThrow(
+      'Failed to install SLO resource [SLI index rounding schedule]: conflict'
+    );
+    expect(esClient.ingest.putPipeline).not.toHaveBeenCalled();
+  });
+
   it('passes the abort signal to every Elasticsearch call', async () => {
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
     const { signal } = new AbortController();
@@ -190,6 +283,8 @@ describe('resourceInstaller', () => {
       ...esClient.indices.create.mock.calls,
       ...esClient.indices.putMapping.mock.calls,
       ...esClient.indices.createDataStream.mock.calls,
+      ...esClient.ingest.getPipeline.mock.calls,
+      ...esClient.ingest.putPipeline.mock.calls,
     ];
     expect(calls.length).toBeGreaterThan(0);
     calls.forEach((call) => {

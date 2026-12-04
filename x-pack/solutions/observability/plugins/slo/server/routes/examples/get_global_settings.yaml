@@ -21,6 +21,11 @@ responses:
               sliIndexRounding:
                 rounding: automatic
                 updatedAt: null
+                schedule:
+                  - from: null
+                    rounding: legacy
+                  - from: '2027-01-01T00:00:00.000Z'
+                    rounding: monthly
           configOverrideGlobalSettingsResponse:
             summary: Saved settings overridden in kibana.yml
             value:
@@ -35,6 +40,13 @@ responses:
               sliIndexRounding:
                 rounding: weekly
                 updatedAt: '2026-11-21T10:00:00.000Z'
+                schedule:
+                  - from: null
+                    rounding: legacy
+                  - from: '2027-01-01T00:00:00.000Z'
+                    rounding: monthly
+                  - from: '2027-01-22T00:00:00.000Z'
+                    rounding: weekly
   '401':
     description: Unauthorized response
     content:
