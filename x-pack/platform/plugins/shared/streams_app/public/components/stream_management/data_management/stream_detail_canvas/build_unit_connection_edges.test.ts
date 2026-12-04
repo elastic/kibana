@@ -113,11 +113,10 @@ describe('buildUnitCanvasGraph with routing nodes', () => {
       buildRouted().routingNodes.map(({ id, data }) => [
         id,
         data.pipelineId,
-        data.rules.map(({ handleId, label, isCatchAll, connected }) => ({
+        data.rules.map(({ handleId, label, isCatchAll }) => ({
           handleId,
           label,
           isCatchAll,
-          connected,
         })),
       ])
     ).toEqual([
@@ -129,16 +128,15 @@ describe('buildUnitCanvasGraph with routing nodes', () => {
             handleId: 'rule-0',
             label: 'Condition: attributes["env"] == "prod"',
             isCatchAll: false,
-            connected: true,
           },
-          { handleId: 'rule-1', label: 'Condition: true', isCatchAll: false, connected: true },
-          { handleId: 'rule-2', label: 'Otherwise', isCatchAll: true, connected: true },
+          { handleId: 'rule-1', label: 'Condition: true', isCatchAll: false },
+          { handleId: 'rule-2', label: 'Otherwise', isCatchAll: true },
         ],
       ],
       [
         'configured-routing-child',
         'child',
-        [{ handleId: 'rule-0', label: 'All data', isCatchAll: true, connected: true }],
+        [{ handleId: 'rule-0', label: 'All data', isCatchAll: true }],
       ],
     ]);
   });
@@ -333,7 +331,7 @@ describe('buildUnitCanvasGraph with processing', () => {
 
   it('creates processing nodes for pipelines, routes and delegated children', () => {
     expect(graph.processingNodes.map(({ id, data }) => [id, data.output])).toEqual([
-      ['processing-route-p-src-0', 'reconnect'],
+      ['processing-route-p-src-0', 'connect'],
       ['processing-pipeline-processing-1', 'connect'],
       ['processing-pipeline-p-plain', 'connect'],
       ['processing-pipeline-p-fixed', 'fixed'],

@@ -157,7 +157,6 @@ function RoutingRuleRow({ rule, id }: { rule: RoutingNodeRule; id: number }) {
         type="source"
         position={Position.Right}
         isConnectable
-        isConnectableStart={!rule.connected}
       />
     </div>
   );
