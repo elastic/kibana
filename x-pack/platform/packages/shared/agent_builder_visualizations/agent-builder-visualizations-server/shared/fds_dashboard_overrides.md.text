@@ -5,7 +5,7 @@ When the data is an FDS dataset, these rules override the default dashboard guid
 - **Pass `esql` on every data panel.** Omitting it makes the generator look up an index and return "No resource found".
 - **Do not add controls.** Controls read an index mapping; FDS has none.
 - **Do not use `renderer: "custom_content"`.** Its resolver samples the query and times out on FDS.
-- **Do not add a trendline on a single metric.** A KPI panel is one number (`chartType: "metric"`). In the panel `query`, say "metric only, no trendline". A trendline is a second time-series query against the files and runs on every dashboard open. Put the trend in its own `xy` time-series panel.
+- **Do not add a trendline on a single metric.** A KPI panel is one number (`chartType: "metric"`). In the panel `query`, say "metric only, no trendline". A trendline is a second time-series query against the dataset and runs on every dashboard open. Put the trend in its own `xy` time-series panel.
 - **Set `collapsed: true` on detail sections** so their panels do not query the external service on dashboard open.
 - **`BUCKET()` works on this path.** Time series are `xy` charts grouped with `BUCKET(@timestamp, 100, ?_tstart, ?_tend)`. Do not substitute `DATE_TRUNC`.
 - **Always pass an absolute `time_range`** based on the sample window that returned rows.

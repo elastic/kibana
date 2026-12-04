@@ -187,7 +187,7 @@ describe('registerSkills', () => {
     expect(overridesRef!.content).toContain('collapsed: true');
   });
 
-  it('includes all four FDS referenced content entries', () => {
+  it('includes the three FDS referenced content entries', () => {
     const fdsRefs = skill.referencedContent?.filter(({ relativePath }) => relativePath === './fds');
     expect(fdsRefs?.map(({ name }) => name)).toEqual([
       'fds-dataset-discovery',

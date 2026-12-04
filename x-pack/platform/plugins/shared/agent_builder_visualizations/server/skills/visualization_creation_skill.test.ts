@@ -77,7 +77,7 @@ describe('visualizationCreationSkill', () => {
     expect(overridesRef!.content).toContain('DATE_TRUNC');
   });
 
-  it('includes all four FDS referenced content entries', () => {
+  it('includes the three FDS referenced content entries', () => {
     const fdsRefs = visualizationCreationSkill.referencedContent?.filter(
       ({ relativePath }) => relativePath === './fds'
     );
