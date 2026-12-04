@@ -14,12 +14,13 @@ import {
   SESSIONS_MAX_ID_LENGTH,
   SESSIONS_SYNC_DELAY_SECONDS,
 } from '../../../common/sessions';
-import { stringsOf } from '../../lib/helpers/values';
+import { numberOr, stringOrNull, stringsOf } from '../../lib/helpers/values';
 import { hashRanges } from './hash_ranges';
 import type { SessionsPlatform, SummaryDocument } from './sessions_platforms';
 import {
   ESQL_MAX_ROWS,
   SESSION_IDS_COLUMN,
+  bucketEventCountsQuery,
   changedSessionIdsQuery,
   changedSessionsCountQuery,
   type ChangedWindow,
@@ -88,6 +89,19 @@ export interface SummarizeSessionsParams {
   logger: Logger;
   /** Rows a response of this cluster holds, from `esqlMaxRows`. */
   maxRows?: number;
+  /**
+   * When set, records per-bucket raw event counts observed before fetching changed session IDs
+   * for windows overlapping the last `horizonMs`, so late arrivals can be detected without
+   * `event.ingested`.
+   */
+  bucketTracking?: { bucketMs: number; horizonMs: number };
+}
+
+export interface WrittenSessionSummary {
+  service: string;
+  session: string;
+  eventCount: number;
+  hasReplay: boolean;
 }
 
 export interface SummarizeSessionsResult {
@@ -96,6 +110,10 @@ export interface SummarizeSessionsResult {
   /** True when every event up to the sync delay is summarized. */
   caughtUp: boolean;
   sessions: number;
+  /** Per-bucket raw event counts observed in completed windows when `bucketTracking` is set. */
+  observedBucketCounts?: Record<string, number>;
+  /** Summaries written during this run (for same-tick reconcile diffing before ES refreshes). */
+  writtenSummaries?: WrittenSessionSummary[];
 }
 
 const iso = (time: number): string => new Date(time).toISOString();
@@ -106,7 +124,7 @@ export const lookbackStart = (now: number): number => {
   return Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate());
 };
 
-const queryEsql = (
+export const queryEsql = (
   esClient: ElasticsearchClient,
   { query, params }: SummaryQuery,
   signal: AbortSignal
@@ -114,11 +132,41 @@ const queryEsql = (
   // A shard that fails fails the query, so a failure never writes partial summaries.
   esClient.esql.query({ query, params, allow_partial_results: false }, { signal });
 
-const runEsql = async (
+export const runEsql = async (
   esClient: ElasticsearchClient,
   query: SummaryQuery,
   signal: AbortSignal
 ): Promise<EsqlRow[]> => toEsqlRows(await queryEsql(esClient, query, signal));
+
+/** Queries per-bucket raw event counts for `window`, keyed by epoch-ms bucket start string. */
+export const queryBucketEventCounts = async (
+  esClient: ElasticsearchClient,
+  window: ChangedWindow,
+  events: SessionEvents,
+  bucketMs: number,
+  signal: AbortSignal,
+  maxRows: number = ESQL_MAX_ROWS
+): Promise<Record<string, number>> => {
+  const rows = await runEsql(
+    esClient,
+    bucketEventCountsQuery(window, events, bucketMs, maxRows),
+    signal
+  );
+  const counts: Record<string, number> = {};
+  for (const row of rows) {
+    const bucketIso = stringOrNull(row.bucket);
+    const eventsCount = numberOr(row.events, 0);
+    if (!bucketIso || eventsCount <= 0) {
+      continue;
+    }
+    const startMs = Date.parse(bucketIso);
+    if (Number.isFinite(startMs)) {
+      const key = String(Math.floor(startMs / bucketMs) * bucketMs);
+      counts[key] = (counts[key] ?? 0) + eventsCount;
+    }
+  }
+  return counts;
+};
 
 /** The summaries of a summary query's rows, `ROWS_PER_TICK` at a time between event loop turns. */
 const toSessionDocumentsInChunks = async (
@@ -134,7 +182,7 @@ const toSessionDocumentsInChunks = async (
   return documents;
 };
 
-const countChangedSessions = async (
+export const countChangedSessions = async (
   esClient: ElasticsearchClient,
   window: ChangedWindow,
   events: SessionEvents,
@@ -210,7 +258,7 @@ const writeSessions = async (
 };
 
 /** The ids of the sessions with an event in the window, `IDS_PER_QUERY` hash range at a time. */
-const changedSessionIds = async (
+export const changedSessionIds = async (
   esClient: ElasticsearchClient,
   window: ChangedWindow,
   events: SessionEvents,
@@ -246,7 +294,8 @@ const summarizeBatch = async (
   batch: string[],
   signal: AbortSignal,
   logger: Logger,
-  maxRows: number
+  maxRows: number,
+  onWritten?: (documents: SummaryDocument[]) => void
 ): Promise<BatchResult> => {
   const response = await queryEsql(esClient, platform.summaryQuery(window, batch, maxRows), signal);
   if (response.values.length >= maxRows && batch.length > 1) {
@@ -255,6 +304,7 @@ const summarizeBatch = async (
   }
   const documents = await toSessionDocumentsInChunks(response, platform.toDocuments);
   await writeSessions(esClient, platform.index, documents, signal, logger);
+  onWritten?.(documents);
   return { written: documents.length };
 };
 
@@ -264,7 +314,7 @@ const summarizeBatch = async (
  * split in two. A failed batch fails the window once the others of its round are done. Starts no
  * round after `stopAt`, and then reports the window unfinished.
  */
-const summarizeSessionIds = async (
+export const summarizeSessionIds = async (
   platform: SessionsPlatform,
   esClient: ElasticsearchClient,
   window: RebuildWindow,
@@ -273,7 +323,8 @@ const summarizeSessionIds = async (
   concurrency: number,
   logger: Logger,
   maxRows: number,
-  stopAt: number
+  stopAt: number,
+  onWritten?: (documents: SummaryDocument[]) => void
 ): Promise<{ written: number; finished: boolean }> => {
   const batches = chunk(ids, sessionsPerQuery(maxRows));
   let written = 0;
@@ -284,7 +335,7 @@ const summarizeSessionIds = async (
     const round = batches.splice(0, Math.max(1, concurrency));
     const results = await Promise.allSettled(
       round.map((batch) =>
-        summarizeBatch(platform, esClient, window, batch, signal, logger, maxRows)
+        summarizeBatch(platform, esClient, window, batch, signal, logger, maxRows, onWritten)
       )
     );
     for (const result of results) {
@@ -327,6 +378,7 @@ export const summarizeSessions = async ({
   concurrency,
   logger,
   maxRows = ESQL_MAX_ROWS,
+  bucketTracking,
 }: SummarizeSessionsParams): Promise<SummarizeSessionsResult> => {
   const until = Math.min(untilParam, now - SESSIONS_SYNC_DELAY_SECONDS * 1000);
   const earliest = lookbackStart(now);
@@ -338,6 +390,35 @@ export const summarizeSessions = async ({
   const runFrom = from;
   let size = Math.min(Math.max(windowMs, MIN_WINDOW_MS), MAX_WINDOW_MS);
   let sessions = 0;
+  const trackFromMs = bucketTracking
+    ? Math.max(
+        earliest,
+        Math.floor((until - bucketTracking.horizonMs) / bucketTracking.bucketMs) *
+          bucketTracking.bucketMs
+      )
+    : Infinity;
+  const observedBucketCounts: Record<string, number> | undefined = bucketTracking ? {} : undefined;
+  const writtenSummaries: Map<string, WrittenSessionSummary> | undefined = bucketTracking
+    ? new Map()
+    : undefined;
+  const recordWritten = writtenSummaries
+    ? (documents: SummaryDocument[]) => {
+        for (const doc of documents) {
+          const eventCount = (doc as { event_count?: unknown }).event_count;
+          const hasReplay = (doc as { has_replay?: unknown }).has_replay;
+          if (typeof eventCount === 'number' && typeof hasReplay === 'boolean') {
+            const key = `${doc.service.name}\0${doc.session.id}`;
+            const prev = writtenSummaries.get(key);
+            writtenSummaries.set(key, {
+              service: doc.service.name,
+              session: doc.session.id,
+              eventCount: prev ? Math.max(prev.eventCount, eventCount) : eventCount,
+              hasReplay: prev ? prev.hasReplay || hasReplay : hasReplay,
+            });
+          }
+        }
+      }
+    : undefined;
 
   while (from < until && Date.now() < deadline) {
     const to = Math.min(until, from + size);
@@ -346,7 +427,20 @@ export const summarizeSessions = async ({
     if (changed > maxSessions && to - from > MIN_WINDOW_MS) {
       size = Math.max(MIN_WINDOW_MS, Math.floor((to - from) / 2));
     } else {
+      let windowCounts: Record<string, number> | undefined;
       if (changed > 0) {
+        if (bucketTracking && to > trackFromMs) {
+          // Count before fetching changed session IDs so an event arriving in between can never
+          // inflate the baseline without being summarized (zero false negatives).
+          windowCounts = await queryBucketEventCounts(
+            esClient,
+            { changedFrom: iso(Math.max(from, trackFromMs)), changedTo: iso(to) },
+            platform.events,
+            bucketTracking.bucketMs,
+            signal,
+            maxRows
+          );
+        }
         const ids = await changedSessionIds(
           esClient,
           window,
@@ -367,7 +461,8 @@ export const summarizeSessions = async ({
           concurrency,
           logger,
           maxRows,
-          stopAt
+          stopAt,
+          recordWritten
         );
         sessions += written;
         if (!finished) {
@@ -379,6 +474,7 @@ export const summarizeSessions = async ({
               windowMs: Math.max(MIN_WINDOW_MS, to - from),
               caughtUp: false,
               sessions,
+              ...(observedBucketCounts ? { observedBucketCounts } : {}),
             };
           }
           if (to - from <= MIN_WINDOW_MS) {
@@ -391,7 +487,13 @@ export const summarizeSessions = async ({
             windowMs: Math.max(MIN_WINDOW_MS, Math.floor((to - from) / 2)),
             caughtUp: false,
             sessions,
+            ...(observedBucketCounts ? { observedBucketCounts } : {}),
           };
+        }
+      }
+      if (observedBucketCounts && windowCounts) {
+        for (const [key, count] of Object.entries(windowCounts)) {
+          observedBucketCounts[key] = (observedBucketCounts[key] ?? 0) + count;
         }
       }
       from = to;
@@ -401,5 +503,12 @@ export const summarizeSessions = async ({
     }
   }
 
-  return { checkpoint: iso(from), windowMs: size, caughtUp: from >= until, sessions };
+  return {
+    checkpoint: iso(from),
+    windowMs: size,
+    caughtUp: from >= until,
+    sessions,
+    ...(observedBucketCounts ? { observedBucketCounts } : {}),
+    ...(writtenSummaries ? { writtenSummaries: [...writtenSummaries.values()] } : {}),
+  };
 };

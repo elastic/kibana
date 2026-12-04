@@ -28,6 +28,13 @@ import {
 } from './sessions_index';
 import type { SessionsPlatform } from './sessions_platforms';
 import {
+  floorToBucket,
+  mergeBucketCounts,
+  pruneBucketCounts,
+  reconcileDirtyBuckets,
+  type BucketReconcileState,
+} from './reconcile_buckets';
+import {
   INITIAL_WINDOW_MS,
   summarizeSessions,
   type SummarizeSessionsResult,
@@ -81,8 +88,21 @@ const reconcilingStateSchemaV1 = stateSchemaV1.extends({
   lastReconcileStartedAt: schema.maybe(schema.nullable(schema.string())),
 });
 
-/** A task's state; the browser task's has none of the reconcile fields. */
-export type SessionsTaskState = TypeOf<typeof reconcilingStateSchemaV1>;
+const bucketReconcileFields = {
+  /** Observed raw event counts per fixed bucket start (epoch ms), pruned to the horizon. */
+  bucketCounts: schema.maybe(schema.recordOf(schema.string(), schema.number())),
+  /** Oldest bucket boundary from which regular-pass counts have been accumulated. */
+  bucketTrackedFrom: schema.maybe(schema.nullable(schema.string())),
+  lastReconcileProbeAt: schema.maybe(schema.nullable(schema.string())),
+};
+
+/** The state of a platform's task that probes bucket event counts for late arrivals. */
+const bucketReconcileStateSchemaV1 = stateSchemaV1.extends(bucketReconcileFields);
+
+const allTaskStateSchemaV1 = reconcilingStateSchemaV1.extends(bucketReconcileFields);
+
+/** A task's state across platforms. */
+export type SessionsTaskState = TypeOf<typeof allTaskStateSchemaV1>;
 type ReconcileState = Pick<
   SessionsTaskState,
   'reconcileFrom' | 'reconcileUntil' | 'reconcileWindowMs' | 'lastReconcileStartedAt'
@@ -247,6 +267,8 @@ export const runSessionsTask = async ({
     // Once a run: the setting only changes with the cluster, and every query of the run is
     // split against it.
     const maxRows = await esqlMaxRows(internalClient, signal);
+    const bucketConfig = platform.bucketReconcile;
+    const trackBuckets = Boolean(bucketConfig && !rebuild && state.bucketTrackedFrom);
     const result = await summarizeSessions({
       platform,
       esClient,
@@ -259,6 +281,9 @@ export const runSessionsTask = async ({
       concurrency,
       logger,
       maxRows,
+      ...(trackBuckets && bucketConfig
+        ? { bucketTracking: { bucketMs: bucketConfig.bucketMs, horizonMs: bucketConfig.horizonMs } }
+        : {}),
     });
 
     const caughtUp = (!rebuild && state.caughtUp === true) || result.caughtUp;
@@ -267,6 +292,7 @@ export const runSessionsTask = async ({
     }
 
     let reconcileState: ReconcileState = {};
+    let bucketState: BucketReconcileState = {};
     let reconcileError: string | null = null;
     if (platform.reconcile) {
       // A rebuild reads every event anyway, so the first pass waits for the interval after it.
@@ -312,6 +338,51 @@ export const runSessionsTask = async ({
           logErrorChange(logger, platform, state, reconcileError);
         }
       }
+    } else if (bucketConfig) {
+      const checkpointMs = Date.parse(result.checkpoint);
+      const horizonFromMs = floorToBucket(
+        checkpointMs - bucketConfig.horizonMs,
+        bucketConfig.bucketMs
+      );
+      bucketState =
+        rebuild || !state.bucketTrackedFrom
+          ? {
+              bucketCounts: {},
+              bucketTrackedFrom: null,
+              lastReconcileProbeAt: null,
+            }
+          : {
+              bucketCounts: pruneBucketCounts(
+                mergeBucketCounts(state.bucketCounts, result.observedBucketCounts ?? {}),
+                horizonFromMs
+              ),
+              bucketTrackedFrom: state.bucketTrackedFrom,
+              lastReconcileProbeAt: state.lastReconcileProbeAt ?? null,
+            };
+      const elapsed = Date.now() - started;
+      if (result.caughtUp && elapsed < RUN_BUDGET_MS) {
+        try {
+          const reconciled = await reconcileDirtyBuckets({
+            platform,
+            config: bucketConfig,
+            state: bucketState,
+            esClient,
+            checkpointMs,
+            now,
+            budgetMs: RUN_BUDGET_MS - elapsed,
+            timeLimitMs: RUN_TIME_LIMIT_MS - elapsed,
+            concurrency,
+            logger,
+            maxRows,
+            recentlyWritten: result.writtenSummaries,
+            signal,
+          });
+          bucketState = reconciled.state;
+        } catch (error) {
+          reconcileError = describeError(error);
+          logErrorChange(logger, platform, state, reconcileError);
+        }
+      }
     }
 
     if (state.lastError && !reconcileError) {
@@ -329,6 +400,7 @@ export const runSessionsTask = async ({
         apiKeyInvalid: false,
         failedApiKeyId: null,
         ...reconcileState,
+        ...bucketState,
       },
       // Behind: run again right away instead of waiting for the interval.
       ...(result.caughtUp ? {} : { runAt: new Date() }),
@@ -341,7 +413,16 @@ export const runSessionsTask = async ({
       state: {
         ...state,
         // A rebuild that failed starts over: the next run finds the index it created.
-        ...(rebuild ? { checkpoint: null, caughtUp: false, windowMs: INITIAL_WINDOW_MS } : {}),
+        ...(rebuild
+          ? {
+              checkpoint: null,
+              caughtUp: false,
+              windowMs: INITIAL_WINDOW_MS,
+              ...(platform.bucketReconcile
+                ? { bucketCounts: {}, bucketTrackedFrom: null, lastReconcileProbeAt: null }
+                : {}),
+            }
+          : {}),
         lastRunAt: at,
         lastError: { message, at },
         apiKeyInvalid: unauthorized,
@@ -408,7 +489,11 @@ export const registerSessionsTask = ({
   /** The settings saved in the app over kibana.yml's; never fails. */
   getSettings: () => Promise<SessionsSettings>;
 }): void => {
-  const stateSchema = platform.reconcile ? reconcilingStateSchemaV1 : stateSchemaV1;
+  const stateSchema = platform.reconcile
+    ? reconcilingStateSchemaV1
+    : platform.bucketReconcile
+      ? bucketReconcileStateSchemaV1
+      : stateSchemaV1;
   taskManager.registerTaskDefinitions({
     [platform.taskType]: {
       title: platform.taskTitle,
