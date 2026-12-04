@@ -269,7 +269,7 @@ function SessionsSettingsForm({
             })}
             helpText={i18n.translate('xpack.digitalExperience.sessions.settings.concurrencyHelp', {
               defaultMessage:
-                'Each query summarizes up to 5,000 sessions. More at once finish busy runs sooner, for more Elasticsearch CPU and memory and about 50 MB more Kibana memory each. With about 300,000 changed sessions a minute, 4 instead of 2 cut a run from about 106 to 77 seconds.',
+                'Each query summarizes up to 5,000 sessions. More at once finish busy runs sooner, for more Elasticsearch CPU and memory and up to about 20 MB more Kibana memory each. With about 300,000 changed sessions a minute, 4 instead of 2 cut a run from about 106 to 77 seconds.',
             })}
           >
             <EuiSelect

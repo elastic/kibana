@@ -30,6 +30,8 @@ const EMPTY_USAGE = {
   frustration: { rageClicks: 0, deadClicks: 0, errorClicks: 0, total: 0, sessions: 0 },
   frustratedElements: [],
   frustratedPages: [],
+  // Without data the breakdowns come from the events, not the session summaries.
+  summariesQuery: null,
 };
 
 /** `withSegments` also reads the countries and the vitals of every breakdown row, as the Overview does. */

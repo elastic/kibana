@@ -190,8 +190,7 @@ const recallResponseSchema = () =>
       // codeql[js/kibana/unbounded-array-in-schema] Response schema: validates server output, not request input
       results: schema.arrayOf(recallResultSchema, {
         meta: {
-          description:
-            'The recalled results: AI index results, then session memories, then session events, each most relevant first.',
+          description: 'The recalled results from all included stores, most relevant first.',
         },
       }),
       took_ms: schema.number({
@@ -217,7 +216,7 @@ export const registerRecallRoutes = ({
       access: 'public',
       summary: 'Recall context',
       description: [
-        'Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from each store are most relevant first: AI index results, then session memories, then session events.',
+        'Searches the stores named in `include` for context relevant to `query`: the AI indices named by `ai_index:*` or `ai_index:<ai_index_id>` for Knowledge Indicators, `session_memory` for the memories of `user_id` in this space, and `session_events` for the user and assistant events of `user_id` in this space, both session stores narrowed to `session_ids` when given. Results from all included stores are ranked together, most relevant first.',
         'The route needs the `contextEngine:read` privilege. Naming another user in `user_id` also needs `contextEngine:manage_memory`. AI indices are searched as the caller, who needs the Elasticsearch `read` privilege on their backing indices; an AI index the caller cannot read returns no results.',
         'Returns 429 when Elasticsearch rejects the request because it is overloaded; retry with backoff.',
         'Returns a 404 response when Context Engine is turned off in this space (`contextEngine:enabled`), or when memory is turned off (`contextEngine:memoryEnabled`) and `include` names `session_events` or `session_memory`.',

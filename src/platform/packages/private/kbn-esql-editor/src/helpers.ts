@@ -123,7 +123,7 @@ export const parseWarning = (warning: string): MonacoMessage[] => {
 
 const ES_PROBLEM_MARKER_REGEX = /line (\d+):(\d+):/g;
 
-export const parseErrors = (errors: Error[], code: string): MonacoMessage[] => {
+export const parseErrors = (errors: Error[]): MonacoMessage[] => {
   return errors.flatMap((error): MonacoMessage[] => {
     const errorMessage = typeof error.message === 'string' ? error.message : String(error.message);
     try {

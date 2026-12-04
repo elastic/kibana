@@ -9,7 +9,10 @@ import { ENVIRONMENT_ALL_VALUE } from '@kbn/apm-types';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import type { AuthorizationServiceSetup } from '@kbn/security-plugin-types-server';
 import { ExecutionError } from '@kbn/workflows/server';
-import { encodeOverviewFilters } from '../../common/overview_filters_param';
+import {
+  encodeOverviewFilters,
+  parseOverviewFiltersParam,
+} from '../../common/overview_filters_param';
 import type { ScorecardReport } from '../../common/types/scorecard';
 import { createDigitalExperienceTracedEsClient } from '../lib/create_digital_experience_traced_es_client';
 import { getScorecardReport } from '../lib/report/get_scorecard_report';
@@ -32,6 +35,7 @@ const REPORT: ScorecardReport = {
     previous: { status: 'notAssessed', failing: [] },
   },
   generatedAt: 3,
+  worstPages: [],
   sections: [],
 };
 
@@ -220,7 +224,7 @@ describe('digital-experience.getScorecardReport', () => {
     );
 
     expect(result.output?.summary).toContain(
-      '[View full scorecard in Kibana](https://kibana.example.com/s/ops/app/digital_experience/shop/reports/scorecard?environment=production&rangeFrom=2026-11-17T00%3A00%3A00.000Z&rangeTo=2026-11-20T00%3A00%3A00.000Z)'
+      '[View full scorecard in Kibana](https://kibana.example.com/s/ops/app/digital_experience/shop/reports/scorecard?environment=production&rangeFrom=2026-11-17T00%3A00%3A00.000Z&rangeTo=2026-11-20T00%3A00%3A00.000Z&source=otel)'
     );
   });
 
@@ -231,7 +235,7 @@ describe('digital-experience.getScorecardReport', () => {
     );
 
     expect(result.output?.summary).toContain(
-      '[View full scorecard in Kibana](https://kibana.example.com/app/digital_experience/shop/reports/scorecard?rangeFrom=2026-11-17T00%3A00%3A00.000Z&rangeTo=2026-11-20T00%3A00%3A00.000Z)'
+      '[View full scorecard in Kibana](https://kibana.example.com/app/digital_experience/shop/reports/scorecard?rangeFrom=2026-11-17T00%3A00%3A00.000Z&rangeTo=2026-11-20T00%3A00%3A00.000Z&source=otel)'
     );
   });
 
@@ -260,6 +264,52 @@ describe('digital-experience.getScorecardReport', () => {
     );
     expect(result.output?.summary).toContain('filters=');
     expect(result.output?.summary).toContain('kuery=');
+  });
+
+  it('links each worst page to the scorecard of that page, keeping the filters and the kuery', async () => {
+    getScorecardReportMock.mockResolvedValue({
+      ...REPORT,
+      worstPages: [
+        {
+          page: '/products/{slug}',
+          pageLoads: 40,
+          lcpP75Ms: 4000,
+          inpP75Ms: 100,
+          clsP75: 0.01,
+          failing: ['lcp'],
+          jsErrors: null,
+        },
+      ],
+    });
+    const encodedFilters = encodeOverviewFilters({
+      device: [{ value: 'Mobile', exclude: false }],
+    });
+
+    const { result } = await run(
+      {
+        service_name: 'shop',
+        filters: encodedFilters,
+        kuery: 'user_agent.name : "Chrome"',
+        lookback_days: 3,
+      },
+      { kibanaUrl: 'https://kibana.example.com', spaceId: 'ops' }
+    );
+
+    const row = (result.output?.summary ?? '')
+      .split('\n')
+      .find((line) => line.startsWith('| [`/products/{slug}`]'));
+    const link = row?.match(/\]\((.+?)\)/)?.[1] ?? '';
+    const url = new URL(link);
+    expect(url.pathname).toBe('/s/ops/app/digital_experience/shop/reports/scorecard');
+    // The scorecard is of EDOT Browser data: without the source the app would open a classic page.
+    expect(url.searchParams.get('source')).toBe('otel');
+    expect(url.searchParams.get('kuery')).toBe('user_agent.name : "Chrome"');
+    expect(parseOverviewFiltersParam(url.searchParams.get('filters') ?? '')).toEqual({
+      filters: {
+        device: [{ value: 'Mobile', exclude: false }],
+        pageUrl: [{ value: '/products/{slug}', exclude: false }],
+      },
+    });
   });
 
   it('rejects invalid filters or KQL with ValidationError', async () => {
