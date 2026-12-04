@@ -13,7 +13,8 @@ import type {
   SecretsResolver,
 } from '@kbn/secrets-plugin/server';
 import type { EsWorkflowExecution, WorkflowRepository } from '@kbn/workflows';
-import { findReferencedSecretNames } from './find_referenced_secret_names';
+import { findSecretReferences, STEP_TYPES_THAT_CAN_USE_SECRETS } from './secret_references';
+import type { SecretReferences } from './secret_references';
 import { createSecretScrubber } from './secret_scrubber';
 import type { SecretScrubber } from './secret_scrubber';
 import { WORKFLOW_SERVICE_ACCOUNT_TYPE } from '../service_account_execution';
@@ -106,6 +107,25 @@ export const prepareWorkflowSecrets = async ({
 // service accounts of a plugin, and a plugin cannot read its own id at run time.
 const PLUGIN_ID = 'workflowsExecutionEngine';
 
+const describeMisuse = ({
+  misplaced,
+  transformed,
+}: Pick<SecretReferences, 'misplaced' | 'transformed'>): string[] => {
+  const problems: string[] = [];
+  if (misplaced.length > 0) {
+    const types = new Intl.ListFormat('en').format(STEP_TYPES_THAT_CAN_USE_SECRETS);
+    problems.push(
+      `Secrets can only be used in the inputs of ${types} steps. They are used in: ${misplaced.join('; ')}.`
+    );
+  }
+  if (transformed.length > 0) {
+    problems.push(
+      `Secrets can only be used as they are, without filters or other expressions. They are transformed in: ${transformed.join('; ')}.`
+    );
+  }
+  return problems;
+};
+
 const MENTIONS_SECRETS = /\bsecrets\./;
 
 /**
@@ -129,11 +149,16 @@ export const loadWorkflowSecrets = async ({
   if (!MENTIONS_SECRETS.test(execution.yaml)) {
     return undefined;
   }
+  const { names, misplaced, transformed } = findSecretReferences({
+    definition: execution.workflowDefinition,
+    templatingEngine: new WorkflowTemplatingEngine(),
+  });
+  const misuse = describeMisuse({ misplaced, transformed });
+  if (misuse.length > 0) {
+    throw new WorkflowSecretsError(misuse.join(' '));
+  }
   return prepareWorkflowSecrets({
-    names: findReferencedSecretNames({
-      template: execution.workflowDefinition.steps,
-      templatingEngine: new WorkflowTemplatingEngine(),
-    }),
+    names,
     resolver: secretsStart?.getResolver({
       request,
       workload: {

@@ -12,6 +12,8 @@ const createMocks = () => {
     contextManager: {
       renderValueAccordingToContext: jest.fn((v: unknown) => v),
       renderObjectAccordingToContextAsync: jest.fn(async (v: Record<string, unknown>) => v),
+      getDependencies: jest.fn(() => ({})),
+      getReferencedSecretNames: jest.fn(() => []),
     },
     abortController: new AbortController(),
     node: { configuration: {} },

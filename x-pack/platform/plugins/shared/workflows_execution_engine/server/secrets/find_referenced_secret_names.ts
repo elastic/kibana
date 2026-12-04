@@ -9,6 +9,9 @@ import type { WorkflowTemplatingEngine } from '../templating_engine';
 
 const SECRETS_ROOT = 'secrets';
 const SECRET_REFERENCE = /\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)/g;
+const TEMPLATE_PARTS = /\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}/g;
+const SECRETS_WORD = /\bsecrets\b/;
+const WHOLE_SECRET_OUTPUT = /^\{\{-?\s*secrets\.[A-Za-z_][A-Za-z0-9_]*\s*-?\}\}$/;
 
 const collectStrings = (value: unknown): string[] => {
   if (typeof value === 'string') {
@@ -49,3 +52,15 @@ export const findReferencedSecretNames = ({
   const variables = templatingEngine.extractGlobalVariableSegments(template);
   return [...new Set(variables ? findNamesInVariables(variables) : findNamesInText(template))];
 };
+
+/**
+ * Whether every use of `secrets` in the templates of a value is the whole expression
+ * `{{ secrets.name }}`, with no filter, comparison, condition or other expression. A secret that
+ * is transformed is not found where a service sends it back, and a condition on it can reveal it.
+ */
+export const usesSecretsAsTheyAre = (template: unknown): boolean =>
+  collectStrings(template).every((text) =>
+    (text.match(TEMPLATE_PARTS) ?? []).every(
+      (part) => !SECRETS_WORD.test(part) || WHOLE_SECRET_OUTPUT.test(part)
+    )
+  );

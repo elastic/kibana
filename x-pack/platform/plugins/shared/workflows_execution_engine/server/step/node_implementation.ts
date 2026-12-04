@@ -151,6 +151,16 @@ export abstract class BaseAtomicNodeImplementation<
     return {};
   }
 
+  /**
+   * The input to run the step with. It is the recorded input, unless the step has values that must
+   * stay out of what is recorded.
+   */
+  protected getRunInput(
+    recordedInput: Record<string, unknown>
+  ): Record<string, unknown> | Promise<Record<string, unknown>> {
+    return recordedInput;
+  }
+
   /** Input recorded on the first entry of this step execution. */
   private async recordedInput(): Promise<Record<string, unknown>> {
     const stored = await this.stepExecutionRuntime.getCurrentStepInput();
@@ -189,7 +199,7 @@ export abstract class BaseAtomicNodeImplementation<
         input = await this.getInput();
         this.stepExecutionRuntime.setInput(input);
       }
-      const result = await this._run(input);
+      const result = await this._run(await this.getRunInput(input));
 
       // Layer 2: Enforce output size limit before storing in execution state.
       // This is the generic catch-all that protects every step type against
