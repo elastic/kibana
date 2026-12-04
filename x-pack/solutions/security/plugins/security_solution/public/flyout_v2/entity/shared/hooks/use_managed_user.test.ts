@@ -8,6 +8,9 @@
 import { renderHook } from '@testing-library/react';
 import { useManagedUser } from './use_managed_user';
 import { useSearchStrategy } from '../../../../common/containers/use_search_strategy';
+import { useQueryInspector } from '../../../../common/components/page/manage_query';
+import { UsersQueries } from '../../../../../common/api/search_strategy';
+import { MANAGED_USER_QUERY_ID } from '../constants';
 import {
   buildExecutionContext,
   EA_EXECUTION_CONTEXT_NAMES,
@@ -24,6 +27,7 @@ jest.mock('../../../../common/components/page/manage_query', () => ({
 }));
 
 const mockUseSearchStrategy = useSearchStrategy as jest.Mock;
+const mockUseQueryInspector = useQueryInspector as jest.Mock;
 
 describe('useManagedUser', () => {
   beforeEach(() => {
@@ -62,5 +66,62 @@ describe('useManagedUser', () => {
 
     const [searchArgs] = mockUseSearchStrategy.mock.calls[0];
     expect(searchArgs.executionContext).toBeUndefined();
+  });
+
+  it('queries the managed user details with an empty initial result', () => {
+    renderHook(() => useManagedUser());
+
+    expect(mockUseSearchStrategy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        factoryQueryType: UsersQueries.managedDetails,
+        initialResult: { users: {} },
+      })
+    );
+  });
+
+  it('returns the users from the search strategy result as data', () => {
+    const users = { entityAnalyticsOkta: { _id: 'okta-id', _index: 'okta-index' } };
+    mockUseSearchStrategy.mockReturnValue({
+      loading: false,
+      result: { users },
+      refetch: jest.fn(),
+      inspect: {},
+    });
+
+    const { result } = renderHook(() => useManagedUser());
+
+    expect(result.current).toEqual({ data: users });
+  });
+
+  it('keeps a stable result reference while the users are unchanged', () => {
+    const { result, rerender } = renderHook(() => useManagedUser());
+    const first = result.current;
+    rerender();
+
+    expect(result.current).toBe(first);
+  });
+
+  it('registers the query with the inspector, forwarding loading, inspect and refetch', () => {
+    const refetch = jest.fn();
+    const inspect = { dsl: ['dsl'], response: ['response'] };
+    mockUseSearchStrategy.mockReturnValue({
+      loading: true,
+      result: { users: {} },
+      refetch,
+      inspect,
+    });
+
+    renderHook(() => useManagedUser());
+
+    expect(mockUseQueryInspector).toHaveBeenCalledWith(
+      expect.objectContaining({
+        queryId: MANAGED_USER_QUERY_ID,
+        loading: true,
+        inspect,
+        refetch,
+        setQuery: expect.any(Function),
+        deleteQuery: expect.any(Function),
+      })
+    );
   });
 });

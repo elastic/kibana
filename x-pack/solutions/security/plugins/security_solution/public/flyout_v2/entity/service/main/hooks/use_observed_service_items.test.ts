@@ -5,7 +5,11 @@
  * 2.0.
  */
 
-import { renderHook } from '@testing-library/react';
+import { render, renderHook } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import type { ServiceItem } from '../../../../../../common/search_strategy';
+import type { ObservedEntityData } from '../../../shared/components/observed_entity/types';
+import { getEmptyValue } from '../../../../../common/components/empty_value';
 import { mockObservedService } from '../../mocks';
 import { TestProviders } from '../../../../../common/mock';
 import { useObservedServiceItems } from './use_observed_service_items';
@@ -99,5 +103,58 @@ describe('useObservedServiceItems', () => {
       undefined,
       undefined,
     ]);
+  });
+
+  it('returns no rows when the service details are missing', () => {
+    const { result } = renderHook(() =>
+      useObservedServiceItems({
+        ...mockObservedService,
+        details: undefined as unknown as ServiceItem,
+      })
+    );
+
+    expect(result.current).toEqual([]);
+  });
+
+  it('returns undefined values when the service or its node are missing', () => {
+    const { result } = renderHook(() => useObservedServiceItems(mockObservedService));
+
+    const noService: ObservedEntityData<ServiceItem> = { ...mockObservedService, details: {} };
+    expect(result.current.map(({ getValues }) => getValues?.(noService))).toEqual(
+      Array(result.current.length).fill(undefined)
+    );
+
+    const noNode: ObservedEntityData<ServiceItem> = {
+      ...mockObservedService,
+      details: { service: { name: ['svc'] } },
+    };
+    const byField = Object.fromEntries(
+      result.current.map((row) => [row.field, row.getValues?.(noNode)])
+    );
+    expect(byField['service.name']).toEqual(['svc']);
+    expect(byField['service.node.name']).toBeUndefined();
+    expect(byField['service.node.roles']).toBeUndefined();
+    expect(byField['service.node.role']).toBeUndefined();
+  });
+
+  it.each(['First seen', 'Last seen'])('renders the %s date, or an empty value', (label) => {
+    const { result } = renderHook(() => useObservedServiceItems(mockObservedService));
+    const row = result.current.find((field) => field.label === label);
+
+    const withDate = render(row?.render?.(mockObservedService) as ReactElement, {
+      wrapper: TestProviders,
+    });
+    expect(withDate.container).toHaveTextContent('Feb 23, 2023');
+    withDate.unmount();
+
+    const withoutDate = render(
+      row?.render?.({
+        ...mockObservedService,
+        firstSeen: { isLoading: false, date: undefined },
+        lastSeen: { isLoading: false, date: null },
+      }) as ReactElement,
+      { wrapper: TestProviders }
+    );
+    expect(withoutDate.container).toHaveTextContent(getEmptyValue());
   });
 });
