@@ -6,7 +6,7 @@
  */
 
 import Boom from '@hapi/boom';
-import { chunk, isEqual } from 'lodash';
+import { isEqual } from 'lodash';
 import type { estypes } from '@elastic/elasticsearch';
 import type { SavedObject, SavedObjectsRawDoc, SavedObjectsRawDocSource } from '@kbn/core/server';
 import { isSavedObjectErrorResult } from '@kbn/core/server';
@@ -14,14 +14,12 @@ import {
   CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   MAX_DOCS_PER_PAGE,
-  MAX_OBSERVABLES_PER_CASES_COUNT,
 } from '../../../../common/constants';
 import type { Observable } from '../../../../common/types/domain';
 import type { ObservablePersistedAttributes } from '../../../common/types/observable';
 import type {
   CasesHoldingKeys,
   CaseWithFieldObservables,
-  CountCasesByKeysArgs,
   FindCasesByKeysArgs,
   FindObservablesPageArgs,
   GetObservablesPreviewsOptions,
@@ -33,16 +31,10 @@ import type {
   ObservablesPageItem,
   ObservablesPreview,
 } from '../types';
-import type {
-  CaseIdsAggregations,
-  CaseIdsBucket,
-  KeyCountAggregations,
-  PreviewAggregations,
-} from '../utils';
+import type { CaseIdsAggregations, CaseIdsBucket, PreviewAggregations } from '../utils';
 import {
   assertSizeInRange,
   buildCaseIdsAggregations,
-  buildKeyCountAggregations,
   buildPreviewAggregations,
   buildSort,
   caseObservablesQuery,
@@ -58,7 +50,6 @@ import {
   observableField,
   OLDEST_FIRST,
   ownersFilter,
-  readKeyCounts,
   sortValueFilters,
   throwOnErrors,
   toObservable,
@@ -372,48 +363,6 @@ export class ObservableGetter {
 
       return keys;
     });
-  }
-
-  /**
-   * For each key, in key order, how many cases other than the excluded case hold it as an object,
-   * in one search per `MAX_OBSERVABLES_PER_CASES_COUNT` keys and with no cap. Adds skip a key the
-   * case already holds, so a key's object count is its case count; only two adds of one key at the
-   * same moment count a case twice.
-   */
-  public async countCasesByKeys({
-    keys,
-    owners,
-    excludeCaseId,
-  }: CountCasesByKeysArgs): Promise<number[]> {
-    if (keys.length === 0) {
-      return [];
-    }
-
-    if (owners?.length === 0) {
-      return keys.map(() => 0);
-    }
-
-    return logged(
-      this.context.log,
-      `count the cases holding each of ${keys.length} observables`,
-      async () => {
-        const counts: number[] = [];
-
-        for (const keysChunk of chunk(keys, MAX_OBSERVABLES_PER_CASES_COUNT)) {
-          const response = await this.search<KeyCountAggregations>({
-            size: 0,
-            query: keysScopeQuery({ keys: keysChunk, owners, excludeCaseId }),
-            aggs: buildKeyCountAggregations(keysChunk, OBSERVABLE_KEY_FIELDS),
-          });
-
-          counts.push(
-            ...readKeyCounts(keysChunk, response.aggregations, ({ doc_count: count }) => count)
-          );
-        }
-
-        return counts;
-      }
-    );
   }
 
   /**

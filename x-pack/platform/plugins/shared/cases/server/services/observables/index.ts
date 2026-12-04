@@ -25,7 +25,6 @@ export type {
   CaseHoldingKeys,
   CasesHoldingKeys,
   CaseWithFieldObservables,
-  CountCasesByKeysArgs,
   FindCasesByKeysArgs,
   FindObservablesPageArgs,
   GetObservablesPreviewsOptions,
@@ -37,13 +36,7 @@ export type {
   ObservableToCreate,
   ObservableMatches,
 } from './types';
-export type { CaseFieldKeyCountAggregations } from './utils';
-export {
-  buildCaseFieldKeyCountAggregations,
-  caseFieldKeysQuery,
-  observableKey,
-  readCaseFieldKeyCounts,
-} from './utils';
+export { caseFieldKeysQuery, observableKey } from './utils';
 
 /** Objects one bulk create request to Elasticsearch writes. */
 const BULK_CREATE_CHUNK_SIZE = 1_000;
