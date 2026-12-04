@@ -47,6 +47,13 @@ jest.mock('@kbn/esql-editor', () => {
       }),
   };
 });
+// The ES|QL query field validates with the workflow's callbacks; these tests are not about that.
+jest.mock('../../../hooks/use_kibana', () => ({ useKibana: () => ({ services: {} }) }));
+jest.mock(
+  '../../../widgets/workflow_yaml_editor/lib/esql_validation/use_workflow_esql_callbacks',
+  () => ({ useWorkflowEsqlCallbacks: () => ({}) })
+);
+
 jest.mock('@kbn/workflows-ui', () =>
   jest.requireActual('../test_utils/mock_workflows_ui').createWorkflowsUiModuleMock()
 );

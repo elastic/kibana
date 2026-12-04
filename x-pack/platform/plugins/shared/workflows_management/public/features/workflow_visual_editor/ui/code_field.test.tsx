@@ -12,7 +12,7 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { CodeField } from './code_field';
 import type { DataReferenceCatalog } from '../lib/build_data_reference_catalog';
 import type { StepFormField } from '../lib/step_form_schema';
-import { mockCodeEditorState } from '../test_utils/mock_code_editor';
+import { mockCodeEditorState, resetMockCodeEditor } from '../test_utils/mock_code_editor';
 
 jest.mock('@kbn/workflows-ui', () =>
   jest.requireActual('../test_utils/mock_workflows_ui').createWorkflowsUiModuleMock()
@@ -20,6 +20,13 @@ jest.mock('@kbn/workflows-ui', () =>
 
 jest.mock('@kbn/code-editor', () =>
   jest.requireActual('../test_utils/mock_code_editor').createCodeEditorModuleMock()
+);
+
+// The ES|QL editor validates with the workflow's callbacks; grammar needs none.
+jest.mock('../../../hooks/use_kibana', () => ({ useKibana: () => ({ services: {} }) }));
+jest.mock(
+  '../../../widgets/workflow_yaml_editor/lib/esql_validation/use_workflow_esql_callbacks',
+  () => ({ useWorkflowEsqlCallbacks: () => ({}) })
 );
 
 // The real picker pulls in the step icons; its insert callback is all these tests need.
@@ -96,6 +103,52 @@ const setup = ({
 };
 
 describe('CodeField', () => {
+  describe('ES|QL validation', () => {
+    const settle = async () => {
+      await act(async () => {
+        jest.advanceTimersByTime(1000);
+        for (let i = 0; i < 50; i++) await Promise.resolve();
+      });
+    };
+    const lastMarkers = () => mockCodeEditorState.markers.at(-1)?.markers ?? [];
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      resetMockCodeEditor();
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it('marks a query that does not parse, and clears the marker once it is fixed', async () => {
+      const { rerender } = setup({ language: 'esql', value: 'FROM logs-* | WHERE' });
+      await settle();
+
+      expect(lastMarkers().length).toBeGreaterThan(0);
+      expect(lastMarkers()[0]).toMatchObject({ severity: 8, startLineNumber: 1 });
+      expect(lastMarkers()[0].message).not.toBe('');
+
+      rerender('FROM logs-* | LIMIT 1');
+      await settle();
+
+      expect(lastMarkers()).toEqual([]);
+    });
+
+    it('waits for a pause in typing before it validates', async () => {
+      setup({ language: 'esql', value: 'FROM logs-* | WHERE' });
+      await act(async () => {
+        jest.advanceTimersByTime(50);
+      });
+
+      expect(mockCodeEditorState.markers).toEqual([]);
+    });
+
+    it('leaves the markers of other languages to their own editors', async () => {
+      setup({ language: 'json-liquid', value: '{ "a": ' });
+      await settle();
+
+      expect(mockCodeEditorState.markers).toEqual([]);
+    });
+  });
+
   it('leaves room beside the inline editor text for the Insert data control in the corner', () => {
     const { result } = renderHook(() => useEuiTheme());
     setup({ language: 'esql', value: 'FROM logs' });

@@ -7,11 +7,13 @@
 
 import { EuiFieldText, EuiIcon, useEuiTheme } from '@elastic/eui';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { monaco } from '@kbn/code-editor';
 import { CodeEditor } from '@kbn/code-editor';
 import { i18n } from '@kbn/i18n';
 import { useStableCallback } from '@kbn/react-hooks';
 import { workflowsEditorChromeOverrides } from '@kbn/workflows-ui';
 import { createMonacoSelectionBridge } from './create_monaco_selection_bridge';
+import { EsqlQueryMarkers } from './esql_query_markers';
 import { monacoLanguageFor } from './monaco_language';
 import { ReferenceCapableField } from './reference_capable_field';
 import { ContainerInSentenceCallout } from './reference_container_callout';
@@ -95,6 +97,7 @@ export function CodeField({
   const controlPaddingPx = parseInt(String(euiTheme.size.m), 10);
   const shellRef = useRef<HTMLDivElement | null>(null);
   const [editorHeight, setEditorHeight] = useState(CODE_EDITOR_HEIGHT);
+  const [esqlEditor, setEsqlEditor] = useState<monaco.editor.IStandaloneCodeEditor | null>(null);
 
   const external = useMemo(() => {
     if (value === undefined || value === null) return '';
@@ -273,6 +276,7 @@ export function CodeField({
                     createMonacoSelectionBridge(editor, () => editor.getValue().length)
                   );
                   captureEditor(editor);
+                  if (isEsql) setEsqlEditor(editor);
                 }}
                 options={{
                   readOnly,
@@ -300,6 +304,7 @@ export function CodeField({
                     : {}),
                 }}
               />
+              {esqlEditor ? <EsqlQueryMarkers editor={esqlEditor} text={draft} /> : null}
             </div>
             {containerWarning ? (
               <ContainerInSentenceCallout
