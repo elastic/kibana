@@ -204,14 +204,25 @@ export const AiAgentsTable = memo(
               return <span>{'-'}</span>;
             }
             return (
-              <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
+              <EuiFlexGroup
+                direction="column"
+                gutterSize="xs"
+                responsive={false}
+                css={{ minWidth: 0, overflow: 'hidden' }}
+              >
                 {top && (
-                  <EuiFlexItem grow={false}>
+                  <EuiFlexItem
+                    grow={false}
+                    css={{ minWidth: 0, maxWidth: '100%', overflow: 'hidden' }}
+                  >
                     <TopDetectionBadge {...top} />
                   </EuiFlexItem>
                 )}
                 {!top && hasSuspiciousActivity(row) && (
-                  <EuiFlexItem grow={false}>
+                  <EuiFlexItem
+                    grow={false}
+                    css={{ minWidth: 0, maxWidth: '100%', overflow: 'hidden' }}
+                  >
                     <SuspiciousActivityBadge
                       count={row.recentSevereAlerts}
                       data-test-subj="aiAgentsTableSuspiciousActivityBadge"
@@ -219,7 +230,10 @@ export const AiAgentsTable = memo(
                   </EuiFlexItem>
                 )}
                 {findings && (
-                  <EuiFlexItem grow={false}>
+                  <EuiFlexItem
+                    grow={false}
+                    css={{ minWidth: 0, maxWidth: '100%', overflow: 'hidden' }}
+                  >
                     <PolicyFindingBadge
                       count={findings.count}
                       policyName={getPolicy(findings.newest.policyId)?.name}

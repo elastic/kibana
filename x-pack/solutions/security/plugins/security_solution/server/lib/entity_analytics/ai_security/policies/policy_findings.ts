@@ -98,10 +98,12 @@ export const readPolicyFindings = async ({
             breached: {
               filter: { term: { status: 'breached' } },
               aggs: {
+                // The newest breach carries the most columns, so a finding first matched by an earlier revision of
+                // the query still shows its account and machine. The source record is the same in every one.
                 first: {
                   top_hits: {
                     size: 1,
-                    sort: [{ 'rule.version': 'asc' }, { '@timestamp': 'asc' }],
+                    sort: [{ 'rule.version': 'desc' }, { '@timestamp': 'desc' }],
                     _source: ['data'],
                   },
                 },
