@@ -13,26 +13,13 @@ import {
   EuiPage,
   EuiPageBody,
   useEuiTheme,
+  euiBreakpoint,
+  type UseEuiTheme,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { css } from '@emotion/react';
 import classNames from 'classnames';
 import { useLensSelector, selectIsFullscreenDatasource } from '../../state_management';
-
-// Stack the three columns when the Lens frame is narrower than their combined min-widths.
-// Use a container query (not a viewport breakpoint) so Kibana chrome is included.
-const DATA_PANEL_MIN_WIDTH_PX = 304;
-const WORKSPACE_MIN_WIDTH_PX = 432;
-const CONFIG_PANEL_MIN_WIDTH_PX = 358;
-const LENS_FRAME_STACK_BELOW_PX =
-  DATA_PANEL_MIN_WIDTH_PX + WORKSPACE_MIN_WIDTH_PX + CONFIG_PANEL_MIN_WIDTH_PX;
-const LENS_FRAME_LAYOUT_CONTAINER = 'lnsFrameLayout';
-
-const whenFrameIsNarrow = (rules: ReturnType<typeof css>) => css`
-  @container ${LENS_FRAME_LAYOUT_CONTAINER} (max-width: ${LENS_FRAME_STACK_BELOW_PX}px) {
-    ${rules}
-  }
-`;
 
 export interface FrameLayoutProps {
   dataPanel: React.ReactNode;
@@ -44,7 +31,8 @@ export interface FrameLayoutProps {
 
 export function FrameLayout(props: FrameLayoutProps) {
   const isFullscreen = useLensSelector(selectIsFullscreenDatasource);
-  const { euiTheme } = useEuiTheme();
+  const euiThemeContext = useEuiTheme();
+  const { euiTheme } = euiThemeContext;
 
   return (
     <EuiFlexGroup direction="column" responsive={false} gutterSize="none" alignItems="stretch">
@@ -66,8 +54,6 @@ export function FrameLayout(props: FrameLayoutProps) {
         grow={true}
         css={css`
           position: relative;
-          container-type: inline-size;
-          container-name: ${LENS_FRAME_LAYOUT_CONTAINER};
         `}
       >
         <EuiPage
@@ -84,11 +70,8 @@ export function FrameLayout(props: FrameLayoutProps) {
             overflow-y: clip;
             overflow-x: visible;
             flex-direction: column;
-            ${
-              !isFullscreen &&
-              whenFrameIsNarrow(css`
-                position: static;
-              `)
+            ${euiBreakpoint(euiThemeContext, ['xs', 's', 'm'])} {
+              position: static;
             }
           `}
         >
@@ -103,15 +86,12 @@ export function FrameLayout(props: FrameLayoutProps) {
               overflow-x: visible;
               flex-grow: 1;
               flex-direction: row;
-              ${
-                !isFullscreen &&
-                whenFrameIsNarrow(css`
-                  flex-wrap: wrap;
-                  overflow: auto;
-                  > * {
-                    flex-basis: 100%;
-                  }
-                `)
+              ${euiBreakpoint(euiThemeContext, ['xs', 's', 'm'])} {
+                flex-wrap: wrap;
+                overflow: auto;
+                > * {
+                  flex-basis: 100%;
+                }
               }
             `}
           >
@@ -119,7 +99,7 @@ export function FrameLayout(props: FrameLayoutProps) {
               className="hide-for-sharing"
               aria-labelledby="dataPanelId"
               css={[
-                sidebarStyles(isFullscreen),
+                sidebarStyles(euiThemeContext),
                 isFullscreen &&
                   css`
                     // Hide the datapanel in fullscreen mode. Using display: none does trigger
@@ -140,7 +120,7 @@ export function FrameLayout(props: FrameLayoutProps) {
             <section
               className={classNames('eui-scrollBar', 'lnsVisualizationWorkspace_container')}
               css={css`
-                min-width: ${WORKSPACE_MIN_WIDTH_PX}px;
+                min-width: 432px;
                 overflow: hidden auto;
                 display: flex;
                 flex-direction: column;
@@ -177,10 +157,10 @@ export function FrameLayout(props: FrameLayoutProps) {
             </section>
             <section
               css={[
-                sidebarStyles(isFullscreen),
+                sidebarStyles(euiThemeContext),
                 css`
                   flex-basis: 25%;
-                  min-width: ${CONFIG_PANEL_MIN_WIDTH_PX}px;
+                  min-width: 358px;
                   max-width: 440px;
                   max-height: 100%;
                   /* Use 'clip' for y-axis to constrain flex children for scrolling,
@@ -188,11 +168,8 @@ export function FrameLayout(props: FrameLayoutProps) {
                      Unlike 'hidden'/'auto', 'clip' can be combined with 'visible' on the other axis. */
                   overflow-y: clip;
                   overflow-x: visible;
-                  ${
-                    !isFullscreen &&
-                    whenFrameIsNarrow(css`
-                      max-width: 100%;
-                    `)
+                  ${euiBreakpoint(euiThemeContext, ['xs', 's', 'm'])} {
+                    max-width: 100%;
                   }
                   ${isFullscreen && `flex: 1; max-width: none;`}
                 `,
@@ -216,17 +193,14 @@ export function FrameLayout(props: FrameLayoutProps) {
   );
 }
 
-const sidebarStyles = (isFullscreen: boolean) => css`
+const sidebarStyles = (euiThemeContext: UseEuiTheme) => css`
   margin: 0;
   flex: 1 0 18%;
-  min-width: ${DATA_PANEL_MIN_WIDTH_PX}px;
+  min-width: 304px;
   display: flex;
   flex-direction: column;
   position: relative;
-  ${
-    !isFullscreen &&
-    whenFrameIsNarrow(css`
-      min-height: 360px;
-    `)
+  ${euiBreakpoint(euiThemeContext, ['xs', 's', 'm'])} {
+    min-height: 360px;
   }
 `;
