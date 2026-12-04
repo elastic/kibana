@@ -216,13 +216,26 @@ function SessionDetail({
   const hasReplay = session.hasReplay === true;
   const headerHeight = useStickyHeaderHeight();
   // The section's top clears the layout's headers and the page's own sticky header, whose height
-  // is measured after the first paint; scrolling again when it settles keeps the heading in view.
+  // is measured after the first paint. The page scrolls on arrival and again when that height
+  // settles, and no later: `focus` stays in the URL, so a later resize must not take the user back.
+  const arrivedAtReplay = useRef(false);
+  const settledHeaderHeight = useRef<number | undefined>(undefined);
   useEffect(() => {
-    if (focus === 'replay' && hasReplay) {
-      replaySectionRef.current?.scrollIntoView?.({ block: 'start' });
-      replaySectionRef.current?.focus({ preventScroll: true });
+    if (focus !== 'replay' || !hasReplay) {
+      return;
     }
-  }, [focus, hasReplay, session.sessionId, headerHeight]);
+    const firstArrival = !arrivedAtReplay.current;
+    const headerSettled = settledHeaderHeight.current === undefined && headerHeight > 0;
+    if (!firstArrival && !headerSettled) {
+      return;
+    }
+    arrivedAtReplay.current = true;
+    if (headerHeight > 0) {
+      settledHeaderHeight.current = headerHeight;
+    }
+    replaySectionRef.current?.scrollIntoView?.({ block: 'start' });
+    replaySectionRef.current?.focus({ preventScroll: true });
+  }, [focus, hasReplay, headerHeight]);
   const {
     states: detailStates,
     request: requestDetails,
