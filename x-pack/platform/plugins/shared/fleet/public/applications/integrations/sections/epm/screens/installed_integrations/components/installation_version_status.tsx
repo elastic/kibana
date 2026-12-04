@@ -60,10 +60,7 @@ const UpgradeAvailableVersionStatus: React.FunctionComponent<{
     actions: { bulkUpgradeIntegrationsWithConfirmModal },
   } = useInstalledIntegrationsActions();
   return (
-    <DisabledWrapperTooltip
-      tooltipContent={upgradeRequiredPermissionMessage}
-      disabled={isDisabled}
-    >
+    <DisabledWrapperTooltip tooltipContent={upgradeRequiredPermissionMessage} disabled={isDisabled}>
       <EuiButtonEmpty
         size="s"
         iconType="gear"
