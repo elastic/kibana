@@ -18,7 +18,7 @@ spaceTest.describe(
 
     spaceTest('indices list has no a11y violations', async ({ page }) => {
       await page.gotoApp('elasticsearch/index_management/indices', {
-        readyWhen: page.testSubj.locator('createIndexButton'),
+        readyWhen: page.testSubj.locator('reloadIndicesButton'),
       });
 
       const { violations } = await page.checkA11y({ include: ['.kbnAppWrapper'] });
