@@ -10,20 +10,30 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { fetchClassicAlertById } from '@kbn/alerting-v2-episodes-ui/classic_alerts/apis/fetch_classic_alert_by_id';
+import { AlertEpisodeDetailsFlyout } from '@kbn/alerting-v2-episodes-ui/components/details/details_flyout';
+import { CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY } from '@kbn/agent-builder-browser';
 import type { SubjectServices } from './subject_services';
 import { SubjectDetailsFlyout } from './subject_details_flyout';
+import { ClassicAlertDetailsFlyout } from './classic_alert_details_flyout';
 
 jest.mock('@kbn/alerting-v2-episodes-ui/classic_alerts/apis/fetch_classic_alert_by_id', () => ({
   fetchClassicAlertById: jest.fn(),
 }));
 
 jest.mock('@kbn/alerting-v2-episodes-ui/components/details/details_flyout', () => ({
-  AlertEpisodeDetailsFlyout: ({ episodeId }: { episodeId: string }) => (
+  AlertEpisodeDetailsFlyout: jest.fn(({ episodeId }: { episodeId: string }) => (
     <div data-test-subj="episodeFlyoutStub">{episodeId}</div>
-  ),
+  )),
 }));
 
+jest.mock('./classic_alert_details_flyout', () => {
+  const actual = jest.requireActual('./classic_alert_details_flyout');
+  return { ClassicAlertDetailsFlyout: jest.fn(actual.ClassicAlertDetailsFlyout) };
+});
+
 const fetchAlert = fetchClassicAlertById as jest.MockedFunction<typeof fetchClassicAlertById>;
+const episodeFlyout = jest.mocked(AlertEpisodeDetailsFlyout);
+const classicFlyout = jest.mocked(ClassicAlertDetailsFlyout);
 
 const present = {} as never;
 
@@ -86,6 +96,19 @@ describe('SubjectDetailsFlyout', () => {
     expect(navigateToUrl).toHaveBeenCalledWith('/app/observability/alerts/alert-1');
   });
 
+  it('opens a classic alert in the conversation details flyout history group', async () => {
+    fetchAlert.mockResolvedValue({ 'kibana.alert.rule.name': ['High latency'] } as never);
+
+    renderFlyout();
+
+    await waitFor(() =>
+      expect(screen.getByTestId('investigationSubjectAlertFlyoutTitle')).toHaveTextContent(
+        'High latency'
+      )
+    );
+    expect(classicFlyout.mock.calls[0][0].historyKey).toBe(CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY);
+  });
+
   it('shows an error when the alert cannot be loaded', async () => {
     fetchAlert.mockRejectedValue(new Error('Classic alert not found: alert-1'));
 
@@ -101,6 +124,7 @@ describe('SubjectDetailsFlyout', () => {
 
     expect(screen.getByTestId('episodeFlyoutStub')).toHaveTextContent('episode-1');
     expect(fetchAlert).not.toHaveBeenCalled();
+    expect(episodeFlyout.mock.calls[0][0].historyKey).toBe(CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY);
   });
 
   it('renders nothing for a v2 alert when an episode flyout service is missing', () => {
