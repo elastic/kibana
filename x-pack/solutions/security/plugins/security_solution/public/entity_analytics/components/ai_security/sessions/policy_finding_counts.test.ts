@@ -23,6 +23,8 @@ const finding = (overrides: Partial<PolicyFinding>): PolicyFinding =>
     policyId: 'tool-not-approved',
     actionKey: 'k',
     revision: 1,
+    groupHash: 'g',
+    stillMatches: true,
     ...overrides,
   } as PolicyFinding);
 
@@ -90,6 +92,18 @@ describe('policy findings in sessions', () => {
     });
     expect(byGroup.get('account|claude_code|avery@example.org')?.count).toBe(2);
     expect([...byGroup.values()].reduce((total, { count }) => total + count, 0)).toBe(3);
+  });
+
+  it('counts a finding only while it still matches', () => {
+    const { bySession, byGroup } = countPolicyFindings(
+      [
+        finding({ actionKey: 'a', conversationId: 'conv-1' }),
+        finding({ actionKey: 'b', conversationId: 'conv-1', stillMatches: false }),
+      ],
+      records
+    );
+    expect(bySession.get('claude_code:conv-1')?.count).toBe(1);
+    expect(byGroup.get('account|claude_code|avery@example.org')?.count).toBe(1);
   });
 
   it('names the newest finding of a session', () => {

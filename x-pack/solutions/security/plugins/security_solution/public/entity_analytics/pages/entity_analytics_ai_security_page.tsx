@@ -9,18 +9,14 @@ import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   EuiButtonEmpty,
   EuiEmptyPrompt,
-  EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiLink,
   EuiNotificationBadge,
   EuiPanel,
   EuiSpacer,
-  EuiSwitch,
   EuiTab,
   EuiTabs,
   EuiText,
-  EuiTitle,
 } from '@elastic/eui';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { SecurityPageName } from '../../app/types';
@@ -31,34 +27,27 @@ import { useFlyoutApi } from '../../flyout_v2/use_flyout_api';
 import { useApprovedLists, usePolicyFindings } from '../components/ai_security/hooks/use_policies';
 import { SourcesTab } from '../components/ai_security/sources/sources_tab';
 import { PoliciesTab } from '../components/ai_security/policies/policies_tab';
-import { NeedsReviewPanel } from '../components/ai_security/inventory/needs_review_panel';
+import { WhereToInvestigate } from '../components/ai_security/inventory/where_to_investigate_panel';
+import { buildLeads, type Lead } from '../components/ai_security/inventory/where_to_investigate';
 import {
-  buildNeedsReview,
-  type NeedsReviewItem,
-} from '../components/ai_security/inventory/needs_review';
-import {
-  ASSET_KIND_PLURAL,
-  countByAssetKind,
-} from '../components/ai_security/inventory/asset_kind';
+  InventoryHeader,
+  type HeaderOption,
+  type LinkFilter,
+} from '../components/ai_security/components/inventory_header';
 import { PolicyFindingFlyout } from '../components/ai_security/policies/finding_flyout';
 import type { PolicyFinding } from '../../../common/entity_analytics/ai_security/policies/policy_types';
+import type { AiPolicyId } from '../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import { TAB_POLICIES } from '../components/ai_security/policies/tab_label';
 import { TAB_SOURCES } from '../components/ai_security/sources/tab_label';
 import { useAgentGroups } from '../components/ai_security/hooks/use_agent_groups';
 import { useStartSessionJob } from '../components/ai_security/hooks/use_start_session_job';
 import { AiAgentsTable, getGroupLabel } from '../components/ai_security/components/ai_agents_table';
-import { AiAgentTiles } from '../components/ai_security/components/ai_agent_tiles';
 import { IntegrationCards } from '../components/ai_security/components/integration_cards';
 import { useSourceData } from '../components/ai_security/hooks/use_source_data';
-import { DetectionsStrip } from '../components/ai_security/components/detections_strip';
 import { useDetections } from '../components/ai_security/hooks/use_detections';
 import { HuntAiAgentsButton } from '../components/ai_security/components/hunt_ai_agents_button';
-import {
-  filterBySearch,
-  matchesTile,
-  type AiAgentTileId,
-  type TileContext,
-} from '../components/ai_security/components/agent_filters';
+import { filterBySearch } from '../components/ai_security/components/agent_filters';
+import { getPolicy } from '../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import {
   usePolicyFocusRequests,
   type PolicyFocus,
@@ -82,12 +71,15 @@ import type { SessionKind } from '../../../common/entity_analytics/ai_security/s
 import { AI_SECURITY_SCOPE_ID } from '../components/ai_security/constants';
 import type { AgentGroupRow } from '../components/ai_security/types';
 import { getAgentDisplayName } from '../components/ai_security/utils';
+import {
+  SOURCE_CONFIG,
+  type SourceKey,
+} from '../components/ai_security/components/source_badge_config';
 import { getKindCounts, getSessionGroup } from '../components/ai_security/sessions/agent_groups';
 import {
   AGENTS_EMPTY_BODY,
   AGENTS_EMPTY_TITLE,
   ALERTS_UNAVAILABLE,
-  ASSETS_SHOWN,
   LOAD_ERROR,
   STORE_ADDS_LINE,
   SHOWING_SESSIONS_OF,
@@ -95,7 +87,6 @@ import {
   PAGE_DESCRIPTION,
   PAGE_TITLE,
   POC_BADGE,
-  SEARCH_PLACEHOLDER,
   SESSIONS_DESCRIPTION,
   SESSIONS_EMPTY_BODY,
   SESSIONS_ERROR_BODY,
@@ -107,18 +98,11 @@ import {
   SESSION_KIND_COUNT,
   TAB_AGENTS,
   TAB_SESSIONS,
-  LINKED_ACCOUNTS,
-  MOCK_SWITCH,
-  SHOW_UNLINKED,
-  TILES_TITLE,
-  WINDOW_LINE,
 } from '../components/ai_security/translations';
 
 export const AI_SECURITY_PAGE_TEST_ID = 'entityAnalyticsAiSecurityPage';
 
 type PageTab = 'sessions' | 'agents' | 'policies' | 'sources';
-
-const STORE_FREE_TILES: readonly AiAgentTileId[] = ['suspiciousActivity'];
 
 /** Sessions of each kind, in one pass. */
 const countByKind = (kinds: readonly SessionKind[]): Partial<Record<SessionKind, number>> =>
@@ -133,7 +117,9 @@ export const EntityAnalyticsAiSecurityPage = () => {
   const { rows: allRows, isLoading, isError, storeInstalled } = inventory;
   // Mock rows stay in the list and sort after the real ones. They count in the headline numbers only when asked.
   const [includeMock, setIncludeMock] = useState(false);
-  const [onlyUnlinked, setOnlyUnlinked] = useState(false);
+  const [linkFilter, setLinkFilter] = useState<LinkFilter>('all');
+  const [sourceFilter, setSourceFilter] = useState('');
+  const [ruleFilter, setRuleFilter] = useState('');
   const mockCount = useMemo(() => allRows.filter(({ mockOnly }) => mockOnly).length, [allRows]);
   const rows = useMemo(
     () => [...allRows].sort((a, b) => Number(!!a.mockOnly) - Number(!!b.mockOnly)),
@@ -178,20 +164,9 @@ export const EntityAnalyticsAiSecurityPage = () => {
     () => countPolicyFindings(policyFindings.data?.findings ?? [], sessionRecords.data?.data ?? []),
     [policyFindings.data, sessionRecords.data]
   );
-  const needsReview = useMemo(
-    () =>
-      buildNeedsReview({
-        findings: policyFindings.data?.findings ?? [],
-        sessions: allSessionRows,
-        includeMock,
-      }),
-    [policyFindings.data, allSessionRows, includeMock]
-  );
-  const [activeTile, setActiveTile] = useState<AiAgentTileId | null>(null);
   const [search, setSearch] = useState('');
   const [tab, setTab] = useState<PageTab>('agents');
   const [openFinding, setOpenFinding] = useState<PolicyFinding | undefined>();
-  const [activeDetection, setActiveDetection] = useState<string | null>(null);
   // A grouping whose sessions the Sessions tab shows. Set by opening a row of the Agents tab.
   const [sessionGroup, setSessionGroup] = useState<AgentGroupRow | null>(null);
   const detections = useDetections(countedRows, inventory.detectionCounts);
@@ -204,34 +179,51 @@ export const EntityAnalyticsAiSecurityPage = () => {
     [allSessionRows, sessionGroup]
   );
 
-  const tileContext = useMemo(
-    (): TileContext => ({ approvedLists: approved.lists }),
-    [approved.lists]
+  // The rules and policies a row can be filtered by: the alert rules that fired in its sessions, and the policies
+  // with a finding that still matches in them.
+  const ruleOptions = useMemo((): HeaderOption[] => {
+    const policies = new Set(
+      [...findingCounts.byGroup.values()].flatMap(({ policies: ids }) => [...ids])
+    );
+    return [
+      ...detections.strip.map(({ rule }) => ({ value: `alert|${rule}`, label: rule })),
+      ...[...policies].map((id) => ({
+        value: `policy|${id}`,
+        label: getPolicy(id)?.name ?? id,
+      })),
+    ];
+  }, [detections.strip, findingCounts.byGroup]);
+  const sourceOptions = useMemo(
+    (): HeaderOption[] =>
+      [...new Set(rows.flatMap(({ sources }) => sources))].sort().map((source) => ({
+        value: source,
+        label: SOURCE_CONFIG[source as SourceKey]?.name ?? source,
+      })),
+    [rows]
   );
   const shownRows = useMemo(() => {
-    const linkedRows = onlyUnlinked
-      ? rows.filter((row) => row.kind === 'account' && !row.person)
-      : rows;
-    const tileRows = activeTile
-      ? linkedRows.filter((row) => matchesTile(activeTile, row, tileContext))
+    const linkedRows =
+      linkFilter === 'all'
+        ? rows
+        : rows.filter(
+            (row) =>
+              row.kind === 'account' && (linkFilter === 'linked' ? !!row.person : !row.person)
+          );
+    const sourceRows = sourceFilter
+      ? linkedRows.filter(({ sources }) => sources.includes(sourceFilter))
       : linkedRows;
-    const detectionRowIds = activeDetection
-      ? new Set(detections.strip.find(({ rule }) => rule === activeDetection)?.rowIds)
-      : undefined;
-    const detectionRows = detectionRowIds
-      ? tileRows.filter(({ key }) => detectionRowIds.has(key))
-      : tileRows;
-    return filterBySearch(detectionRows, search);
-  }, [rows, activeTile, activeDetection, detections.strip, tileContext, search, onlyUnlinked]);
-
-  const onToggleTile = useCallback(
-    (tileId: AiAgentTileId) => setActiveTile((current) => (current === tileId ? null : tileId)),
-    []
-  );
-  const onToggleDetection = useCallback(
-    (rule: string) => setActiveDetection((current) => (current === rule ? null : rule)),
-    []
-  );
+    const [ruleKind, ruleKey] = ruleFilter.split('|');
+    const ruleRows = !ruleFilter
+      ? sourceRows
+      : ruleKind === 'alert'
+      ? sourceRows.filter(({ key }) =>
+          detections.strip.find(({ rule }) => rule === ruleKey)?.rowIds.includes(key)
+        )
+      : sourceRows.filter(({ key }) =>
+          findingCounts.byGroup.get(key)?.policies.has(ruleKey as AiPolicyId)
+        );
+    return filterBySearch(ruleRows, search);
+  }, [rows, linkFilter, sourceFilter, ruleFilter, detections.strip, findingCounts.byGroup, search]);
 
   // A grouping opens its own evidence: its sessions, in the Sessions tab.
   const onOpenGroup = useCallback((row: AgentGroupRow) => {
@@ -283,9 +275,25 @@ export const EntityAnalyticsAiSecurityPage = () => {
     [sessionRecords.data, openAiAgentSessionFlyout]
   );
 
-  const onOpenNeedsReview = useCallback(
-    (item: NeedsReviewItem) =>
-      item.kind === 'finding' ? onOpenFinding(item.finding) : onOpenSession(item.row),
+  const leads = useMemo(
+    () =>
+      buildLeads({
+        findings: policyFindings.data?.findings ?? [],
+        sessions: allSessionRows,
+        groupsByKey,
+        includeMock,
+        findingSessions: (finding) => {
+          const record = findSessionOfFinding(finding, sessionRecords.data?.data ?? []);
+          return record
+            ? allSessionRows.find(({ session }) => session.id === record.id)
+            : undefined;
+        },
+      }),
+    [policyFindings.data, allSessionRows, groupsByKey, includeMock, sessionRecords.data]
+  );
+  const onOpenLead = useCallback(
+    ({ target }: Lead) =>
+      target.kind === 'finding' ? onOpenFinding(target.finding) : onOpenSession(target.row),
     [onOpenFinding, onOpenSession]
   );
 
@@ -429,70 +437,15 @@ export const EntityAnalyticsAiSecurityPage = () => {
         </>
       ) : (
         <>
-          <NeedsReviewPanel items={needsReview} onOpen={onOpenNeedsReview} />
-          <EuiSpacer size="m" />
-          <EuiFlexGroup gutterSize="m" alignItems="center" responsive wrap>
-            <EuiFlexItem grow={false}>
-              <EuiText size="xs" color="subdued" data-test-subj="aiSecurityKindCounts">
-                {[
-                  `${countedRows.length} assets`,
-                  ...countByAssetKind(countedRows).map(({ kind, count }) =>
-                    ASSET_KIND_PLURAL(kind, count)
-                  ),
-                ].join(' · ')}
-              </EuiText>
-            </EuiFlexItem>
-            <EuiFlexItem grow={false}>
-              <EuiText size="xs" color="subdued">
-                {WINDOW_LINE}
-              </EuiText>
-            </EuiFlexItem>
-            {mockCount > 0 && (
-              <EuiFlexItem grow={false}>
-                <EuiSwitch
-                  compressed
-                  label={MOCK_SWITCH(mockCount)}
-                  checked={includeMock}
-                  onChange={(event) => setIncludeMock(event.target.checked)}
-                  data-test-subj="aiSecurityMockSwitch"
-                />
-              </EuiFlexItem>
-            )}
-          </EuiFlexGroup>
-          {storeInstalled && (
-            <EuiText size="xs" color="subdued" data-test-subj="aiSecurityLinkedAccounts">
-              {LINKED_ACCOUNTS(
-                accountRows.filter(({ person }) => !!person).length,
-                accountRows.filter(({ person }) => !person).length
-              )}{' '}
-              <EuiLink
-                onClick={() => setOnlyUnlinked((current) => !current)}
-                data-test-subj="aiSecurityShowUnlinked"
-              >
-                {SHOW_UNLINKED}
-              </EuiLink>
-            </EuiText>
-          )}
-          <EuiSpacer size="m" />
-          <EuiTitle size="xs">
-            <h4>{TILES_TITLE}</h4>
-          </EuiTitle>
-          <EuiSpacer size="s" />
-          <AiAgentTiles
-            tileIds={approved.lists ? [...STORE_FREE_TILES, 'unsanctioned'] : STORE_FREE_TILES}
-            rows={countedRows}
-            isLoading={isLoading}
-            context={tileContext}
-            activeTile={activeTile}
-            onToggleTile={onToggleTile}
+          <WhereToInvestigate
+            leads={leads}
+            onOpen={onOpenLead}
+            onViewActivity={() => {
+              setSessionGroup(null);
+              setTab('sessions');
+            }}
           />
-          <EuiSpacer size="l" />
-          <DetectionsStrip
-            detections={detections.strip}
-            activeRule={activeDetection}
-            onToggleRule={onToggleDetection}
-          />
-          {detections.strip.length > 0 && <EuiSpacer size="l" />}
+          <EuiSpacer size="m" />
           {sourcesMissingData && sourceData.data && (
             <>
               <IntegrationCards sendingData={sourceSending} />
@@ -515,28 +468,25 @@ export const EntityAnalyticsAiSecurityPage = () => {
             </>
           )}
           <EuiPanel hasBorder>
-            <EuiFlexGroup gutterSize="m" alignItems="center" responsive={false}>
-              <EuiFlexItem>
-                <EuiFieldSearch
-                  fullWidth
-                  incremental
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder={SEARCH_PLACEHOLDER}
-                  aria-label={SEARCH_PLACEHOLDER}
-                  data-test-subj="aiSecuritySearch"
-                />
-              </EuiFlexItem>
-              <EuiFlexItem grow={false}>
-                <EuiText size="xs" color="subdued" data-test-subj="aiSecurityAgentsShown">
-                  {ASSETS_SHOWN(
-                    shownRows.length,
-                    rows.length,
-                    shownRows.filter(({ mockOnly }) => mockOnly).length
-                  )}
-                </EuiText>
-              </EuiFlexItem>
-            </EuiFlexGroup>
+            <InventoryHeader
+              count={countedRows.length}
+              storeInstalled={storeInstalled}
+              linked={accountRows.filter(({ person }) => !!person).length}
+              unlinked={accountRows.filter(({ person }) => !person).length}
+              linkFilter={linkFilter}
+              onLinkFilter={setLinkFilter}
+              search={search}
+              onSearch={setSearch}
+              sourceOptions={sourceOptions}
+              source={sourceFilter}
+              onSource={setSourceFilter}
+              ruleOptions={ruleOptions}
+              rule={ruleFilter}
+              onRule={setRuleFilter}
+              mockCount={mockCount}
+              includeMock={includeMock}
+              onIncludeMock={setIncludeMock}
+            />
             <EuiSpacer size="m" />
             <AiAgentsTable
               rows={shownRows}

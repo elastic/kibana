@@ -28,7 +28,6 @@ import { getKindCounts } from '../sessions/agent_groups';
 import type { TopDetection } from '../sessions/build_detections';
 import { getRowApproval, hasSuspiciousActivity, runsUnattended } from './agent_filters';
 import { getAgentIconType } from './agent_logo';
-import { ASSET_KIND_LABEL, getAssetKind } from '../inventory/asset_kind';
 import { TopDetectionBadge } from './detection_badge';
 import { EmptyReason } from './empty_reason';
 import { SeenByCell } from './seen_by_cell';
@@ -44,7 +43,7 @@ import {
   ALERTS_UNREADABLE_REASON,
   COLUMN_ASSET,
   COLUMN_ALERTS,
-  COLUMN_GROUPED_BY,
+  COLUMN_ALERT_OR_POLICY,
   COLUMN_LAST_SEEN,
   COLUMN_PERSON,
   COLUMN_PERSON_RISK,
@@ -52,9 +51,6 @@ import {
   COLUMN_SEEN_BY,
   COLUMN_SESSIONS,
   COLUMN_SESSIONS_TOOLTIP,
-  GROUPED_BY_ACCOUNT,
-  GROUPED_BY_HOSTED,
-  GROUPED_BY_INSTALL,
   NO_LAST_SEEN_REASON,
   NO_PERSON_REASON,
   NO_PERSON_WHY,
@@ -65,12 +61,6 @@ import {
 export const AI_AGENTS_TABLE_TEST_ID = 'aiAgentsTable';
 
 const LAST_SEEN_RELATIVE_HOURS = 24 * 7;
-
-const GROUPED_BY: Readonly<Record<AgentGroupRow['kind'], string>> = {
-  account: GROUPED_BY_ACCOUNT,
-  install: GROUPED_BY_INSTALL,
-  hosted: GROUPED_BY_HOSTED,
-};
 
 /** What names the grouping next to its tool: the account, the OS user and machine, or the vendor's agent ID. */
 export const getGroupLabel = (row: AgentGroupRow): string =>
@@ -140,17 +130,8 @@ export const AiAgentsTable = memo(
           truncateText: true,
           sortable: true,
           render: (toolName: string, row: AgentGroupRow) => {
-            const top = topDetections?.get(row.key);
             const approval = getRowApproval(row, approvedLists);
             const badges = [
-              top && <TopDetectionBadge key="detection" {...top} />,
-              !top && hasSuspiciousActivity(row) && (
-                <SuspiciousActivityBadge
-                  key="suspicious"
-                  count={row.recentSevereAlerts}
-                  data-test-subj="aiAgentsTableSuspiciousActivityBadge"
-                />
-              ),
               approvedLists && approval.notApproved && (
                 <NotApprovedBadge
                   key="notApproved"
@@ -161,18 +142,6 @@ export const AiAgentsTable = memo(
                 <PersonalAccountBadge
                   key="personalAccount"
                   data-test-subj="aiAgentsTablePersonalAccountBadge"
-                />
-              ),
-              findingsByRow?.has(row.key) && (
-                <PolicyFindingBadge
-                  key="policyFinding"
-                  count={findingsByRow.get(row.key)?.count ?? 0}
-                  policyName={getPolicy(findingsByRow.get(row.key)?.newest.policyId ?? '')?.name}
-                  onOpen={() => {
-                    const newest = findingsByRow.get(row.key)?.newest;
-                    if (newest) onOpenFinding?.(newest);
-                  }}
-                  data-test-subj="aiAgentsTablePolicyFindingBadge"
                 />
               ),
               runsUnattended(row) && (
@@ -226,18 +195,42 @@ export const AiAgentsTable = memo(
           },
         },
         {
-          field: 'kind',
-          name: COLUMN_GROUPED_BY,
-          width: '14%',
-          truncateText: true,
-          sortable: true,
-          render: (kind: AgentGroupRow['kind'], row: AgentGroupRow) => (
-            <EuiToolTip content={GROUPED_BY[kind]} display="block">
-              <span data-test-subj="aiAgentsTableGroupedBy" tabIndex={0}>
-                {ASSET_KIND_LABEL[getAssetKind(row)]}
-              </span>
-            </EuiToolTip>
-          ),
+          name: COLUMN_ALERT_OR_POLICY,
+          width: '22%',
+          render: (row: AgentGroupRow) => {
+            const top = topDetections?.get(row.key);
+            const findings = findingsByRow?.get(row.key);
+            if (!top && !findings && !hasSuspiciousActivity(row)) {
+              return <span>{'-'}</span>;
+            }
+            return (
+              <EuiFlexGroup direction="column" gutterSize="xs" responsive={false}>
+                {top && (
+                  <EuiFlexItem grow={false}>
+                    <TopDetectionBadge {...top} />
+                  </EuiFlexItem>
+                )}
+                {!top && hasSuspiciousActivity(row) && (
+                  <EuiFlexItem grow={false}>
+                    <SuspiciousActivityBadge
+                      count={row.recentSevereAlerts}
+                      data-test-subj="aiAgentsTableSuspiciousActivityBadge"
+                    />
+                  </EuiFlexItem>
+                )}
+                {findings && (
+                  <EuiFlexItem grow={false}>
+                    <PolicyFindingBadge
+                      count={findings.count}
+                      policyName={getPolicy(findings.newest.policyId)?.name}
+                      onOpen={() => onOpenFinding?.(findings.newest)}
+                      data-test-subj="aiAgentsTablePolicyFindingBadge"
+                    />
+                  </EuiFlexItem>
+                )}
+              </EuiFlexGroup>
+            );
+          },
         },
         {
           name: COLUMN_SEEN_BY,

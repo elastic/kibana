@@ -1,0 +1,167 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
+import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
+import type { AgentGroupRow } from '../types';
+import type { SessionListRow } from '../sessions/build_session_list';
+import { getSessionGroup } from '../sessions/agent_groups';
+import { getAgentDisplayName } from '../utils';
+
+export const LEADS_MAX = 4;
+
+const SEVERITY_RANK: Readonly<Record<string, number>> = { low: 1, medium: 2, high: 3, critical: 4 };
+export const severityRank = (severity: string | undefined): number =>
+  SEVERITY_RANK[severity?.toLowerCase() ?? ''] ?? 0;
+
+/** One rule or policy that put an action on the list. */
+export interface LeadReason {
+  readonly kind: 'alert' | 'policy';
+  /** The rule's name, or the policy's. */
+  readonly name: string;
+  readonly severity: string;
+  /** For a policy: how many actions in the window it still matches. */
+  readonly matches?: number;
+}
+
+/** What opens an action: the finding view for a finding in no session, else the session on its action. */
+export type LeadTarget =
+  | { readonly kind: 'finding'; readonly finding: PolicyFinding }
+  | { readonly kind: 'session'; readonly row: SessionListRow };
+
+export interface Lead {
+  readonly key: string;
+  readonly reasons: readonly LeadReason[];
+  /** The highest severity among the reasons. */
+  readonly severity: string;
+  /** The tool, then the person or recorded account, then the machine. */
+  readonly subject: readonly string[];
+  readonly when: string;
+  readonly isMock: boolean;
+  readonly target: LeadTarget;
+}
+
+const unique = <T>(values: readonly T[]): T[] => [...new Set(values)];
+
+const findingSubject = (
+  finding: PolicyFinding,
+  groupsByKey: ReadonlyMap<string, AgentGroupRow>
+): string[] => {
+  const tool = finding.tool ?? 'claude_code';
+  const person = finding.account
+    ? groupsByKey.get(`account|${tool}|${finding.account.toLowerCase()}`)?.person?.name
+    : undefined;
+  return [
+    getAgentDisplayName(tool),
+    person ?? finding.account ?? '',
+    finding.hostName ?? finding.hostId ?? '',
+  ].filter(Boolean);
+};
+
+/**
+ * The leads for the opening screen: up to four actions to look at first. An action is an open Security
+ * alert, or a policy finding that still matches. One action that two policies matched is one lead with both
+ * reasons. The highest severity comes first and the newest first within a severity, preferring a rule or
+ * policy not yet shown, then filling from repeats. A finding that no longer matches is never a lead.
+ */
+export const buildLeads = ({
+  findings,
+  sessions,
+  groupsByKey,
+  includeMock,
+  findingSessions,
+  max = LEADS_MAX,
+}: {
+  findings: readonly PolicyFinding[];
+  sessions: readonly SessionListRow[];
+  groupsByKey: ReadonlyMap<string, AgentGroupRow>;
+  includeMock: boolean;
+  /** Whether a finding is in a session the page lists, which decides whether it opens there or in the finding view. */
+  findingSessions: (finding: PolicyFinding) => SessionListRow | undefined;
+  max?: number;
+}): Lead[] => {
+  const matching = findings.filter(({ stillMatches }) => stillMatches);
+  const matchesOf = new Map<string, number>();
+  matching.forEach(({ policyId }) => matchesOf.set(policyId, (matchesOf.get(policyId) ?? 0) + 1));
+
+  // A finding is its action: the same key under two policies is one action.
+  const byAction = new Map<string, PolicyFinding[]>();
+  matching.forEach((finding) =>
+    byAction.set(finding.actionKey, [...(byAction.get(finding.actionKey) ?? []), finding])
+  );
+  const fromFindings = [...byAction.entries()].map(([actionKey, group]): Lead => {
+    const reasons = group
+      .map(
+        ({ policyId }): LeadReason => ({
+          kind: 'policy',
+          name: getPolicy(policyId)?.name ?? policyId,
+          severity: getPolicy(policyId)?.severity ?? 'low',
+          matches: matchesOf.get(policyId),
+        })
+      )
+      .sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
+    const [first] = group;
+    const row = findingSessions(first);
+    return {
+      key: `finding|${actionKey}`,
+      reasons,
+      severity: reasons[0].severity,
+      subject: findingSubject(first, groupsByKey),
+      when: first.time ?? '',
+      isMock: !!row?.session.isMock,
+      target: row ? { kind: 'session', row } : { kind: 'finding', finding: first },
+    };
+  });
+
+  const fromAlerts = sessions.flatMap((row): Lead[] => {
+    const { detection, session } = row;
+    if (!detection?.alertId || detection.openAlerts === 0) return [];
+    const group = getSessionGroup(session);
+    return [
+      {
+        key: `alert|${detection.alertId}`,
+        reasons: [{ kind: 'alert', name: detection.rule, severity: detection.severity ?? '' }],
+        severity: detection.severity ?? '',
+        subject: [
+          getAgentDisplayName(session.agentName),
+          (group && groupsByKey.get(group.key)?.person?.name) ?? session.requesterEmail ?? '',
+          session.hostName ?? session.hostId ?? '',
+        ].filter(Boolean),
+        when: session.start,
+        isMock: !!session.isMock,
+        target: { kind: 'session', row },
+      },
+    ];
+  });
+
+  const ordered = [...fromFindings, ...fromAlerts]
+    .filter(({ isMock }) => includeMock || !isMock)
+    .sort(
+      (a, b) =>
+        severityRank(b.severity) - severityRank(a.severity) ||
+        b.when.localeCompare(a.when) ||
+        a.key.localeCompare(b.key)
+    );
+
+  // Prefer a rule or policy not yet shown, then fill from the repeats, in the same order.
+  const shown = new Set<string>();
+  const first: Lead[] = [];
+  const rest: Lead[] = [];
+  ordered.forEach((lead) => {
+    const names = lead.reasons.map(({ name }) => name);
+    if (first.length < max && names.some((name) => !shown.has(name))) {
+      names.forEach((name) => shown.add(name));
+      first.push(lead);
+    } else {
+      rest.push(lead);
+    }
+  });
+  return [...first, ...rest.slice(0, Math.max(0, max - first.length))].slice(0, max);
+};
+
+/** Names across the reasons, for the title when a lead has more than one. */
+export const leadTitle = (lead: Lead): string => unique(lead.reasons.map(({ name }) => name))[0];

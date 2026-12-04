@@ -31,6 +31,8 @@ export const findSessionOfFinding = (
 export interface FindingSummary {
   readonly count: number;
   readonly newest: PolicyFinding;
+  /** Every policy with a finding here, for a filter on the policy. */
+  readonly policies: ReadonlySet<PolicyFinding['policyId']>;
 }
 
 export interface PolicyFindingCounts {
@@ -48,6 +50,7 @@ const add = (map: Map<string, FindingSummary>, key: string, finding: PolicyFindi
       known && Date.parse(known.newest.time ?? '') >= Date.parse(finding.time ?? '')
         ? known.newest
         : finding,
+    policies: new Set([...(known?.policies ?? []), finding.policyId]),
   });
 };
 
@@ -59,6 +62,8 @@ export const countPolicyFindings = (
   const bySession = new Map<string, FindingSummary>();
   const byGroup = new Map<string, FindingSummary>();
   findings.forEach((finding) => {
+    // A finding whose latest evaluation was a recovery is in no count.
+    if (!finding.stillMatches) return;
     const record = findSessionOfFinding(finding, records);
     if (!record) return;
     add(bySession, record.id, finding);

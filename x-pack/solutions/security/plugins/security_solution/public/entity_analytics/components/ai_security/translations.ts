@@ -187,7 +187,11 @@ export const COLUMN_AGENT = i18n.translate(
 );
 export const COLUMN_ASSET = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.asset',
-  { defaultMessage: 'Asset' }
+  { defaultMessage: 'Asset and account' }
+);
+export const COLUMN_ALERT_OR_POLICY = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.columns.alertOrPolicy',
+  { defaultMessage: 'Alert or policy' }
 );
 export const COLUMN_SEEN_BY = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.seenBy',
@@ -216,11 +220,14 @@ export const COLUMN_ALERTS = i18n.translate(
 );
 export const COLUMN_SESSIONS = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.sessions',
-  { defaultMessage: 'Sessions (30d)' }
+  { defaultMessage: 'Activity' }
 );
 export const COLUMN_SESSIONS_TOOLTIP = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.columns.sessionsTooltip',
-  { defaultMessage: 'Sessions of this agent in the last 30 days, from the session summaries.' }
+  {
+    defaultMessage:
+      'Activity of this asset in the last 30 days, from the session summaries: each kind in its own unit.',
+  }
 );
 export const SESSIONS_TOOLTIP = (unattended: number) =>
   i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessionsTooltip', {
@@ -254,7 +261,7 @@ export const ALERTS_UNAVAILABLE = i18n.translate(
 export const SEARCH_PLACEHOLDER = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.searchPlaceholder',
   {
-    defaultMessage: 'Search asset, machine, person, account or watchlist',
+    defaultMessage: 'Search assets or accounts',
   }
 );
 export const OPEN_FLYOUT = i18n.translate(
@@ -738,4 +745,39 @@ export const POLICY_FINDING_NAMED_COUNT = (policy: string, count: number) =>
 export const POLICY_FINDING_OPEN = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.policyFindingOpen',
   { defaultMessage: 'Open the action the finding is on' }
+);
+
+export const ASSETS_TITLE = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.header.assets',
+  { defaultMessage: 'Assets' }
+);
+export const FILTER_LINKED = (count: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.header.linked', {
+    defaultMessage: '{count, plural, one {# account} other {# accounts}} linked to a person',
+    values: { count },
+  });
+export const FILTER_UNLINKED = (count: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.header.unlinked', {
+    defaultMessage: '{count} unlinked',
+    values: { count },
+  });
+export const FILTER_ALL_ACCOUNTS = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.header.allAccounts',
+  { defaultMessage: 'Show all assets' }
+);
+export const FILTER_ALL_SOURCES = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.header.allSources',
+  { defaultMessage: 'All sources' }
+);
+export const FILTER_ALL_RULES = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.header.allRules',
+  { defaultMessage: 'All rules and policies' }
+);
+export const FILTER_SOURCE_LABEL = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.header.sourceLabel',
+  { defaultMessage: 'Source' }
+);
+export const FILTER_RULE_LABEL = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.header.ruleLabel',
+  { defaultMessage: 'Rule or policy' }
 );
