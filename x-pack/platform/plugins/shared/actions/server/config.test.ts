@@ -953,6 +953,26 @@ describe('config validation', () => {
         /catalog\.maxResponseContentLength/
       );
     });
+
+    test('rejects a response timeout below 1s', () => {
+      expect(() => configSchema.validate({ catalog: { responseTimeout: '0s' } })).toThrow(
+        /\[catalog\.responseTimeout\]: Value must be equal to or greater than \[PT1S\]/
+      );
+    });
+
+    test('rejects a response timeout above 5m', () => {
+      expect(() => configSchema.validate({ catalog: { responseTimeout: '6m' } })).toThrow(
+        /\[catalog\.responseTimeout\]: Value must be equal to or less than \[PT5M\]/
+      );
+    });
+
+    test.each([
+      ['1s', 1000],
+      ['5m', 5 * 60 * 1000],
+    ])('accepts a response timeout of %s', (responseTimeout, expectedMs) => {
+      const { catalog } = configSchema.validate({ catalog: { responseTimeout } });
+      expect(catalog.responseTimeout.asMilliseconds()).toBe(expectedMs);
+    });
   });
 
   describe('relay.url', () => {
