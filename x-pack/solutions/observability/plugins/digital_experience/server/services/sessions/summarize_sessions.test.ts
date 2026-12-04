@@ -8,7 +8,7 @@
 import type { estypes } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { MOBILE_SESSIONS_INDEX, SESSIONS_INDEX } from '../../../common/sessions';
+import { MOBILE_SESSIONS_INDEX_BASE, SESSIONS_INDEX_BASE } from '../../../common/sessions';
 import { BROWSER_SESSIONS_PLATFORM, MOBILE_SESSIONS_PLATFORM } from './sessions_platforms';
 import {
   IDS_PER_QUERY,
@@ -23,7 +23,7 @@ import {
   summarizeSessions,
   windowTooLargeMessage,
 } from './summarize_sessions';
-import { toSessionDocuments } from './summary_documents';
+import { sessionDocumentId, toSessionDocuments } from './summary_documents';
 
 const { toSessionDocuments: buildDocuments } = jest.requireActual('./summary_documents');
 jest.mock('./summary_documents', () => {
@@ -120,7 +120,13 @@ describe('summarizeSessions', () => {
     });
     const [{ operations }] = esClient.bulk.mock.calls[0];
     expect(operations).toHaveLength(4);
-    expect(operations?.[0]).toEqual({ index: { _index: SESSIONS_INDEX, _id: expect.any(String) } });
+    // The week comes from the session's start; `sessionsIndexFor` is covered on its own.
+    expect(operations?.[0]).toEqual({
+      index: {
+        _index: expect.stringContaining(`${SESSIONS_INDEX_BASE}-`),
+        _id: expect.any(String),
+      },
+    });
     expect(operations?.[1]).toMatchObject({ session: { id: 'a' }, service: { name: 'app' } });
   });
 
@@ -402,6 +408,46 @@ describe('summarizeSessions', () => {
     expect(operations).toHaveLength(2 * SESSIONS_PER_QUERY);
   });
 
+  it('writes a session to the week it started in, and nothing else', async () => {
+    const esClient = setUp({
+      changed: () => 1,
+      ids: () => ['a'],
+      summaryRows: () => [summaryRow('a')],
+    });
+
+    await run(esClient);
+
+    const [{ operations }] = esClient.bulk.mock.calls[0];
+    expect(operations).toHaveLength(2);
+    expect(operations?.[0]).toEqual({
+      index: { _index: `${SESSIONS_INDEX_BASE}-2026.11.09`, _id: sessionDocumentId('app', 'a') },
+    });
+  });
+
+  // A session's start is the earliest event seen, so a late earlier event can move it back over a
+  // Monday, stranding the copy an earlier run wrote under the later week.
+  it('clears the later week of a session whose events straddle a Monday', async () => {
+    const esClient = setUp({
+      changed: () => 1,
+      ids: () => ['late'],
+      summaryRows: () => [
+        ['app', 'late', '2026-11-08T23:50:00.000Z', '2026-11-09T00:10:00.000Z', 3],
+      ],
+    });
+
+    await run(esClient);
+
+    const _id = sessionDocumentId('app', 'late');
+    const [{ operations }] = esClient.bulk.mock.calls[0];
+    expect(operations).toHaveLength(3);
+    expect(operations?.[0]).toEqual({
+      delete: { _index: `${SESSIONS_INDEX_BASE}-2026.11.09`, _id },
+    });
+    expect(operations?.[1]).toEqual({
+      index: { _index: `${SESSIONS_INDEX_BASE}-2026.11.02`, _id },
+    });
+  });
+
   it.each([1, 2, 3])(
     'runs up to %s summary queries at once, and writes every batch',
     async (concurrency) => {
@@ -577,7 +623,10 @@ describe('summarizeSessions', () => {
     expect(queries[2]).toContain('crash_count = COUNT(*) WHERE is_crash');
     const [{ operations }] = esClient.bulk.mock.calls[0];
     expect(operations?.[0]).toEqual({
-      index: { _index: MOBILE_SESSIONS_INDEX, _id: expect.any(String) },
+      index: {
+        _index: expect.stringContaining(`${MOBILE_SESSIONS_INDEX_BASE}-`),
+        _id: expect.any(String),
+      },
     });
     expect(operations?.[1]).toMatchObject({ session: { id: 'a' }, crash_count: 0 });
   });

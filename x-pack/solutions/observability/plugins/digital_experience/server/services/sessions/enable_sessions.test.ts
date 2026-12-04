@@ -11,11 +11,12 @@ import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
-  MOBILE_SESSIONS_INDEX,
+  MOBILE_SESSIONS_INDEX_BASE,
   MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_TASK_ID,
   MOBILE_SESSIONS_TASK_TYPE,
-  SESSIONS_INDEX,
+  SESSIONS_INDEX_BASE,
+  sessionsIndexFor,
   SESSIONS_INDEX_TEMPLATE_NAME,
   SESSIONS_TASK_ID,
   SESSIONS_TASK_TYPE,
@@ -37,7 +38,7 @@ jest.mock('./sessions_privileges');
 type ScopedClient = ReturnType<typeof elasticsearchServiceMock.createScopedClusterClient>;
 type TaskManager = ReturnType<typeof taskManagerMock.createStart>;
 
-const settings = { frequency: '1m', concurrency: 2 };
+const settings = { frequency: '1m', concurrency: 2, retention: { enabled: false, periodDays: 30 } };
 
 const esError = (statusCode: number, type: string) =>
   new errors.ResponseError({
@@ -98,7 +99,7 @@ describe('enableSessions', () => {
     );
     expect(esClient.asCurrentUser.indices.putIndexTemplate).not.toHaveBeenCalled();
     expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
-      { index: SESSIONS_INDEX },
+      { index: sessionsIndexFor(SESSIONS_INDEX_BASE, Date.now()) },
       expect.anything()
     );
     expect(esClient.asInternalUser.indices.create).not.toHaveBeenCalled();
@@ -140,7 +141,7 @@ describe('enableSessions', () => {
       expect.anything()
     );
     expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
-      { index: MOBILE_SESSIONS_INDEX },
+      { index: sessionsIndexFor(MOBILE_SESSIONS_INDEX_BASE, Date.now()) },
       expect.anything()
     );
     expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
@@ -164,7 +165,7 @@ describe('enableSessions', () => {
 
     expect(esClient.asInternalUser.indices.putIndexTemplate).toHaveBeenCalledTimes(1);
     expect(esClient.asCurrentUser.indices.create).toHaveBeenCalledWith(
-      { index: MOBILE_SESSIONS_INDEX },
+      { index: sessionsIndexFor(MOBILE_SESSIONS_INDEX_BASE, Date.now()) },
       expect.anything()
     );
     expect(taskManager.ensureScheduled).toHaveBeenCalledTimes(1);

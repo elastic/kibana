@@ -10,7 +10,7 @@ import { SERVICE_ENVIRONMENT } from '@kbn/apm-types';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { CORE_WEB_VITALS } from '../../../common/core_web_vitals';
 import {
-  SESSIONS_INDEX,
+  SESSIONS_INDEX_BASE,
   SESSIONS_INDEX_PATTERN,
   SESSIONS_INDEX_TEMPLATE_NAME,
   SESSIONS_MANAGED_BY,
@@ -20,8 +20,9 @@ import { SESSION_ATTRIBUTE_FIELDS } from '../../../common/session_attribute_fiel
 import { ENVIRONMENT_FIELDS } from '../../../common/otel_data';
 import {
   createSessionsIndex,
-  deleteExpiredSessions,
-  deleteOlderSessionsIndices,
+  dropSessionsIndices,
+  getSessionsIndices,
+  planSessionsIndexDrops,
   putSessionsIndexTemplate,
   sessionsIndexMappings,
   sessionsIndexTemplate,
@@ -31,7 +32,7 @@ import { indexPatternCovers } from './sessions_privileges';
 
 type Client = ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
 
-const BROWSER_INDEX = { index: SESSIONS_INDEX, indexTemplate: sessionsIndexTemplate };
+const BROWSER_INDEX = { indexBase: SESSIONS_INDEX_BASE, indexTemplate: sessionsIndexTemplate };
 const NOW = Date.parse('2026-10-27T12:00:00.000Z');
 
 interface MappingNode {
@@ -190,7 +191,7 @@ describe('sessions index', () => {
         'index.sort.field': ['start_time', 'session.id'],
         'index.sort.order': ['desc', 'asc'],
       });
-      expect(SESSIONS_INDEX).toBe(`digital-experience-sessions-browser-${SESSIONS_VERSION}`);
+      expect(SESSIONS_INDEX_BASE).toBe(`digital-experience-sessions-browser-${SESSIONS_VERSION}`);
     });
 
     it('covers the browser sessions indices of every version, and no other platform’s', () => {
@@ -199,7 +200,7 @@ describe('sessions index', () => {
           .flat()
           .some((pattern) => pattern !== undefined && indexPatternCovers(pattern, index));
 
-      expect(templateCovers(SESSIONS_INDEX)).toBe(true);
+      expect(templateCovers(`${SESSIONS_INDEX_BASE}-2026.10.26`)).toBe(true);
       expect(templateCovers('digital-experience-sessions-browser-2')).toBe(true);
       expect(templateCovers('digital-experience-sessions-mobile-1')).toBe(false);
     });
@@ -216,18 +217,21 @@ describe('sessions index', () => {
   });
 
   describe('createSessionsIndex', () => {
-    it('creates the index of this version and says so', async () => {
+    it("creates this week's index, and says it did", async () => {
       const { signal } = new AbortController();
 
-      expect(await createSessionsIndex(client, BROWSER_INDEX, signal)).toBe(true);
-      expect(client.indices.create).toHaveBeenCalledWith({ index: SESSIONS_INDEX }, { signal });
+      expect(await createSessionsIndex(client, BROWSER_INDEX, NOW, signal)).toBe(true);
+      expect(client.indices.create).toHaveBeenCalledWith(
+        // The Monday of the week holding NOW.
+        { index: `${SESSIONS_INDEX_BASE}-2026.10.26` },
+        { signal }
+      );
     });
 
-    it('keeps an existing index, without needing view_index_metadata to check for it', async () => {
+    it('says it did not when the index is already there', async () => {
       client.indices.create.mockRejectedValue(esError(400, 'resource_already_exists_exception'));
 
-      expect(await createSessionsIndex(client, BROWSER_INDEX)).toBe(false);
-      expect(client.indices.exists).not.toHaveBeenCalled();
+      expect(await createSessionsIndex(client, BROWSER_INDEX, NOW)).toBe(false);
     });
 
     it.each([
@@ -237,18 +241,18 @@ describe('sessions index', () => {
     ])('rethrows %s', async (_name, error) => {
       client.indices.create.mockRejectedValue(error);
 
-      await expect(createSessionsIndex(client, BROWSER_INDEX)).rejects.toBe(error);
+      await expect(createSessionsIndex(client, BROWSER_INDEX, NOW)).rejects.toBe(error);
     });
   });
 
-  describe('deleteOlderSessionsIndices', () => {
-    const older = 'digital-experience-sessions-browser-0';
-
-    it('deletes the indices of older versions by name, open or closed', async () => {
-      client.indices.get.mockResolvedValue({ [older]: {}, [SESSIONS_INDEX]: {} });
+  describe('getSessionsIndices', () => {
+    it('lists every week of every version of this platform, open or closed', async () => {
+      const older = 'digital-experience-sessions-browser-0-2026.10.19';
+      const week = `${SESSIONS_INDEX_BASE}-2026.10.26`;
+      client.indices.get.mockResolvedValue({ [older]: {}, [week]: {} });
       const { signal } = new AbortController();
 
-      expect(await deleteOlderSessionsIndices(client, BROWSER_INDEX, signal)).toEqual([older]);
+      expect(await getSessionsIndices(client, BROWSER_INDEX, signal)).toEqual([older, week]);
       expect(client.indices.get).toHaveBeenCalledWith(
         {
           index: SESSIONS_INDEX_PATTERN,
@@ -257,81 +261,98 @@ describe('sessions index', () => {
         },
         { signal }
       );
+    });
+  });
+
+  describe('planSessionsIndexDrops', () => {
+    const RETENTION_OFF = { enabled: false, periodDays: 30 };
+    const RETENTION_ON = { enabled: true, periodDays: 30 };
+    const MARGIN_MS = 24 * 60 * 60 * 1000;
+    const plan = (indices: string[], retention = RETENTION_OFF) =>
+      planSessionsIndexDrops({
+        indices,
+        indexBase: SESSIONS_INDEX_BASE,
+        now: NOW,
+        retention,
+        marginMs: MARGIN_MS,
+      });
+
+    it('drops every week of an older version, whose sessions readers would count twice', () => {
+      const older = 'digital-experience-sessions-browser-0-2026.10.26';
+
+      expect(plan([older, `${SESSIONS_INDEX_BASE}-2026.10.26`])).toEqual([older]);
+    });
+
+    // A node of this version runs beside one of the next during a rolling upgrade or a rollback.
+    it('leaves a newer version alone', () => {
+      const newer = `digital-experience-sessions-browser-${SESSIONS_VERSION + 1}-2026.10.26`;
+
+      expect(plan([newer, `${SESSIONS_INDEX_BASE}-2026.10.26`])).toEqual([]);
+    });
+
+    it("leaves another platform's indices, and any name no week or version ends", () => {
+      expect(
+        plan([
+          'digital-experience-sessions-mobile-1-2026.10.26',
+          'digital-experience-sessions-mobile-1',
+          `${SESSIONS_INDEX_BASE}-backup`,
+        ])
+      ).toEqual([]);
+    });
+
+    // Readers search the whole pattern, so the one index the old layout used would double count.
+    it('drops the index the summaries used before they were split by week', () => {
+      expect(plan([SESSIONS_INDEX_BASE, `${SESSIONS_INDEX_BASE}-2026.10.26`])).toEqual([
+        SESSIONS_INDEX_BASE,
+      ]);
+    });
+
+    it("leaves a newer version's index from the old layout alone", () => {
+      const newer = `digital-experience-sessions-browser-${SESSIONS_VERSION + 1}`;
+
+      expect(plan([newer])).toEqual([]);
+    });
+
+    it('keeps every week of this version while retention is off', () => {
+      expect(plan([`${SESSIONS_INDEX_BASE}-2024.01.01`])).toEqual([]);
+    });
+
+    it('drops a week once its sessions have all expired, margin included', () => {
+      // NOW is 2026-10-27, so 30 days back is 2026-09-27, less a day of margin.
+      const expired = `${SESSIONS_INDEX_BASE}-2026.09.14`;
+      const partly = `${SESSIONS_INDEX_BASE}-2026.09.21`;
+
+      expect(plan([expired, partly], RETENTION_ON)).toEqual([expired]);
+    });
+  });
+
+  describe('dropSessionsIndices', () => {
+    const options = {
+      now: NOW,
+      retention: { enabled: true, periodDays: 30 },
+      marginMs: 24 * 60 * 60 * 1000,
+    };
+
+    it('deletes the planned indices by name', async () => {
+      const expired = `${SESSIONS_INDEX_BASE}-2026.09.14`;
+      client.indices.get.mockResolvedValue({
+        [expired]: {},
+        [`${SESSIONS_INDEX_BASE}-2026.10.26`]: {},
+      });
+      const { signal } = new AbortController();
+
+      expect(await dropSessionsIndices(client, BROWSER_INDEX, options, signal)).toEqual([expired]);
       expect(client.indices.delete).toHaveBeenCalledWith(
-        { index: [older], ignore_unavailable: true },
+        { index: [expired], ignore_unavailable: true },
         { signal }
       );
     });
 
-    // A node of this version runs beside one of the next during a rolling upgrade or a rollback.
-    it('leaves a newer version alone', async () => {
-      const newer = `digital-experience-sessions-browser-${SESSIONS_VERSION + 1}`;
-      client.indices.get.mockResolvedValue({ [SESSIONS_INDEX]: {}, [newer]: {} });
+    it('deletes nothing when no week has expired', async () => {
+      client.indices.get.mockResolvedValue({ [`${SESSIONS_INDEX_BASE}-2026.10.26`]: {} });
 
-      expect(await deleteOlderSessionsIndices(client, BROWSER_INDEX)).toEqual([]);
+      expect(await dropSessionsIndices(client, BROWSER_INDEX, options)).toEqual([]);
       expect(client.indices.delete).not.toHaveBeenCalled();
-    });
-
-    it("leaves another platform's index, and any name no version ends", async () => {
-      client.indices.get.mockResolvedValue({
-        'digital-experience-sessions-mobile-0': {},
-        'digital-experience-sessions-browser-backup': {},
-        'digital-experience-sessions-browser-0-snapshot': {},
-      });
-
-      expect(await deleteOlderSessionsIndices(client, BROWSER_INDEX)).toEqual([]);
-      expect(client.indices.delete).not.toHaveBeenCalled();
-    });
-
-    it('deletes nothing when only this version exists', async () => {
-      client.indices.get.mockResolvedValue({ [SESSIONS_INDEX]: {} });
-
-      expect(await deleteOlderSessionsIndices(client, BROWSER_INDEX)).toEqual([]);
-      expect(client.indices.delete).not.toHaveBeenCalled();
-    });
-
-    it('deletes nothing when no sessions index exists', async () => {
-      client.indices.get.mockResolvedValue({});
-
-      expect(await deleteOlderSessionsIndices(client, BROWSER_INDEX)).toEqual([]);
-      expect(client.indices.delete).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('deleteExpiredSessions', () => {
-    it('deletes the sessions of this index that ended before the lookback and a day', async () => {
-      client.deleteByQuery.mockResolvedValue({ deleted: 7 });
-      const { signal } = new AbortController();
-
-      expect(await deleteExpiredSessions(client, BROWSER_INDEX, NOW, signal)).toBe(7);
-      expect(client.deleteByQuery).toHaveBeenCalledWith(
-        {
-          index: SESSIONS_INDEX,
-          ignore_unavailable: true,
-          conflicts: 'proceed',
-          // 30 days of lookback plus one of margin.
-          query: { range: { end_time: { lt: '2026-09-26T12:00:00.000Z' } } },
-        },
-        { signal, requestTimeout: 30_000 }
-      );
-    });
-
-    it('throws what Elasticsearch could not delete, so the run logs it', async () => {
-      client.deleteByQuery.mockResolvedValue({
-        deleted: 1,
-        failures: [
-          {
-            id: 'session-a',
-            index: SESSIONS_INDEX,
-            status: 409,
-            cause: { type: 'version_conflict_engine_exception', reason: 'conflict' },
-          },
-        ],
-      });
-
-      await expect(deleteExpiredSessions(client, BROWSER_INDEX, NOW)).rejects.toThrow(
-        'conflict (1 failed)'
-      );
     });
   });
 });

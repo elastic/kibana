@@ -13,6 +13,7 @@ import {
   SESSIONS_LOOKBACK_DAYS,
   SESSIONS_MAX_ID_LENGTH,
   SESSIONS_SYNC_DELAY_SECONDS,
+  sessionsIndexFor,
 } from '../../../common/sessions';
 import { stringsOf } from '../../lib/helpers/values';
 import { hashRanges } from './hash_ranges';
@@ -171,7 +172,7 @@ const isRetryable = ({ status, error }: estypes.BulkResponseItem): boolean =>
  */
 const writeSessions = async (
   esClient: ElasticsearchClient,
-  index: string,
+  indexBase: string,
   documents: SummaryDocument[],
   signal: AbortSignal,
   logger: Logger
@@ -179,15 +180,16 @@ const writeSessions = async (
   if (documents.length === 0) {
     return;
   }
-  const operations = documents.flatMap((document) => [
-    {
-      index: {
-        _index: index,
-        _id: sessionDocumentId(document.service.name, document.session.id),
-      },
-    },
-    document,
-  ]);
+  const operations = documents.flatMap((document) => {
+    const _id = sessionDocumentId(document.service.name, document.session.id);
+    const target = sessionsIndexFor(indexBase, document.start_time);
+    // A session's start is the earliest event seen so far, so a late earlier event can move it
+    // back over a week boundary and strand the copy written under the later week. Only a session
+    // whose events straddle the boundary can have one, so only those pay for the delete.
+    const ended = sessionsIndexFor(indexBase, document.end_time);
+    const stranded = ended === target ? [] : [{ delete: { _index: ended, _id } }];
+    return [...stranded, { index: { _index: target, _id } }, document];
+  });
   const response = await esClient.bulk({ operations }, { signal });
   if (!response.errors) {
     return;
@@ -254,7 +256,7 @@ const summarizeBatch = async (
     return { halves: [batch.slice(0, half), batch.slice(half)] };
   }
   const documents = await toSessionDocumentsInChunks(response, platform.toDocuments);
-  await writeSessions(esClient, platform.index, documents, signal, logger);
+  await writeSessions(esClient, platform.indexBase, documents, signal, logger);
   return { written: documents.length };
 };
 

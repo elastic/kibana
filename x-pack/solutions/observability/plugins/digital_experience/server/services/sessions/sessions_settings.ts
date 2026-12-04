@@ -44,10 +44,14 @@ export const getSavedSessionsSettings = async (
 /** The settings the summaries task runs with: the saved ones over kibana.yml's. */
 export const toEffectiveSessionsSettings = (
   defaults: SessionsSettings,
-  { frequency, concurrency }: SessionsSettingsAttributes
+  { frequency, concurrency, retention }: SessionsSettingsAttributes
 ): SessionsSettings => ({
   frequency: frequency ?? defaults.frequency,
   concurrency: concurrency ?? defaults.concurrency,
+  retention: {
+    enabled: retention?.enabled ?? defaults.retention.enabled,
+    periodDays: retention?.periodDays ?? defaults.retention.periodDays,
+  },
 });
 
 /**
@@ -78,13 +82,14 @@ export const getEffectiveSessionsSettings = async ({
 /** Saves the settings over the saved ones: kibana.yml's apply to each one left out. */
 export const saveSessionsSettings = async (
   client: SettingsWriter,
-  { frequency, concurrency }: SessionsSettingsAttributes
+  { frequency, concurrency, retention }: SessionsSettingsAttributes
 ): Promise<SessionsSettingsAttributes> => {
   const { attributes } = await client.create<SessionsSettingsAttributes>(
     SESSIONS_SETTINGS_SO_TYPE,
     {
       ...(frequency === undefined ? {} : { frequency }),
       ...(concurrency === undefined ? {} : { concurrency }),
+      ...(retention === undefined ? {} : { retention }),
     },
     { id: SESSIONS_SETTINGS_SO_ID, overwrite: true }
   );

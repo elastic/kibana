@@ -14,6 +14,8 @@ import { DIGITAL_EXPERIENCE_API_PRIVILEGES } from '../../../common/feature';
 import {
   SESSIONS_FREQUENCY_MAX_LENGTH,
   SESSIONS_MAX_CONCURRENCY,
+  SESSIONS_MAX_RETENTION_DAYS,
+  SESSIONS_MIN_RETENTION_DAYS,
   validateSessionsFrequency,
   type SessionsSettings,
   type SessionsSettingsResponse,
@@ -117,6 +119,17 @@ const updateSettingsRoute = createDigitalExperienceServerRoute({
             })
             .optional(),
           concurrency: z.number().int().min(1).max(SESSIONS_MAX_CONCURRENCY).optional(),
+          retention: z
+            .object({
+              enabled: z.boolean().optional(),
+              periodDays: z
+                .number()
+                .int()
+                .min(SESSIONS_MIN_RETENTION_DAYS)
+                .max(SESSIONS_MAX_RETENTION_DAYS)
+                .optional(),
+            })
+            .optional(),
         })
         // The route repository drops an empty body, so none saves none.
         .optional(),

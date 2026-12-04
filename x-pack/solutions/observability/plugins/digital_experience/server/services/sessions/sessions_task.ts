@@ -17,16 +17,16 @@ import type {
 import {
   MOBILE_SESSIONS_RECONCILE_HOURS,
   MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES,
+  type SessionsRetention,
   type SessionsSettings,
 } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
 import { esqlMaxRows } from './esql_max_rows';
 import {
-  createSessionsIndex,
-  deleteExpiredSessions,
-  deleteOlderSessionsIndices,
+  dropSessionsIndices,
+  getSessionsIndices,
   putSessionsIndexTemplate,
-  sessionsIndexExists,
+  sessionsIndexTemplateExists,
 } from './sessions_index';
 import type { SessionsPlatform } from './sessions_platforms';
 import {
@@ -45,7 +45,8 @@ const RUN_BUDGET_MS = 45 * 1000;
 const RUN_TIME_LIMIT_MS = 4 * 60 * 1000;
 
 /** The expired summaries are deleted at most this often, not on every run. */
-const RETENTION_INTERVAL_MS = 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const RETENTION_INTERVAL_MS = HOUR_MS;
 
 export const RECONCILE_INTERVAL_MS = MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES * 60 * 1000;
 export const RECONCILE_MS = MOBILE_SESSIONS_RECONCILE_HOURS * 60 * 60 * 1000;
@@ -107,6 +108,7 @@ export interface RunSessionsTaskParams {
   logger: Logger;
   now: number;
   concurrency: number;
+  retention: SessionsRetention;
 }
 
 const API_KEY_ID = /^[\w-]{1,128}$/;
@@ -224,6 +226,7 @@ export const runSessionsTask = async ({
   logger,
   now,
   concurrency,
+  retention,
 }: RunSessionsTaskParams): Promise<{ state: SessionsTaskState; runAt?: Date }> => {
   const at = new Date(now).toISOString();
   if (!esClient) {
@@ -250,17 +253,16 @@ export const runSessionsTask = async ({
   let rebuild = state.version !== platform.version;
   let outcome: { state: SessionsTaskState; runAt?: Date };
   try {
-    // The template has to be in place before the index is created, or the index gets dynamic
-    // mappings and nothing repairs it until the next version. Put it while rebuilding, and
-    // whenever the index is missing, which covers a template that was deleted by hand.
-    if (rebuild || !(await sessionsIndexExists(esClient, platform, signal))) {
+    // Elasticsearch creates a week's index on the first write to it, so the template has to be
+    // in place before any of them, or that index takes dynamic mappings and nothing repairs them
+    // until the next version. Put it while rebuilding, and whenever it is missing, which covers
+    // one deleted by hand.
+    if (rebuild || !(await sessionsIndexTemplateExists(internalClient, platform, signal))) {
       await putSessionsIndexTemplate(internalClient, platform, signal);
     }
-    const created = await createSessionsIndex(esClient, platform, signal);
-    if (rebuild) {
-      await deleteOlderSessionsIndices(esClient, platform, signal);
-    }
-    rebuild = rebuild || created;
+    // No index of this platform at all means the summaries were dropped, so there is nothing to
+    // carry on from. A single week going missing does not: retention drops weeks by design.
+    rebuild = rebuild || (await getSessionsIndices(esClient, platform, signal)).length === 0;
     // Once a run: the setting only changes with the cluster, and every query of the run is
     // split against it.
     const maxRows = await esqlMaxRows(internalClient, signal);
@@ -375,14 +377,19 @@ export const runSessionsTask = async ({
     return outcome;
   }
   try {
-    const deleted = await deleteExpiredSessions(esClient, platform, now, signal);
-    if (deleted > 0) {
-      logger.debug(`Deleted ${deleted} expired ${platform.label}.`);
+    const dropped = await dropSessionsIndices(
+      esClient,
+      platform,
+      { now, retention, marginMs: platform.rebuildHours * HOUR_MS },
+      signal
+    );
+    if (dropped.length > 0) {
+      logger.debug(`Dropped ${dropped.join(', ')} of the ${platform.label}.`);
     }
   } catch (error) {
-    logger.warn(`Deleting the expired ${platform.label} failed: ${describeError(error)}`);
+    logger.warn(`Dropping the expired ${platform.label} indices failed: ${describeError(error)}`);
   }
-  // Whether or not it worked: a failure waits for the interval instead of retrying every run.
+  // A failure waits for the interval instead of retrying every run.
   return { ...outcome, state: { ...outcome.state, lastRetentionAt: at } };
 };
 
@@ -456,7 +463,7 @@ export const registerSessionsTask = ({
       createTaskRunner: ({ taskInstance, signal, fakeRequest }) => ({
         run: async () => {
           const [coreStart] = await core.getStartServices();
-          const { frequency, concurrency } = await getSettings();
+          const { frequency, concurrency, retention } = await getSettings();
           const result = await runSessionsTask({
             platform,
             state: taskInstance.state,
@@ -469,6 +476,7 @@ export const registerSessionsTask = ({
             logger,
             now: Date.now(),
             concurrency,
+            retention,
           });
           return withConfiguredInterval(result, taskInstance.schedule?.interval, frequency);
         },

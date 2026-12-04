@@ -23,7 +23,7 @@ jest.mock('../../../hooks/use_api_client', () => ({ useApiClient: () => mockApiC
 const GET_ENDPOINT = 'GET /internal/digital_experience/sessions/settings';
 const PUT_ENDPOINT = 'PUT /internal/digital_experience/sessions/settings';
 
-const DEFAULTS = { frequency: '1m', concurrency: 2 };
+const DEFAULTS = { frequency: '1m', concurrency: 2, retention: { enabled: false, periodDays: 30 } };
 
 const loaded = (
   settings: Partial<SessionsSettingsResponse['settings']> = {},
@@ -65,6 +65,9 @@ const optionLabels = (select: HTMLSelectElement) =>
   within(select)
     .getAllByRole('option')
     .map((option) => option.textContent);
+const retentionSwitch = () =>
+  screen.getByTestId('digitalExperienceSessionsSettingsRetentionEnabled');
+const retentionDays = () => screen.queryByTestId('digitalExperienceSessionsSettingsRetentionDays');
 const saveButton = () => screen.getByTestId('digitalExperienceSessionsSettingsSave');
 
 /** As Kibana's HTTP client fails: the status text as the message, the route's in the body. */
@@ -120,7 +123,12 @@ describe('SessionsSettingsFlyout', () => {
   });
 
   it('offers configured and saved frequencies that are not among the usual ones, once per duration', async () => {
-    respondWith(loaded({ frequency: '90s' }, { frequency: '60s', concurrency: 2 }));
+    respondWith(
+      loaded(
+        { frequency: '90s' },
+        { frequency: '60s', concurrency: 2, retention: { enabled: false, periodDays: 30 } }
+      )
+    );
     renderFlyout();
 
     const frequency = await frequencySelect();
@@ -151,6 +159,24 @@ describe('SessionsSettingsFlyout', () => {
     expect(mockFetch).toHaveBeenCalledWith(PUT_ENDPOINT, {
       params: { body: { concurrency: 4 } },
     });
+  });
+
+  it('asks for a period only once deleting old sessions is turned on, and saves both', async () => {
+    respondWith(loaded());
+    const { onSaved } = renderFlyout();
+
+    await frequencySelect();
+    expect(retentionSwitch()).not.toBeChecked();
+    expect(retentionDays()).toBeNull();
+
+    fireEvent.click(retentionSwitch());
+    expect(retentionDays()).toHaveValue(30);
+    fireEvent.change(retentionDays()!, { target: { value: '90' } });
+    fireEvent.click(saveButton());
+
+    const retention = { enabled: true, periodDays: 90 };
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(loaded({ retention })));
+    expect(mockFetch).toHaveBeenCalledWith(PUT_ENDPOINT, { params: { body: { retention } } });
   });
 
   it('goes back to the default settings', async () => {

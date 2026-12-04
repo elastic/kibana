@@ -780,16 +780,51 @@ outright, such as one with a value longer than its mapping takes, is left out wi
 instead, so a single session can't hold up the window and everything behind it. Events that arrive later than the sync
 delay after their `@timestamp` are only summarized when another event of their session arrives.
 
-Once an hour, after the summaries are written, a run deletes the summaries of sessions that ended
-more than 31 days ago. It waits for that deletion, so a failure is logged, and it only logs it: a
-run's checkpoint survives, and the next attempt waits for the hour.
+### Where summaries are stored, and how they are deleted
+
+A platform's summaries are split across one index per week, named from the session's start:
+`digital-experience-sessions-browser-1-2026.11.30` holds the sessions that started that week.
+Elasticsearch creates a week's index on the first write to it, from the index template, which is
+why the template is put before anything is written.
+
+The week comes from the session's start rather than from the time of the write, so rewriting a
+session as its events arrive always lands on the same document in the same index. A session's
+start is the earliest event seen so far, so a late earlier event can move it back over a Monday;
+only a session whose events straddle the boundary can have left a copy under the later week, and
+those carry a delete for it alongside the write.
+
+Deleting then costs the same whatever a week holds: whole indices are dropped, so there is no
+delete-by-query, no tombstones and no merges to reclaim the space. Once an hour, after the
+summaries are written, a run drops the weeks it can. A failure only logs: the run's checkpoint
+survives and the next attempt waits for the hour.
+
+A week balances the size of an index against how closely retention can be honoured. A summary is
+around 1.2 KB on disk, so a week holds about 26 GB at three million sessions a day, which suits the
+one shard an index is created with; a month would be four times that, past the size a shard should
+reach. A shorter bucket follows `periodDays` more closely, as a bucket is dropped only once all of
+it has expired, and a longer one leaves fewer indices behind: at the longest `periodDays` a platform
+holds 53 of them.
+
+**Retention is off by default.** Nothing is deleted for age until someone turns it on, so summaries
+outlive the events they were built from unless a deployment says otherwise. Turn it on in
+**Settings** on the Sessions page, or in `kibana.yml`:
+
+```yaml
+xpack.digital_experience.sessions.retention.enabled: true
+xpack.digital_experience.sessions.retention.periodDays: 90
+```
+
+A week is dropped only once all of its sessions have expired, which is `periodDays` plus the
+window in which the week can still be written to, so a session may be kept a few days longer than
+`periodDays`. The settings saved in the app override `kibana.yml`, as they do for the other
+sessions settings.
 
 Readers don't depend on how summaries are built. A new `SESSIONS_VERSION` makes the task rebuild
-every summary into the new index and delete the indices of *older* versions; a newer version's
-index is left alone. The task stands down instead when its state comes from a newer
-`SESSIONS_VERSION`, after a rollback or while a rolling upgrade still has older nodes: that version
-owns the index and its template, so rebuilding as this one would overwrite them and restart the
-backfill.
+every summary into that version's indices and drop every week of *older* versions, whose summaries
+readers would otherwise count twice; a newer version's indices are left alone, whether or not
+retention is on. The task stands down instead when its state comes from a newer `SESSIONS_VERSION`,
+after a rollback or while a rolling upgrade still has older nodes: that version owns the indices
+and the template, so rebuilding as this one would overwrite them and restart the backfill.
 
 The journey lists distinct pages in first-view order (revisits are not repeated), from the first 30
 page-view URLs, and the exit page is the one viewed last. Each attribute group (environment, user,
