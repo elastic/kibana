@@ -44,6 +44,13 @@ const InstalledVersionStatus: React.FunctionComponent<{
   );
 });
 
+const upgradeRequiredPermissionMessage = (
+  <FormattedMessage
+    id="xpack.fleet.epmInstalledIntegrations.upgradeRequiredPermissionTooltip"
+    defaultMessage={"You don't have permissions to upgrade. Contact your administrator."}
+  />
+);
+
 const UpgradeAvailableVersionStatus: React.FunctionComponent<{
   item: InstalledPackageUIPackageListItem;
 }> = React.memo(({ item }) => {
@@ -54,12 +61,7 @@ const UpgradeAvailableVersionStatus: React.FunctionComponent<{
   } = useInstalledIntegrationsActions();
   return (
     <DisabledWrapperTooltip
-      tooltipContent={
-        <FormattedMessage
-          id="xpack.fleet.epmInstalledIntegrations.upgradeRequiredPermissionTooltip"
-          defaultMessage={"You don't have permissions to upgrade. Contact your administrator."}
-        />
-      }
+      tooltipContent={upgradeRequiredPermissionMessage}
       disabled={isDisabled}
     >
       <EuiButtonEmpty
@@ -270,6 +272,7 @@ const InstallUpgradeFailedVersionStatus: React.FunctionComponent<{
         }
       >
         {latestAttempt ? formatAttempt(latestAttempt) : null}
+        {isUpgradeFailed && !canUpgrade && <p>{upgradeRequiredPermissionMessage}</p>}
         {isUpgradeFailed && isNotFromRegistry && (
           <p>
             <FormattedMessage

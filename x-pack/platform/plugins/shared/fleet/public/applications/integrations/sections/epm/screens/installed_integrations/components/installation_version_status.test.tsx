@@ -93,11 +93,22 @@ describe('InstallationVersionStatus', () => {
     });
   });
 
-  it('disables Retry Upgrade without upgrade permissions', async () => {
+  it('disables Retry Upgrade and explains why without upgrade permissions', async () => {
     setAuthz(false);
     const result = await renderAndOpenPopover(failedItem('upgrade_failed'));
 
     expect(result.getByText('Retry Upgrade').closest('button')).toBeDisabled();
+    expect(
+      result.getByText("You don't have permissions to upgrade. Contact your administrator.")
+    ).toBeInTheDocument();
+  });
+
+  it('does not show the permission message with upgrade permissions', async () => {
+    const result = await renderAndOpenPopover(failedItem('upgrade_failed'));
+
+    expect(
+      result.queryByText("You don't have permissions to upgrade. Contact your administrator.")
+    ).not.toBeInTheDocument();
   });
 
   it.each(['upload', 'custom'])(
