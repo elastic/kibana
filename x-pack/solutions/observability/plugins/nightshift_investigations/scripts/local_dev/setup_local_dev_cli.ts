@@ -31,6 +31,7 @@ import {
   RIVER_SANDBOX_API_KEY_PLACEHOLDER,
 } from './constants';
 import {
+  blockManagesRelay,
   getLocalDevSettings,
   hasRelayConfig,
   planManagedBlock,
@@ -48,7 +49,7 @@ import {
 import { probeSandboxCredential } from './sandbox_probe';
 import { getRelayDevRunArgs, startRelayDev, stopRelayDev } from './relay_dev';
 import { createJsonClient, resolveKibanaBaseUrl } from './http_client';
-import { connectSlackStub, disconnectSlack } from './slack_stub';
+import { connectSlackStub, disconnectSlackStub } from './slack_stub';
 import { createServerlessAdminCookie } from './serverless_session';
 import {
   addOrcaSpaceContext,
@@ -64,6 +65,7 @@ import {
   waitForKibana,
 } from './kibana_steps';
 
+const KIBANA_CONFIG = Path.join(REPO_ROOT, 'config', 'kibana.yml');
 const DEFAULT_KIBANA_CONFIG = Path.join(REPO_ROOT, 'config', 'kibana.dev.yml');
 
 interface Flags {
@@ -179,6 +181,17 @@ const getRelayMode = async (
   redactor: Redactor
 ): Promise<RelayMode | undefined> => {
   if (flags.skipRelay) return undefined;
+  const configs = [flags.kibanaConfig, KIBANA_CONFIG].filter(
+    (path, i, all) => all.indexOf(path) === i
+  );
+  for (const path of configs) {
+    if (hasRelayConfig(await readConfigFile(path))) {
+      log.info(
+        `xpack.actions.relay is already set in ${Path.relative(REPO_ROOT, path)}; not starting the Relay dev container`
+      );
+      return undefined;
+    }
+  }
   const uiam = await isServerlessKibana(flags, redactor);
   const kibanaPort = await getKibanaPort(flags);
   log.info(
@@ -219,15 +232,11 @@ const writeKibanaConfig = async (
 ): Promise<boolean> => {
   const current = await readConfigFile(configPath);
   const relativePath = Path.relative(REPO_ROOT, configPath);
-  const relayConfigured = relay !== undefined && hasRelayConfig(current);
-  if (relayConfigured) {
-    log.info(`xpack.actions.relay is already set in ${relativePath}; left as is`);
-  }
   const { content, alreadySet } = planManagedBlock(
     current,
     getLocalDevSettings(
       sandbox,
-      relay && !relayConfigured
+      relay
         ? {
             url: RELAY_DEV_URL,
             uiam: getUiamSettings(relay.uiam),
@@ -278,12 +287,14 @@ const setUpKibana = async ({
   orca,
   redactor,
   configChangedAt,
+  freshRelay,
 }: {
   log: ToolingLog;
   flags: Flags;
   orca: OrcaConnection;
   redactor: Redactor;
   configChangedAt?: number;
+  freshRelay: boolean;
 }) => {
   const kibanaUrl = await resolveKibanaBaseUrl(flags.kibanaUrl).catch(() => flags.kibanaUrl);
   const auths = getKibanaAuths(flags);
@@ -317,9 +328,11 @@ const setUpKibana = async ({
     log.success(`Saved ${ORCA_CONNECTOR_ID} on the investigator agent`);
   }
 
-  await connectSlackStub(kibana, log).catch((error: Error) =>
-    log.warning(`Could not set up Slack: ${redactor.redact(error.message)}`)
-  );
+  if (blockManagesRelay(await readConfigFile(flags.kibanaConfig))) {
+    await connectSlackStub(kibana, log, { freshRelay }).catch((error: Error) =>
+      log.warning(`Could not set up Slack: ${redactor.redact(error.message)}`)
+    );
+  }
 
   const { addedContext, addedHosts } = await addOrcaSpaceContext(kibana);
   if (addedContext) log.success('Added the ORCA source code snippet to the space custom context');
@@ -375,16 +388,25 @@ const remove = async ({
 }) => {
   try {
     const kibanaUrl = await resolveKibanaBaseUrl(flags.kibanaUrl);
-    const { kibana } = await getKibanaStatus(
+    const { status, kibana: basicKibana } = await getKibanaStatus(
       getKibanaAuths(flags).map((basic) =>
         createJsonClient({ baseUrl: kibanaUrl, credentials: { basic }, redactor })
       )
     );
-    if (!kibana) throw new Error('Kibana rejects the --kibana-auth credentials');
-    await disconnectSlack(kibana).then(
-      (disconnected) => disconnected && log.info('Disconnected the Slack workspace'),
-      (error: Error) => log.warning(`Could not disconnect Slack: ${error.message}`)
-    );
+    if (!basicKibana) throw new Error('Kibana rejects the --kibana-auth credentials');
+    const kibana = isServerless(status)
+      ? createJsonClient({
+          baseUrl: kibanaUrl,
+          credentials: { cookie: await createServerlessAdminCookie(kibanaUrl, log) },
+          redactor,
+        })
+      : basicKibana;
+    if (blockManagesRelay(await readConfigFile(flags.kibanaConfig))) {
+      await disconnectSlackStub(kibana).then(
+        (disconnected) => disconnected && log.info('Disconnected the Slack stub workspace'),
+        (error: Error) => log.warning(`Could not disconnect Slack: ${error.message}`)
+      );
+    }
     await removeOrcaSpaceContext(kibana).then(
       () => log.info('Removed the ORCA source code context and its egress from the space'),
       (error: Error) => log.warning(`Could not update the space context: ${error.message}`)
@@ -448,9 +470,10 @@ run(
       await checkSandboxCredential(log, sandbox, { river: flags.river });
 
       let configChangedAt: number | undefined;
+      let freshRelay = false;
       if (!rawFlags['connector-only']) {
         const relay = await getRelayMode(log, flags, redactor);
-        if (relay) await startRelayDev(log, relay);
+        if (relay) freshRelay = (await startRelayDev(log, relay)) === 'started';
         const writtenAt = Date.now();
         const changed = await writeKibanaConfig(log, flags.kibanaConfig, sandbox, {
           dryRun: false,
@@ -464,7 +487,7 @@ run(
         );
         return;
       }
-      await setUpKibana({ log, flags, orca, redactor, configChangedAt });
+      await setUpKibana({ log, flags, orca, redactor, configChangedAt, freshRelay });
     } catch (error) {
       // Messages of subprocess, HTTP and parse errors can carry a secret.
       throw createFailError(redactor.redact((error as Error).message));

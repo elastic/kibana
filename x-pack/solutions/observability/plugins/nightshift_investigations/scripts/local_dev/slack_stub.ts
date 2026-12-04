@@ -6,11 +6,17 @@
  */
 
 import type { ToolingLog } from '@kbn/tooling-log';
-import { RELAY_DEV_SLACK_STUB_URL, SLACK_STUB_CHANNEL_NAME } from './constants';
-import { getHttpStatus, type JsonRequest } from './http_client';
+import {
+  RELAY_DEV_IMAGE,
+  RELAY_DEV_SLACK_STUB_URL,
+  RELAY_DEV_URL,
+  SLACK_STUB_CHANNEL_NAME,
+  SLACK_STUB_TENANT_KEY,
+} from './constants';
+import type { JsonRequest } from './http_client';
 import { poll } from './kibana_steps';
 
-const SLACK_APP_PATH = '/internal/significant_events/apps/slack';
+const SLACK_APP_PATH = '/internal/elastic_apps/slack';
 const STUB_HOSTNAMES = ['localhost', '127.0.0.1'];
 
 interface SlackAppStatus {
@@ -45,8 +51,12 @@ const approveInstall = async (authorizeUrl: string): Promise<void> => {
   if (!callbackUrl) {
     throw new Error(`The Slack stub did not redirect to the Relay (status ${authorize.status})`);
   }
+  const callbackTarget = new URL(callbackUrl, authorizeUrl);
+  if (callbackTarget.origin !== new URL(RELAY_DEV_URL).origin) {
+    throw new Error(`The Slack stub redirected to ${callbackTarget.origin}, not to the Relay`);
+  }
   // Not followed further: the Relay then redirects to Kibana, which the host may not resolve.
-  const callback = await fetch(new URL(callbackUrl, authorizeUrl), { redirect: 'manual' });
+  const callback = await fetch(callbackTarget, { redirect: 'manual' });
   if (callback.status >= 400) {
     throw new Error(`The Relay's Slack callback answered ${callback.status}`);
   }
@@ -83,7 +93,7 @@ const bindChannel = async (kibana: JsonRequest, log: ToolingLog): Promise<void> 
   const channel = channels.find(({ displayName }) => displayName === SLACK_STUB_CHANNEL_NAME);
   if (!channel) {
     log.warning(
-      `The Slack stub has no #${SLACK_STUB_CHANNEL_NAME} channel; build the relay-dev image from a relay-service version whose stub ships one`
+      `The Slack stub has no #${SLACK_STUB_CHANNEL_NAME} channel; run: docker pull ${RELAY_DEV_IMAGE}`
     );
     return;
   }
@@ -93,27 +103,40 @@ const bindChannel = async (kibana: JsonRequest, log: ToolingLog): Promise<void> 
   log.success(`Bound #${SLACK_STUB_CHANNEL_NAME} to this Kibana`);
 };
 
+/** Disconnects the Slack stub workspace, and no other, so the Relay revokes the service account. */
+export const disconnectSlackStub = async (kibana: JsonRequest): Promise<boolean> => {
+  const { workspace } = await kibana<SlackAppStatus>(`${SLACK_APP_PATH}/status`);
+  if (workspace?.tenantKey !== SLACK_STUB_TENANT_KEY) return false;
+  await kibana(`${SLACK_APP_PATH}/disconnect`, {
+    method: 'POST',
+    body: { tenantKey: SLACK_STUB_TENANT_KEY },
+  });
+  return true;
+};
+
 /**
- * Connects the Relay dev container's Slack stub workspace and binds its #general channel. A real
- * Slack app, or a Kibana without a Relay, is left alone. Safe to re-run.
+ * Connects the Relay dev container's Slack stub workspace and binds its #general channel. With
+ * `freshRelay`, the container's in-memory install is gone, so a stored connection is reset first.
+ * Safe to re-run.
  */
-export const connectSlackStub = async (kibana: JsonRequest, log: ToolingLog): Promise<void> => {
+export const connectSlackStub = async (
+  kibana: JsonRequest,
+  log: ToolingLog,
+  { freshRelay }: { freshRelay: boolean }
+): Promise<void> => {
   const initial = await kibana<SlackAppStatus>(`${SLACK_APP_PATH}/status`);
   if (!initial.available) {
-    log.info(
-      'Slack is not available on this Kibana (no Relay configured); skipping the Slack setup'
-    );
+    log.info('Slack is not available on this Kibana; skipping the Slack setup');
     return;
   }
-  if (initial.status !== 'connected') {
+  const isConnected =
+    initial.status === 'connected' && !(freshRelay && (await disconnectSlackStub(kibana)));
+  if (!isConnected) {
     const { authorizeUrl } = await kibana<{ authorizeUrl: string }>(`${SLACK_APP_PATH}/connect`, {
       method: 'POST',
     });
     if (!isSlackStubUrl(authorizeUrl)) {
-      log.info(
-        'The Relay uses a real Slack app, not the stub; connect Slack in the Nightshift settings'
-      );
-      return;
+      throw new Error(`The Relay's authorize URL is not on the Slack stub: ${authorizeUrl}`);
     }
     await approveInstall(authorizeUrl);
     const installed = await waitForInstall(kibana);
@@ -129,14 +152,3 @@ export const connectSlackStub = async (kibana: JsonRequest, log: ToolingLog): Pr
   }
   await bindChannel(kibana, log);
 };
-
-/** Disconnects the Slack workspace so the Relay revokes the service account it holds. */
-export const disconnectSlack = async (kibana: JsonRequest): Promise<boolean> =>
-  kibana(`${SLACK_APP_PATH}/disconnect`, { method: 'POST' }).then(
-    () => true,
-    (error) => {
-      const status = getHttpStatus(error);
-      if (status !== undefined && status >= 400 && status < 500) return false;
-      throw error;
-    }
-  );

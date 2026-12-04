@@ -33,24 +33,36 @@ interface RelayDevOptions {
   kibanaPort: number;
 }
 
+const isLinux = process.platform === 'linux';
+
+/**
+ * On native Linux Docker, `host-gateway` is a bridge address that cannot reach the host's
+ * loopback, so the container shares the host network instead of forwarding ports.
+ */
+const getNetworkArgs = (): string[] =>
+  isLinux
+    ? ['--network', 'host', '-e', 'DEV_SLACK_STUB_HOST=127.0.0.1', '-e', 'DEV_HOST_FORWARD_PORTS=']
+    : [
+        '-p',
+        '127.0.0.1:3000:3000',
+        '-p',
+        '127.0.0.1:3100:3100',
+        '--add-host',
+        `${RELAY_DEV_HOST_NAME}:host-gateway`,
+      ];
+
 export const getRelayDevRunArgs = ({ uiam, kibanaPort }: RelayDevOptions): string[] => [
   'run',
-  // '--pull',
-  // 'always',
   '-d',
   '--rm',
   '--name',
   RELAY_DEV_CONTAINER_NAME,
-  '-p',
-  '3000:3000',
-  '-p',
-  '3100:3100',
+  ...getNetworkArgs(),
   '--label',
   `${UIAM_LABEL}=${uiam}`,
   '--label',
   `${KIBANA_PORT_LABEL}=${kibanaPort}`,
-  '-e',
-  `DEV_HOST_FORWARD_PORTS=${kibanaPort}`,
+  ...(isLinux ? [] : ['-e', `DEV_HOST_FORWARD_PORTS=${kibanaPort}`]),
   '-e',
   'RELAY_DEV_SLACK_STUB=true',
   '-e',
@@ -67,12 +79,14 @@ export const getRelayDevRunArgs = ({ uiam, kibanaPort }: RelayDevOptions): strin
   `RELAY_TLS_KEY_FILE=${CONTAINER_CERTS_DIR}/relay.key`,
   '-e',
   `RELAY_TLS_CA_FILE=${CONTAINER_CERTS_DIR}/ca.crt`,
-  '--add-host',
-  `${RELAY_DEV_HOST_NAME}:host-gateway`,
   ...(uiam
     ? [
         '-e',
-        `RELAY_UIAM_URL=${RELAY_DEV_UIAM_URL}`,
+        `RELAY_UIAM_URL=${
+          isLinux
+            ? RELAY_DEV_UIAM_URL.replace(RELAY_DEV_HOST_NAME, 'localhost')
+            : RELAY_DEV_UIAM_URL
+        }`,
         '-e',
         `DEV_TARGET_REF=project:${RELAY_UIAM_PROJECT_TYPE}:${RELAY_DEV_UIAM_PROJECT_ID}`,
         '-e',
@@ -132,14 +146,18 @@ const waitUntilAnswering = async (): Promise<void> => {
 };
 
 /** Starts the Relay dev container, or reuses the running one. */
-export const startRelayDev = async (log: ToolingLog, options: RelayDevOptions): Promise<void> => {
+export const startRelayDev = async (
+  log: ToolingLog,
+  options: RelayDevOptions
+): Promise<'started' | 'reused'> => {
   try {
     if (await isRunning()) {
       if (await runsWith(options)) {
+        await waitUntilAnswering();
         log.success(
           `The Relay (${RELAY_DEV_CONTAINER_NAME}) is already running on ${RELAY_DEV_URL}`
         );
-        return;
+        return 'reused';
       }
       log.info('Restarting the Relay: it runs with another UIAM or Kibana port setting');
       await execa('docker', ['stop', RELAY_DEV_CONTAINER_NAME]);
@@ -159,6 +177,7 @@ export const startRelayDev = async (log: ToolingLog, options: RelayDevOptions): 
   log.success(
     `The Relay is running on ${RELAY_DEV_URL}, with its Slack stub on ${RELAY_DEV_SLACK_STUB_URL}`
   );
+  return 'started';
 };
 
 /** Stops the Relay dev container, which `--rm` also deletes. */

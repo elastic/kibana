@@ -101,6 +101,12 @@ export const hasRelayConfig = (content: string): boolean => {
   );
 };
 
+/** Whether the managed block points Kibana at the Relay dev container. */
+export const blockManagesRelay = (content: string): boolean => {
+  const { block } = splitManagedBlock(content);
+  return block !== undefined && RELAY_URL_SETTING in readSettings(block);
+};
+
 export interface PlannedBlock {
   /** The file with the managed block written in place, or appended. */
   content: string;
