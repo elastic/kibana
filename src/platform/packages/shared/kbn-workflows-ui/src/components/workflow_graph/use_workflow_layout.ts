@@ -94,6 +94,19 @@ const computeLayoutKey = (transformed: TransformResult): string =>
     ...structureSignature(transformed.structure.items),
   ].join('\n');
 
+/**
+ * The engine records an `if:` guard as its own `if_<step>` execution. A completed guard with no
+ * execution of the step itself means the guard was false, and execution went on past the step.
+ */
+const isSkippedByGuard = (
+  stepExecutionMap: Record<string, WorkflowStepExecutionDto> | null,
+  label: string | undefined,
+  stepExecution: WorkflowStepExecutionDto | undefined
+): boolean =>
+  stepExecution === undefined &&
+  label !== undefined &&
+  stepExecutionMap?.[`if_${label}`]?.status === ExecutionStatus.COMPLETED;
+
 const HANDLE_SIDE_TO_POSITION: Record<HandleSide, Position> = {
   top: Position.Top,
   right: Position.Right,
@@ -507,6 +520,7 @@ export function useWorkflowLayout({
         data: {
           ...n.data,
           stepExecution: exec,
+          ...(isSkippedByGuard(stepExecutionMap, label, exec) ? { skippedByGuard: true } : {}),
           ...(n.type === 'foreachGroup'
             ? { hasBodySteps: (innerNodeCountByGroupId.get(n.id) ?? 0) > 0 }
             : {}),
@@ -654,14 +668,9 @@ export function useWorkflowLayout({
           (firedTrigger(nodeById.get(e.source))
             ? (syntheticTriggerExecution ?? undefined)
             : undefined);
-        // The engine records an `if:` guard as its own `if_<step>` execution. A completed guard with
-        // no execution of the step itself means the guard was false, and execution went on past it.
-        const guardedLabel = nodeLabel(nodeById.get(e.source));
-        const skippedByGuard =
-          sourceExec === undefined &&
-          guardedLabel !== undefined &&
-          stepExecutionMap?.[`if_${guardedLabel}`]?.status === ExecutionStatus.COMPLETED;
-        traversed = sourceExec?.status === ExecutionStatus.COMPLETED || skippedByGuard;
+        traversed =
+          sourceExec?.status === ExecutionStatus.COMPLETED ||
+          isSkippedByGuard(stepExecutionMap, nodeLabel(nodeById.get(e.source)), sourceExec);
       }
       let sourceHandle: string | undefined;
       if (isFailure) {

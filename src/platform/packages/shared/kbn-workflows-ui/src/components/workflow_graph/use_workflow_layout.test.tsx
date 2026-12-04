@@ -726,6 +726,37 @@ describe('useWorkflowLayout', () => {
       it('leaves the edge grey while the guard has not been evaluated', () => {
         expect(edgeAfterGuarded([stepExec('first', ExecutionStatus.COMPLETED)])).toBe(false);
       });
+
+      describe('the node itself', () => {
+        const skippedOf = (stepExecutions: WorkflowStepExecutionDto[]): unknown => {
+          const { result } = renderHook(() => useWorkflowLayout({ workflow, stepExecutions }));
+          return result.current.nodes.find((n) => n.id === 'guarded')?.data.skippedByGuard;
+        };
+
+        it('is marked as skipped when its guard was false', () => {
+          expect(
+            skippedOf([
+              stepExec('first', ExecutionStatus.COMPLETED),
+              stepExec('if_guarded', ExecutionStatus.COMPLETED),
+              stepExec('last', ExecutionStatus.COMPLETED),
+            ])
+          ).toBe(true);
+        });
+
+        it('is not marked when the step itself ran', () => {
+          expect(
+            skippedOf([
+              stepExec('if_guarded', ExecutionStatus.COMPLETED),
+              stepExec('guarded', ExecutionStatus.FAILED),
+            ])
+          ).toBeFalsy();
+        });
+
+        it('is not marked while the guard has not been evaluated, or with no run at all', () => {
+          expect(skippedOf([stepExec('first', ExecutionStatus.COMPLETED)])).toBeFalsy();
+          expect(skippedOf([])).toBeFalsy();
+        });
+      });
     });
 
     describe('a step that failed but continued', () => {

@@ -273,6 +273,17 @@ describe('WorkflowGraphNode', () => {
     expect(screen.getByRole('button')).not.toHaveAttribute('data-execution-status');
   });
 
+  it('hints that a step was skipped by its guard, with a tooltip, and no hint otherwise', () => {
+    renderNode({ skippedByGuard: true });
+    expect(screen.getByLabelText('Skipped: its condition was false')).toBeInTheDocument();
+    expect(screen.getByRole('button')).toHaveAttribute('data-skipped', 'true');
+    cleanup();
+
+    renderNode({});
+    expect(screen.queryByLabelText('Skipped: its condition was false')).not.toBeInTheDocument();
+    expect(screen.getByRole('button')).not.toHaveAttribute('data-skipped');
+  });
+
   it('reads the accessible name as "<type> step: <label>" without an execution', () => {
     renderNode({ label: 'Fetch Data', stepType: 'http' });
     expect(screen.getByRole('button', { name: 'http step: Fetch Data' })).toBeInTheDocument();
