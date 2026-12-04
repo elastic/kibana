@@ -47,6 +47,16 @@ export interface EdotBrowserOutage {
   failureStatusCodes?: readonly number[];
 }
 
+/**
+ * A time when the network is slower than usual for the visitor, like a CDN edge or a carrier with a
+ * bad hour: page loads and requests that happen during it take `networkFactor` times as long.
+ */
+export interface EdotBrowserNetworkSlowdown {
+  start: number;
+  end: number;
+  networkFactor: number;
+}
+
 export interface EdotBrowserRequest {
   method: string;
   /**
@@ -221,6 +231,12 @@ export type EdotBrowserSessionOptions = SessionAnchor & {
    * this source of its own so that the rest of the session stays as it is. None when unset.
    */
   frustrationRandom?: () => number;
+  /**
+   * Times when the network is slower for this visitor, applied at the time of every page load and
+   * request. A session that ends at `end` is planned twice when one may overlap it, to find where it
+   * starts first, drawing as many random numbers as it would once.
+   */
+  networkSlowdowns?: readonly EdotBrowserNetworkSlowdown[];
   random?: () => number;
 };
 
@@ -426,6 +442,7 @@ interface SessionContext {
   random: () => number;
   /** Mobile devices are slower at everything. */
   slowdown: number;
+  networkSlowdowns: readonly EdotBrowserNetworkSlowdown[];
   reportExceptions: boolean;
   reportResourceTimings: boolean;
   reportPageRoutes: boolean;
@@ -636,6 +653,17 @@ interface SentRequest {
   failed: boolean;
 }
 
+/** How much slower the network is at `time`, 1 when it is as usual. */
+const networkFactorAt = (
+  { networkSlowdowns }: Pick<SessionContext, 'networkSlowdowns'>,
+  time: number
+): number =>
+  networkSlowdowns.reduce(
+    (factor, { start, end, networkFactor }) =>
+      time >= start && time < end ? factor * networkFactor : factor,
+    1
+  );
+
 /**
  * A fetch/XHR span, its resource timing entry, which the instrumentation links to the span, and,
  * for some failures, an uncaught exception.
@@ -667,7 +695,11 @@ const sendRequest = (
   const url = toUrl(site, requestPath(request, random));
   const tailFactor = slowTail && random() < slowTail.rate ? slowTail.factor : 1;
   const duration = Math.min(
-    sample(health.httpLatency, random) * latencyFactor * tailFactor * slowdown,
+    sample(health.httpLatency, random) *
+      latencyFactor *
+      tailFactor *
+      slowdown *
+      networkFactorAt(ctx, time),
     latestEnd - time
   );
   const isNetworkError = random() < health.networkErrorRate;
@@ -742,9 +774,12 @@ const sendRequest = (
 
 /** Samples the timings of a full page load. */
 const planPageLoad = (
-  { site, health, random, slowdown }: SessionContext,
-  page: EdotBrowserPage
+  { site, health, random, slowdown: deviceSlowdown }: SessionContext,
+  page: EdotBrowserPage,
+  networkFactor = 1
 ): PageLoadPlan => {
+  // The device slows everything down, the network what is loaded through it
+  const slowdown = deviceSlowdown * networkFactor;
   // Document request
   const fetchStart = between(random, 1, 5);
   const documentTimings = resourceTimings(random, fetchStart, 0, 30_000, { newConnection: true });
@@ -811,7 +846,7 @@ const planPageLoad = (
     clsValue,
     // Layout shifts happen while the page renders
     largestShiftTime: clsValue > 0 ? between(random, fcp, Math.max(lcp, loadEventEnd)) : undefined,
-    inpValue: sample(health.inp, random) * slowdown,
+    inpValue: sample(health.inp, random) * deviceSlowdown,
   };
 };
 
@@ -1029,9 +1064,11 @@ const interactWithPage = (
     repeatedClickTimes.push(...burst.slice(1));
     events.push(...burst.map((time) => client.click({ ...target, pageX, pageY }).timestamp(time)));
     clicks.push({ time: clickTime, target, pageX, pageY, count: burst.length, dead });
+    // A slow response that arrives still worked: retrying would send the same request again, and
+    // the wait already shows as rage clicks.
     return {
       settledAt: Math.max(settledAt, burst[burst.length - 1]),
-      outcome: failed || thrown ? 'failed' : slow || dead ? 'nothing' : 'worked',
+      outcome: failed || thrown ? 'failed' : dead ? 'nothing' : 'worked',
     };
   };
 
@@ -1223,7 +1260,9 @@ export const planDocuments = (
     pageViews,
     dwell,
     hardNavigationRate,
-  }: { pageViews: number; dwell: Distribution; hardNavigationRate: number }
+  }: { pageViews: number; dwell: Distribution; hardNavigationRate: number },
+  /** Where time 0 is, to apply the network slowdowns when each page loads. */
+  origin?: number
 ): DocumentPlan[] => {
   const { site, random } = ctx;
   const documents: Array<Omit<DocumentPlan, 'hiddenAt'>> = [];
@@ -1246,7 +1285,11 @@ export const planDocuments = (
       current.pageViews.push(pageView(page, time));
     } else {
       const navigationType = current && random() < RELOAD_RATE ? 'reload' : 'navigate';
-      const load = planPageLoad(ctx, page);
+      const load = planPageLoad(
+        ctx,
+        page,
+        origin === undefined ? 1 : networkFactorAt(ctx, origin + time)
+      );
       documents.push({
         navigationType,
         load,
@@ -1350,6 +1393,7 @@ export const sessionWithDocuments = (
     reportPageRoutes = true,
     signIn,
     frustrationRandom,
+    networkSlowdowns = [],
     random = Math.random,
   } = options;
   if (site.pages.length === 0) {
@@ -1361,6 +1405,7 @@ export const sessionWithDocuments = (
     health,
     random,
     slowdown: client.isMobile ? MOBILE_SLOWDOWN : 1,
+    networkSlowdowns,
     reportExceptions,
     reportResourceTimings,
     reportPageRoutes,
@@ -1370,9 +1415,34 @@ export const sessionWithDocuments = (
       : 1,
     persistentHits: new Map(),
   };
-  const documents = planDocuments(ctx, { pageViews, dwell, hardNavigationRate });
-  const duration = documents.length ? documents[documents.length - 1].hiddenAt : 0;
-  const start = options.start !== undefined ? options.start : options.end - duration;
+  const planning = { pageViews, dwell, hardNavigationRate };
+  const durationOf = (plan: DocumentPlan[]) => (plan.length ? plan[plan.length - 1].hiddenAt : 0);
+  let documents: DocumentPlan[];
+  let start: number;
+  if (options.start !== undefined || networkSlowdowns.length === 0) {
+    documents = planDocuments(ctx, planning, options.start);
+    start = options.start !== undefined ? options.start : options.end - durationOf(documents);
+  } else {
+    // The session ends at `end`, so where it starts is only known once it is planned: plan it
+    // without the slowdowns, recording what it draws, and plan it again from where it starts
+    // only if a slowdown may reach it. Both plans draw the same numbers, one after the other.
+    const recorded: number[] = [];
+    const recording = () => {
+      const value = random();
+      recorded.push(value);
+      return value;
+    };
+    documents = planDocuments({ ...ctx, random: recording, networkSlowdowns: [] }, planning);
+    start = options.end - durationOf(documents);
+    if (networkSlowdowns.some((slowdown) => slowdown.start < options.end && slowdown.end > start)) {
+      let replayed = 0;
+      const replay = () => (replayed < recorded.length ? recorded[replayed++] : random());
+      documents = planDocuments({ ...ctx, random: replay }, planning, start);
+      // The page loads are slower, so the session starts a little earlier than it was planned from:
+      // seconds, against slowdowns of minutes
+      start = options.end - durationOf(documents);
+    }
+  }
 
   const signedIn: SessionContext | undefined = signIn && {
     ...ctx,
@@ -1414,6 +1484,7 @@ export const idleTab = ({
   intervalMs = IDLE_REQUEST_INTERVAL_MS,
   reportExceptions = true,
   reportResourceTimings = true,
+  networkSlowdowns = [],
   random = Math.random,
 }: {
   client: EdotBrowserClient;
@@ -1425,6 +1496,7 @@ export const idleTab = ({
   intervalMs?: number;
   reportExceptions?: boolean;
   reportResourceTimings?: boolean;
+  networkSlowdowns?: readonly EdotBrowserNetworkSlowdown[];
   random?: () => number;
 }): EdotBrowserEvent[] => {
   // Background requests are polls and prefetches, never what the user does
@@ -1440,6 +1512,7 @@ export const idleTab = ({
     health,
     random,
     slowdown: client.isMobile ? MOBILE_SLOWDOWN : 1,
+    networkSlowdowns,
     reportExceptions,
     reportResourceTimings,
     // The page the tab shows is not known

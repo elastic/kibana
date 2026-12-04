@@ -16,9 +16,11 @@ import type { MobileKpisState } from '../mobile_overview/use_mobile_kpis';
 import { MobileCrashFlyout } from './mobile_crash_flyout';
 import { MobileCrashGroupsTable } from './mobile_crash_groups_table';
 import { MobileCrashesTab } from './mobile_crashes_tab';
+import { useCrashGroupKind } from './use_crash_group_kind';
 import { useMobileCrashGroups, type MobileCrashGroupsState } from './use_mobile_crash_groups';
 
 jest.mock('../../../hooks/use_query_param');
+jest.mock('./use_crash_group_kind');
 jest.mock('./use_mobile_crash_groups');
 jest.mock('../mobile_overview/mobile_toolbar', () => ({
   MobileToolbar: jest.fn(({ onRefresh }: { onRefresh: () => void }) => (
@@ -47,6 +49,7 @@ const GROUP: MobileCrashGroup = {
   fingerprint: 'npe',
   type: 'java.lang.NullPointerException',
   message: null,
+  topFrame: null,
   users: 1,
   events: 1,
   sessions: 1,
@@ -56,6 +59,8 @@ const GROUP: MobileCrashGroup = {
 };
 
 const RELEASES = [{ key: '4.2.0', count: 3 }];
+const OS_NAMES = [{ key: 'Android', count: 3 }];
+const ENVIRONMENTS = ['production'];
 
 const KPIS_STATE: MobileKpisState = {
   kpis: undefined,
@@ -66,19 +71,32 @@ const KPIS_STATE: MobileKpisState = {
 };
 
 const setCrashGroup = jest.fn();
+const setKind = jest.fn();
 
 const mockCrashGroups = (state: Partial<MobileCrashGroupsState>) =>
   jest.mocked(useMobileCrashGroups).mockReturnValue({
-    response: { crashGroups: [GROUP], releases: RELEASES, isPartial: false },
-    lastResponse: { crashGroups: [GROUP], releases: RELEASES, isPartial: false },
+    response: {
+      crashGroups: [GROUP],
+      releases: RELEASES,
+      osNames: OS_NAMES,
+      environments: ENVIRONMENTS,
+      isPartial: false,
+    },
+    lastResponse: {
+      crashGroups: [GROUP],
+      releases: RELEASES,
+      osNames: OS_NAMES,
+      environments: ENVIRONMENTS,
+      isPartial: false,
+    },
     isLoading: false,
     error: undefined,
     refresh: jest.fn(),
     ...state,
   });
 
-const renderTab = () =>
-  render(<MobileCrashesTab serviceName="trailmap-android" kpisState={KPIS_STATE} />, {
+const renderTab = (kpisState: MobileKpisState = KPIS_STATE) =>
+  render(<MobileCrashesTab serviceName="trailmap-android" kpisState={kpisState} />, {
     wrapper: ({ children }) => (
       <I18nProvider>
         <EuiProvider>{children}</EuiProvider>
@@ -89,6 +107,7 @@ const renderTab = () =>
 beforeEach(() => {
   jest.clearAllMocks();
   jest.mocked(useQueryParam).mockReturnValue({ value: undefined, setValue: setCrashGroup });
+  jest.mocked(useCrashGroupKind).mockReturnValue({ kind: 'crashes', setKind });
   jest.mocked(useMobileFilters).mockReturnValue({ isFiltered: false });
   mockCrashGroups({});
 });
@@ -97,7 +116,7 @@ describe('MobileCrashesTab', () => {
   it("lists the application's crash groups, and opens one in the URL", () => {
     renderTab();
 
-    expect(useMobileCrashGroups).toHaveBeenCalledWith('trailmap-android');
+    expect(useMobileCrashGroups).toHaveBeenCalledWith('trailmap-android', 'crashes');
     expect(jest.mocked(MobileCrashGroupsTable).mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({ crashGroups: [GROUP], isLoading: false })
     );
@@ -105,7 +124,7 @@ describe('MobileCrashesTab', () => {
     expect(setCrashGroup).toHaveBeenCalledWith('npe');
   });
 
-  it('refreshes the crashes and the filter options together', () => {
+  it('refreshes the crashes and the page KPIs together', () => {
     const refresh = jest.fn();
     mockCrashGroups({ refresh });
     renderTab();
@@ -119,20 +138,43 @@ describe('MobileCrashesTab', () => {
     );
   });
 
-  it('picks among the releases that crashed, which its filter is on', () => {
+  it('picks among the releases, OS names and environments that crashed, sent late ones included', () => {
     renderTab();
 
     expect(jest.mocked(MobileToolbar).mock.calls.at(-1)?.[0]).toEqual(
-      expect.objectContaining({ releaseOptions: { buckets: RELEASES } })
+      expect.objectContaining({
+        releaseOptions: { buckets: RELEASES },
+        osOptions: { buckets: OS_NAMES },
+        environmentOptions: { environments: ENVIRONMENTS },
+      })
     );
   });
 
-  it("has no release options of its own until the crashes load, rather than the KPIs'", () => {
+  it("has no options of its own until the crashes load, rather than the KPIs'", () => {
     mockCrashGroups({ response: undefined, lastResponse: undefined, isLoading: true });
     renderTab();
 
     expect(jest.mocked(MobileToolbar).mock.calls.at(-1)?.[0]).toEqual(
-      expect.objectContaining({ releaseOptions: { buckets: undefined } })
+      expect.objectContaining({
+        releaseOptions: { buckets: undefined },
+        osOptions: { buckets: undefined },
+        environmentOptions: { environments: undefined },
+        isLoading: true,
+      })
+    );
+  });
+
+  it('stops the toolbar loading state when crashes fail while KPIs are still loading', () => {
+    mockCrashGroups({
+      response: undefined,
+      lastResponse: undefined,
+      isLoading: false,
+      error: new Error('boom'),
+    });
+    renderTab({ ...KPIS_STATE, isLoading: true });
+
+    expect(jest.mocked(MobileToolbar).mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({ isLoading: false })
     );
   });
 
@@ -153,19 +195,30 @@ describe('MobileCrashesTab', () => {
   });
 
   it("says when the user can't read every logs index", () => {
-    mockCrashGroups({ response: { crashGroups: [GROUP], releases: RELEASES, isPartial: true } });
+    mockCrashGroups({
+      response: {
+        crashGroups: [GROUP],
+        releases: RELEASES,
+        osNames: OS_NAMES,
+        environments: ENVIRONMENTS,
+        isPartial: true,
+      },
+    });
     renderTab();
 
     expect(screen.getByTestId('digitalExperienceMobileCrashesPartialAccess')).toBeInTheDocument();
   });
 
   it('says there are no crashes, rather than showing an empty table', () => {
-    mockCrashGroups({ response: { crashGroups: [], releases: [], isPartial: false } });
+    mockCrashGroups({
+      response: { crashGroups: [], releases: [], osNames: [], environments: [], isPartial: false },
+    });
     renderTab();
 
-    expect(screen.getByTestId('digitalExperienceMobileCrashesEmpty')).toHaveTextContent(
-      'A crash is sent when the app is opened again'
-    );
+    const empty = screen.getByTestId('digitalExperienceMobileCrashesEmpty');
+    expect(empty).toHaveTextContent('A crash is sent when the app is opened again');
+    // Widening the range can't show a crash sent that late.
+    expect(empty).toHaveTextContent('one sent more than 24 hours after it happened is not shown');
     expect(screen.queryByTestId('crashGroupsTable')).toBeNull();
   });
 
@@ -174,7 +227,9 @@ describe('MobileCrashesTab', () => {
       isFiltered: true,
       clearFiltersButton: <button type="button">Clear filters</button>,
     });
-    mockCrashGroups({ response: { crashGroups: [], releases: [], isPartial: false } });
+    mockCrashGroups({
+      response: { crashGroups: [], releases: [], osNames: [], environments: [], isPartial: false },
+    });
     renderTab();
 
     expect(screen.getByTestId('digitalExperienceMobileCrashesEmpty')).toHaveTextContent(
@@ -208,5 +263,76 @@ describe('MobileCrashesTab', () => {
     renderTab();
 
     expect(screen.queryByTestId('crashFlyout')).toBeNull();
+  });
+
+  it('switches to the ANRs and hangs from its toggle', () => {
+    renderTab();
+
+    expect(screen.getByTestId('digitalExperienceMobileCrashKindCrashes')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+    fireEvent.click(screen.getByTestId('digitalExperienceMobileCrashKindFreezes'));
+    expect(setKind).toHaveBeenCalledWith('freezes');
+  });
+
+  it('tracks a click on either side of the toggle as setting a filter', () => {
+    renderTab();
+
+    ['digitalExperienceMobileCrashKindCrashes', 'digitalExperienceMobileCrashKindFreezes'].forEach(
+      (testSubj) => {
+        const button = screen.getByTestId(testSubj);
+        expect(button).toHaveAttribute('data-ebt-action', 'setFilter');
+        expect(button).toHaveAttribute('data-ebt-element', 'mobileCrashKindToggle');
+      }
+    );
+  });
+
+  it("says ANRs and hangs may be missing when the user can't read every logs index", () => {
+    jest.mocked(useCrashGroupKind).mockReturnValue({ kind: 'freezes', setKind });
+    mockCrashGroups({
+      response: {
+        crashGroups: [GROUP],
+        releases: RELEASES,
+        osNames: OS_NAMES,
+        environments: ENVIRONMENTS,
+        isPartial: true,
+      },
+    });
+    renderTab();
+
+    const callout = screen.getByTestId('digitalExperienceMobileCrashesPartialAccess');
+    expect(callout).toHaveTextContent('ANRs and hangs may be missing');
+    expect(callout).not.toHaveTextContent(/crash/i);
+  });
+
+  it("groups the URL's freezes, in the table and the flyout", () => {
+    jest.mocked(useCrashGroupKind).mockReturnValue({ kind: 'freezes', setKind });
+    jest.mocked(useQueryParam).mockReturnValue({ value: 'npe', setValue: setCrashGroup });
+    renderTab();
+
+    expect(useMobileCrashGroups).toHaveBeenCalledWith('trailmap-android', 'freezes');
+    expect(jest.mocked(MobileCrashGroupsTable).mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({ kind: 'freezes' })
+    );
+    expect(jest.mocked(MobileCrashFlyout).mock.calls.at(-1)?.[0]).toEqual(
+      expect.objectContaining({ kind: 'freezes' })
+    );
+    expect(screen.getByTestId('digitalExperienceMobileCrashKindFreezes')).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    );
+  });
+
+  it('says there are no ANRs or hangs, rather than no crashes', () => {
+    jest.mocked(useCrashGroupKind).mockReturnValue({ kind: 'freezes', setKind });
+    mockCrashGroups({
+      response: { crashGroups: [], releases: [], osNames: [], environments: [], isPartial: false },
+    });
+    renderTab();
+
+    expect(screen.getByTestId('digitalExperienceMobileCrashesEmpty')).toHaveTextContent(
+      'No ANRs or hangs'
+    );
   });
 });

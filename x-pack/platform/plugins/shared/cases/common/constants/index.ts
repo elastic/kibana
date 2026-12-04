@@ -6,6 +6,7 @@
  */
 
 import type { CasesFeaturesAllRequired } from '../ui/types';
+import { OBSERVABLE_TYPES_BUILTIN } from './observables';
 
 export * from './owners';
 export * from './files';
@@ -502,11 +503,29 @@ export const MAX_OBSERVABLE_TYPE_KEY_LENGTH = 36;
 /** v4 UUID — 8-4-4-4-12 hex + 4 hyphens */
 export const OBSERVABLE_ID_MAX_LENGTH = 36;
 
+export const MAX_OBSERVABLE_VALUE_LENGTH = 1024;
+
+export const MAX_OBSERVABLE_DESCRIPTION_LENGTH = 2048;
+
 export const MIN_BULK_DELETE_OBSERVABLE_IDS = 1;
 
 export const MAX_OBSERVABLE_TYPE_LABEL_LENGTH = 50;
 
 export const MAX_CUSTOM_OBSERVABLE_TYPES = 10;
+
+/** One settings entry for each built-in type and each custom type. */
+export const MAX_OBSERVABLE_TYPE_SETTINGS =
+  MAX_CUSTOM_OBSERVABLE_TYPES + OBSERVABLE_TYPES_BUILTIN.length;
+
+export const MAX_OBSERVABLE_TYPE_PATHS = 50;
+
+export const MAX_OBSERVABLE_TYPE_PATH_LENGTH = 256;
+
+export const MAX_OBSERVABLE_TYPE_VALUE_PATTERN_LENGTH = 256;
+
+export const MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES = 50;
+
+export const MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH = 256;
 
 /**
  * EBT events
