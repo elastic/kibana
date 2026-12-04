@@ -1,0 +1,92 @@
+{
+  "summary": "Nightshift's detection engine gained signal baselines, event identity handling, rule run budgets, and clearer health, while source onboarding, knowledge purge, online judges, and investigation rendering also changed. Shared Agent Builder memory and Actions connector rules put investigation answers and local HTTP connector use at risk, so the plan prioritizes those paths plus three UI-only scenarios. Housekeeping deleted 0 old nightshift-e2e branches.",
+  "items": [
+    {
+      "kind": "journey",
+      "issue": 2408,
+      "reason": "The judge registration refactor in #308401 and new knowledge and tool-call scoring in #308216 and #308435 make the live scoring switches worth checking."
+    },
+    {
+      "kind": "journey",
+      "issue": 2405,
+      "reason": "Moving online and offline judges into a shared package in #308401 warrants checking that only the intended judges appear on a Tech Preview project."
+    },
+    {
+      "kind": "journey",
+      "issue": 2318,
+      "reason": "Knowledge purge now runs as a background task with resumable UI status in #309217, directly changing this journey."
+    },
+    {
+      "kind": "journey",
+      "issue": 2338,
+      "reason": "Event identity and episode handling changed in #309231, while #309186 compares signals with their normal baseline, so event status and timeline need review."
+    },
+    {
+      "kind": "journey",
+      "issue": 2339,
+      "reason": "Detection evidence and case presentation changed in #308685 and #309186, making the event-to-signal evidence path a high-value check."
+    },
+    {
+      "kind": "journey",
+      "issue": 2340,
+      "reason": "Rule reconciliation now enforces a per-space run budget in #309052 and reads rules in the account's space in #309084, affecting rule status and management."
+    },
+    {
+      "kind": "journey",
+      "issue": 2336,
+      "reason": "Source creation now explains rejected TS queries in #309105 and cleanup retries an already-running task in #309302, both exercised by source management."
+    },
+    {
+      "kind": "journey",
+      "issue": 2335,
+      "reason": "Onboarding suggestions refresh after source changes in #306696 and unsampleable sources are excluded in #307173, changing first-time detection setup."
+    },
+    {
+      "kind": "journey",
+      "issue": 2341,
+      "reason": "Refused detection ticks now get visible run summaries in #309053, and #309302 changes cleanup when a source disappears mid-run."
+    },
+    {
+      "kind": "journey",
+      "issue": 2296,
+      "reason": "Knowledge influence scoring in #308216 and saved-memory recall in #309257 make learned knowledge and its subsequent use worth inspecting."
+    },
+    {
+      "kind": "journey",
+      "issue": 2325,
+      "reason": "Investigation context moved from the first message to an attachment in #307919, so global instructions should be checked in a real investigation."
+    },
+    {
+      "kind": "journey",
+      "issue": 2323,
+      "reason": "Actions now blocks connectors with outbound actions off in #308598 and tightens redirects in #307825 and #309159; a local HTTP mock can verify the allowed path."
+    },
+    {
+      "kind": "journey",
+      "issue": 2312,
+      "reason": "The homepage onboarding and new-investigation states changed in #307887 and #307912, and investigation prose gained local-time rendering in #307929."
+    },
+    {
+      "kind": "ux",
+      "issue": 2570,
+      "reason": "Agent Builder recall can now search saved memories in #309257, while #307919 and #307929 change the context and time rendering of investigation answers."
+    },
+    {
+      "kind": "ux",
+      "issue": 2569,
+      "reason": "Detection baseline, event identity, and run health changed in #309186, #309231, and #309053, making the service-status discovery flow informative."
+    },
+    {
+      "kind": "ux",
+      "issue": 2567,
+      "reason": "Investigation start and failure handling changed in #308593, and the first answer's context moved to an attachment in #307919, so an alert launch needs an end-to-end UI check."
+    }
+  ],
+  "skipped": [
+    "#2406, #2349-#2354, #2356-#2358, #2360, #2362 and #2309 require a real Slack workspace or connector that the sandbox does not have.",
+    "#2407 requires a recovery report and dashboard refresh over several hours, beyond one short QA session.",
+    "#2294, #2297 and UX #2566 require a second ECH or serverless cluster, which is unavailable in this sandbox.",
+    "UX #2568 starts from a real Slack notification, which cannot be delivered or read here.",
+    "#2324 requires a fine-grained GitHub PAT that this credential-free sandbox does not provide."
+  ]
+}
