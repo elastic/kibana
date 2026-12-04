@@ -203,9 +203,9 @@ Each publish typically produces six CDN objects (when both ELSER and Jina are bu
 |--------|---------|----------------------|
 | `security-labs-encrypted-{YYYY.MM.DD-HHMMSS}.zip` | ELSER installs on Kibana releases that read encrypted artifacts (9.6+ and serverless) | Long-term artifact |
 | `security-labs-encrypted-{YYYY.MM.DD-HHMMSS}--.jina-embeddings-v5-text-small.zip` | Jina installs on the same releases | Long-term artifact |
-| `security-labs-{YYYY.MM.DD-HHMMSS}.zip` | ELSER installs on timestamp-aware releases without encrypted support: 9.6.0, since [#309002](https://github.com/elastic/kibana/pull/309002) ships in 9.6.1 | 9.6.1 is released (9.6.0 then stops getting content updates) |
+| `security-labs-{YYYY.MM.DD-HHMMSS}.zip` | ELSER installs on timestamp-aware releases without encrypted support: 9.6.0, since [#309002](https://github.com/elastic/kibana/pull/309002) ships in 9.6.1 | 9.6.1 is released (9.6.0 ELSER then falls back to the date-only `security-labs-{YYYY.MM.DD}.zip` alias, and 9.6.0 Jina stops getting content updates) |
 | `security-labs-{YYYY.MM.DD-HHMMSS}--.jina-embeddings-v5-text-small.zip` | Jina installs on the same releases | Same as above |
-| `security-labs-{YYYY.MM.DD}.zip` | 9.3, and 9.4/9.5 patches without encrypted support. Same bytes as the timestamped plaintext ELSER artifact | 9.3–9.5 are out of support |
+| `security-labs-{YYYY.MM.DD}.zip` | 9.3, 9.4/9.5 patches without encrypted support, and 9.6.0 ELSER once the timestamped plaintext artifacts stop. Same bytes as the timestamped plaintext ELSER artifact | 9.3–9.5 are out of support |
 | `security-labs-encrypted-{YYYY.MM.DD}.zip` | 9.4/9.5 patches with encrypted support, which still only parse date-only names. Same bytes as the timestamped encrypted ELSER artifact | 9.4 and 9.5 are out of support |
 
 Never delete published objects. Kibana installs the newest artifact it can read, so dropping a variant only stops content updates for the releases that read it. Their existing installs keep working, and new installs get the last version published for them.
