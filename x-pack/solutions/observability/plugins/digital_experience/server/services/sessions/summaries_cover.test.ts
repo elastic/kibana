@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { SESSIONS_LOOKBACK_DAYS } from '../../../common/sessions';
 import {
   crossingEdgesCondition,
   summariesCover,
@@ -18,7 +19,11 @@ const DAY = 24 * HOUR;
 const NOW = Date.UTC(2026, 10, 20, 12);
 
 /** Summaries that stop at `until`, lagging past `lagThresholdMs` (five minutes by default). */
-const reach = (until: number, lagThresholdMs = 5 * MINUTE) => ({ until, lagThresholdMs });
+const reach = (
+  until: number,
+  lagThresholdMs = 5 * MINUTE,
+  retainedDays = SESSIONS_LOOKBACK_DAYS
+) => ({ until, lagThresholdMs, retainedDays });
 const SUMMARIZED = reach(NOW - 2 * MINUTE);
 const upToNow = (length: number) => [NOW - length, NOW] as const;
 
@@ -56,6 +61,16 @@ describe('summariesCoverPeriod', () => {
   it('covers a range that starts within the 30 days the summaries are kept', () => {
     expect(summariesCoverPeriod(...upToNow(30 * DAY), SUMMARIZED, NOW)).toBe(true);
     expect(summariesCoverPeriod(...upToNow(31 * DAY), SUMMARIZED, NOW)).toBe(false);
+  });
+
+  // Retention below the lookback drops the older weeks, which readers take from the events.
+  it('covers only what a shorter retention period keeps', () => {
+    const kept = reach(NOW - 2 * MINUTE, 5 * MINUTE, 7);
+
+    expect(summariesCoverPeriod(...upToNow(7 * DAY), kept, NOW)).toBe(true);
+    expect(summariesCoverPeriod(...upToNow(8 * DAY), kept, NOW)).toBe(false);
+    // Without it the same range reads the summaries, which no longer hold all of it.
+    expect(summariesCoverPeriod(...upToNow(8 * DAY), SUMMARIZED, NOW)).toBe(true);
   });
 
   it('does not cover anything without summaries', () => {

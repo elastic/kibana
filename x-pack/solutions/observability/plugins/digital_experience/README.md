@@ -904,10 +904,12 @@ task's checkpoint and lag threshold from `getSummariesReach`):
 
 - The range must be at least 6 hours long (`MIN_SUMMARIES_RANGE_MS`), past or up to now. Shorter
   ones almost always fail the bound below, and their events are cheap to read.
-- It must start within the 30 days the summaries are kept. The KPIs compare it with the period
-  before (`summariesCover`), which must start within them too, so the last 15 days is the longest
-  range they answer; the panels below have no previous period (`summariesCoverPeriod`), so up to
-  the last 30 days.
+- It must start within the days the summaries are kept (`retainedDays`): the 30-day lookback, or
+  the shorter period retention keeps them for, which the task records as it runs so that readers
+  take the rest from the events rather than reading weeks that have been dropped. The KPIs compare
+  the range with the period before (`summariesCover`), which must start within them too, so with
+  the lookback the last 15 days is the longest range they answer; the panels below have no previous
+  period (`summariesCoverPeriod`), so up to the last 30 days.
 - A range they don't reach the end of, such as one up to now, reads them only when 1% of it is at
   least the lag threshold (`sessionsLagThresholdSeconds`, five minutes with the default schedule),
   and only while they reach within that 1% of its end, so that refreshing it doesn't switch it

@@ -236,6 +236,7 @@ describe('runSessionsTask', () => {
           apiKeyInvalid: false,
           failedApiKeyId: null,
           lastRetentionAt: caughtUpState.lastRetentionAt,
+          retentionDays: 30,
         },
       });
     });
@@ -347,6 +348,29 @@ describe('runSessionsTask', () => {
       );
     });
 
+    // Readers bound what they ask the summaries for by it, however the run went.
+    it('records how long the summaries are kept, so readers know how far they reach', async () => {
+      const { state } = await run({ ...caughtUpState, lastRetentionAt: undefined });
+
+      expect(state.retentionDays).toBe(RETENTION_ON.periodDays);
+    });
+
+    it('records that nothing is deleted for age while retention is off', async () => {
+      const { state } = await run(caughtUpState, {
+        retention: { enabled: false, periodDays: 90 },
+      });
+
+      expect(state.retentionDays).toBeNull();
+    });
+
+    it('records it even when the run failed, as the policy stands either way', async () => {
+      jest.mocked(summarizeSessions).mockRejectedValue(new Error('cluster_block_exception'));
+
+      const { state } = await run(caughtUpState);
+
+      expect(state.retentionDays).toBe(RETENTION_ON.periodDays);
+    });
+
     it('runs at most hourly', async () => {
       const { state } = await run({ ...caughtUpState, lastRetentionAt: minutesAgo(59) });
 
@@ -403,6 +427,7 @@ describe('runSessionsTask', () => {
           lastError: { message: 'esql timed out', at: AT },
           apiKeyInvalid: false,
           failedApiKeyId: null,
+          retentionDays: 30,
         },
       });
       expect(logger.warn).toHaveBeenCalledWith(
@@ -657,7 +682,11 @@ describe('registerSessionsTask', () => {
     const core = coreMock.createSetup();
     const logger = loggingSystemMock.createLogger();
     const taskManager = taskManagerMock.createSetup();
-    const getSettings = jest.fn().mockResolvedValue({ frequency: '1m', concurrency: 2 });
+    const getSettings = jest.fn().mockResolvedValue({
+      frequency: '1m',
+      concurrency: 2,
+      retention: { enabled: false, periodDays: 30 },
+    });
     registerSessionsTask({
       platform,
       core,
@@ -775,7 +804,11 @@ describe('registerSessionsTask', () => {
         .run();
 
     expect(await runner()).not.toHaveProperty('schedule');
-    getSettings.mockResolvedValue({ frequency: '5m', concurrency: 4 });
+    getSettings.mockResolvedValue({
+      frequency: '5m',
+      concurrency: 4,
+      retention: { enabled: false, periodDays: 30 },
+    });
     const result = await runner();
 
     expect(getSettings).toHaveBeenCalledTimes(2);

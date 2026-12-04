@@ -78,6 +78,11 @@ const stateSchemaV1 = schema.object({
   failedApiKeyId: schema.maybe(schema.nullable(schema.string())),
   /** When the expired summaries were last deleted, whether or not that worked. */
   lastRetentionAt: schema.maybe(schema.nullable(schema.string())),
+  /**
+   * How many days of summaries the run keeps, or `null` while nothing is deleted for age. Readers
+   * bound the range the summaries can answer by it, as a shorter one leaves the rest to the events.
+   */
+  retentionDays: schema.maybe(schema.nullable(schema.number())),
 });
 
 /** The state of a platform's task that rebuilds its recent sessions, as the mobile one does. */
@@ -374,6 +379,16 @@ export const runSessionsTask = async ({
       },
     };
   }
+
+  // What readers can ask the summaries for follows the policy, not the last deletion: a period
+  // just shortened leaves them the events until the weeks it expired are dropped.
+  outcome = {
+    ...outcome,
+    state: {
+      ...outcome.state,
+      retentionDays: retention.enabled ? retention.periodDays : null,
+    },
+  };
 
   // Retention runs on the state the summaries already reached, in its own try: a failure here
   // must never reset the checkpoint, or every later run would restart the backfill from the
