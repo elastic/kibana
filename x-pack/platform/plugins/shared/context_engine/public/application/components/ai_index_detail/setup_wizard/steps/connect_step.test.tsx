@@ -77,11 +77,13 @@ describe('connectStep content', () => {
     expect(connectStep.texts.description).not.toMatch(/Claude Code|Cursor|Codex/);
   });
 
-  it('offers Continue, not Skip, before the first memory', () => {
+  it('offers Skip, not Continue, before the first memory', () => {
     const { layout } = renderStep();
 
     expect(screen.queryByTestId('contextOnboardingMemoryReceived')).not.toBeInTheDocument();
-    expectContinueOnly(layout);
+    expect(screen.queryByTestId('contextSetupWizardContinue')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('contextSetupWizardSkip'));
+    expect(layout.onContinue).toHaveBeenCalledWith(undefined);
   });
 
   it('shows the success message and keeps the prompt once the step is done', () => {
@@ -94,7 +96,7 @@ describe('connectStep content', () => {
     expectContinueOnly(layout);
   });
 
-  it('offers Continue with memory off, and leaves out the memory setup step', () => {
+  it('offers Continue with memory off, as no memory can show the agent is connected', () => {
     useMemoryEnabled.mockReturnValue(false);
     const { layout } = renderStep();
 

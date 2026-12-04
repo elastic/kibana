@@ -1770,7 +1770,7 @@ describe('AiIndexDetailPage', () => {
       await waitForAiIndexDetailLoaded();
 
       expectOnlySetupOnOverview();
-      expect(screen.getByTestId('contextOnboardingMemoryReceived')).toBeInTheDocument();
+      expect(screen.getByTestId('contextOnboardingAgentConnectedBadge')).toBeInTheDocument();
     });
 
     it('shows the AI index created callout above the onboarding panel', async () => {
@@ -1934,13 +1934,15 @@ describe('AiIndexDetailPage', () => {
         expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).toHaveTextContent(
           'ask the user for one thing about this project'
         );
-        expect(screen.queryByTestId('contextOnboardingMemoryReceived')).not.toBeInTheDocument();
+        expect(
+          screen.queryByTestId('contextOnboardingAgentConnectedBadge')
+        ).not.toBeInTheDocument();
         expect(
           screen.queryByTestId('contextAiIndexDetailNotConnectedBadge')
         ).not.toBeInTheDocument();
       });
 
-      it('keeps the connect panel and the prompt with a memory, and shows the success message', async () => {
+      it('keeps the connect panel and the prompt with a memory, and shows the connected badge', async () => {
         const services = createServices();
         services.http.get.mockResolvedValue(aiIndex);
 
@@ -1950,9 +1952,8 @@ describe('AiIndexDetailPage', () => {
 
         expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
         expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).toBeInTheDocument();
-        expect(screen.getByTestId('contextOnboardingMemoryReceived')).toHaveTextContent(
-          'We received your first memory'
-        );
+        expect(screen.getByTestId('contextOnboardingAgentConnectedBadge')).toBeInTheDocument();
+        expect(screen.queryByTestId('contextOnboardingMemoryReceived')).not.toBeInTheDocument();
         expect(screen.getByTestId('contextOverviewStatCards')).toBeInTheDocument();
       });
 
@@ -1969,7 +1970,9 @@ describe('AiIndexDetailPage', () => {
         expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).not.toHaveTextContent(
           'ask the user for one thing about this project'
         );
-        expect(screen.queryByTestId('contextOnboardingMemoryReceived')).not.toBeInTheDocument();
+        expect(
+          screen.queryByTestId('contextOnboardingAgentConnectedBadge')
+        ).not.toBeInTheDocument();
       });
 
       it('shows the connect panel and the lower Overview while the memory check loads', async () => {
@@ -2018,7 +2021,9 @@ describe('AiIndexDetailPage', () => {
         await waitForAiIndexDetailLoaded();
 
         expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
-        expect(screen.queryByTestId('contextOnboardingMemoryReceived')).not.toBeInTheDocument();
+        expect(
+          screen.queryByTestId('contextOnboardingAgentConnectedBadge')
+        ).not.toBeInTheDocument();
       });
 
       it('shows no connect panel for a managed AI index', async () => {

@@ -73,40 +73,41 @@ describe('describeStep', () => {
     expect(screen.queryByRole('textbox', { name: /name/i })).not.toBeInTheDocument();
   });
 
-  it('Continue works while the description is empty, saves nothing and shows no message', () => {
+  it('Skip works while the description is empty, saves nothing and shows no message', () => {
     const { onContinue } = renderStep();
 
     expect(screen.queryByText('Enter a description.')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+    fireEvent.click(screen.getByTestId('contextSetupWizardSkip'));
 
     expect(onContinue).toHaveBeenCalledWith(undefined);
   });
 
-  it('Continue saves nothing again when the typed text is removed', () => {
+  it('Skip comes back when the typed text is removed, and saves nothing', () => {
     const { onContinue } = renderStep();
 
     typeDescription('Checkout failures.');
     typeDescription('');
-    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+    fireEvent.click(screen.getByTestId('contextSetupWizardSkip'));
 
     expect(onContinue).toHaveBeenCalledWith(undefined);
   });
 
   it.each([
-    ['an empty description', '', 'Finish setup', setupWizardAction.FINISH],
+    ['an empty description', '', 'Skip', 'Skip and finish', setupWizardAction.SKIP_AND_FINISH],
     [
       'a typed description',
       'Checkout failures.',
+      'Continue',
       'Finish setup',
       setupWizardAction.SAVE_AND_FINISH,
     ],
-  ])('on the last step with %s, the button finishes setup', (_label, value, text, action) => {
+  ])('on the last step with %s, the button finishes setup', (_label, value, kind, text, action) => {
     renderStep({ isLastStep: true });
 
     typeDescription(value);
 
-    expect(screen.getByTestId('contextSetupWizardContinue')).toHaveTextContent(text);
-    expect(screen.getByTestId('contextSetupWizardContinue')).toHaveAttribute(
+    expect(screen.getByTestId(`contextSetupWizard${kind}`)).toHaveTextContent(text);
+    expect(screen.getByTestId(`contextSetupWizard${kind}`)).toHaveAttribute(
       'data-ebt-action',
       action
     );

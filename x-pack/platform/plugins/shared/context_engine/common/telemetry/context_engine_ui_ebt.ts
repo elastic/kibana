@@ -70,9 +70,11 @@ const ebtAction = {
   setupWizard: {
     CONTINUE: 'setup_wizard_continue',
     SAVE_AND_CONTINUE: 'setup_wizard_save_and_continue',
+    SKIP: 'setup_wizard_skip',
     BACK: 'setup_wizard_back',
     FINISH: 'setup_wizard_finish',
     SAVE_AND_FINISH: 'setup_wizard_save_and_finish',
+    SKIP_AND_FINISH: 'setup_wizard_skip_and_finish',
     EXIT: 'setup_wizard_exit',
     GO_TO_STEP: 'setup_wizard_go_to_step',
     OPEN_SETTINGS: 'setup_wizard_open_settings',

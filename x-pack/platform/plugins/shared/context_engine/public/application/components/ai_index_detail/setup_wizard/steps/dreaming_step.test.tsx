@@ -126,7 +126,7 @@ describe('dreamingStep', () => {
     expect(dreamingStep.isDone({ ...progress, dreaming: { enabled: true } })).toBe(true);
   });
 
-  it('opens with no template picked, and Continue moves on without saving', () => {
+  it('opens with no template picked, and Skip moves on without saving', () => {
     const { onContinue } = renderStep();
 
     expect(screen.getByTestId('contextDreamingTemplateOption-customer_support')).toHaveAttribute(
@@ -134,10 +134,11 @@ describe('dreamingStep', () => {
       'false'
     );
     expect(screen.queryByTestId('contextDreamingConfigFacts')).not.toBeInTheDocument();
-    const continueButton = screen.getByTestId('contextSetupWizardContinue');
-    expect(continueButton).toHaveAttribute('data-ebt-action', setupWizardAction.CONTINUE);
+    const skipButton = screen.getByTestId('contextSetupWizardSkip');
+    expect(skipButton).toHaveTextContent('Skip');
+    expect(skipButton).toHaveAttribute('data-ebt-action', setupWizardAction.SKIP);
 
-    fireEvent.click(continueButton);
+    fireEvent.click(skipButton);
 
     expect(onContinue).toHaveBeenCalledWith(undefined);
   });
@@ -169,7 +170,7 @@ describe('dreamingStep', () => {
     expect(screen.getByTestId('contextDreamingConfigEntitiesSwitch')).not.toBeChecked();
   });
 
-  it('shows a hint when dreaming would learn nothing, and Continue moves on without saving', () => {
+  it('shows a hint when dreaming would learn nothing, and Skip moves on without saving', () => {
     const { onContinue } = renderStep();
 
     pickTemplate('legal_assistant');
@@ -178,7 +179,7 @@ describe('dreamingStep', () => {
     expect(screen.getByTestId('contextSetupWizardDreamingLearnsNothing')).toHaveTextContent(
       'Add a fact type, or turn on entities and add an entity type'
     );
-    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+    fireEvent.click(screen.getByTestId('contextSetupWizardSkip'));
 
     expect(onContinue).toHaveBeenCalledWith(undefined);
   });
@@ -189,11 +190,11 @@ describe('dreamingStep', () => {
     pickTemplate('custom');
 
     expect(screen.queryByTestId(/^contextDreamingConfigFact-/)).not.toBeInTheDocument();
-    expect(screen.getByTestId('contextSetupWizardContinue')).toBeEnabled();
+    expect(screen.getByTestId('contextSetupWizardSkip')).toBeEnabled();
 
     fireEvent.click(screen.getByTestId('contextDreamingConfigEntitiesSwitch'));
 
-    expect(screen.getByTestId('contextSetupWizardContinue')).toBeEnabled();
+    expect(screen.getByTestId('contextSetupWizardSkip')).toBeEnabled();
     expect(screen.getByTestId('contextSetupWizardDreamingLearnsNothing')).toHaveTextContent(
       'add an entity type'
     );
@@ -265,7 +266,7 @@ describe('dreamingStep', () => {
     const { onContinue } = renderStep();
 
     expect(screen.getByTestId('contextDreamingTemplatesError')).toHaveTextContent('Boom');
-    expect(screen.getByTestId('contextSetupWizardContinue')).toBeEnabled();
+    expect(screen.getByTestId('contextSetupWizardSkip')).toBeEnabled();
 
     pickTemplate('custom');
     fireEvent.click(screen.getByTestId('contextDreamingConfigFacts-add'));

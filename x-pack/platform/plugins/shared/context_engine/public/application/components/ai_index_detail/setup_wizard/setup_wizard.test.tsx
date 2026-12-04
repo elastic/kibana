@@ -180,43 +180,49 @@ describe('SetupWizard', () => {
     expect(onStepChange).toHaveBeenCalledWith('c');
   });
 
-  it('Continue opens the next step', () => {
-    const { onStepChange, onClose } = renderWizard();
+  it.each([
+    ['Skip on a step that is not done', [], 'Skip'],
+    ['Continue on a done step', ['a'], 'Continue'],
+  ])('%s opens the next step', (_label, doneStepIds, kind) => {
+    const { onStepChange, onClose } = renderWizard({ doneStepIds });
 
-    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+    fireEvent.click(screen.getByTestId(`contextSetupWizard${kind}`));
 
     expect(screen.getByTestId('contextSetupWizardPanel-b')).toBeInTheDocument();
     expect(onStepChange).toHaveBeenCalledWith('b');
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it('Continue opens the next step even if it is done', () => {
+  it('Skip opens the next step even if it is done', () => {
     const { onStepChange } = renderWizard({ doneStepIds: ['b'] });
 
-    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+    fireEvent.click(screen.getByTestId('contextSetupWizardSkip'));
 
     expect(onStepChange).toHaveBeenCalledWith('b');
   });
 
-  it('Continue on the last step finishes setup', () => {
-    const { onClose, onStepChange, services } = renderWizard({ initialStepId: 'c' });
+  it.each([
+    ['not done', [], 'Skip', 'Skip and finish'],
+    ['done', ['c'], 'Continue', 'Finish setup'],
+  ])('the button on the last step %s finishes setup', (_label, doneStepIds, kind, text) => {
+    const { onClose, onStepChange, services } = renderWizard({ initialStepId: 'c', doneStepIds });
 
-    expect(screen.getByTestId('contextSetupWizardContinue')).toHaveTextContent('Finish setup');
+    expect(screen.getByTestId(`contextSetupWizard${kind}`)).toHaveTextContent(text);
 
-    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+    fireEvent.click(screen.getByTestId(`contextSetupWizard${kind}`));
 
     expect(onClose).toHaveBeenCalled();
     expect(onStepChange).not.toHaveBeenCalled();
     expect(services.notifications.toasts.addSuccess).toHaveBeenCalledWith(finishedToast);
   });
 
-  it('Continue without changes opens the next step and saves nothing', () => {
+  it('Skip opens the next step and saves nothing', () => {
     const { onSaved, onStepChange } = renderWizard({
       steps: [untouchedStep, ...steps],
       initialStepId: 'untouched',
     });
 
-    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+    fireEvent.click(screen.getByTestId('contextSetupWizardSkip'));
 
     expect(onStepChange).toHaveBeenCalledWith('a');
     expect(mockSave).not.toHaveBeenCalled();
@@ -362,7 +368,7 @@ describe('SetupWizard', () => {
 
     act(() => reportBusy(true));
 
-    expect(screen.getByTestId('contextSetupWizardContinue')).toBeDisabled();
+    expect(screen.getByTestId('contextSetupWizardSkip')).toBeDisabled();
     expect(screen.getByTestId('contextSetupWizardBack')).toBeDisabled();
     expect(screen.getByTestId('contextSetupWizardExit')).toBeDisabled();
     expect(screen.getByTestId('contextSetupWizardStep-busy')).toHaveAttribute(
@@ -396,10 +402,10 @@ describe('SetupWizard', () => {
       expect(document.body).toHaveFocus();
     });
 
-    it('moves focus to the new step heading after Continue', () => {
+    it('moves focus to the new step heading after Skip', () => {
       renderWizard();
 
-      fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+      fireEvent.click(screen.getByTestId('contextSetupWizardSkip'));
 
       expect(screen.getByRole('heading', { name: 'Title b' })).toHaveFocus();
     });

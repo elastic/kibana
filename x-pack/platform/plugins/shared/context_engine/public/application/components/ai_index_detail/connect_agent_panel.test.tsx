@@ -135,18 +135,19 @@ describe('ConnectAgentPanel', () => {
     );
   });
 
-  it('shows no success message without a memory', () => {
+  it('shows no connected badge without a memory', () => {
     renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} />);
 
-    expect(screen.queryByTestId('contextOnboardingMemoryReceived')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('contextOnboardingAgentConnectedBadge')).not.toBeInTheDocument();
   });
 
-  it('shows the success message with a memory and keeps the prompt', () => {
+  it('shows a connected badge, not the success message, with a memory and keeps the prompt', () => {
     renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory />);
 
-    expect(screen.getByTestId('contextOnboardingMemoryReceived')).toHaveTextContent(
-      'We received your first memory'
+    expect(screen.getByTestId('contextOnboardingAgentConnectedBadge')).toHaveTextContent(
+      'Connected'
     );
+    expect(screen.queryByTestId('contextOnboardingMemoryReceived')).not.toBeInTheDocument();
     expect(screen.getByTestId('contextOnboardingAgentTabs')).toBeInTheDocument();
     expect(screen.getByTestId('contextOnboardingPromptCodeBlock')).toBeInTheDocument();
     expect(screen.getByTestId('contextOnboardingCopyPromptButton')).toBeInTheDocument();
@@ -166,25 +167,17 @@ describe('ConnectAgentPanel', () => {
     expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Coding agent');
   });
 
-  it('keeps the success message on both tabs', () => {
-    renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory />);
-
-    fireEvent.click(screen.getByTestId('contextOnboardingAgentTab-codingAgent'));
-
-    expect(screen.getByTestId('contextOnboardingMemoryReceived')).toBeInTheDocument();
-  });
-
   describe('screen reader announcement', () => {
-    it('reads out the memory when it arrives while the panel is open', async () => {
+    it('reads out the connection when the memory arrives while the panel is open', async () => {
       const { rerender } = renderWithProviders(
         <ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} />
       );
 
       rerender(withProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory />));
 
-      // The callout's live announcer fills in its text after a short delay.
+      // The live announcer fills in its text after a short delay.
       await waitFor(() =>
-        expect(screen.getByRole('status')).toHaveTextContent('We received your first memory')
+        expect(screen.getByRole('status')).toHaveTextContent('Your agent is connected')
       );
     });
 
@@ -192,19 +185,65 @@ describe('ConnectAgentPanel', () => {
       const { rerender } = renderWithProviders(
         <ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={undefined} />
       );
-      expect(screen.queryByTestId('contextOnboardingMemoryReceived')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('contextOnboardingAgentConnectedBadge')).not.toBeInTheDocument();
 
       rerender(withProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory />));
 
-      expect(screen.getByTestId('contextOnboardingMemoryReceived')).toBeInTheDocument();
+      expect(screen.getByTestId('contextOnboardingAgentConnectedBadge')).toBeInTheDocument();
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
     });
 
     it('does not read out a memory that was there before the visit', () => {
       renderWithProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory />);
 
-      expect(screen.getByTestId('contextOnboardingMemoryReceived')).toBeInTheDocument();
+      expect(screen.getByTestId('contextOnboardingAgentConnectedBadge')).toBeInTheDocument();
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('embedded', () => {
+    it('shows no success message without a memory', () => {
+      renderWithProviders(
+        <ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} variant="embedded" />
+      );
+
+      expect(screen.queryByTestId('contextOnboardingMemoryReceived')).not.toBeInTheDocument();
+    });
+
+    it('shows the success message, not the badge, with a memory', () => {
+      renderWithProviders(
+        <ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory variant="embedded" />
+      );
+
+      expect(screen.getByTestId('contextOnboardingMemoryReceived')).toHaveTextContent(
+        'We received your first memory'
+      );
+      expect(screen.queryByTestId('contextOnboardingAgentConnectedBadge')).not.toBeInTheDocument();
+    });
+
+    it('keeps the success message on both tabs', () => {
+      renderWithProviders(
+        <ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory variant="embedded" />
+      );
+
+      fireEvent.click(screen.getByTestId('contextOnboardingAgentTab-codingAgent'));
+
+      expect(screen.getByTestId('contextOnboardingMemoryReceived')).toBeInTheDocument();
+    });
+
+    it('reads out the memory when it arrives while the step is open', async () => {
+      const { rerender } = renderWithProviders(
+        <ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory={false} variant="embedded" />
+      );
+
+      rerender(
+        withProviders(<ConnectAgentPanel prompt={SAMPLE_PROMPT} hasMemory variant="embedded" />)
+      );
+
+      // The callout's live announcer fills in its text after a short delay.
+      await waitFor(() =>
+        expect(screen.getByRole('status')).toHaveTextContent('We received your first memory')
+      );
     });
   });
 

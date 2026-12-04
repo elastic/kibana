@@ -6,11 +6,13 @@
  */
 
 import {
+  EuiBadge,
   EuiButton,
   EuiCodeBlock,
   EuiCopy,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiLiveAnnouncer,
   EuiPanel,
   EuiSpacer,
   EuiTab,
@@ -83,6 +85,16 @@ const memoryReceivedTitle = i18n.translate(
 const memoryReceivedText = i18n.translate(
   'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.memoryReceivedText',
   { defaultMessage: 'Memories become knowledge documents at the next dreaming run.' }
+);
+
+const connectedBadgeLabel = i18n.translate(
+  'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.connectedBadge',
+  { defaultMessage: 'Connected' }
+);
+
+const connectedAnnouncement = i18n.translate(
+  'xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.connectedAnnouncement',
+  { defaultMessage: 'Your agent is connected' }
 );
 
 interface ConnectAgentPanelProps {
@@ -180,6 +192,7 @@ export const ConnectAgentPanel = ({
     </EuiPanel>
   );
 
+  // The setup wizard announces the first memory. Elsewhere a badge shows the agent is connected.
   const memoryReceived = hasMemory && (
     <>
       <EuiSpacer size="m" />
@@ -216,16 +229,34 @@ export const ConnectAgentPanel = ({
     );
   }
 
+  const isConnectedNow = hasSeenNoMemory && hasMemory === true;
+
   return (
     <EuiPanel hasBorder paddingSize="l" data-test-subj="contextOnboardingConnectAgentPanel">
-      <EuiTitle size="xs">
-        <h2>
-          <FormattedMessage
-            id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.title"
-            defaultMessage="Connect your agent"
-          />
-        </h2>
-      </EuiTitle>
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiTitle size="xs">
+            <h2>
+              <FormattedMessage
+                id="xpack.contextEngine.aiIndexDetail.onboarding.connectAgent.title"
+                defaultMessage="Connect your agent"
+              />
+            </h2>
+          </EuiTitle>
+        </EuiFlexItem>
+        {hasMemory && (
+          <EuiFlexItem grow={false}>
+            <EuiBadge
+              color="success"
+              iconType="check"
+              data-test-subj="contextOnboardingAgentConnectedBadge"
+            >
+              {connectedBadgeLabel}
+            </EuiBadge>
+          </EuiFlexItem>
+        )}
+      </EuiFlexGroup>
+      {isConnectedNow && <EuiLiveAnnouncer>{connectedAnnouncement}</EuiLiveAnnouncer>}
       <EuiSpacer size="s" />
       {tabsBar}
       <EuiSpacer size="m" />
@@ -234,7 +265,6 @@ export const ConnectAgentPanel = ({
           {tabDescription}
           <EuiSpacer size="m" />
           {copyButton}
-          {memoryReceived}
         </EuiFlexItem>
         <EuiFlexItem grow={5}>{promptBlock}</EuiFlexItem>
       </EuiFlexGroup>

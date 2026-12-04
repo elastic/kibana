@@ -75,7 +75,7 @@ describe('SetupWizardStepLayout', () => {
   });
 
   it('tells which step each click came from', () => {
-    renderLayout();
+    renderLayout({ controls: { isDone: true } });
 
     ['Exit', 'Back', 'Continue'].forEach((name) => {
       expect(screen.getByTestId(`contextSetupWizard${name}`)).toHaveAttribute(
@@ -91,29 +91,86 @@ describe('SetupWizardStepLayout', () => {
   });
 
   it.each([
-    ['a step without changes', false, false, 'Continue', ebtAction.CONTINUE],
-    ['a step with changes', false, true, 'Continue', ebtAction.SAVE_AND_CONTINUE],
-    ['the last step without changes', true, false, 'Finish setup', ebtAction.FINISH],
-    ['the last step with changes', true, true, 'Finish setup', ebtAction.SAVE_AND_FINISH],
+    ['a step that is not done', {}, {}, 'Skip', 'Skip', ebtAction.SKIP],
+    [
+      'the last step that is not done',
+      { isLastStep: true },
+      {},
+      'Skip',
+      'Skip and finish',
+      ebtAction.SKIP_AND_FINISH,
+    ],
+    ['a done step', { isDone: true }, {}, 'Continue', 'Continue', ebtAction.CONTINUE],
+    [
+      'the last done step',
+      { isLastStep: true, isDone: true },
+      {},
+      'Continue',
+      'Finish setup',
+      ebtAction.FINISH,
+    ],
+    [
+      'a step with changes',
+      {},
+      { hasChanges: true },
+      'Continue',
+      'Continue',
+      ebtAction.SAVE_AND_CONTINUE,
+    ],
+    [
+      'the last step with changes',
+      { isLastStep: true },
+      { hasChanges: true },
+      'Continue',
+      'Finish setup',
+      ebtAction.SAVE_AND_FINISH,
+    ],
+    [
+      'an intro step',
+      { step: createTestStep({ id: 'intro', isIntro: true }) },
+      {},
+      'Continue',
+      'Continue',
+      ebtAction.CONTINUE,
+    ],
+    [
+      'a step that cannot tell when it is done',
+      {},
+      { canBeDone: false },
+      'Continue',
+      'Continue',
+      ebtAction.CONTINUE,
+    ],
   ])(
     'shows one primary button on %s, and tracks its click',
-    (_label, isLastStep, hasChanges, label, action) => {
-      renderLayout({ controls: { isLastStep }, hasChanges });
+    (_label, controls, props, kind, label, action) => {
+      renderLayout({ controls, ...props });
 
-      const button = screen.getByTestId('contextSetupWizardContinue');
+      const button = screen.getByTestId(`contextSetupWizard${kind}`);
       expect(button).toHaveTextContent(label);
       expect(button).toHaveAttribute('data-ebt-action', action);
-      expect(screen.queryByTestId('contextSetupWizardSkip')).not.toBeInTheDocument();
+      expect(
+        screen.queryByTestId(`contextSetupWizard${kind === 'Skip' ? 'Continue' : 'Skip'}`)
+      ).not.toBeInTheDocument();
     }
   );
 
   it.each([
     ['a required step', {}],
-    ['an intro step', { step: createTestStep({ id: 'intro', isIntro: true }) }],
     ['an optional step', { step: createTestStep({ id: 'opt', isOptional: true }) }],
-  ])('Continue on %s without changes works and saves nothing', (_label, controls) => {
+  ])('Skip on %s moves on and saves nothing', (_label, controls) => {
     const onSave = jest.fn();
     const { onContinue } = renderLayout({ controls, onSave });
+
+    fireEvent.click(screen.getByTestId('contextSetupWizardSkip'));
+
+    expect(onContinue).toHaveBeenCalledWith(undefined);
+    expect(onSave).not.toHaveBeenCalled();
+  });
+
+  it('Continue on a done step without changes moves on and saves nothing', () => {
+    const onSave = jest.fn();
+    const { onContinue } = renderLayout({ controls: { isDone: true }, onSave });
 
     fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
 
@@ -138,7 +195,6 @@ describe('SetupWizardStepLayout', () => {
       canContinue: false,
       isEnabled: false,
     },
-    { label: 'no changes', hasChanges: false, canContinue: false, isEnabled: true },
   ])('Continue with $label: enabled is $isEnabled', ({ hasChanges, canContinue, isEnabled }) => {
     renderLayout({ hasChanges, canContinue });
 
@@ -147,8 +203,14 @@ describe('SetupWizardStepLayout', () => {
     );
   });
 
+  it('Skip stays enabled when the step has nothing that can be saved', () => {
+    renderLayout({ canContinue: false });
+
+    expect(screen.getByTestId('contextSetupWizardSkip')).toBeEnabled();
+  });
+
   it('uses the step label for Continue when given, also on the last step', () => {
-    renderLayout({ controls: { isLastStep: true }, continueLabel: 'Save and go' });
+    renderLayout({ controls: { isLastStep: true, isDone: true }, continueLabel: 'Save and go' });
 
     expect(screen.getByTestId('contextSetupWizardContinue')).toHaveTextContent('Save and go');
   });

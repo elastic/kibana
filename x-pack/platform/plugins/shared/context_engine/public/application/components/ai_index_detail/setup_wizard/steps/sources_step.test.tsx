@@ -87,10 +87,10 @@ describe('sourcesStep', () => {
     );
   });
 
-  it('Continue saves nothing until a source is picked', () => {
+  it('Skip saves nothing until a source is picked', () => {
     const { layout } = renderStep();
 
-    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+    fireEvent.click(screen.getByTestId('contextSetupWizardSkip'));
 
     expect(layout.onContinue).toHaveBeenCalledWith(undefined);
   });
@@ -107,12 +107,12 @@ describe('sourcesStep', () => {
     expect(mockSaveSources).toHaveBeenCalledWith(aiIndex, [savedSource, pendingSource]);
   });
 
-  it('Continue saves nothing again when the picked sources are cleared', () => {
+  it('Skip comes back when the picked sources are cleared, and saves nothing', () => {
     const { layout } = renderStep();
 
     pickSources([pendingSource]);
     pickSources([]);
-    fireEvent.click(screen.getByTestId('contextSetupWizardContinue'));
+    fireEvent.click(screen.getByTestId('contextSetupWizardSkip'));
 
     expect(layout.onContinue).toHaveBeenCalledWith(undefined);
   });

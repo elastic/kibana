@@ -30,7 +30,8 @@ const ConnectStepContent = ({ aiIndex, layout }: SetupWizardStepContentProps) =>
   );
 
   return (
-    <SetupWizardStepLayout {...layout}>
+    // Without memory no agent shows up here, so the step can't tell when it is done.
+    <SetupWizardStepLayout {...layout} canBeDone={isMemoryEnabled}>
       <ConnectAgentPanel
         prompt={prompt}
         hasMemory={layout.isDone}
