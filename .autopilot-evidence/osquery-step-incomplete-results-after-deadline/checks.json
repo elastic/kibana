@@ -32,6 +32,18 @@
     {
       "name": "Harness fixture cleanup completed",
       "passed": true
+    },
+    {
+      "name": "E.3(b) max_rows 2 with 9 s lag: success, 2 rows, truncated, no error_code",
+      "passed": true
+    },
+    {
+      "name": "E.4 runPack: one late query partial with rows [], pack partial + RESULTS_UNREADABLE, other query success",
+      "passed": true
+    },
+    {
+      "name": "E.5 UI: execution step output shows status partial and RESULTS_UNREADABLE",
+      "passed": true
     }
   ]
 }

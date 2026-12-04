@@ -1,0 +1,92 @@
+{
+  "stack": "local Kibana dev server :5621 from the run branch, dedicated Elasticsearch snapshot :9221, seeds base+osquery",
+  "revision": "07abc7d79a88",
+  "scenarios": [
+    {
+      "id": "E.1",
+      "kind": "api",
+      "pass": true,
+      "stepDurationMs": 15093,
+      "output": {
+        "status": "success",
+        "error_code": null,
+        "row_count": 5,
+        "truncated": false,
+        "rows_len": 5
+      }
+    },
+    {
+      "id": "E.2",
+      "kind": "api",
+      "pass": true,
+      "stepDurationMs": 21051,
+      "output": {
+        "status": "partial",
+        "error_code": "RESULTS_UNREADABLE",
+        "row_count": 5,
+        "truncated": true,
+        "rows_len": 0
+      }
+    },
+    {
+      "id": "E.3a",
+      "kind": "api",
+      "pass": true,
+      "stepDurationMs": 18141,
+      "output": {
+        "status": "success",
+        "error_code": null,
+        "row_count": 5,
+        "truncated": false,
+        "rows_len": 5
+      }
+    },
+    {
+      "id": "E.3b",
+      "kind": "api",
+      "pass": true,
+      "stepDurationMs": 15191,
+      "output": {
+        "status": "success",
+        "error_code": null,
+        "row_count": 5,
+        "truncated": true,
+        "rows_len": 2
+      }
+    },
+    {
+      "id": "E.4",
+      "kind": "api",
+      "pass": true,
+      "stepDurationMs": 21125,
+      "output": {
+        "status": "partial",
+        "error_code": "RESULTS_UNREADABLE",
+        "queries": [
+          {
+            "query_id": "q_fast",
+            "status": "success",
+            "error_code": null,
+            "row_count": 5,
+            "truncated": false,
+            "rows_len": 5
+          },
+          {
+            "query_id": "q_slow",
+            "status": "partial",
+            "error_code": null,
+            "row_count": 5,
+            "truncated": true,
+            "rows_len": 0
+          }
+        ]
+      }
+    },
+    {
+      "id": "E.5",
+      "kind": "ui",
+      "pass": true,
+      "observed": "Workflows execution view, procs step Output table: status partial, error_code RESULTS_UNREADABLE, rows [], truncated true, row_count 5 (screenshot kept locally)"
+    }
+  ]
+}
