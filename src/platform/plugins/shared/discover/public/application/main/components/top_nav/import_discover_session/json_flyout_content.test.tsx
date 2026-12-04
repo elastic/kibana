@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
 import {
@@ -35,6 +35,15 @@ const SESSION_FILE = new File([JSON.stringify(SESSION_DATA)], 'session.json', {
   type: 'application/json',
 });
 
+const renderFlyoutContent = (onImportSuccess = jest.fn(), closeFlyout = jest.fn()) =>
+  renderWithI18n(
+    <ImportDiscoverSessionJsonFlyoutContent
+      closeFlyout={closeFlyout}
+      onImportSuccess={onImportSuccess}
+      titleId="import-discover-session-title"
+    />
+  );
+
 describe('ImportDiscoverSessionJsonFlyoutContent', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -49,14 +58,7 @@ describe('ImportDiscoverSessionJsonFlyoutContent', () => {
     const user = userEvent.setup();
     const onImportSuccess = jest.fn();
     const closeFlyout = jest.fn();
-
-    renderWithI18n(
-      <ImportDiscoverSessionJsonFlyoutContent
-        closeFlyout={closeFlyout}
-        onImportSuccess={onImportSuccess}
-        titleId="import-discover-session-title"
-      />
-    );
+    renderFlyoutContent(onImportSuccess, closeFlyout);
 
     await user.upload(screen.getByTestId('importDiscoverSessionJsonFilePicker'), SESSION_FILE);
 
@@ -82,5 +84,39 @@ describe('ImportDiscoverSessionJsonFlyoutContent', () => {
     );
     expect(closeFlyout).toHaveBeenCalled();
     expect(onImportSuccess).toHaveBeenCalledWith('new-id', 'My session');
+  });
+
+  it('shows the sanitize warnings and related items without blocking the import', async () => {
+    const user = userEvent.setup();
+    mockHttpPost.mockResolvedValue({
+      data: SESSION_DATA,
+      warnings: [
+        {
+          type: 'dropped_property',
+          tab_id: 'tab',
+          key: 'control_panels',
+          message: 'Invalid JSON.',
+        },
+      ],
+      related_items: [{ type: 'index-pattern', type_label: 'data view', id: 'dv-1' }],
+      related_items_count: 1,
+    });
+    renderFlyoutContent();
+
+    await user.upload(screen.getByTestId('importDiscoverSessionJsonFilePicker'), SESSION_FILE);
+
+    const callout = await screen.findByTestId('importDiscoverSessionJsonWarnings');
+    await user.click(
+      within(screen.getByTestId('importDiscoverSessionJsonWarningsAccordion')).getByRole('button')
+    );
+    await user.click(
+      within(screen.getByTestId('importDiscoverSessionJsonRelatedItemsAccordion')).getByRole(
+        'button'
+      )
+    );
+    expect(within(callout).getByText('Invalid JSON.')).toBeInTheDocument();
+    expect(within(callout).getByText('data view')).toBeInTheDocument();
+    expect(within(callout).getByText('dv-1')).toBeInTheDocument();
+    expect(screen.getByTestId('importDiscoverSessionJsonImportButton')).toBeEnabled();
   });
 });

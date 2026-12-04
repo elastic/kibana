@@ -41,7 +41,12 @@ export const ImportDiscoverSessionJsonFlyoutContent = ({
 
   const sanitizeImportJson = useCallback(
     async (raw: unknown, signal?: AbortSignal) => {
-      const { data } = await http.post<DiscoverSessionSanitizeResponse>(
+      const {
+        data,
+        warnings = [],
+        related_items: relatedItems = [],
+        related_items_count: relatedItemsCount = relatedItems.length,
+      } = await http.post<DiscoverSessionSanitizeResponse>(
         `${DISCOVER_SESSION_INTERNAL_API_BASE_PATH}/_sanitize_import`,
         {
           version: DISCOVER_SESSION_INTERNAL_API_VERSION,
@@ -50,7 +55,12 @@ export const ImportDiscoverSessionJsonFlyoutContent = ({
         }
       );
 
-      return { data, warnings: [] };
+      return {
+        data,
+        warnings: warnings.map(({ message }) => message),
+        relatedItems,
+        relatedItemsCount,
+      };
     },
     [http]
   );
