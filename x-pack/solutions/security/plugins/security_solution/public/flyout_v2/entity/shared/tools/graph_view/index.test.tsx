@@ -12,12 +12,14 @@ import { TestProviders } from '../../../../../common/mock';
 import { ENTITY_ANALYTICS_TABLE_ID } from '../../../../../entity_analytics/components/home/constants';
 import { useGraphTelemetry } from '../../../../shared/hooks/use_graph_telemetry';
 import { useOpenFlyout } from '../../../../shared/hooks/use_open_flyout';
+import { useEntityFromStore } from '../../../../shared/hooks/use_entity_from_store';
 import { GraphVisualization } from '../../../../document/tools/graph/components/graph_visualization';
 import { GraphView } from '.';
 import type { GraphViewProps } from '.';
 
 jest.mock('../../../../shared/hooks/use_graph_telemetry');
 jest.mock('../../../../shared/hooks/use_open_flyout');
+jest.mock('../../../../shared/hooks/use_entity_from_store');
 jest.mock('../../../../document/tools/graph/components/graph_visualization', () => ({
   GraphVisualization: jest.fn(() => <div data-test-subj="mockGraphVisualization" />),
 }));
@@ -25,11 +27,7 @@ jest.mock('../../../../document/tools/graph/components/graph_visualization', () 
 const mockOnTelemetryEvent = jest.fn();
 const mockOpen = jest.fn();
 
-const renderGraphView = (
-  scopeId: string,
-  entryPoint: GraphViewProps['entryPoint'],
-  originEventIds?: GraphViewProps['originEventIds']
-) =>
+const renderGraphView = (scopeId: string, entryPoint: GraphViewProps['entryPoint']) =>
   render(
     <TestProviders>
       <GraphView
@@ -38,7 +36,6 @@ const renderGraphView = (
         entityName="entity-name"
         onShowEntity={jest.fn()}
         entryPoint={entryPoint}
-        originEventIds={originEventIds}
       />
     </TestProviders>
   );
@@ -67,6 +64,10 @@ describe('<GraphView />', () => {
       reportDrillThrough: jest.fn(),
     });
     jest.mocked(useOpenFlyout).mockReturnValue(mockOpen);
+    jest.mocked(useEntityFromStore).mockReturnValue({
+      entityRecord: null,
+      isInitialLoading: false,
+    } as ReturnType<typeof useEntityFromStore>);
   });
 
   it('passes the given entry point to the grouped panel telemetry and the graph it renders', () => {
@@ -90,18 +91,6 @@ describe('<GraphView />', () => {
     expect(openGroupedPanel().props.onTelemetryEvent).toBe(mockOnTelemetryEvent);
   });
 
-  it('passes the origin events and alerts on to the graph it renders', () => {
-    const originEventIds = [
-      { id: 'gcp-exec-evt-9201', isAlert: false },
-      { id: 'alert-source-evt-1', isAlert: true },
-    ];
-    renderGraphView('some-flyout-scope', 'ai_chat_attachment', originEventIds);
-
-    expect(jest.mocked(GraphVisualization).mock.calls[0][0]).toEqual(
-      expect.objectContaining({ mode: 'entity', originEventIds })
-    );
-  });
-
   it('does not fall back to an entry point when none is given', () => {
     renderGraphView('some-flyout-scope', undefined);
 
@@ -120,5 +109,56 @@ describe('<GraphView />', () => {
     expect(useGraphTelemetry).not.toHaveBeenCalledWith('entity_data_grid');
     const props = jest.mocked(GraphVisualization).mock.calls[0][0];
     expect(props).toHaveProperty('entryPoint', undefined);
+  });
+
+  describe('entity record', () => {
+    const renderForEntity = (entityId: string) =>
+      render(
+        <TestProviders>
+          <GraphView
+            entityId={entityId}
+            scopeId="scope"
+            entityName="entity-name"
+            onShowEntity={jest.fn()}
+            entryPoint="entity_flyout"
+          />
+        </TestProviders>
+      );
+
+    it("passes the entity's record to the graph so its events are fetched with the first request", () => {
+      const entityRecord = { user: { name: 'alice' } };
+      jest.mocked(useEntityFromStore).mockReturnValue({
+        entityRecord,
+        isInitialLoading: false,
+      } as unknown as ReturnType<typeof useEntityFromStore>);
+
+      renderForEntity('user:alice@local');
+
+      expect(useEntityFromStore).toHaveBeenCalledWith(
+        expect.objectContaining({ entityId: 'user:alice@local', entityType: 'user', skip: false })
+      );
+      expect(jest.mocked(GraphVisualization).mock.calls[0][0]).toEqual(
+        expect.objectContaining({ entityRecord })
+      );
+    });
+
+    it('does not render the graph until the record has loaded', () => {
+      jest.mocked(useEntityFromStore).mockReturnValue({
+        entityRecord: null,
+        isInitialLoading: true,
+      } as ReturnType<typeof useEntityFromStore>);
+
+      const { queryByTestId } = renderForEntity('user:alice@local');
+
+      expect(queryByTestId('mockGraphVisualization')).not.toBeInTheDocument();
+    });
+
+    it('does not look up a record for an entity type that has none', () => {
+      renderForEntity('generic:thing');
+
+      expect(useEntityFromStore).toHaveBeenCalledWith(
+        expect.objectContaining({ entityType: undefined, skip: true })
+      );
+    });
   });
 });

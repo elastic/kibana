@@ -266,8 +266,8 @@ export const fetchEntityRelationships = async ({
         pinnedIds,
       });
 
-      logger.trace(`Relationships ES|QL query: ${query}`);
-      logger.trace(`Relationships filter: ${JSON.stringify(filter)}`);
+      // logger.trace(`Relationships ES|QL query: ${query}`);
+      // logger.trace(`Relationships filter: ${JSON.stringify(filter)}`);
 
       return esClient.asCurrentUser.helpers
         .esql({
@@ -343,7 +343,7 @@ export const fetchEntities = async ({
       ${JSON_OBJECT_END},
     ${JSON_OBJECT_END})
     | KEEP id, name, type, sub_type, docData, riskScore, assetCriticality`;
-  logger.trace(`Entities ES|QL query: ${esqlQuery}`);
+  // logger.trace(`Entities ES|QL query: ${esqlQuery}`);
 
   const response = await esClient.asCurrentUser.helpers
     .esql({

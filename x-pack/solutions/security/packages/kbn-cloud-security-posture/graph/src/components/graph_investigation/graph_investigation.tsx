@@ -28,6 +28,7 @@ import { Panel } from '@xyflow/react';
 import { getEsQueryConfig } from '@kbn/data-service';
 import { EuiBadge, EuiFlexGroup, EuiFlexItem, EuiProgress, EuiTextColor } from '@elastic/eui';
 import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
+import { getEntitySourceFieldsFromRecord } from '@kbn/cloud-security-posture-common/constants';
 import useSessionStorage from 'react-use/lib/useSessionStorage';
 import { Graph, isEntityNode } from '../../..';
 import { type UseFetchGraphDataParams, useFetchGraphData } from '../../hooks/use_fetch_graph_data';
@@ -61,6 +62,7 @@ import type { NodeProps, NodeViewModel } from '../types';
 import { isEventNode, isRelationshipNode, showErrorToast } from '../utils';
 import { GRAPH_SCOPE_ID } from '../constants';
 import { useGraphFilters } from '../filters/use_graph_filters';
+import type { EuidFilterApi } from '../popovers/node_expand/get_entity_expand_items';
 import {
   getEntityFilterSpec,
   getSourceFieldsFromNode,
@@ -275,6 +277,14 @@ export interface GraphInvestigationProps {
     }>;
 
     /**
+     * The Entity Store record (or just the identity fields) of the origin entity, when the caller
+     * already has it. The filters "Show this entity's actions" and "Show actions done to this
+     * entity" add are then in place before the first request, which holds its events and alerts.
+     * Without it they are added once the first response delivers the origin entity's node.
+     */
+    originEntityRecord?: object;
+
+    /**
      * The initial timerange for the graph investigation view.
      */
     timeRange: TimeRange;
@@ -327,6 +337,19 @@ export interface GraphInvestigationProps {
 const EMPTY_QUERY: Query = { query: '', language: 'kuery' } as const;
 type EsQuery = UseFetchGraphDataParams['req']['query']['esQuery'];
 
+/** Adds the filters "Show this entity's actions" and "Show actions done to this entity" would. */
+const seedEntityFilters = (
+  scopeId: string,
+  entityId: string,
+  sourceFields: Record<string, string | string[]> | undefined,
+  euidApi: EuidFilterApi
+): void => {
+  for (const role of ['actor', 'target'] as const) {
+    const spec = getEntityFilterSpec(entityId, sourceFields, euidApi, role);
+    if (spec) toggleEntityFilterSpec(scopeId, `${entityId}|${role}`, spec, role, 'show');
+  }
+};
+
 /**
  * Graph investigation view allows the user to expand nodes and view related entities.
  */
@@ -338,6 +361,7 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
       dataView,
       originEventIds,
       entityIds,
+      originEntityRecord,
       timeRange: initialTimeRange,
       projectRouting,
     },
@@ -487,6 +511,31 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
       return lastValidEsQuery.current;
     }, [dataView, kquery, notifications, searchFilters, uiSettings]);
 
+    const euidApi = useEntityStoreEuidApi() ?? undefined;
+
+    // Entity mode with a known origin record: the first request must already carry the origin
+    // entity's filters, so it waits for the EUID API (which hydrates lazily) and for them to be set.
+    const originEntityId = entityIds?.find(({ isOrigin }) => isOrigin)?.id;
+    const seededOriginEntityIds = useRef(new Set<string>());
+    const [isInitialSeedPending, setIsInitialSeedPending] = useState(
+      !!originEntityRecord && !!originEntityId && !originEventIds?.length
+    );
+    useEffect(() => {
+      if (!isInitialSeedPending || !euidApi || !originEntityId || !originEntityRecord) return;
+      seedEntityFilters(
+        scopeId,
+        originEntityId,
+        getEntitySourceFieldsFromRecord({
+          entityId: originEntityId,
+          record: originEntityRecord,
+          euidApi,
+        }),
+        euidApi
+      );
+      seededOriginEntityIds.current.add(originEntityId);
+      setIsInitialSeedPending(false);
+    }, [euidApi, isInitialSeedPending, originEntityId, originEntityRecord, scopeId]);
+
     const { data, refresh, isFetching, isError, error } = useFetchGraphData({
       req: {
         query: {
@@ -502,12 +551,12 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
         nodesLimit: GRAPH_NODES_LIMIT,
       },
       options: {
+        enabled: !isInitialSeedPending,
         refetchOnWindowFocus: false,
         keepPreviousData: true,
       },
     });
 
-    const euidApi = useEntityStoreEuidApi() ?? undefined;
     const entityTimelineFilters = useMemo(() => {
       if (originEventIds?.length) return [];
       const filters: Filter[] = [];
@@ -526,22 +575,19 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
     // user would get from "Show this entity's actions" and "Show actions done to this entity", so
     // its events and alerts are fetched. Runs once per origin entity for the life of this graph, so
     // a chip the user removes is not added back.
-    const seededOriginEntityIds = useRef(new Set<string>());
     useEffect(() => {
       // The EUID API hydrates lazily; seeding earlier would fall back to broader identity fields.
       if (originEventIds?.length || !euidApi) return;
-      for (const { id, isOrigin } of entityIds ?? []) {
-        if (!isOrigin || seededOriginEntityIds.current.has(id)) continue;
+      const pendingOriginNodes = (entityIds ?? []).flatMap(({ id, isOrigin }) => {
+        if (!isOrigin || seededOriginEntityIds.current.has(id)) return [];
         const node = data?.nodes.find((candidate) => candidate.id === id);
-        if (!node || !isEntityNode(node)) continue;
+        return node && isEntityNode(node) ? [{ id, node }] : [];
+      });
 
-        const sourceFields = getSourceFieldsFromNode(node);
-        for (const role of ['actor', 'target'] as const) {
-          const spec = getEntityFilterSpec(id, sourceFields, euidApi, role);
-          if (spec) toggleEntityFilterSpec(scopeId, `${id}|${role}`, spec, role, 'show');
-        }
+      pendingOriginNodes.forEach(({ id, node }) => {
+        seedEntityFilters(scopeId, id, getSourceFieldsFromNode(node), euidApi);
         seededOriginEntityIds.current.add(id);
-      }
+      });
     }, [data?.nodes, entityIds, euidApi, originEventIds, scopeId]);
 
     const onInvestigateInTimelineCallback = useCallback(() => {
@@ -839,7 +885,6 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
       return (
         data?.nodes.map((node) => {
           if (isEntityNode(node)) {
-            console.log("node2 ", node);
             const nodeIps = node.ips || [];
             const nodeCountryCodes = node.countryCodes || [];
             const isOrigin = originEntityIdsSet.has(node.id);
@@ -865,11 +910,6 @@ export const GraphInvestigation = memo<GraphInvestigationProps>(
               'documentsData' in node && Array.isArray(node.documentsData)
                 ? node.documentsData.flatMap((d) => (d.event ? d.event.id : []))
                 : [];
-            console.log("node1 ", node);
-            console.log("docEventIds1 ", docEventIds);
-            console.log("originEventIdsSet1 ", originEventIdsSet);
-            console.log("originAlertIdsSet1 ", originAlertIdsSet);
-            console.log("originEntityIdsSet1 ", originEntityIdsSet);
             return {
               ...node,
               isOrigin: docEventIds.some((id) => originEventIdsSet.has(id)),

@@ -16,17 +16,19 @@ import {
 } from '../popovers/node_expand/get_entity_expand_items';
 import { addEntityFilter, addFilter } from '../filters/search_filters';
 
-/** Builds event filters for an origin entity in either role using the node actions' identity mapping. */
-export const getEntityTimelineFilter = (
-  node: EntityNodeViewModel,
+type SourceFields = Record<string, string | string[]>;
+
+/** Builds event filters for an entity in either role from its identity source fields. */
+export const getEntityFilterFromSourceFields = (
+  entityId: string,
+  sourceFields: SourceFields | undefined,
   dataViewId: string,
   euidApi: EuidFilterApi | undefined
 ): Filter | undefined => {
-  const sourceFields = getSourceFieldsFromNode(node);
   const roleFilters: Filter[] = [];
 
   for (const role of ['actor', 'target'] as const) {
-    const spec = getEntityFilterSpec(node.id, sourceFields, euidApi, role);
+    const spec = getEntityFilterSpec(entityId, sourceFields, euidApi, role);
     if (!spec) return undefined;
 
     const filters = getEntityFilterSpecClauses(spec, role).reduce<Filter[]>((previous, clause) => {
@@ -36,7 +38,7 @@ export const getEntityTimelineFilter = (
       return addEntityFilter(
         dataViewId,
         previous,
-        `${node.id}|${role}`,
+        `${entityId}|${role}`,
         clause.dsl,
         clause.namespaceSourceValues,
         clause.getNamespaceSourcePrefix
@@ -48,3 +50,11 @@ export const getEntityTimelineFilter = (
 
   return buildCombinedFilter(BooleanRelation.OR, roleFilters, { id: dataViewId });
 };
+
+/** Builds event filters for an origin entity in either role using the node actions' identity mapping. */
+export const getEntityTimelineFilter = (
+  node: EntityNodeViewModel,
+  dataViewId: string,
+  euidApi: EuidFilterApi | undefined
+): Filter | undefined =>
+  getEntityFilterFromSourceFields(node.id, getSourceFieldsFromNode(node), dataViewId, euidApi);

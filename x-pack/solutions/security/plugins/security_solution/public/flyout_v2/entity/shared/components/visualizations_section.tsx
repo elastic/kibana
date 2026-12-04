@@ -28,6 +28,7 @@ const KEY = 'visualizations';
 export const VisualizationsSection = memo(
   ({
     entityId,
+    entityRecord,
     isPreviewMode,
     scopeId,
     openDetailsPanel,
@@ -35,6 +36,8 @@ export const VisualizationsSection = memo(
     graphEntryPoint,
   }: {
     entityId: string;
+    /** The entity's Entity Store record, used to fetch its events with the graph preview. */
+    entityRecord?: object | null;
     isPreviewMode: boolean;
     scopeId: string;
     openDetailsPanel?: (path: EntityDetailsPath) => void;
@@ -66,6 +69,7 @@ export const VisualizationsSection = memo(
           >
             <EntityGraphPreviewContainer
               entityId={entityId}
+              entityRecord={entityRecord}
               scopeId={scopeId}
               entryPoint={graphEntryPoint}
               // header link + arrow only shown when navigation is wired up (onShowGraph set)
