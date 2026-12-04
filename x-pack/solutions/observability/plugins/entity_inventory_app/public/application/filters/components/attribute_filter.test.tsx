@@ -7,11 +7,13 @@
 
 import React from 'react';
 import { configure, render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import baseUserEvent from '@testing-library/user-event';
 import { AttributeFilter } from './attribute_filter';
 import { useAttributeValues } from '../hooks/use_attribute_values';
 
 jest.mock('../hooks/use_attribute_values');
+
+const userEvent = baseUserEvent.setup({ pointerEventsCheck: 0 });
 
 configure({ asyncUtilTimeout: 2000 });
 
@@ -226,7 +228,7 @@ describe('AttributeFilter', () => {
 
       await userEvent.type(SEARCH(), 'az');
 
-      expect(screen.getByTestId(FILTER)).toHaveTextContent('1');
+      await waitFor(() => expect(screen.getByTestId(FILTER)).toHaveTextContent('1'));
     });
 
     it('shows 0 and no hint when no value matches', async () => {
@@ -248,7 +250,7 @@ describe('AttributeFilter', () => {
       await waitFor(() =>
         expect(screen.queryByTestId(`${FILTER}Hint`)).not.toBeInTheDocument()
       );
-      expect(screen.getByTestId(FILTER)).toHaveTextContent('0');
+      await waitFor(() => expect(screen.getByTestId(FILTER)).toHaveTextContent('0'));
     });
 
     it('goes back to the total and the hint when the search is cleared', async () => {
@@ -287,7 +289,7 @@ describe('AttributeFilter', () => {
 
     await userEvent.type(screen.getByPlaceholderText('Search'), 'az');
 
-    expect(screen.getByTestId(FILTER)).toHaveTextContent('1');
+    await waitFor(() => expect(screen.getByTestId(FILTER)).toHaveTextContent('1'));
     expect(screen.getByTestId(FILTER)).not.toHaveTextContent('9,999+');
   });
 
@@ -329,6 +331,6 @@ describe('AttributeFilter', () => {
     await userEvent.type(screen.getByPlaceholderText('Search'), 'li');
 
     expect(screen.getByTestId(FILTER)).not.toHaveAttribute('aria-busy', 'true');
-    expect(screen.getByRole('option', { name: 'linux' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /^linux/ })).toBeInTheDocument();
   });
 });

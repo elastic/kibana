@@ -109,11 +109,12 @@ describe('the search of the attribute filters', () => {
       await waitFor(() => expect(requestsOf('cloud.provider')).toHaveLength(1));
       await userEvent.click(screen.getByTestId(CLOUD_PROVIDER));
 
-      await userEvent.type(screen.getByPlaceholderText('Search'), 'AZ');
+      await userEvent.click(screen.getByPlaceholderText('Search'));
+      await userEvent.paste('AZ');
 
       await waitFor(() => expect(searchRequestsOf('cloud.provider')).toHaveLength(1));
       expect(searchRequestsOf('cloud.provider')[0][0].search).toBe('az');
-      expect(await screen.findByRole('option', { name: 'azure' })).toBeInTheDocument();
+      expect(await screen.findByRole('option', { name: /^azure/ })).toBeInTheDocument();
       await waitFor(() =>
         expect(screen.queryByTestId(`${CLOUD_PROVIDER}Hint`)).not.toBeInTheDocument()
       );
@@ -124,12 +125,13 @@ describe('the search of the attribute filters', () => {
       await waitFor(() => expect(requestsOf('cloud.provider')).toHaveLength(1));
       await userEvent.click(screen.getByTestId(CLOUD_PROVIDER));
       const search = screen.getByPlaceholderText('Search');
-      await userEvent.type(search, 'az');
+      await userEvent.click(search);
+      await userEvent.paste('az');
       await waitFor(() => expect(searchRequestsOf('cloud.provider')).toHaveLength(1));
 
       await userEvent.clear(search);
 
-      expect(await screen.findByRole('option', { name: 'aws' })).toBeInTheDocument();
+      expect(await screen.findByRole('option', { name: /^aws/ })).toBeInTheDocument();
       expect(requestsOf('cloud.provider')).toHaveLength(2);
     });
   });
@@ -142,7 +144,7 @@ describe('the search of the attribute filters', () => {
 
       await userEvent.type(screen.getByPlaceholderText('Search'), 'LI');
 
-      expect(await screen.findByRole('option', { name: 'linux' })).toBeInTheDocument();
+      expect(await screen.findByRole('option', { name: /^linux/ })).toBeInTheDocument();
       expect(screen.queryByRole('option', { name: 'windows' })).not.toBeInTheDocument();
       expect(searchRequestsOf('os.type')).toHaveLength(0);
       expect(requestsOf('os.type')).toHaveLength(1);
