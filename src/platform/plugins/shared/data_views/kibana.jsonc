@@ -20,7 +20,6 @@
       "usageCollection",
       "cps"
     ],
-    "requiredBundles": [],
     "runtimePluginDependencies": [
       "security"
     ],

@@ -16,7 +16,6 @@
       "inspector",
       "share",
       "unifiedSearch"
-    ],
-    "requiredBundles": []
+    ]
   }
 }
