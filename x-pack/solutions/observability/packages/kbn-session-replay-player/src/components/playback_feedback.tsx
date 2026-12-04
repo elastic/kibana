@@ -7,7 +7,8 @@
 
 import React, { useEffect } from 'react';
 import { css, keyframes } from '@emotion/react';
-import { EuiIcon } from '@elastic/eui';
+import { EuiIcon, transparentize } from '@elastic/eui';
+import type { UseEuiTheme } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 
 export type PlaybackFeedbackKind = 'play' | 'pause';
@@ -28,7 +29,7 @@ const grow = keyframes`
 `;
 
 const styles = {
-  circle: css`
+  circle: ({ euiTheme }: UseEuiTheme) => css`
     position: absolute;
     top: 50%;
     left: 50%;
@@ -38,7 +39,7 @@ const styles = {
     width: 72px;
     height: 72px;
     border-radius: 50%;
-    background-color: rgba(0, 0, 0, 0.6);
+    background-color: ${transparentize(euiTheme.colors.plainDark, 0.6)};
     pointer-events: none;
     opacity: 0;
     transform: translate(-50%, -50%);
@@ -78,7 +79,7 @@ export const PlaybackFeedback = ({ kind, onDone }: PlaybackFeedbackProps) => {
       data-test-subj="sessionReplayPlaybackFeedback"
       data-kind={kind}
     >
-      <EuiIcon type={kind} size="xl" color="white" aria-hidden="true" />
+      <EuiIcon type={kind} size="xl" color="ghost" aria-hidden="true" />
     </div>
   );
 };
