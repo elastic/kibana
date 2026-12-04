@@ -66,7 +66,6 @@
     "@kbn/inspector-plugin",
     "@kbn/json-schemas",
     "@kbn/kibana-react-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/lens-plugin",
     "@kbn/license-management-plugin",
     "@kbn/licensing-plugin",
@@ -169,6 +168,8 @@
     "@kbn/app-header",
     "@kbn/ui-callout",
     "@kbn/date-range-picker",
-    "@kbn/date-range-picker-presets"
+    "@kbn/date-range-picker-presets",
+    "@kbn/kibana-utils-browser",
+    "@kbn/kibana-utils-common"
   ]
 }
