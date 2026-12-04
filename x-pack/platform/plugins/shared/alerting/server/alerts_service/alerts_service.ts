@@ -18,6 +18,7 @@ import {
   ALERT_RULE_UUID,
   ALERT_STATUS,
   ALERT_STATUS_ACTIVE,
+  SPACE_IDS,
 } from '@kbn/rule-data-utils';
 import {
   DEFAULT_ALERTS_ILM_POLICY_NAME,
@@ -586,11 +587,13 @@ export class AlertsService implements IAlertsService {
     muted,
     targets,
     indices,
+    spaceId,
     logger,
   }: {
     muted: boolean;
     targets: MuteInstances;
     indices: string[];
+    spaceId: string;
     logger: Logger;
   }) {
     if (!indices || indices.length === 0) {
@@ -617,6 +620,7 @@ export class AlertsService implements IAlertsService {
     const query: QueryDslQueryContainer = {
       bool: {
         must: [{ term: { [ALERT_STATUS]: ALERT_STATUS_ACTIVE } }],
+        filter: [{ term: { [SPACE_IDS]: spaceId } }],
         should: shouldClauses,
         minimum_should_match: 1,
       },
@@ -650,17 +654,20 @@ export class AlertsService implements IAlertsService {
     ruleId,
     alertInstanceId,
     indices,
+    spaceId,
     logger,
   }: {
     ruleId: string;
     alertInstanceId: string;
     indices: string[];
+    spaceId: string;
     logger: Logger;
   }) {
     return this._updateMuteState({
       muted: true,
       targets: [{ ruleId, alertInstanceIds: [alertInstanceId] }],
       indices,
+      spaceId,
       logger,
     });
   }
@@ -669,17 +676,20 @@ export class AlertsService implements IAlertsService {
     ruleId,
     alertInstanceId,
     indices,
+    spaceId,
     logger,
   }: {
     ruleId: string;
     alertInstanceId: string;
     indices: string[];
+    spaceId: string;
     logger: Logger;
   }) {
     return this._updateMuteState({
       muted: false,
       targets: [{ ruleId, alertInstanceIds: [alertInstanceId] }],
       indices,
+      spaceId,
       logger,
     });
   }
@@ -687,16 +697,19 @@ export class AlertsService implements IAlertsService {
   public async muteAllAlerts({
     ruleId,
     indices,
+    spaceId,
     logger,
   }: {
     ruleId: string;
     indices: string[];
+    spaceId: string;
     logger: Logger;
   }) {
     return this._updateMuteState({
       muted: true,
       targets: [{ ruleId }],
       indices,
+      spaceId,
       logger,
     });
   }
@@ -704,16 +717,19 @@ export class AlertsService implements IAlertsService {
   public async unmuteAllAlerts({
     ruleId,
     indices,
+    spaceId,
     logger,
   }: {
     ruleId: string;
     indices: string[];
+    spaceId: string;
     logger: Logger;
   }) {
     return this._updateMuteState({
       muted: false,
       targets: [{ ruleId }],
       indices,
+      spaceId,
       logger,
     });
   }
@@ -721,16 +737,19 @@ export class AlertsService implements IAlertsService {
   public async muteAlertInstances({
     targets,
     indices,
+    spaceId,
     logger,
   }: {
     targets: MuteInstances;
     indices: string[];
+    spaceId: string;
     logger: Logger;
   }) {
     return this._updateMuteState({
       muted: true,
       targets,
       indices,
+      spaceId,
       logger,
     });
   }
@@ -738,16 +757,19 @@ export class AlertsService implements IAlertsService {
   public async unmuteAlertInstances({
     targets,
     indices,
+    spaceId,
     logger,
   }: {
     targets: MuteInstances;
     indices: string[];
+    spaceId: string;
     logger: Logger;
   }) {
     return this._updateMuteState({
       muted: false,
       targets,
       indices,
+      spaceId,
       logger,
     });
   }
