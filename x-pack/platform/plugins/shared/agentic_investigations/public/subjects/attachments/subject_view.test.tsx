@@ -180,16 +180,27 @@ describe('SubjectView', () => {
 
     renderView({ ...base, subjectType: 'manual', subjectId: 'q-1', summary: 'Why is it slow?' });
     const question = screen.getByTestId('investigationSubject-manual');
-    expect(question.tagName).toBe('BUTTON');
-    expect(question).toHaveAttribute('aria-expanded', 'false');
+    expect(question.tagName).toBe('DIV');
     expect(question).toHaveTextContent('Why is it slow?');
     expect(question).toHaveTextContent('Trigger · Question');
-    expect(within(question).getByTestId('investigationSubjectExpand')).toBeInTheDocument();
+    expect(within(question).queryByTestId('investigationSubjectExpand')).not.toBeInTheDocument();
   });
 
   it('expands a question title in place without opening a flyout', () => {
     const longQuestion =
       'Investigate why shipping GetQuote is failing. Use platform.core.execute and check APM traces.';
+    // jsdom has no text layout: title box is narrow, body probe reports full text width.
+    jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this.getAttribute('data-test-subj') === 'investigationSubjectTitle' ? 80 : 0;
+    });
+    jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
+      this: HTMLElement
+    ) {
+      return this.getAttribute('data-title-overflow-probe') === 'true' ? 240 : 0;
+    });
+
     renderView({
       ...base,
       subjectType: 'manual',
@@ -198,6 +209,7 @@ describe('SubjectView', () => {
     });
 
     const question = screen.getByTestId('investigationSubject-manual');
+    expect(question.tagName).toBe('BUTTON');
     expect(question).toHaveAttribute('aria-expanded', 'false');
     expect(within(question).getByTestId('investigationSubjectExpand')).toHaveTextContent('Expand');
 
@@ -209,6 +221,7 @@ describe('SubjectView', () => {
     );
     expect(screen.getByTestId('investigationSubjectTitle')).toHaveTextContent(longQuestion);
     expect(screen.queryByTestId('subjectFlyoutStub')).not.toBeInTheDocument();
+    jest.restoreAllMocks();
   });
 
   it('renders a Slack thread by its question and opens the thread in a new tab', () => {
@@ -284,7 +297,7 @@ describe('SubjectView presentation', () => {
     );
   });
 
-  it('shows what its document records the subject came through as a stacked automation cell', () => {
+  it('marks an automated trigger and exposes the automation from a more menu', () => {
     renderView({
       ...base,
       subjectType: 'alert',
@@ -292,10 +305,18 @@ describe('SubjectView presentation', () => {
       via: { label: 'Payments alerts' },
     });
 
-    const via = screen.getByTestId('investigationSubjectVia');
-    expect(via).toHaveTextContent('Payments alerts');
-    expect(via).toHaveTextContent('Automation');
-    expect(via).not.toHaveTextContent('via ');
+    const row = screen.getByTestId('investigationSubject-alert');
+    expect(row).toHaveTextContent('Trigger (automated) · Alert');
+    expect(row.tagName).toBe('DIV');
+    expect(within(row).getByTestId('investigationSubjectMore')).toBeInTheDocument();
+
+    fireEvent.click(within(row).getByTestId('investigationSubjectMore'));
+    expect(screen.getByTestId('investigationSubjectViewAutomation')).toHaveTextContent(
+      'View automation'
+    );
+    expect(screen.getByTestId('investigationSubjectViewAutomation')).toHaveTextContent(
+      'Payments alerts'
+    );
   });
 });
 
@@ -488,37 +509,41 @@ describe('SubjectList', () => {
     const withVia = (subject: SubjectRowData): SubjectRowData => ({ ...subject, via });
     const locatedHref = `/located/SOME_LOCATOR?${JSON.stringify(locator.params)}`;
 
-    it('stacks an automation cell under the trigger that links to the page its locator resolves to', async () => {
-      const { services } = createShare();
+    it('marks the trigger automated and links to the automation from the more menu', async () => {
+      const { services, navigate } = createShare();
       renderList([withVia(alertSubject('a-1'))], services);
 
-      // Locator href resolves async; the cell starts as a plain div then becomes a link.
+      const row = screen.getByTestId('investigationSubject-alert');
+      expect(row).toHaveTextContent(/^Rule a-1Trigger \(automated\) · Alert$/);
+      expect(row.tagName).toBe('DIV');
+      expect(within(row).getByTestId('investigationSubjectMore')).toBeInTheDocument();
+
+      fireEvent.click(within(row).getByTestId('investigationSubjectMore'));
+      expect(await screen.findByTestId('investigationSubjectViewAutomation')).toHaveTextContent(
+        'Payments alerts'
+      );
       await waitFor(() =>
-        expect(screen.getByTestId('investigationSubjectVia')).toHaveAttribute('href', locatedHref)
+        expect(screen.getByTestId('investigationSubjectViewAutomation')).toHaveAttribute(
+          'href',
+          locatedHref
+        )
       );
-      const via = screen.getByTestId('investigationSubjectVia');
-      // The trigger row keeps its own cell; the automation is a peer cell below it.
-      expect(screen.getByTestId('investigationSubject-alert')).toHaveTextContent(
-        /^Rule a-1Trigger · Alert$/
-      );
-      expect(via).toHaveTextContent('Payments alerts');
-      expect(via).toHaveTextContent('Automation');
-      expect(via.tagName).toBe('A');
-      expect(screen.getByTestId('investigationSubject-alert')).not.toContainElement(via);
+
+      fireEvent.click(screen.getByTestId('investigationSubjectViewAutomation'));
+      expect(navigate).toHaveBeenCalledWith(locator.params);
     });
 
-    it('adds it under the "N alerts" row too, once', async () => {
+    it('puts one more menu on the "N alerts" row when every alert shares the automation', () => {
       const { services } = createShare();
       renderList([alertSubject('a-1'), alertSubject('a-2')].map(withVia), services);
 
-      await screen.findByTestId('investigationSubjectVia');
-      expect(screen.getAllByTestId('investigationSubjectVia')).toHaveLength(1);
-      expect(screen.getByTestId('investigationSubject-alerts')).not.toContainElement(
-        screen.getByTestId('investigationSubjectVia')
+      expect(screen.getByTestId('investigationSubject-alerts')).toHaveTextContent(
+        'Trigger (automated) · Alert'
       );
+      expect(screen.getAllByTestId('investigationSubjectMore')).toHaveLength(1);
     });
 
-    it('leaves it off the "N alerts" row when the alerts did not all come through the same thing', async () => {
+    it('leaves the "N alerts" row without a more menu when the alerts did not all come through the same thing', async () => {
       const { services } = createShare();
       renderList(
         [
@@ -532,69 +557,58 @@ describe('SubjectList', () => {
       await waitFor(() =>
         expect(screen.getByTestId('investigationSubject-alerts')).toHaveAttribute('href')
       );
-      expect(screen.queryByTestId('investigationSubjectVia')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('investigationSubjectMore')).not.toBeInTheDocument();
+      expect(screen.getByTestId('investigationSubject-alerts')).toHaveTextContent(
+        'Trigger · Alert'
+      );
     });
 
-    it('shows it on each listed alert instead when the alerts did not all come through the same thing', () => {
+    it('shows a more menu on each listed alert instead when the alerts did not all come through the same thing', () => {
       renderList([
         withVia(alertSubject('a-1')),
         { ...alertSubject('a-2'), via: { label: 'Checkout alerts' } },
         alertSubject('a-3'),
       ]);
 
-      expect(screen.queryByTestId('investigationSubjectVia')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('investigationSubjectMore')).not.toBeInTheDocument();
       fireEvent.click(screen.getByTestId('investigationSubject-alerts'));
 
-      expect(screen.getAllByTestId('investigationSubjectVia').map((el) => el.textContent)).toEqual([
-        'Payments alertsAutomation',
-        'Checkout alertsAutomation',
-      ]);
-    });
-
-    it('navigates through the locator inside Kibana, and leaves a modified click to the browser', async () => {
-      const { services, navigate } = createShare();
-      renderList([withVia(alertSubject('a-1'))], services);
-      await waitFor(() =>
-        expect(screen.getByTestId('investigationSubjectVia')).toHaveAttribute('href', locatedHref)
+      expect(screen.getAllByTestId('investigationSubjectMore')).toHaveLength(2);
+      fireEvent.click(screen.getAllByTestId('investigationSubjectMore')[0]);
+      expect(screen.getByTestId('investigationSubjectViewAutomation')).toHaveTextContent(
+        'Payments alerts'
       );
-      const link = screen.getByTestId('investigationSubjectVia');
-
-      fireEvent.click(link);
-      expect(navigate).toHaveBeenCalledWith(locator.params);
-
-      navigate.mockClear();
-      fireEvent.click(link, { metaKey: true });
-      expect(navigate).not.toHaveBeenCalled();
     });
 
-    it('shows the label without a link when the locator is not registered', async () => {
+    it('disables View automation when the locator is not registered', () => {
       const services = {
         share: { url: { locators: { get: () => undefined } } },
       } as unknown as SubjectServices;
       renderList([withVia(alertSubject('a-1'))], services);
 
-      const via = screen.getByTestId('investigationSubjectVia');
-      expect(via).toHaveTextContent('Payments alerts');
-      expect(via).toHaveTextContent('Automation');
-      expect(via.tagName).toBe('DIV');
-      expect(via).not.toHaveAttribute('href');
+      fireEvent.click(screen.getByTestId('investigationSubjectMore'));
+      expect(screen.getByTestId('investigationSubjectViewAutomation')).toBeDisabled();
+      expect(screen.getByTestId('investigationSubjectViewAutomation')).toHaveTextContent(
+        'Payments alerts'
+      );
     });
 
-    it('shows the label without a link when the subject records no locator', () => {
+    it('still names the automation when the subject records no locator', () => {
       const { services } = createShare();
       renderList([{ ...alertSubject('a-1'), via: { label: 'Slack bot' } }], services);
 
-      const via = screen.getByTestId('investigationSubjectVia');
-      expect(via).toHaveTextContent('Slack bot');
-      expect(via).toHaveTextContent('Automation');
-      expect(via.tagName).toBe('DIV');
-      expect(via).not.toHaveAttribute('href');
+      fireEvent.click(screen.getByTestId('investigationSubjectMore'));
+      expect(screen.getByTestId('investigationSubjectViewAutomation')).toHaveTextContent(
+        'Slack bot'
+      );
+      expect(screen.getByTestId('investigationSubjectViewAutomation')).toBeDisabled();
     });
 
-    it('shows no automation cell for a subject without one', () => {
+    it('shows no more menu for a subject without an automation', () => {
       renderList([alertSubject('a-1')], createShare().services);
 
-      expect(screen.queryByTestId('investigationSubjectVia')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('investigationSubjectMore')).not.toBeInTheDocument();
+      expect(screen.getByTestId('investigationSubject-alert')).toHaveTextContent('Trigger · Alert');
     });
   });
 
@@ -638,7 +652,7 @@ describe('SubjectList', () => {
     expect(summary.tagName).toBe('BUTTON');
     expect(summary).toHaveAttribute('aria-expanded', 'false');
     expect(summary).toHaveTextContent('3 alerts');
-    expect(summary).toHaveTextContent('Trigger');
+    expect(summary).toHaveTextContent('Trigger · Alert');
     expect(screen.queryByTestId('investigationSubject-alert')).not.toBeInTheDocument();
     expect(screen.getByTestId('investigationSubject-manual')).toBeInTheDocument();
 

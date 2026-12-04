@@ -51,6 +51,13 @@ export const subjectTriggerLabel = (type: InvestigationSubjectType): string =>
     values: { type: SUBJECT_TYPE_LABELS[type] },
   });
 
+/** Same as {@link subjectTriggerLabel}, when an automation started the investigation. */
+export const subjectAutomatedTriggerLabel = (type: InvestigationSubjectType): string =>
+  i18n.translate('xpack.agenticInvestigations.subjects.automatedTriggerLabel', {
+    defaultMessage: 'Trigger (automated) · {type}',
+    values: { type: SUBJECT_TYPE_LABELS[type] },
+  });
+
 export const OPENS_IN_NEW_TAB = i18n.translate(
   'xpack.agenticInvestigations.subjects.opensInNewTab',
   { defaultMessage: 'Opens in a new tab' }
@@ -62,6 +69,19 @@ export const OPEN_IN_FLYOUT = i18n.translate('xpack.agenticInvestigations.subjec
 
 export const OPEN_NEW_TAB = i18n.translate('xpack.agenticInvestigations.subjects.openNewTab', {
   defaultMessage: 'Open new tab',
+});
+
+export const OPEN_IN_NEW_TAB = i18n.translate('xpack.agenticInvestigations.subjects.openInNewTab', {
+  defaultMessage: 'Open in new tab',
+});
+
+export const VIEW_AUTOMATION = i18n.translate(
+  'xpack.agenticInvestigations.subjects.viewAutomation',
+  { defaultMessage: 'View automation' }
+);
+
+export const MORE_OPTIONS = i18n.translate('xpack.agenticInvestigations.subjects.moreOptions', {
+  defaultMessage: 'More',
 });
 
 /** Expand a truncated question title in place (no flyout). */
