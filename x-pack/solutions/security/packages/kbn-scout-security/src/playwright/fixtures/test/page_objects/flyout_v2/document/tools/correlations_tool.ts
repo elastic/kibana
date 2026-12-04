@@ -6,6 +6,7 @@
  */
 
 import type { ScoutPage, Locator } from '@kbn/scout';
+import { euiSelectors } from '@kbn/scout';
 
 /**
  * Page object for the correlations tool overlay inside the flyout v2 document flyout.
@@ -16,6 +17,11 @@ export class CorrelationsTool {
   public readonly titleLink: Locator;
   /** Header row of the tools flyout — use to confirm the overlay is open. */
   public readonly toolsFlyoutHeader: Locator;
+  /**
+   * EUI Back button of the tools flyout. Scoped to the flyout holding the tools header: flyouts
+   * backgrounded in the same history group keep their own (off-screen) Back button.
+   */
+  public readonly backButton: Locator;
 
   // --- Sections inside the correlations tool overlay ---
   /** Alerts table inside the "related by source event" section (visible when expanded). */
@@ -31,6 +37,9 @@ export class CorrelationsTool {
   constructor(page: ScoutPage) {
     this.titleLink = page.testSubj.locator('securitySolutionFlyoutCorrelationsTitleLink');
     this.toolsFlyoutHeader = page.testSubj.locator('securitySolutionFlyoutToolsFlyoutHeader');
+    this.backButton = page
+      .locator(euiSelectors.flyout.ROOT_SELECTOR, { has: this.toolsFlyoutHeader })
+      .locator(page.testSubj.locator('euiFlyoutMenuBackButton'));
     this.sameSourceAlertsSectionTable = page.testSubj.locator(
       'securitySolutionFlyoutCorrelationsDetailsAlertsBySourceSectionTable'
     );
