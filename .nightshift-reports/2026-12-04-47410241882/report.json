@@ -1,0 +1,107 @@
+{
+  "verdict": "fail",
+  "summary": "#2569 Is my service OK? A first-time owner can find the fraud-check problem in nightshift within a few actions: Detections → Events shows an active, medium-severity significant event with a completed investigation. The investigation summary links back to the event, and its detection has an Open in Discover link that returned three matching timeout logs. The evidence view displayed a query warning, and the browser console emitted navigation warnings; neither prevented the owner from reaching the answer. The investigation could not confirm request impact because its ORCA telemetry connector had no claims data for the current event window.",
+  "approach": "Pinned Kibana main to f069e1b71b5b650336e02226e6d88c60ab685670, started the supplied serverless stack, seeded current claims data and verified a real completed investigation. Then used only the 1280×800 browser as mock IdP user 12345 with the admin role, starting from the Kibana entry page and following visible navigation, flyouts and links. Assessed the journey against the scenario's 15-minute and eight-actions-without-progress limits.",
+  "setup": [
+    "Housekeeping: checked all 27 remote nightshift-e2e/* tip dates; deleted 0 branches because none were older than three days. The protected -47410241882 suffix was preserved.",
+    "Saved and ran /tmp/stack-up.sh. Serverless observability Elasticsearch, EIS, Kibana, ORCA connector and investigation availability all reached ready state on the first stack attempt.",
+    "The named nightshift-setup.mjs and nightshift-discover.mjs helpers were absent from this checkout. The supplied stack script provided equivalent Nightshift setup; scripts/seed_sigevents_env.js --run-discovery provided current claims logs, rules, alerts and detection.",
+    "The first seeder invocation stopped because NODE_TLS_REJECT_UNAUTHORIZED=0 raised a process warning. Retried with NODE_EXTRA_CA_CERTS pointing to Kibana's local CA; logs, sources, features, rules, alerts and detection seeded successfully.",
+    "The discovery helper then failed at its post-detection evidence lookup: it could not obtain _index or _id from its ES|QL result. I cloned 30 existing fraud-check failure log documents into the post-detection window, ran system-significant-events-discovery through the workflow API, and verified one active fraud-check event. This workaround reached the required state within the helper recovery window; it may have affected the event's chosen Redis-timeout framing.",
+    "Started an investigation from that event's episode ID and waited for a completed real model response. The model used platform.sig_events.event_search and successful ORCA data queries through connector orcabench-es. Its expected GET /_remote/info call returned 403; ORCA data queries returned telemetry, not 401 or connection errors."
+  ],
+  "checks": [
+    {
+      "title": "Prepare an active fraud-check event and completed investigation",
+      "status": "pass",
+      "via": ["script", "api", "es"],
+      "details": "Detection and Discovery completed, producing active event ‘fraud-check — Redis connection timeout’ with medium severity and episode f4bea3f0-986e-4115-81ee-89549f40bad2. Starting an investigation from that episode returned investigation abcc0f2c-8df1-4d69-8efb-8671a50cf42c. Its conversation round completed with a genuine model answer, eight model calls, the event_search tool, and successful ORCA queries. The answer cited 3 of 304 fraud-check lines and correctly avoided attributing April cart Redis errors to this December event; it said request impact was unverified because the ORCA dataset lacked matching current claims data.",
+      "evidence": "Discovery status: completed; event status: active, severity: medium. Investigation round status: completed; response: ‘I couldn't confirm the alert ... telemetry I can reach doesn't contain the fraud-check service.’ ORCA logs query returned 4,464,539 documents dated 2026-04-19 to 2026-04-24, with no fraud-check result."
+    },
+    {
+      "title": "Start at Kibana and find nightshift",
+      "status": "pass",
+      "via": ["ui"],
+      "details": "Mock IdP user 12345 with admin role landed in Discover after signing in at the Kibana entry URL. The persistent left navigation visibly offered ‘nightshift’; one click opened its landing page. The landing headline said ‘1 investigation needs you’ and showed a medium fraud-check investigation card. This was progress within the eight-action limit.",
+      "screenshots": [{"file": "shots/02-nightshift-landing.png", "caption": "Nightshift landing identifies one medium fraud-check investigation."}]
+    },
+    {
+      "title": "Read the fraud-check investigation summary",
+      "status": "pass",
+      "via": ["ui"],
+      "details": "Opening the fraud-check card showed Status Open and Severity Medium. The summary reported three matching Redis timeout lines out of 304 fraud-check logs (1.0%) and explicitly said request outcomes and customer impact were unverified. It linked to the triggering significant event and offered Open chat, a hypothesis tree and a proposed action. The completed investigation was therefore visible, but it did not establish that the service was healthy or unhealthy at request level.",
+      "screenshots": [{"file": "shots/03-investigation-summary.png", "caption": "Investigation flyout gives status, severity, impact caveat and significant-event link."}]
+    },
+    {
+      "title": "Follow the significant event to its detection and evidence",
+      "status": "pass",
+      "via": ["ui"],
+      "details": "The linked event flyout showed Active, Medium severity and Confidence 78%, plus an Investigation section marked Completed. Its ‘Primary fraud gateway timeouts’ detection opened a detail flyout with a trend chart, ES|QL query and ‘Open in Discover’ link. The link reached Discover and returned three matching fraud-check timeout log rows. This gives the owner a concrete path to the source evidence.",
+      "screenshots": [{"file": "shots/04-evidence-link.png", "caption": "Detection detail shows the trend, query and Open in Discover evidence link."}]
+    },
+    {
+      "title": "Use the standalone problems list for fraud-check",
+      "status": "pass",
+      "via": ["ui"],
+      "details": "From nightshift, Detections → Events displayed a single fraud-check row with Status Active, Severity Medium and Investigation Completed. Selecting the fraud-check entity kept that row visible. This page answers whether a problem is open and whether anything has already investigated it without requiring the owner to infer that from the landing card.",
+      "screenshots": [{"file": "shots/05-detections-events.png", "caption": "Detections Events lists the active medium fraud-check event and completed investigation."}]
+    },
+    {
+      "title": "Open source logs in Discover",
+      "status": "warn",
+      "via": ["ui"],
+      "details": "The evidence link worked and displayed three matching logs, but Discover showed ‘1 warning’. Opening it revealed ‘Line 1 No limit defined, adding default limit of [1000]’. The same warning appeared on Discover's initial default query after login. A first-time owner seeing a warning beside incident evidence may wonder whether the query or result is incomplete, even though the rows loaded.",
+      "evidence": "Line 1 No limit defined, adding default limit of [1000]",
+      "screenshots": [{"file": "shots/01-discover-warning.png", "caption": "Discover's default query displays the no-limit warning; the linked evidence query showed the same warning."}]
+    },
+    {
+      "title": "Check browser diagnostics during the journey",
+      "status": "warn",
+      "via": ["ui"],
+      "details": "The browser reported no page exceptions, but its console logged navigation warnings: two duplicate navigation item IDs and panel openers with direct links or hrefs that the navigation system flattened or replaced. All navigation used in this scenario still worked, so user impact is unconfirmed. The console also logged OFREP initialization and Elastic Maps Service access warnings attributable to this sandbox's unavailable external services.",
+      "evidence": "ID ‘management:maintenanceWindows’ is used 2 times in navigation items. ID ‘management:anomaly_detection’ is used 2 times in navigation items. Each navigation item must have a unique ID."
+    }
+  ],
+  "findings": [
+    {
+      "kind": "concern",
+      "short": "Evidence opens with warning",
+      "title": "Discover warns on the investigation evidence query",
+      "details": "From nightshift's fraud-check investigation, open the significant event, select its detection and use ‘Open in Discover’. The rows load, but Discover displays ‘1 warning’ and explains that no LIMIT was defined, so it inserted a default limit of 1000. The same diagnostic appears on Discover's initial default query. This looks like a trust and clarity issue for an owner trying to verify an incident, though I could not confirm an incorrect result or missing data. I cannot tell whether it predates this commit.",
+      "area": "Discover / significant-event evidence",
+      "introducedBy": "unknown",
+      "screenshots": [{"file": "shots/01-discover-warning.png", "caption": "Warning text shown in Discover's query toolbar."}]
+    },
+    {
+      "kind": "concern",
+      "short": "Navigation emits warnings",
+      "title": "Browser console reports duplicate navigation IDs and invalid panel links",
+      "details": "During the browser journey, navigation setup logged duplicate IDs for management:maintenanceWindows and management:anomaly_detection, plus warnings that workflow and metrics panel openers used direct links or hrefs that were adjusted at runtime. The links used in this scenario worked, so I could not confirm a visible navigation failure. These are product console warnings; I cannot tell whether they predate this commit. OFREP and Elastic Maps Service access warnings were treated as sandbox notes instead.",
+      "area": "navigation",
+      "introducedBy": "unknown"
+    },
+    {
+      "kind": "positive",
+      "title": "Status and investigation are easy to verify together",
+      "details": "Detections → Events puts the active fraud-check status, medium severity and completed investigation in one row, while the event and detection flyouts link directly to evidence in Discover.",
+      "area": "nightshift"
+    },
+    {
+      "kind": "note",
+      "title": "Investigation could not cross-check synthetic telemetry",
+      "details": "The real model used its event tool and ORCA connector correctly, but ORCA contains April data and no fraud-check service in the current December claims window. It said the cause and request impact were unverified. This is a sandbox data mismatch, not a confirmed product defect.",
+      "area": "investigations"
+    }
+  ],
+  "environmentChanges": [
+    "Serverless Elasticsearch and Kibana remain running in the background; local EIS and ORCA setup is configured in ignored dev files.",
+    "The local cluster contains synthetic claims logs, two detection rules, alerts, a fraud-check significant event and one completed investigation.",
+    "The nightshift-e2e/47410241882 branch contains only this report directory."
+  ],
+  "notCovered": [
+    "Slack delivery and thread behavior: no Slack connector or workspace is configured, and slack.com is blocked in this sandbox.",
+    "Request-level health confirmation: the synthetic event did not supply request outcomes, and the ORCA telemetry connector had no current claims data.",
+    "Viewer/editor permissions: the pipeline required mock IdP user 12345 with the admin role for the UI run."
+  ],
+  "smoke": false
+}
