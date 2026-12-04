@@ -18,6 +18,7 @@ import {
   EuiLink,
   EuiSpacer,
   EuiSteps,
+  type EuiStepProps,
   EuiText,
   EuiTitle,
 } from '@elastic/eui';
@@ -27,21 +28,29 @@ import { upperFirst } from 'lodash';
 import { HOME_PATHS } from '../../common/constants';
 import { useHomeConfig, useHomeServices, useTelemetryId } from '../context';
 import { useHomeAppHref } from '../hooks/use_home_app_href';
-import type { WizardDocumentationEntry, WizardHomeCard, WizardStep } from './types';
+import type { ElasticsearchHomeServices } from '../types';
+
+/** One documentation link. */
+export interface WizardDocumentationEntry {
+  id: string;
+  title: string;
+  description: string;
+  href: (links: ElasticsearchHomeServices['docLinks']['links']) => string;
+}
+
+/** One wizard step. `EuiSteps` assigns `step` from the array index, so wizards must not set it. */
+export type WizardStep = Omit<EuiStepProps, 'step'>;
 
 interface WizardPageProps {
-  card: WizardHomeCard;
-  /** Page heading. Defaults to the home card title. */
-  pageTitle?: string;
-  description: string;
-  /** Extra content below the description, such as setup prerequisites. */
-  intro?: ReactNode;
-  /** Content shown beside the heading, description, and intro. */
-  introAside?: ReactNode;
+  /** Prefixes the page's test and telemetry IDs, e.g. `sampleApp`. */
+  wizardId: string;
+  title: string;
+  /** Content below the heading: the description and anything the wizard shows with it. */
+  intro: ReactNode;
   steps: WizardStep[];
   /** Actions after "Return to home". Pass `EuiFlexItem` elements. */
   footerActions?: ReactNode;
-  /** Documentation links from the wizard content file. Hrefs are filled from the doc link map. */
+  /** Documentation links shown below the footer. Hrefs are filled from the doc link map. */
   documentation?: readonly WizardDocumentationEntry[];
 }
 
@@ -92,11 +101,9 @@ const WizardDocumentation = ({ entries }: { entries: readonly WizardDocumentatio
  * documentation, and a footer with "Return to home".
  */
 export const WizardPage = ({
-  card,
-  pageTitle = card.title,
-  description,
+  wizardId,
+  title,
   intro,
-  introAside,
   steps,
   footerActions,
   documentation,
@@ -105,25 +112,7 @@ export const WizardPage = ({
   const getAppHref = useHomeAppHref();
   const getTelemetryId = useTelemetryId();
   const homeHref = getAppHref(HOME_PATHS.home);
-  const testSubjPrefix = `elasticsearchHome${upperFirst(card.key)}`;
-
-  const header = (
-    <>
-      <EuiTitle size="m">
-        <h1 data-test-subj={`${testSubjPrefix}Title`}>{pageTitle}</h1>
-      </EuiTitle>
-      <EuiSpacer size="m" />
-      <EuiText>
-        <p>{description}</p>
-      </EuiText>
-      {intro != null && (
-        <>
-          <EuiSpacer size="l" />
-          {intro}
-        </>
-      )}
-    </>
-  );
+  const testSubjPrefix = `elasticsearchHome${upperFirst(wizardId)}`;
 
   return (
     <KibanaPageTemplate
@@ -138,14 +127,11 @@ export const WizardPage = ({
           })}
         </EuiButtonEmpty>
         <EuiSpacer size="m" />
-        {introAside != null ? (
-          <EuiFlexGroup alignItems="stretch" gutterSize="xl">
-            <EuiFlexItem>{header}</EuiFlexItem>
-            <EuiFlexItem>{introAside}</EuiFlexItem>
-          </EuiFlexGroup>
-        ) : (
-          header
-        )}
+        <EuiTitle size="m">
+          <h1 data-test-subj={`${testSubjPrefix}Title`}>{title}</h1>
+        </EuiTitle>
+        <EuiSpacer size="m" />
+        {intro}
         <EuiSpacer size="xl" />
         <EuiSteps headingElement="h2" titleSize="xs" steps={steps} />
         <EuiHorizontalRule margin="l" />
@@ -155,7 +141,7 @@ export const WizardPage = ({
               color="text"
               href={homeHref}
               data-test-subj={`${testSubjPrefix}ReturnHomeButton`}
-              data-telemetry-id={getTelemetryId(`${card.key}-returnHome`)}
+              data-telemetry-id={getTelemetryId(`${wizardId}-returnHome`)}
             >
               {i18n.translate('xpack.elasticsearchHome.wizards.returnHomeButtonLabel', {
                 defaultMessage: 'Return to home',
