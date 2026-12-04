@@ -463,6 +463,8 @@ When adding an auth type, put its implementation and tests in `src/auth_types` a
 
 The auth type contract suite in `server.test.ts` checks every registered type. Add tests for the auth type's own behavior, including how it uses credentials and handles errors, with external requests mocked.
 
+Use the client supplied by Actions for connector requests and `AuthContext.getToken` for token exchanges supported by the platform. The auth network contract in `src/auth_type_network_contract.test.ts` checks for direct network calls in auth modules and exercises each registered type with external requests blocked. If a type needs a new token exchange, use a platform-provided request function and declare the expected calls in that test.
+
 ### Header-Based Authentication
 
 ```typescript

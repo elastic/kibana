@@ -1,0 +1,232 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+import { webcrypto } from 'crypto';
+import { readdirSync, readFileSync } from 'fs';
+import { join, relative } from 'path';
+import axios from 'axios';
+import type { InternalAxiosRequestConfig } from 'axios';
+import nock from 'nock';
+import ts from 'typescript';
+import { loggerMock } from '@kbn/logging-mocks';
+import { authTypeSpecs } from '../server';
+import type { AuthContext, NormalizedAuthType } from './connector_spec';
+import { getSchemaForAuthType } from './lib/get_schema_for_auth_type';
+import { sampleAuthSecrets } from './test/sample_auth_secrets';
+
+const authDirectory = join(__dirname, 'auth_types');
+const directNetworkModules =
+  /^(?:node:)?(?:axios|node-fetch|undici|got|http|https|http2|net|tls|dgram)(?:\/|$)/;
+const directNetworkGlobals = new Set(['fetch', 'WebSocket', 'XMLHttpRequest']);
+const globalObjects = new Set(['globalThis', 'global', 'window', 'self']);
+
+// These two defaults still use global fetch in production. Their tests exercise the injected fetch.
+const legacyFetchDefaults = new Set(['getGcpAccessToken', 'getGcpIdToken']);
+
+const isLegacyFetchDefault = (name: string, node: ts.Identifier): boolean => {
+  const parameter = node.parent;
+  return (
+    name === 'gcp_jwt_helpers.ts' &&
+    ts.isParameter(parameter) &&
+    parameter.initializer === node &&
+    ts.isFunctionDeclaration(parameter.parent) &&
+    legacyFetchDefaults.has(parameter.parent.name?.text ?? '')
+  );
+};
+
+const getDirectNetworkUses = (name: string): string[] => {
+  const file = ts.createSourceFile(
+    name,
+    readFileSync(join(authDirectory, name), 'utf8'),
+    ts.ScriptTarget.Latest,
+    true
+  );
+  const violations: string[] = [];
+  const report = (node: ts.Node) => {
+    const { line } = file.getLineAndCharacterOfPosition(node.getStart(file));
+    violations.push(`${name}:${line + 1} uses ${node.getText(file)} directly`);
+  };
+
+  const visit = (node: ts.Node): void => {
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) {
+      const importClause = ts.isImportDeclaration(node) ? node.importClause : undefined;
+      const namedBindings = importClause?.namedBindings;
+      const typeOnlyImport =
+        importClause?.isTypeOnly ||
+        (!importClause?.name &&
+          namedBindings &&
+          ts.isNamedImports(namedBindings) &&
+          namedBindings.elements.length > 0 &&
+          namedBindings.elements.every((element) => element.isTypeOnly));
+      const isTypeOnly = ts.isExportDeclaration(node) ? node.isTypeOnly : typeOnlyImport;
+      const moduleName = node.moduleSpecifier;
+      if (
+        !isTypeOnly &&
+        moduleName &&
+        ts.isStringLiteral(moduleName) &&
+        directNetworkModules.test(moduleName.text)
+      ) {
+        report(moduleName);
+      }
+    }
+
+    if (ts.isCallExpression(node)) {
+      const { expression, arguments: args } = node;
+      const [firstArg] = args;
+      const isImportOrRequire =
+        expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(expression) && expression.text === 'require');
+      if (
+        isImportOrRequire &&
+        firstArg &&
+        ts.isStringLiteralLike(firstArg) &&
+        directNetworkModules.test(firstArg.text)
+      ) {
+        report(firstArg);
+      }
+    }
+
+    if (ts.isIdentifier(node) && directNetworkGlobals.has(node.text)) {
+      const { parent } = node;
+      const isProperty = ts.isPropertyAccessExpression(parent) && parent.name === node;
+      if (
+        !ts.isTypeQueryNode(parent) &&
+        !isLegacyFetchDefault(name, node) &&
+        (!isProperty ||
+          (ts.isIdentifier(parent.expression) && globalObjects.has(parent.expression.text)))
+      ) {
+        report(node);
+      }
+    }
+    if (
+      ts.isElementAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      globalObjects.has(node.expression.text) &&
+      ts.isStringLiteralLike(node.argumentExpression) &&
+      directNetworkGlobals.has(node.argumentExpression.text)
+    ) {
+      report(node);
+    }
+
+    ts.forEachChild(node, visit);
+  };
+
+  visit(file);
+  return violations;
+};
+
+const authTypes = Object.values(authTypeSpecs) as NormalizedAuthType[];
+const tokenAuthTypes = new Set([
+  'ears',
+  'kubernetes_aks',
+  'oauth_authorization_code',
+  'oauth_client_credentials',
+  'oauth_client_credentials_private_key_jwt',
+  'oauth_password',
+]);
+const fetchAuthTypes = new Set(['gcp_service_account', 'kubernetes_gke']);
+
+describe('auth type network contract', () => {
+  it('uses the supplied clients for network requests', () => {
+    const authSources = readdirSync(authDirectory, { recursive: true, withFileTypes: true })
+      .filter(
+        (entry) => entry.isFile() && entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts')
+      )
+      .map((entry) => relative(authDirectory, join(entry.parentPath, entry.name)))
+      .sort();
+
+    expect(authSources.flatMap(getDirectNetworkUses)).toEqual([]);
+  });
+
+  describe('while configuring and using auth', () => {
+    const unmockedRequest = jest.fn();
+    const originalCrypto = Object.getOwnPropertyDescriptor(globalThis, 'crypto');
+
+    beforeAll(() => {
+      Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
+      nock.disableNetConnect();
+      nock.emitter.on('no match', unmockedRequest);
+    });
+
+    afterAll(() => {
+      nock.emitter.off('no match', unmockedRequest);
+      nock.enableNetConnect();
+      if (originalCrypto) {
+        Object.defineProperty(globalThis, 'crypto', originalCrypto);
+      } else {
+        Reflect.deleteProperty(globalThis, 'crypto');
+      }
+    });
+
+    beforeEach(() => {
+      unmockedRequest.mockClear();
+      jest.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+        throw new Error('Use the auth context for outbound requests');
+      });
+    });
+
+    afterEach(() => {
+      try {
+        expect(globalThis.fetch).not.toHaveBeenCalled();
+        expect(unmockedRequest).not.toHaveBeenCalled();
+      } finally {
+        jest.restoreAllMocks();
+      }
+    });
+
+    it.each(authTypes)('$id uses only the supplied clients', async (authType) => {
+      const { schema } = getSchemaForAuthType(authType.id);
+      const secrets = sampleAuthSecrets(schema, {
+        authType: authType.id,
+        ...(authType.id === 'kubernetes_eks' ? { region: 'us-east-1' } : {}),
+      });
+      const getToken = jest.fn(async () => 'Bearer test-token');
+      const fetchTestOnly = jest.fn(
+        async () => new Response(JSON.stringify({ access_token: 'test-token', expires_in: 3600 }))
+      );
+      const ctx: AuthContext = {
+        getCustomHostSettings: () => undefined,
+        getToken,
+        logger: loggerMock.create(),
+        sslSettings: {},
+        fetchTestOnly,
+      };
+      const adapter = jest.fn(async (config: InternalAxiosRequestConfig) => ({
+        data: {},
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        config,
+      }));
+      const client = axios.create({ adapter });
+      const expectedTokenRequests = tokenAuthTypes.has(authType.id) ? 1 : 0;
+      const expectedFetchRequests = fetchAuthTypes.has(authType.id) ? 1 : 0;
+
+      const configuredClient = await authType.configure(ctx, client, secrets);
+      expect(configuredClient).toBe(client);
+      expect(adapter).not.toHaveBeenCalled();
+      expect(getToken).toHaveBeenCalledTimes(expectedTokenRequests);
+      expect(fetchTestOnly).toHaveBeenCalledTimes(expectedFetchRequests);
+
+      await configuredClient.get('https://connector-auth.invalid/');
+      expect(adapter).toHaveBeenCalledTimes(1);
+      expect(getToken).toHaveBeenCalledTimes(expectedTokenRequests);
+      expect(fetchTestOnly).toHaveBeenCalledTimes(expectedFetchRequests);
+
+      if (authType.getAuthHeaders) {
+        getToken.mockClear();
+        fetchTestOnly.mockClear();
+        await authType.getAuthHeaders(ctx, secrets);
+        expect(adapter).toHaveBeenCalledTimes(1);
+        expect(getToken).toHaveBeenCalledTimes(expectedTokenRequests);
+        expect(fetchTestOnly).not.toHaveBeenCalled();
+      }
+    });
+  });
+});
