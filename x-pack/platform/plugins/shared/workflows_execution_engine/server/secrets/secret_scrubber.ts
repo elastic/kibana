@@ -1,0 +1,184 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { SECRET_VALUE_MIN_LENGTH } from '@kbn/secrets';
+import { ExecutionError } from '@kbn/workflows/server';
+import { getSecretForms } from './secret_forms';
+
+/** What replaces a value whose secret is not known, such as a string derived from one. */
+const UNNAMED_MASK = '***';
+
+/** What replaces the value of a secret, so that a reader can tell which secret was used. */
+export const getSecretMask = (name?: string): string =>
+  name === undefined ? UNNAMED_MASK : `[secrets.${name}]`;
+
+/** The deepest nesting that is scrubbed. A response is never nested this deeply. */
+const MAX_DEPTH = 100;
+
+/**
+ * Thrown when a value cannot be checked for secrets. Its message never contains a value, and
+ * callers fail the step with it instead of storing what could not be checked.
+ */
+export class SecretScrubbingError extends Error {
+  constructor(reason: string) {
+    super(`The result of this step could not be checked for secrets: ${reason}.`);
+    this.name = 'SecretScrubbingError';
+  }
+}
+
+export interface SecretScrubber {
+  /**
+   * Adds a value to remove. Give the `name` of its secret to mask it with that name. A value
+   * shorter than the minimum length of a secret is ignored: it would match unrelated text.
+   */
+  add(params: { value: string; name?: string }): void;
+  scrubText(text: string): string;
+  /**
+   * Returns a copy of a JSON-like value with every string, key and number that is a value
+   * scrubbed. Throws `SecretScrubbingError` for what it cannot check: a circular or very deep
+   * structure, a function, or data that is not plain, such as binary data.
+   */
+  scrub(value: unknown): unknown;
+  scrubError(error: ExecutionError): ExecutionError;
+}
+
+interface Form {
+  readonly text: string;
+  readonly lowerCase: string;
+  readonly mask: string;
+}
+
+const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const isPlainRecord = (value: object): value is Record<string, unknown> => {
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+};
+
+/**
+ * Most text holds no value, and a regular expression that ignores case is slow. Looking for the
+ * lower case forms in the lower case text is not, so this rules out most of them first. Case
+ * differences beyond lower casing, such as a long s for an s, are not matched.
+ */
+const findForms = (forms: readonly Form[], text: string): Form[] => {
+  const lowerCaseText = text.toLowerCase();
+  return forms.filter(({ lowerCase }) => lowerCaseText.includes(lowerCase));
+};
+
+/** Replaces the forms in one pass, so that a mask is never searched for another form. */
+const replaceForms = (text: string, forms: readonly Form[]): string => {
+  // When two secrets have the same value, the first one added names the mask. Naming both would
+  // tell a reader that the two secrets are equal.
+  const maskByLowerCase = new Map<string, string>();
+  forms.forEach(({ lowerCase, mask }) => {
+    if (!maskByLowerCase.has(lowerCase)) {
+      maskByLowerCase.set(lowerCase, mask);
+    }
+  });
+  try {
+    // The forms are longest first, and the first alternative that matches at a position wins.
+    const regex = new RegExp(forms.map((form) => escapeRegExp(form.text)).join('|'), 'giu');
+    return text.replace(regex, (match) => maskByLowerCase.get(match.toLowerCase()) ?? UNNAMED_MASK);
+  } catch {
+    throw new SecretScrubbingError('a value could not be matched');
+  }
+};
+
+/**
+ * Creates the scrubber of one workflow run. It starts empty and grows as values are added. It is
+ * best effort: it finds the forms of `getSecretForms` and nothing else.
+ */
+export const createSecretScrubber = (): SecretScrubber => {
+  // Longest first, so that a form containing another one is replaced as a whole.
+  const forms: Form[] = [];
+  const known = new Set<string>();
+
+  const add = ({ value, name }: { value: string; name?: string }): void => {
+    const mask = getSecretMask(name);
+    const key = JSON.stringify([mask, value]);
+    if (value.length < SECRET_VALUE_MIN_LENGTH || known.has(key)) {
+      return;
+    }
+    known.add(key);
+    forms.push(
+      ...getSecretForms(value).map((text) => ({ text, lowerCase: text.toLowerCase(), mask }))
+    );
+    forms.sort((first, second) => second.text.length - first.text.length);
+  };
+
+  const scrubText = (text: string): string => {
+    if (forms.length === 0 || text.length < SECRET_VALUE_MIN_LENGTH) {
+      return text;
+    }
+    const found = findForms(forms, text);
+    return found.length === 0 ? text : replaceForms(text, found);
+  };
+
+  // A number is scrubbed as the text it prints as, and kept as a number if nothing changes.
+  const scrubNumber = (value: number | bigint): number | bigint | string => {
+    const scrubbed = scrubText(String(value));
+    return scrubbed === String(value) ? value : scrubbed;
+  };
+
+  // `ancestors` are the objects that contain `value`, to find a structure that contains itself.
+  // `scrubValue` and `scrubRecord` call each other, so both are function declarations.
+  function scrubValue(value: unknown, ancestors: readonly object[]): unknown {
+    if (typeof value === 'string') {
+      return scrubText(value);
+    }
+    if (typeof value === 'number' || typeof value === 'bigint') {
+      return scrubNumber(value);
+    }
+    if (
+      value === null ||
+      value === undefined ||
+      typeof value === 'boolean' ||
+      value instanceof Date
+    ) {
+      return value;
+    }
+    if (typeof value !== 'object') {
+      throw new SecretScrubbingError(`a value of type ${typeof value} cannot be checked`);
+    }
+    if (ancestors.includes(value)) {
+      throw new SecretScrubbingError('the structure refers to itself');
+    }
+    if (ancestors.length >= MAX_DEPTH) {
+      throw new SecretScrubbingError('the structure is nested too deeply');
+    }
+    const path = [...ancestors, value];
+    if (Array.isArray(value)) {
+      return value.map((item) => scrubValue(item, path));
+    }
+    if (!isPlainRecord(value)) {
+      throw new SecretScrubbingError('a value that is not plain data cannot be checked');
+    }
+    return scrubRecord(value, path);
+  }
+
+  function scrubRecord(
+    record: Record<string, unknown>,
+    ancestors: readonly object[]
+  ): Record<string, unknown> {
+    return Object.fromEntries(
+      Object.entries(record).map(([key, item]) => [scrubText(key), scrubValue(item, ancestors)])
+    );
+  }
+
+  return {
+    add,
+    scrubText,
+    scrub: (value) => scrubValue(value, []),
+    scrubError: ({ type, message, details, retryable }) =>
+      new ExecutionError({
+        type,
+        message: scrubText(message),
+        ...(details ? { details: scrubRecord(details, [details]) } : {}),
+        ...(retryable === undefined ? {} : { retryable }),
+      }),
+  };
+};

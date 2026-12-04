@@ -24,6 +24,7 @@ import { WorkflowExecutionTelemetryClient } from '../lib/telemetry/workflow_exec
 import { LogsRepository } from '../repositories/logs_repository';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import { loadWorkflowSecrets, WorkflowSecretsError } from '../secrets/workflow_secrets';
 import { NodesFactory } from '../step/nodes_factory';
 import { publishFinishedWorkflowExecution } from '../topics/publish_finished_workflow_execution';
 import type { WorkflowsExecutionEnginePluginStart } from '../types';
@@ -93,6 +94,29 @@ export async function setupDependencies(
     ...(visitedWorkflowIds.length > 0 ? { visitedWorkflowIds } : {}),
   });
 
+  // A run that cannot start for a permanent reason is marked FAILED with it, and the caller then
+  // throws a typed error. A raw throw would be recovered into an opaque TaskRecoveryError.
+  const failExecutionDuringSetup = async (executionError: {
+    type: string;
+    message: string;
+  }): Promise<void> => {
+    const finishedAt = new Date();
+    const duration = finishedAt.getTime() - new Date(workflowExecution.startedAt).getTime();
+    await workflowExecutionRepository.updateWorkflowExecution({
+      id: workflowRunId,
+      status: ExecutionStatus.FAILED,
+      error: executionError,
+      finishedAt: finishedAt.toISOString(),
+      duration,
+    });
+    await publishFinishedWorkflowExecution(workflowExecution, {
+      status: ExecutionStatus.FAILED,
+      error: executionError,
+      finishedAt: finishedAt.toISOString(),
+      duration,
+    });
+  };
+
   // Compiling the definition into its execution graph can throw a GraphBuildError
   // for a structurally-unsupported workflow (currently only the parallel-branch
   // constraints: nested flow-control / unsupported step types inside a branch
@@ -113,22 +137,7 @@ export async function setupDependencies(
     );
   } catch (error) {
     if (isGraphBuildError(error)) {
-      const finishedAt = new Date();
-      const executionError = { type: 'GraphBuildError', message: error.message };
-      const duration = finishedAt.getTime() - new Date(workflowExecution.startedAt).getTime();
-      await workflowExecutionRepository.updateWorkflowExecution({
-        id: workflowRunId,
-        status: ExecutionStatus.FAILED,
-        error: executionError,
-        finishedAt: finishedAt.toISOString(),
-        duration,
-      });
-      await publishFinishedWorkflowExecution(workflowExecution, {
-        status: ExecutionStatus.FAILED,
-        error: executionError,
-        finishedAt: finishedAt.toISOString(),
-        duration,
-      });
+      await failExecutionDuringSetup({ type: 'GraphBuildError', message: error.message });
       logger.error(
         `Workflow execution ${workflowRunId} failed to build its execution graph: ${error.message}`
       );
@@ -146,6 +155,22 @@ export async function setupDependencies(
     compiledGraph,
     workflowExecution.scopeStack ?? []
   );
+
+  // The secrets are read before any step runs, by every task run, including one that resumes.
+  const workflowSecrets = await loadWorkflowSecrets({
+    execution: workflowExecution,
+    request: fakeRequest,
+    secretsStart: dependencies.secretsStart,
+    workflowRepository,
+  }).catch(async (error: unknown) => {
+    if (!(error instanceof WorkflowSecretsError)) {
+      throw error;
+    }
+    await failExecutionDuringSetup({ type: error.name, message: error.message });
+    logger.error(`Workflow execution ${workflowRunId} could not get its secrets: ${error.message}`);
+    // The execution is persisted as FAILED. The caller runs the clean-up of a finished run.
+    throw error;
+  });
 
   const scopedActionsClient = await actions.getActionsClientWithRequest(fakeRequest);
   const connectorExecutor = new ConnectorExecutor(scopedActionsClient, {
@@ -219,6 +244,7 @@ export async function setupDependencies(
     workflowsExecutionEngine,
     spaceId,
     request: fakeRequest,
+    workflowSecrets,
   };
 
   const stepExecutionRuntimeFactory = new StepExecutionRuntimeFactory({

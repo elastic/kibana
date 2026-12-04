@@ -562,6 +562,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 actions: pluginsStart.actions,
                 taskManager: pluginsStart.taskManager,
                 workflowsExtensions: pluginsStart.workflowsExtensions,
+                secretsStart: pluginsStart.secrets,
                 config,
               };
 
@@ -789,6 +790,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 actions: pluginsStart.actions,
                 taskManager: pluginsStart.taskManager,
                 workflowsExtensions: pluginsStart.workflowsExtensions,
+                secretsStart: pluginsStart.secrets,
                 config,
               };
 
@@ -1107,6 +1109,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                 actions: pluginsStart.actions,
                 taskManager: pluginsStart.taskManager,
                 workflowsExtensions: pluginsStart.workflowsExtensions,
+                secretsStart: pluginsStart.secrets,
                 config,
               };
               const esClient = coreStart.elasticsearch.client.asInternalUser;
@@ -1514,6 +1517,7 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
       actions: plugins.actions,
       taskManager: plugins.taskManager,
       workflowsExtensions: plugins.workflowsExtensions,
+      secretsStart: plugins.secrets,
       config: this.config,
     };
 

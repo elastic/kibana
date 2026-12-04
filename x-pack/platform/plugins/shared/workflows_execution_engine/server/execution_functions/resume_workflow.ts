@@ -19,6 +19,7 @@ import { toWorkflowIdentityTaskError } from '../lib/workflow_identity_task_error
 import type { WorkflowsMeteringService } from '../metering';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import { WorkflowSecretsError } from '../secrets/workflow_secrets';
 import {
   getExecutionServiceAccountId,
   withWorkflowExecutionIdentity,
@@ -86,6 +87,23 @@ async function resumeWorkflowWithRequest({
     // graph-build reason; return cleanly so the resume task does not surface an
     // opaque TaskRecoveryError.
     if (isWorkflowGraphSetupError(error)) {
+      return {};
+    }
+    // The workflow's secrets could not be read. `setupDependencies` has already persisted the
+    // execution as FAILED with the reason. Run the clean-up of a finished run, as for any other
+    // failure before the first step.
+    if (error instanceof WorkflowSecretsError) {
+      await handlePostExecutionLoop({
+        workflowRunId,
+        spaceId,
+        logger,
+        workflowExecutionRepository,
+        stepExecutionRepository,
+        internalResumeWorkflowExecution,
+        workflowTaskManager: new WorkflowTaskManager(dependencies.taskManager),
+        meteringService,
+        cloudSetup: dependencies.cloudSetup,
+      });
       return {};
     }
     throw error;

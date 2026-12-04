@@ -1,0 +1,148 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { KibanaRequest } from '@kbn/core/server';
+import { SecretsUnavailableError } from '@kbn/secrets';
+import type {
+  ResolvedSecrets,
+  SecretsPluginStart,
+  SecretsResolver,
+} from '@kbn/secrets-plugin/server';
+import type { EsWorkflowExecution, WorkflowRepository } from '@kbn/workflows';
+import { findReferencedSecretNames } from './find_referenced_secret_names';
+import { createSecretScrubber } from './secret_scrubber';
+import type { SecretScrubber } from './secret_scrubber';
+import { WORKFLOW_SERVICE_ACCOUNT_TYPE } from '../service_account_execution';
+import { WorkflowTemplatingEngine } from '../templating_engine';
+
+/** The values of the secrets a workflow references, for one task run. They are never stored. */
+export interface WorkflowSecrets {
+  readonly values: ReadonlyMap<string, string>;
+  /** Removes these values from anything the run stores or logs. */
+  readonly scrubber: SecretScrubber;
+}
+
+/**
+ * Thrown when a run cannot get the secrets its workflow references. The message names secrets and
+ * never contains a value, and it is shown to the user as the reason the run failed.
+ */
+export class WorkflowSecretsError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'WorkflowSecretsError';
+  }
+}
+
+const quote = (names: readonly string[]): string => names.map((name) => `"${name}"`).join(', ');
+
+const describeProblems = ({ missing, unreadable }: ResolvedSecrets): string[] => {
+  const problems: string[] = [];
+  if (missing.length > 0) {
+    problems.push(
+      `Secrets not found in this space: ${quote(missing)}. Create them, or check the spelling of the names.`
+    );
+  }
+  if (unreadable.length > 0) {
+    const names = unreadable.map(({ name }) => name);
+    problems.push(
+      `The value of ${quote(names)} cannot be read: it no longer decrypts. Enter it again.`
+    );
+  }
+  return problems;
+};
+
+/**
+ * Gets the value of every named secret before the first step runs, so that a run does not start
+ * when it could not finish, and the scrubber knows every value from the start. Returns
+ * `undefined` when there are no names. Throws `WorkflowSecretsError`, naming every problem at once.
+ */
+export const prepareWorkflowSecrets = async ({
+  names,
+  resolver,
+  isGlobalWorkflow,
+}: {
+  names: readonly string[];
+  /** Undefined when the secrets plugin is not enabled. */
+  resolver: SecretsResolver | undefined;
+  /** Only called when there are names. */
+  isGlobalWorkflow: () => Promise<boolean>;
+}): Promise<WorkflowSecrets | undefined> => {
+  if (names.length === 0) {
+    return undefined;
+  }
+  if (!resolver) {
+    throw new WorkflowSecretsError(
+      `This workflow uses secrets (${quote(names)}), but secrets are not enabled.`
+    );
+  }
+  // A secret belongs to one space, and a global workflow runs in whichever space invokes it.
+  if (await isGlobalWorkflow()) {
+    throw new WorkflowSecretsError(
+      `Workflows shared across all spaces cannot use secrets (${quote(names)}), because each ` +
+        `secret belongs to a single space.`
+    );
+  }
+
+  const resolved = await resolver.resolve({ names }).catch((error: unknown) => {
+    throw error instanceof SecretsUnavailableError
+      ? new WorkflowSecretsError(error.message)
+      : error;
+  });
+  const problems = describeProblems(resolved);
+  if (problems.length > 0) {
+    throw new WorkflowSecretsError(problems.join(' '));
+  }
+
+  const scrubber = createSecretScrubber();
+  resolved.values.forEach((value, name) => scrubber.add({ value, name }));
+  return { values: resolved.values, scrubber };
+};
+
+// The id of this plugin in kibana.jsonc. Core records it as the `plugin_id` of the workloads of the
+// service accounts of a plugin, and a plugin cannot read its own id at run time.
+const PLUGIN_ID = 'workflowsExecutionEngine';
+
+const MENTIONS_SECRETS = /\bsecrets\./;
+
+/**
+ * The secrets the workflow of a run references, read for this task run, or `undefined` when it
+ * references none. Throws like `prepareWorkflowSecrets`.
+ */
+export const loadWorkflowSecrets = async ({
+  execution,
+  request,
+  secretsStart,
+  workflowRepository,
+}: {
+  execution: Pick<EsWorkflowExecution, 'id' | 'workflowId' | 'yaml' | 'workflowDefinition'>;
+  request: KibanaRequest;
+  /** Undefined when the secrets plugin is not enabled. */
+  secretsStart: SecretsPluginStart | undefined;
+  workflowRepository: Pick<WorkflowRepository, 'isGlobalWorkflowRealtime'>;
+}): Promise<WorkflowSecrets | undefined> => {
+  // Almost every run of every workflow takes this exit, so it must cost nothing: finding names
+  // means analyzing every template.
+  if (!MENTIONS_SECRETS.test(execution.yaml)) {
+    return undefined;
+  }
+  return prepareWorkflowSecrets({
+    names: findReferencedSecretNames({
+      template: execution.workflowDefinition.steps,
+      templatingEngine: new WorkflowTemplatingEngine(),
+    }),
+    resolver: secretsStart?.getResolver({
+      request,
+      workload: {
+        plugin_id: PLUGIN_ID,
+        type: WORKFLOW_SERVICE_ACCOUNT_TYPE,
+        id: execution.workflowId,
+        execution_id: execution.id,
+      },
+    }),
+    isGlobalWorkflow: () => workflowRepository.isGlobalWorkflowRealtime(execution.workflowId),
+  });
+};
