@@ -5,7 +5,6 @@
  * 2.0.
  */
 
-import { asSpaceId } from '@kbn/core-spaces-common';
 import type { AnalyticsServiceSetup, Logger } from '@kbn/core/server';
 import type { AuditLogger } from '@kbn/security-plugin-types-server';
 import type { RegisterEntityMaintainerConfig } from '@kbn/entity-store/server';
@@ -13,7 +12,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { ProductFeatureKey } from '@kbn/security-solution-features/keys';
 import { convertRangeToISO } from '../tasks/helpers';
 import type { FindingRiskScope } from '../finding_risk';
-import { getPolicyRiskRules, isPolicyRiskOn } from '../../ai_security/policies/risk_rules';
+import type { FindingRiskSources } from '../finding_risk_sources';
 import type { ExperimentalFeatures } from '../../../../../common/experimental_features';
 import type { EntityType } from '../../../../../common/entity_analytics/types';
 import type {
@@ -69,6 +68,8 @@ export interface RiskScoreMaintainerDeps {
   entityAnalyticsConfig: EntityAnalyticsConfig;
   experimentalFeatures: ExperimentalFeatures;
   kibanaVersion: string;
+  /** Where features register the rules whose findings are read as risk inputs. */
+  findingRiskSources: FindingRiskSources;
   logger: Logger;
   auditLogger: AuditLogger | undefined;
   productFeaturesService: ProductFeaturesService;
@@ -119,6 +120,7 @@ export const createRiskScoreMaintainer = ({
   entityAnalyticsConfig,
   experimentalFeatures,
   kibanaVersion,
+  findingRiskSources,
   logger,
   auditLogger,
   productFeaturesService,
@@ -203,34 +205,16 @@ export const createRiskScoreMaintainer = ({
 
           const calculationRunId = uuidv4();
           const runNow = new Date().toISOString();
-          // Policy findings are a second source of inputs where the space has turned them on. AI security
-          // supplies the rules to read, and the risk query knows nothing else about them.
+          // Rule findings are a second source of inputs. Each registered source says which rules to read in
+          // this space. One that throws fails the run, as it should: it is not a space with no findings.
           let findingScope: FindingRiskScope | undefined;
-          if (
-            await isPolicyRiskOn({
-              repository: runContext.coreStart.savedObjects.createInternalRepository(),
-              namespace: runContext.namespace,
-              kibanaVersion,
-            })
-          ) {
-            const alerting = runContext.pluginsStart.alertingVTwo;
-            if (!alerting) {
-              logger.warn(
-                `Policy findings are on for space "${runContext.namespace}" but alerting v2 is not available, so risk scores read alerts only`
-              );
-            } else {
-              const rules = await getPolicyRiskRules({
-                client: await alerting.getRulesClientWithRequestInSpace(
-                  fakeRequest,
-                  asSpaceId(runContext.namespace)
-                ),
-                spaceId: runContext.namespace,
-              });
-              if (rules.length > 0) {
-                const { start, end } = convertRangeToISO(runConfig.configuration.range);
-                findingScope = { spaceId: runContext.namespace, rules, start, end, asOf: runNow };
-              }
-            }
+          const rules = await findingRiskSources.getRules({
+            spaceId: runContext.namespace,
+            request: fakeRequest,
+          });
+          if (rules.length > 0) {
+            const { start, end } = convertRangeToISO(runConfig.configuration.range);
+            findingScope = { spaceId: runContext.namespace, rules, start, end, asOf: runNow };
           }
           const maintainerRunStartedAtMs = Date.now();
           const metricsTracker = createRunMetricsTracker();

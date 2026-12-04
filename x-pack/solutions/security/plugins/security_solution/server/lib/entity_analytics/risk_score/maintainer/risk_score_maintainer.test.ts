@@ -57,28 +57,13 @@ describe('createRiskScoreMaintainer run', () => {
     entityCreationsFailed: 0,
   };
 
-  const runMaintainer = async (policyRiskOn = false) => {
+  const runMaintainer = async (rules: Array<{ ruleId: string; createdAt: string }> = []) => {
     const getStartServices = jest.fn().mockResolvedValue([
       {
         elasticsearch: { client: { asInternalUser: esClient } },
         uiSettings: { asScopedToClient: jest.fn() },
-        savedObjects: {
-          createInternalRepository: jest.fn().mockReturnValue({
-            get: jest.fn().mockResolvedValue({
-              attributes: { 'securitySolution:scoreAiPolicyFindings': policyRiskOn },
-            }),
-          }),
-        },
       },
       {
-        alertingVTwo: {
-          getRulesClientWithRequestInSpace: jest.fn().mockResolvedValue({
-            getRules: jest.fn().mockResolvedValue({
-              items: [{ id: 'rule-a', created_at: '2026-01-01T00:00:00Z' }],
-              errors: [],
-            }),
-          }),
-        },
         licensing: { getLicense: jest.fn().mockResolvedValue({ hasAtLeast: () => true }) },
       },
     ]);
@@ -86,6 +71,7 @@ describe('createRiskScoreMaintainer run', () => {
       getStartServices,
       entityAnalyticsConfig: {},
       experimentalFeatures: {},
+      findingRiskSources: { register: jest.fn(), getRules: jest.fn().mockResolvedValue(rules) },
       kibanaVersion: '9.6.0',
       logger,
       auditLogger: undefined,
@@ -164,7 +150,7 @@ describe('createRiskScoreMaintainer run', () => {
     });
 
     it('scores user base and resolution from findings and resets both', async () => {
-      await runMaintainer(true);
+      await runMaintainer([{ ruleId: 'rule-a', createdAt: '2026-01-01T00:00:00Z' }]);
       expect(scoreBaseEntities).toHaveBeenCalledWith(
         expect.objectContaining({
           findingScope: expect.objectContaining({
@@ -179,7 +165,7 @@ describe('createRiskScoreMaintainer run', () => {
       expect(resetToZero).toHaveBeenCalledWith(expect.objectContaining({ resetBaseScores: true }));
     });
 
-    it('leaves scores alone when the space setting is off', async () => {
+    it('leaves scores alone when no source offers a rule', async () => {
       await runMaintainer();
       expect(scoreBaseEntities).not.toHaveBeenCalled();
       expect(runResolutionScoringStep).not.toHaveBeenCalled();
@@ -188,7 +174,7 @@ describe('createRiskScoreMaintainer run', () => {
 
     it('preserves scores if the findings-only query fails', async () => {
       jest.mocked(runResolutionScoringStep).mockRejectedValueOnce(new Error('incomplete read'));
-      await runMaintainer(true);
+      await runMaintainer([{ ruleId: 'rule-a', createdAt: '2026-01-01T00:00:00Z' }]);
       expect(runResolutionScoringStep).toHaveBeenCalled();
       expect(resetToZero).not.toHaveBeenCalled();
     });

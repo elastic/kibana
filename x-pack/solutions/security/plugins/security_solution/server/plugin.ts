@@ -151,6 +151,8 @@ import { registerPrivilegeMonitoringTask } from './lib/entity_analytics/privileg
 import { registerLeadGenerationTask } from './lib/entity_analytics/lead_generation/tasks';
 import { ProductFeaturesService } from './lib/product_features_service/product_features_service';
 import { registerRiskScoreMaintainer } from './lib/entity_analytics/risk_score/maintainer/register_risk_score_maintainer';
+import { createFindingRiskSources } from './lib/entity_analytics/risk_score/finding_risk_sources';
+import { registerAiPolicyRiskSource } from './lib/entity_analytics/ai_security/policies/register_risk_source';
 import { accessesFrequentlyMaintainer } from './lib/entity_analytics/maintainers/accesses';
 import { communicatesWithMaintainer } from './lib/entity_analytics/maintainers/communicates_with';
 import { administersMaintainer } from './lib/entity_analytics/maintainers/administers';
@@ -408,9 +410,18 @@ export class Plugin implements ISecuritySolutionPlugin {
 
     registerDeprecations({ core, config: this.config, logger: this.logger });
 
+    // The risk engine reads the findings of whatever registers a source here. AI security registers its policies.
+    const findingRiskSources = createFindingRiskSources();
+    registerAiPolicyRiskSource({
+      sources: findingRiskSources,
+      getStartServices: core.getStartServices,
+      kibanaVersion: pluginContext.env.packageInfo.version,
+      logger: this.logger,
+    });
     registerRiskScoreMaintainer({
       entityStore: plugins.entityStore,
       getStartServices: core.getStartServices,
+      findingRiskSources,
       kibanaVersion: pluginContext.env.packageInfo.version,
       logger: this.logger,
       auditLogger: plugins.security?.audit.withoutRequest,
