@@ -29,6 +29,11 @@ export interface RiskInputsResponse {
    * when the score was calculated, and its ID changes on each evaluation, so a finding matches by rule and group.
    */
   readonly findings: ReadonlyArray<{ readonly ruleId: string; readonly groupHash: string }>;
+  /**
+   * How many inputs a score saves. The engine scores from every input and saves only the largest, so a score
+   * with this many saved inputs may have counted others. A missing input then does not mean zero contribution.
+   */
+  readonly limit: number;
 }
 
 /** The index of every Universal Alerting rule event. It is shared by every space, so reads filter on the space. */

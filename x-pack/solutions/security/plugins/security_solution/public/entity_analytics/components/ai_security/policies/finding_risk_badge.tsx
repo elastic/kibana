@@ -27,8 +27,8 @@ export const getFindingEntityIds = (
 
 /**
  * What counted of a finding: "No longer matches" when its latest evaluation was a recovery, "In latest risk
- * score" only when it is among the latest inputs of the score of an entity it names, and "Not in risk score"
- * otherwise.
+ * score" only when it is among the latest inputs of the score of an entity it names, "Not among the ten largest
+ * inputs" when the score's saved list is full and the finding isn't in it, and "Not in risk score" otherwise.
  */
 export const FindingRiskBadge = ({
   finding,
@@ -52,7 +52,16 @@ export const FindingRiskBadge = ({
       </EuiToolTip>
     );
   }
-  return inScore.data ? (
+  if (inScore.data === 'outside_saved_inputs') {
+    return (
+      <EuiToolTip content={i18n.OUTSIDE_SAVED_INPUTS_WHY}>
+        <EuiBadge color="hollow" tabIndex={0} data-test-subj="aiFindingOutsideSavedInputs">
+          {i18n.OUTSIDE_SAVED_INPUTS}
+        </EuiBadge>
+      </EuiToolTip>
+    );
+  }
+  return inScore.data === 'in_score' ? (
     <EuiToolTip content={i18n.IN_RISK_SCORE_WHY}>
       <EuiBadge color="primary" tabIndex={0} data-test-subj="aiFindingInRiskScore">
         {i18n.IN_RISK_SCORE}

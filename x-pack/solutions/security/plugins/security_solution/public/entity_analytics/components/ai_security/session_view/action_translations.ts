@@ -54,7 +54,7 @@ export const NONE = t('none', 'none');
 export const NOT_IN_RISK_SCORE = t('notInRiskScore', 'Not in risk score');
 export const NOT_IN_RISK_SCORE_WHY = t(
   'notInRiskScoreWhy',
-  "Policy findings come from Universal Alerting. Risk scoring reads Security alerts, so a finding does not add to anyone's score."
+  'This finding is not among the inputs of the latest risk score of the account or machine it names. A score counts policy findings only where the space turns on Score AI policy findings.'
 );
 export const ALERT_ON_PROCESS = t(
   'alertOnProcess',

@@ -167,6 +167,8 @@ describe('readLatestRiskInputs', () => {
     });
     expect(result.inputs).toHaveLength(2);
     expect(result.findings).toEqual([{ ruleId: 'ai-security-demo-x', groupHash: 'g1' }]);
+    // The score saves its ten largest inputs, which the page needs to know a missing one proves nothing.
+    expect(result.limit).toBe(10);
     // Only the rule event's ID is read back, and not the alert's.
     expect(search.mock.calls[1][0].query).toEqual({ ids: { values: ['event-9'] } });
   });

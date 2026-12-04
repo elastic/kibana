@@ -110,10 +110,35 @@ export const useLatestRiskInputIds = (entityId: string | undefined) => {
 export const findingRiskKey = (ruleId: string, groupHash: string): string =>
   `${ruleId}|${groupHash}`;
 
+/** Where a finding stands in a risk score: counted and listed, not listed, or outside a saved list that is full. */
+export type FindingRiskState = 'in_score' | 'not_in_score' | 'outside_saved_inputs';
+
 /**
- * Whether a finding is among the latest inputs of the score of any entity it names. The saved input points
- * at the winning rule event, so this matches by rule and group. A finding that no longer matches, or that no
- * score counted, is not in a score.
+ * The state of a finding in the latest scores of the entities it names. The engine scores from every input
+ * and saves only the largest `limit`, so a finding that still matches and is absent from a full saved list may
+ * have counted. Only a score with room left in its list, or no score, says the finding did not.
+ */
+export const getFindingRiskState = (
+  finding: { ruleId: string; groupHash: string; stillMatches: boolean },
+  responses: ReadonlyArray<Pick<RiskInputsResponse, 'inputs' | 'findings' | 'limit'>>
+): FindingRiskState => {
+  if (!finding.stillMatches) return 'not_in_score';
+  const key = findingRiskKey(finding.ruleId, finding.groupHash);
+  if (
+    responses.some(({ findings }) =>
+      (findings ?? []).some((f) => findingRiskKey(f.ruleId, f.groupHash) === key)
+    )
+  ) {
+    return 'in_score';
+  }
+  return responses.some(({ inputs, limit }) => !!limit && inputs.length >= limit)
+    ? 'outside_saved_inputs'
+    : 'not_in_score';
+};
+
+/**
+ * Whether a finding is among the latest inputs of the score of any entity it names. The saved input
+ * points at the winning rule event, so this matches by rule and group.
  */
 export const useFindingInRiskScore = (
   finding: { ruleId: string; groupHash: string; stillMatches: boolean } | undefined,
@@ -125,8 +150,8 @@ export const useFindingInRiskScore = (
   return useQuery({
     queryKey: [AI_AGENTS_QUERY_KEYS.riskInputIds, spaceId, 'finding', names],
     enabled: !!spaceId && names.length > 0 && !!finding?.stillMatches,
-    queryFn: async ({ signal }): Promise<ReadonlySet<string>> => {
-      const responses = await Promise.all(
+    queryFn: ({ signal }): Promise<RiskInputsResponse[]> =>
+      Promise.all(
         names.map((entityName) =>
           http.post<RiskInputsResponse>(AI_RISK_INPUTS_URL, {
             version: API_VERSIONS.internal.v1,
@@ -134,17 +159,9 @@ export const useFindingInRiskScore = (
             signal,
           })
         )
-      );
-      return new Set(
-        responses.flatMap(({ findings }) =>
-          (findings ?? []).map(({ ruleId, groupHash }) => findingRiskKey(ruleId, groupHash))
-        )
-      );
-    },
-    select: (keys) =>
-      !!finding &&
-      finding.stillMatches &&
-      keys.has(findingRiskKey(finding.ruleId, finding.groupHash)),
+      ),
+    select: (responses): FindingRiskState =>
+      finding ? getFindingRiskState(finding, responses) : 'not_in_score',
   });
 };
 

@@ -68,7 +68,7 @@ export const NOT_IN_RISK_SCORE = i18n.translate(`${ID}.notInRiskScore`, {
 });
 export const NOT_IN_RISK_SCORE_WHY = i18n.translate(`${ID}.notInRiskScoreWhy`, {
   defaultMessage:
-    "Policy findings come from Universal Alerting. Risk scoring reads Security alerts, so a finding does not add to anyone's score.",
+    'This finding is not among the inputs of the latest risk score of the account or machine it names. A score counts policy findings only where the space turns on Score AI policy findings.',
 });
 export const EDIT_VALUES = i18n.translate(`${ID}.editValues`, {
   defaultMessage: 'Approved values',
@@ -183,3 +183,10 @@ export const SEVERITY_WHY = (score: number) =>
       'A finding of this policy carries a risk score of {score}, which Security gives this severity. It counts in an entity risk score only where the space turns on Score AI policy findings.',
     values: { score },
   });
+export const OUTSIDE_SAVED_INPUTS = i18n.translate(`${ID}.outsideSavedInputs`, {
+  defaultMessage: 'Not among the ten largest inputs',
+});
+export const OUTSIDE_SAVED_INPUTS_WHY = i18n.translate(`${ID}.outsideSavedInputsWhy`, {
+  defaultMessage:
+    'The risk score lists its ten largest inputs and scores from all of them. This finding still matches and is not among the ten, so it may have counted. A missing input does not mean no contribution.',
+});

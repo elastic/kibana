@@ -1,0 +1,69 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import React from 'react';
+import { render, screen } from '@testing-library/react';
+import { getFindingRiskState } from '../hooks/use_ai_tools';
+import { FindingRiskBadge } from './finding_risk_badge';
+
+jest.mock('../hooks/use_ai_tools', () => ({
+  ...jest.requireActual('../hooks/use_ai_tools'),
+  useFindingInRiskScore: jest.fn(),
+}));
+const { useFindingInRiskScore } = jest.requireMock('../hooks/use_ai_tools');
+
+const finding = { ruleId: 'rule', groupHash: 'g1', stillMatches: true };
+const saved = (count: number, listed = false) => ({
+  limit: 10,
+  inputs: Array.from({ length: count }, (_, i) => ({ id: `e${i}`, index: '.rule-events' })),
+  findings: listed ? [{ ruleId: 'rule', groupHash: 'g1' }] : [],
+});
+
+describe('where a finding stands in a risk score', () => {
+  it('is in the score when its rule and group are among the saved inputs, even in a full list', () => {
+    expect(getFindingRiskState(finding, [saved(10, true)])).toBe('in_score');
+  });
+
+  it('is outside the saved inputs when the list is full and the finding is not in it', () => {
+    expect(getFindingRiskState(finding, [saved(10)])).toBe('outside_saved_inputs');
+  });
+
+  it('is not in the score when the list has room, or there is no score', () => {
+    expect(getFindingRiskState(finding, [saved(5)])).toBe('not_in_score');
+    expect(getFindingRiskState(finding, [saved(0)])).toBe('not_in_score');
+    expect(getFindingRiskState(finding, [])).toBe('not_in_score');
+  });
+
+  it('is never in a score once it no longer matches', () => {
+    expect(getFindingRiskState({ ...finding, stillMatches: false }, [saved(10, true)])).toBe(
+      'not_in_score'
+    );
+  });
+
+  it('counts a finding in any entity it names: a full list on one is not a room on the other', () => {
+    expect(getFindingRiskState(finding, [saved(3), saved(10)])).toBe('outside_saved_inputs');
+    expect(getFindingRiskState(finding, [saved(10), saved(2, true)])).toBe('in_score');
+  });
+});
+
+describe('FindingRiskBadge', () => {
+  it.each([
+    ['in_score', 'aiFindingInRiskScore', 'In latest risk score'],
+    ['not_in_score', 'aiFindingNotInRiskScore', 'Not in risk score'],
+    ['outside_saved_inputs', 'aiFindingOutsideSavedInputs', 'Not among the ten largest inputs'],
+  ])('shows %s', (state, testId, text) => {
+    useFindingInRiskScore.mockReturnValue({ data: state });
+    render(<FindingRiskBadge finding={finding} />);
+    expect(screen.getByTestId(testId)).toHaveTextContent(text);
+  });
+
+  it('says a finding no longer matches whatever the score holds', () => {
+    useFindingInRiskScore.mockReturnValue({ data: 'in_score' });
+    render(<FindingRiskBadge finding={{ ...finding, stillMatches: false }} />);
+    expect(screen.getByTestId('aiFindingNoLongerMatches')).toBeInTheDocument();
+  });
+});

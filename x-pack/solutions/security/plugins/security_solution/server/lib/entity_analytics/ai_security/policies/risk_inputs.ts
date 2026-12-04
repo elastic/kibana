@@ -6,6 +6,7 @@
  */
 
 import type { ElasticsearchClient } from '@kbn/core/server';
+import { MAX_INPUTS_COUNT } from '../../risk_score/constants';
 import {
   RULE_EVENTS_INDEX,
   type RiskInputsResponse,
@@ -65,5 +66,5 @@ export const readLatestRiskInputs = async ({
       ? [{ ruleId: hit._source.rule.id, groupHash: hit._source.group_hash }]
       : []
   );
-  return { inputs, findings };
+  return { inputs, findings, limit: MAX_INPUTS_COUNT };
 };

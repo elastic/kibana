@@ -734,7 +734,7 @@ export const POLICY_FINDING_BADGE = (count: number) =>
 export const POLICY_FINDING_BADGE_TOOLTIP = (count: number) =>
   i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.policyFindingBadgeTooltip', {
     defaultMessage:
-      '{count, plural, one {# action matched} other {# actions matched}} a policy. Policy findings are not in the risk score.',
+      '{count, plural, one {# action matched} other {# actions matched}} a policy. Whether they count in a risk score is shown on each finding.',
     values: { count },
   });
 export const POLICY_FINDING_NAMED_COUNT = (policy: string, count: number) =>
