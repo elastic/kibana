@@ -34,6 +34,8 @@ export interface ResetToZeroDependencies {
   watchlistConfigs: Map<string, WatchlistObject>;
   calculationRunId: string;
   now: string;
+  /** Set when the resolution stage failed, so the targets it did not reach keep their scores. */
+  skipResolution?: boolean;
 }
 
 const RISK_SCORE_FIELD = 'risk.calculated_score_norm';
@@ -60,6 +62,7 @@ export const resetToZero = async ({
   watchlistConfigs,
   calculationRunId,
   now,
+  skipResolution = false,
 }: ResetToZeroDependencies): Promise<ResetToZeroSummary> => {
   const { alias } = await getIndexPatternDataStream(spaceId);
   const indexExists = await esClient.indices.exists({ index: alias });
@@ -124,7 +127,7 @@ export const resetToZero = async ({
   };
 
   const baseEntityIds = await getStaleEntityIds('base');
-  const resolutionEntityIds = await getStaleEntityIds('resolution');
+  const resolutionEntityIds = skipResolution ? [] : await getStaleEntityIds('resolution');
   const allEntityIds = [...new Set([...baseEntityIds, ...resolutionEntityIds])];
 
   if (allEntityIds.length === 0) {
