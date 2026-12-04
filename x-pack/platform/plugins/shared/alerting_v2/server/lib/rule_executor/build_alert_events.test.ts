@@ -449,6 +449,92 @@ describe('createAlertEventsBatchBuilder', () => {
   });
 });
 
+describe('buildGroupHash', () => {
+  const hashOf = (groupKeyFields: string[], rowDoc: Record<string, unknown>) =>
+    buildGroupHash({ rowDoc, groupKeyFields });
+
+  describe('primitive values keep the hashes already persisted', () => {
+    it.each([
+      [
+        'a string',
+        ['host.name'],
+        { 'host.name': 'host-a' },
+        'bf4d0a68b332e84fa03f5db50b5f3f50a360f36d5379e58a135b0655472a5a2c',
+      ],
+      [
+        'a number',
+        ['count'],
+        { count: 42 },
+        '79c459b95a2ae47587e9be90d32dae63f91c0656969865ddd4b9054b7e253566',
+      ],
+      [
+        'a boolean',
+        ['up'],
+        { up: true },
+        'a263b19acd73c29b72981b1d723c80634d242573834f37de90669ec629574518',
+      ],
+      [
+        'a null',
+        ['host.name'],
+        { 'host.name': null },
+        '28c6c1a515291e12698165d10d24c2b8697db85bdae3c1759699e8625a4cc87a',
+      ],
+      [
+        'a missing field',
+        ['host.name'],
+        {},
+        '28c6c1a515291e12698165d10d24c2b8697db85bdae3c1759699e8625a4cc87a',
+      ],
+      [
+        'a multi-value of primitives',
+        ['tags'],
+        { tags: ['a', 'b'] },
+        'af9d87c440b590ea94a32629629a80224b5c6b54a75d099f25c1cdb013ba50c1',
+      ],
+      [
+        'several fields',
+        ['host.name', 'count'],
+        { 'host.name': 'host-a', count: 42 },
+        '4818e80f7777b298c677cbafc9cc1a62a20db8a6e6091a37a074c4965029b22e',
+      ],
+    ])('for %s', (_, groupKeyFields, rowDoc, expectedHash) => {
+      expect(hashOf(groupKeyFields, rowDoc)).toBe(expectedHash);
+    });
+  });
+
+  describe('object values', () => {
+    it('gives distinct objects distinct hashes', () => {
+      expect(hashOf(['labels'], { labels: { env: 'prod' } })).not.toBe(
+        hashOf(['labels'], { labels: { env: 'staging' } })
+      );
+    });
+
+    it('gives objects that differ only in key order the same hash', () => {
+      expect(hashOf(['labels'], { labels: { env: 'prod', team: { name: 'a', id: 1 } } })).toBe(
+        hashOf(['labels'], { labels: { team: { id: 1, name: 'a' }, env: 'prod' } })
+      );
+    });
+
+    it('gives distinct multi-values containing objects distinct hashes', () => {
+      expect(hashOf(['labels'], { labels: [{ env: 'prod' }, 'x'] })).not.toBe(
+        hashOf(['labels'], { labels: [{ env: 'staging' }, 'x'] })
+      );
+    });
+
+    it('keeps the order of multi-values containing objects', () => {
+      expect(hashOf(['labels'], { labels: [{ env: 'prod' }, { env: 'staging' }] })).not.toBe(
+        hashOf(['labels'], { labels: [{ env: 'staging' }, { env: 'prod' }] })
+      );
+    });
+
+    it('does not collide an object with its String() form', () => {
+      expect(hashOf(['labels'], { labels: { env: 'prod' } })).not.toBe(
+        hashOf(['labels'], { labels: '[object Object]' })
+      );
+    });
+  });
+});
+
 describe('buildRecoveryAlertEvents', () => {
   beforeAll(() => {
     jest.useFakeTimers();
