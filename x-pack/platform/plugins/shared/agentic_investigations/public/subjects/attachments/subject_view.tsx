@@ -105,7 +105,8 @@ const SubjectIcon = ({ iconType, tone }: { iconType: IconType; tone: SubjectIcon
 interface SubjectOpenAction {
   label: string;
   iconType: IconType;
-  onClick: () => void;
+  /** Receives the persistent ⋯ button so flyouts can restore focus on close. */
+  onClick: (opener?: HTMLElement | null) => void;
 }
 
 /**
@@ -117,6 +118,7 @@ const SubjectOverflowMenu: React.FC<{
 }> = ({ via, openAction }) => {
   const { euiTheme } = useEuiTheme();
   const [isOpen, setIsOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const { href: automationHref, onClick: onAutomationClick } = useViaLink(via.locator);
   const automationName = via.label.trim() || AUTOMATION_LABEL;
 
@@ -130,7 +132,7 @@ const SubjectOverflowMenu: React.FC<{
             icon={<EuiIcon type={openAction.iconType} size="m" aria-hidden={true} />}
             onClick={() => {
               close();
-              openAction.onClick();
+              openAction.onClick(menuButtonRef.current);
             }}
             data-test-subj="investigationSubjectOpenAction"
           >
@@ -183,6 +185,7 @@ const SubjectOverflowMenu: React.FC<{
   const menuButton = (
     <EuiToolTip content={MORE_OPTIONS} disableScreenReaderOutput>
       <EuiButtonIcon
+        buttonRef={menuButtonRef}
         size="xs"
         color="text"
         iconType="boxesVertical"
@@ -195,7 +198,7 @@ const SubjectOverflowMenu: React.FC<{
           event.stopPropagation();
           setIsOpen((open) => !open);
         }}
-        onKeyDown={(event) => {
+        onKeyDown={(event: React.KeyboardEvent<HTMLButtonElement>) => {
           event.stopPropagation();
         }}
         data-test-subj="investigationSubjectMore"
@@ -214,7 +217,8 @@ const SubjectOverflowMenu: React.FC<{
   return (
     <span
       onClick={(event) => {
-        event.preventDefault();
+        // stopPropagation only — preventDefault here would cancel Ctrl/Cmd-click on
+        // “View automation” after the menu item's own navigation.
         event.stopPropagation();
       }}
       onKeyDown={(event) => event.stopPropagation()}
@@ -232,7 +236,7 @@ const SubjectOverflowMenu: React.FC<{
         aria-label={MORE_OPTIONS}
         panelStyle={{ minWidth: 220 }}
       >
-        <EuiContextMenuPanel items={items} size="s" />
+        <EuiContextMenuPanel items={items} />
       </EuiPopover>
     </span>
   );
@@ -363,7 +367,9 @@ const CompactRow = ({
       observer.disconnect();
       fontsReady?.catch(() => undefined);
     };
-  }, [canExpandTitle, isTitleExpanded, title]);
+    // `showTitleExpand` remounts the row between <div> and <button>, replacing the title node —
+    // re-observe that new node so resize still updates truncation after expand/collapse.
+  }, [canExpandTitle, isTitleExpanded, showTitleExpand, title]);
 
   const rowStyles = css`
     display: grid;
