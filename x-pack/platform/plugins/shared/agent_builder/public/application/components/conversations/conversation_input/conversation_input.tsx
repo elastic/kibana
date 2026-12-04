@@ -46,6 +46,7 @@ import {
   useConversationTitle,
   useHasActiveConversation,
 } from '../../../hooks/use_conversation';
+import { useIsThread } from '../../../hooks/threads/use_thread';
 import { useIsAwaitingPrompt } from '../../../hooks/use_is_awaiting_prompt';
 import { MessageEditor, useMessageEditor, CommandBadgeSerializationError } from './message_editor';
 import { getLeadingMention } from './mentions/get_leading_mention';
@@ -231,16 +232,27 @@ const enabledPlaceholder = i18n.translate(
 
 const getMessageEditorAriaLabel = ({
   isNewConversation,
+  isThread,
   conversationTitle,
 }: {
   isNewConversation: boolean;
+  isThread: boolean;
   conversationTitle: string;
-}): string | undefined => {
+}): string => {
   if (isNewConversation) {
     return i18n.translate(
       'xpack.agentBuilder.conversationInput.messageEditor.newConversationLabel',
       { defaultMessage: 'New conversation, Message input' }
     );
+  }
+  if (!conversationTitle) {
+    return isThread
+      ? i18n.translate('xpack.agentBuilder.conversationInput.messageEditor.newThreadLabel', {
+          defaultMessage: 'New thread, Message input',
+        })
+      : i18n.translate('xpack.agentBuilder.conversationInput.messageEditor.newConversationLabel', {
+          defaultMessage: 'New conversation, Message input',
+        });
   }
   return i18n.translate('xpack.agentBuilder.conversationInput.messageEditor.conversationLabel', {
     defaultMessage: '{title} conversation, Message input',
@@ -433,10 +445,12 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   }, [attachments, shouldHideAttachments]);
 
   const isNewConversation = !conversationId;
+  const isThread = useIsThread();
   const { title: conversationTitle } = useConversationTitle();
 
   const messageEditorAriaLabel = getMessageEditorAriaLabel({
     isNewConversation,
+    isThread,
     conversationTitle,
   });
 

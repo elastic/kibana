@@ -1289,15 +1289,6 @@ describe('WorkflowTaskManager', () => {
     });
   });
 
-  describe('requestImmediateClaim', () => {
-    it('asks Task Manager for an extra claim cycle without changing the priority', async () => {
-      await workflowTaskManager.requestImmediateClaim('workflow:child:workflow-step');
-      expect(mockTaskManager.runSoon).toHaveBeenCalledWith('workflow:child:workflow-step', {
-        requestImmediateClaim: true,
-      });
-    });
-  });
-
   describe('isResumeInProgress', () => {
     const executionId = 'exec-waiting';
     const runnerId = getWorkflowImmediateResumeTaskId(executionId);

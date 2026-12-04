@@ -1134,6 +1134,7 @@ x-pack/platform/packages/shared/kbn-data-forge @elastic/nightshift-sre-agent-tea
 x-pack/platform/packages/shared/kbn-data-lifecycle-phases @elastic/kibana-management
 x-pack/platform/packages/shared/kbn-dissect-heuristics @elastic/streams-ui
 x-pack/platform/packages/shared/kbn-elastic-agent-condition-language @elastic/streams-ui
+x-pack/platform/packages/shared/kbn-elastic-apps-common @elastic/nightshift
 x-pack/platform/packages/shared/kbn-elastic-assistant @elastic/security-investigations
 x-pack/platform/packages/shared/kbn-elastic-assistant-common @elastic/security-investigations
 x-pack/platform/packages/shared/kbn-elastic-assistant-shared-state @elastic/security-investigations
@@ -1307,6 +1308,7 @@ x-pack/platform/plugins/shared/context_engine_agent_builder @elastic/context-eng
 x-pack/platform/plugins/shared/custom_content @elastic/kibana-dashboards
 x-pack/platform/plugins/shared/data_quality @elastic/kibana-management
 x-pack/platform/plugins/shared/dataset_quality @elastic/kibana-management
+x-pack/platform/plugins/shared/elastic_apps @elastic/nightshift
 x-pack/platform/plugins/shared/elastic_console @elastic/nightshift-context-and-research-team
 x-pack/platform/plugins/shared/elasticsearch_home @elastic/search-ml-ux
 x-pack/platform/plugins/shared/embeddable_alerts_table @elastic/response-ops
@@ -1416,6 +1418,7 @@ x-pack/solutions/observability/packages/kbn-evals-suite-significant-events @elas
 x-pack/solutions/observability/packages/kbn-genai-cli @elastic/nightshift-context-and-research-team
 x-pack/solutions/observability/packages/kbn-investigation-output @elastic/nightshift
 x-pack/solutions/observability/packages/kbn-nightshift-decision-trees @elastic/nightshift
+x-pack/solutions/observability/packages/kbn-nightshift-investigation-evaluators @elastic/nightshift
 x-pack/solutions/observability/packages/kbn-nightshift-shared @elastic/nightshift
 x-pack/solutions/observability/packages/kbn-observability-schema @elastic/obs-signals-traces-team
 x-pack/solutions/observability/packages/kbn-scout-oblt @elastic/appex-qa
@@ -2716,6 +2719,7 @@ src/platform/packages/shared/kbn-connector-specs/src/connector_icons_map.ts
 src/platform/packages/shared/kbn-connector-specs/src/lib/clients/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/lib/generic_db_connector* @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/lib/mssql_sql* @elastic/workchat-eng
+src/platform/packages/shared/kbn-connector-specs/src/lib/oracle_sql* @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/lib/mcp/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/**
 src/platform/packages/shared/kbn-connector-specs/src/specs/abuseipdb/** @elastic/workflows-eng
@@ -2785,6 +2789,7 @@ src/platform/packages/shared/kbn-connector-specs/src/specs/argocd/** @elastic/ni
 src/platform/packages/shared/kbn-connector-specs/src/specs/one_password/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/onelogin/** @elastic/workflows-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/opensearch_aws_opensearch_service/** @elastic/workflows-eng
+src/platform/packages/shared/kbn-connector-specs/src/specs/oracle/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/outlook/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/pagerduty/** @elastic/workchat-eng
 src/platform/packages/shared/kbn-connector-specs/src/specs/pingone/** @elastic/workflows-eng
@@ -3687,6 +3692,7 @@ x-pack/solutions/security/plugins/security_solution/public/flyout_v2/document/to
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/evals_endpoint @elastic/security-defend-workflows
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/osquery_workflows @elastic/security-defend-workflows
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/evals_entity_analytics @elastic/security-entity-analytics
+/src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/ebt_helpers @elastic/security-entity-analytics
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/evals_security_persona_matrix @elastic/security-generative-ai
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/evals_attack_discovery_agent_builder @elastic/security-generative-ai
 /src/platform/packages/shared/kbn-scout/src/servers/configs/config_sets/evals_nightshift_investigations @elastic/nightshift
@@ -3890,7 +3896,6 @@ x-pack/solutions/security/plugins/security_solution/test/scout/security_integrat
 
 # Ent. Search design
 /x-pack/solutions/search/plugins/enterprise_search/**/*.scss @elastic/search-design
-/x-pack/solutions/search/test/accessibility/ @elastic/search-ml-ux
 
 # Security design
 /x-pack/solutions/security/plugins/security_solution/**/*.scss @elastic/security-design

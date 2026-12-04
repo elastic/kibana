@@ -1185,15 +1185,15 @@ xpack.digital_experience.sessions:
   from the task's next run once it has caught up.
 - **`concurrency`**: a run rebuilds the changed sessions in queries of 5,000, this many at a time.
   At 75× the scale of the load tests each query took about 2 seconds, so one at a time needed more
-  than the minute; each one more in flight costs Elasticsearch CPU and about 50 MB of Kibana memory
-  while a run is busy. At about 300,000 changed sessions a minute on two 32 vCPU nodes, 4 instead
-  of 2 cut a run from about 106 to 77 seconds, for an ES|QL request breaker peak of 352 MB and a
-  worst Kibana event loop delay of 223 ms. It applies from the task's next run. Task Manager
+  than the minute; each one more in flight costs Elasticsearch CPU and up to about 20 MB of Kibana
+  memory while a run is busy (8 MB for 5,000 browser sessions), besides about 10 MB for the
+  session ids of the window. At about 300,000 changed sessions a minute on two 32 vCPU nodes, 4
+  instead of 2 cut a run from about 106 to 77 seconds, for an ES|QL request breaker peak of 352 MB
+  and a worst Kibana event loop delay of 223 ms. It applies from the task's next run. Task Manager
   budgets a node's capacity by a task type's cost, set from kibana.yml's concurrency when Kibana
-  starts: `Normal` for one, `Large` for the default two and `ExtraLarge` for three or four, which
-  Task Manager budgets about 50, 100 and 250 MB for. A value saved in the app leaves the cost as it
-  is, so one higher than kibana.yml's runs over the task's budget. Four is the most `ExtraLarge`
-  covers, so it is the maximum.
+  starts: `Normal` for one or the default two and `Large` for three or four, which Task Manager
+  budgets about 50 and 100 MB for. A value saved in the app leaves the cost as it is, so one higher
+  than kibana.yml's runs over the task's budget. Four is the maximum.
 
 #### Session summaries settings
 
