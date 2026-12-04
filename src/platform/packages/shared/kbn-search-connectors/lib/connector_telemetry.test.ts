@@ -9,11 +9,11 @@
 
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { collectConnectorStats } from './collect_connector_stats';
-import { createConnectorTelemetry } from './connector_telemetry';
+import { fetchConnectorTelemetry } from './connector_telemetry';
 
 jest.mock('./collect_connector_stats');
 
-describe('createConnectorTelemetry', () => {
+describe('fetchConnectorTelemetry', () => {
   const collectStats = jest.mocked(collectConnectorStats);
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const logger = loggingSystemMock.createLogger();
@@ -26,7 +26,7 @@ describe('createConnectorTelemetry', () => {
     const connectorStats = { id: '1', isDeleted: false };
     collectStats.mockResolvedValue([connectorStats]);
 
-    await expect(createConnectorTelemetry(logger).fetch({ esClient })).resolves.toEqual({
+    await expect(fetchConnectorTelemetry(esClient, logger)).resolves.toEqual({
       connectors: [connectorStats],
     });
     expect(collectStats).toHaveBeenCalledWith(esClient);
@@ -35,7 +35,7 @@ describe('createConnectorTelemetry', () => {
   it('logs collection failures and returns an empty connector list', async () => {
     collectStats.mockRejectedValue(new Error('unavailable'));
 
-    await expect(createConnectorTelemetry(logger).fetch({ esClient })).resolves.toEqual({
+    await expect(fetchConnectorTelemetry(esClient, logger)).resolves.toEqual({
       connectors: [],
     });
     expect(logger.error).toHaveBeenCalledWith(

@@ -6,17 +6,23 @@
  */
 
 import type { Logger } from '@kbn/core/server';
-import type { ConnectorTelemetry } from '@kbn/search-connectors';
-import { createConnectorTelemetry } from '@kbn/search-connectors';
+import { connectorTelemetrySchema, fetchConnectorTelemetry } from '@kbn/search-connectors';
 import type { UsageCollectionSetup } from '@kbn/usage-collection-plugin/server';
+import type { ConnectorStats } from '../../../common/types/connector_stats';
+
+interface Telemetry {
+  connectors: ConnectorStats[];
+}
 
 export const registerTelemetryUsageCollector = (
   usageCollection: UsageCollectionSetup,
   log: Logger
 ): void => {
-  const collector = usageCollection.makeUsageCollector<ConnectorTelemetry>({
+  const collector = usageCollection.makeUsageCollector<Telemetry>({
     type: 'connectors_serverless',
-    ...createConnectorTelemetry(log),
+    isReady: () => true,
+    schema: connectorTelemetrySchema,
+    fetch: ({ esClient }) => fetchConnectorTelemetry(esClient, log),
   });
   usageCollection.registerCollector(collector);
 };
