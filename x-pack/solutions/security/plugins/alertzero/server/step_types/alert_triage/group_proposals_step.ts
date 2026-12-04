@@ -74,7 +74,7 @@ export interface GroupProposalsStepDependencies {
 type Context = StepHandlerContext<unknown, unknown>;
 
 // A proposal may select building-block alerts, which the Alerts page hides unless asked.
-const SHOW_BUILDING_BLOCK_ALERTS = { showBuildingBlockAlerts: true };
+const SHOW_BUILDING_BLOCK_ALERTS = { showBuildingBlockAlerts: true } as const;
 
 const buildProposalAlertsPagePath = (proposalId: string): string =>
   buildAlertsPageTagPath(`az:proposal:${proposalId}`, new Date().toISOString(), {
