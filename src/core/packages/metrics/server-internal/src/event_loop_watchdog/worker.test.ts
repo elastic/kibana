@@ -37,6 +37,7 @@ import {
   MAX_REPORTED_CONTEXTS,
   REPORT_AFTER_MS,
   SLOT_COUNT,
+  START_AFTER_SLOTS,
   Slot,
   WATCHDOG_WORKER_NAME,
 } from './constants';
@@ -64,7 +65,7 @@ describe('runWatchdogWorker', () => {
   /** What the main thread's execution context reader returns to a sample. */
   let runningContext: unknown;
 
-  const setSlot = (slot: number, us: number) => Atomics.store(shared, slot, BigInt(us));
+  const setSlot = (slot: number, value: number) => Atomics.store(shared, slot, BigInt(value));
   const beat = () => setSlot(Slot.heartbeat, nowUs);
   /** Moves the clock forward in poll-sized steps without a heartbeat. */
   const stall = (ms: number) => {
@@ -92,11 +93,18 @@ describe('runWatchdogWorker', () => {
     resume();
   };
 
+  /** Sets each phase's `startAfter` the way the main thread does. */
+  const setStartAfter = ({ starting, running }: { starting: number; running: number }) => {
+    setSlot(START_AFTER_SLOTS.starting, starting);
+    setSlot(START_AFTER_SLOTS.running, running);
+  };
   const start = (
     overrides: Partial<WatchdogWorkerData> = {},
     readClock = () => nowUs,
     depOverrides: Partial<WatchdogWorkerDeps> = {}
   ) => {
+    // The main thread writes the initial values to the slots before the worker starts.
+    setStartAfter(overrides.profiling?.startAfterMs ?? { starting: 30_000, running: 30_000 });
     stop = runWatchdogWorker(
       {
         shared: shared.buffer as SharedArrayBuffer,
@@ -225,12 +233,12 @@ describe('runWatchdogWorker', () => {
     start({ profiling: profilingData });
     setSlot(Slot.profiling, 1);
   };
-  /** A block whose capture is requested `startsAfterMs` in, with `Profiler.start` resolving then. */
-  const profiledBlock = async (ms: number, startsAfterMs = profilingData.startAfterMs.starting) => {
+  /** A block whose capture is requested `startAfterMs` in, with `Profiler.start` resolving then. */
+  const profiledBlock = async (ms: number, startAfterMs = profilingData.startAfterMs.starting) => {
     beat();
-    stall(startsAfterMs);
+    stall(startAfterMs);
     await settle();
-    stall(ms - startsAfterMs);
+    stall(ms - startAfterMs);
     resume();
     await settle();
   };
@@ -452,15 +460,45 @@ describe('runWatchdogWorker', () => {
       await sampledBlock(CONTEXT_SAMPLE_AFTER_MS - 25);
       expect(sessions).toHaveLength(0);
       expect(logger.warn).not.toHaveBeenCalled();
+      expect(logger.debug).not.toHaveBeenCalled();
     });
 
-    it('ends the sampling of a block that is too short for a warning', async () => {
+    it('logs a sampled block that is too short for a warning at debug level, once it ends', async () => {
       startSampling();
       runningContext = task;
-      await sampledBlock(2_000);
+      beat();
+      await stallSampled(2_000);
+      expect(logger.debug).not.toHaveBeenCalled();
+      resume();
       expect(logger.warn).not.toHaveBeenCalled();
+      expect(logger.debug).toHaveBeenCalledTimes(1);
+      expect(logger.debug).toHaveBeenCalledWith(
+        'Event loop blocked for ~2000ms; 3 of 3 samples in task manager:run alerting:example:task-1',
+        {
+          tags: ['event-loop-watchdog'],
+          kibana: {
+            event_loop_watchdog: {
+              blockedMs: 2_000,
+              startedAt: expect.any(String),
+              phase: 'starting',
+              ongoing: false,
+              contexts: { samples: 3, withoutContext: 0, top: [{ context: task, samples: 3 }] },
+              contextSampling: sampling({ requested: 3, answered: 3 }),
+            },
+          },
+        }
+      );
+      // The block's sampling ended with it.
       expect(posted()).toEqual(new Array(3).fill('Runtime.evaluate'));
       expect(sessions[0].disconnect).toHaveBeenCalledTimes(1);
+    });
+
+    it("doesn't log a block that is too short for a warning while sampling is off", () => {
+      start();
+      runningContext = task;
+      block(2_000);
+      expect(logger.warn).not.toHaveBeenCalled();
+      expect(logger.debug).not.toHaveBeenCalled();
     });
 
     it('says which execution context a block ran in, while it is ongoing and once it ends', async () => {
@@ -731,6 +769,61 @@ describe('runWatchdogWorker', () => {
       expect(profileMeta()).toMatchObject({ profiledAfterMs: 3_000 });
     });
 
+    it('reads startAfter from the shared slots, not the worker data', async () => {
+      startProfiling();
+      setStartAfter({ starting: 3_000, running: 3_000 });
+      block(2_000);
+      await settle();
+      expect(sessions).toHaveLength(0);
+
+      await profiledBlock(4_000, 3_000);
+      expect(profileMeta()).toMatchObject({ profiledAfterMs: 3_000 });
+    });
+
+    it('applies a startAfter change to the next block without a restart', async () => {
+      startProfiling();
+      await profiledBlock(2_000);
+      expect(profileMeta()).toMatchObject({ profiledAfterMs: 1_000 });
+
+      // Past the cooldown, so only startAfter decides.
+      idle(profilingData.cooldownMs.starting);
+      setStartAfter({ starting: 600, running: 600 });
+      await profiledBlock(2_000, 600);
+      expect(profileMeta(1)).toMatchObject({ profiledAfterMs: 600 });
+    });
+
+    it('starts a capture right away when startAfter drops below the length of a block in progress', async () => {
+      startProfiling();
+      setStartAfter({ starting: 10_000, running: 10_000 });
+      beat();
+      stall(2_000);
+      await settle();
+      expect(sessions).toHaveLength(0);
+
+      setStartAfter({ starting: 1_000, running: 1_000 });
+      stall(25);
+      await settle();
+      expect(sessions).toHaveLength(1);
+      stall(500);
+      resume();
+      await settle();
+      expect(profileMeta()).toMatchObject({ profiledAfterMs: 2_025, stopReason: 'block_ended' });
+    });
+
+    it('leaves a running capture alone when startAfter changes', async () => {
+      startProfiling();
+      beat();
+      stall(1_000);
+      await settle();
+      expect(sessions).toHaveLength(1);
+      setStartAfter({ starting: 60_000, running: 60_000 });
+      stall(500);
+      resume();
+      await settle();
+      expect(profileLines()).toHaveLength(1);
+      expect(profileMeta()).toMatchObject({ profiledAfterMs: 1_000, stopReason: 'block_ended' });
+    });
+
     it('judges each phase against its own start threshold', async () => {
       start({ profiling: { ...profilingData, startAfterMs: { starting: 3_000, running: 1_000 } } });
       setSlot(Slot.profiling, 1);
@@ -739,7 +832,7 @@ describe('runWatchdogWorker', () => {
       expect(sessions).toHaveLength(0);
 
       setSlot(Slot.runningSince, nowUs);
-      await profiledBlock(1_500);
+      await profiledBlock(1_500, 1_000);
       expect(sessions).toHaveLength(1);
       expect(profileMeta()).toMatchObject({ phase: 'running' });
     });

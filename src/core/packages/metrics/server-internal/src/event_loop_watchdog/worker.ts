@@ -41,7 +41,14 @@ import type {
   ProfileLogMeta,
   WatchdogWorkerData,
 } from './types';
-import { HOUR_MS, POLL_INTERVAL_MS, Slot, WATCHDOG_WORKER_NAME, monotonicUs } from './constants';
+import {
+  HOUR_MS,
+  POLL_INTERVAL_MS,
+  START_AFTER_SLOTS,
+  Slot,
+  WATCHDOG_WORKER_NAME,
+  monotonicUs,
+} from './constants';
 
 export interface WatchdogWorkerDeps {
   logger: WorkerLogger;
@@ -69,8 +76,6 @@ interface Capture {
   profilerStartMs?: number;
   /** Set when the stop is requested. */
   stopReason?: CaptureStopReason;
-  /** When the block ended (milliseconds); only set for `block_ended`. */
-  blockEndedAt?: number;
   /** Largest heartbeat gap seen since a `block_ended` stop was requested. */
   stopHeartbeatGapMs: number;
 }
@@ -188,6 +193,10 @@ export const runWatchdogWorker = (
     return runningSince > 0 && heartbeatUs >= runningSince ? 'running' : 'starting';
   };
 
+  /** Read on every use: the main thread updates it while the worker runs. */
+  const startAfterMs = (phase: Phase): number =>
+    Number(Atomics.load(shared, START_AFTER_SLOTS[phase]));
+
   const onBlock = (block: DetectedBlock, nowMs: number) => {
     // Read before the block's sampling is ended.
     const contextSampling = sampler.sampling(block.startedAt);
@@ -195,29 +204,35 @@ export const runWatchdogWorker = (
     const contexts = block.ongoing
       ? sampler.contexts(block.startedAt)
       : sampler.end(block.startedAt);
-    if (!block.report) {
+    // A sampled block that ended too short for a warning is logged at debug level, so what its
+    // sampling cost can be measured where debug is turned on for this logger.
+    const sampledWithoutWarning = !block.report && !block.ongoing && contextSampling !== undefined;
+    if (!block.report && !sampledWithoutWarning) {
       return;
     }
     const { blockedMs, startedAt, phase, ongoing } = block;
-    logger.warn<BlockLogMeta>(
-      `Event loop blocked for ~${blockedMs}ms${ongoing ? ' so far' : ''}${
-        contexts ? formatContexts(contexts) : ''
-      }`,
-      {
-        tags: ['event-loop-watchdog'],
-        kibana: {
-          event_loop_watchdog: {
-            blockedMs,
-            // Measured back from now, so a wall-clock step can't shift it.
-            startedAt: new Date(Date.now() - (nowMs - startedAt)).toISOString(),
-            phase,
-            ongoing,
-            ...(contexts ? { contexts } : {}),
-            ...(contextSampling ? { contextSampling } : {}),
-          },
+    const message = `Event loop blocked for ~${blockedMs}ms${ongoing ? ' so far' : ''}${
+      contexts ? formatContexts(contexts) : ''
+    }`;
+    const meta: BlockLogMeta = {
+      tags: ['event-loop-watchdog'],
+      kibana: {
+        event_loop_watchdog: {
+          blockedMs,
+          // Measured back from now, so a wall-clock step can't shift it.
+          startedAt: new Date(Date.now() - (nowMs - startedAt)).toISOString(),
+          phase,
+          ongoing,
+          ...(contexts ? { contexts } : {}),
+          ...(contextSampling ? { contextSampling } : {}),
         },
-      }
-    );
+      },
+    };
+    if (sampledWithoutWarning) {
+      logger.debug<BlockLogMeta>(message, meta);
+    } else {
+      logger.warn<BlockLogMeta>(message, meta);
+    }
   };
 
   /** Time since the last heartbeat; includes up to one heartbeat interval even when idle. */
@@ -278,12 +293,11 @@ export const runWatchdogWorker = (
     blockEndedAt?: number
   ) => {
     current.stopReason = stopReason;
-    current.blockEndedAt = blockEndedAt;
     current.started
       .then(
         () =>
           current.profiler.stop().then(
-            (profile) => onProfile(current, profile, stopReason, blockedMs),
+            (profile) => onProfile(current, profile, stopReason, blockedMs, blockEndedAt),
             (error) => {
               if (stopped) {
                 return;
@@ -314,10 +328,12 @@ export const runWatchdogWorker = (
     current: Capture,
     profile: CpuProfile,
     stopReason: CaptureStopReason,
-    blockedMs: number
+    blockedMs: number,
+    /** When the block ended (milliseconds); only set for `block_ended`. */
+    blockEndedAt?: number
   ) => {
     const nowMs = toMs(nowUs());
-    const { phase, blockStartedAt, requestedAt, profilerStartMs = 0, blockEndedAt } = current;
+    const { phase, blockStartedAt, requestedAt, profilerStartMs = 0 } = current;
     // The profile's clock can be offset from the heartbeat clock, so anchor the block's end to the
     // first sample, taken once the start resolved. Not to `endTime`: native work right after the
     // block delays `Profiler.stop`. For `max_duration`, the block is still going at the stop.
@@ -434,7 +450,7 @@ export const runWatchdogWorker = (
       !profilingOn ||
       !block ||
       block.startedAt === lastProfiledBlock ||
-      nowMs - block.startedAt < profiling.startAfterMs[block.phase]
+      nowMs - block.startedAt < startAfterMs(block.phase)
     ) {
       return;
     }

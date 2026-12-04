@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { getInvestigationRoundJudges } from '@kbn/nightshift-investigation-evaluators';
 import type {
   CoreSetup,
   CoreStart,
@@ -65,13 +66,9 @@ import { scoreOnlineEvalsRoundStepDefinition } from './step_definitions/score_on
 import { scoreMemoryOnlineEvalsStepDefinition } from './step_definitions/score_memory_online_evals';
 import { createIsOnlineEvalsPaused } from './online_evals/is_online_evals_paused';
 import { createShouldIncludeExplanations } from './online_evals/should_include_explanations';
-import {
-  alertOutcomeJudges,
-  memoryJudges,
-  recoveryDueDiligenceJudges,
-  referenceFreeJudges,
-  wikiJudges,
-} from './online_evals/judges';
+import { OUR_AGENT_TEXT } from './online_evals/judges/agent_text';
+import { collectKnowledgeReads } from './online_evals/judges/knowledge_reads';
+import { isEvidenceToolCall } from './investigation_round';
 import { obtainSandboxStepDefinition } from './step_definitions/obtain_sandbox';
 import { composeHydrateNotificationsStepDefinition } from './step_definitions/compose_hydrate_notifications';
 import { resolveModelStepDefinition } from './step_definitions/resolve_model';
@@ -278,13 +275,11 @@ export class NightshiftInvestigationsPlugin implements Plugin<
         };
       },
     });
-    for (const judge of [
-      ...referenceFreeJudges,
-      ...alertOutcomeJudges,
-      ...recoveryDueDiligenceJudges,
-      ...wikiJudges,
-      ...memoryJudges,
-    ]) {
+    for (const judge of getInvestigationRoundJudges({
+      agentText: OUR_AGENT_TEXT,
+      collectKnowledgeReads,
+      isEvidenceToolCall,
+    })) {
       plugins.evals?.registerEvaluator(judge);
     }
 
@@ -779,8 +774,6 @@ export class NightshiftInvestigationsPlugin implements Plugin<
             telemetry,
             logger: this.logger.get('online_evals'),
             isEnabled: () => this.wikiEnabled || this.memoryEnabled || this.decisionTreesEnabled,
-            isWikiEnabled: () => this.wikiEnabled,
-            isDecisionTreesEnabled: () => this.decisionTreesEnabled,
           })
         );
       }

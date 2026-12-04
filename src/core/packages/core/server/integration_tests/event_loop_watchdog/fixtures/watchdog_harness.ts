@@ -110,6 +110,13 @@ const PROFILING: WatchdogProfilingData = {
   diagnosticDir: process.env.WATCHDOG_PROFILE_DIR,
 };
 
+const LOGGING: EventLoopWatchdogParams['logging'] = {
+  context: 'metrics.event_loop_watchdog',
+  level: 'info',
+  format: 'json',
+  service: { node: { roles: ['background_tasks'] }, version: 'harness', type: 'kibana' },
+};
+
 const create = (
   workerEntry?: string,
   profiling = NO_PROFILING,
@@ -118,12 +125,7 @@ const create = (
   new EventLoopWatchdog({
     logger,
     thresholdsMs: { starting: 200, running: 200 },
-    logging: {
-      context: 'metrics.event_loop_watchdog',
-      level: 'info',
-      format: 'json',
-      service: { node: { roles: ['background_tasks'] }, version: 'harness', type: 'kibana' },
-    },
+    logging: LOGGING,
     profiling,
     workerEntry,
     ...overrides,
@@ -353,10 +355,11 @@ const scenarios: Record<string, () => Promise<void>> = {
     await sleep(BLOCK_GAP_MS);
     await watchdog.stop();
   },
-  // A block that is sampled, but too short for a warning.
+  // A block that is sampled, but too short for a warning, with the worker's logger at debug level.
   sample_short_block: async () => {
     const watchdog = create(undefined, NO_PROFILING, {
       readExecutionContext: () => executionContexts.getStore(),
+      logging: { ...LOGGING, level: 'debug' },
     });
     watchdog.setContextSampling(true);
     watchdog.start();

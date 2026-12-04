@@ -62,6 +62,7 @@ const getRow = async (name: string) => (await screen.findByRole('link', { name }
 describe('RulesTab', () => {
   afterEach(() => {
     contentListQueryClient.clear();
+    localStorage.removeItem('contentList:sort:search-boost-rules');
   });
 
   it('lists the rules sorted by name, with a badge on the default rules', async () => {

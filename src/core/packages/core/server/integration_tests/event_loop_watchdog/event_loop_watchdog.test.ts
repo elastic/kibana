@@ -625,11 +625,23 @@ describe('event loop watchdog in a child process', () => {
       expect(profiles[0].kibana?.event_loop_watchdog?.profile?.samples).toBeGreaterThan(50);
     });
 
-    it('samples a block that is too short for a warning without logging or failing', async () => {
+    it('logs a sampled block that is too short for a warning at debug level', async () => {
       const result = await runHarness('sample_short_block');
       expectCleanExit(result);
       expect(restarts(result)).toEqual([]);
       expect(warnings(result)).toEqual([]);
+      const blockLines = result.workerLogLines.filter(({ message }) =>
+        message.startsWith('Event loop blocked')
+      );
+      expect(blockLines).toHaveLength(1);
+      const [line] = blockLines;
+      expect(line.log.level).toBe('DEBUG');
+      expect(line.message).toMatch(
+        /^Event loop blocked for ~\d+ms; \d+ of \d+ samples in task manager:run harness:task-1$/
+      );
+      expect(blockOf(line)).toMatchObject({ ongoing: false, contextSampling: { failed: false } });
+      expect(blockOf(line)?.blockedMs).toBeLessThan(5_000);
+      expect(blockOf(line)?.contextSampling?.answered).toBe(blockOf(line)?.contexts?.samples);
     }, 120_000);
 
     it('samples only while sampling is on, following it without restarting the worker', async () => {

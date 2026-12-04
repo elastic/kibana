@@ -21,6 +21,7 @@ import type { Phase, WatchdogProfilingData, WatchdogWorkerData } from './types';
 import {
   HEARTBEAT_INTERVAL_MS,
   SLOT_COUNT,
+  START_AFTER_SLOTS,
   Slot,
   WATCHDOG_WORKER_NAME,
   monotonicUs,
@@ -53,10 +54,13 @@ export class EventLoopWatchdog {
   private runningSinceUs = 0;
   private profilingEnabled = false;
   private profilingLoggedOn = false;
+  private startAfterMs: Readonly<Record<Phase, number>>;
   private contextSamplingEnabled = false;
   private contextSamplingOn = false;
 
-  constructor(private readonly params: EventLoopWatchdogParams) {}
+  constructor(private readonly params: EventLoopWatchdogParams) {
+    this.startAfterMs = params.profiling.startAfterMs;
+  }
 
   public start(): void {
     if (this.worker) {
@@ -76,6 +80,7 @@ export class EventLoopWatchdog {
     Atomics.store(shared, Slot.runningSince, BigInt(this.runningSinceUs));
     this.shared = shared;
     this.writeProfilingSlot();
+    this.writeStartAfterSlots();
     this.applyContextSampling();
     this.heartbeatTimer = setInterval(
       () => Atomics.store(shared, Slot.heartbeat, BigInt(monotonicUs())),
@@ -167,6 +172,23 @@ export class EventLoopWatchdog {
   private writeProfilingSlot(): void {
     if (this.shared) {
       Atomics.store(this.shared, Slot.profiling, this.profilingEnabled ? 1n : 0n);
+    }
+  }
+
+  /**
+   * Updates each phase's `startAfter` for the running worker. Like the profiling flag, the values
+   * are retained when the worker stops and applied if it starts again.
+   */
+  public setStartAfter(startAfterMs: Readonly<Record<Phase, number>>): void {
+    this.startAfterMs = startAfterMs;
+    this.writeStartAfterSlots();
+  }
+
+  private writeStartAfterSlots(): void {
+    const { shared } = this;
+    if (shared) {
+      Atomics.store(shared, START_AFTER_SLOTS.starting, BigInt(this.startAfterMs.starting));
+      Atomics.store(shared, START_AFTER_SLOTS.running, BigInt(this.startAfterMs.running));
     }
   }
 
