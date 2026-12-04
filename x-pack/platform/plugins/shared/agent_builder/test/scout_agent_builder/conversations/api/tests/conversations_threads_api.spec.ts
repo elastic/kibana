@@ -253,7 +253,7 @@ apiTest.describe(
     );
 
     apiTest(
-      'answers 400 for a cut at an event that is not a message or an end',
+      'answers 400 for a cut at an event that is not an agent response',
       async ({ asAdmin }) => {
         const badCut = await asAdmin.post(THREAD_PATH(parentId), {
           body: { conversation_id: uuidv4(), cut_event_id: 'not-an-event' },
