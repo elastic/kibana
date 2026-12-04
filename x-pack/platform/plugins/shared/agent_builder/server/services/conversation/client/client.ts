@@ -74,6 +74,7 @@ import type { ReportConversationFieldsChangedParams } from '@kbn/agent-builder-c
 import type {
   ConversationWithPermissions,
   ConversationWithoutRoundsWithPermissions,
+  ListThreadsResponse,
   UpdateConversationAccessControlRequestBody,
 } from '../../../../common/http_api/conversations';
 import type { AgentRegistry } from '../../agents/agent_registry';
@@ -166,6 +167,7 @@ import {
   threadMetadataError,
   threadCreatedEvent,
   threadStartedEvent,
+  threadSummary,
   threadWithoutParentHistory,
 } from './threads';
 import type {
@@ -211,6 +213,8 @@ export interface ConversationClient {
     request: CreateThreadRequest,
     options: ConversationWriteOptions
   ): Promise<ConversationWithPermissions>;
+  /** The threads of a parent the caller can converse on, newest activity first, up to `THREADS_PER_PARENT_MAX`. */
+  listThreads(parentId: string): Promise<ListThreadsResponse>;
   update(
     conversation: ConversationUpdateRequest,
     options: ConversationWriteOptions & {
@@ -330,6 +334,28 @@ const CONVERSATION_LIST_SOURCE_FIELDS = [
   'attachments.id',
   'attachments.type',
   'attachments.active',
+];
+
+const THREADS_PER_PARENT_MAX = 50;
+
+/** `_source` allowlist of a thread summary: no step data, only what the first message and the count need. */
+const THREAD_SUMMARY_SOURCE_FIELDS = [
+  'user_id',
+  'user_name',
+  'user_type',
+  'title',
+  'created_at',
+  'updated_at',
+  'status',
+  'read',
+  'read_by',
+  'events.id',
+  'events.type',
+  'events.created_at',
+  'events.actor',
+  'events.data.message',
+  'events.data.steer',
+  'events.data.outcome.type',
 ];
 
 const CONVERSATION_BULK_GET_SOURCE_FIELDS = [
@@ -1983,6 +2009,38 @@ class ConversationClientImpl implements ConversationClient {
     }
 
     return response as Document;
+  }
+
+  async listThreads(parentId: string): Promise<ListThreadsResponse> {
+    await this.getDocumentWithAccess({ conversationId: parentId, access: 'converse' });
+
+    const response = await this.searchThreads(parentId);
+    const user = this.getUser();
+
+    return {
+      results: response.hits.hits.flatMap(({ _id: id, _source: source }) =>
+        id && source ? [threadSummary({ id, source, user })] : []
+      ),
+    };
+  }
+
+  /** Threads inherit their parent's access, so the caller checks the parent before searching. */
+  private async searchThreads(parentId: string) {
+    return this.storage.getClient().search({
+      size: THREADS_PER_PARENT_MAX,
+      track_total_hits: false,
+      sort: [{ updated_at: { order: 'desc' } }, { created_at: { order: 'desc' } }],
+      _source: THREAD_SUMMARY_SOURCE_FIELDS,
+      query: {
+        bool: {
+          filter: [
+            { term: { 'parent_conversation.id': parentId } },
+            { term: { 'parent_conversation.relation': ConversationParentRelation.thread } },
+            createSpaceDslFilter(this.space),
+          ],
+        },
+      },
+    });
   }
 
   private async findChildConversationIds(parentId: string): Promise<string[]> {

@@ -20,6 +20,7 @@ import type {
   CreateConversationResponse,
   CreateThreadResponse,
   GetConversationResponse,
+  ListThreadsResponse,
 } from '../../../../../common/http_api/conversations';
 import { chatApiPath } from '../../../../../common/constants';
 import { apiTest, API_AGENT_BUILDER, COMMON_HEADERS, INTERNAL_AGENT_BUILDER } from '../fixtures';
@@ -31,7 +32,7 @@ const THREAD_PATH = (parentId: string) =>
 const PARENT_INPUT = 'What is wrong with host-1?';
 
 apiTest.describe(
-  'Agent Builder — POST /internal/agent_builder/conversations/{parent_id}/threads',
+  'Agent Builder — /internal/agent_builder/conversations/{parent_id}/threads',
   { tag: [...tags.stateful.classic, ...tags.serverless.search] },
   () => {
     let llmProxy: LlmProxy;
@@ -194,6 +195,42 @@ apiTest.describe(
       }
     );
 
+    apiTest(
+      'lists a thread with its first message, its message count and its status',
+      async ({ asAdmin }) => {
+        const threadId = uuidv4();
+        const threadInput = 'Is the disk full?';
+
+        expect(
+          await asAdmin.post(THREAD_PATH(parentId), { body: { conversation_id: threadId } })
+        ).toHaveStatusCode(200);
+        track(threadId);
+
+        await setupAgentDirectAnswer({ proxy: llmProxy, title: 'Thread', response: 'It is' });
+        const converse = await asAdmin.post(`${chatApiPath}/converse`, {
+          body: { conversation_id: threadId, input: threadInput, connector_id: connectorId },
+        });
+        expect(converse).toHaveStatusCode(200);
+        await llmProxy.waitForAllInterceptorsToHaveBeenCalled();
+
+        const summaryOfThread = async () => {
+          const listed = await asAdmin.get(THREAD_PATH(parentId), { responseType: 'json' });
+
+          return (listed.body as ListThreadsResponse).results?.find(({ id }) => id === threadId);
+        };
+
+        await expect.poll(async () => (await summaryOfThread())?.message_count).toBe(2);
+
+        const summary = await summaryOfThread();
+        expect(summary?.status).toBe('completed');
+        expect(summary?.events).toHaveLength(1);
+        expect(summary?.events[0]).toMatchObject({
+          type: TimelineEventType.userMessage,
+          data: { message: threadInput },
+        });
+      }
+    );
+
     apiTest('creates a thread of a parent without events', async ({ asAdmin }) => {
       const empty = await asAdmin.post(CONVERSATIONS_PATH, { body: {}, responseType: 'json' });
       const emptyId = track((empty.body as CreateConversationResponse).id);
@@ -249,6 +286,11 @@ apiTest.describe(
           body: { conversation_id: uuidv4() },
         });
         expect(forbidden).toHaveStatusCode(404);
+
+        const hidden = await apiClient.get(THREAD_PATH(parentId), {
+          headers: { ...COMMON_HEADERS, ...cookieHeader },
+        });
+        expect(hidden).toHaveStatusCode(404);
       }
     );
 
@@ -271,6 +313,7 @@ apiTest.describe(
           body: { conversation_id: uuidv4() },
         });
         expect(off).toHaveStatusCode(404);
+        expect(await asAdmin.get(THREAD_PATH(parentId))).toHaveStatusCode(404);
       } finally {
         await kbnClient.uiSettings.update({ [AGENT_BUILDER_THREADS_SETTING_ID]: true });
         await kbnClient.uiSettings.waitForEventualCacheRefresh();

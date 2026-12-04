@@ -11,6 +11,7 @@ import type {
   ConversationEvent,
   ConversationRound,
   ConversationWithPermissions,
+  CurrentUser,
   EventActor,
   ThreadCreatedEvent,
   ThreadCreatedEventData,
@@ -20,9 +21,14 @@ import {
   TimelineEventType,
   canStartThreadAt,
   createBadRequestError,
+  isExecutionTerminatedEvent,
   isThreadStartedEvent,
+  isUserMessageEvent,
 } from '@kbn/agent-builder-common';
+import type { ThreadSummary } from '../../../../common/http_api/conversations';
 import { eventsToRounds } from './events_to_rounds';
+import { isReadBy } from './read_by';
+import type { ConversationProperties } from './storage';
 
 /** When and by whom a thread event was written. */
 export interface ThreadEventEnvelope {
@@ -149,5 +155,36 @@ export const threadWithoutParentHistory = (
     events: ownEvents,
     rounds: thread.rounds.filter(({ id }) => ownRoundIds.has(id)),
     ...(thread.state ? { state } : {}),
+  };
+};
+
+const isMessage = (event: ConversationEvent): boolean =>
+  isUserMessageEvent(event) ||
+  (isExecutionTerminatedEvent(event) && event.data.outcome.type === 'responded');
+
+/** What a parent shows of a thread, read from the thread's own events after `thread_started`. */
+export const threadSummary = ({
+  id,
+  source,
+  user,
+}: {
+  id: string;
+  source: ConversationProperties;
+  user: CurrentUser;
+}): ThreadSummary => {
+  const events = source.events ?? [];
+  const ownEvents = events.slice(Math.max(events.findIndex(isThreadStartedEvent), 0));
+  const firstMessage = ownEvents.find(isUserMessageEvent);
+
+  return {
+    id,
+    title: source.title,
+    created_at: source.created_at,
+    updated_at: source.updated_at,
+    user: { id: source.user_id, username: source.user_name, type: source.user_type },
+    events: firstMessage ? [firstMessage] : [],
+    message_count: ownEvents.filter(isMessage).length,
+    ...(source.status ? { status: source.status } : {}),
+    read: isReadBy({ source, user }),
   };
 };
