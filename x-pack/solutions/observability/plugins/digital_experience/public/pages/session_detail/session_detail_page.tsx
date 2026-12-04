@@ -599,9 +599,12 @@ export function SessionDetailPage({
   useEffect(() => {
     if (shownSessionId.current !== sessionId) {
       shownSessionId.current = sessionId;
-      pageRef.current?.scrollIntoView?.({ block: 'start' });
+      // A session opened at its replay scrolls there once it has loaded.
+      if (query.focus !== 'replay') {
+        pageRef.current?.scrollIntoView?.({ block: 'start' });
+      }
     }
-  }, [sessionId]);
+  }, [sessionId, query.focus]);
 
   useRouteBreadcrumb([
     { text: serviceName, href: overviewHref },
@@ -686,7 +689,8 @@ export function SessionDetailPage({
         detail={detail}
         formatters={formatters}
         serviceName={serviceName}
-        focus={query.focus}
+        // Not the session on its way out, which stays on screen while the next one loads.
+        focus={detail.session.sessionId === sessionId ? query.focus : undefined}
       />
     );
   };
