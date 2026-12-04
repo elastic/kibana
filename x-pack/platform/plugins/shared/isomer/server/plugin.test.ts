@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { XyChartNode } from '@elastic/isomer-primitives-charts/schema';
+import { MAX_INPUT_VALUES } from '@elastic/isomer-sdk';
 import { coreMock } from '@kbn/core/server/mocks';
 import { createKibanaIsomerRuntime } from '@kbn/isomer';
 import type { MarkdownNode } from '@kbn/isomer-components';
@@ -23,6 +25,24 @@ const startPlugin = () => {
 
 const markdown: MarkdownNode = { type: 'markdown', text: 'There are **3** open alerts.' };
 const composition = { type: 'view' as const, body: [markdown] };
+
+const errorRate = (rows: XyChartNode['data']['rows']): XyChartNode => ({
+  type: 'xyChart',
+  title: 'Error rate',
+  data: {
+    columns: [
+      { id: 'time', label: '@timestamp', type: 'date', role: 'dimension' },
+      { id: 'errors', label: 'Errors', type: 'number', role: 'metric' },
+    ],
+    rows,
+  },
+  layers: [{ kind: 'data', mark: 'line', x: 'time', y: [{ column: 'errors' }] }],
+});
+const chart = errorRate([
+  ['2026-11-03T00:00:00Z', 12],
+  ['2026-11-03T01:00:00Z', 87],
+]);
+const chartComposition = { type: 'view' as const, body: [chart] };
 
 describe('IsomerPlugin', () => {
   beforeEach(() => {
@@ -62,5 +82,38 @@ describe('IsomerPlugin', () => {
     expect(surfaces.text.render(composition)).toContain('There are **3** open alerts.');
     expect(surfaces.markdown.render(composition)).toContain('There are **3** open alerts.');
     expect(JSON.stringify(surfaces.slack.render(composition).blocks)).toContain('open alerts');
+  });
+
+  it('starts a runtime that validates chart nodes', async () => {
+    const runtime = await startPlugin().getRuntime();
+    expect(runtime.validate(chartComposition).errors).toEqual([]);
+    const unknownColumn: XyChartNode = {
+      ...chart,
+      layers: [{ kind: 'data', mark: 'line', x: 'time', y: [{ column: 'nope' }] }],
+    };
+    const { errors } = runtime.validate({ type: 'view', body: [unknownColumn] });
+    expect(errors.map(({ path }) => path)).toEqual(['body[0].layers[0].y[0].column']);
+  });
+
+  it('renders a chart as its summary and data on html, text, markdown, and Slack', async () => {
+    const { surfaces } = await startPlugin().getRuntime();
+    const text = surfaces.text.render(chartComposition);
+    expect(text).toContain('Error rate');
+    expect(text).toMatch(/Errors\s*\n.*12\n.*87/);
+    expect(surfaces.markdown.render(chartComposition)).toMatch(/\| *Errors *\|/);
+    expect(surfaces.html.render(chartComposition).html).toContain('Error rate');
+    const slack = JSON.stringify(surfaces.slack.render(chartComposition).blocks);
+    expect(slack).toContain('Error rate');
+    expect(slack).not.toContain('"image"');
+  });
+
+  it("keeps the SDK's input budget, not the charts pack's", async () => {
+    const runtime = await startPlugin().getRuntime();
+    const rows = Array.from({ length: MAX_INPUT_VALUES / 2 }, (_, index) => [
+      new Date(Date.UTC(2026, 10, 3) + index * 60_000).toISOString(),
+      index,
+    ]);
+    const { errors } = runtime.validate({ type: 'view', body: [errorRate(rows)] });
+    expect(errors.map(({ code }) => code)).toEqual(['INPUT_OVER_BUDGET']);
   });
 });
