@@ -268,7 +268,7 @@ export const dreamingStep: SetupWizardStep = {
     }),
     description: i18n.translate('xpack.contextEngine.setupWizard.dreaming.description', {
       defaultMessage:
-        'Dreaming reads what your agent saves and turns it into facts. Pick the template closest to your agent.',
+        'Start from your agent’s use case or from scratch. Dreaming turns agent memories and conversations into facts, entities, and relationships.',
     }),
     docsLinkLabel: i18n.translate('xpack.contextEngine.setupWizard.dreaming.docsLink', {
       defaultMessage: 'How dreaming works',
