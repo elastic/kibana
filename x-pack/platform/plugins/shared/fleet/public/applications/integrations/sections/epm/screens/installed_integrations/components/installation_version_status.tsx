@@ -186,7 +186,7 @@ const InstallUpgradeFailedVersionStatus: React.FunctionComponent<{
   const {
     actions: { bulkUpgradeIntegrationsWithConfirmModal },
   } = useInstalledIntegrationsActions();
-  //  TODO handle failed install too
+  // TODO handle failed install: https://github.com/elastic/kibana/issues/309462
 
   const button = (
     <EuiButtonEmpty
