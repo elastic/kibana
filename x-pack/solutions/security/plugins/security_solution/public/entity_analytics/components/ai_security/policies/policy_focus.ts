@@ -5,35 +5,25 @@
  * 2.0.
  */
 
-import { useEffect } from 'react';
-import type { AiPolicyId } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
+import { useCallback } from 'react';
+import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
+import {
+  getPolicy,
+  type AiPolicyId,
+} from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 
-/** A policy to show on the Policies tab: as it is now, or with the approved values of one revision. */
-export interface PolicyFocus {
+interface PolicyFocus {
   readonly policyId: AiPolicyId;
   readonly revision?: number;
-  /** Changes on every request, so asking for the same policy again opens it again. */
-  readonly nonce: number;
 }
 
-const EVENT = 'aiSecurity:focusPolicy';
-let nonce = 0;
-
-/**
- * Asks the page to show a policy. The session flyout is a separate tree from the page, so this is the one
- * way between them that needs neither the router nor the flyout's props.
- */
-export const requestPolicyFocus = (policyId: AiPolicyId, revision?: number): void => {
-  nonce += 1;
-  window.dispatchEvent(
-    new CustomEvent<PolicyFocus>(EVENT, { detail: { policyId, revision, nonce } })
+export const useOpenPolicy = (): ((focus: PolicyFocus) => void) => {
+  const { openAiPolicyFlyout } = useFlyoutApi();
+  return useCallback(
+    ({ policyId, revision }) => {
+      const policy = getPolicy(policyId);
+      if (policy) openAiPolicyFlyout({ policyId, revision, title: policy.name });
+    },
+    [openAiPolicyFlyout]
   );
-};
-
-export const usePolicyFocusRequests = (onRequest: (focus: PolicyFocus) => void): void => {
-  useEffect(() => {
-    const listener = (event: Event) => onRequest((event as CustomEvent<PolicyFocus>).detail);
-    window.addEventListener(EVENT, listener);
-    return () => window.removeEventListener(EVENT, listener);
-  }, [onRequest]);
 };

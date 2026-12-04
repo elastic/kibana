@@ -214,3 +214,24 @@ export const CONTRIBUTION_IN_LATEST_SCORE = (score: number) =>
     defaultMessage: '+{score} in latest score',
     values: { score: score.toFixed(2) },
   });
+
+export const REVISIONS_TITLE = i18n.translate(`${ID}.revisionsTitle`, {
+  defaultMessage: 'Revisions',
+});
+export const REVISION_DATE = (revision: number, date: string) =>
+  i18n.translate(`${ID}.revisionDate`, {
+    defaultMessage: 'Revision {revision} · {date}',
+    values: { revision, date },
+  });
+export const REVISIONS_LOAD_ERROR = i18n.translate(`${ID}.revisionsLoadError`, {
+  defaultMessage: "Couldn't read the revision history.",
+});
+export const PREVIEW_ERROR = i18n.translate(`${ID}.previewError`, {
+  defaultMessage: "Couldn't preview these values.",
+});
+export const PUBLISH_ERROR = i18n.translate(`${ID}.publishError`, {
+  defaultMessage: "Couldn't publish these values.",
+});
+export const FINDINGS_LOAD_ERROR = i18n.translate(`${ID}.findingsLoadError`, {
+  defaultMessage: "Couldn't read the policy findings.",
+});
