@@ -7,6 +7,7 @@
 
 import React from 'react';
 import { render, screen, within } from '@testing-library/react';
+import { I18nProvider } from '@kbn/i18n-react';
 import type { Unit } from '../../../../services/unit_repository';
 import type { UnitChange } from '../../../../services/unit_changes';
 import { UnitReviewModal, type UnitReviewModalProps } from './unit_review_modal';
@@ -37,34 +38,118 @@ const renderModal = (props: Partial<UnitReviewModalProps> = {}) => {
   const onSave = jest.fn();
   const onCancel = jest.fn();
   render(
-    <UnitReviewModal
-      changes={changes}
-      savedUnit={unit}
-      unsavedUnit={unit}
-      problems={[]}
-      isSaving={false}
-      diagnostics={[]}
-      onCancel={onCancel}
-      onSave={onSave}
-      {...props}
-    />
+    <I18nProvider>
+      <UnitReviewModal
+        changes={changes}
+        savedUnit={unit}
+        unsavedUnit={unit}
+        problems={[]}
+        isSaving={false}
+        diagnostics={[]}
+        onCancel={onCancel}
+        onSave={onSave}
+        {...props}
+      />
+    </I18nProvider>
   );
   return { onSave, onCancel };
 };
 
+const rowsOf = (testSubj: string) =>
+  within(screen.getByTestId(testSubj)).getAllByTestId('streamsCanvasReviewChange');
+
+const iconOf = (row: HTMLElement) => row.querySelector('[data-euiicon-type]');
+
+const pipelineSlot = { kind: 'pipeline', pipelineId: 'p' } as const;
+const line = {
+  from: { kind: 'source', id: 'src' },
+  to: { kind: 'destination', id: 'es' },
+} as const;
+
+const ICON_CASES: ReadonlyArray<[UnitChange, string]> = [
+  [{ kind: 'source', op: 'added', id: 'src', name: 'US Store' }, 'logIn'],
+  [{ kind: 'source', op: 'removed', id: 'src', name: 'US Store' }, 'logIn'],
+  [{ kind: 'destination', op: 'added', id: 'es', name: 'logs-default' }, 'database'],
+  [{ kind: 'destination', op: 'removed', id: 'es', name: 'logs-default' }, 'database'],
+  [{ kind: 'connection', op: 'added', ...line }, 'link'],
+  [{ kind: 'connection', op: 'removed', ...line }, 'linkSlash'],
+  [{ kind: 'routing', op: 'added', pipelineId: 'p', label: 'main', newRuleLines: [] }, 'branch'],
+  [{ kind: 'routing', op: 'edited', pipelineId: 'p', label: 'main', newRuleLines: [] }, 'branch'],
+  [{ kind: 'routing', op: 'removed', pipelineId: 'p', label: 'main', newRuleLines: [] }, 'branch'],
+  [{ kind: 'processing', op: 'added', slot: pipelineSlot, label: 'main' }, 'processor'],
+  [{ kind: 'processing', op: 'edited', slot: pipelineSlot, label: 'main' }, 'processor'],
+  [{ kind: 'processing', op: 'removed', slot: pipelineSlot, label: 'main' }, 'processor'],
+  [{ kind: 'other' }, 'dot'],
+];
+
 describe('UnitReviewModal', () => {
-  it('groups the changes and explains a new source', () => {
+  it('groups the changes with the names in bold', () => {
     renderModal();
-    const added = within(screen.getByTestId('streamsCanvasReviewAdded'));
-    expect(added.getByText('New source US Store')).toBeInTheDocument();
-    expect(added.getByText('Already created. Saving keeps it.')).toBeInTheDocument();
-    expect(added.getByText('Connected US Store to logs-default')).toBeInTheDocument();
+    const added = rowsOf('streamsCanvasReviewAdded');
+    expect(added.map((row) => row.textContent)).toEqual([
+      'New source: US Store',
+      'Connected US Store to logs-default',
+    ]);
+    expect(within(added[0]).getByText('US Store').tagName).toBe('B');
     expect(
-      within(screen.getByTestId('streamsCanvasReviewRemoved')).getByText(
-        'Removed destination archive'
-      )
-    ).toBeInTheDocument();
+      within(added[1])
+        .getAllByText(/US Store|logs-default/)
+        .map(({ tagName }) => tagName)
+    ).toEqual(['B', 'B']);
+    const [removed] = rowsOf('streamsCanvasReviewRemoved');
+    expect(removed).toHaveTextContent('Removed destination: archive');
+    expect(within(removed).getByText('archive').tagName).toBe('B');
+    expect(screen.queryByText(/Already created/)).not.toBeInTheDocument();
     expect(screen.getByTestId('streamsCanvasReviewNoProblems')).toBeInTheDocument();
+  });
+
+  it('shows the change count next to each section title', () => {
+    renderModal();
+    expect(screen.getByTestId('streamsCanvasReviewAddedCount')).toHaveTextContent('2');
+    expect(screen.getByTestId('streamsCanvasReviewRemovedCount')).toHaveTextContent('1');
+  });
+
+  it('lists the changes without bullets and keeps the list for screen readers', () => {
+    renderModal();
+    const list = screen.getByTestId('streamsCanvasReviewAdded');
+    expect(list.tagName).toBe('UL');
+    expect(rowsOf('streamsCanvasReviewAdded').map(({ tagName }) => tagName)).toEqual(['LI', 'LI']);
+    expect(list.closest('.euiText')).toBeNull();
+  });
+
+  it.each(
+    ICON_CASES.map(([change, icon]) => ({
+      change,
+      icon,
+      name: change.kind === 'other' ? change.kind : `${change.kind} ${change.op}`,
+    }))
+  )('gives a $name row the $icon icon, in danger only when removed', ({ change, icon }) => {
+    renderModal({ changes: [change] });
+    const isRemoved = change.kind !== 'other' && change.op === 'removed';
+    const [row] = rowsOf(isRemoved ? 'streamsCanvasReviewRemoved' : 'streamsCanvasReviewAdded');
+    const rowIcon = iconOf(row);
+    expect(rowIcon).toHaveAttribute('data-euiicon-type', icon);
+    expect(rowIcon).toHaveAttribute('aria-hidden', 'true');
+    if (isRemoved) {
+      expect(rowIcon).toHaveAttribute('color', 'danger');
+    } else {
+      expect(rowIcon).not.toHaveAttribute('color');
+    }
+  });
+
+  it('names routing and processing rows by their pipeline in bold', () => {
+    renderModal({
+      changes: [
+        { kind: 'routing', op: 'edited', pipelineId: 'p', label: 'main', newRuleLines: [] },
+        { kind: 'processing', op: 'added', slot: pipelineSlot, label: 'main' },
+      ],
+    });
+    const rows = rowsOf('streamsCanvasReviewAdded');
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'Edited routing main',
+      'New processing main',
+    ]);
+    rows.forEach((row) => expect(within(row).getByText('main').tagName).toBe('B'));
   });
 
   it('blocks Save while a check fails', () => {

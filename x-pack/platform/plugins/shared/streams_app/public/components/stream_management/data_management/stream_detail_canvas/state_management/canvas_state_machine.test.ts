@@ -19,7 +19,7 @@ import {
   connectLine,
   disconnectLine,
 } from '../../../../../services/unit_connections';
-import type { ProcessingNodeRef } from '../../../../../services/unit_graph';
+import { buildUnitGraph, type ProcessingNodeRef } from '../../../../../services/unit_graph';
 import type { UnitSignal } from '../../../../../services/unit_pipeline';
 import { createDefaultUnit, type Unit } from '../../../../../services/unit_repository';
 import { createUnitRepository } from '../../../../../services/unit_repository';
@@ -35,6 +35,9 @@ import {
 import { EMPTY_DESTINATION_CREATION_FORM } from '../../../../streams_layout/destinations/types';
 import { s3CredentialNames } from '../../../../streams_layout/destinations/s3_destination_models';
 import { canvasStateMachine, createCanvasMachineImplementations } from './canvas_state_machine';
+import { selectSavingSourceIds } from './use_canvas_state';
+import { getUnsavedMarks } from '../unsaved_marks';
+import { configuredSourceNodeId } from '../build_unit_connection_edges';
 import type { destinationsStateMachine } from '../../../../streams_layout/destinations/state_machines/destinations_state_machine';
 import type { DestinationApiKeyGenerationDeps } from '../../../../streams_layout/destinations/destination_api_keys';
 import type { sourcesStateMachine } from '../../../../streams_layout/sources/state_machines/sources_state_machine';
@@ -1832,6 +1835,73 @@ describe('canvas destination keys', () => {
       persist.mockRejectedValueOnce(lostResponse());
       await save(failed);
       expect(newSourceIds()).toEqual(['intake']);
+    });
+
+    describe('unsaved mark', () => {
+      const sendCreate = () =>
+        actor.send({
+          type: 'unit.changed',
+          unitDefinition: withUnitSources(unit, [
+            ...getUnitSources(unit),
+            { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
+          ]),
+          sourceIds: ['intake'],
+          intent: 'create',
+        });
+      const marksSource = () => {
+        const snapshot = actor.getSnapshot();
+        const { context } = snapshot;
+        const changes = diffUnits(context.unit, context.nextUnit, {
+          newSourceIds: context.newSourceIds ?? [],
+        });
+        return getUnsavedMarks(
+          changes,
+          buildUnitGraph(context.nextUnit),
+          selectSavingSourceIds(snapshot)
+        ).nodeIds.has(configuredSourceNodeId('intake'));
+      };
+      const changeCount = () => {
+        const { context } = actor.getSnapshot();
+        return diffUnits(context.unit, context.nextUnit, {
+          newSourceIds: context.newSourceIds ?? [],
+        }).length;
+      };
+      const holdPersist = () => {
+        let answer: (outcome: Error | undefined) => void = () => {};
+        persist.mockImplementationOnce(
+          (unitDefinition: Unit) =>
+            new Promise((resolve, reject) => {
+              answer = (outcome) => (outcome ? reject(outcome) : resolve(unitDefinition));
+            })
+        );
+        return (outcome?: Error) => answer(outcome);
+      };
+
+      it('marks a new source while its create saves, without counting it yet, and after it answers', async () => {
+        const answer = holdPersist();
+        sendCreate();
+        expect(actor.getSnapshot().matches({ ready: { unit: 'savingSource' } })).toBe(true);
+        expect(marksSource()).toBe(true);
+        expect(changeCount()).toBe(0);
+
+        answer();
+        await waitFor(actor, ready);
+
+        expect(selectSavingSourceIds(actor.getSnapshot())).toEqual([]);
+        expect(marksSource()).toBe(true);
+        expect(changeCount()).toBe(1);
+      });
+
+      it('drops the mark when the create fails', async () => {
+        const answer = holdPersist();
+        sendCreate();
+        expect(marksSource()).toBe(true);
+
+        answer(kibanaError(400));
+        await waitFor(actor, ready);
+
+        expect(marksSource()).toBe(false);
+      });
     });
 
     it('clears the list on reload', async () => {

@@ -6,6 +6,7 @@
  */
 import React, { useContext, useRef, useMemo } from 'react';
 import { createActorContext } from '@xstate/react';
+import type { SnapshotFrom } from 'xstate';
 import type { XYPosition } from '@xyflow/react';
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { Unit } from '../../../../../services/unit_repository';
@@ -80,6 +81,17 @@ export const useCanvasPersistedUnit = () => {
 };
 
 const NO_NEW_SOURCES: readonly string[] = [];
+
+/** Sources the Map already shows while their create saves. The change list has them only once it answers. */
+export const selectSavingSourceIds = (
+  state: SnapshotFrom<typeof canvasStateMachine>
+): readonly string[] =>
+  state.matches({ ready: { unit: 'savingSource' } })
+    ? (state.context.sourceSave?.sourceIds ?? NO_NEW_SOURCES)
+    : NO_NEW_SOURCES;
+
+export const useCanvasSavingSourceIds = (): readonly string[] =>
+  useCanvasStateSelector(selectSavingSourceIds);
 
 export const useCanvasRoutingSignalEdits = (): RoutingSignalEdits | undefined =>
   useCanvasStateSelector((state) => state.context.routingSignalEdits);

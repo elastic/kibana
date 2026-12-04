@@ -11,19 +11,23 @@ import {
   EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiIcon,
   EuiLoadingSpinner,
   EuiModal,
   EuiModalBody,
   EuiModalFooter,
   EuiModalHeader,
   EuiModalHeaderTitle,
+  EuiNotificationBadge,
   EuiSpacer,
   EuiText,
   EuiTitle,
   EuiToolTip,
   useGeneratedHtmlId,
+  type IconType,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import type { Unit } from '../../../../services/unit_repository';
 import type { EndpointRef, UnitChange } from '../../../../services/unit_changes';
@@ -70,54 +74,90 @@ const createEndpointNamer = (units: readonly Unit[]): EndpointNamer => {
       : (names.get(ref.id) ?? ref.id);
 };
 
-const describeChange = (change: UnitChange, nameOf: EndpointNamer): string => {
+const bold = (chunks: React.ReactNode) => <b>{chunks}</b>;
+
+const describeChange = (change: UnitChange, nameOf: EndpointNamer): React.ReactNode => {
   switch (change.kind) {
     case 'source':
-      return change.op === 'added'
-        ? i18n.translate('xpack.streams.canvas.reviewModal.newSource', {
-            defaultMessage: 'New source {name}',
-            values: { name: change.name },
-          })
-        : i18n.translate('xpack.streams.canvas.reviewModal.removedSource', {
-            defaultMessage: 'Removed source {name}',
-            values: { name: change.name },
-          });
+      return change.op === 'added' ? (
+        <FormattedMessage
+          id="xpack.streams.canvas.reviewModal.newSource"
+          defaultMessage="New source: <b>{name}</b>"
+          values={{ name: change.name, b: bold }}
+        />
+      ) : (
+        <FormattedMessage
+          id="xpack.streams.canvas.reviewModal.removedSource"
+          defaultMessage="Removed source: <b>{name}</b>"
+          values={{ name: change.name, b: bold }}
+        />
+      );
     case 'destination':
-      return change.op === 'added'
-        ? i18n.translate('xpack.streams.canvas.reviewModal.newDestination', {
-            defaultMessage: 'New destination {name}',
-            values: { name: change.name },
-          })
-        : i18n.translate('xpack.streams.canvas.reviewModal.removedDestination', {
-            defaultMessage: 'Removed destination {name}',
-            values: { name: change.name },
-          });
+      return change.op === 'added' ? (
+        <FormattedMessage
+          id="xpack.streams.canvas.reviewModal.newDestination"
+          defaultMessage="New destination: <b>{name}</b>"
+          values={{ name: change.name, b: bold }}
+        />
+      ) : (
+        <FormattedMessage
+          id="xpack.streams.canvas.reviewModal.removedDestination"
+          defaultMessage="Removed destination: <b>{name}</b>"
+          values={{ name: change.name, b: bold }}
+        />
+      );
     case 'connection':
-      return change.op === 'added'
-        ? i18n.translate('xpack.streams.canvas.reviewModal.connected', {
-            defaultMessage: 'Connected {from} to {to}',
-            values: { from: nameOf(change.from), to: nameOf(change.to) },
-          })
-        : i18n.translate('xpack.streams.canvas.reviewModal.disconnected', {
-            defaultMessage: 'Disconnected {from} from {to}',
-            values: { from: nameOf(change.from), to: nameOf(change.to) },
-          });
+      return change.op === 'added' ? (
+        <FormattedMessage
+          id="xpack.streams.canvas.reviewModal.connected"
+          defaultMessage="Connected <b>{from}</b> to <b>{to}</b>"
+          values={{ from: nameOf(change.from), to: nameOf(change.to), b: bold }}
+        />
+      ) : (
+        <FormattedMessage
+          id="xpack.streams.canvas.reviewModal.disconnected"
+          defaultMessage="Disconnected <b>{from}</b> from <b>{to}</b>"
+          values={{ from: nameOf(change.from), to: nameOf(change.to), b: bold }}
+        />
+      );
     case 'routing':
-      return i18n.translate('xpack.streams.canvas.reviewModal.routing', {
-        defaultMessage:
-          '{op, select, added {New routing} edited {Edited routing} other {Removed routing}} {label}',
-        values: { op: change.op, label: change.label },
-      });
+      return (
+        <FormattedMessage
+          id="xpack.streams.canvas.reviewModal.routing"
+          defaultMessage="{op, select, added {New routing} edited {Edited routing} other {Removed routing}} <b>{label}</b>"
+          values={{ op: change.op, label: change.label, b: bold }}
+        />
+      );
     case 'processing':
-      return i18n.translate('xpack.streams.canvas.reviewModal.processing', {
-        defaultMessage:
-          '{op, select, added {New processing} edited {Edited processing} other {Removed processing}} {label}',
-        values: { op: change.op, label: change.label },
-      });
+      return (
+        <FormattedMessage
+          id="xpack.streams.canvas.reviewModal.processing"
+          defaultMessage="{op, select, added {New processing} edited {Edited processing} other {Removed processing}} <b>{label}</b>"
+          values={{ op: change.op, label: change.label, b: bold }}
+        />
+      );
     case 'other':
       return i18n.translate('xpack.streams.canvas.reviewModal.otherChanges', {
         defaultMessage: 'Other changes to the map',
       });
+  }
+};
+
+/** The icon of the Map node or line a change is about. */
+const changeIcon = (change: UnitChange): IconType => {
+  switch (change.kind) {
+    case 'source':
+      return 'logIn';
+    case 'destination':
+      return 'database';
+    case 'connection':
+      return change.op === 'added' ? 'link' : 'linkSlash';
+    case 'routing':
+      return 'branch';
+    case 'processing':
+      return 'processor';
+    case 'other':
+      return 'dot';
   }
 };
 
@@ -137,25 +177,48 @@ const ChangeList = ({
 }) =>
   changes.length === 0 ? null : (
     <>
-      <EuiTitle size="xxs">
-        <h3>{title}</h3>
-      </EuiTitle>
-      <EuiText size="s" data-test-subj={testSubj}>
-        <ul>
-          {changes.map((change, index) => (
-            <li key={index} data-test-subj="streamsCanvasReviewChange">
-              {describeChange(change, nameOf)}
-              {change.kind === 'source' && change.op === 'added' ? (
-                <EuiText size="xs" color="subdued">
-                  {i18n.translate('xpack.streams.canvas.reviewModal.newSourceNote', {
-                    defaultMessage: 'Already created. Saving keeps it.',
-                  })}
-                </EuiText>
-              ) : null}
-            </li>
-          ))}
-        </ul>
-      </EuiText>
+      <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+        <EuiFlexItem grow={false}>
+          <EuiTitle size="xxs">
+            <h3>{title}</h3>
+          </EuiTitle>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiNotificationBadge color="subdued" data-test-subj={`${testSubj}Count`}>
+            {changes.length}
+          </EuiNotificationBadge>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      <EuiSpacer size="s" />
+      <EuiFlexGroup
+        component="ul"
+        direction="column"
+        gutterSize="s"
+        responsive={false}
+        data-test-subj={testSubj}
+      >
+        {changes.map((change, index) => (
+          <EuiFlexGroup
+            key={index}
+            component="li"
+            gutterSize="s"
+            alignItems="center"
+            responsive={false}
+            data-test-subj="streamsCanvasReviewChange"
+          >
+            <EuiFlexItem grow={false}>
+              <EuiIcon
+                type={changeIcon(change)}
+                color={isRemoval(change) ? 'danger' : undefined}
+                aria-hidden={true}
+              />
+            </EuiFlexItem>
+            <EuiFlexItem>
+              <EuiText size="s">{describeChange(change, nameOf)}</EuiText>
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        ))}
+      </EuiFlexGroup>
       <EuiSpacer size="m" />
     </>
   );

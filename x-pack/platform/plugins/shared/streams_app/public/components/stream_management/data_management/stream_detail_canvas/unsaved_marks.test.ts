@@ -238,4 +238,11 @@ describe('getUnsavedMarks', () => {
     );
     expect(marksFor(saved, unsaved)).toEqual({ nodeIds: new Set(), edgeIds: new Set() });
   });
+
+  it('marks a source whose create is still saving, before the change list has it', () => {
+    const unit = savedUnit();
+    const marks = getUnsavedMarks([], buildUnitGraph(unit), ['new']);
+    expect(sorted(marks.nodeIds)).toEqual(['configured-source-new']);
+    expect(marks.edgeIds.size).toBe(0);
+  });
 });
