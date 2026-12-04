@@ -58,10 +58,38 @@ describe('WorkflowGraphBypassLaneNode', () => {
     renderLane();
 
     expect(handleProps()).toEqual([
-      expect.objectContaining({ type: 'target', position: Position.Top, style: { opacity: 0 } }),
-      expect.objectContaining({ type: 'source', position: Position.Bottom, style: { opacity: 0 } }),
+      expect.objectContaining({ type: 'target', position: Position.Top }),
+      expect.objectContaining({ type: 'source', position: Position.Bottom }),
     ]);
   });
+
+  it.each([
+    ['TB', Position.Top, Position.Bottom, { top: 0, left: '50%' }],
+    ['LR', Position.Left, Position.Right, { left: 0, top: '50%' }],
+  ] as const)(
+    'pins both handles to the same point with no size, so the edges meet (%s)',
+    (_direction, targetPosition, sourcePosition, point) => {
+      // React Flow reads the anchor from the handle's measured box. The default 6px boxes sit
+      // 3px above (target) and 4px below (source) the 1px node, which left a gap in the editor.
+      // Its 1px CSS border would still make a zero-size box 2x2, so the border goes too.
+      renderLane({ targetPosition, sourcePosition });
+
+      for (const { style } of handleProps()) {
+        expect(style).toEqual(
+          expect.objectContaining({
+            opacity: 0,
+            width: 0,
+            height: 0,
+            minWidth: 0,
+            minHeight: 0,
+            border: 0,
+            transform: 'none',
+            ...point,
+          })
+        );
+      }
+    }
+  );
 
   it('uses the layout-provided handle positions (LR layouts)', () => {
     renderLane({ targetPosition: Position.Left, sourcePosition: Position.Right });
