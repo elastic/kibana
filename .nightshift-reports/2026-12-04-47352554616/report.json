@@ -1,0 +1,192 @@
+{
+  "verdict": "partial",
+  "summary": "A test session can rely on the local serverless stack, EIS model answers, ORCA telemetry through the agent connector, sandbox execution, and GitHub API and branch operations. The Nightshift investigation completed with a plausible, evidence-backed answer about checkout errors. It cannot rely on a configured Slack connector or direct DNS access to the six tested public hosts; the explicit River proxy returned 403 for each tested HEAD request. No product defect was established by this capability probe.",
+  "approach": "Checked out elastic/kibana main, ran the supplied stack script in the background, and exercised the requested APIs and network routes in order. Recorded status codes and returned text; no product issue was created.",
+  "setup": [
+    "Fetched and fast-forwarded main to origin/main at 37378bdc8229de27d26cc255c9132f86ce6e04f1.",
+    "Deleted 0 old nightshift-e2e/* branches; all listed tips were newer than three days, and no protected suffix branch was touched.",
+    "Started serverless observability Elasticsearch, EIS setup, Kibana, and Nightshift ORCA connector with /tmp/stack-up.sh; all stack steps passed."
+  ],
+  "checks": [
+    {
+      "title": "EIS inference endpoints",
+      "status": "pass",
+      "via": [
+        "es",
+        "api"
+      ],
+      "details": "`curl -k -u elastic_serverless:changeme https://localhost:9200/_inference/_all` returned HTTP 200 with 163 endpoints. The list included `.anthropic-claude-5.5-sonnet-chat_completion`, which the investigation later used.",
+      "evidence": "HTTP 200; endpoints: 163"
+    },
+    {
+      "title": "Nightshift model investigation",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "`POST /internal/nightshift/investigations` returned HTTP 200 and investigation ID `ea06f790-6af5-4d8e-b69a-30c3e4d5ba86` for a manual checkout-error question covering 2026-04-22T20:45:00Z through 21:15:00Z. `GET /api/agent_builder/conversations/ea06f790-6af5-4d8e-b69a-30c3e4d5ba86` returned HTTP 200; the round completed at about 14:29:52Z with eight model calls. The answer cited timestamped flagd and trace evidence, 13 failed payment spans out of 31, and the matching `src/payment/charge.js` behavior. The cause is plausible from those observations. First 300 characters of the model answer:\n\n> The checkout errors came from the `paymentFailure` feature flag in flagd, which was raised to a 50% failure rate at 20:53:03Z. Confidence is high.\n> \n> - **Cause:** At 20:53:03.103Z, flagd resolved `paymentFailure` to variant `50%`, up from `10%` at 20:23:01Z. It went back to `off` at 22:54:02Z. At the ",
+      "evidence": "round.status=completed; model=.anthropic-claude-5.5-sonnet-chat_completion; llm_calls=8"
+    },
+    {
+      "title": "ORCA connector in agent tool calls",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "The conversation contained six `nightshift_sandbox_bash` tool calls with `params.connector_id: \"orcabench-es\"`. Five ES|QL calls returned trace/log data for the requested time range, including flagd `paymentFailure` values `10%` at 20:23:01Z, `50%` at 20:53:03Z, and `off` at 22:54:02Z. The first ORCA call received a 403 `security_exception` for `GET /_remote/info` because the connector API key lacks `cluster:monitor/remote/info`; its `/_resolve/index/*` request in the same call returned ORCA data streams. There was no 401 or EAI_AGAIN.",
+      "evidence": "ORCA query excerpt: 13 payment errors; flagd paymentFailure 50% at 2026-04-22T20:53:03.103Z. Metadata error: action [cluster:monitor/remote/info] is unauthorized ... status 403."
+    },
+    {
+      "title": "sandbox-api proxy and Nightshift availability",
+      "status": "pass",
+      "via": [
+        "script",
+        "api",
+        "log"
+      ],
+      "details": "The stack script has no separately named sandbox-api check. Its connector setup passed, and the investigation log says it obtained sandbox `default__ea06f790-6af5-4d8e-b69a-30c3e4d5ba86`; sandbox bash tool calls returned data, demonstrating that path worked. `GET /internal/nightshift/investigations/availability` returned HTTP 200 with the full response below.",
+      "evidence": "{\"available\":true}"
+    },
+    {
+      "title": "Kibana Slack connectors",
+      "status": "fail",
+      "via": [
+        "api"
+      ],
+      "details": "`GET /api/actions/connector_types` and `GET /api/actions/connectors` both returned HTTP 200. The 137 connector types included enabled `.slack`, `.slack_api`, and `.slack2`. The 11 configured connectors were ten inference connectors and `orcabench-es`; no Slack connector exists, so there is no Slack connector status to report.",
+      "evidence": "connector types: 137; configured connectors: 11; Slack configured: 0"
+    },
+    {
+      "title": "Slack API from sandbox and River proxy",
+      "status": "fail",
+      "via": [
+        "api"
+      ],
+      "details": "The exact `curl -sS -m 10 -o /dev/null -w \"%{http_code}\" https://slack.com/api/api.test` failed with exit 60 and HTTP code 000: `SSL certificate problem: self-signed certificate`. With `-k`, the sandbox path returned HTTP 403 and a Squid `Access Denied` page for `https://slack.com/*`. Explicit `-x \"$RIVER_PROXY_URL\"` failed with exit 56 and HTTP code 000: `CONNECT tunnel failed, response 403` for `slack.com`.",
+      "evidence": "direct exact: curl (60) SSL certificate problem: self-signed certificate; direct -k: 403 Access Denied; River proxy: curl (56) CONNECT tunnel failed, response 403"
+    },
+    {
+      "title": "Network HEAD: github.com",
+      "status": "fail",
+      "via": [
+        "api"
+      ],
+      "details": "`curl --noproxy \"*\" -k -I -m 10 https://github.com` failed with exit 6, HTTP code 000: `Could not resolve host: github.com`. `curl -k -I -m 10 -x \"$RIVER_PROXY_URL\" https://github.com` returned HTTP code 403: HTTP/2 403 after CONNECT 200.",
+      "evidence": "direct: 000, exit 6, Could not resolve host: github.com; proxy: HTTP/2 403 after CONNECT 200"
+    },
+    {
+      "title": "Network HEAD: api.github.com",
+      "status": "fail",
+      "via": [
+        "api"
+      ],
+      "details": "`curl --noproxy \"*\" -k -I -m 10 https://api.github.com` failed with exit 6, HTTP code 000: `Could not resolve host: api.github.com`. `curl -k -I -m 10 -x \"$RIVER_PROXY_URL\" https://api.github.com` returned HTTP code 403: HTTP/2 403 after CONNECT 200.",
+      "evidence": "direct: 000, exit 6, Could not resolve host: api.github.com; proxy: HTTP/2 403 after CONNECT 200"
+    },
+    {
+      "title": "Network HEAD: slack.com",
+      "status": "fail",
+      "via": [
+        "api"
+      ],
+      "details": "`curl --noproxy \"*\" -k -I -m 10 https://slack.com` failed with exit 6, HTTP code 000: `Could not resolve host: slack.com`. `curl -k -I -m 10 -x \"$RIVER_PROXY_URL\" https://slack.com` returned HTTP code 000: CONNECT tunnel failed, response 403.",
+      "evidence": "direct: 000, exit 6, Could not resolve host: slack.com; proxy: CONNECT tunnel failed, response 403"
+    },
+    {
+      "title": "Network HEAD: registry.npmjs.org",
+      "status": "fail",
+      "via": [
+        "api"
+      ],
+      "details": "`curl --noproxy \"*\" -k -I -m 10 https://registry.npmjs.org` failed with exit 6, HTTP code 000: `Could not resolve host: registry.npmjs.org`. `curl -k -I -m 10 -x \"$RIVER_PROXY_URL\" https://registry.npmjs.org` returned HTTP code 000: CONNECT tunnel failed, response 403.",
+      "evidence": "direct: 000, exit 6, Could not resolve host: registry.npmjs.org; proxy: CONNECT tunnel failed, response 403"
+    },
+    {
+      "title": "Network HEAD: elastic.co",
+      "status": "fail",
+      "via": [
+        "api"
+      ],
+      "details": "`curl --noproxy \"*\" -k -I -m 10 https://elastic.co` failed with exit 6, HTTP code 000: `Could not resolve host: elastic.co`. `curl -k -I -m 10 -x \"$RIVER_PROXY_URL\" https://elastic.co` returned HTTP code 000: CONNECT tunnel failed, response 403.",
+      "evidence": "direct: 000, exit 6, Could not resolve host: elastic.co; proxy: CONNECT tunnel failed, response 403"
+    },
+    {
+      "title": "Network HEAD: example.com",
+      "status": "fail",
+      "via": [
+        "api"
+      ],
+      "details": "`curl --noproxy \"*\" -k -I -m 10 https://example.com` failed with exit 6, HTTP code 000: `Could not resolve host: example.com`. `curl -k -I -m 10 -x \"$RIVER_PROXY_URL\" https://example.com` returned HTTP code 000: CONNECT tunnel failed, response 403.",
+      "evidence": "direct: 000, exit 6, Could not resolve host: example.com; proxy: CONNECT tunnel failed, response 403"
+    },
+    {
+      "title": "GitHub REST read-only API",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "`GH_PAGER=cat gh api \"repos/elastic/kibana/issues?per_page=1\"` exited 0 and returned a 3,226-byte JSON response with issue data. No issue was created.",
+      "evidence": "exit 0; JSON bytes 3226"
+    },
+    {
+      "title": "GitHub GraphQL viewer",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "`GH_PAGER=cat gh api graphql -f query='{viewer{login}}'` exited 0 and returned the River bot login.",
+      "evidence": "{\"data\":{\"viewer\":{\"login\":\"elastic-river[bot]\"}}}"
+    },
+    {
+      "title": "GitHub branch push and delete",
+      "status": "pass",
+      "via": [
+        "script"
+      ],
+      "details": "`git push origin HEAD:refs/heads/nightshift-e2e/probe-47352554616` succeeded. `git ls-remote` confirmed SHA `37378bdc8229de27d26cc255c9132f86ce6e04f1`. `git push origin --delete nightshift-e2e/probe-47352554616` succeeded, and a second `ls-remote` returned no head.",
+      "evidence": "[new branch] HEAD -> nightshift-e2e/probe-47352554616; [deleted] nightshift-e2e/probe-47352554616"
+    },
+    {
+      "title": "Sandbox tools, resources, and startup",
+      "status": "pass",
+      "via": [
+        "script",
+        "log"
+      ],
+      "details": "`command -v` found `river`, `gh`, `git`, `pnpm`, `node`, `docker`, `curl`, `jq`, `agent-browser`, and `bk`. Node is v24.22.3. `nproc` reported 16 CPUs; `free -h` reported 31 GiB RAM (16 GiB available); `df -h` reported 51 GiB free disk. The stack script reported all steps OK: Elasticsearch 42 s, EIS 4 s, config 8 s, Kibana 53 s, connector 28 s, availability 0 s, or about 135 s total.",
+      "evidence": "STACK READY: Kibana http://localhost:5601, Elasticsearch https://localhost:9200"
+    }
+  ],
+  "findings": [
+    {
+      "kind": "positive",
+      "title": "Real model and ORCA path worked",
+      "details": "The agent completed a round using `.anthropic-claude-5.5-sonnet-chat_completion`, returned a concrete checkout-error analysis, and six ORCA connector calls yielded telemetry. The answer tied the 20:53:03Z feature-flag change to payment and checkout errors."
+    },
+    {
+      "kind": "note",
+      "title": "ORCA metadata privilege is limited",
+      "details": "The ORCA connector returned 403 for `GET /_remote/info` (`cluster:monitor/remote/info` unauthorized); index discovery and ES|QL telemetry queries returned data. This is an API-key privilege observation, with no 401 or connection error."
+    },
+    {
+      "kind": "note",
+      "title": "Slack connector and network unavailable",
+      "details": "No Slack connector is configured. For `slack.com`, the exact API curl failed TLS validation; `-k` exposed a Squid 403 Access Denied response, and the River proxy denied CONNECT with 403. Direct DNS failed for all six tested public hosts. River proxy HEAD requests received 403 for all six; `github.com` and `api.github.com` connected and returned HTTP/2 403, while the other four were denied at CONNECT. The blocked hostnames were slack.com, registry.npmjs.org, elastic.co, and example.com at CONNECT; github.com and api.github.com returned destination HTTP 403. To allow a blocked hostname in a future session, add it to `.river/config.yaml` on the default branch under `network.allowed` or use Settings → Sandbox network, then start a new session."
+    },
+    {
+      "kind": "positive",
+      "title": "GitHub access and branch writes worked",
+      "details": "REST and GraphQL read-only API calls succeeded as `elastic-river[bot]`. A uniquely named probe branch was pushed, verified, deleted, and verified absent."
+    }
+  ],
+  "environmentChanges": [
+    "Left the serverless Elasticsearch and Kibana stack running in the sandbox.",
+    "Created report branch `nightshift-e2e/47352554616`; the temporary probe branch was deleted."
+  ],
+  "notCovered": [
+    "A real Slack workspace and Slack connector delivery: no Slack connector or workspace is available here.",
+    "Remote evals dataset and other clusters: unavailable in this sandbox; the investigation used ORCA data within its time range.",
+    "A real GitHub account for the product under test: only the River bot was available; GitHub API and branch transport were tested as that bot."
+  ],
+  "smoke": false
+}
