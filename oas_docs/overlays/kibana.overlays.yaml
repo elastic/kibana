@@ -117,6 +117,16 @@ actions:
         description: Context Engine documentation
         url: https://www.elastic.co/docs/explore-analyze/ai-features/context-engine
       x-displayName: 'Context Engine'
+  - target: '$.tags[?(@.name=="model management")]'
+    description: Change tag description and displayName
+    update:
+      description: >
+        Use the model management APIs to choose which inference endpoints each AI feature uses in a space,
+        including per-endpoint parameters such as reasoning effort.
+      externalDocs:
+        description: Manage access to AI features
+        url: https://www.elastic.co/docs/explore-analyze/ai-features/manage-access-to-ai-assistant
+      x-displayName: 'Model management'
   - target: '$.tags[?(@.name=="Universal Profiling")]'
     description: Change tag description and displayName
     update:

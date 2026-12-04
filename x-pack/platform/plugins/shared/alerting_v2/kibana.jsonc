@@ -28,7 +28,6 @@
       "fieldFormats",
       "charts",
       "management",
-      "kibanaUtils",
       "share",
       "unifiedDocViewer",
       "maintenanceWindows",
