@@ -7,7 +7,7 @@
 
 import React from 'react';
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { ReplayDurationButton } from './replay_duration_button';
 
 const mockFetch = jest.fn();
@@ -109,5 +109,37 @@ describe('ReplayDurationButton', () => {
 
     expect(await screen.findByTestId('thumbnail')).toBeInTheDocument();
     expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  describe('hover intent', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('reads nothing while the pointer only passes over the button', () => {
+      renderButton();
+
+      hover();
+      act(() => {
+        jest.advanceTimersByTime(150);
+      });
+      fireEvent.mouseOut(screen.getByTestId('digitalExperienceSessionPlayReplay'));
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('reads the page once the pointer has stayed', async () => {
+      renderButton();
+
+      hover();
+      act(() => {
+        jest.advanceTimersByTime(250);
+      });
+
+      await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+      expect(await screen.findByTestId('thumbnail')).toBeInTheDocument();
+    });
   });
 });

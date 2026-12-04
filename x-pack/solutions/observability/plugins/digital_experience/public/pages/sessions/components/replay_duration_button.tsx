@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import { EuiButton, EuiLoadingSpinner, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
@@ -31,11 +31,16 @@ const playLabel = (duration: string): string =>
     values: { duration },
   });
 
+// Moving the pointer down a table crosses many rows; the preview is fetched only for the one the
+// pointer rests on.
+const HOVER_INTENT_MS = 200;
+
 const previewSize = { width: PREVIEW_WIDTH_PX, height: PREVIEW_HEIGHT_PX };
 
 /**
  * The first frame of the session's recording, read from the first page of its replay records. The
- * tooltip mounts it only while it shows, so the page is fetched on hover and not before.
+ * tooltip mounts it only while it shows, and it fetches once the pointer or focus has stayed for
+ * `HOVER_INTENT_MS`.
  */
 function ReplayPreview({
   serviceName,
@@ -50,9 +55,17 @@ function ReplayPreview({
   onLoaded: (snapshot: ReplayThumbnailSnapshot | null) => void;
 }) {
   const apiClient = useApiClient();
+  const [intended, setIntended] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setIntended(true), HOVER_INTENT_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  // Read through a ref so that storing the result does not run the request effect again.
+  const loadedRef = useRef(loaded);
+  loadedRef.current = loaded;
   const { loading } = useAbortableAsync(
     async ({ signal }) => {
-      if (loaded !== undefined) {
+      if (!intended || loadedRef.current !== undefined) {
         return;
       }
       const page = await apiClient.fetch(
@@ -61,7 +74,7 @@ function ReplayPreview({
       );
       onLoaded(extractThumbnailSnapshot(parseReplayEvents(page.events)) ?? null);
     },
-    [apiClient, serviceName, sessionId, loaded, onLoaded]
+    [apiClient, serviceName, sessionId, intended, onLoaded]
   );
 
   return (
@@ -75,7 +88,7 @@ function ReplayPreview({
       }}
       data-test-subj="digitalExperienceSessionReplayPreview"
     >
-      {loading && loaded === undefined ? (
+      {loaded === undefined && (loading || !intended) ? (
         <EuiLoadingSpinner size="l" />
       ) : (
         <Suspense fallback={<EuiLoadingSpinner size="l" />}>
