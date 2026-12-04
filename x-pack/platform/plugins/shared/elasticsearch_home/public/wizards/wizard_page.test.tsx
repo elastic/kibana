@@ -13,23 +13,16 @@ import { EuiFlexItem } from '@elastic/eui';
 import { Router } from '@kbn/shared-ux-router';
 import { HOME_PATHS } from '../../common/constants';
 import { renderWithHomeContext } from '../test_utils';
-import type { WizardHomeCard } from './types';
 import { WizardPage } from './wizard_page';
 
-const card: WizardHomeCard = {
-  key: 'testWizard',
-  path: HOME_PATHS.sampleApp,
-  title: 'Test wizard',
-  getDescription: () => 'Card description',
-};
-
 const renderPage = (props: Partial<ComponentProps<typeof WizardPage>> = {}) => {
-  const history = createMemoryHistory({ initialEntries: [card.path] });
+  const history = createMemoryHistory({ initialEntries: [HOME_PATHS.sampleApp] });
   renderWithHomeContext(
     <Router history={history}>
       <WizardPage
-        card={card}
-        description="Page description"
+        wizardId="testWizard"
+        title="Test wizard"
+        intro={<p>Intro content</p>}
         steps={[
           { title: 'First step', children: <p>First step body</p> },
           { title: 'Second step', children: <p>Second step body</p> },
@@ -41,20 +34,12 @@ const renderPage = (props: Partial<ComponentProps<typeof WizardPage>> = {}) => {
 };
 
 describe('WizardPage', () => {
-  it('derives test subjects from the card key and defaults the heading to the card title', () => {
+  it('derives test subjects from the wizard ID and renders the title and intro', () => {
     renderPage();
 
     expect(screen.getByTestId('elasticsearchHomeTestWizardWizard')).toBeInTheDocument();
     expect(screen.getByTestId('elasticsearchHomeTestWizardTitle')).toHaveTextContent('Test wizard');
-    expect(screen.getByText('Page description')).toBeInTheDocument();
-  });
-
-  it('uses pageTitle over the card title when provided', () => {
-    renderPage({ pageTitle: 'Custom heading' });
-
-    expect(screen.getByTestId('elasticsearchHomeTestWizardTitle')).toHaveTextContent(
-      'Custom heading'
-    );
+    expect(screen.getByText('Intro content')).toBeInTheDocument();
   });
 
   it('renders the steps as headings in order', () => {
@@ -77,10 +62,8 @@ describe('WizardPage', () => {
     );
   });
 
-  it('renders the intro, intro aside, and footer actions', () => {
+  it('renders footer actions', () => {
     renderPage({
-      intro: <p>Intro content</p>,
-      introAside: <p>Aside content</p>,
       footerActions: (
         <EuiFlexItem grow={false}>
           <button type="button">Next action</button>
@@ -88,8 +71,6 @@ describe('WizardPage', () => {
       ),
     });
 
-    expect(screen.getByText('Intro content')).toBeInTheDocument();
-    expect(screen.getByText('Aside content')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Next action' })).toBeInTheDocument();
   });
 

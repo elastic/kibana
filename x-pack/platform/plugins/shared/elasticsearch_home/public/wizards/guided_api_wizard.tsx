@@ -6,24 +6,66 @@
  */
 
 import React from 'react';
+import { EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { GUIDED_API_HOME_CARD } from './guided_api_content';
-import type { WizardStep } from './types';
 import { WizardPage } from './wizard_page';
+import type { WizardDocumentationEntry, WizardStep } from './wizard_page';
 import { WizardStepPlaceholder } from './wizard_step_placeholder';
+import { GUIDED_API_WIZARD_TITLE } from './wizard_titles';
+
+const GUIDED_API_DOCUMENTATION: readonly WizardDocumentationEntry[] = [
+  {
+    id: 'elasticsearchHomeGuidedApiDocsSemanticText',
+    title: i18n.translate('xpack.elasticsearchHome.guidedApiWizard.docs.semanticTextTitle', {
+      defaultMessage: 'Set up and configure semantic_text fields',
+    }),
+    description: i18n.translate(
+      'xpack.elasticsearchHome.guidedApiWizard.docs.semanticTextDescription',
+      {
+        defaultMessage:
+          'The semantic_text field type automatically generates embeddings using built-in Jina models. No additional configuration or external inference services required.',
+      }
+    ),
+    href: (links) => links.enterpriseSearch.semanticTextFieldSetupConfiguration,
+  },
+  {
+    id: 'elasticsearchHomeGuidedApiDocsIngest',
+    title: i18n.translate('xpack.elasticsearchHome.guidedApiWizard.docs.ingestTitle', {
+      defaultMessage: 'Ingest for search use cases',
+    }),
+    description: i18n.translate('xpack.elasticsearchHome.guidedApiWizard.docs.ingestDescription', {
+      defaultMessage:
+        'Your choice of ingestion method depends on where your content lives and how you need to access it. Explore the methods for ingesting data into Elasticsearch.',
+    }),
+    href: (links) => links.serverlessSearch.gettingStartedIngest,
+  },
+];
 
 export const GuidedApiWizard = () => {
   const steps: WizardStep[] = [
     {
-      title: i18n.translate('xpack.elasticsearchHome.guidedApiWizard.comingSoonTitle', {
-        defaultMessage: 'Coming soon',
+      title: i18n.translate('xpack.elasticsearchHome.guidedApiWizard.addDataTitle', {
+        defaultMessage: 'Add data',
       }),
       children: (
         <WizardStepPlaceholder
-          message={i18n.translate('xpack.elasticsearchHome.guidedApiWizard.comingSoonMessage', {
-            defaultMessage: 'This guide is coming soon.',
+          message={i18n.translate('xpack.elasticsearchHome.guidedApiWizard.addDataPlaceholder', {
+            defaultMessage: 'This step is coming soon.',
           })}
-          data-test-subj="elasticsearchHomeGuidedApiComingSoon"
+          data-test-subj="elasticsearchHomeGuidedApiAddDataPlaceholder"
+        />
+      ),
+    },
+    {
+      title: i18n.translate('xpack.elasticsearchHome.guidedApiWizard.searchTitle', {
+        defaultMessage: 'Search your data',
+      }),
+      children: (
+        <WizardStepPlaceholder
+          message={i18n.translate('xpack.elasticsearchHome.guidedApiWizard.searchPlaceholder', {
+            defaultMessage: 'This step is coming soon.',
+          })}
+          data-test-subj="elasticsearchHomeGuidedApiSearchPlaceholder"
         />
       ),
     },
@@ -31,12 +73,20 @@ export const GuidedApiWizard = () => {
 
   return (
     <WizardPage
-      card={GUIDED_API_HOME_CARD}
-      description={i18n.translate('xpack.elasticsearchHome.guidedApiWizard.pageDescription', {
-        defaultMessage:
-          'Start learning the Elasticsearch API by setting up an index and ingesting content. Then search using the strategies that make sense for your data.',
-      })}
+      wizardId="guidedApi"
+      title={GUIDED_API_WIZARD_TITLE}
+      intro={
+        <EuiText color="subdued" grow={false}>
+          <p>
+            {i18n.translate('xpack.elasticsearchHome.guidedApiWizard.pageDescription', {
+              defaultMessage:
+                'Start learning the Elasticsearch API by setting up an index and ingesting content. Then search using the strategies that make sense for your data.',
+            })}
+          </p>
+        </EuiText>
+      }
       steps={steps}
+      documentation={GUIDED_API_DOCUMENTATION}
     />
   );
 };
