@@ -11,7 +11,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import type { AxiosInstance } from 'axios';
 import type { AuthContext, AuthTypeSpec, OAuthGetTokenOpts } from '../connector_spec';
 import * as i18n from './translations';
-import { stringDefault } from './token_requests';
+import { stringDefault } from './string_default';
 
 const authSchema = lazySchema(() =>
   z

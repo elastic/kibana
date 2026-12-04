@@ -241,8 +241,8 @@ let guards = 0;
 let globalFetch: typeof fetch | undefined;
 
 /**
- * Runs `run` with the global `fetch` failing, so code that should use the context's `fetch`
- * can't reach the network unnoticed.
+ * Runs `run` with the global `fetch` failing, so code that should send its requests with the
+ * connector's axios client, which reaches the mock, can't reach the network unnoticed.
  */
 const withoutGlobalFetch = async <T>(run: () => Promise<T>): Promise<T> => {
   if (guards++ === 0) {

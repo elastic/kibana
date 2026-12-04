@@ -11,7 +11,7 @@ import { lazySchema, z } from '@kbn/zod/v4';
 import type { AxiosInstance } from 'axios';
 import type { AuthContext, AuthTypeSpec, GetTokenOpts } from '../connector_spec';
 import * as i18n from './translations';
-import { stringDefault } from './token_requests';
+import { stringDefault } from './string_default';
 
 export const OAUTH_CLIENT_CREDENTIALS_PRIVATE_KEY_JWT_ID =
   'oauth_client_credentials_private_key_jwt';

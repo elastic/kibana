@@ -13,7 +13,7 @@ import type { AuthContext, AuthTypeSpec, OAuthGetTokenOpts } from '../connector_
 import { normalizeAuthorizationHeaderValue } from './oauth_authz_code_and_ears_helpers';
 import { isConnectorAuthorizationError } from '../errors';
 import * as i18n from './translations';
-import { stringDefault } from './token_requests';
+import { stringDefault } from './string_default';
 
 export const OAUTH_AUTHORIZATION_CODE_AUTH_ID = 'oauth_authorization_code';
 
