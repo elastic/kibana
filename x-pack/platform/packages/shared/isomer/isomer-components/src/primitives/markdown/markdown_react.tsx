@@ -9,7 +9,7 @@ import React from 'react';
 import type { StyledRenderContext } from '@elastic/isomer-sdk';
 import { nodeAnchor } from '@elastic/isomer-sdk';
 import { md } from '@elastic/isomer-sdk/markdown';
-import { renderMarkdownContent } from '@elastic/isomer-sdk/react';
+import { type MarkdownContentElement, renderMarkdownContent } from '@elastic/isomer-sdk/react';
 import { classNames, isomerDistillery } from '@kbn/isomer-theme';
 
 import type { MarkdownNode } from './markdown';
@@ -37,184 +37,237 @@ const { handles } = isomerDistillery.createStyleModule(
       & > :last-child {
         margin-bottom: 0;
       }
+    `,
+    paragraph: css`
+      margin: 0 0 ${font.lineHeight.m};
+    `,
+    heading: css`
+      margin: 0;
+      color: inherit;
+      font-weight: ${font.weight.bold};
+      letter-spacing: -0.2px;
 
-      & p {
-        margin: 0 0 ${font.lineHeight.m};
-      }
-
-      & :is(h1, h2, h3, h4, h5, h6) {
-        margin: 0;
-        color: inherit;
-        font-weight: ${font.weight.bold};
-        letter-spacing: -0.2px;
-      }
-
-      & :is(h1, h2, h3, h4, h5, h6):not(:last-child) {
+      &:not(:last-child) {
         margin-bottom: ${size.m};
       }
-
-      & :is(h2, h3, h4, h5, h6):not(:first-child) {
+    `,
+    headingSpaced: css`
+      &:not(:first-child) {
         margin-top: ${size.l};
       }
+    `,
+    heading1: css`
+      font-size: ${font.size.xxl};
+      line-height: ${font.lineHeight.xxl};
+    `,
+    heading2: css`
+      font-size: ${font.size.xl};
+      line-height: ${font.lineHeight.xl};
+    `,
+    heading3: css`
+      font-size: ${font.size.l};
+      line-height: ${font.lineHeight.l};
+    `,
+    heading4: css`
+      font-size: ${font.size.m};
+      line-height: ${font.lineHeight.m};
+    `,
+    heading5: css`
+      font-size: ${font.size.s};
+      line-height: ${font.lineHeight.s};
+    `,
+    heading6: css`
+      font-size: ${font.size.xs};
+      line-height: ${font.lineHeight.xs};
+    `,
+    // Each margin side is set by one handle, so the result never depends on rule order.
+    list: css`
+      margin-top: 0;
+      margin-right: 0;
+      margin-left: ${font.lineHeight.m};
+      padding: 0;
+    `,
+    listTopLevel: css`
+      margin-bottom: ${font.lineHeight.m};
+    `,
+    listNested: css`
+      margin-bottom: 0;
+    `,
+    unorderedList: css`
+      list-style-type: disc;
+    `,
+    orderedList: css`
+      list-style-type: decimal;
+    `,
+    orderedListNested: css`
+      list-style-type: lower-roman;
+    `,
+    orderedListDeep: css`
+      list-style-type: lower-alpha;
+    `,
+    link: css`
+      color: ${color.text.paragraph};
+      font-weight: ${font.weight.medium};
+      text-decoration: underline dotted;
+      text-decoration-thickness: ${border.width.thin};
+      text-decoration-thickness: from-font;
 
-      & h1 {
-        font-size: ${font.size.xxl};
-        line-height: ${font.lineHeight.xxl};
+      &:hover,
+      &:focus {
+        color: ${color.text.primary};
+        text-decoration: underline solid;
       }
-
-      & h2 {
-        font-size: ${font.size.xl};
-        line-height: ${font.lineHeight.xl};
-      }
-
-      & h3 {
-        font-size: ${font.size.l};
-        line-height: ${font.lineHeight.l};
-      }
-
-      & h4 {
-        font-size: ${font.size.m};
-        line-height: ${font.lineHeight.m};
-      }
-
-      & h5 {
-        font-size: ${font.size.s};
-        line-height: ${font.lineHeight.s};
-      }
-
-      & h6 {
-        font-size: ${font.size.xs};
-        line-height: ${font.lineHeight.xs};
-      }
-
-      & ul,
-      & ol {
-        margin: 0 0 0 ${font.lineHeight.m};
-        padding: 0;
-      }
-
-      & > ul,
-      & > ol {
-        margin-bottom: ${font.lineHeight.m};
-      }
-
-      & ul {
-        list-style-type: disc;
-      }
-
-      & ol {
-        list-style-type: decimal;
-      }
-
-      & ol ol,
-      & ul ol {
-        list-style-type: lower-roman;
-      }
-
-      & ul ul ol,
-      & ul ol ol,
-      & ol ul ol,
-      & ol ol ol {
-        list-style-type: lower-alpha;
-      }
-
-      & a {
+    `,
+    // The SDK classes a footnote reference's `sup`, not the link inside it.
+    footnoteReference: css`
+      & > a {
         color: ${color.text.paragraph};
         font-weight: ${font.weight.medium};
         text-decoration: underline dotted;
         text-decoration-thickness: ${border.width.thin};
         text-decoration-thickness: from-font;
-
-        &:hover,
-        &:focus {
-          color: ${color.text.primary};
-          text-decoration: underline solid;
-        }
       }
 
-      & img {
-        max-inline-size: 100%;
+      & > a:hover,
+      & > a:focus {
+        color: ${color.text.primary};
+        text-decoration: underline solid;
       }
+    `,
+    image: css`
+      max-inline-size: 100%;
+    `,
+    blockquote: css`
+      margin: 0 0 ${font.size.m};
+      padding: 0 ${font.size.m};
+      border-left: calc(${font.size.m} / 4) solid ${color.border.plain};
+    `,
+    thematicBreak: css`
+      height: ${border.width.thin};
+      margin: ${size.base} 0;
+      border: 0;
+      background-color: ${color.border.plain};
+      color: ${color.border.plain};
+    `,
+    table: css`
+      display: block;
+      width: 100%;
+      margin: 0 0 ${font.size.m};
+      overflow: auto;
+      border-spacing: 0;
+      border-collapse: collapse;
+      border-left: ${border.width.thin} solid ${color.border.plain};
+    `,
+    tableRow: css`
+      border-top: ${border.width.thin} solid ${color.border.plain};
+    `,
+    tableCell: css`
+      padding: calc(${font.size.m} / 4) calc(${font.size.m} / 2);
+      border-top: ${border.width.thin} solid ${color.border.plain};
+      border-bottom: ${border.width.thin} solid ${color.border.plain};
 
-      & blockquote {
-        margin: 0 0 ${font.size.m};
-        padding: 0 ${font.size.m};
-        border-left: calc(${font.size.m} / 4) solid ${color.border.plain};
+      &:last-child {
+        border-right: ${border.width.thin} solid ${color.border.plain};
       }
+    `,
+    inlineCode: css`
+      padding: 0.2em 0.5em;
+      border-radius: ${border.radius.inline};
+      background: ${color.background.subdued};
+      color: ${color.text.assistance};
+      font-family: ${font.family.code};
+      font-size: 0.9em;
+      font-weight: ${font.weight.bold};
+    `,
+    // The SDK classes the `pre`, not the `code` inside it, so the block styles that child itself.
+    codeBlock: css`
+      margin: 0 0 ${font.size.m};
+      padding: ${size.s};
+      overflow: auto;
+      border-radius: ${border.radius.control};
+      background: ${color.background.subdued};
+      color: ${color.text.paragraph};
+      font-family: ${font.family.code};
+      font-size: ${font.size.s};
+      line-height: ${font.lineHeight.s};
+      white-space: pre-wrap;
 
-      & hr {
-        height: ${border.width.thin};
-        margin: ${size.base} 0;
-        border: 0;
-        background-color: ${color.border.plain};
-        color: ${color.border.plain};
-      }
-
-      & table {
+      & > code {
         display: block;
-        width: 100%;
-        margin: 0 0 ${font.size.m};
-        overflow: auto;
-        border-spacing: 0;
-        border-collapse: collapse;
-        border-left: ${border.width.thin} solid ${color.border.plain};
-      }
-
-      & tr {
-        border-top: ${border.width.thin} solid ${color.border.plain};
-      }
-
-      & th,
-      & td {
-        padding: calc(${font.size.m} / 4) calc(${font.size.m} / 2);
-        border-top: ${border.width.thin} solid ${color.border.plain};
-        border-bottom: ${border.width.thin} solid ${color.border.plain};
-
-        &:last-child {
-          border-right: ${border.width.thin} solid ${color.border.plain};
-        }
-      }
-
-      & code {
-        padding: 0.2em 0.5em;
-        border-radius: ${border.radius.inline};
-        background: ${color.background.subdued};
-        color: ${color.text.assistance};
-        font-family: ${font.family.code};
-        font-size: 0.9em;
-        font-weight: ${font.weight.bold};
-      }
-
-      & pre {
-        margin: 0 0 ${font.size.m};
-        padding: ${size.s};
-        overflow: auto;
-        border-radius: ${border.radius.control};
-        background: ${color.background.subdued};
-        color: ${color.text.paragraph};
-        font-family: ${font.family.code};
-        font-size: ${font.size.s};
-        line-height: ${font.lineHeight.s};
-        white-space: pre-wrap;
-      }
-
-      & pre code {
-        display: block;
-        padding: 0;
-        background: none;
-        color: inherit;
-        font-size: inherit;
-        font-weight: inherit;
+        font: inherit;
       }
     `,
   })
 );
+
+const HEADINGS = [
+  handles.heading1,
+  handles.heading2,
+  handles.heading3,
+  handles.heading4,
+  handles.heading5,
+  handles.heading6,
+] as const;
+
+type MarkdownHandle = (typeof handles)[keyof typeof handles];
+
+const orderedListStyle = (depth: number): MarkdownHandle => {
+  if (depth === 1) {
+    return handles.orderedList;
+  }
+  return depth === 2 ? handles.orderedListNested : handles.orderedListDeep;
+};
+
+/** The handles for one element `renderMarkdownContent` emits, matching `EuiMarkdownFormat`. */
+const elementHandles = (element: MarkdownContentElement): readonly MarkdownHandle[] => {
+  switch (element.type) {
+    case 'paragraph':
+      return [handles.paragraph];
+    case 'heading':
+      return [
+        handles.heading,
+        ...(element.depth > 1 ? [handles.headingSpaced] : []),
+        HEADINGS[element.depth - 1],
+      ];
+    case 'list':
+      return [
+        handles.list,
+        element.depth === 1 ? handles.listTopLevel : handles.listNested,
+        element.ordered ? orderedListStyle(element.depth) : handles.unorderedList,
+      ];
+    case 'link':
+    case 'footnoteBackReference':
+      return [handles.link];
+    case 'footnoteReference':
+      return [handles.footnoteReference];
+    case 'image':
+      return [handles.image];
+    case 'blockquote':
+      return [handles.blockquote];
+    case 'thematicBreak':
+      return [handles.thematicBreak];
+    case 'table':
+      return [handles.table];
+    case 'tableRow':
+      return [handles.tableRow];
+    case 'tableCell':
+      return [handles.tableCell];
+    case 'inlineCode':
+      return [handles.inlineCode];
+    case 'code':
+      return [handles.codeBlock];
+    default:
+      return [];
+  }
+};
 
 export const markdownReactRenderer = (
   node: MarkdownNode,
   { context }: { context: StyledRenderContext }
 ) => (
   <div {...nodeAnchor(context, node)} className={classNames(context, handles.root)}>
-    {renderMarkdownContent(md.authored(node.text))}
+    {renderMarkdownContent(md.authored(node.text), {
+      className: (element) => classNames(context, ...elementHandles(element)),
+    })}
   </div>
 );
