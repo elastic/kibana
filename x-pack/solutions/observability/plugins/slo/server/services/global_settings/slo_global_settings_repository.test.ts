@@ -14,7 +14,7 @@ import { DefaultSLOGlobalSettingsRepository } from './slo_global_settings_reposi
 
 const UPDATED_AT = '2026-11-24T10:00:00.000Z';
 
-const aSavedObject = (attributes: StoredSLOGlobalSettings) => ({
+const aSavedObject = (attributes: StoredSLOGlobalSettings & { internal?: object }) => ({
   id: 'slo-global-settings-singleton',
   type: 'slo-global-settings',
   references: [],
