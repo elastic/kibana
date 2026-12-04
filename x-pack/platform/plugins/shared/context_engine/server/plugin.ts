@@ -61,6 +61,7 @@ import { AiIndexService } from './ai_indices/service';
 import { AiIndexRegistry } from './ai_indices/registry';
 import { ImprovementsService } from './improvements/service';
 import { installImprovementsIndexTemplate } from './improvements/storage';
+import { createRecallReranker } from './recall/reranker';
 import { createRecallService } from './recall/service';
 import type { RecallClientDeps } from './recall_client/client';
 import { createRecallClient } from './recall_client/client';
@@ -557,13 +558,14 @@ export class ContextEnginePlugin implements Plugin<
       sources: [createWorkflowExecutionsSpendSource({ getEsClient: () => internalEsClient })],
     });
 
+    const sessionEvents = createSessionEventsService(this.esClient);
     const sessionMemory = createSessionMemoryService(this.esClient);
     const sessionMemoryClientDeps: SessionMemoryClientDeps = {
       core: coreStart,
       authz: startDeps.security.authz,
       spaces: startDeps.spaces,
       aiIndexService,
-      sessionEvents: createSessionEventsService(this.esClient),
+      sessionEvents,
       sessionMemory,
       backgroundWrites: this.rememberWriteTracker,
       logger: this.logger.get('session_memory'),
@@ -594,7 +596,11 @@ export class ContextEnginePlugin implements Plugin<
       core: coreStart,
       authz: startDeps.security.authz,
       spaces: startDeps.spaces,
-      recallService: createRecallService({ sessionMemoryService: sessionMemory }),
+      recallService: createRecallService({
+        sessionMemoryService: sessionMemory,
+        sessionEventsService: sessionEvents,
+        reranker: createRecallReranker(this.esClient),
+      }),
       getAiIndexDataReadService: createAiIndexDataReadService,
     };
 
