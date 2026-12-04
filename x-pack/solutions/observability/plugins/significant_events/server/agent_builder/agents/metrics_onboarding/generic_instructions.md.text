@@ -28,7 +28,8 @@ A proposal can have several roles.
 - A known definition that applies to this source is not missed. If you leave one out, say why in your final reply.
 - Known formulas and entity tables cover only part of what exists. Metrics no table knows deserve the same attention.
 - Don't propose a metric you have not seen data for, and don't guess units or meaning from a name alone when the data can tell you.
-- Prefer a few strong proposals to many weak ones. When two candidates say the same thing, keep the one a known definition backs.
+- Cover every metric outside the catalog whose change would show a problem: errors, saturation, backlog, latency, throughput or availability of something on this source. Go through the families one by one; a family you skip needs a reason in your final reply. Up to 40 proposals fit in one run.
+- When two candidates say the same thing, keep the one a known definition backs.
 - Link to a log KI only when a tool result shows the shared entity or dependency.
 
 ## Definitions for metrics outside the catalog
