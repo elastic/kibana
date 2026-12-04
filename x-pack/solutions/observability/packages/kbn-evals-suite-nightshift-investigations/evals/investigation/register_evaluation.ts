@@ -237,7 +237,11 @@ export const registerInvestigationEvaluation = ({
           }) =>
             executorClient.runExperiment(
               {
-                name: experimentName,
+                // The level is part of the name, so it shows on the stored experiment, and runs at
+                // different levels in one build get their own experiment ids instead of merging.
+                name: INVESTIGATION_REASONING_LEVEL
+                  ? `${experimentName} (reasoning ${INVESTIGATION_REASONING_LEVEL})`
+                  : experimentName,
                 datasets: [dataset],
                 trustUpstreamDataset,
                 ...(selectExamples
@@ -251,9 +255,6 @@ export const registerInvestigationEvaluation = ({
                   ...experimentMetadata,
                   ...knowledgeMetadata,
                   concurrency,
-                  ...(INVESTIGATION_REASONING_LEVEL
-                    ? { reasoning_level: INVESTIGATION_REASONING_LEVEL }
-                    : {}),
                   ...(orca ? { telemetry_cutoffs: cutoffs.length } : {}),
                 },
                 task,
