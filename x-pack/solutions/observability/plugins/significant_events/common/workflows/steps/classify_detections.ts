@@ -111,7 +111,7 @@ export const classifyDetectionsStepCommonDefinition: CommonStepDefinition<
         'The gate before the discovery agent: decides per detection whether anything changed since someone last looked, by comparing whether the rule’s query returns rows now (the breach the rule itself recorded) with the member state in its live events and counting the time from the later of the verdict and the agent’s last review, so that only what the agent must reprocess reaches it. Read-only.',
     }
   ),
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: classifyDetectionsInputSchema,
   outputSchema: classifyDetectionsOutputSchema,
 };

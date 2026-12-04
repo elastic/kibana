@@ -33,13 +33,13 @@ describe('registerSignificantEventsStepDefinitions', () => {
     ]);
   });
 
-  it('marks the steps only managed workflows use as managed_only', async () => {
+  it('marks the steps only managed workflows use as internal', async () => {
     const definitions = await loadDefinitions();
 
     expect(
       definitions
         .filter(({ id }) => MANAGED_WORKFLOW_STEP_IDS.includes(id))
         .map(({ exposure }) => exposure)
-    ).toEqual(MANAGED_WORKFLOW_STEP_IDS.map(() => 'managed_only'));
+    ).toEqual(MANAGED_WORKFLOW_STEP_IDS.map(() => 'internal'));
   });
 });

@@ -42,7 +42,7 @@ export const resolveModelStepCommonDefinition: CommonStepDefinition<
   description: i18n.translate('xpack.significantEvents.workflows.resolveModelStepDescription', {
     defaultMessage: 'Validates and resolves the model used by a significant events step.',
   }),
-  exposure: 'managed_only',
+  exposure: 'internal',
   inputSchema: resolveModelInputSchema,
   outputSchema: resolveModelOutputSchema,
 };
