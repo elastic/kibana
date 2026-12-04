@@ -29,6 +29,7 @@
     "@kbn/es-mappings",
     "@kbn/es-query",
     "@kbn/es-types",
+    "@kbn/i18n",
     "@kbn/licensing-plugin",
     "@kbn/lock-manager",
     "@kbn/nightshift-shared",
