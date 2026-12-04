@@ -10,6 +10,7 @@ import { i18n } from '@kbn/i18n';
 import type { LayerDescriptor } from '../../../../common';
 import { getToasts } from '../../../kibana_services';
 import { INITIAL_LAYERS_KEY } from '../../../../common/constants';
+import { hasCamelCasedSource } from '../../../../common/content_management/has_camel_cased_source';
 import { transformLayersOut } from '../../../../common/content_management/transform_layers_out';
 import type { StoredLayer } from '../../../../server';
 
@@ -53,7 +54,10 @@ export function getInitialLayersFromUrlParam(): LayerDescriptor[] {
     }
 
     // URL may contain legacy state.
-    return transformLayersOut(parseLayerDescriptors(mapInitLayers));
+    const layers = parseLayerDescriptors(mapInitLayers);
+    return hasCamelCasedSource(layers)
+      ? (transformLayersOut(layers) as unknown as LayerDescriptor[])
+      : (layers as unknown as LayerDescriptor[]);
   } catch (e) {
     getToasts().addWarning({
       title: i18n.translate('xpack.maps.initialLayers.unableToParseTitle', {
