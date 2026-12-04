@@ -259,56 +259,48 @@ describe('RumPolicyService', () => {
 
   it.each([
     {
-      case: 'the Saved Object restarted below the stored revision',
-      stored: 42,
-      saved: 1,
-    },
-    { case: 'the same revision holds a different policy', stored: 1, saved: 1 },
-    {
-      case: 'a restored backup is behind the stored revision',
+      scenario: 'the Saved Object is behind Agentless',
       stored: 42,
       saved: 3,
     },
-  ])('moves past the stored revision when $case', async ({ stored, saved }) => {
+    { scenario: 'the same revision holds a different policy', stored: 1, saved: 1 },
+  ])('moves past the stored revision when $scenario', async ({ stored, saved }) => {
     const current = { ...initialPolicy, revision: saved };
+    const repairedPolicy = { ...current, revision: stored + 1 };
+    const repaired = { ...repairedPolicy, automatic_repair_revision: repairedPolicy.revision };
     savedObjects.get.mockResolvedValue(storedPolicy(current, 'version-1'));
+    savedObjects.update.mockImplementationOnce(async () => {
+      const updated = storedPolicy(repaired, 'version-2');
+      savedObjects.get.mockResolvedValue(updated);
+      return updated;
+    });
     agentless.publish.mockResolvedValueOnce(stored);
-
-    await service.publishLatest();
-    expect(savedObjects.update).toHaveBeenCalledWith(
-      RUM_POLICY_TYPE,
-      'default',
-      {
-        ...current,
-        revision: stored + 1,
-        automatic_repair_revision: stored + 1,
-      },
-      { version: 'version-1' }
-    );
-  });
-
-  it('keeps the repaired revision if a later publish still conflicts', async () => {
-    const repairedPolicy = { ...initialPolicy, revision: 2 };
-    const repaired = { ...repairedPolicy, automatic_repair_revision: 2 };
-    savedObjects.get
-      .mockResolvedValueOnce(storedPolicy(initialPolicy, 'version-1'))
-      .mockResolvedValueOnce(storedPolicy(initialPolicy, 'version-1'))
-      .mockResolvedValue(storedPolicy(repaired, 'version-2'));
-    agentless.publish.mockResolvedValueOnce(1);
 
     await expect(service.publishLatest()).resolves.toBe(true);
     expect(savedObjects.update).toHaveBeenCalledWith(RUM_POLICY_TYPE, 'default', repaired, {
       version: 'version-1',
     });
-    expect(agentless.publish).toHaveBeenLastCalledWith(repairedPolicy, {
-      signal: undefined,
-    });
+    expect(agentless.publish).toHaveBeenNthCalledWith(2, repairedPolicy, { signal: undefined });
+  });
 
+  it('stops when Agentless reports a conflict with an older revision', async () => {
+    const current = { ...initialPolicy, revision: 5 };
+    savedObjects.get.mockResolvedValue(storedPolicy(current, 'version-1'));
+    agentless.publish.mockResolvedValueOnce(4);
+
+    await expect(service.publishLatest()).resolves.toBe(false);
+    expect(savedObjects.update).not.toHaveBeenCalled();
+    expect(agentless.publish).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the repaired revision if a later publish still conflicts', async () => {
+    const repaired = { ...initialPolicy, revision: 2, automatic_repair_revision: 2 };
+    savedObjects.get.mockResolvedValue(storedPolicy(repaired, 'version-2'));
     agentless.publish.mockResolvedValueOnce(2);
-    const restartedService = new RumPolicyService(savedObjects, agentless, logger);
-    await expect(restartedService.publishLatest()).resolves.toBe(false);
-    expect(savedObjects.update).toHaveBeenCalledTimes(1);
-    expect(agentless.publish).toHaveBeenCalledTimes(3);
+
+    await expect(service.publishLatest()).resolves.toBe(false);
+    expect(savedObjects.update).not.toHaveBeenCalled();
+    expect(agentless.publish).toHaveBeenCalledTimes(1);
     expect(logger.warn).toHaveBeenCalledWith(
       expect.stringContaining('revision 2 still conflicts after automatic repair')
     );
@@ -332,19 +324,25 @@ describe('RumPolicyService', () => {
     });
   });
 
-  it('does not recreate a policy deleted while a publish was in flight', async () => {
-    savedObjects.get
-      .mockResolvedValueOnce(storedPolicy(initialPolicy, 'version-1'))
-      .mockRejectedValue(
+  it.each(['before', 'after'] as const)(
+    'reports an unsuccessful publish when the policy disappears %s the repair write',
+    async (when) => {
+      const saved = storedPolicy(initialPolicy, 'version-1');
+      savedObjects.get.mockResolvedValueOnce(saved);
+      if (when === 'after') {
+        savedObjects.get.mockResolvedValueOnce(saved);
+      }
+      savedObjects.get.mockRejectedValue(
         SavedObjectsErrorHelpers.createGenericNotFoundError(RUM_POLICY_TYPE, 'default')
       );
-    agentless.publish.mockResolvedValueOnce(1);
+      agentless.publish.mockResolvedValueOnce(1);
 
-    await expect(service.publishLatest()).resolves.toBe(true);
-    expect(savedObjects.create).not.toHaveBeenCalled();
-    expect(savedObjects.update).not.toHaveBeenCalled();
-    expect(agentless.publish).toHaveBeenCalledTimes(1);
-  });
+      await expect(service.publishLatest()).resolves.toBe(false);
+      expect(savedObjects.create).not.toHaveBeenCalled();
+      expect(savedObjects.update).toHaveBeenCalledTimes(when === 'after' ? 1 : 0);
+      expect(agentless.publish).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('stops after a bounded number of attempts while the policy keeps changing', async () => {
     let revision = 0;

@@ -216,10 +216,10 @@ export class RumPolicyService {
     try {
       signal?.throwIfAborted();
       let saved = await this.read();
+      if (!saved) {
+        return true;
+      }
       for (let attempt = 0; attempt < MAX_PUBLISH_ATTEMPTS; attempt++) {
-        if (!saved) {
-          return true;
-        }
         signal?.throwIfAborted();
         const sentRevision = saved.attributes.revision;
         const currentRevision = await this.agentless.publish(
@@ -268,6 +268,9 @@ export class RumPolicyService {
             );
           }
           saved = await this.read();
+          if (!saved) {
+            return false;
+          }
           continue;
         }
         if (!latest || latest.attributes.revision <= sentRevision) {
