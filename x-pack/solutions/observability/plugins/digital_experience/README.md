@@ -819,6 +819,11 @@ window in which the week can still be written to, so a session may be kept a few
 `periodDays`. The settings saved in the app override `kibana.yml`, as they do for the other
 sessions settings.
 
+A deployment that still has the single index the summaries used before they were split by week
+rebuilds them into the weeks on its first run, and the index goes at the end of it: its summaries
+belong to no week, so dropping it without the rebuild would lose every one written before the
+checkpoint.
+
 Readers don't depend on how summaries are built. A new `SESSIONS_VERSION` makes the task rebuild
 every summary into that version's indices and drop every week of *older* versions, whose summaries
 readers would otherwise count twice; a newer version's indices are left alone, whether or not

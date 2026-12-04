@@ -289,6 +289,29 @@ export const getSessionsIndices = async (
   return Object.keys(indices);
 };
 
+/**
+ * Whether a platform's indices still hold the single index the summaries used before they were
+ * split by week. Its summaries are in no week, and dropping it is the only way to stop readers
+ * counting them twice, so the run that drops it has to rebuild them into the weeks first.
+ */
+export const hasPreWeeklySessionsIndex = (
+  indices: readonly string[],
+  indexBase: string
+): boolean => {
+  const current = INDEX_BASE.exec(indexBase);
+  if (!current) {
+    return false;
+  }
+  const [, name, version] = current;
+  return indices.some((index) => {
+    if (BUCKET_INDEX.test(index)) {
+      return false;
+    }
+    const legacy = INDEX_BASE.exec(index);
+    return legacy?.[1] === name && Number(legacy[2]) <= Number(version);
+  });
+};
+
 interface PlanParams {
   indices: readonly string[];
   indexBase: string;

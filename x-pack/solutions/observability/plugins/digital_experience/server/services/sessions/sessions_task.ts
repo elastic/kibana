@@ -25,6 +25,7 @@ import { esqlMaxRows } from './esql_max_rows';
 import {
   dropSessionsIndices,
   getSessionsIndices,
+  hasPreWeeklySessionsIndex,
   putSessionsIndexTemplate,
   sessionsIndexTemplateExists,
 } from './sessions_index';
@@ -260,9 +261,13 @@ export const runSessionsTask = async ({
     if (rebuild || !(await sessionsIndexTemplateExists(internalClient, platform, signal))) {
       await putSessionsIndexTemplate(internalClient, platform, signal);
     }
+    const indices = await getSessionsIndices(esClient, platform, signal);
     // No index of this platform at all means the summaries were dropped, so there is nothing to
-    // carry on from. A single week going missing does not: retention drops weeks by design.
-    rebuild = rebuild || (await getSessionsIndices(esClient, platform, signal)).length === 0;
+    // carry on from. A single week going missing does not: retention drops weeks by design. The
+    // index the summaries used before they were split by week is dropped at the end of this run,
+    // so its summaries are rebuilt into the weeks first, rather than going with it.
+    rebuild =
+      rebuild || indices.length === 0 || hasPreWeeklySessionsIndex(indices, platform.indexBase);
     // Once a run: the setting only changes with the cluster, and every query of the run is
     // split against it.
     const maxRows = await esqlMaxRows(internalClient, signal);

@@ -56,7 +56,9 @@ export const toEffectiveSessionsSettings = (
 
 /**
  * The settings the summaries task runs with. When the saved ones can't be read it runs with
- * kibana.yml's, as the settings never fail a run or a status.
+ * kibana.yml's, as the settings never fail a run or a status, except that it deletes nothing:
+ * a saved setting may have turned deletion off or kept summaries longer, and a read that failed
+ * for a moment must not take what the effective settings keep.
  */
 export const getEffectiveSessionsSettings = async ({
   client,
@@ -75,7 +77,7 @@ export const getEffectiveSessionsSettings = async ({
         error
       )}`
     );
-    return defaults;
+    return { ...defaults, retention: { ...defaults.retention, enabled: false } };
   }
 };
 
