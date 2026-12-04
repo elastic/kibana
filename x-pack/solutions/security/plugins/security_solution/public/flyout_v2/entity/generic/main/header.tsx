@@ -100,7 +100,19 @@ const GenericEntityIconByType: Record<GenericEntityType | EntityType, IconType> 
   container: 'container',
 };
 
-const isDate = (value: unknown): value is Date => value instanceof Date;
+/**
+ * `@timestamp` comes from the ES `_source`, so it is a string at runtime even though
+ * `GenericEntityRecord` types it as a `Date`.
+ */
+const toValidDate = (value: unknown): Date | undefined => {
+  let date: Date | undefined;
+  if (value instanceof Date) {
+    date = value;
+  } else if (typeof value === 'string' || typeof value === 'number') {
+    date = new Date(value);
+  }
+  return date && !isNaN(date.getTime()) ? date : undefined;
+};
 
 export const GenericEntityFlyoutHeader = ({
   entity,
@@ -110,7 +122,7 @@ export const GenericEntityFlyoutHeader = ({
   const { euiTheme } = useEuiTheme();
 
   const docTimestamp = source?.['@timestamp'];
-  const timestamp = isDate(docTimestamp) ? docTimestamp : undefined;
+  const timestamp = toValidDate(docTimestamp);
 
   return (
     <>
