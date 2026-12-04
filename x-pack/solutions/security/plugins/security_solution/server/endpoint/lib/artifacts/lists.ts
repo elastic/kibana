@@ -128,6 +128,7 @@ const compareStrings = (a: string, b: string): number => {
   return 0;
 };
 
+// `created_at` desc by byte order mirrors the previous ES keyword sort; changing it (e.g. `localeCompare`, date parsing) changes every existing artifact hash.
 const compareExceptionItems = (a: ExceptionListItemSchema, b: ExceptionListItemSchema): number =>
   compareStrings(b.created_at, a.created_at) ||
   compareStrings(a.tie_breaker_id, b.tie_breaker_id) ||
