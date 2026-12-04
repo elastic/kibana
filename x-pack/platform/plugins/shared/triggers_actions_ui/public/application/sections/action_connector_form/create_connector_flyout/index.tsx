@@ -91,16 +91,6 @@ export interface CreateConnectorFlyoutProps {
    */
   hideSuccessToast?: boolean;
   /**
-   * Restricts spec connector authentication options to a single credential scope (for example,
-   * `'shared'` hides per-user OAuth flows). Overrides `initialConnector.authMode`.
-   */
-  authMode?: 'shared' | 'per-user';
-  /**
-   * Spec connector auth type IDs to hide from the authentication picker (for example,
-   * `['oauth_authorization_code']`).
-   */
-  hiddenAuthTypes?: readonly string[];
-  /**
    * Sections of the connector form to hide. A hidden section keeps its form value, so the
    * connector is still created with it.
    */
@@ -124,8 +114,6 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
   icon,
   size,
   hideSuccessToast,
-  authMode,
-  hiddenAuthTypes,
   hiddenSections,
 }) => {
   const services = useKibana().services;
@@ -648,8 +636,6 @@ const CreateConnectorFlyoutComponent: React.FC<CreateConnectorFlyoutProps> = ({
                       onChange={setFormState}
                       setResetForm={setResetForm}
                       settingsContent={inboundSettingsContent}
-                      authMode={authMode}
-                      hiddenAuthTypes={hiddenAuthTypes}
                       settingsTitleAction={settingsTitleAction}
                       hiddenSections={hiddenSections}
                     />

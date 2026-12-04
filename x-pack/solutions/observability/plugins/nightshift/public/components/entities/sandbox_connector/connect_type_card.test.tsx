@@ -64,14 +64,12 @@ describe('ConnectTypeCard', () => {
 
       expect(await screen.findByTestId('addConnectorFlyoutStub')).toBeInTheDocument();
       const props = (getAddConnectorFlyout.mock.calls as unknown as Array<[unknown]>)[0][0] as {
-        initialConnector: { actionTypeId: string };
+        initialConnector: { actionTypeId: string; authMode?: string };
         hideSuccessToast: boolean;
-        authMode?: string;
         onConnectorCreated: (connector: { id: string; name: string }) => void;
       };
-      expect(props.initialConnector).toEqual({ actionTypeId: '.http' });
+      expect(props.initialConnector).toEqual({ actionTypeId: '.http', authMode: 'shared' });
       expect(props.hideSuccessToast).toBe(true);
-      expect(props.authMode).toBe('shared');
       props.onConnectorCreated({ id: 'new', name: 'new' });
       await waitFor(() =>
         expect(agents.addConnectorToAgent).toHaveBeenCalledWith({
@@ -82,7 +80,7 @@ describe('ConnectTypeCard', () => {
     });
   });
 
-  it('limits a new spec connector to its test sub-action', async () => {
+  it('limits a new spec connector to shared auth and its test sub-action', async () => {
     const github = actionType('.github', { source: 'spec' });
     const { getAddConnectorFlyout } = mockKibanaServices({ types: [github], connectors: [] });
     renderWithProviders(
@@ -98,13 +96,12 @@ describe('ConnectTypeCard', () => {
     expect(await screen.findByTestId('addConnectorFlyoutStub')).toBeInTheDocument();
     const props = (getAddConnectorFlyout.mock.calls as unknown as Array<[unknown]>)[0][0] as {
       initialConnector: unknown;
-      authMode?: string;
     };
     expect(props.initialConnector).toEqual({
       actionTypeId: '.github',
+      authMode: 'shared',
       config: { selectedActions: ['_test'] },
     });
-    expect(props.authMode).toBe('shared');
   });
 
   describe('flyout props', () => {
@@ -231,7 +228,9 @@ describe('ConnectTypeCard', () => {
 
       expect(await screen.findByTestId('addConnectorFlyoutStub')).toBeInTheDocument();
       expect(getAddConnectorFlyout).toHaveBeenCalledWith(
-        expect.objectContaining({ initialConnector: { actionTypeId: '.http' } })
+        expect.objectContaining({
+          initialConnector: { actionTypeId: '.http', authMode: 'shared' },
+        })
       );
     });
 

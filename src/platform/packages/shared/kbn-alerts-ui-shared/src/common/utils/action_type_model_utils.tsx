@@ -14,7 +14,7 @@ import type { DocLinksStart, HttpSetup, IUiSettingsClient } from '@kbn/core/publ
 import type { IconType } from '@elastic/eui';
 import { getConnectorSpec, isInboundOnlyConnectorSpec } from '@kbn/connector-specs';
 import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
-import { fromConnectorSpecSchema, narrowSecretsSchema } from '@kbn/connector-specs';
+import { fromConnectorSpecSchema, narrowSecretsSchemaForAuthMode } from '@kbn/connector-specs';
 import type { ConnectorZodSchema } from '@kbn/connector-specs';
 import { getMeta, setMeta } from '@kbn/connector-specs';
 import { UseField, type FieldHook } from '@kbn/es-ui-shared-plugin/static/forms/hook_form_lib';
@@ -167,17 +167,13 @@ export function transformSpecToActionTypeModel(
         readOnly,
         isEdit,
         authMode,
-        hiddenAuthTypes,
         hiddenSections,
       }: ActionConnectorFieldsProps) {
-        const hiddenAuthTypesKey = hiddenAuthTypes?.length ? hiddenAuthTypes.join('\0') : '';
         const narrowedSchema = useMemo(
-          () =>
-            narrowSecretsSchema(connectorZodSchema, {
-              authMode,
-              hiddenAuthTypes: hiddenAuthTypesKey ? hiddenAuthTypesKey.split('\0') : undefined,
-            }),
-          [authMode, hiddenAuthTypesKey]
+          () => narrowSecretsSchemaForAuthMode(connectorZodSchema, authMode),
+          // connectorZodSchema is stable for the lifetime of this lazy-loaded module; it is intentionally omitted from deps.
+
+          [authMode]
         );
         const configFields = generateFormFields({
           schema: narrowedSchema,

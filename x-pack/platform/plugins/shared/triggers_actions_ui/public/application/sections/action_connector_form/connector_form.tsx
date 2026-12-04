@@ -52,10 +52,6 @@ interface Props {
   setResetForm?: (value: ResetForm) => void;
   /** Optional content rendered under Connector settings (e.g. inbound webhook URL). */
   settingsContent?: ReactNode;
-  /** Restricts auth options to a credential scope; overrides `connector.authMode`. */
-  authMode?: 'shared' | 'per-user';
-  /** Auth type IDs to hide from the authentication picker. */
-  hiddenAuthTypes?: readonly string[];
   /** Optional action rendered at the end of the Connector settings title row. */
   settingsTitleAction?: ReactNode;
   /** Sections of the connector fields to hide. */
@@ -72,8 +68,6 @@ const ConnectorFormComponent: React.FC<Props> = ({
   onFormModifiedChange,
   setResetForm,
   settingsContent,
-  authMode,
-  hiddenAuthTypes,
   settingsTitleAction,
   hiddenSections,
   showInboundEvents = true,
@@ -123,8 +117,7 @@ const ConnectorFormComponent: React.FC<Props> = ({
         actionTypeModel={actionTypeModel}
         isEdit={isEdit}
         registerPreSubmitValidator={registerPreSubmitValidator}
-        authMode={authMode ?? connector.authMode}
-        hiddenAuthTypes={hiddenAuthTypes}
+        authMode={connector.authMode}
         settingsTitleAction={settingsTitleAction}
         hiddenSections={hiddenSections}
         settingsContent={

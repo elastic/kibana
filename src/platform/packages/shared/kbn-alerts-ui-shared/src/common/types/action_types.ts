@@ -42,8 +42,6 @@ export interface ActionConnectorFieldsProps {
   isEdit: boolean;
   registerPreSubmitValidator: (validator: ConnectorValidationFunc) => void;
   authMode?: 'shared' | 'per-user';
-  /** Auth type IDs to hide from the authentication picker. */
-  hiddenAuthTypes?: readonly string[];
   /** Sections to hide. Hidden fields stay registered, so their value is still submitted. */
   hiddenSections?: ConnectorFormHiddenSection[];
 }
