@@ -129,6 +129,33 @@ describe('ObservableTypesForm ', () => {
   });
 });
 
+describe('ObservableTypesForm value pattern visibility', () => {
+  it('shows the value pattern input by default', async () => {
+    renderWithTestingProviders(<ObservableTypesForm onChange={jest.fn()} initialValue={null} />);
+
+    expect(await screen.findByTestId('observable-type-value-pattern-input')).toBeInTheDocument();
+  });
+
+  it('hides the value pattern input and submits no pattern when showValuePattern is false', async () => {
+    let formState: FormState<ObservableTypeFormValue> | undefined;
+    renderWithTestingProviders(
+      <ObservableTypesForm
+        onChange={(state) => (formState = state)}
+        initialValue={{ key: 'initial-key', label: 'initial label', valuePattern: '^E\\d+$' }}
+        showValuePattern={false}
+      />
+    );
+
+    expect(await screen.findByTestId('observable-type-label-input')).toBeInTheDocument();
+    expect(screen.queryByTestId('observable-type-value-pattern-input')).not.toBeInTheDocument();
+    await waitFor(() => expect(formState).not.toBeUndefined());
+    const { data, isValid } = await formState!.submit();
+
+    expect(isValid).toBe(true);
+    expect(data).not.toHaveProperty('valuePattern');
+  });
+});
+
 describe('ObservableTypesForm value pattern', () => {
   const setup = async (valuePattern: string) => {
     let formState: FormState<ObservableTypeFormValue> | undefined;

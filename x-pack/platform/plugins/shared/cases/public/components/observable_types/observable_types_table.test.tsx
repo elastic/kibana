@@ -318,6 +318,22 @@ describe('ObservableTypesTable', () => {
     });
   });
 
+  it('shows the value pattern column when showFields is true', () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} showFields />);
+
+    expect(screen.getByText('Value pattern')).toBeInTheDocument();
+    expect(screen.getByTestId('observable-type-value-pattern-employee-id')).toBeInTheDocument();
+  });
+
+  it('hides the value pattern column when showFields is false', () => {
+    renderWithTestingProviders(<ObservableTypesTable {...props} showFields={false} />);
+
+    expect(screen.queryByText('Value pattern')).not.toBeInTheDocument();
+    expect(
+      screen.queryByTestId('observable-type-value-pattern-employee-id')
+    ).not.toBeInTheDocument();
+  });
+
   it('shows no expander and no extraction status when showFields is false', () => {
     renderWithTestingProviders(<ObservableTypesTable {...props} showFields={false} />);
 

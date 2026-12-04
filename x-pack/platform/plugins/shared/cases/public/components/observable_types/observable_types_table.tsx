@@ -45,7 +45,7 @@ export interface ObservableTypesTableProps {
   onChangeRows: (rows: ObservableTypeRow[]) => void;
   onEditObservableType: (key: string) => void;
   onDeleteObservableType: (key: string) => void;
-  /** Shows the fields of each type. An owner without auto-extraction has no use for them. */
+  /** Shows the value pattern and the fields of each type. An owner without auto-extraction has no use for them. */
   showFields: boolean;
 }
 
@@ -212,7 +212,7 @@ const ObservableTypesTableComponent: React.FC<ObservableTypesTableProps> = ({
 
     return showFields
       ? [expanderColumn, nameColumn, valuePatternColumn, fieldsColumn, actionsColumn]
-      : [nameColumn, valuePatternColumn, actionsColumn];
+      : [nameColumn, actionsColumn];
   }, [disabled, expandedKeys, onEditObservableType, showFields, toggleRow]);
 
   const itemIdToExpandedRowMap = useMemo(

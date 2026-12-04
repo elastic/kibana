@@ -17,9 +17,15 @@ import type { FormState } from '../configure_cases/flyout';
 export interface ObservableTypesFormProps {
   onChange: (state: FormState<ObservableTypeFormValue>) => void;
   initialValue: ObservableTypeFormValue | null;
+  /** Hides the value pattern input. An owner without auto-extraction has no use for it. */
+  showValuePattern?: boolean;
 }
 
-const FormComponent: React.FC<ObservableTypesFormProps> = ({ onChange, initialValue }) => {
+const FormComponent: React.FC<ObservableTypesFormProps> = ({
+  onChange,
+  initialValue,
+  showValuePattern = true,
+}) => {
   const defaultValue = useMemo(() => ({ key: uuidv4(), label: '' }), []);
 
   const { form } = useForm({
@@ -38,7 +44,7 @@ const FormComponent: React.FC<ObservableTypesFormProps> = ({ onChange, initialVa
 
   return (
     <Form form={form} data-test-subj="observable-types-form">
-      <FormFields isSubmitting={isSubmitting} />
+      <FormFields isSubmitting={isSubmitting} showValuePattern={showValuePattern} />
     </Form>
   );
 };
