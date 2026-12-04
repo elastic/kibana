@@ -103,6 +103,37 @@ describe('ConnectTypeCard', () => {
     });
   });
 
+  describe('flyout props', () => {
+    const openAddFlyoutProps = async (typeId: string) => {
+      const type = actionType(typeId, { source: 'spec' });
+      const { getAddConnectorFlyout } = mockKibanaServices({ types: [type], connectors: [] });
+      renderWithProviders(
+        <ConnectTypeCard
+          group={{ actionType: type, connectors: [], assignedCount: 0 }}
+          ebtElement="test"
+        />
+      );
+      await waitFor(() => expect(screen.getByTestId(`${typeId}-connect`)).toBeEnabled());
+      fireEvent.click(screen.getByTestId(`${typeId}-connect`));
+      await screen.findByTestId('addConnectorFlyoutStub');
+      return (getAddConnectorFlyout.mock.calls as unknown as Array<[unknown]>)[0][0] as {
+        hiddenSections?: string[];
+      };
+    };
+
+    it('hides the actions for External Elasticsearch', async () => {
+      const props = await openAddFlyoutProps('.elasticsearch');
+
+      expect(props.hiddenSections).toEqual(['actions']);
+    });
+
+    it('leaves the flyout of other spec connectors as is', async () => {
+      const props = await openAddFlyoutProps('.github');
+
+      expect(props.hiddenSections).toBeUndefined();
+    });
+  });
+
   describe('with connectors of the type', () => {
     it('counts the assigned ones on the card', async () => {
       setup();

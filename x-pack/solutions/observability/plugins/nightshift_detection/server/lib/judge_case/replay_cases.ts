@@ -22,7 +22,7 @@ const countEvidenceStatus = ({ evidence }: JudgeCase): EvidenceStatusCounts => (
 });
 
 /**
- * Builds a `new_event` case, with no alerts and no notes, for each signal, in order and with the
+ * Builds a `new_event` case for each signal, in order and with the
  * one reader, so the reader's cap falls on the last signals. A case that fails is reported on its
  * entry. Reads only: nothing is stored.
  */
@@ -52,16 +52,15 @@ export const replayCases = async ({
     };
 
     try {
-      const judgeCase = await buildCase({
+      const { case: judgeCase, diagnostics } = await buildCase({
         kind: 'new_event',
         signal,
         reader,
-        alerts: [],
-        notes: [],
       });
       entries.push({
         ...ref,
         case: judgeCase,
+        diagnostics,
         evidence_status: countEvidenceStatus(judgeCase),
         size_chars: JSON.stringify(judgeCase).length,
       });
