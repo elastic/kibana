@@ -16,7 +16,7 @@ type TransformId = string;
 
 export type TransformType = 'rollup' | 'summary';
 
-export interface TransformParamsGenerator {
+export interface ITransformParamsGenerator {
   generate(
     slo: SLODefinition
   ): Promise<TransformPutTransformRequest> | TransformPutTransformRequest;
@@ -31,7 +31,7 @@ export interface TransformCallOptions {
   signal: AbortSignal;
 }
 
-export interface TransformManager {
+export interface ITransformManager {
   install(slo: SLODefinition, options: TransformCallOptions): Promise<TransformId>;
   inspect(slo: SLODefinition): Promise<TransformPutTransformRequest>;
   start(transformId: TransformId, options: TransformCallOptions): Promise<void>;
@@ -40,9 +40,9 @@ export interface TransformManager {
   getVersion(transformId: TransformId, options: TransformCallOptions): Promise<number | undefined>;
 }
 
-export class DefaultTransformManager implements TransformManager {
+export class TransformManager implements ITransformManager {
   constructor(
-    private generator: TransformParamsGenerator,
+    private generator: ITransformParamsGenerator,
     private scopedClusterClient: IScopedClusterClient,
     private logger: Logger,
     private readonly options: TransformManagerOptions

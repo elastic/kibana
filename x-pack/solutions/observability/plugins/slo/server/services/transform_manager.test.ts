@@ -15,10 +15,10 @@ import { errors as EsErrors } from '@elastic/elasticsearch';
 import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-mocks';
 
 import { REQUEST_RETRY_OPTIONS } from '../utils/retry';
-import { DefaultTransformManager } from './transform_manager';
+import { TransformManager } from './transform_manager';
 import type { TransformManagerOptions } from './transform_manager';
 import { RollupTransformGenerator, TransformGenerator } from './transform_generators';
-import { DefaultSummaryTransformGenerator } from './summary_transform_generator/summary_transform_generator';
+import { SummaryTransformGenerator } from './summary_transform_generator/summary_transform_generator';
 import { getSLOSummaryTransformId } from '../../common/constants';
 import { createTransformGenerators } from './transform_generators/transform_generators_factory';
 import type { SLODefinition, IndicatorTypes } from '../domain/models';
@@ -56,7 +56,7 @@ describe('TransformManager', () => {
   );
 
   const createDefaultManager = (options?: Partial<TransformManagerOptions>) =>
-    new DefaultTransformManager(
+    new TransformManager(
       new RollupTransformGenerator(createTransformGenerators(spaceId, dataViewsService, false)),
       scopedClusterClientMock,
       loggerMock,
@@ -70,7 +70,7 @@ describe('TransformManager', () => {
         const generators: Record<IndicatorTypes, TransformGenerator> = {
           'sli.apm.transactionDuration': new DummyTransformGenerator(spaceId, dataViewsService),
         };
-        const service = new DefaultTransformManager(
+        const service = new TransformManager(
           new RollupTransformGenerator(generators),
           scopedClusterClientMock,
           loggerMock,
@@ -89,7 +89,7 @@ describe('TransformManager', () => {
         const generators: Record<IndicatorTypes, TransformGenerator> = {
           'sli.apm.transactionDuration': new FailTransformGenerator(spaceId, dataViewsService),
         };
-        const transformManager = new DefaultTransformManager(
+        const transformManager = new TransformManager(
           new RollupTransformGenerator(generators),
           scopedClusterClientMock,
           loggerMock,
@@ -326,8 +326,8 @@ describe('TransformManager', () => {
 
   describe('Summary transform', () => {
     const createSummaryManager = () =>
-      new DefaultTransformManager(
-        new DefaultSummaryTransformGenerator(false),
+      new TransformManager(
+        new SummaryTransformGenerator(false),
         scopedClusterClientMock,
         loggerMock,
         { transformType: 'summary' }

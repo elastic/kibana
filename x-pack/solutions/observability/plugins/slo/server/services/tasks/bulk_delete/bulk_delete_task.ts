@@ -13,13 +13,13 @@ import { toEventOrigin } from '../../../lib/telemetry';
 import type { SLOPluginStartDependencies } from '../../../types';
 import { DeleteSLO } from '../../delete_slo';
 import { DefaultSLODefinitionRepository } from '../../slo_definition_repository';
-import type { TransformParamsGenerator } from '../../transform_manager';
-import { DefaultTransformManager } from '../../transform_manager';
+import type { ITransformParamsGenerator } from '../../transform_manager';
+import { TransformManager } from '../../transform_manager';
 import { runBulkDelete } from './run_bulk_delete';
 
 export const TYPE = 'slo:bulk-delete-task';
 
-const uninstallOnlyGenerator: TransformParamsGenerator = {
+const uninstallOnlyGenerator: ITransformParamsGenerator = {
   generate: () => {
     throw new Error('Transform generation is not supported by the bulk delete task');
   },
@@ -76,13 +76,13 @@ export class BulkDeleteTask {
               const rulesClient = await pluginStart.alerting.getRulesClientWithRequest(fakeRequest);
 
               const repository = new DefaultSLODefinitionRepository(scopedSoClient, this.logger);
-              const transformManager = new DefaultTransformManager(
+              const transformManager = new TransformManager(
                 uninstallOnlyGenerator,
                 scopedClusterClient,
                 this.logger,
                 { transformType: 'rollup' }
               );
-              const summaryTransformManager = new DefaultTransformManager(
+              const summaryTransformManager = new TransformManager(
                 uninstallOnlyGenerator,
                 scopedClusterClient,
                 this.logger,

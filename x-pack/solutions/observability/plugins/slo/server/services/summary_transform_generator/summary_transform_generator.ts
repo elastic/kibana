@@ -8,12 +8,12 @@
 import type { TransformPutTransformRequest } from '@elastic/elasticsearch/lib/api/types';
 import { PROJECT_ROUTING_ORIGIN } from '@kbn/cps-server-utils';
 import type { SLODefinition } from '../../domain/models';
-import type { TransformParamsGenerator } from '../transform_manager';
+import type { ITransformParamsGenerator } from '../transform_manager';
 import { generateSummaryTransformForOccurrences } from './generators/occurrences';
 import { generateSummaryTransformForTimeslicesAndCalendarAligned } from './generators/timeslices_calendar_aligned';
 import { generateSummaryTransformForTimeslicesAndRolling } from './generators/timeslices_rolling';
 
-export class DefaultSummaryTransformGenerator implements TransformParamsGenerator {
+export class SummaryTransformGenerator implements ITransformParamsGenerator {
   constructor(
     private readonly isServerless: boolean,
     private readonly isCpsAvailable: boolean = false

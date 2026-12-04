@@ -46,14 +46,14 @@ import {
 import {
   DefaultResourceInstaller,
   DefaultSLODefinitionRepository,
-  DefaultTransformManager,
+  TransformManager,
   ResourceInstallState,
 } from './services';
 import { DefaultCompositeSLORepository } from './services/composites/composite_slo_repository';
 import { DefaultSLOGlobalSettingsRepository } from './services/global_settings';
 import { DefaultSLOSettingsRepository } from './services/slo_settings_repository';
 import { DefaultSLOTemplateRepository } from './services/slo_template_repository';
-import { DefaultSummaryTransformGenerator } from './services/summary_transform_generator/summary_transform_generator';
+import { SummaryTransformGenerator } from './services/summary_transform_generator/summary_transform_generator';
 import { BulkDeleteTask } from './services/tasks/bulk_delete/bulk_delete_task';
 import { CompositeSloSummaryTask } from './services/tasks/composite_slo_summary_task/composite_slo_summary_task';
 import { HealthScanTask } from './services/tasks/health_scan_task/health_scan_task';
@@ -272,7 +272,7 @@ export class SLOPlugin implements Plugin<
           const globalSettingsRepository = new DefaultSLOGlobalSettingsRepository(soClient, logger);
           const templateRepository = new DefaultSLOTemplateRepository(soClient);
 
-          const transformManager = new DefaultTransformManager(
+          const transformManager = new TransformManager(
             new RollupTransformGenerator(
               createTransformGenerators(
                 spaceId,
@@ -285,8 +285,8 @@ export class SLOPlugin implements Plugin<
             logger,
             { transformType: 'rollup', retryOptions: REQUEST_RETRY_OPTIONS }
           );
-          const summaryTransformManager = new DefaultTransformManager(
-            new DefaultSummaryTransformGenerator(this.isServerless, isCpsAvailable),
+          const summaryTransformManager = new TransformManager(
+            new SummaryTransformGenerator(this.isServerless, isCpsAvailable),
             scopedClusterClient,
             logger,
             { transformType: 'summary', retryOptions: REQUEST_RETRY_OPTIONS }

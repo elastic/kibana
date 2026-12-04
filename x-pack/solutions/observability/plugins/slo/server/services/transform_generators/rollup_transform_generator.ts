@@ -7,10 +7,10 @@
 
 import type { TransformPutTransformRequest } from '@elastic/elasticsearch/lib/api/types';
 import type { IndicatorTypes, SLODefinition } from '../../domain/models';
-import type { TransformParamsGenerator } from '../transform_manager';
+import type { ITransformParamsGenerator } from '../transform_manager';
 import type { TransformGenerator } from './transform_generator';
 
-export class RollupTransformGenerator implements TransformParamsGenerator {
+export class RollupTransformGenerator implements ITransformParamsGenerator {
   constructor(private readonly generators: Record<IndicatorTypes, TransformGenerator>) {}
 
   async generate(slo: SLODefinition): Promise<TransformPutTransformRequest> {
