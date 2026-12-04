@@ -16,9 +16,6 @@ import { z, lazySchema } from '@kbn/zod/v4';
 export const POC_ASK_USER_STEP_ID = 'alertzero.poc.askUser' as const;
 export const POC_FOLLOW_INVESTIGATION_APPROACH_STEP_ID =
   'alertzero.poc.followInvestigationApproach' as const;
-/** POC, AlertZero memory demo: the input of the demo's own learning step. */
-export const POC_COLLECT_CLOSED_INVESTIGATIONS_STEP_ID =
-  'alertzero.poc.collectClosedInvestigations' as const;
 
 /** Alert tag: the user an alert is about was asked whether the activity was theirs. */
 export const POC_ASKED_USER_TAG = 'az:poc_asked_user';
@@ -126,45 +123,4 @@ export const pocFollowInvestigationApproachStepCommonDefinition: CommonStepDefin
   exposure: 'internal',
   inputSchema: followInputSchema,
   outputSchema: followOutputSchema,
-};
-const collectInputSchema = lazySchema(() =>
-  z.object({
-    rule_id: idSchema.describe('The detection rule whose closed investigations to read.'),
-    max_investigations: z.number().int().min(1).max(50).default(20),
-  })
-);
-
-const collectOutputSchema = lazySchema(() =>
-  z.object({
-    rule_name: z.string(),
-    count: z.number(),
-    investigations: z.array(
-      z.object({
-        alert_id: z.string(),
-        user_name: z.string(),
-        summary: z.string(),
-        steps: z.array(z.string()),
-        outcome: z.string(),
-      })
-    ),
-    text: z.string().describe('The investigations as one block for a model prompt.'),
-    references: z
-      .array(z.object({ uri: z.string(), relation: z.string(), description: z.string() }))
-      .describe('One derived_from reference per investigation, for the learned item.'),
-  })
-);
-
-export const pocCollectClosedInvestigationsStepCommonDefinition: CommonStepDefinition<
-  typeof collectInputSchema,
-  typeof collectOutputSchema
-> = {
-  id: POC_COLLECT_CLOSED_INVESTIGATIONS_STEP_ID,
-  label: 'Collect closed investigations (POC)',
-  description:
-    "Reads the closed alerts of one rule whose investigation asked the user, with the steps taken and the outcome, for a learning step's model call.",
-  category: StepCategory.KibanaSecurity,
-  stability: 'tech_preview',
-  exposure: 'internal',
-  inputSchema: collectInputSchema,
-  outputSchema: collectOutputSchema,
 };

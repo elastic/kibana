@@ -89,7 +89,6 @@ import { getPocForgetTriageDecisionMemoryStepDefinition } from './step_types/poc
 import { getPocRememberConflictingVerdictsStepDefinition } from './step_types/poc_triage_decision_memory/remember_conflicting_verdicts_step';
 import { getPocAskUserStepDefinition } from './step_types/poc_investigation_approach/ask_user_step';
 import { getPocFollowInvestigationApproachStepDefinition } from './step_types/poc_investigation_approach/follow_investigation_approach_step';
-import { getPocCollectClosedInvestigationsStepDefinition } from './step_types/poc_investigation_approach/collect_closed_investigations_step';
 import { getPocPlanLearnedKnowledgeAdjustmentsStepDefinition } from './step_types/poc_learned_knowledge_optimizer/plan_learned_knowledge_adjustments_step';
 import { enumerateSpaceIds } from './lib/enumerate_space_ids';
 import { ThreatIntelSupplyService } from './services/threat_intel_supply';
@@ -275,7 +274,6 @@ export class AlertZeroPlugin implements Plugin<
           getContextEngine: () => this.contextEngineStart,
         })
       );
-      workflowsExtensions.registerStepDefinition(getPocCollectClosedInvestigationsStepDefinition());
       workflowsExtensions.registerStepDefinition(
         getPocPlanLearnedKnowledgeAdjustmentsStepDefinition({
           getContextEngine: () => this.contextEngineStart,

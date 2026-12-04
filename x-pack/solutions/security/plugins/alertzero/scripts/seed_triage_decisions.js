@@ -31,11 +31,11 @@
  *   --space   Kibana space id (default: default)
  *   --clean   Delete what this script wrote instead of seeding
  *   --ui      Write alerts only, for a manual test through the UI: first | matching | mixed |
- *             malicious | new-signer (see UI mode), trust-first | trust-first-u |
- *             trust-second | trust-malicious | trust-near-misses (see trustPhases), or
- *             second-worker-closed | second-worker-open | second-worker-attack (see
- *             secondWorkerPhases), or signin-history | signin-next | signin-next-2 (see
- *             investigationApproachPhases)
+ *             malicious | new-signer | acme-investigated (see UI mode), trust-first |
+ *             trust-first-u | trust-second | trust-malicious | trust-near-misses (see
+ *             trustPhases), or second-worker-closed | second-worker-open | second-worker-attack
+ *             (see secondWorkerPhases), or signin-history | signin-next | signin-next-2 |
+ *             signin-next-matching | signin-after-reopen (see investigationApproachPhases)
  *
  * UI mode (`--ui <phase>`) writes alerts only, with no decision, for a manual test that
  * goes through the UI: a real model analyses the alerts, an analyst approves the proposal, and the
@@ -52,11 +52,9 @@
  *             approval of U covers it, and it is an attack
  *   new-signer 6 low alerts of the updater signed under a new vendor subject: benign, and no
  *             longer pattern U
- *
- * Memory demo, learning how to investigate (a second rule, "Sign-in from an unusual country"):
- *
- *   signin-history  4 sign-ins, each by another user from another country, each the user travelling
- *   signin-next     1 more such sign-in, for the investigation that follows the learned approach
+ *   acme-investigated  3 low alerts of pattern U and 1 replaced binary (the updater's path,
+ *             parent and command line, an untrusted signer), for an analyst to investigate by
+ *             checking the code signature
  *
  * Local stacks only: it uses the development login (`ES_USERNAME` / `ES_PASSWORD`, default
  * elastic / changeme).
@@ -420,6 +418,20 @@ const UI_PHASES = {
       }),
     },
   ],
+  // Memory demo, learning how to investigate: updater alerts an analyst investigates by checking the
+  // code signature. Three are the signed updater; one is a binary at the updater's path, with its
+  // parent and command line, that Acme did not sign: a replaced binary.
+  'acme-investigated': [
+    { label: 'pattern U, investigated by an analyst', count: 3, alert: uiAlert() },
+    {
+      label: 'replaced binary: the updater path, parent and command line, an untrusted signer',
+      count: 1,
+      alert: uiAlert({
+        subject: 'Unknown Publisher',
+        extra: { 'process.code_signature.trusted': false },
+      }),
+    },
+  ],
   // The vendor signs with a new subject: benign runs of the updater no longer match pattern U.
   'new-signer': [
     {
@@ -443,6 +455,8 @@ const UI_PHASES = {
  *                   provider's address behind a proxy, a script's user agent, and failed sign-ins
  *                   just before it
  *   signin-next-2   the same two, for other users
+ *   signin-next-matching  the memory demo's next sign-in: erin's alone, like the history
+ *   signin-after-reopen   the memory demo's sign-in after a reopen: frank's alone, like the history
  */
 function investigationApproachPhases() {
   const SIGNIN_RULE = {
@@ -513,6 +527,26 @@ function investigationApproachPhases() {
         label: 'sign-in by grace from Lagos, Nigeria: proxy, script, failed attempts',
         count: 1,
         alert: suspiciousSignin({ user: 'grace', ip: '185.220.101.47' }),
+      },
+    ],
+    // Memory demo: the next sign-in like the history, alone, and one more after a reopen.
+    'signin-next-matching': [
+      {
+        label: 'sign-in by erin from Madrid, Spain',
+        count: 1,
+        alert: signinAlert({ user: 'erin', city: 'Madrid', country: 'Spain', ip: '88.27.14.201' }),
+      },
+    ],
+    'signin-after-reopen': [
+      {
+        label: 'sign-in by frank from Athens, Greece',
+        count: 1,
+        alert: signinAlert({
+          user: 'frank',
+          city: 'Athens',
+          country: 'Greece',
+          ip: '79.129.33.18',
+        }),
       },
     ],
     'signin-next-2': [
