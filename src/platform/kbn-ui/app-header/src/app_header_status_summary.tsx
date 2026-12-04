@@ -69,12 +69,17 @@ const useStatusSummaryStyles = () => {
   const { euiTheme } = useEuiTheme();
 
   return useMemo(() => {
+    // Total, the divider and the list share one line; long statuses wrap inside the list instead
+    // of moving the whole list below Total and leaving the divider behind.
     const root = css`
       display: flex;
-      flex-wrap: wrap;
-      align-items: center;
+      align-items: flex-start;
       gap: ${euiTheme.size.s};
       min-width: 0;
+    `;
+
+    const totalAnchor = css`
+      flex-shrink: 0;
     `;
 
     // Collapse the button to its content height so it doesn't inflate the secondary row.
@@ -90,13 +95,14 @@ const useStatusSummaryStyles = () => {
     `;
 
     const divider = css`
-      align-self: center;
+      flex-shrink: 0;
       block-size: ${euiTheme.size.base};
       border-inline-start: ${euiTheme.border.thin};
     `;
 
     const inlineList = css`
       display: flex;
+      flex: 1 1 auto;
       flex-wrap: wrap;
       align-items: center;
       gap: ${euiTheme.size.m};
@@ -135,6 +141,7 @@ const useStatusSummaryStyles = () => {
 
     return {
       root,
+      totalAnchor,
       totalButton,
       totalLabel,
       divider,
@@ -205,6 +212,7 @@ export const AppHeaderStatusSummary = React.memo<{
         aria-labelledby={popoverTitleId}
         button={trigger}
         closePopover={closePopover}
+        css={styles.totalAnchor}
         isOpen={isPopoverOpen}
         panelPaddingSize="m"
         panelProps={{ 'data-test-subj': APP_HEADER_TEST_SUBJECTS.statusSummaryPopover }}
