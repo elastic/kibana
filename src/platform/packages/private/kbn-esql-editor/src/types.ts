@@ -135,7 +135,7 @@ interface ESQLVariableService {
   addVariable: (variable: ESQLControlVariable) => void;
 }
 
-export interface EsqlPluginStartBase {
+interface EsqlPluginStartBase {
   variablesService: ESQLVariableService;
   getLicense: () => Promise<ILicense | undefined>;
   /** False when the optional inference plugin is absent; NL / suggest-fix UI should stay hidden. */

@@ -38,7 +38,6 @@ interface Context {
   initialState?: OptionsListESQLControlState;
   closeFlyout?: () => void;
   ariaLabelledBy: string;
-  currentApp?: string;
   triggerSource?: ControlTriggerSource;
   telemetryService: ESQLEditorTelemetryService;
 }
@@ -56,7 +55,6 @@ export async function loadESQLControlFlyout({
   initialState,
   closeFlyout = () => {},
   ariaLabelledBy,
-  currentApp,
   triggerSource,
   telemetryService,
 }: Context) {
@@ -82,7 +80,6 @@ export async function loadESQLControlFlyout({
           initialState={initialState}
           esqlVariables={esqlVariables}
           timeRange={timeRange}
-          currentApp={currentApp}
           telemetryTriggerSource={triggerSource}
           telemetryService={telemetryService}
         />

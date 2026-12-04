@@ -5,7 +5,8 @@
  * 2.0.
  */
 
-import { sendGetAgentPolicies, incrementPolicyName } from '../../../../..';
+import { sendGetAgentPolicies } from '../../../../../hooks/use_request/agent_policy';
+import { incrementPolicyName } from '../../../../../services/increment_policy_name';
 
 /**
  * Returns the next available agent policy name, e.g. "Agent policy 1", "Agent policy 2", …
