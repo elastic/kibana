@@ -28,28 +28,59 @@ import { sendNotificationsStepCommonDefinition } from '../../../common/workflows
 import { sweepInvestigationFailuresStepCommonDefinition } from '../../../common/workflows/steps/sweep_investigation_failures';
 import { wikiHydrateStepCommonDefinition } from '../../../common/workflows/steps/wiki_hydrate';
 import { wikiOptimizeStepCommonDefinition } from '../../../common/workflows/steps/wiki_optimize';
+import { nightshiftIcon } from './nightshift_icon';
 import { triggerInvestigationPublicStepDefinition } from './trigger_investigation';
 
 /** Every Nightshift investigations workflow step, as the server registers them. */
 export const investigationsStepDefinitions: readonly PublicStepDefinition[] = [
   triggerInvestigationPublicStepDefinition,
-  createPublicStepDefinition(followUpRecoveredAlertStepCommonDefinition),
-  createPublicStepDefinition(ensureInvestigationAgentStepCommonDefinition),
-  createPublicStepDefinition(resolveModelStepCommonDefinition),
-  createPublicStepDefinition(sendNotificationsStepCommonDefinition),
-  createPublicStepDefinition(renderSlackMessageStepCommonDefinition),
-  createPublicStepDefinition(handleInvestigationFailureStepCommonDefinition),
-  createPublicStepDefinition(sweepInvestigationFailuresStepCommonDefinition),
-  createPublicStepDefinition(obtainSandboxStepCommonDefinition),
-  createPublicStepDefinition(wikiHydrateStepCommonDefinition),
-  createPublicStepDefinition(memoryMaterializeToSandboxStepCommonDefinition),
-  createPublicStepDefinition(decisionTreeHydrateStepCommonDefinition),
-  createPublicStepDefinition(composeHydrateNotificationsStepCommonDefinition),
-  createPublicStepDefinition(wikiOptimizeStepCommonDefinition),
-  createPublicStepDefinition(memoryOptimizeStepCommonDefinition),
-  createPublicStepDefinition(decisionTreePrepareStepCommonDefinition),
-  createPublicStepDefinition(decisionTreeReinforceStepCommonDefinition),
-  createPublicStepDefinition(classifyOnlineEvalsRoundStepCommonDefinition),
-  createPublicStepDefinition(scoreOnlineEvalsRoundStepCommonDefinition),
-  createPublicStepDefinition(scoreMemoryOnlineEvalsStepCommonDefinition),
+  createPublicStepDefinition({
+    ...followUpRecoveredAlertStepCommonDefinition,
+    icon: nightshiftIcon,
+  }),
+  createPublicStepDefinition({
+    ...ensureInvestigationAgentStepCommonDefinition,
+    icon: nightshiftIcon,
+  }),
+  createPublicStepDefinition({ ...resolveModelStepCommonDefinition, icon: nightshiftIcon }),
+  createPublicStepDefinition({ ...sendNotificationsStepCommonDefinition, icon: nightshiftIcon }),
+  createPublicStepDefinition({ ...renderSlackMessageStepCommonDefinition, icon: nightshiftIcon }),
+  createPublicStepDefinition({
+    ...handleInvestigationFailureStepCommonDefinition,
+    icon: nightshiftIcon,
+  }),
+  createPublicStepDefinition({
+    ...sweepInvestigationFailuresStepCommonDefinition,
+    icon: nightshiftIcon,
+  }),
+  createPublicStepDefinition({ ...obtainSandboxStepCommonDefinition, icon: nightshiftIcon }),
+  createPublicStepDefinition({ ...wikiHydrateStepCommonDefinition, icon: nightshiftIcon }),
+  createPublicStepDefinition({
+    ...memoryMaterializeToSandboxStepCommonDefinition,
+    icon: nightshiftIcon,
+  }),
+  createPublicStepDefinition({ ...decisionTreeHydrateStepCommonDefinition, icon: nightshiftIcon }),
+  createPublicStepDefinition({
+    ...composeHydrateNotificationsStepCommonDefinition,
+    icon: nightshiftIcon,
+  }),
+  createPublicStepDefinition({ ...wikiOptimizeStepCommonDefinition, icon: nightshiftIcon }),
+  createPublicStepDefinition({ ...memoryOptimizeStepCommonDefinition, icon: nightshiftIcon }),
+  createPublicStepDefinition({ ...decisionTreePrepareStepCommonDefinition, icon: nightshiftIcon }),
+  createPublicStepDefinition({
+    ...decisionTreeReinforceStepCommonDefinition,
+    icon: nightshiftIcon,
+  }),
+  createPublicStepDefinition({
+    ...classifyOnlineEvalsRoundStepCommonDefinition,
+    icon: nightshiftIcon,
+  }),
+  createPublicStepDefinition({
+    ...scoreOnlineEvalsRoundStepCommonDefinition,
+    icon: nightshiftIcon,
+  }),
+  createPublicStepDefinition({
+    ...scoreMemoryOnlineEvalsStepCommonDefinition,
+    icon: nightshiftIcon,
+  }),
 ];
