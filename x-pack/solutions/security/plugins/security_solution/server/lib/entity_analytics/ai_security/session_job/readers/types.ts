@@ -13,6 +13,7 @@ export interface ReadContext {
   /** The space. The PoC treats the space ID as the namespace of every source's data stream. */
   readonly namespace: string;
   readonly signal?: AbortSignal;
+  readonly onBatchSplit?: () => void;
 }
 
 /**
@@ -32,6 +33,18 @@ export interface SourceReader<Raw> {
   discoverChanged: (context: ReadContext, since: string) => Promise<string[]>;
   /** Every record of these groups, as the source sent them, by native ID. */
   readGroups: (context: ReadContext, nativeIds: readonly string[]) => Promise<Map<string, Raw>>;
+  /** Group facts for inventory and the Activity sort, without prompts or commands. */
+  readGroupFacts?: (
+    context: ReadContext,
+    scope: {
+      readonly since?: string;
+      readonly from?: string;
+      readonly to?: string;
+      readonly nativeIds: readonly string[];
+    }
+  ) => Promise<NormalisedGroup[]>;
+  /** Resolve a displayed ID when it differs from this source's read key. */
+  resolveReadKeys?: (context: ReadContext, nativeId: string) => Promise<string[]>;
   /** One group as facts. Undefined when the group holds nothing to say. */
   normalise: (raw: Raw) => NormalisedGroup | undefined;
 }

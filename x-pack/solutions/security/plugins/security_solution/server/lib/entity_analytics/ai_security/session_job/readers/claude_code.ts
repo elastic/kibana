@@ -10,6 +10,7 @@ import { getClaudeCodeOtelIndex } from '../../../../../../common/entity_analytic
 import {
   firstString,
   toNumber,
+  toStringArray,
 } from '../../../../../../common/entity_analytics/ai_security/activity/esql_values';
 import {
   inRange,
@@ -20,6 +21,7 @@ import {
   type ClaudeCodeEvent,
 } from '../../../../../../common/entity_analytics/ai_security/sessions/readers/claude_code';
 import { esqlRecords } from '../read_session_inputs';
+import type { NormalisedGroup } from '../../../../../../common/entity_analytics/ai_security/sessions/readers/types';
 import type { SourceReader } from './types';
 
 const LIMIT = 10_000;
@@ -104,6 +106,59 @@ export const claudeCodeReader: SourceReader<ClaudeCodeEvent[]> = {
       });
     }
     return bySession;
+  },
+
+  readGroupFacts: async (context, { since, from, to, nativeIds }) => {
+    const { esClient, namespace, signal } = context;
+    const matchingIds = (ids: readonly string[]) =>
+      ids.length ? `conversation_id IN (${ids.map(escapeStringValue).join(', ')})` : 'false';
+    const batches = since ? [nativeIds] : chunks(nativeIds, IDS_PER_QUERY);
+    const facts: NormalisedGroup[] = [];
+    for (const ids of batches) {
+      const rows = await esqlRecords(
+        esClient,
+        [
+          SET_UNMAPPED_NULLIFY,
+          `FROM ${getClaudeCodeOtelIndex(namespace)}`,
+          CONVERSATION,
+          '| WHERE conversation_id IS NOT NULL',
+          ...(!since ? [`| WHERE ${matchingIds(ids)}`] : []),
+          '| STATS start = MIN(@timestamp), end = MAX(@timestamp), emails = VALUES(user.email) BY conversation_id',
+          ...(since ? [`| WHERE end >= ${escapeStringValue(since)} OR ${matchingIds(ids)}`] : []),
+          ...(from ? [`| WHERE start >= ${escapeStringValue(from)}`] : []),
+          ...(to ? [`| WHERE start <= ${escapeStringValue(to)}`] : []),
+          `| LIMIT ${LIMIT}`,
+        ].join('\n'),
+        signal
+      );
+      const ambiguous: string[] = [];
+      for (const row of rows) {
+        const nativeId = firstString(row.conversation_id);
+        const start = firstString(row.start);
+        const end = firstString(row.end);
+        const emails = toStringArray(row.emails);
+        if (!nativeId || !start || !end) continue;
+        if (emails.length > 1) {
+          ambiguous.push(nativeId);
+          continue;
+        }
+        facts.push({
+          source: 'claude_code',
+          kind: 'conversation',
+          toolName: 'claude_code',
+          nativeId,
+          endpointLink: { agentName: 'claude_code' },
+          facts: { start, end, ...(emails[0] && { requesterEmail: emails[0] }) },
+        });
+      }
+      // The full reader arbitrates conflicting emails in source timestamp order.
+      const raw = await claudeCodeReader.readGroups(context, ambiguous);
+      for (const events of raw.values()) {
+        const group = normaliseClaudeCodeSession(events);
+        if (group) facts.push(group);
+      }
+    }
+    return facts;
   },
 
   normalise: normaliseClaudeCodeSession,

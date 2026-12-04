@@ -89,8 +89,24 @@ export const claudeDesktopReader = readerFor(
 /** Codex: one local session per rollout thread. */
 export const codexReader = readerFor('codex', 'session.id', normaliseCodexSession);
 /** Agent Builder's traces: the spans of one invocation share a trace ID. */
-export const agentBuilderReader = readerFor(
-  'agent_builder',
-  'trace_id',
-  normaliseAgentBuilderTrace
-);
+const agentBuilderTraces = readerFor('agent_builder', 'trace_id', normaliseAgentBuilderTrace);
+
+export const agentBuilderReader: typeof agentBuilderTraces = {
+  ...agentBuilderTraces,
+  resolveReadKeys: async ({ esClient, namespace, signal }, nativeId) => {
+    const response = await esClient.search(
+      {
+        index: getSourceIndex('agent_builder', namespace),
+        ignore_unavailable: true,
+        size: 0,
+        query: { term: { 'attributes.gen_ai.conversation.id': nativeId } },
+        aggs: { traces: { terms: { field: 'trace_id', size: MAX } } },
+      },
+      { signal }
+    );
+    const traces = response.aggregations?.traces as
+      | { buckets?: Array<{ key: string }> }
+      | undefined;
+    return [...new Set([nativeId, ...(traces?.buckets ?? []).map(({ key }) => key)])];
+  },
+};

@@ -92,12 +92,14 @@ export const readOwnProcessEvents = async ({
   agents,
   window,
   signal,
+  onBatchSplit,
 }: {
   readonly esClient: ElasticsearchClient;
   readonly namespace: string;
   readonly agents: readonly AgentIdentity[];
   readonly window: TimeWindow;
   readonly signal?: AbortSignal;
+  readonly onBatchSplit?: () => void;
 }): Promise<OwnEventsResult> => {
   const eventsByAgent = new Map<string, ProcessRecord[]>();
   let failedAgents = 0;
@@ -131,6 +133,7 @@ export const readOwnProcessEvents = async ({
       }
     }
     if (rows.length >= MAX_ROWS_PER_QUERY && batch.length > 1) {
+      onBatchSplit?.();
       const middle = Math.ceil(batch.length / 2);
       await readBatch(batch.slice(0, middle));
       await readBatch(batch.slice(middle));
