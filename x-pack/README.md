@@ -29,7 +29,7 @@ For information on testing, see [the Elastic functional test development guide](
 
 #### Running functional tests
 
-The functional UI tests, the API integration tests, and the SAML API integration tests are all run against a live browser, Kibana, and Elasticsearch install. Each set of tests is specified with a unique config that describes how to start the Elasticsearch server, the Kibana server, and what tests to run against them. The sets of tests that exist today are _functional UI tests_ ([specified by this config](test/functional/config.base.js)), _API integration tests_ ([specified by this config](test/api_integration/config.ts)), and _SAML API integration tests_ ([specified by this config](test/security_api_integration/saml.config.ts)).
+The functional UI tests and the API integration tests are run against a live browser, Kibana, and Elasticsearch install. Each set of tests is specified with a unique config that describes how to start the Elasticsearch server, the Kibana server, and what tests to run against them. The sets of tests that exist today are _functional UI tests_ ([specified by this config](test/functional/config.base.js)) and _API integration tests_ ([specified by this config](test/api_integration/config.ts)). The SAML API integration tests run on Scout instead, see [Running SAML API integration tests](#running-saml-api-integration-tests).
 
 The script runs all sets of tests sequentially like so:
 
@@ -38,7 +38,7 @@ The script runs all sets of tests sequentially like so:
 - starts up the Kibana server with X-Pack
 - runs the functional UI tests against those servers
 - tears down the servers
-- repeats the same process for the API and SAML API integration test configs.
+- repeats the same process for the API integration test config.
 
 To do all of this in a single command run:
 
