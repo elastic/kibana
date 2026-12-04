@@ -5,9 +5,8 @@
  * 2.0.
  */
 
-import type { GenericFtrProviderContext } from '@kbn/test';
+import { createPlaywrightConfig } from '@kbn/scout-search';
 
-import type { pageObjects } from './page_objects';
-import type { services } from './services';
-
-export type FtrProviderContext = GenericFtrProviderContext<typeof services, typeof pageObjects>;
+export default createPlaywrightConfig({
+  testDir: './parallel_tests',
+});

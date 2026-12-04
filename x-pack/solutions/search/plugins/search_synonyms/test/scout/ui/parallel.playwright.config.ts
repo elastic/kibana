@@ -5,4 +5,8 @@
  * 2.0.
  */
 
-export { pageObjects } from '../functional_search/page_objects';
+import { createPlaywrightConfig } from '@kbn/scout-search';
+
+export default createPlaywrightConfig({
+  testDir: './parallel_tests',
+});
