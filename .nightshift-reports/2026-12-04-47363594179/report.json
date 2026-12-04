@@ -1,0 +1,200 @@
+{
+  "verdict": "partial",
+  "summary": "Triaged 112 merged pull requests at pinned commit 19e4df191aba2691702f82f8499da1cf6fde4f94 and exercised four Nightshift risk areas: onboarding and sources, live investigations, detection, and settings/notifications. The selected user paths worked: onboarding produced six suggestions, a real EIS investigation queried ORCA and gave a grounded answer, source validation and lifecycle worked, and detection setup, tick, and synthetic replay returned expected results. No confirmed product bug was observed. The verdict is partial because Slack delivery and real rule-driven detection could not be exercised in this sandbox.",
+  "approach": "1. **Onboarding and sources** — #306696, #309105, #309302, #306746, #307688, #308511. Risk: connector changes and source validation could strand onboarding or saved objects. Log in through mock IdP as numeric user 12345/admin, advance onboarding, verify suggestions, validate `TS` and `FROM`, create/edit/read/delete a source backed by seeded local logs, and compare `needs_refresh` before and after an agent connector assignment change. Pass: suggestions succeed, `TS` explains the rejection, `FROM` and the source view work, lifecycle returns expected states, and the refresh signal changes.\n2. **Live investigation and shared services** — #305440, #308598, #309126, #309150, #307656, #296538, #309271, #309273. Risk: Agent Builder, connector execution, inference, and workflow scheduling changed together. Start a manual ORCA question in the dataset’s 2026-04-22 window, inspect conversation steps and answer, then open it in Nightshift and chat. Pass: EIS responds, ORCA data queries return telemetry, the answer cites concrete evidence and uncertainty, and UI renders the result.\n3. **Detection engine** — #309052, #309053, #309084, #309186, #309231. Risk: account scope, tick accounting, baseline comparisons, and series identity changed. Set up the detection account through the inspector, run a tick, seed local `.rule-events` signals with known values, and replay cases. Pass: health becomes healthy, the run is recorded, evidence is read, baseline threshold matches seeded history, and identity scenarios render.\n4. **Settings and notifications** — #309000, #309194, #309267, #308593, #309217. Risk: Slack app moved plugins and knowledge purge moved to a background task. Read the Slack status route and its UI state, then preview a knowledge purge in the UI/API and read status. Pass: disconnected/unavailable is reported accurately here, the preview counts known objects, and no purge is started.",
+  "setup": [
+    "Listed 17 `nightshift-e2e/*` remote branches and checked each tip commit date through GitHub. All were dated 2026-12-04, so deleted 0 branches; the protected `-47363594179` suffix was untouched.",
+    "Fetched and detached at `19e4df191aba2691702f82f8499da1cf6fde4f94`. `/tmp/stack-up.sh` started serverless observability Elasticsearch, EIS, Kibana, the ORCA connector, and Nightshift availability without a stack retry. Elasticsearch exposed 163 inference endpoints including `.anthropic-claude-5.5-sonnet-chat_completion`.",
+    "The first local log seed tried to create a `logs-*` index and got HTTP 400 because the serverless template requires a data stream. Indexed the same three synthetic documents into `logs-nightshift.e2e-default` instead; this reached the needed source-validation state immediately.",
+    "A direct basic-auth detection service-account create got HTTP 400 (`Provided credential is not compatible with UIAM`). Used the product’s inspector with mock IdP user 12345/admin to create and bind `nightshift_detection`; setup succeeded in about six seconds.",
+    "An `agent-browser` tab stalled during settings navigation while Kibana `/api/status` answered 200 in 33 ms. Closed that browser session and opened a fresh session, which loaded the settings page. This was a browser session issue, not a Kibana failure."
+  ],
+  "checks": [
+    {
+      "title": "Stack and EIS: Nightshift is available",
+      "status": "pass",
+      "via": [
+        "script",
+        "api",
+        "es"
+      ],
+      "details": "The provided stack script completed every step and `GET /internal/nightshift/investigations/availability` returned `available:true`. Elasticsearch listed 163 inference endpoints and the Claude 5.5 chat completion endpoint used by the run.",
+      "evidence": "STACK READY; inference endpoint count=163; `.anthropic-claude-5.5-sonnet-chat_completion` present."
+    },
+    {
+      "title": "Onboarding and sources: UI advances and suggestions finish",
+      "status": "pass",
+      "via": [
+        "ui",
+        "api"
+      ],
+      "details": "Logged in as mock IdP user 12345 with admin role. Nightshift rendered the onboarding steps; proceeding through Add data and skipping optional connector setup opened Try first investigation and started suggestions. `GET /internal/nightshift/onboarding` later showed `agent_installed:true`, execution `succeeded`, and six suggestions based on ORCA telemetry.",
+      "evidence": "{\"agent_installed\":true,\"execution\":{\"status\":\"succeeded\",\"needs_refresh\":false,\"suggestions\":6}}"
+    },
+    {
+      "title": "Onboarding and sources: TS rejection and FROM validation",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "`POST /internal/nightshift/sources/_validate` accepted a `FROM logs-nightshift.e2e-default` query with `valid:true`, `type:logs`, and `index_exists:true`. A `TS metrics-*` validation returned `valid:false` with the intended guidance; attempting to create that TS source returned HTTP 400 with the same message and stored no source.",
+      "evidence": "TS create HTTP 400: \"Metrics sources can't use TS yet. Use FROM instead.\""
+    },
+    {
+      "title": "Onboarding and sources: source lifecycle and view health",
+      "status": "pass",
+      "via": [
+        "api",
+        "es"
+      ],
+      "details": "Created a source over three synthetic documents in a local log data stream, read it with health `ok`, updated its ES|QL filter to ERROR logs, then deleted it. A subsequent GET returned 404. This exercised the default-space saved object and ES|QL view path.",
+      "evidence": "create id=b6ff6457-3a30-49f1-9d48-9228f9cf802d; health=ok; delete={\"acknowledged\":true}; GET after delete=404"
+    },
+    {
+      "title": "Onboarding and sources: connector assignment marks suggestions stale",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "After suggestions succeeded, removed `orcabench-es` from the investigator agent through the Agent Builder update API. Onboarding changed `needs_refresh` from false to true. Reattached the connector afterward. This verifies the server-side staleness signal; the UI rerun after returning from a detour was not exercised.",
+      "evidence": "connector_ids=[] => needs_refresh=true; connector_ids=[\"orcabench-es\"] restored."
+    },
+    {
+      "title": "Live investigation: manual question completes",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "Started a manual investigation of checkout on 2026-04-22 19:30–21:00 UTC. The API returned an investigation id; Agent Builder completed one round in about 85 seconds, with a nonempty answer and a Nightshift summary. The answer identified 26 failed PlaceOrder attempts, a product catalog flag interval, and later payment errors.",
+      "evidence": "investigation_id=9f25d03b-a7a6-420a-81a9-6b269a0798cb; round.status=completed; response duration=85s."
+    },
+    {
+      "title": "Live investigation: ORCA tool calls return real data",
+      "status": "pass",
+      "via": [
+        "api"
+      ],
+      "details": "Read `GET /api/agent_builder/conversations/<id>` and inspected tool-call steps. Ten calls had `params.connector_id:\"orcabench-es\"`; their results included ES|QL tables from ORCA logs and traces, including checkout failures. The `/_remote/info` call returned the expected privilege 403; subsequent data queries succeeded. The model separated directly observed product lookup failures from a payment flag trigger it called unconfirmed.",
+      "evidence": "ORCA tool calls=10; checkout trace outcomes success=1444, failure=52; answer: 16 catalog-related and 10 payment-related PlaceOrder failures."
+    },
+    {
+      "title": "Live investigation: result renders in Nightshift and chat",
+      "status": "pass",
+      "via": [
+        "ui"
+      ],
+      "details": "The Nightshift list showed the new high-severity investigation. Its flyout rendered summary, impact chart, conclusion, hypothesis tree link, and a proposed action. Open chat displayed the tool-call history and the full evidence-citing agent answer.",
+      "screenshots": [
+        {
+          "file": "shots/01-investigation.png",
+          "caption": "Nightshift investigation flyout with checkout impact chart."
+        },
+        {
+          "file": "shots/02-chat.png",
+          "caption": "Agent Builder chat with the investigation and proposed action."
+        }
+      ]
+    },
+    {
+      "title": "Detection engine: UIAM setup binds the account",
+      "status": "pass",
+      "via": [
+        "ui",
+        "api"
+      ],
+      "details": "The inspector initially said the engine was not set up. Clicking Set up this space as the mock IdP admin created `nightshift_detection` and bound it to the default space. The service-account route then returned the bound id and the inspector reported setup `ok`.",
+      "evidence": "serviceAccountId=Ygv9orSvQGi7zs9Juxh7Cw; setup duration=5863 ms."
+    },
+    {
+      "title": "Detection engine: tick records a healthy run",
+      "status": "pass",
+      "via": [
+        "ui",
+        "api"
+      ],
+      "details": "Clicked Tick in the inspector. The known_failures strategy completed without error and found zero signals, expected because no detection rule was configured for the synthetic log source. The debug runs route recorded an `ok` run and health changed to `healthy` with no reasons.",
+      "evidence": "run 2e32a64b-2377-4ded-8ef9-c8dc2573e5f8: known_failures signals=0, skipped_minutes=0; health=healthy.",
+      "screenshots": [
+        {
+          "file": "shots/03-detection.png",
+          "caption": "Detection inspector after setup and tick, with locally seeded signals visible."
+        }
+      ]
+    },
+    {
+      "title": "Detection engine: synthetic replay compares baseline and identity",
+      "status": "pass",
+      "via": [
+        "api",
+        "es"
+      ],
+      "details": "Against a **local mock seed**, inserted 36 prior latency readings (80–92 ms), one 500 ms breached reading, and separate count readings into `.rule-events`. `POST /internal/nightshift/detection/_judge_case_replay` returned two cases. The latency case read evidence from seeded local logs, classified 500 ms above a 136 ms threshold with 36 samples, and produced eight identity scenarios including continue and new_episode outcomes. The count case reported warming_up because this mock had no evaluated-minute history. All 46 synthetic signal documents and the local log data stream were deleted afterward.",
+      "evidence": "latency baseline={comparison:\"above_normal\",samples:36,median:86,threshold:136}; evidence found=1; identity scenarios=8."
+    },
+    {
+      "title": "Settings and notifications: Slack status reflects unavailable workspace",
+      "status": "pass",
+      "via": [
+        "api",
+        "ui"
+      ],
+      "details": "`GET /internal/elastic_apps/slack/status` returned `available:false,status:not_connected`. General settings loaded and did not offer a Slack channel section, consistent with that state. No Slack connector or workspace exists here, so delivery and thread behavior remain uncovered.",
+      "evidence": "{\"available\":false,\"status\":\"not_connected\"}"
+    },
+    {
+      "title": "Settings and notifications: knowledge purge preview counts objects",
+      "status": "pass",
+      "via": [
+        "ui",
+        "api"
+      ],
+      "details": "Enabled Nightshift developer mode and clicked Preview impact with its default prior-day cutoff. The UI listed two Semantic Memory pages, seven Wiki pages, two decision-tree documents, and two investigations. A separate API preview since midnight counted the objects written in that narrower window, including this investigation. The status route returned the expected 404 because no purge was started.",
+      "screenshots": [
+        {
+          "file": "shots/04-knowledge-preview.png",
+          "caption": "Read-only knowledge purge impact preview in Nightshift settings."
+        }
+      ],
+      "evidence": "UI preview: memory=2, wiki=7, decision tree=2, investigations=2; no purge started."
+    }
+  ],
+  "findings": [
+    {
+      "kind": "positive",
+      "title": "Real ORCA investigation produced a grounded answer",
+      "area": "investigations",
+      "details": "The live Claude 5.5 run used ten `orcabench-es` calls with returned log and trace tables, then cited concrete failure counts and times in the answer. It marked the payment flag value unconfirmed rather than presenting it as observed. The answer rendered in Nightshift and Agent Builder chat.",
+      "suspectedPrs": [
+        305440,
+        308598,
+        309126,
+        309150,
+        307656
+      ]
+    },
+    {
+      "kind": "note",
+      "title": "Browser session stalled during navigation",
+      "area": "test environment",
+      "details": "One long-lived `agent-browser` tab left settings navigation pending while `/api/status` returned HTTP 200 in 33 ms. Closing it and opening a fresh session restored the UI; no Kibana route failure was observed."
+    }
+  ],
+  "environmentChanges": [
+    "Nightshift onboarding remains enabled in the default space; its suggestion workflow and the completed checkout investigation remain stored, along with learned memory/wiki content from those runs.",
+    "The default space remains bound to the newly created `nightshift_detection` UIAM service account; developer mode was enabled in the mock admin browser session. The temporary source, three synthetic log documents/data stream, and 46 synthetic detection signals were removed.",
+    "The stack script wrote the local Nightshift config block to `config/kibana.dev.yml` and left Elasticsearch/Kibana background processes running in this River sandbox; no config file is in the report commit."
+  ],
+  "notCovered": [
+    "Slack install approval, channel bindings, delivery, and one-message-per-alert thread behavior (#309000, #309194, #309267, #308593): no Slack connector/workspace is configured and slack.com is blocked. The status route and hidden UI state were checked.",
+    "Actual managed detection rule reads across spaces, per-space rate cap, refused-tick accounting, and persisted event continuation (#309084, #309052, #309053, #309231): the local run had no rule or real alert signals. The tick and mock replay covered only their routes and synthetic comparison/identity path (#309186).",
+    "Source-cleanup conflict with an already-running Task Manager task (#309302): ordinary source deletion succeeded, but no concurrent cleanup task was induced.",
+    "Executing the irreversible knowledge purge (#309217): only its read-only preview and status were checked while the space held a real investigation and learned content.",
+    "Connector outbound-disabled, HTTP redirect, and spec-version-pin variants (#308598, #309159, #309150): the enabled ORCA `.elasticsearch` connector worked, but those alternative configurations were not present.",
+    "Agent Builder thread creation and saved-memory/KI recall variants (#308969, #309126, #309257, #309252, #309191): the existing investigation conversation and chat rendered; no thread or recall action was requested.",
+    "Nightshift judge/rubric eval changes (#308712, #308401, #309093): these are eval-only paths, and the remote evals dataset is unavailable here. The live investigation was judged manually from its tool calls and answer.",
+    "Significant-events inference backoff under a source-write lease (#301295), Alerting v2 Diagnose handoff (#308916), SML crawler cleanup (#308580), OOB connector catalog sync (#308539), connector workflow actions (#308899), and the workflow schema validator change (#309209) did not occur in the selected user flows.",
+    "Object-level saved-object policies and cross-space authorization (#306746, #307688) were not exercised; the source lifecycle verified only the default-space path.",
+    "Other merged PRs triaged as outside the Nightshift user and dependency paths, with no targeted check: #297585, #298255, #299556, #301924, #303668, #303768, #303953, #305965, #306229, #306779, #306783, #307379, #307404, #307488, #307671, #307698, #307842, #307966, #308043, #308077, #308104, #308308, #308405, #308415, #308444, #308525, #308547, #308696, #308698, #308731, #308750, #308881, #308910, #308915, #308940, #308944, #308957, #308960, #308986, #309021, #309023, #309066, #309070, #309087, #309120, #309124, #309146, #309153, #309157, #309178, #309182, #309192, #309203, #309212, #309244, #309246, #309256, #309265, #309283, #309290, #309303, #309324, #309343, #309345, #309358, #309359, #309373, #309396, #309415, #309434, #309438."
+  ],
+  "smoke": false
+}
