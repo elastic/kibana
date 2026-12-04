@@ -563,6 +563,13 @@ tags:
       Enables you to synchronize machine learning saved objects.
     name: ml
     x-displayName: Machine learning
+  - name: model management
+    description: |
+      Use the model management APIs to choose which inference endpoints each AI feature uses in a space, including per-endpoint parameters such as reasoning effort.
+    externalDocs:
+      description: Manage access to AI features
+      url: https://www.elastic.co/docs/explore-analyze/ai-features/manage-access-to-ai-assistant
+    x-displayName: Model management
   - description: Interact with the Observability AI Assistant resources.
     externalDocs:
       description: Observability AI Assistant
@@ -42399,7 +42406,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Create a new agent policy.<br/><br/>[Required authorization] Route required privileges: fleet-agent-policies-all.
+        Create a new agent policy. Requests that include `outputs`, `fleet`, or `agent.download` overrides also require the Fleet **Settings: All** privilege.<br/><br/>[Required authorization] Route required privileges: fleet-agent-policies-all. Extended privileges (optional, expand functionality when granted): fleet-settings-all.
       operationId: post-fleet-agent-policies
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -42716,7 +42723,7 @@ paths:
 
         Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
 
-        Update an agent policy by ID.<br/><br/>[Required authorization] Route required privileges: fleet-agent-policies-all.
+        Update an agent policy by ID. Requests that include `outputs`, `fleet`, or `agent.download` overrides also require the Fleet **Settings: All** privilege, even if the values are unchanged.<br/><br/>[Required authorization] Route required privileges: fleet-agent-policies-all. Extended privileges (optional, expand functionality when granted): fleet-settings-all.
       operationId: put-fleet-agent-policies-agentpolicyid
       parameters:
         - description: A required header to protect against CSRF attacks
@@ -69568,6 +69575,562 @@ paths:
       x-metaTags:
         - content: Kibana, Elastic Cloud Serverless
           name: product_name
+  /api/model_management/feature_settings:
+    get:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb get">get</span>&nbsp;<span class="operation-path">/s/{space_id}/api/model_management/feature_settings</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Returns the models assigned to each AI feature in the current space. When nothing is saved, features is an empty list.<br/><br/>[Required authorization] Route required privileges: read_searchInferenceEndpoints.
+      operationId: get-model-management-feature-settings
+      parameters: []
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                emptyFeatureSettings:
+                  summary: Nothing saved
+                  value:
+                    features: []
+                featureSettings:
+                  summary: Feature settings for the current space
+                  value:
+                    features:
+                      - endpoints:
+                          - id: .anthropic-claude-4.6-sonnet-chat_completion
+                            parameters:
+                              reasoning:
+                                effort: low
+                        feature_id: agent_builder
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  features:
+                    description: The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and returns to normal model selection. To learn how Kibana chooses models, refer to [Manage access to AI features](https://www.elastic.co/docs/explore-analyze/ai-features/manage-access-to-ai-assistant).
+                    items:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        endpoints:
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                          items:
+                            additionalProperties: false
+                            type: object
+                            properties:
+                              id:
+                                description: The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.
+                                maxLength: 256
+                                minLength: 1
+                                type: string
+                              parameters:
+                                additionalProperties: false
+                                description: Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.
+                                type: object
+                                properties:
+                                  reasoning:
+                                    additionalProperties: false
+                                    description: Reasoning options for models that support reasoning.
+                                    type: object
+                                    properties:
+                                      effort:
+                                        description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.
+                                        enum:
+                                          - none
+                                          - minimal
+                                          - low
+                                          - medium
+                                          - high
+                                          - xhigh
+                                        type: string
+                            required:
+                              - id
+                          maxItems: 30
+                          minItems: 0
+                          type: array
+                        feature_id:
+                          description: The AI feature ID, for example `agent_builder`. Must be a registered feature or one already in the saved settings. Up to 256 characters.
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                      required:
+                        - feature_id
+                        - endpoints
+                    maxItems: 30
+                    type: array
+                required:
+                  - features
+          description: The saved feature settings for the current space.
+      summary: Get feature settings
+      tags:
+        - model management
+      x-codeSamples:
+        - lang: curl
+          source: |
+            curl \
+              -X GET "${KIBANA_URL}/api/model_management/feature_settings" \
+              -H "Authorization: ApiKey ${API_KEY}"
+        - lang: Console
+          source: |
+            GET kbn://api/model_management/feature_settings
+      x-state: Technical Preview
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
+    put:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb put">put</span>&nbsp;<span class="operation-path">/s/{space_id}/api/model_management/feature_settings</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Replaces the model assignments for every AI feature in the current space. Send the document returned by Get feature settings to round-trip parameters, including reasoning effort. Endpoint IDs are not checked for existence; a reasoning effort is checked only against endpoints that exist.<br/><br/>[Required authorization] Route required privileges: manage_searchInferenceEndpoints.
+      operationId: put-model-management-feature-settings
+      parameters:
+        - description: A required header to protect against CSRF attacks
+          in: header
+          name: kbn-xsrf
+          required: true
+          schema:
+            example: 'true'
+            type: string
+      requestBody:
+        content:
+          application/json:
+            examples:
+              replaceFeatureSettings:
+                summary: Replace every feature
+                value:
+                  features:
+                    - endpoints:
+                        - id: .anthropic-claude-4.6-sonnet-chat_completion
+                          parameters:
+                            reasoning:
+                              effort: low
+                      feature_id: agent_builder
+            schema:
+              additionalProperties: false
+              type: object
+              properties:
+                features:
+                  description: The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and returns to normal model selection. To learn how Kibana chooses models, refer to [Manage access to AI features](https://www.elastic.co/docs/explore-analyze/ai-features/manage-access-to-ai-assistant).
+                  items:
+                    additionalProperties: false
+                    type: object
+                    properties:
+                      endpoints:
+                        description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                        items:
+                          additionalProperties: false
+                          type: object
+                          properties:
+                            id:
+                              description: The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.
+                              maxLength: 256
+                              minLength: 1
+                              type: string
+                            parameters:
+                              additionalProperties: false
+                              description: Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.
+                              type: object
+                              properties:
+                                reasoning:
+                                  additionalProperties: false
+                                  description: Reasoning options for models that support reasoning.
+                                  type: object
+                                  properties:
+                                    effort:
+                                      description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.
+                                      enum:
+                                        - none
+                                        - minimal
+                                        - low
+                                        - medium
+                                        - high
+                                        - xhigh
+                                      type: string
+                          required:
+                            - id
+                        maxItems: 30
+                        minItems: 0
+                        type: array
+                      feature_id:
+                        description: The AI feature ID, for example `agent_builder`. Must be a registered feature or one already in the saved settings. Up to 256 characters.
+                        maxLength: 256
+                        minLength: 1
+                        type: string
+                    required:
+                      - feature_id
+                      - endpoints
+                  maxItems: 30
+                  type: array
+              required:
+                - features
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                savedFeatureSettings:
+                  summary: Saved feature settings
+                  value:
+                    features:
+                      - endpoints:
+                          - id: .anthropic-claude-4.6-sonnet-chat_completion
+                            parameters:
+                              reasoning:
+                                effort: low
+                        feature_id: agent_builder
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  features:
+                    description: The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and returns to normal model selection. To learn how Kibana chooses models, refer to [Manage access to AI features](https://www.elastic.co/docs/explore-analyze/ai-features/manage-access-to-ai-assistant).
+                    items:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        endpoints:
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                          items:
+                            additionalProperties: false
+                            type: object
+                            properties:
+                              id:
+                                description: The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.
+                                maxLength: 256
+                                minLength: 1
+                                type: string
+                              parameters:
+                                additionalProperties: false
+                                description: Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.
+                                type: object
+                                properties:
+                                  reasoning:
+                                    additionalProperties: false
+                                    description: Reasoning options for models that support reasoning.
+                                    type: object
+                                    properties:
+                                      effort:
+                                        description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.
+                                        enum:
+                                          - none
+                                          - minimal
+                                          - low
+                                          - medium
+                                          - high
+                                          - xhigh
+                                        type: string
+                            required:
+                              - id
+                          maxItems: 30
+                          minItems: 0
+                          type: array
+                        feature_id:
+                          description: The AI feature ID, for example `agent_builder`. Must be a registered feature or one already in the saved settings. Up to 256 characters.
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                      required:
+                        - feature_id
+                        - endpoints
+                    maxItems: 30
+                    type: array
+                required:
+                  - features
+          description: The feature settings that were saved.
+        '400':
+          content:
+            application/json:
+              examples:
+                unknownFeatureId:
+                  summary: Unknown feature id
+                  value:
+                    attributes:
+                      errors:
+                        - 'Unknown feature_id values: not_a_feature'
+                    error: Bad Request
+                    message: Invalid inference settings
+                    statusCode: 400
+          description: The request has an unknown feature_id, the same feature or model listed twice, or a reasoning effort the model does not support.
+        '409':
+          content:
+            application/json:
+              examples:
+                conflict:
+                  summary: Settings changed by another request
+                  value:
+                    error: Conflict
+                    message: Saved object [inference-settings/default] conflict
+                    statusCode: 409
+          description: The feature settings changed after this request read them. Get the feature settings again and retry.
+      summary: Replace feature settings
+      tags:
+        - model management
+      x-codeSamples:
+        - lang: curl
+          source: |
+            curl \
+              -X PUT "${KIBANA_URL}/api/model_management/feature_settings" \
+              -H "Authorization: ApiKey ${API_KEY}" \
+              -H "kbn-xsrf: true" \
+              -H "Content-Type: application/json" \
+              -d '{
+                "features": [
+                  {
+                    "feature_id": "agent_builder",
+                    "endpoints": [
+                      {
+                        "id": ".anthropic-claude-4.6-sonnet-chat_completion",
+                        "parameters": { "reasoning": { "effort": "low" } }
+                      }
+                    ]
+                  }
+                ]
+              }'
+        - lang: Console
+          source: |
+            PUT kbn://api/model_management/feature_settings
+            {
+              "features": [
+                {
+                  "feature_id": "agent_builder",
+                  "endpoints": [
+                    {
+                      "id": ".anthropic-claude-4.6-sonnet-chat_completion",
+                      "parameters": { "reasoning": { "effort": "low" } }
+                    }
+                  ]
+                }
+              ]
+            }
+      x-state: Technical Preview
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
+  /api/model_management/feature_settings/{feature_id}:
+    put:
+      description: |-
+        **Spaces method and path for this operation:**
+
+        <div><span class="operation-verb put">put</span>&nbsp;<span class="operation-path">/s/{space_id}/api/model_management/feature_settings/{feature_id}</span></div>
+
+        Refer to [Spaces](https://www.elastic.co/docs/deploy-manage/manage-spaces) for more information.
+
+        Replaces the models assigned to one AI feature in the current space and leaves the other features unchanged. Endpoint IDs are not checked for existence; a reasoning effort is checked only against endpoints that exist. The response is the full feature settings document.<br/><br/>[Required authorization] Route required privileges: manage_searchInferenceEndpoints.
+      operationId: put-model-management-feature-settings-feature-id
+      parameters:
+        - description: A required header to protect against CSRF attacks
+          in: header
+          name: kbn-xsrf
+          required: true
+          schema:
+            example: 'true'
+            type: string
+        - description: The AI feature to update, for example `agent_builder`. Must be a registered feature or one already in the saved settings.
+          in: path
+          name: feature_id
+          required: true
+          schema:
+            maxLength: 256
+            minLength: 1
+            type: string
+      requestBody:
+        content:
+          application/json:
+            examples:
+              updateOneFeature:
+                summary: Replace one feature's models
+                value:
+                  endpoints:
+                    - id: .anthropic-claude-4.6-sonnet-chat_completion
+                      parameters:
+                        reasoning:
+                          effort: high
+            schema:
+              additionalProperties: false
+              type: object
+              properties:
+                endpoints:
+                  description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                  items:
+                    additionalProperties: false
+                    type: object
+                    properties:
+                      id:
+                        description: The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.
+                        maxLength: 256
+                        minLength: 1
+                        type: string
+                      parameters:
+                        additionalProperties: false
+                        description: Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.
+                        type: object
+                        properties:
+                          reasoning:
+                            additionalProperties: false
+                            description: Reasoning options for models that support reasoning.
+                            type: object
+                            properties:
+                              effort:
+                                description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.
+                                enum:
+                                  - none
+                                  - minimal
+                                  - low
+                                  - medium
+                                  - high
+                                  - xhigh
+                                type: string
+                    required:
+                      - id
+                  maxItems: 30
+                  minItems: 0
+                  type: array
+              required:
+                - endpoints
+      responses:
+        '200':
+          content:
+            application/json:
+              examples:
+                featureSettingsAfterUpdate:
+                  summary: All feature settings after the update
+                  value:
+                    features:
+                      - endpoints:
+                          - id: .anthropic-claude-4.6-sonnet-chat_completion
+                            parameters:
+                              reasoning:
+                                effort: high
+                        feature_id: agent_builder
+                      - endpoints:
+                          - id: .eis-claude-3.7-sonnet
+                        feature_id: attack_discovery
+              schema:
+                additionalProperties: false
+                type: object
+                properties:
+                  features:
+                    description: The model assignments for each AI feature, up to 30 features. Each feature can appear once. A feature left out of a full replacement loses its saved assignment and returns to normal model selection. To learn how Kibana chooses models, refer to [Manage access to AI features](https://www.elastic.co/docs/explore-analyze/ai-features/manage-access-to-ai-assistant).
+                    items:
+                      additionalProperties: false
+                      type: object
+                      properties:
+                        endpoints:
+                          description: The inference endpoints the feature uses, in order of preference. The first endpoint that can be resolved is used by default; IDs that do not resolve are skipped. Up to 30 endpoints. An empty list saves an explicit choice of no endpoints.
+                          items:
+                            additionalProperties: false
+                            type: object
+                            properties:
+                              id:
+                                description: The inference endpoint ID, for example `.anthropic-claude-4.6-sonnet-chat_completion`. Up to 256 characters.
+                                maxLength: 256
+                                minLength: 1
+                                type: string
+                              parameters:
+                                additionalProperties: false
+                                description: Optional parameters for this endpoint. Saved endpoints do not inherit parameters from the feature’s recommended endpoints.
+                                type: object
+                                properties:
+                                  reasoning:
+                                    additionalProperties: false
+                                    description: Reasoning options for models that support reasoning.
+                                    type: object
+                                    properties:
+                                      effort:
+                                        description: How much reasoning the model does before it answers, from `none` (no reasoning) to `xhigh` (the most). Higher levels can give better answers but are slower and use more tokens. Supported levels depend on the model. When the endpoint lists the levels it supports, any other level is rejected with a 400 error; otherwise the level is saved without a check, so a successful save does not confirm that the model supports it. When omitted, no effort is saved for the endpoint.
+                                        enum:
+                                          - none
+                                          - minimal
+                                          - low
+                                          - medium
+                                          - high
+                                          - xhigh
+                                        type: string
+                            required:
+                              - id
+                          maxItems: 30
+                          minItems: 0
+                          type: array
+                        feature_id:
+                          description: The AI feature ID, for example `agent_builder`. Must be a registered feature or one already in the saved settings. Up to 256 characters.
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                      required:
+                        - feature_id
+                        - endpoints
+                    maxItems: 30
+                    type: array
+                required:
+                  - features
+          description: The feature settings for the current space after the update.
+        '400':
+          content:
+            application/json:
+              examples:
+                unknownFeatureId:
+                  summary: Unknown feature id
+                  value:
+                    attributes:
+                      errors:
+                        - 'Unknown feature_id values: not_a_feature'
+                    error: Bad Request
+                    message: Invalid inference settings
+                    statusCode: 400
+          description: The feature_id is unknown, a model is listed twice, or a reasoning effort is not supported by the model.
+        '409':
+          content:
+            application/json:
+              examples:
+                conflict:
+                  summary: Settings changed by another request
+                  value:
+                    error: Conflict
+                    message: Saved object [inference-settings/default] conflict
+                    statusCode: 409
+          description: The feature settings changed after this request read them. Retry the request.
+      summary: Update one feature setting
+      tags:
+        - model management
+      x-codeSamples:
+        - lang: curl
+          source: |
+            curl \
+              -X PUT "${KIBANA_URL}/api/model_management/feature_settings/{feature_id}" \
+              -H "Authorization: ApiKey ${API_KEY}" \
+              -H "kbn-xsrf: true" \
+              -H "Content-Type: application/json" \
+              -d '{
+                "endpoints": [
+                  {
+                    "id": ".anthropic-claude-4.6-sonnet-chat_completion",
+                    "parameters": { "reasoning": { "effort": "high" } }
+                  }
+                ]
+              }'
+        - lang: Console
+          source: |
+            PUT kbn://api/model_management/feature_settings/{feature_id}
+            {
+              "endpoints": [
+                {
+                  "id": ".anthropic-claude-4.6-sonnet-chat_completion",
+                  "parameters": { "reasoning": { "effort": "high" } }
+                }
+              ]
+            }
+      x-state: Technical Preview
+      x-metaTags:
+        - content: Kibana, Elastic Cloud Serverless
+          name: product_name
   /api/note:
     delete:
       description: |
@@ -74698,6 +75261,7 @@ paths:
           required: false
           schema:
             description: A base64-encoded cursor for pagination. Use the value from the previous response to fetch the next page.
+            maxLength: 4096
             type: string
         - description: A search string to filter history entries by pack name, query text, or query ID.
           in: query
@@ -74705,6 +75269,7 @@ paths:
           required: false
           schema:
             description: A search string to filter history entries by pack name, query text, or query ID.
+            maxLength: 65536
             type: string
         - description: Comma-separated list of user IDs to filter live query history.
           in: query
@@ -74713,6 +75278,16 @@ paths:
           schema:
             description: Comma-separated list of user IDs to filter live query history.
             example: elastic,admin
+            maxLength: 65536
+            type: string
+        - description: A JSON-encoded array of tags to filter live query history. A comma-separated list is also accepted when the value is not valid JSON. Scheduled query runs have no tags, so they are left out when this filter is set.
+          in: query
+          name: tags
+          required: false
+          schema:
+            description: A JSON-encoded array of tags to filter live query history.
+            example: '["incident-42","prod"]'
+            maxLength: 65536
             type: string
         - description: Comma-separated list of source types to include. Valid values are `live`, `rule`, `scheduled`, and `workflow`.
           in: query
@@ -74721,6 +75296,7 @@ paths:
           schema:
             description: Comma-separated list of source types to include. Valid values are `live`, `rule`, `scheduled`, and `workflow`.
             example: live,scheduled
+            maxLength: 64
             type: string
         - description: The start of the time range filter (ISO 8601).
           in: query
@@ -74729,6 +75305,7 @@ paths:
           schema:
             description: The start of the time range filter (ISO 8601).
             example: '2024-01-01T00:00:00Z'
+            maxLength: 64
             type: string
         - description: The end of the time range filter (ISO 8601).
           in: query
@@ -74737,6 +75314,7 @@ paths:
           schema:
             description: The end of the time range filter (ISO 8601).
             example: '2024-12-31T23:59:59Z'
+            maxLength: 64
             type: string
       responses:
         '200':
@@ -75136,6 +75714,7 @@ paths:
           schema:
             description: The ID of the live query.
             example: 3c42c847-eb30-4452-80e0-728584042334
+            maxLength: 1024
             type: string
         - description: The query action ID whose results are exported. Filters the export to rows for this specific per-agent action.
           in: path
@@ -75144,6 +75723,7 @@ paths:
           schema:
             description: The ID of the query action.
             example: 609c4c66-ba3d-43fa-afdd-53e244577aa0
+            maxLength: 1024
             type: string
         - description: The output format of the exported file.
           in: query
@@ -75989,6 +76569,7 @@ paths:
           schema:
             description: The schedule ID of the scheduled query.
             example: pack_my_pack_uptime
+            maxLength: 1024
             type: string
         - description: The execution count for this scheduled query run.
           in: path
@@ -76003,7 +76584,11 @@ paths:
           name: kuery
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_KueryOrUndefined'
+            description: The kuery to filter the results by.
+            example: 'agent.id: 16d7caf5-efd2-4212-9b62-73dafc91fa13'
+            maxLength: 65536
+            nullable: true
+            type: string
         - description: The page number to return. The default is 1.
           in: query
           name: page
@@ -76021,7 +76606,12 @@ paths:
           name: sort
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_SortOrUndefined'
+            default: createdAt
+            description: The field that is used to sort the results.
+            example: agent.name
+            maxLength: 256
+            nullable: true
+            type: string
         - description: Specifies the sort order.
           in: query
           name: sortOrder
@@ -76089,6 +76679,7 @@ paths:
           schema:
             description: The schedule ID of the scheduled query.
             example: 90f342ee-9c05-4844-849b-173993234f22
+            maxLength: 1024
             type: string
         - description: The execution counter for the scheduled query run whose results are exported. Must be a non-negative integer.
           in: path
@@ -76221,6 +76812,7 @@ paths:
           schema:
             description: The schedule ID of the scheduled query.
             example: pack_my_pack_uptime
+            maxLength: 1024
             type: string
         - description: The execution count for this scheduled query run.
           in: path
@@ -76235,7 +76827,20 @@ paths:
           name: kuery
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_KueryOrUndefined'
+            description: The kuery to filter the results by.
+            example: 'agent.id: 16d7caf5-efd2-4212-9b62-73dafc91fa13'
+            maxLength: 65536
+            nullable: true
+            type: string
+        - description: A JSON-encoded array of Kibana filters, such as the search bar filter pills, to apply to the results. A value that is not valid JSON or not a filters array returns a 400 error.
+          in: query
+          name: esFilters
+          required: false
+          schema:
+            description: A JSON-encoded array of Kibana filters to apply to the results.
+            example: '[{"meta":{"key":"agent.name","type":"phrase","params":{"query":"prod-host-1"}},"query":{"match_phrase":{"agent.name":"prod-host-1"}}}]'
+            maxLength: 65536
+            type: string
         - description: The page number to return. The default is 1.
           in: query
           name: page
@@ -76253,7 +76858,12 @@ paths:
           name: sort
           required: false
           schema:
-            $ref: '#/components/schemas/Security_Osquery_API_SortOrUndefined'
+            default: createdAt
+            description: The field that is used to sort the results.
+            example: agent.name
+            maxLength: 256
+            nullable: true
+            type: string
         - description: Specifies the sort order.
           in: query
           name: sortOrder
@@ -76267,6 +76877,7 @@ paths:
           schema:
             description: The start date filter (ISO 8601) to narrow down results.
             example: '2024-01-01T00:00:00Z'
+            maxLength: 64
             type: string
       responses:
         '200':
@@ -89017,6 +89628,10 @@ paths:
                         timestampField: '@timestamp'
                         type: service
                     excludedUserNames: []
+                    historySnapshot:
+                      frequency: 24h
+                      retentionDays: 60
+                      status: started
                     status: running
           description: Indicates a successful response.
       summary: Get Entity Store status
@@ -163897,6 +164512,29 @@ components:
                             required:
                               - id
                               - isSecretRef
+                          - additionalProperties: false
+                            type: object
+                            properties:
+                              ids:
+                                description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                                items:
+                                  maxLength: 255
+                                  type: string
+                                maxItems: 500
+                                type: array
+                                x-state: Generally available
+                              isSecretRef:
+                                description: Indicates that this object is a reference to stored Fleet secrets.
+                                type: boolean
+                                x-state: Generally available
+                              yaml:
+                                description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                                maxLength: 262144
+                                type: string
+                                x-state: Generally available
+                            required:
+                              - ids
+                              - isSecretRef
                         default: null
                         nullable: true
                       description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -163927,6 +164565,29 @@ components:
                           type: boolean
                       required:
                         - id
+                        - isSecretRef
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        ids:
+                          description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                          items:
+                            maxLength: 255
+                            type: string
+                          maxItems: 500
+                          type: array
+                          x-state: Generally available
+                        isSecretRef:
+                          description: Indicates that this object is a reference to stored Fleet secrets.
+                          type: boolean
+                          x-state: Generally available
+                        yaml:
+                          description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                          maxLength: 262144
+                          type: string
+                          x-state: Generally available
+                      required:
+                        - ids
                         - isSecretRef
                   default: null
                   nullable: true
@@ -163978,6 +164639,29 @@ components:
                     type: boolean
                 required:
                   - id
+                  - isSecretRef
+              - additionalProperties: false
+                type: object
+                properties:
+                  ids:
+                    description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                    items:
+                      maxLength: 255
+                      type: string
+                    maxItems: 500
+                    type: array
+                    x-state: Generally available
+                  isSecretRef:
+                    description: Indicates that this object is a reference to stored Fleet secrets.
+                    type: boolean
+                    x-state: Generally available
+                  yaml:
+                    description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                    maxLength: 262144
+                    type: string
+                    x-state: Generally available
+                required:
+                  - ids
                   - isSecretRef
             default: null
             nullable: true
@@ -165563,6 +166247,29 @@ components:
                                 required:
                                   - id
                                   - isSecretRef
+                              - additionalProperties: false
+                                type: object
+                                properties:
+                                  ids:
+                                    description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                                    items:
+                                      maxLength: 255
+                                      type: string
+                                    maxItems: 500
+                                    type: array
+                                    x-state: Generally available
+                                  isSecretRef:
+                                    description: Indicates that this object is a reference to stored Fleet secrets.
+                                    type: boolean
+                                    x-state: Generally available
+                                  yaml:
+                                    description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                                    maxLength: 262144
+                                    type: string
+                                    x-state: Generally available
+                                required:
+                                  - ids
+                                  - isSecretRef
                             default: null
                             nullable: true
                           description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -165593,6 +166300,29 @@ components:
                               type: boolean
                           required:
                             - id
+                            - isSecretRef
+                        - additionalProperties: false
+                          type: object
+                          properties:
+                            ids:
+                              description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                              items:
+                                maxLength: 255
+                                type: string
+                              maxItems: 500
+                              type: array
+                              x-state: Generally available
+                            isSecretRef:
+                              description: Indicates that this object is a reference to stored Fleet secrets.
+                              type: boolean
+                              x-state: Generally available
+                            yaml:
+                              description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                              maxLength: 262144
+                              type: string
+                              x-state: Generally available
+                          required:
+                            - ids
                             - isSecretRef
                       default: null
                       nullable: true
@@ -165720,6 +166450,29 @@ components:
                         type: boolean
                     required:
                       - id
+                      - isSecretRef
+                  - additionalProperties: false
+                    type: object
+                    properties:
+                      ids:
+                        description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                        items:
+                          maxLength: 255
+                          type: string
+                        maxItems: 500
+                        type: array
+                        x-state: Generally available
+                      isSecretRef:
+                        description: Indicates that this object is a reference to stored Fleet secrets.
+                        type: boolean
+                        x-state: Generally available
+                      yaml:
+                        description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                        maxLength: 262144
+                        type: string
+                        x-state: Generally available
+                    required:
+                      - ids
                       - isSecretRef
                 default: null
                 nullable: true
@@ -175788,6 +176541,29 @@ components:
                             required:
                               - id
                               - isSecretRef
+                          - additionalProperties: false
+                            type: object
+                            properties:
+                              ids:
+                                description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                                items:
+                                  maxLength: 255
+                                  type: string
+                                maxItems: 500
+                                type: array
+                                x-state: Generally available
+                              isSecretRef:
+                                description: Indicates that this object is a reference to stored Fleet secrets.
+                                type: boolean
+                                x-state: Generally available
+                              yaml:
+                                description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                                maxLength: 262144
+                                type: string
+                                x-state: Generally available
+                            required:
+                              - ids
+                              - isSecretRef
                         default: null
                         nullable: true
                       description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -175818,6 +176594,29 @@ components:
                           type: boolean
                       required:
                         - id
+                        - isSecretRef
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        ids:
+                          description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                          items:
+                            maxLength: 255
+                            type: string
+                          maxItems: 500
+                          type: array
+                          x-state: Generally available
+                        isSecretRef:
+                          description: Indicates that this object is a reference to stored Fleet secrets.
+                          type: boolean
+                          x-state: Generally available
+                        yaml:
+                          description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                          maxLength: 262144
+                          type: string
+                          x-state: Generally available
+                      required:
+                        - ids
                         - isSecretRef
                   default: null
                   nullable: true
@@ -175878,6 +176677,29 @@ components:
                     type: boolean
                 required:
                   - id
+                  - isSecretRef
+              - additionalProperties: false
+                type: object
+                properties:
+                  ids:
+                    description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                    items:
+                      maxLength: 255
+                      type: string
+                    maxItems: 500
+                    type: array
+                    x-state: Generally available
+                  isSecretRef:
+                    description: Indicates that this object is a reference to stored Fleet secrets.
+                    type: boolean
+                    x-state: Generally available
+                  yaml:
+                    description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                    maxLength: 262144
+                    type: string
+                    x-state: Generally available
+                required:
+                  - ids
                   - isSecretRef
             default: null
             nullable: true
@@ -178854,7 +179676,7 @@ components:
         overrides:
           additionalProperties:
             nullable: true
-          description: Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. The override option should be used only in unusual circumstances and not as a routine procedure.
+          description: 'Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. Including `outputs`, `fleet`, or `agent.download` overrides also requires the Fleet **Settings: All** privilege. The override option should be used only in unusual circumstances and not as a routine procedure.'
           nullable: true
           type: object
         package_agent_version_conditions:
@@ -182836,7 +183658,7 @@ components:
           additionalProperties:
             items:
               $ref: '#/components/schemas/Kibana_HTTP_APIs_package_info_kibana_asset_reference'
-            maxItems: 100
+            maxItems: 10000
             type: array
           type: object
         created_at:
@@ -183629,6 +184451,29 @@ components:
                                 required:
                                   - id
                                   - isSecretRef
+                              - additionalProperties: false
+                                type: object
+                                properties:
+                                  ids:
+                                    description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                                    items:
+                                      maxLength: 255
+                                      type: string
+                                    maxItems: 500
+                                    type: array
+                                    x-state: Generally available
+                                  isSecretRef:
+                                    description: Indicates that this object is a reference to stored Fleet secrets.
+                                    type: boolean
+                                    x-state: Generally available
+                                  yaml:
+                                    description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                                    maxLength: 262144
+                                    type: string
+                                    x-state: Generally available
+                                required:
+                                  - ids
+                                  - isSecretRef
                             default: null
                             nullable: true
                           description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -183659,6 +184504,29 @@ components:
                               type: boolean
                           required:
                             - id
+                            - isSecretRef
+                        - additionalProperties: false
+                          type: object
+                          properties:
+                            ids:
+                              description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                              items:
+                                maxLength: 255
+                                type: string
+                              maxItems: 500
+                              type: array
+                              x-state: Generally available
+                            isSecretRef:
+                              description: Indicates that this object is a reference to stored Fleet secrets.
+                              type: boolean
+                              x-state: Generally available
+                            yaml:
+                              description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                              maxLength: 262144
+                              type: string
+                              x-state: Generally available
+                          required:
+                            - ids
                             - isSecretRef
                       default: null
                       nullable: true
@@ -183786,6 +184654,29 @@ components:
                         type: boolean
                     required:
                       - id
+                      - isSecretRef
+                  - additionalProperties: false
+                    type: object
+                    properties:
+                      ids:
+                        description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                        items:
+                          maxLength: 255
+                          type: string
+                        maxItems: 500
+                        type: array
+                        x-state: Generally available
+                      isSecretRef:
+                        description: Indicates that this object is a reference to stored Fleet secrets.
+                        type: boolean
+                        x-state: Generally available
+                      yaml:
+                        description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                        maxLength: 262144
+                        type: string
+                        x-state: Generally available
+                    required:
+                      - ids
                       - isSecretRef
                 default: null
                 nullable: true
@@ -184350,6 +185241,7 @@ components:
                     - read
                     - decrypt
                     - execute
+                    - configuration
                     - unknown
                     - license
                     - timeout
@@ -184450,6 +185342,7 @@ components:
                 - read
                 - decrypt
                 - execute
+                - configuration
                 - unknown
                 - license
                 - timeout
@@ -185226,6 +186119,29 @@ components:
                             required:
                               - id
                               - isSecretRef
+                          - additionalProperties: false
+                            type: object
+                            properties:
+                              ids:
+                                description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                                items:
+                                  maxLength: 255
+                                  type: string
+                                maxItems: 500
+                                type: array
+                                x-state: Generally available
+                              isSecretRef:
+                                description: Indicates that this object is a reference to stored Fleet secrets.
+                                type: boolean
+                                x-state: Generally available
+                              yaml:
+                                description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                                maxLength: 262144
+                                type: string
+                                x-state: Generally available
+                            required:
+                              - ids
+                              - isSecretRef
                         default: null
                         nullable: true
                       description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -185256,6 +186172,29 @@ components:
                           type: boolean
                       required:
                         - id
+                        - isSecretRef
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        ids:
+                          description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                          items:
+                            maxLength: 255
+                            type: string
+                          maxItems: 500
+                          type: array
+                          x-state: Generally available
+                        isSecretRef:
+                          description: Indicates that this object is a reference to stored Fleet secrets.
+                          type: boolean
+                          x-state: Generally available
+                        yaml:
+                          description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                          maxLength: 262144
+                          type: string
+                          x-state: Generally available
+                      required:
+                        - ids
                         - isSecretRef
                   default: null
                   nullable: true
@@ -185325,6 +186264,29 @@ components:
                     type: boolean
                 required:
                   - id
+                  - isSecretRef
+              - additionalProperties: false
+                type: object
+                properties:
+                  ids:
+                    description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                    items:
+                      maxLength: 255
+                      type: string
+                    maxItems: 500
+                    type: array
+                    x-state: Generally available
+                  isSecretRef:
+                    description: Indicates that this object is a reference to stored Fleet secrets.
+                    type: boolean
+                    x-state: Generally available
+                  yaml:
+                    description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                    maxLength: 262144
+                    type: string
+                    x-state: Generally available
+                required:
+                  - ids
                   - isSecretRef
             default: null
             nullable: true
@@ -189562,7 +190524,7 @@ components:
         overrides:
           additionalProperties:
             nullable: true
-          description: Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. The override option should be used only in unusual circumstances and not as a routine procedure.
+          description: 'Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. Including `outputs`, `fleet`, or `agent.download` overrides also requires the Fleet **Settings: All** privilege. The override option should be used only in unusual circumstances and not as a routine procedure.'
           nullable: true
           type: object
         package_agent_version_conditions:
@@ -216023,7 +216985,9 @@ components:
             - 980a6b73-0b03-4d1e-8915-67c202e4a980
             - e40fde1c-5729-4885-b0b2-16a42e9332e3
           items:
+            maxLength: 1024
             type: string
+          maxItems: 100000
           nullable: true
           type: array
         esFilters:
@@ -216047,6 +217011,7 @@ components:
           description: |
             An optional KQL filter appended (with AND) to the base action/schedule filter. The filter is wrapped in parentheses so it cannot override or escape the built-in action_id / schedule_id gate.
           example: 'host.name: "prod-host-1"'
+          maxLength: 65536
           nullable: true
           type: string
     Security_Osquery_API_ExportResultRow:

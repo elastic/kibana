@@ -40,8 +40,8 @@ describe('AWS CloudWatch connector', () => {
       expect(AwsCloudwatch.metadata.displayName).toBe('AWS CloudWatch');
     });
 
-    it('only declares agentBuilder support (new connector, pre Production-NonCanary)', () => {
-      expect(AwsCloudwatch.metadata.supportedFeatureIds).toEqual(['agentBuilder']);
+    it('declares workflows and agentBuilder support', () => {
+      expect(AwsCloudwatch.metadata.supportedFeatureIds).toEqual(['workflows', 'agentBuilder']);
     });
 
     it('uses the aws_credentials auth type', () => {

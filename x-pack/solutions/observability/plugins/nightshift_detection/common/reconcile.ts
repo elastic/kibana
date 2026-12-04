@@ -18,8 +18,8 @@ export interface ReconcileRulesResult {
   enabled: number;
   disabled: number;
   /**
-   * Rules not created or turned on because Alerting's schedule budget is spent; the next run tries
-   * again.
+   * Rules not created or turned on because the space's budget of runs per minute, or Alerting's
+   * schedule limit, is spent; the next run tries again.
    */
   skipped: Array<{ rule_id: string; reason: string }>;
   failures: Array<{ rule_id: string; operation: RuleOperation; message: string }>;
