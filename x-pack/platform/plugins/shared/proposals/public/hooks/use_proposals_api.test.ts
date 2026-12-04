@@ -7,7 +7,7 @@
 
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@kbn/react-query';
+import { QueryClient, QueryClientProvider, focusManager, useQuery } from '@kbn/react-query';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
 import {
@@ -23,6 +23,7 @@ import {
   useIsApprovingProposal,
   useIsDecliningProposal,
   useSettleDeclinedProposal,
+  CONVERSATION_POLL_INTERVAL_MS,
 } from './use_proposals_api';
 import {
   PROPOSALS_INTERNAL_URL,
@@ -986,6 +987,402 @@ describe('useProposal', () => {
 
       expect(http.get).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('when a proposal of a polled conversation is decided elsewhere', () => {
+  const open = { conversationId: 'c-1', revision: 1, status: 'pending' };
+  const decided = { status: 'no_action', decision: 'dismissed' };
+
+  const setup = (server: Record<string, Record<string, unknown>>) => {
+    const http = makeHttp();
+    const listFailure: { error?: Error } = {};
+    const listHold: { until?: Promise<void> } = {};
+    const listLatency = { ms: 0 };
+    const listPage = { size: 0 };
+    const events: string[] = [];
+    http.get.mockImplementation(async (url: string) => {
+      events.push(url === PROPOSALS_INTERNAL_URL ? 'list' : 'detail');
+      if (url === PROPOSALS_INTERNAL_URL) {
+        if (listFailure.error) {
+          throw listFailure.error;
+        }
+        // A response carries its own objects, so a comparison reads the fields, not the identity.
+        const proposals = Object.values(server).map((row) => ({ ...row }));
+        if (listLatency.ms > 0) {
+          await new Promise<void>((resolve) => setTimeout(resolve, listLatency.ms));
+        }
+        await listHold.until;
+        // A page holds the first rows only, like the API with its page size.
+        const page = listPage.size > 0 ? proposals.slice(0, listPage.size) : proposals;
+        return { proposals: page, total: proposals.length };
+      }
+      return server[url.split('/').pop() ?? ''];
+    });
+    useKibanaMock.mockReturnValue({ services: { http } } as unknown as ReturnType<
+      typeof useKibana
+    >);
+    const fetchesOfList = () =>
+      http.get.mock.calls.filter(([url]) => url === PROPOSALS_INTERNAL_URL);
+    const fetchesOf = (id: string) => http.get.mock.calls.filter(([url]) => url.endsWith(`/${id}`));
+    return {
+      http,
+      listFailure,
+      listHold,
+      listLatency,
+      listPage,
+      events,
+      fetchesOfList,
+      fetchesOf,
+      ...createWrapper(),
+    };
+  };
+
+  const advance = (ms: number) =>
+    act(async () => {
+      await jest.advanceTimersByTimeAsync(ms);
+    });
+
+  const setVisibility = (state: 'visible' | 'hidden') =>
+    focusManager.setFocused(state === 'visible');
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    focusManager.setFocused(undefined);
+    jest.useRealTimers();
+  });
+
+  it('changes an open card to the decided state after the interval, without a click', async () => {
+    const server = { 'p-1': { id: 'p-1', ...open } };
+    const { http, Wrapper } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.data?.status).toBe('pending'));
+
+    server['p-1'] = { ...server['p-1'], ...decided };
+    await advance(CONVERSATION_POLL_INTERVAL_MS);
+
+    await waitFor(() => expect(card.result.current.data?.status).toBe('no_action'));
+    expect(http.get).toHaveBeenCalledWith(
+      PROPOSALS_INTERNAL_URL,
+      expect.objectContaining({
+        query: {
+          conversationId: 'c-1',
+          size: MAX_PROPOSALS_PAGE_SIZE,
+          order: 'newest',
+          includeActionMetadata: false,
+        },
+      })
+    );
+  });
+
+  it('does not refetch a card when the list matches it, although the list has null for a missing key', async () => {
+    const server = { 'p-1': { id: 'p-1', ...open } };
+    const { fetchesOf, fetchesOfList, Wrapper } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
+
+    await advance(CONVERSATION_POLL_INTERVAL_MS * 2);
+
+    expect(fetchesOfList()).toHaveLength(2);
+    expect(fetchesOf('p-1')).toHaveLength(1);
+  });
+
+  it.each([3, 120])(
+    'sends one list request per interval for %s open cards, and no detail request',
+    async (cardCount) => {
+      const ids = Array.from({ length: cardCount }, (_, index) => `p-${index + 1}`);
+      const server = Object.fromEntries(ids.map((id) => [id, { id, ...open }]));
+      const { http, fetchesOfList, Wrapper } = setup(server);
+
+      // The cards mount 100 ms apart, so their timers fire at different times.
+      const cards: Array<{ result: { current: { isSuccess: boolean } } }> = [];
+      for (const id of ids) {
+        cards.push(renderHook(() => useProposal(id), { wrapper: Wrapper }));
+        await advance(100);
+      }
+      await waitFor(() => expect(cards.every((card) => card.result.current.isSuccess)).toBe(true));
+
+      // The first card reads the list at about 15 s and 30 s. The timers of the other cards find
+      // it fresh. The extra second covers the time that each timer starts after its card mounts.
+      await advance(CONVERSATION_POLL_INTERVAL_MS * 2 - ids.length * 100 + 1000);
+
+      expect(fetchesOfList()).toHaveLength(2);
+      const detailReads = http.get.mock.calls.filter(([url]) => url !== PROPOSALS_INTERNAL_URL);
+      expect(detailReads).toHaveLength(ids.length);
+    }
+  );
+
+  it('compares the list with the cache once for a list read that several cards share', async () => {
+    const server = {
+      'p-1': { id: 'p-1', ...open },
+      'p-2': { id: 'p-2', ...open },
+      'p-3': { id: 'p-3', ...open },
+    };
+    const { Wrapper, queryClient } = setup(server);
+    const cards = ['p-1', 'p-2', 'p-3'].map((id) =>
+      renderHook(() => useProposal(id), { wrapper: Wrapper })
+    );
+    await waitFor(() => expect(cards.every((card) => card.result.current.isSuccess)).toBe(true));
+
+    const findSpy = jest.spyOn(queryClient.getQueryCache(), 'find');
+    await advance(CONVERSATION_POLL_INTERVAL_MS);
+
+    // One lookup of a cached detail for each proposal of the list, not for each card.
+    const detailLookups = findSpy.mock.calls.filter(([queryKey]) => queryKey[1] === 'detail');
+    expect(detailLookups).toHaveLength(Object.keys(server).length);
+  });
+
+  describe('the conversation of the chat, which the Agent Builder owns', () => {
+    const mountCardAndConversation = (server: Record<string, Record<string, unknown>>) => {
+      const setupResult = setup(server);
+      const { events, Wrapper } = setupResult;
+      const readConversation = jest.fn(async () => {
+        events.push('conversation');
+        return { id: 'c-1' };
+      });
+      const mounted = renderHook(
+        () => ({
+          card: useProposal('p-1'),
+          conversation: useQuery({
+            queryKey: queryKeys.proposals.agentBuilderConversation('c-1'),
+            queryFn: readConversation,
+          }),
+        }),
+        { wrapper: Wrapper }
+      );
+      return { ...setupResult, mounted, readConversation };
+    };
+
+    it('is refetched, after the details, when a card is replaced', async () => {
+      const server: Record<string, Record<string, unknown>> = {
+        'p-1': { id: 'p-1', ...open },
+      };
+      const { mounted, events, readConversation } = mountCardAndConversation(server);
+      await waitFor(() => expect(mounted.result.current.conversation.isSuccess).toBe(true));
+      await waitFor(() => expect(mounted.result.current.card.isSuccess).toBe(true));
+      events.length = 0;
+
+      server['p-1'] = { ...server['p-1'], status: 'superseded', supersededBy: 'p-2' };
+      await advance(CONVERSATION_POLL_INTERVAL_MS);
+
+      await waitFor(() => expect(readConversation).toHaveBeenCalledTimes(2));
+      // The server attaches the card of the replacement after it marks the old one, so the chat
+      // reads the conversation last.
+      expect(events).toEqual(['list', 'detail', 'conversation']);
+    });
+
+    it('is not refetched when a card is decided, because no card was added', async () => {
+      const server: Record<string, Record<string, unknown>> = {
+        'p-1': { id: 'p-1', ...open },
+      };
+      const { mounted, readConversation } = mountCardAndConversation(server);
+      await waitFor(() => expect(mounted.result.current.conversation.isSuccess).toBe(true));
+      await waitFor(() => expect(mounted.result.current.card.isSuccess).toBe(true));
+
+      server['p-1'] = { ...server['p-1'], ...decided };
+      await advance(CONVERSATION_POLL_INTERVAL_MS);
+
+      await waitFor(() => expect(mounted.result.current.card.data?.status).toBe('no_action'));
+      expect(readConversation).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it('reads the list at every interval, however long a response takes', async () => {
+    const server: Record<string, Record<string, unknown>> = {
+      'p-1': { id: 'p-1', ...open },
+    };
+    const { fetchesOfList, listLatency, Wrapper } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
+
+    // Each response takes 2 s, which is longer than the 1 s margin of the shared read.
+    listLatency.ms = 2000;
+    await advance(CONVERSATION_POLL_INTERVAL_MS * 4 + 1000);
+
+    expect(fetchesOfList()).toHaveLength(4);
+  });
+
+  it('sends one list request per interval for staggered cards while the list request fails', async () => {
+    const ids = ['p-1', 'p-2', 'p-3'];
+    const server: Record<string, Record<string, unknown>> = Object.fromEntries(
+      ids.map((id) => [id, { id, ...open }])
+    );
+    const { listFailure, fetchesOfList, Wrapper } = setup(server);
+
+    // The cards mount 100 ms apart, so their timers fire at different times.
+    const cards: Array<{ result: { current: { isSuccess: boolean } } }> = [];
+    for (const id of ids) {
+      cards.push(renderHook(() => useProposal(id), { wrapper: Wrapper }));
+      await advance(100);
+    }
+    await waitFor(() => expect(cards.every((card) => card.result.current.isSuccess)).toBe(true));
+
+    listFailure.error = makeHttpFetchError(500);
+    await advance(CONVERSATION_POLL_INTERVAL_MS + 1000);
+
+    expect(fetchesOfList()).toHaveLength(1);
+  });
+
+  it('keeps one list request in flight for a conversation, however long a response takes', async () => {
+    const server: Record<string, Record<string, unknown>> = {
+      'p-1': { id: 'p-1', ...open },
+    };
+    const { fetchesOfList, listLatency, Wrapper } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
+
+    // The response takes 20 s, so the timer of the next interval fires while it is still pending.
+    listLatency.ms = 20_000;
+    await advance(CONVERSATION_POLL_INTERVAL_MS * 2 + 1000);
+
+    expect(fetchesOfList()).toHaveLength(1);
+  });
+
+  it('starts a new read when the old one is still pending after two intervals', async () => {
+    const server: Record<string, Record<string, unknown>> = {
+      'p-1': { id: 'p-1', ...open },
+    };
+    const { fetchesOfList, listLatency, Wrapper } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
+
+    // The request never answers, and it cannot be aborted, like a call that waits for a
+    // `Retry-After` in Kibana's HTTP layer.
+    listLatency.ms = 1_000_000;
+    await advance(CONVERSATION_POLL_INTERVAL_MS * 3 + 1000);
+
+    // The first read starts at 15 s. It holds the slot for two intervals, so the next read is at 45 s.
+    expect(fetchesOfList()).toHaveLength(2);
+  });
+
+  it('does not let an old read release the slot of a newer read', async () => {
+    const server: Record<string, Record<string, unknown>> = {
+      'p-1': { id: 'p-1', ...open },
+    };
+    const { fetchesOfList, listLatency, Wrapper } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
+
+    // Each read takes 40 s. The read from 15 s ends at 55 s, while the read from 45 s is pending.
+    listLatency.ms = 40_000;
+    await advance(CONVERSATION_POLL_INTERVAL_MS * 4 + 1000);
+
+    // The old read must not free the slot, so the tick at 60 s starts no third read.
+    expect(fetchesOfList()).toHaveLength(2);
+  });
+
+  it('sends no request for a card that the list page cuts off, so a conversation costs one request', async () => {
+    // The list is newest first, and the page holds 3 rows. Three newer proposals fill it, so the
+    // older open proposal `p-1` is not on the page. That limit is documented, not worked around.
+    const closed = {
+      conversationId: 'c-1',
+      revision: 1,
+      status: 'no_action',
+      decision: 'dismissed',
+    };
+    const server: Record<string, Record<string, unknown>> = {
+      'closed-1': { id: 'closed-1', ...closed },
+      'closed-2': { id: 'closed-2', ...closed },
+      'closed-3': { id: 'closed-3', ...closed },
+      'p-1': { id: 'p-1', ...open },
+    };
+    const { listPage, fetchesOf, fetchesOfList, Wrapper } = setup(server);
+    listPage.size = 3;
+    const cutOff = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(cutOff.result.current.isSuccess).toBe(true));
+
+    await advance(CONVERSATION_POLL_INTERVAL_MS * 2 + 1000);
+
+    expect(fetchesOfList()).toHaveLength(2);
+    expect(fetchesOf('p-1')).toHaveLength(1);
+  });
+
+  it('stops polling the conversation when its only open card is decided', async () => {
+    const server = { 'p-1': { id: 'p-1', ...open } };
+    const { fetchesOfList, Wrapper } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
+
+    server['p-1'] = { ...server['p-1'], ...decided };
+    await advance(CONVERSATION_POLL_INTERVAL_MS);
+    await waitFor(() => expect(card.result.current.data?.status).toBe('no_action'));
+    const readsWhenDecided = fetchesOfList().length;
+    await advance(CONVERSATION_POLL_INTERVAL_MS * 3);
+
+    expect(fetchesOfList()).toHaveLength(readsWhenDecided);
+  });
+
+  it('stops polling the conversation when its only open card unmounts', async () => {
+    const server = { 'p-1': { id: 'p-1', ...open } };
+    const { fetchesOfList, Wrapper } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
+
+    card.unmount();
+    await advance(CONVERSATION_POLL_INTERVAL_MS * 2);
+
+    expect(fetchesOfList()).toHaveLength(0);
+  });
+
+  it('does not poll while the tab is hidden', async () => {
+    const server = { 'p-1': { id: 'p-1', ...open } };
+    const { fetchesOfList, Wrapper } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
+
+    setVisibility('hidden');
+    await advance(CONVERSATION_POLL_INTERVAL_MS * 2);
+
+    expect(fetchesOfList()).toHaveLength(0);
+  });
+
+  it('keeps the card as it is when the list request fails, and tries again at the next interval', async () => {
+    const server = { 'p-1': { id: 'p-1', ...open } };
+    const { listFailure, fetchesOf, fetchesOfList, Wrapper } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
+
+    listFailure.error = makeHttpFetchError(500);
+    await advance(CONVERSATION_POLL_INTERVAL_MS);
+    expect(card.result.current.data?.status).toBe('pending');
+    expect(fetchesOf('p-1')).toHaveLength(1);
+
+    delete listFailure.error;
+    server['p-1'] = { ...server['p-1'], ...decided };
+    await advance(CONVERSATION_POLL_INTERVAL_MS);
+
+    await waitFor(() => expect(card.result.current.data?.status).toBe('no_action'));
+    expect(fetchesOfList()).toHaveLength(2);
+  });
+
+  it('does not refresh a card whose detail was read while the list request was in flight', async () => {
+    const server = { 'p-1': { id: 'p-1', ...open } };
+    const { fetchesOf, fetchesOfList, listHold, Wrapper, queryClient } = setup(server);
+    const card = renderHook(() => useProposal('p-1'), { wrapper: Wrapper });
+    await waitFor(() => expect(card.result.current.isSuccess).toBe(true));
+
+    // The list request starts and the server answers it with p-1 open. The answer arrives late.
+    let release: () => void = () => {};
+    listHold.until = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await advance(CONVERSATION_POLL_INTERVAL_MS);
+    expect(fetchesOfList()).toHaveLength(1);
+
+    // Meanwhile p-1 is decided, and its card reads that. The late list is older than the card.
+    await advance(100);
+    server['p-1'] = { ...server['p-1'], ...decided };
+    await act(async () => {
+      await queryClient.refetchQueries({ queryKey: queryKeys.proposals.detail('p-1') });
+    });
+    release();
+    await advance(1000);
+
+    expect(card.result.current.data?.status).toBe('no_action');
+    expect(fetchesOf('p-1')).toHaveLength(2);
   });
 });
 
