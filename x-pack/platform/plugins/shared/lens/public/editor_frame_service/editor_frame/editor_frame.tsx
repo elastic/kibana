@@ -5,10 +5,9 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo, useRef } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { css } from '@emotion/react';
 
-import { EuiSpacer } from '@elastic/eui';
 import type { CoreStart } from '@kbn/core/public';
 import type { ReactExpressionRendererType } from '@kbn/expressions-plugin/public';
 import type { DragDropIdentifier } from '@kbn/dom-drag-drop';
@@ -79,15 +78,6 @@ export function EditorFrame(props: EditorFrameProps) {
     ? visualizationMap[visualization.activeId]
     : undefined;
   const visualizationTypeIsKnown = Boolean(activeVisualization);
-  const hasLayerTabs = useMemo(
-    () =>
-      Boolean(
-        activeVisualization &&
-        visualization.state &&
-        activeVisualization.getLayerIds(visualization.state).length > 1
-      ),
-    [activeVisualization, visualization.state]
-  );
 
   const framePublicAPI: FramePublicAPI = useLensSelector((state) =>
     selectFramePublicAPI(state, datasourceMap)
@@ -211,16 +201,10 @@ export function EditorFrame(props: EditorFrameProps) {
                   ConfigPanelWrapper content area scrolls independently. */}
               <div css={styles.configPanelFlexContainer}>
                 {(addLayerButton !== null || activeVisualization?.FlyoutToolbarComponent) && (
-                  <div
-                    data-test-subj="lnsVisualizationToolbarArea"
-                    css={styles.toolbarArea}
-                  >
+                  <div data-test-subj="lnsVisualizationToolbarArea" css={styles.toolbarArea}>
                     <EuiFlexGroup
                       gutterSize="s"
-                      css={[
-                        styles.visualizationToolbar,
-                        hasLayerTabs && styles.visualizationToolbarWithTabs,
-                      ]}
+                      css={styles.visualizationToolbar}
                       justifyContent="flexEnd"
                       responsive={false}
                       wrap={true}
@@ -235,7 +219,6 @@ export function EditorFrame(props: EditorFrameProps) {
                         <EuiFlexItem grow={false}>{addLayerButton}</EuiFlexItem>
                       ) : null}
                     </EuiFlexGroup>
-                    {hasLayerTabs ? <EuiSpacer size="s" /> : null}
                   </div>
                 )}
                 {/* Layer tabs - fixed height via its own styling */}
@@ -326,10 +309,6 @@ const componentStyles = {
     }),
   visualizationToolbar: ({ euiTheme }: UseEuiTheme) =>
     css({
-      margin: `${euiTheme.size.s} ${euiTheme.size.base}`,
-    }),
-  visualizationToolbarWithTabs: ({ euiTheme }: UseEuiTheme) =>
-    css({
-      margin: `${euiTheme.size.base} ${euiTheme.size.base} ${euiTheme.size.s} ${euiTheme.size.base}`,
+      margin: `${euiTheme.size.base} ${euiTheme.size.base} 0 ${euiTheme.size.base}`,
     }),
 };

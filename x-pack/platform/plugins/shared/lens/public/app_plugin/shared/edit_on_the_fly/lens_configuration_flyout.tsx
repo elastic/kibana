@@ -480,7 +480,7 @@ export function LensEditConfigurationFlyout({
       <EuiFlexItem grow={false} data-test-subj="lnsVisualizationToolbar">
         <VisualizationToolbarWrapper framePublicAPI={framePublicAPI} isInlineEditing={true} />
       </EuiFlexItem>
-      <EuiFlexItem grow={false}>{addLayerButton}</EuiFlexItem>
+      {addLayerButton ? <EuiFlexItem grow={false}>{addLayerButton}</EuiFlexItem> : null}
       {showConvertToEsqlButton ? (
         <EuiFlexItem grow={false}>
           <EuiToolTip position="top" content={convertToEsqlButtonTooltip}>
@@ -551,6 +551,7 @@ export function LensEditConfigurationFlyout({
           applyButtonDisabledTooltip={applyButtonDisabledTooltip}
           toolbar={toolbar}
           layerTabs={layerTabs}
+          hasLayerTabs={hasMultipleVisibleLayers}
         >
           <LayerConfiguration
             // TODO: remove this once we support switching to any chart in Discover
@@ -590,6 +591,7 @@ export function LensEditConfigurationFlyout({
         applyButtonDisabledTooltip={applyButtonDisabledTooltip}
         toolbar={toolbar}
         layerTabs={layerTabs}
+        hasLayerTabs={hasMultipleVisibleLayers}
       >
         <>
           {/* Flex container for the flyout content layout.
