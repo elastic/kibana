@@ -7,14 +7,14 @@
 
 import type { UseMutationResult } from '@kbn/react-query';
 import { useMutation, useQueryClient } from '@kbn/react-query';
-import type { CreateThreadResponse } from '../../../common/http_api/conversations';
-import { useConversationContext } from '../context/conversation/conversation_context';
-import { mutationKeys } from '../mutation_keys';
-import { queryKeys } from '../query_keys';
-import { appPaths } from '../utils/app_paths';
-import { useAgentBuilderServices } from './use_agent_builder_service';
-import { useConversationStream } from './use_conversation_stream';
-import { useNavigation } from './use_navigation';
+import type { CreateThreadResponse } from '../../../../common/http_api/conversations';
+import { useConversationContext } from '../../context/conversation/conversation_context';
+import { mutationKeys } from '../../mutation_keys';
+import { queryKeys } from '../../query_keys';
+import { appPaths } from '../../utils/app_paths';
+import { useAgentBuilderServices } from '../use_agent_builder_service';
+import { useConversationStream } from '../use_conversation_stream';
+import { useNavigation } from '../use_navigation';
 
 export interface CreateThreadVars {
   readonly message?: string;
