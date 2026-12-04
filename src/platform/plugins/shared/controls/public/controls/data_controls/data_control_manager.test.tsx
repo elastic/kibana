@@ -11,12 +11,13 @@ import type { DataView } from '@kbn/data-views-plugin/public';
 import { BehaviorSubject, filter, first, firstValueFrom, skip } from 'rxjs';
 import type { ESQLControlVariable } from '@kbn/esql-types';
 import { ESQLVariableType } from '@kbn/esql-types';
-import { dataViewsService } from '../../services/kibana_services';
+import { dataService, dataViewsService } from '../../services/kibana_services';
 import { initializeDataControlManager } from './data_control_manager';
 import { initializeStateManager } from '@kbn/presentation-publishing';
 import { ControlValuesSource, DEFAULT_DATA_CONTROL_STATE } from '@kbn/controls-constants';
 import type { DataControlState } from '@kbn/controls-schemas';
-import { getDataViewIdFromESQLQuery } from '../utils/get_data_view_id_from_esql_query';
+import { EsqlSource } from '@kbn/data-source';
+import type { FilterableSource } from '@kbn/data-source';
 
 const mockGetESQLSingleColumnValues = jest.fn();
 jest.mock('../../../common/options_list/get_esql_single_column_values', () => {
@@ -30,11 +31,34 @@ jest.mock('../../../common/options_list/get_esql_single_column_values', () => {
   return { getESQLSingleColumnValues: fn };
 });
 
-jest.mock('../utils/get_data_view_id_from_esql_query', () => ({
-  getDataViewIdFromESQLQuery: jest.fn().mockResolvedValue('myDataViewId'),
-}));
+const mockResolveControlSource = jest.fn();
+jest.mock('../utils/control_source', () => {
+  const actual = jest.requireActual('../utils/control_source');
+  return {
+    ...actual,
+    resolveControlSource: (...args: unknown[]) =>
+      (mockResolveControlSource.getMockImplementation() ?? actual.resolveControlSource)(...args),
+  };
+});
 
 describe('initializeDataControlManager', () => {
+  const esqlFilterableSource: FilterableSource = {
+    kind: 'esql',
+    id: 'esqlDatasetId',
+    title: 'logs-*',
+    fields: [],
+    getFieldByName: (name: string) => ({ name, type: 'string' }),
+    isTimeBased: () => false,
+  };
+  const mockForDataset = jest.spyOn(EsqlSource, 'forDataset').mockResolvedValue({
+    kind: 'esql',
+    toFilterableSource: async () => esqlFilterableSource,
+  } as unknown as EsqlSource);
+
+  afterEach(() => {
+    mockResolveControlSource.mockReset();
+  });
+
   const dataControlState: DataControlState = {
     ...DEFAULT_DATA_CONTROL_STATE,
     data_view_id: 'myDataViewId',
@@ -45,16 +69,6 @@ describe('initializeDataControlManager', () => {
   };
 
   dataViewsService.get = async (id: string): Promise<DataView> => {
-    if (id === 'esqlDatasetId') {
-      return {
-        kind: 'esql',
-        id,
-        title: 'logs-*,logs=archive',
-        fields: [],
-        getFieldByName: (name: string) => ({ name, type: 'string' }),
-        isTimeBased: () => false,
-      } as unknown as DataView;
-    }
     if (id !== 'myDataViewId' && id !== 'noFormatterSourceId') {
       throw new Error(`Simulated error: no data view found for id ${id}`);
     }
@@ -135,10 +149,17 @@ describe('initializeDataControlManager', () => {
         });
       });
 
-      test('should go back to the default formatter when the control changes to such a source', (done) => {
+      test('should format by field type when the control changes to such a source', (done) => {
+        dataService.fieldFormats.getDefaultInstance = jest.fn().mockReturnValue({
+          convertToText: (value: unknown) => `default ${value}`,
+        });
         expect(dataControlManager!.api.fieldFormatter.value(5)).toBe('formatted 5');
         dataControlManager!.api.fieldFormatter.pipe(skip(1), first()).subscribe(() => {
-          expect(dataControlManager!.api.fieldFormatter.value(5)).toBe('5');
+          expect(dataControlManager!.api.fieldFormatter.value(5)).toBe('default 5');
+          expect(dataService.fieldFormats.getDefaultInstance).toHaveBeenCalledWith(
+            'string',
+            undefined
+          );
           done();
         });
         dataControlManager!.api.setDataViewId('noFormatterSourceId');
@@ -220,6 +241,62 @@ describe('initializeDataControlManager', () => {
         dataControlManager!.api.setFieldName('myFieldName');
       });
     });
+
+    it('does not look up the next field in the previous data view while the next one loads', async () => {
+      const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+      const sourceWithField = (id: string, fieldName: string) => {
+        const field = { name: fieldName, type: 'string' };
+        const source: FilterableSource = {
+          id,
+          title: id,
+          fields: [field],
+          getFieldByName: (name: string) => (name === fieldName ? field : undefined),
+          isTimeBased: () => false,
+        };
+        return { toFilterableSource: async () => source };
+      };
+      let loadNextSource: (source: ReturnType<typeof sourceWithField>) => void = () => {};
+      mockResolveControlSource.mockImplementation(
+        async ({ data_view_id: dataViewId }: DataControlState) =>
+          dataViewId === 'nextDataViewId'
+            ? new Promise((resolve) => {
+                loadNextSource = resolve;
+              })
+            : sourceWithField(dataViewId ?? '', 'myFieldName')
+      );
+      const dataControlManager = await initializeDataControlManager({
+        controlId: 'myControlId',
+        controlType: 'myControlType',
+        state: dataControlState,
+        editorStateManager: initializeStateManager({}, {}),
+        parentApi: {},
+        typeDisplayName: 'My Control Type',
+      });
+      await flush();
+      expect(dataControlManager.api.field$.value?.name).toBe('myFieldName');
+
+      const errors: Error[] = [];
+      const errorSubscription = dataControlManager.api.blockingError$
+        .pipe(filter((error): error is Error => error !== undefined))
+        .subscribe((error) => errors.push(error));
+      dataControlManager.reinitializeState({
+        ...dataControlState,
+        data_view_id: 'nextDataViewId',
+        field_name: 'nextFieldName',
+      });
+      await flush();
+
+      expect(errors).toEqual([]);
+      expect(dataControlManager.api.field$.value?.name).toBe('myFieldName');
+
+      loadNextSource(sourceWithField('nextDataViewId', 'nextFieldName'));
+      await flush();
+      errorSubscription.unsubscribe();
+
+      expect(errors).toEqual([]);
+      expect(dataControlManager.api.dataSources$.value?.[0].id).toBe('nextDataViewId');
+      expect(dataControlManager.api.field$.value?.name).toBe('nextFieldName');
+    });
   });
 
   describe('ESQL query subscription', () => {
@@ -293,6 +370,34 @@ describe('initializeDataControlManager', () => {
       );
     });
 
+    it('keeps the field while the column is re-derived for a new variable key', async () => {
+      mockGetESQLSingleColumnValues.mockResolvedValue({
+        values: ['US'],
+        column: { name: 'myFieldName', type: 'keyword' },
+      });
+      const esqlVariables$ = new BehaviorSubject<ESQLControlVariable[]>([]);
+      const dataControlManager = await initializeDataControlManager({
+        controlId: 'esqlControl',
+        controlType: 'esql',
+        state: esqlState,
+        editorStateManager: initializeStateManager({}, {}),
+        parentApi: { esqlVariables$ },
+        typeDisplayName: 'ES|QL Control',
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      const fieldNames: Array<string | undefined> = [];
+      const subscription = dataControlManager.api.fieldName$.subscribe((fieldName) =>
+        fieldNames.push(fieldName)
+      );
+      esqlVariables$.next([variable]);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      subscription.unsubscribe();
+
+      expect(fieldNames).not.toContain(undefined);
+      expect(dataControlManager.api.fieldName$.value).toBe('myFieldName');
+    });
+
     it('skips re-derivation when only variable values change (same key set)', async () => {
       mockGetESQLSingleColumnValues.mockResolvedValue({
         values: ['US'],
@@ -319,7 +424,7 @@ describe('initializeDataControlManager', () => {
       expect(mockGetESQLSingleColumnValues.mock.calls.length).toBe(initialCalls);
     });
 
-    it('keeps the derived field and data view when reinitialized with the same query', async () => {
+    it('derives the field from the column of the query, without storing it in the state', async () => {
       mockGetESQLSingleColumnValues.mockResolvedValue({
         values: ['US'],
         column: { name: 'myFieldName', type: 'keyword' },
@@ -344,7 +449,190 @@ describe('initializeDataControlManager', () => {
       await new Promise((resolve) => setTimeout(resolve, 0));
 
       expect(dataControlManager.api.fieldName$.value).toBe('myFieldName');
-      expect(dataControlManager.api.dataViewId$.value).toBe('myDataViewId');
+      expect(dataControlManager.api.field$.value?.name).toBe('myFieldName');
+      expect(dataControlManager.api.dataSources$.value?.[0].id).toBe('esqlDatasetId');
+      expect(dataControlManager.api.dataViewId$.value).toBe('');
+    });
+
+    it('does not wait forever for the initial filter when the column query fails after the source resolved', async () => {
+      // the data source resolves in microtasks, so it is ready before this query fails
+      mockGetESQLSingleColumnValues.mockImplementation(
+        () =>
+          new Promise((resolve) =>
+            setTimeout(() => resolve({ errors: [new Error('Unknown column')] }), 0)
+          )
+      );
+      const { data_view_id: _dataViewId, field_name: _fieldName, ...savedState } = esqlState;
+      const getInitialFilter = jest.fn();
+
+      const dataControlManager = await initializeDataControlManager({
+        controlId: 'esqlControl',
+        controlType: 'esql',
+        state: savedState,
+        editorStateManager: initializeStateManager({}, {}),
+        parentApi: {},
+        typeDisplayName: 'ES|QL Control',
+        willHaveInitialFilter: true,
+        getInitialFilter,
+      });
+
+      expect(dataControlManager.api.blockingError$.value?.message).toBe('Unknown column');
+      expect(getInitialFilter).not.toHaveBeenCalled();
+    });
+
+    describe('valuesSourceSelection$ of a query control', () => {
+      const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+      const column = (name: string) => ({
+        values: ['US'],
+        column: { name, type: 'keyword' },
+      });
+
+      const initializeQueryControl = async () => {
+        mockGetESQLSingleColumnValues.mockResolvedValue(column('myFieldName'));
+        const { data_view_id: _dataViewId, field_name: _fieldName, ...savedState } = esqlState;
+        const dataControlManager = await initializeDataControlManager({
+          controlId: 'esqlControl',
+          controlType: 'esql',
+          state: savedState,
+          editorStateManager: initializeStateManager({}, {}),
+          parentApi: {},
+          typeDisplayName: 'ES|QL Control',
+        });
+        await flush();
+        const selections: Array<{ valuesSource: string; sourceId: string; fieldName?: string }> =
+          [];
+        const subscription = dataControlManager.internalApi.valuesSourceSelection$.subscribe(
+          (selection) => selections.push(selection)
+        );
+        return { dataControlManager, selections, subscription };
+      };
+
+      it('does not change when only the text of the query changes', async () => {
+        const { dataControlManager, selections, subscription } = await initializeQueryControl();
+        expect(selections).toEqual([
+          {
+            valuesSource: ControlValuesSource.ESQL,
+            sourceId: 'esqlDatasetId',
+            fieldName: 'myFieldName',
+          },
+        ]);
+
+        dataControlManager.api.setEsqlQuery(
+          '// the same values\nFROM logs | WHERE country == ?geo_dest | KEEP myFieldName | SORT myFieldName'
+        );
+        await flush();
+        subscription.unsubscribe();
+
+        expect(selections).toHaveLength(1);
+      });
+
+      it('changes when the query returns another column', async () => {
+        const { dataControlManager, selections, subscription } = await initializeQueryControl();
+
+        mockGetESQLSingleColumnValues.mockResolvedValue(column('otherField'));
+        dataControlManager.api.setEsqlQuery('FROM logs | KEEP otherField');
+        await flush();
+        subscription.unsubscribe();
+
+        expect(selections.map(({ fieldName }) => fieldName)).toEqual(['myFieldName', 'otherField']);
+      });
+
+      it('changes when a field control becomes a query control with the same source id and field', async () => {
+        mockGetESQLSingleColumnValues.mockResolvedValue(column('myFieldName'));
+        // the ES|QL ad hoc data view that shares its id with the dataset of the query
+        const getDataView = dataViewsService.get;
+        dataViewsService.get = async (id: string) =>
+          id === 'esqlDatasetId'
+            ? ({ ...(await getDataView('myDataViewId')), id } as DataView)
+            : getDataView(id);
+        try {
+          const dataControlManager = await initializeDataControlManager({
+            controlId: 'switchedControl',
+            controlType: 'myControlType',
+            state: { ...dataControlState, data_view_id: 'esqlDatasetId' },
+            editorStateManager: initializeStateManager({}, {}),
+            parentApi: {},
+            typeDisplayName: 'My Control Type',
+          });
+          await flush();
+          expect(dataControlManager.api.blockingError$.value).toBeUndefined();
+          expect(dataControlManager.api.dataSources$.value).toEqual([
+            expect.objectContaining({ id: 'esqlDatasetId' }),
+          ]);
+          expect(dataControlManager.api.dataSources$.value?.[0].kind).toBeUndefined();
+          const selections: Array<{ valuesSource: string; sourceId: string; fieldName?: string }> =
+            [];
+          const subscription = dataControlManager.internalApi.valuesSourceSelection$.subscribe(
+            (selection) => selections.push(selection)
+          );
+
+          dataControlManager.reinitializeState({
+            ...dataControlManager.getLatestState(),
+            values_source: ControlValuesSource.ESQL,
+            esql_query: 'FROM logs | KEEP myFieldName',
+          });
+          await flush();
+          subscription.unsubscribe();
+
+          expect(dataControlManager.api.dataSources$.value?.[0].kind).toBe('esql');
+          expect(selections).toEqual([
+            {
+              valuesSource: ControlValuesSource.FIELD,
+              sourceId: 'esqlDatasetId',
+              fieldName: 'myFieldName',
+            },
+            {
+              valuesSource: ControlValuesSource.ESQL,
+              sourceId: 'esqlDatasetId',
+              fieldName: 'myFieldName',
+            },
+          ]);
+        } finally {
+          dataViewsService.get = getDataView;
+        }
+      });
+
+      it('changes when the query reads another dataset', async () => {
+        const { dataControlManager, selections, subscription } = await initializeQueryControl();
+
+        mockForDataset.mockResolvedValueOnce({
+          kind: 'esql',
+          toFilterableSource: async () => ({ ...esqlFilterableSource, id: 'otherDatasetId' }),
+        } as unknown as EsqlSource);
+        dataControlManager.api.setEsqlQuery('FROM other-* | KEEP myFieldName');
+        await flush();
+        subscription.unsubscribe();
+
+        expect(selections.map(({ sourceId }) => sourceId)).toEqual([
+          'esqlDatasetId',
+          'otherDatasetId',
+        ]);
+      });
+    });
+
+    it('keeps the error of a query whose column cannot be derived, without looking up the previous column', async () => {
+      mockGetESQLSingleColumnValues.mockResolvedValue({
+        values: ['US'],
+        column: { name: 'myFieldName', type: 'keyword' },
+      });
+      const { data_view_id: _dataViewId, field_name: _fieldName, ...savedState } = esqlState;
+      const dataControlManager = await initializeDataControlManager({
+        controlId: 'esqlControl',
+        controlType: 'esql',
+        state: savedState,
+        editorStateManager: initializeStateManager({}, {}),
+        parentApi: {},
+        typeDisplayName: 'ES|QL Control',
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(dataControlManager.api.blockingError$.value).toBeUndefined();
+
+      mockGetESQLSingleColumnValues.mockResolvedValue({ errors: [new Error('Unknown column')] });
+      dataControlManager.api.setEsqlQuery('FROM logs | KEEP missingField');
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(dataControlManager.api.fieldName$.value).toBeUndefined();
+      expect(dataControlManager.api.blockingError$.value?.message).toBe('Unknown column');
     });
   });
 
@@ -366,6 +654,18 @@ describe('initializeDataControlManager', () => {
     });
 
     it('is a generated ES|QL query on the FROM target for a field of an ES|QL source', async () => {
+      const esqlSource = {
+        kind: 'esql',
+        id: 'esqlDatasetId',
+        title: 'logs-*,logs=archive',
+        fields: [],
+        getFieldByName: (name: string) => ({ name, type: 'string' }),
+        isTimeBased: () => false,
+      };
+      mockResolveControlSource.mockResolvedValue({
+        ...esqlSource,
+        toFilterableSource: async () => esqlSource,
+      });
       const manager = await initializeManager({ data_view_id: 'esqlDatasetId' });
 
       expect(await planOf(manager)).toEqual({
@@ -376,7 +676,6 @@ describe('initializeDataControlManager', () => {
 
     it('is the query of the user, never a generated one, when the values come from a query', async () => {
       // A saved control has the query and no data view or field: they are derived from the query
-      (getDataViewIdFromESQLQuery as jest.Mock).mockResolvedValue('esqlDatasetId');
       mockGetESQLSingleColumnValues.mockResolvedValue({
         values: [],
         column: { name: 'myFieldName', type: 'keyword' },
@@ -392,25 +691,27 @@ describe('initializeDataControlManager', () => {
         esql_query: 'FROM logs-* | STATS BY myFieldName',
       };
 
-      try {
-        const manager = await initializeDataControlManager({
-          controlId: 'myControlId',
-          controlType: 'myControlType',
-          state: serializedState,
-          editorStateManager: initializeStateManager({}, {}),
-          parentApi: {},
-          typeDisplayName: 'My Control Type',
-        });
+      const manager = await initializeDataControlManager({
+        controlId: 'myControlId',
+        controlType: 'myControlType',
+        state: serializedState,
+        editorStateManager: initializeStateManager({}, {}),
+        parentApi: { projectRouting$: new BehaviorSubject<string | undefined>('_alias:*') },
+        typeDisplayName: 'My Control Type',
+      });
 
-        expect(await planOf(manager)).toEqual({
-          fetchMode: 'esql',
+      expect(await planOf(manager)).toEqual({
+        fetchMode: 'esql',
+        query: 'FROM logs-* | STATS BY myFieldName',
+      });
+      expect(manager.api.dataSources$.value).toEqual([esqlFilterableSource]);
+      expect(manager.api.blockingError$.value).toBeUndefined();
+      expect(mockForDataset).toHaveBeenCalledWith(
+        expect.objectContaining({
           query: 'FROM logs-* | STATS BY myFieldName',
-        });
-        expect(manager.api.dataSources$.value?.[0].id).toBe('esqlDatasetId');
-        expect(manager.api.blockingError$.value).toBeUndefined();
-      } finally {
-        (getDataViewIdFromESQLQuery as jest.Mock).mockResolvedValue('myDataViewId');
-      }
+          projectRouting: '_alias:*',
+        })
+      );
     });
 
     it('is not known while the data source cannot be loaded', async () => {

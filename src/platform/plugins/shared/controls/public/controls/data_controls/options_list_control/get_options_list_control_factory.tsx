@@ -8,6 +8,7 @@
  */
 
 import React, { useEffect, useMemo } from 'react';
+import { isEqual } from 'lodash';
 import {
   BehaviorSubject,
   Subject,
@@ -91,7 +92,8 @@ export const getOptionsListControlFactory = (): EmbeddablePublicDefinition<
           state,
           parentApi,
           willHaveInitialFilter: selectionsManager.internalApi.hasInitialSelections,
-          getInitialFilter: (dataSource) => buildFilter(dataSource, uuid, state),
+          getInitialFilter: (dataSource, fieldName) =>
+            buildFilter(dataSource, uuid, { ...state, field_name: fieldName }),
           editorStateManager,
         });
 
@@ -131,17 +133,10 @@ export const getOptionsListControlFactory = (): EmbeddablePublicDefinition<
       });
 
       /** Clear state when the field changes */
-      const fieldChangedSubscription = combineLatest([
-        dataControlManager.api.fieldName$,
-        dataControlManager.api.dataViewId$,
-        dataControlManager.api.valuesSource$,
-      ])
+      const fieldChangedSubscription = dataControlManager.internalApi.valuesSourceSelection$
         .pipe(
-          filter(([, , valuesSource]) => valuesSource === ControlValuesSource.FIELD),
-          distinctUntilChanged(
-            ([fieldNameA, dataViewIdA], [fieldNameB, dataViewIdB]) =>
-              fieldNameA === fieldNameB && dataViewIdA === dataViewIdB
-          ),
+          filter(({ valuesSource }) => valuesSource === ControlValuesSource.FIELD),
+          distinctUntilChanged(isEqual),
           skip(1) // skip first, since this represents initialization
         )
         .subscribe(() => {
