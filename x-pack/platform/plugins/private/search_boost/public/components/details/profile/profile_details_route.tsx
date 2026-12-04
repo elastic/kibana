@@ -12,6 +12,9 @@ import { isManagedProfile } from '../../../../common/profiles';
 import { isDefaultRule } from '../../../../common/rules';
 import type { BoostRuleListItem } from '../../../../common/types';
 import type { BoostLists } from '../../../api';
+import { useBoostSimulation } from '../../../api';
+import { useSearchBoostServices } from '../../../services_context';
+import { withStorageSizes } from '../../usage';
 import { PROFILES_PATH, getRulePath, getRulesListLocation } from '../../../links';
 import {
   MANAGED_PROFILE_BADGE,
@@ -40,10 +43,18 @@ export const ProfileDetailsRoute = ({ profileName, lists, canEdit }: ProfileDeta
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>();
   const goToProfiles = useLeaveAfterAction(PROFILES_PATH);
 
+  const { http } = useSearchBoostServices();
   const profile = lists?.profiles.find(({ name }) => name === profileName);
+  const { data: simulation } = useBoostSimulation(http, profile && { profile });
   const rules = useMemo(
-    () => lists?.rules.filter(({ boost_profile: name }) => name === profileName) ?? NO_RULES,
-    [lists, profileName]
+    () =>
+      lists?.rules
+        .filter(({ boost_profile: name }) => name === profileName)
+        .map((rule) => ({
+          ...rule,
+          matches: withStorageSizes(rule.matches, simulation?.storageSizes),
+        })) ?? NO_RULES,
+    [lists, profileName, simulation]
   );
   const isUsedByDefaultRule = rules.some(isDefaultRule);
   const headerActions = useMemo(
@@ -74,6 +85,7 @@ export const ProfileDetailsRoute = ({ profileName, lists, canEdit }: ProfileDeta
         <ProfileDetailsPage
           profile={profile}
           rules={rules}
+          periodSizes={simulation?.periodSizes}
           isLoading={!lists}
           backLinkProps={reactRouterNavigate(history, PROFILES_PATH)}
           getRuleLinkProps={(name) => reactRouterNavigate(history, getRulePath(name))}

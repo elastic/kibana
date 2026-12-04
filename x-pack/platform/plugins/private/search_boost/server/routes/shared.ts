@@ -12,10 +12,10 @@ import { MAX_NAME_LENGTH } from '../../common/validation';
 
 export const SECURITY = { authz: AuthzDisabled.delegateToESClient };
 
+export const NAME = boundedString({ minLength: 1, maxLength: MAX_NAME_LENGTH });
+
 /** The `{name}` of a rule or profile in a route's path. */
-export const NAME_PARAMS = schema.object({
-  name: boundedString({ minLength: 1, maxLength: MAX_NAME_LENGTH }),
-});
+export const NAME_PARAMS = schema.object({ name: NAME });
 
 export const ruleNotFound = (name: string) => ({
   body: { message: `Boost rule [${name}] not found` },
