@@ -33,6 +33,7 @@ const STATUS_COLOR: Record<RunStatus, string> = {
   aborted: 'danger',
   busy: 'hollow',
   paused: 'hollow',
+  refused: 'danger',
 };
 
 const formatTime = (iso: string): string => `${iso.slice(0, 19).replace('T', ' ')}Z`;

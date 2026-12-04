@@ -23,6 +23,7 @@ import type {
 } from './notifications/send_investigation_notifications';
 import { isInvestigationWorkflowExecution } from './managed_workflows/is_investigation_workflow_execution';
 import { reportUnsuccessfulInvestigation } from './report_unsuccessful_investigation';
+import type { NotCreatedNoticeDeps } from './notifications/notify_investigation_not_created';
 
 export const FAILURE_SWEEP_BATCH_SIZE = 100;
 const MAX_BLOCKING_ATTEMPTS = 3;
@@ -54,10 +55,11 @@ type Checkpoint = z.infer<typeof checkpointSchema>;
 type ReportingRetry = z.infer<typeof retrySchema>;
 type SweepResult = z.infer<typeof investigationFailureSweepOutputSchema>;
 type SweepContext = Omit<InvestigationNotificationSource, 'executionId'> & { workflowId: string };
-export type InvestigationFailureSweepDeps = InvestigationNotificationDeps & {
-  getTriggerEmitter: GetTriggerEmitter;
-  getWorkflowsManagement: GetWorkflowsManagement;
-};
+export type InvestigationFailureSweepDeps = InvestigationNotificationDeps &
+  NotCreatedNoticeDeps & {
+    getTriggerEmitter: GetTriggerEmitter;
+    getWorkflowsManagement: GetWorkflowsManagement;
+  };
 interface SweepScope {
   management: NonNullable<ReturnType<GetWorkflowsManagement>>['management'];
   request: SweepContext['request'];
