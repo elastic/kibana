@@ -115,6 +115,7 @@ export const AgentBuilderToolsTable = memo(() => {
         <ToolsTableHeader
           isLoading={isLoadingTools}
           pageIndex={tablePageIndex}
+          pageSize={tablePageSize}
           tools={tableTools}
           total={tools.length}
           selectedTools={existingSelectedTools}
