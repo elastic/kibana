@@ -6,15 +6,18 @@
  */
 
 import React from 'react';
-import type { Composition, StyleHandle as SdkStyleHandle } from '@elastic/isomer-sdk';
+import type { Composition } from '@elastic/isomer-sdk';
 import { definePrimitive, definePrimitivePack } from '@elastic/isomer-sdk';
 import { md } from '@elastic/isomer-sdk/markdown';
+import { createDistillateStyleAdapter } from '@elastic/isomer-sdk/html';
 import { createIsomerRuntime } from '@elastic/isomer-runtime';
 import { z } from '@kbn/zod';
 import { borealisDark } from './borealis_tokens.generated';
 import { classNames } from './class_names';
 import { isomerDistillery } from './distillery';
-import { isomerStyleAdapter } from './style_adapter';
+import { isomerPackDistillery } from './pack_distillery';
+
+const adapter = createDistillateStyleAdapter([isomerPackDistillery]);
 
 const noteStyles = isomerDistillery.createStyleModule('testNote', ({ css, tokens }) => ({
   root: css`
@@ -23,16 +26,16 @@ const noteStyles = isomerDistillery.createStyleModule('testNote', ({ css, tokens
   `,
 }));
 
-const root = noteStyles.handles.root as unknown as SdkStyleHandle;
+const { root } = noteStyles.handles;
 
 const renderStyles = (scheme?: 'light' | 'dark') => {
-  const collector = isomerStyleAdapter.createCollector({});
-  const { resolveClassName } = isomerStyleAdapter.createRenderContext(collector, {});
+  const collector = adapter.createCollector({});
+  const { resolveClassName } = adapter.createRenderContext(collector, {});
   const className = resolveClassName?.(root) ?? '';
-  return { className, css: isomerStyleAdapter.renderStyles(collector, scheme ? { scheme } : {}) };
+  return { className, css: adapter.renderStyles(collector, scheme ? { scheme } : {}) };
 };
 
-describe('isomerStyleAdapter', () => {
+describe('isomerPackDistillery', () => {
   it('emits CSS for the class names a render resolves', () => {
     const { className, css } = renderStyles();
 
@@ -79,17 +82,6 @@ describe('isomerStyleAdapter', () => {
     expect(renderStyles('light').css).toMatch(/--isomer-shadow-m:0px 0px 2px/);
   });
 
-  it('owns only handles authored in the Isomer distillery', () => {
-    expect(isomerStyleAdapter.ownsHandle?.(root)).toBe(true);
-    expect(
-      isomerStyleAdapter.ownsHandle?.({
-        key: 'chart.root',
-        readableName: 'chart-root',
-        moduleName: 'chart',
-      } as SdkStyleHandle)
-    ).toBe(false);
-  });
-
   it('styles a pack rendered through the HTML surface', () => {
     const noteSchema = z.object({ type: z.literal('note'), text: z.string() });
     type NoteNode = z.infer<typeof noteSchema>;
@@ -118,7 +110,7 @@ describe('isomerStyleAdapter', () => {
     });
     const runtime = createIsomerRuntime({
       packs: [
-        definePrimitivePack({ id: 'test', primitives: [note], styleAdapter: isomerStyleAdapter }),
+        definePrimitivePack({ id: 'test', primitives: [note], distillery: isomerPackDistillery }),
       ],
     });
 
