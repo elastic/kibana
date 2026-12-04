@@ -1,5 +1,5 @@
 {
-  "sha1": "75a8208178e4391ab7e1fc132b6d7c235e08d367",
+  "sha1": "1316e4d5e713df9da11fb611ffef8f4cde225779",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -480,8 +480,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
-        "line": 94,
-        "column": 34
+        "line": 93,
+        "column": 57
       }
     },
     {
@@ -496,8 +496,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
-        "line": 94,
-        "column": 34
+        "line": 93,
+        "column": 57
       }
     },
     {
@@ -512,8 +512,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
-        "line": 94,
-        "column": 34
+        "line": 93,
+        "column": 57
       }
     },
     {
@@ -528,8 +528,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
-        "line": 94,
-        "column": 34
+        "line": 93,
+        "column": 57
       }
     },
     {
@@ -544,8 +544,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
-        "line": 94,
-        "column": 34
+        "line": 93,
+        "column": 57
       }
     },
     {
@@ -560,8 +560,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
-        "line": 94,
-        "column": 34
+        "line": 93,
+        "column": 57
       }
     },
     {
@@ -577,7 +577,7 @@
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
         "line": 103,
-        "column": 20
+        "column": 14
       }
     },
     {
@@ -592,8 +592,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/alerting_v2/test/scout/alerts/api/tests/bulk_get_user_profiles.spec.ts",
-        "line": 109,
-        "column": 26
+        "line": 107,
+        "column": 25
       }
     },
     {
