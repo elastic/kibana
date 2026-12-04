@@ -36,6 +36,12 @@ const silentLogger = {
   get: () => silentLogger,
 } as unknown as Logger;
 
+const summarize = (values: number[]) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0;
+  return { p50: at(0.5), p95: at(0.95), max: sorted[sorted.length - 1] ?? 0 };
+};
+
 const main = async () => {
   const { values } = parseArgs({
     options: {
@@ -93,6 +99,8 @@ const main = async () => {
 
   const outcomes: Record<string, number> = {};
   let ticks = 0;
+  const tickMs: number[] = [];
+  const signalsPerTick: number[] = [];
   const first = from + (S.normal_minutes + 10) * MINUTE;
   for (let now = first; now <= to; now += MINUTE) {
     const runner = new EngineRunner(
@@ -112,7 +120,11 @@ const main = async () => {
       undefined
     );
     // On the first tick the engine would start at now; skipping the backlog keeps the replay minute by minute.
+    const startedAt = performance.now();
+    const writtenBefore = signals.written.length;
     const result = await runner.run({ now, skipBacklog: ticks === 0 });
+    tickMs.push(performance.now() - startedAt);
+    signalsPerTick.push(signals.written.length - writtenBefore);
     ticks += 1;
     const status = (result as { status?: string }).status ?? 'unknown';
     outcomes[status] = (outcomes[status] ?? 0) + 1;
@@ -137,6 +149,9 @@ const main = async () => {
         to: values.to,
         ticks,
         tick_outcomes: outcomes,
+        // In-memory rows: tick time covers the engine, generator and judge, not the rule queries.
+        tick_ms: summarize(tickMs),
+        signals_per_tick: summarize(signalsPerTick),
         rules: replay.rulesCount,
         definitions: replay.definitionsCount,
         written: written.length,
