@@ -156394,6 +156394,29 @@ components:
                             required:
                               - id
                               - isSecretRef
+                          - additionalProperties: false
+                            type: object
+                            properties:
+                              ids:
+                                description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                                items:
+                                  maxLength: 255
+                                  type: string
+                                maxItems: 500
+                                type: array
+                                x-state: Generally available
+                              isSecretRef:
+                                description: Indicates that this object is a reference to stored Fleet secrets.
+                                type: boolean
+                                x-state: Generally available
+                              yaml:
+                                description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                                maxLength: 262144
+                                type: string
+                                x-state: Generally available
+                            required:
+                              - ids
+                              - isSecretRef
                         default: null
                         nullable: true
                       description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -156424,6 +156447,29 @@ components:
                           type: boolean
                       required:
                         - id
+                        - isSecretRef
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        ids:
+                          description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                          items:
+                            maxLength: 255
+                            type: string
+                          maxItems: 500
+                          type: array
+                          x-state: Generally available
+                        isSecretRef:
+                          description: Indicates that this object is a reference to stored Fleet secrets.
+                          type: boolean
+                          x-state: Generally available
+                        yaml:
+                          description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                          maxLength: 262144
+                          type: string
+                          x-state: Generally available
+                      required:
+                        - ids
                         - isSecretRef
                   default: null
                   nullable: true
@@ -156475,6 +156521,29 @@ components:
                     type: boolean
                 required:
                   - id
+                  - isSecretRef
+              - additionalProperties: false
+                type: object
+                properties:
+                  ids:
+                    description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                    items:
+                      maxLength: 255
+                      type: string
+                    maxItems: 500
+                    type: array
+                    x-state: Generally available
+                  isSecretRef:
+                    description: Indicates that this object is a reference to stored Fleet secrets.
+                    type: boolean
+                    x-state: Generally available
+                  yaml:
+                    description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                    maxLength: 262144
+                    type: string
+                    x-state: Generally available
+                required:
+                  - ids
                   - isSecretRef
             default: null
             nullable: true
@@ -158031,6 +158100,29 @@ components:
                                 required:
                                   - id
                                   - isSecretRef
+                              - additionalProperties: false
+                                type: object
+                                properties:
+                                  ids:
+                                    description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                                    items:
+                                      maxLength: 255
+                                      type: string
+                                    maxItems: 500
+                                    type: array
+                                    x-state: Generally available
+                                  isSecretRef:
+                                    description: Indicates that this object is a reference to stored Fleet secrets.
+                                    type: boolean
+                                    x-state: Generally available
+                                  yaml:
+                                    description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                                    maxLength: 262144
+                                    type: string
+                                    x-state: Generally available
+                                required:
+                                  - ids
+                                  - isSecretRef
                             default: null
                             nullable: true
                           description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -158061,6 +158153,29 @@ components:
                               type: boolean
                           required:
                             - id
+                            - isSecretRef
+                        - additionalProperties: false
+                          type: object
+                          properties:
+                            ids:
+                              description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                              items:
+                                maxLength: 255
+                                type: string
+                              maxItems: 500
+                              type: array
+                              x-state: Generally available
+                            isSecretRef:
+                              description: Indicates that this object is a reference to stored Fleet secrets.
+                              type: boolean
+                              x-state: Generally available
+                            yaml:
+                              description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                              maxLength: 262144
+                              type: string
+                              x-state: Generally available
+                          required:
+                            - ids
                             - isSecretRef
                       default: null
                       nullable: true
@@ -158182,6 +158297,29 @@ components:
                         type: boolean
                     required:
                       - id
+                      - isSecretRef
+                  - additionalProperties: false
+                    type: object
+                    properties:
+                      ids:
+                        description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                        items:
+                          maxLength: 255
+                          type: string
+                        maxItems: 500
+                        type: array
+                        x-state: Generally available
+                      isSecretRef:
+                        description: Indicates that this object is a reference to stored Fleet secrets.
+                        type: boolean
+                        x-state: Generally available
+                      yaml:
+                        description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                        maxLength: 262144
+                        type: string
+                        x-state: Generally available
+                    required:
+                      - ids
                       - isSecretRef
                 default: null
                 nullable: true
@@ -167744,6 +167882,29 @@ components:
                             required:
                               - id
                               - isSecretRef
+                          - additionalProperties: false
+                            type: object
+                            properties:
+                              ids:
+                                description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                                items:
+                                  maxLength: 255
+                                  type: string
+                                maxItems: 500
+                                type: array
+                                x-state: Generally available
+                              isSecretRef:
+                                description: Indicates that this object is a reference to stored Fleet secrets.
+                                type: boolean
+                                x-state: Generally available
+                              yaml:
+                                description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                                maxLength: 262144
+                                type: string
+                                x-state: Generally available
+                            required:
+                              - ids
+                              - isSecretRef
                         default: null
                         nullable: true
                       description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -167774,6 +167935,29 @@ components:
                           type: boolean
                       required:
                         - id
+                        - isSecretRef
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        ids:
+                          description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                          items:
+                            maxLength: 255
+                            type: string
+                          maxItems: 500
+                          type: array
+                          x-state: Generally available
+                        isSecretRef:
+                          description: Indicates that this object is a reference to stored Fleet secrets.
+                          type: boolean
+                          x-state: Generally available
+                        yaml:
+                          description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                          maxLength: 262144
+                          type: string
+                          x-state: Generally available
+                      required:
+                        - ids
                         - isSecretRef
                   default: null
                   nullable: true
@@ -167829,6 +168013,29 @@ components:
                     type: boolean
                 required:
                   - id
+                  - isSecretRef
+              - additionalProperties: false
+                type: object
+                properties:
+                  ids:
+                    description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                    items:
+                      maxLength: 255
+                      type: string
+                    maxItems: 500
+                    type: array
+                    x-state: Generally available
+                  isSecretRef:
+                    description: Indicates that this object is a reference to stored Fleet secrets.
+                    type: boolean
+                    x-state: Generally available
+                  yaml:
+                    description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                    maxLength: 262144
+                    type: string
+                    x-state: Generally available
+                required:
+                  - ids
                   - isSecretRef
             default: null
             nullable: true
@@ -175246,6 +175453,29 @@ components:
                                 required:
                                   - id
                                   - isSecretRef
+                              - additionalProperties: false
+                                type: object
+                                properties:
+                                  ids:
+                                    description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                                    items:
+                                      maxLength: 255
+                                      type: string
+                                    maxItems: 500
+                                    type: array
+                                    x-state: Generally available
+                                  isSecretRef:
+                                    description: Indicates that this object is a reference to stored Fleet secrets.
+                                    type: boolean
+                                    x-state: Generally available
+                                  yaml:
+                                    description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                                    maxLength: 262144
+                                    type: string
+                                    x-state: Generally available
+                                required:
+                                  - ids
+                                  - isSecretRef
                             default: null
                             nullable: true
                           description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -175276,6 +175506,29 @@ components:
                               type: boolean
                           required:
                             - id
+                            - isSecretRef
+                        - additionalProperties: false
+                          type: object
+                          properties:
+                            ids:
+                              description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                              items:
+                                maxLength: 255
+                                type: string
+                              maxItems: 500
+                              type: array
+                              x-state: Generally available
+                            isSecretRef:
+                              description: Indicates that this object is a reference to stored Fleet secrets.
+                              type: boolean
+                              x-state: Generally available
+                            yaml:
+                              description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                              maxLength: 262144
+                              type: string
+                              x-state: Generally available
+                          required:
+                            - ids
                             - isSecretRef
                       default: null
                       nullable: true
@@ -175397,6 +175650,29 @@ components:
                         type: boolean
                     required:
                       - id
+                      - isSecretRef
+                  - additionalProperties: false
+                    type: object
+                    properties:
+                      ids:
+                        description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                        items:
+                          maxLength: 255
+                          type: string
+                        maxItems: 500
+                        type: array
+                        x-state: Generally available
+                      isSecretRef:
+                        description: Indicates that this object is a reference to stored Fleet secrets.
+                        type: boolean
+                        x-state: Generally available
+                      yaml:
+                        description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                        maxLength: 262144
+                        type: string
+                        x-state: Generally available
+                    required:
+                      - ids
                       - isSecretRef
                 default: null
                 nullable: true
@@ -176891,6 +177167,29 @@ components:
                             required:
                               - id
                               - isSecretRef
+                          - additionalProperties: false
+                            type: object
+                            properties:
+                              ids:
+                                description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                                items:
+                                  maxLength: 255
+                                  type: string
+                                maxItems: 500
+                                type: array
+                                x-state: Generally available
+                              isSecretRef:
+                                description: Indicates that this object is a reference to stored Fleet secrets.
+                                type: boolean
+                                x-state: Generally available
+                              yaml:
+                                description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                                maxLength: 262144
+                                type: string
+                                x-state: Generally available
+                            required:
+                              - ids
+                              - isSecretRef
                         default: null
                         nullable: true
                       description: Input/stream level variable. Refer to the integration documentation for more information.
@@ -176921,6 +177220,29 @@ components:
                           type: boolean
                       required:
                         - id
+                        - isSecretRef
+                    - additionalProperties: false
+                      type: object
+                      properties:
+                        ids:
+                          description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                          items:
+                            maxLength: 255
+                            type: string
+                          maxItems: 500
+                          type: array
+                          x-state: Generally available
+                        isSecretRef:
+                          description: Indicates that this object is a reference to stored Fleet secrets.
+                          type: boolean
+                          x-state: Generally available
+                        yaml:
+                          description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                          maxLength: 262144
+                          type: string
+                          x-state: Generally available
+                      required:
+                        - ids
                         - isSecretRef
                   default: null
                   nullable: true
@@ -176990,6 +177312,29 @@ components:
                     type: boolean
                 required:
                   - id
+                  - isSecretRef
+              - additionalProperties: false
+                type: object
+                properties:
+                  ids:
+                    description: List of Fleet secret IDs referenced by this variable (for multi-value or structured YAML secrets).
+                    items:
+                      maxLength: 255
+                      type: string
+                    maxItems: 500
+                    type: array
+                    x-state: Generally available
+                  isSecretRef:
+                    description: Indicates that this object is a reference to stored Fleet secrets.
+                    type: boolean
+                    x-state: Generally available
+                  yaml:
+                    description: JSON-serialized structure of a `yaml` secret variable with string leaf values replaced by `$co.elastic.secret{<id>}` placeholders.
+                    maxLength: 262144
+                    type: string
+                    x-state: Generally available
+                required:
+                  - ids
                   - isSecretRef
             default: null
             nullable: true
