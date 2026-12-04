@@ -8,7 +8,6 @@
 import type { SavedObjectReference } from '@kbn/core/public';
 import { toAsCodeTags } from '@kbn/as-code-shared-transforms';
 import type { MapAttributes } from '../../../../server';
-import { getMapClient } from '../../../content_management';
 import { mapsLibraryClient } from '../../../library/maps_library_client';
 
 export async function saveToLibrary(
@@ -17,12 +16,9 @@ export async function saveToLibrary(
   savedObjectId?: string
 ) {
   if (savedObjectId) {
-    const {
-      item: { id },
-    } = await getMapClient().update({
-      id: savedObjectId,
-      data: attributes,
-      options: { references },
+    const { id } = await mapsLibraryClient.update(savedObjectId, {
+      ...attributes,
+      ...toAsCodeTags(references),
     });
     return { id };
   }
