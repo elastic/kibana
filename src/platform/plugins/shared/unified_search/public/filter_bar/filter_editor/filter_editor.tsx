@@ -295,7 +295,7 @@ class FilterEditorComponent extends Component<FilterEditorProps, State> {
     const { filter, indexPatterns } = this.props;
     const keys = getFilterKeys(filter);
     if (keys.length === 0) {
-      this.setState({ isLoadingDataView: false });
+      this.showFilterAsQueryDsl();
       return;
     }
 
@@ -329,15 +329,10 @@ class FilterEditorComponent extends Component<FilterEditorProps, State> {
 
   private tryParseFilterToQueryDsl(filter: Filter, indexPatterns: FilterableSource[]) {
     try {
-      return this.parseFilterToQueryDsl(filter, indexPatterns);
+      return JSON.stringify(filterToQueryDsl(filter, indexPatterns), null, 2);
     } catch {
       return undefined;
     }
-  }
-
-  private parseFilterToQueryDsl(filter: Filter, indexPatterns: FilterableSource[]) {
-    const dsl = filterToQueryDsl(filter, indexPatterns);
-    return JSON.stringify(dsl, null, 2);
   }
 
   public render() {

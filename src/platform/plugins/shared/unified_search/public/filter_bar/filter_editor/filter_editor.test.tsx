@@ -381,18 +381,30 @@ describe('<FilterEditor />', () => {
       expect(find('filterIndexPatternsSelect').find('input').props().value).toBe('');
     });
   });
-  describe('filter whose data view cannot be found and whose fields match no provided data view', () => {
+  describe.each([
+    {
+      name: 'whose fields match no provided data view',
+      meta: { type: 'phrase', key: 'unknown.field', params: { query: 'value' } },
+      query: { match_phrase: { 'unknown.field': 'value' } },
+      submitted: { query: { match_phrase: { 'unknown.field': 'value' } } },
+    },
+    {
+      name: 'that has no fields',
+      meta: { type: 'custom' },
+      query: { match_all: {} },
+      // Custom filters are saved with their DSL at the root of the filter.
+      submitted: { match_all: {} },
+    },
+  ])('filter whose data view cannot be found and $name', ({ meta, query, submitted }) => {
     const filter = {
       meta: {
-        type: 'phrase',
+        ...meta,
         index: 'missing-data-view-id',
-        key: 'unknown.field',
-        params: { query: 'value' },
         disabled: false,
         negate: false,
         alias: null,
       },
-      query: { match_phrase: { 'unknown.field': 'value' } },
+      query,
       $state: { store: FilterStateStore.APP_STATE },
     };
     let onSubmit: jest.Mock;
@@ -428,13 +440,13 @@ describe('<FilterEditor />', () => {
       component.update();
 
       expect(exists('customEditorInput')).toBe(true);
-      expect(JSON.parse(find('customEditorInput').props().value)).toEqual(filter.query);
+      expect(JSON.parse(find('customEditorInput').props().value)).toEqual(query);
 
       find('saveFilter').simulate('click');
       expect(onSubmit).toHaveBeenCalledWith(
         expect.objectContaining({
-          query: filter.query,
-          meta: expect.objectContaining({ index: 'missing-data-view-id', key: 'unknown.field' }),
+          ...submitted,
+          meta: expect.objectContaining({ ...meta, index: 'missing-data-view-id' }),
         })
       );
     });
