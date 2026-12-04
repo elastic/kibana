@@ -52,13 +52,18 @@
  * gen0/gen1/gen2/loh/poh 8/4/16/2/1 MiB, timers 5, thread-pool threads 24,
  * queue length 3; .NET Framework: live objects 24 MiB, process threads 30.
  *
- * Re-running replaces the scenario's own data streams
- * (`metrics-dotnet_synth_{delta,cumulative}.otel-default`); nothing else is
- * touched. Remove them with `DELETE _data_stream/metrics-dotnet_synth_*.otel-default`.
+ * `layout=managed_otlp` stores both temporalities in one data stream with every
+ * counter mapped as a counter and `index.time_series.temporality_field` set, as the
+ * managed OTLP endpoint does. `gap=true` stops the second instance of each service
+ * for 20 minutes from an hour before the end of the range, then restarts it.
+ *
+ * Re-running replaces the scenario's own data streams (`metrics-dotnet_synth*.otel-default`);
+ * nothing else is touched. Remove them with `DELETE _data_stream/metrics-dotnet_synth*.otel-default`.
  *
  * Usage (from the repo root; the scenario has no short-name alias):
  *   node scripts/synthtrace x-pack/solutions/observability/plugins/apm/test/scenarios/dotnet_otel_native_metrics.ts --from=now-8h --to=now
  *   node scripts/synthtrace x-pack/solutions/observability/plugins/apm/test/scenarios/dotnet_otel_native_metrics.ts --from=now-8h --to=now --scenarioOpts temporality=cumulative
+ *   node scripts/synthtrace x-pack/solutions/observability/plugins/apm/test/scenarios/dotnet_otel_native_metrics.ts --from=now-8h --to=now --scenarioOpts layout=managed_otlp,gap=true
  */
 
 import type { Client } from '@elastic/elasticsearch';
@@ -72,6 +77,14 @@ const ENVIRONMENT = getSynthtraceEnvironment(__filename);
 
 type Temporality = 'delta' | 'cumulative';
 type Runtime = 'net10' | 'netfx';
+/**
+ * exporter:     one data stream per temporality; delta counters mapped as gauges.
+ * managed_otlp: one data stream for both, every counter mapped as a counter and
+ *               `index.time_series.temporality_field` set, as the managed OTLP
+ *               endpoint stores them (seen on 9.5.7).
+ */
+type Layout = 'exporter' | 'managed_otlp';
+const LAYOUTS: Layout[] = ['exporter', 'managed_otlp'];
 
 const TEMPORALITIES: Temporality[] = ['delta', 'cumulative'];
 const EXPORT_INTERVAL_MS = 60_000;
@@ -80,11 +93,20 @@ const MIB = 1024 * 1024;
 const ERROR_TYPE = 'System.InvalidOperationException';
 const BULK_CHUNK = 2000;
 
-const DEFAULT_SCENARIO_OPTS: { temporality: Temporality | 'both' } = { temporality: 'both' };
+// Minutes the second instance of each service stops exporting for with gap=true;
+// it then restarts with a new process start (cumulative counters reset).
+const GAP_MINUTES = 20;
 
-const dataStreamName = (temporality: Temporality) =>
-  `metrics-dotnet_synth_${temporality}.otel-default`;
-const templateName = (temporality: Temporality) => `metrics-dotnet_synth_${temporality}.otel`;
+const DEFAULT_SCENARIO_OPTS: { temporality: Temporality | 'both'; layout: Layout; gap: boolean } = {
+  temporality: 'both',
+  layout: 'exporter',
+  gap: false,
+};
+
+const dataStreamPrefix = (temporality: Temporality, layout: Layout) =>
+  layout === 'managed_otlp' ? 'metrics-dotnet_synth' : `metrics-dotnet_synth_${temporality}`;
+const dataStreamName = (temporality: Temporality, layout: Layout) =>
+  `${dataStreamPrefix(temporality, layout)}.otel-default`;
 
 interface ServiceConfig {
   name: string;
@@ -335,6 +357,7 @@ function instanceDocs({
   timestamp,
   sampleIndex,
   processStart,
+  layout,
 }: {
   service: ServiceConfig;
   instance: string;
@@ -342,6 +365,7 @@ function instanceDocs({
   timestamp: number;
   sampleIndex: number;
   processStart: number;
+  layout: Layout;
 }): Doc[] {
   const { temporality, runtime } = service;
   const instanceId = `${service.name}-${instance}`;
@@ -349,7 +373,7 @@ function instanceDocs({
   const exceptionIncrement =
     temporality === 'delta' ? PER_EXPORT.exceptions * 2 : PER_EXPORT.exceptions;
 
-  const index = dataStreamName(temporality);
+  const index = dataStreamName(temporality, layout);
   const base: Record<string, unknown> = {
     '@timestamp': new Date(timestamp).toISOString(),
     start_timestamp: new Date(startTimestamp).toISOString(),
@@ -406,9 +430,11 @@ function instanceDocs({
 const KEYWORD = { type: 'keyword' };
 const DIMENSION = { type: 'keyword', time_series_dimension: true };
 
-function templateMappings(temporality: Temporality): Record<string, unknown> {
-  // The Elasticsearch exporter maps cumulative sums as counters and delta sums as gauges.
-  const counterMetric = temporality === 'cumulative' ? 'counter' : 'gauge';
+function templateMappings(temporality: Temporality, layout: Layout): Record<string, unknown> {
+  // The Elasticsearch exporter maps cumulative sums as counters and delta sums as gauges;
+  // managed OTLP maps both as counters and tells them apart by the temporality field.
+  const counterMetric =
+    layout === 'managed_otlp' || temporality === 'cumulative' ? 'counter' : 'gauge';
   const counter = (type: 'long' | 'double') => ({ type, time_series_metric: counterMetric });
   const gauge = (type: 'long' | 'double') => ({ type, time_series_metric: 'gauge' });
   const net10 = NET10_FIELDS;
@@ -465,11 +491,11 @@ function templateMappings(temporality: Temporality): Record<string, unknown> {
   };
 }
 
-async function recreateDataStream(esClient: Client, temporality: Temporality) {
-  await esClient.indices.deleteDataStream({ name: dataStreamName(temporality) }).catch(() => {});
+async function recreateDataStream(esClient: Client, temporality: Temporality, layout: Layout) {
+  const prefix = dataStreamPrefix(temporality, layout);
   await esClient.indices.putIndexTemplate({
-    name: templateName(temporality),
-    index_patterns: [`metrics-dotnet_synth_${temporality}.otel-*`],
+    name: `${prefix}.otel`,
+    index_patterns: [`${prefix}.otel-*`],
     data_stream: {},
     priority: 500,
     template: {
@@ -479,8 +505,11 @@ async function recreateDataStream(esClient: Client, temporality: Temporality) {
         // allow --from up to a week back
         'index.look_back_time': '7d',
         'index.mapping.total_fields.limit': 2000,
+        ...(layout === 'managed_otlp'
+          ? { 'index.time_series.temporality_field': 'temporality' }
+          : {}),
       },
-      mappings: { properties: templateMappings(temporality) },
+      mappings: { properties: templateMappings(temporality, layout) },
     },
   } as unknown as IndicesPutIndexTemplateRequest);
 }
@@ -503,26 +532,49 @@ const scenario: Scenario<ApmFields> = async ({ from, to, logger, ...runOptions }
     ...DEFAULT_SCENARIO_OPTS,
     ...((runOptions.scenarioOpts ?? {}) as Partial<typeof DEFAULT_SCENARIO_OPTS>),
   };
-  const { temporality } = scenarioOpts;
+  const { temporality, layout, gap } = scenarioOpts;
   if (temporality !== 'both' && !TEMPORALITIES.includes(temporality)) {
     throw new Error(`Unknown temporality "${temporality}"; expected delta, cumulative or both`);
+  }
+  if (!LAYOUTS.includes(layout)) {
+    throw new Error(`Unknown layout "${layout}"; expected ${LAYOUTS.join(' or ')}`);
   }
 
   const temporalities = TEMPORALITIES.filter((t) => temporality === 'both' || t === temporality);
   const services = SERVICES.filter((s) => temporalities.includes(s.temporality));
+  // With gap=true the second instance stops for GAP_MINUTES starting an hour before the
+  // end of the range, so the gap shows on every range from 1 hour up.
+  const gapStart =
+    from + Math.floor((to - from - 60 * 60_000) / EXPORT_INTERVAL_MS) * EXPORT_INTERVAL_MS;
+  const gapEnd = gapStart + GAP_MINUTES * 60_000;
 
   return {
     bootstrap: async (_clients, _kibanaClient, esClient: Client) => {
-      for (const t of temporalities) {
-        await recreateDataStream(esClient, t);
+      // Every layout's data streams, so switching layout never leaves stale data behind.
+      await esClient.indices
+        .deleteDataStream({ name: 'metrics-dotnet_synth*.otel-default' })
+        .catch(() => {});
+      const streamTemporalities =
+        layout === 'managed_otlp' ? temporalities.slice(0, 1) : temporalities;
+      for (const t of streamTemporalities) {
+        await recreateDataStream(esClient, t, layout);
       }
 
       const docs: Doc[] = [];
       for (const service of services) {
-        for (const instance of INSTANCES) {
-          const counters = new CounterState(service.temporality);
+        for (const [instanceIndex, instance] of INSTANCES.entries()) {
+          const restarts = gap && instanceIndex === 1;
+          let counters = new CounterState(service.temporality);
+          let processStart = from;
           let sampleIndex = 0;
           for (let timestamp = from; timestamp <= to; timestamp += EXPORT_INTERVAL_MS) {
+            if (restarts && timestamp >= gapStart && timestamp < gapEnd) {
+              continue;
+            }
+            if (restarts && timestamp === gapEnd) {
+              counters = new CounterState(service.temporality);
+              processStart = gapEnd - EXPORT_INTERVAL_MS;
+            }
             docs.push(
               ...instanceDocs({
                 service,
@@ -530,7 +582,8 @@ const scenario: Scenario<ApmFields> = async ({ from, to, logger, ...runOptions }
                 counters,
                 timestamp,
                 sampleIndex,
-                processStart: from,
+                processStart,
+                layout,
               })
             );
             sampleIndex++;

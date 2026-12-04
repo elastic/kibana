@@ -139,7 +139,8 @@ describe('OTel native .NET dashboards', () => {
         // At least one export interval wide (two for cumulative rates), so instances
         // exporting a few seconds apart share buckets.
         expect(esql).toMatch(/GREATEST\(TO_LONG\((60000|120000)\),/);
-        expect(esql).toContain('BY @timestamp = time_bucket');
+        // Delta rates are bucketed by the bucket their interval overlaps (bucket_start).
+        expect(esql).toMatch(/BY @timestamp = (time_bucket|TO_DATETIME\(bucket_start\))/);
       }
     }
   );
@@ -173,6 +174,10 @@ describe('OTel native .NET dashboards', () => {
         const esql = esqlOf(panel);
         expect(esql).toContain('start_timestamp');
         expect(esql).not.toMatch(/\/ 60\b/);
+        // Each delta is shared out over the buckets its interval touches, so it is not
+        // all counted in the bucket of its end timestamp.
+        expect(esql).toContain('| MV_EXPAND bucket_start');
+        expect(esql).toContain('overlap_ms');
       }
       for (const panel of panels) {
         expect(esqlOf(panel)).not.toMatch(/^TS |RATE\(/);
