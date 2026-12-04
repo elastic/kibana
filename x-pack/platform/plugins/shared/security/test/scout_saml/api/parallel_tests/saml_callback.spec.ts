@@ -17,11 +17,12 @@ import {
   loginIdPInitiated,
   loginWithURLHash,
   postSAMLCallback,
+  SAML_PROTOCOL,
   startHandshake,
 } from '../fixtures/saml_helpers';
 
 apiTest.describe(
-  'SAML authentication: finishing handshake',
+  `SAML authentication (${SAML_PROTOCOL}): finishing handshake`,
   { tag: ['@local-stateful-classic'] },
   () => {
     let handshakeCookie: Cookie;

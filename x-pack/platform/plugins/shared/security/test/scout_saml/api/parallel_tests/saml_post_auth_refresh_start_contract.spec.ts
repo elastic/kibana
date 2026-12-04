@@ -20,13 +20,14 @@ import {
   assertStandardSessionCookieProps,
   getCurrentUser,
   loginSPInitiated,
+  SAML_PROTOCOL,
 } from '../fixtures/saml_helpers';
 
 const CLIENT = 'start-contract';
 
 // One spec per client, so that the 30 s the slow requests wait run in different workers.
 apiTest.describe(
-  `SAML authentication: token refresh in the post-authentication stage (${CLIENT} client)`,
+  `SAML authentication (${SAML_PROTOCOL}): token refresh in the post-authentication stage (${CLIENT} client)`,
   { tag: ['@local-stateful-classic'] },
   () => {
     let sessionCookie: Cookie;

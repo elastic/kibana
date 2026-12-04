@@ -12,10 +12,11 @@ import {
   assertSAMLSession,
   INTERNAL_ORIGIN_HEADER,
   loginIdPInitiated,
+  SAML_PROTOCOL,
 } from '../fixtures/saml_helpers';
 
 apiTest.describe(
-  'SAML authentication: post-authentication failures',
+  `SAML authentication (${SAML_PROTOCOL}): post-authentication failures`,
   { tag: ['@local-stateful-classic'] },
   () => {
     apiTest(

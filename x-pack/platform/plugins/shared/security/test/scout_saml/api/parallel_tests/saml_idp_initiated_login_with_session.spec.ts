@@ -14,6 +14,7 @@ import {
   assertIdPInitiatedLoginOverwritesSession,
   assertIdPInitiatedLoginRenewsSession,
   loginSPInitiated,
+  SAML_PROTOCOL,
   SAML_USERNAME,
 } from '../fixtures/saml_helpers';
 
@@ -28,7 +29,7 @@ const scenarios = [
 ];
 
 apiTest.describe(
-  'SAML authentication: IdP initiated login with active session',
+  `SAML authentication (${SAML_PROTOCOL}): IdP initiated login with active session`,
   { tag: ['@local-stateful-classic'] },
   () => {
     let existingSessionCookie: Cookie;

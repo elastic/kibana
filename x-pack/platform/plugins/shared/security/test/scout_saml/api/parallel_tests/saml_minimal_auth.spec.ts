@@ -16,6 +16,7 @@ import {
   getCurrentUser,
   INTERNAL_ORIGIN_HEADER,
   loginIdPInitiated,
+  SAML_PROTOCOL,
   SAML_USERNAME,
 } from '../fixtures/saml_helpers';
 
@@ -30,7 +31,7 @@ const getMinimalUser = (
   });
 
 apiTest.describe(
-  'SAML authentication: minimal authentication',
+  `SAML authentication (${SAML_PROTOCOL}): minimal authentication`,
   { tag: ['@local-stateful-classic'] },
   () => {
     apiTest('should support minimal authentication', async ({ apiClient, config }) => {

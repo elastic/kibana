@@ -16,10 +16,11 @@ import {
   getCurrentUser,
   INTERNAL_API_HEADERS,
   loginIdPInitiated,
+  SAML_PROTOCOL,
 } from '../fixtures/saml_helpers';
 
 apiTest.describe(
-  'SAML authentication: API access with active session',
+  `SAML authentication (${SAML_PROTOCOL}): API access with active session`,
   { tag: ['@local-stateful-classic'] },
   () => {
     let sessionCookie: Cookie;

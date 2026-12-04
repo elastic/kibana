@@ -18,12 +18,13 @@ import {
   assertSessionCookieRemoved,
   HANDSHAKE_URL,
   loginSPInitiated,
+  SAML_PROTOCOL,
 } from '../fixtures/saml_helpers';
 
 // Elasticsearch removes expired token documents after some period of time. These specs delete them
 // to imitate that, which would log out every other spec that is signed in, so they run on their own.
 apiTest.describe(
-  'SAML authentication: API access with missing access token document',
+  `SAML authentication (${SAML_PROTOCOL}): API access with missing access token document`,
   { tag: ['@local-stateful-classic'] },
   () => {
     let sessionCookie: Cookie;

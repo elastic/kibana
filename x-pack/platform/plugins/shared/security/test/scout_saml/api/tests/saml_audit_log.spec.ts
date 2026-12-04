@@ -17,54 +17,59 @@ import {
 import {
   loginSPInitiated,
   postSAMLCallback,
+  SAML_PROTOCOL,
   SAML_USERNAME,
   startHandshake,
 } from '../fixtures/saml_helpers';
 
 // The audit events are read from the one log file that the server writes, so these specs run on their own.
-apiTest.describe('SAML authentication: audit log', { tag: ['@local-stateful-classic'] }, () => {
-  apiTest(
-    'should log a single `user_login` and `user_logout` event per session',
-    async ({ apiClient, config }) => {
+apiTest.describe(
+  `SAML authentication (${SAML_PROTOCOL}): audit log`,
+  { tag: ['@local-stateful-classic'] },
+  () => {
+    apiTest(
+      'should log a single `user_login` and `user_logout` event per session',
+      async ({ apiClient, config }) => {
+        const auditLog = createAuditLogReader();
+
+        // Signing in should create a `user_login` event.
+        const { cookie: sessionCookie } = await loginSPInitiated(apiClient, config);
+
+        // Accessing Kibana again using the same session should not create another `user_login` event.
+        const accountResponse = await apiClient.get('/security/account', {
+          headers: { Cookie: sessionCookie.cookieString() },
+        });
+        expect(accountResponse).toHaveStatusCode(200);
+
+        // Clearing the session should create a `user_logout` event.
+        const logoutResponse = await apiClient.get('/api/security/logout', {
+          headers: { Cookie: sessionCookie.cookieString() },
+        });
+        expect(logoutResponse).toHaveStatusCode(302);
+
+        const auditEvents = await auditLog.waitForEvents(loginAndLogoutQueries('saml'));
+
+        assertSingleLoginAndLogout(auditEvents, { username: SAML_USERNAME, provider: 'saml' });
+      }
+    );
+
+    apiTest('should log authentication failure correctly', async ({ apiClient, config }) => {
       const auditLog = createAuditLogReader();
 
-      // Signing in should create a `user_login` event.
-      const { cookie: sessionCookie } = await loginSPInitiated(apiClient, config);
+      const { cookie: handshakeCookie } = await startHandshake(apiClient);
 
-      // Accessing Kibana again using the same session should not create another `user_login` event.
-      const accountResponse = await apiClient.get('/security/account', {
-        headers: { Cookie: sessionCookie.cookieString() },
+      const failedResponse = await postSAMLCallback(apiClient, config, {
+        cookie: handshakeCookie,
+        inResponseTo: 'some-invalid-request-id',
+        responseType: 'text',
       });
-      expect(accountResponse).toHaveStatusCode(200);
+      expect(failedResponse).toHaveStatusCode(401);
 
-      // Clearing the session should create a `user_logout` event.
-      const logoutResponse = await apiClient.get('/api/security/logout', {
-        headers: { Cookie: sessionCookie.cookieString() },
-      });
-      expect(logoutResponse).toHaveStatusCode(302);
+      const auditEvents = await auditLog.waitForEvents([
+        { action: 'user_login', outcome: 'failure', provider: 'saml' },
+      ]);
 
-      const auditEvents = await auditLog.waitForEvents(loginAndLogoutQueries('saml'));
-
-      assertSingleLoginAndLogout(auditEvents, { username: SAML_USERNAME, provider: 'saml' });
-    }
-  );
-
-  apiTest('should log authentication failure correctly', async ({ apiClient, config }) => {
-    const auditLog = createAuditLogReader();
-
-    const { cookie: handshakeCookie } = await startHandshake(apiClient);
-
-    const failedResponse = await postSAMLCallback(apiClient, config, {
-      cookie: handshakeCookie,
-      inResponseTo: 'some-invalid-request-id',
-      responseType: 'text',
+      assertSingleFailedLogin(auditEvents, { provider: 'saml' });
     });
-    expect(failedResponse).toHaveStatusCode(401);
-
-    const auditEvents = await auditLog.waitForEvents([
-      { action: 'user_login', outcome: 'failure', provider: 'saml' },
-    ]);
-
-    assertSingleFailedLogin(auditEvents, { provider: 'saml' });
-  });
-});
+  }
+);

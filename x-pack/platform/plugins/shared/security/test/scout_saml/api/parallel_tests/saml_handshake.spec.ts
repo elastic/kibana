@@ -13,11 +13,12 @@ import {
   assertIntermediateSessionCookieProps,
   getCurrentUser,
   HANDSHAKE_URL,
+  SAML_PROTOCOL,
   startHandshake,
 } from '../fixtures/saml_helpers';
 
 apiTest.describe(
-  'SAML authentication: initiating handshake',
+  `SAML authentication (${SAML_PROTOCOL}): initiating handshake`,
   { tag: ['@local-stateful-classic'] },
   () => {
     apiTest(

@@ -17,10 +17,11 @@ import {
   assertStandardSessionCookieProps,
   getCurrentUser,
   loginSPInitiated,
+  SAML_PROTOCOL,
 } from '../fixtures/saml_helpers';
 
 apiTest.describe(
-  'SAML authentication: API access with expired access token',
+  `SAML authentication (${SAML_PROTOCOL}): API access with expired access token`,
   { tag: ['@local-stateful-classic'] },
   () => {
     let sessionCookie: Cookie;

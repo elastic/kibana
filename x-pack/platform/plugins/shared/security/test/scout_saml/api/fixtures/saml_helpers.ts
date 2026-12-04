@@ -139,11 +139,23 @@ export function getCurrentUser(apiClient: ApiClientFixture, cookie: Cookie) {
 }
 
 /**
+ * The protocol that the spec titles name. `scout_saml` runs the specs over TLS with HTTP/2. `scout_saml_http`
+ * runs the same files over plain HTTP and sets `SCOUT_SAML_PROTOCOL` in its configs before the specs load.
+ * Scout builds a test ID from the file path and the title, so the label keeps the two runs apart.
+ */
+export const SAML_PROTOCOL = process.env.SCOUT_SAML_PROTOCOL === 'http' ? 'HTTP' : 'HTTP/2';
+
+/**
  * The specs run over TLS with HTTP/2 (`scout_saml`) and over plain HTTP (`scout_saml_http`). The cookie
  * attributes follow the protocol, so the assertions below read it from the Kibana URL the tests call.
  */
 function isHttps({ hosts }: ScoutTestConfig) {
   return new URL(hosts.kibana).protocol === 'https:';
+}
+
+/** Asserts that Kibana runs over the protocol that the spec titles name, so the label cannot drift. */
+export function assertRunsOverTitledProtocol(config: ScoutTestConfig) {
+  expect(isHttps(config)).toBe(SAML_PROTOCOL === 'HTTP/2');
 }
 
 /** A session cookie is `Secure` over HTTPS only, and it never sets `SameSite`. */
