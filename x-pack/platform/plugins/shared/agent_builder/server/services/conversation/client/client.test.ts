@@ -542,7 +542,7 @@ describe('ConversationClient', () => {
       expect(mockEsClient.search).toHaveBeenCalledWith(
         expect.objectContaining({
           size: 0,
-          track_total_hits: 50,
+          track_total_hits: 100,
           query: {
             bool: {
               filter: [
@@ -557,11 +557,11 @@ describe('ConversationClient', () => {
     });
 
     it('refuses a thread past the most a parent lists', async () => {
-      serveParentAndIndexed(parentDocument(), 50);
+      serveParentAndIndexed(parentDocument(), 100);
 
       await expect(
         client.createThread({ parentId: PARENT_ID, threadId: THREAD_ID }, { source: 'http_api' })
-      ).rejects.toThrow(/already has 50 threads/);
+      ).rejects.toThrow(/already has 100 threads/);
       expect(mockEsClient.index).not.toHaveBeenCalled();
     });
 
@@ -651,7 +651,7 @@ describe('ConversationClient', () => {
       });
       expect(JSON.stringify(query)).not.toContain('access_control');
       expect(sort).toEqual([{ updated_at: { order: 'desc' } }, { created_at: { order: 'desc' } }]);
-      expect(size).toBe(50);
+      expect(size).toBe(100);
     });
 
     it('answers not found without searching when the parent is not accessible', async () => {
