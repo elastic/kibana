@@ -111,6 +111,29 @@ describe('ReplayDurationButton', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a read in flight when the button renders again', async () => {
+    let resolveFetch: (page: { events: unknown[] }) => void = () => {};
+    mockFetch.mockReturnValue(new Promise((resolve) => (resolveFetch = resolve)));
+    const { rerender } = renderButton();
+    hover();
+    await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+
+    rerender(
+      <ReplayDurationButton
+        serviceName="shop"
+        sessionId="s-1"
+        duration="3m 21s"
+        href="/app/digital_experience/shop/sessions/s-1?focus=replay"
+      />
+    );
+    await act(async () => {
+      resolveFetch({ events: [{ type: 4 }] });
+    });
+
+    expect(await screen.findByTestId('thumbnail')).toHaveAttribute('data-drawn', 'true');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
   describe('hover intent', () => {
     beforeEach(() => jest.useFakeTimers());
     afterEach(() => jest.useRealTimers());

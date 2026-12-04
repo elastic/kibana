@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { Suspense, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { EuiButton, EuiLoadingSpinner, EuiToolTip, useEuiTheme } from '@elastic/eui';
 import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
@@ -130,6 +130,14 @@ export function ReplayDurationButton({
     snapshot: ReplayThumbnailSnapshot | null;
   }>();
   const snapshot = cached?.key === sessionKey ? cached.snapshot : undefined;
+  // Stable between renders: the preview's request depends on it, and a new function would abort and
+  // restart a read that is still in flight.
+  const onLoaded = useCallback(
+    (loadedSnapshot: ReplayThumbnailSnapshot | null) => {
+      setCached({ key: sessionKey, snapshot: loadedSnapshot });
+    },
+    [sessionKey]
+  );
 
   return (
     <EuiToolTip
@@ -142,7 +150,7 @@ export function ReplayDurationButton({
           serviceName={serviceName}
           sessionId={sessionId}
           loaded={snapshot}
-          onLoaded={(loadedSnapshot) => setCached({ key: sessionKey, snapshot: loadedSnapshot })}
+          onLoaded={onLoaded}
         />
       }
     >
