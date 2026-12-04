@@ -167,6 +167,24 @@ export default ({ getService }: FtrProviderContext) => {
         expect(body.message).to.contain('nested deeper than the limit');
       });
 
+      it('should give a client error when the query is not valid Elasticsearch query DSL', async () => {
+        // Encoding WHY: the route accepts any object as `query`. A malformed query must fail as a
+        // 400 and must not update any alert.
+        const { body } = await supertest
+          .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+          .set('kbn-xsrf', 'true')
+          .send(
+            setAlertAssigneesByQuery({
+              assigneesToAdd: ['user-1'],
+              assigneesToRemove: [],
+              query: { unknown_query_type: {} },
+            })
+          )
+          .expect(400);
+
+        expect(body.message).to.contain('failed to parse');
+      });
+
       it('should give errors when the query is too large', async () => {
         const { body } = await supertest
           .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
