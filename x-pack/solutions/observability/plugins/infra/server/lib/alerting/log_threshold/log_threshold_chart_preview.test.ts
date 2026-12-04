@@ -30,6 +30,7 @@ interface FakeAggregation {
 }
 
 interface FakeSearchRequest {
+  runtime_mappings?: Record<string, { script?: { source: string } }>;
   aggregations?: Record<string, FakeAggregation>;
   aggs?: Record<string, FakeAggregation>;
 }
@@ -212,6 +213,25 @@ describe('getChartPreviewData', () => {
     expect(result.series).toEqual([
       { id: 'host-a, checkout', points: [{ timestamp: 0, value: 3 }] },
     ]);
+  });
+
+  it('skips group by fields that are not mapped in an index when combining several fields', async () => {
+    const { search, requests } = createFakeGroupedSearch([{ name: 'host-a, checkout', count: 3 }]);
+
+    await getChartPreviewData(
+      requestContext,
+      resolvedLogView,
+      search as unknown as KibanaFramework['callWithRequest'],
+      { ...groupedParams(Comparator.GT), groupBy: ['host.name', 'service.name'] },
+      5
+    );
+
+    // `doc[field]` throws for a field that is not in the mapping, which would fail every shard
+    // of such an index, so the script has to check the mapping before reading the field.
+    const [{ runtime_mappings: runtimeMappings }] = requests;
+    const scripts = Object.values(runtimeMappings ?? {}).map(({ script }) => script?.source);
+    expect(scripts).toHaveLength(1);
+    expect(scripts[0]).toContain('!doc.containsKey(field) || doc[field].size() == 0');
   });
 
   it('returns one series for all log entries when there is no group by', async () => {

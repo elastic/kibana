@@ -153,7 +153,7 @@ const toTopGroupsQuery = (
               source: `
                 StringBuilder key = new StringBuilder();
                 for (def field : params.fields) {
-                  if (doc[field].size() == 0) { return; }
+                  if (!doc.containsKey(field) || doc[field].size() == 0) { return; }
                   if (key.length() > 0) { key.append('|'); }
                   key.append(doc[field].value);
                 }

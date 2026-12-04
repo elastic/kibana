@@ -15,6 +15,12 @@ const INDEX_NAME = 'log-threshold-chart-preview-test';
 const LOG_VIEW_ID = 'log-threshold-chart-preview-test';
 const GROUP_COUNT = 30;
 
+// Two indices for the unmapped field tests. Only the first one maps the `region` field.
+const MAPPED_INDEX_NAME = 'log-threshold-chart-preview-test-mapped';
+const UNMAPPED_INDEX_NAME = 'log-threshold-chart-preview-test-unmapped';
+const MIXED_LOG_VIEW_ID = 'log-threshold-chart-preview-test-mixed';
+const UNMAPPED_ONLY_LOG_VIEW_ID = 'log-threshold-chart-preview-test-unmapped-only';
+
 // Group "endpoint-NN" has NN + 1 error log entries, so the groups have distinct counts from 1 to 30.
 const groupName = (index: number) => `endpoint-${String(index).padStart(2, '0')}`;
 const regionName = (index: number) => (index % 2 === 0 ? 'east' : 'west');
@@ -43,8 +49,12 @@ export default function ({ getService }: FtrProviderContext) {
     return response.body.data as { series: PreviewSeries[]; totalGroups?: number };
   };
 
-  const previewRequest = (comparator: Comparator, groupBy: string[]) => ({
-    logView: { type: 'log-view-reference', logViewId: LOG_VIEW_ID },
+  const previewRequest = (
+    comparator: Comparator,
+    groupBy: string[],
+    logViewId: string = LOG_VIEW_ID
+  ) => ({
+    logView: { type: 'log-view-reference', logViewId },
     alertParams: {
       criteria: [{ field: 'log.level', comparator: Comparator.EQ, value: 'error' }],
       count: { comparator, value: 100 },
@@ -132,6 +142,87 @@ export default function ({ getService }: FtrProviderContext) {
       const totalEntries = (GROUP_COUNT * (GROUP_COUNT + 1)) / 2;
       expect(series).to.have.length(1);
       expect(series[0].points.reduce((sum, { value }) => sum + value, 0)).to.be(totalEntries);
+    });
+
+    describe('with a group by field that is not mapped in every index', () => {
+      before(async () => {
+        const timestamp = new Date(Date.now() - 5 * 60 * 1000).toISOString();
+        const baseProperties = {
+          '@timestamp': { type: 'date' },
+          log: { properties: { level: { type: 'keyword' } } },
+          endpoint: { type: 'keyword' },
+        } as const;
+
+        await esClient.indices.create({
+          index: MAPPED_INDEX_NAME,
+          mappings: { properties: { ...baseProperties, region: { type: 'keyword' } } },
+        });
+        await esClient.indices.create({
+          index: UNMAPPED_INDEX_NAME,
+          mappings: { dynamic: false, properties: baseProperties },
+        });
+
+        await esClient.bulk({
+          operations: [
+            { index: { _index: MAPPED_INDEX_NAME } },
+            {
+              '@timestamp': timestamp,
+              log: { level: 'error' },
+              endpoint: 'mapped-endpoint',
+              region: 'east',
+            },
+            { index: { _index: UNMAPPED_INDEX_NAME } },
+            {
+              '@timestamp': timestamp,
+              log: { level: 'error' },
+              endpoint: 'unmapped-endpoint',
+              region: 'west',
+            },
+          ],
+          refresh: 'wait_for',
+        });
+
+        await logViewsService.putLogView(MIXED_LOG_VIEW_ID, {
+          attributes: {
+            name: 'Log threshold chart preview test with a partially mapped field',
+            logIndices: {
+              type: 'index_name',
+              indexName: `${MAPPED_INDEX_NAME},${UNMAPPED_INDEX_NAME}`,
+            },
+          },
+        });
+        await logViewsService.putLogView(UNMAPPED_ONLY_LOG_VIEW_ID, {
+          attributes: {
+            name: 'Log threshold chart preview test with an unmapped field',
+            logIndices: { type: 'index_name', indexName: UNMAPPED_INDEX_NAME },
+          },
+        });
+      });
+
+      after(async () => {
+        await esClient.indices.delete({
+          index: [MAPPED_INDEX_NAME, UNMAPPED_INDEX_NAME],
+          ignore_unavailable: true,
+        });
+      });
+
+      it('returns only the groups where every group by field is mapped and has a value', async () => {
+        const { series, totalGroups } = await requestPreview(
+          previewRequest(Comparator.GT, ['endpoint', 'region'], MIXED_LOG_VIEW_ID)
+        );
+
+        expect(series.map(({ id }) => id)).to.eql(['mapped-endpoint, east']);
+        expect(totalGroups).to.be(1);
+      });
+
+      it('returns no groups instead of failing when no index maps every group by field', async () => {
+        const { series, totalGroups } = await requestPreview(
+          previewRequest(Comparator.GT, ['endpoint', 'region'], UNMAPPED_ONLY_LOG_VIEW_ID)
+        );
+
+        expect(series).to.eql([]);
+        expect(totalGroups ?? 0).to.be(0);
+      });
     });
   });
 }
