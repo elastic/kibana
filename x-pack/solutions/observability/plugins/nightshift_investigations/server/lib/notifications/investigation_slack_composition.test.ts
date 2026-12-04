@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { EvidenceChart } from '@kbn/agentic-investigations-plugin/common';
 import type { NotifiableInvestigation } from './notification_delivery';
 import { testIsomerRuntime as runtime } from './notification_routing.mock';
 import type { SlackBlock } from './investigation_slack_composition';
@@ -270,6 +271,58 @@ describe('renderInvestigationSlackMessage', () => {
     expect(json).toContain('svc-4');
     expect(json).not.toContain('svc-5');
     expect(json).toContain('+3 more');
+  });
+
+  it('shows the impact chart as text in the details, after the impact', () => {
+    const chart: EvidenceChart = {
+      type: 'line',
+      title: 'Checkout error rate',
+      x_axis: { type: 'time' },
+      y_axis: { unit: 'percent' },
+      series: [
+        {
+          name: 'checkout',
+          points: [
+            { x: '2026-11-03T14:00:00Z', y: 1 },
+            { x: '2026-11-03T14:05:00Z', y: 12 },
+          ],
+        },
+      ],
+    };
+    const message = render({
+      investigation: completed({
+        impact: {
+          summary: 'Checkout errors for 12% of users. They began at 14:02.',
+          entities: [{ name: 'checkout' }],
+          chart,
+        },
+      }),
+    });
+
+    const details = detailsOf(message);
+    expect(details.indexOf('began at 14:02')).toBeLessThan(details.indexOf('Checkout error rate'));
+    expect(details).toMatch(/1%.*12%/);
+    expect(details).not.toContain('"image"');
+    expect(leadsOf(message)).not.toContain('Checkout error rate');
+  });
+
+  it('shows an impact chart with no impact text in the details alone', () => {
+    const message = render({
+      investigation: completed({
+        impact: {
+          chart: {
+            type: 'bar',
+            title: 'Errors by service',
+            x_axis: { type: 'category' },
+            y_axis: {},
+            series: [{ name: 'errors', points: [{ x: 'checkout', y: 12 }] }],
+          },
+        },
+      }),
+    });
+
+    expect(detailsOf(message)).toContain('Errors by service');
+    expect(leadsOf(message)).not.toContain('Impact');
   });
 
   it('leaves out sections without data', () => {
