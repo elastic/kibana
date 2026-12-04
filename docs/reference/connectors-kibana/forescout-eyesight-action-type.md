@@ -33,7 +33,7 @@ Prepare Forescout so that {{kib}} can reach it and sign in:
 
 1. Connect to the Enterprise Manager, not to an appliance that it manages. A managed appliance refuses the login with a `503` error.
 2. In the Forescout Console, go to **Tools** → **Options** → **Web API**. In **User Settings**, add a Web API user with a username and password.
-3. On the **Client IPs** tab, add the outbound IP address of the {{kib}} host. On {{ech}} deployments on AWS or Azure, you can use the [egress static IPs](https://www.elastic.co/docs/deploy-manage/security/elastic-cloud-static-ips). Serverless projects and {{ech}} deployments on GCP don't have egress static IPs, so you can't add a fixed address for them.
+3. On the **Client IPs** tab, add the outbound IP address of the {{kib}} host. Forescout refuses the login from an address that isn't in this list: the request fails with a `401` error and no message. On {{ech}} deployments on AWS or Azure, you can use the [egress static IPs](https://www.elastic.co/docs/deploy-manage/security/elastic-cloud-static-ips). Serverless projects and {{ech}} deployments on GCP don't have egress static IPs, so there's no fixed address to add. The connector can't sign in from them unless Forescout accepts a wider range of addresses that includes {{kib}}.
 4. Check the certificate of the Enterprise Manager or appliance. It's often self-signed. In that case, paste the certificate of the authority that issued it in **CA certificate (PEM)** when you create the connector.
 
 ### Connector configuration [forescout-eyesight-connector-configuration]
@@ -84,7 +84,7 @@ The Forescout eyeSight connector exposes the following actions:
 
     Returns `found`, and `host` with the host's `id`, `ip`, `mac`, and its properties in `fields`, keyed by host-field name. The properties include the operating system, compliance state, logged-on user, segment, and the properties of installed plugins.
 
-    `found: false` means that Forescout answered that it has no endpoint with that `ip` or `id`. With the default {{kib}} response timeout, a lookup of an unknown `ip` or `id` usually fails with a timeout instead, because Forescout can take about a minute to answer (see [Troubleshooting](#forescout-eyesight-troubleshooting)). You get `found: false` when Forescout answers before {{kib}} gives up, for example after you raise `xpack.actions.responseTimeout` on a self-managed or {{ech}} deployment. An unknown `mac` doesn't return `found: false`: the action fails with a `500` error.
+    `found: false` means that Forescout has no endpoint with that `ip` or `id`. Forescout can take about a minute to give that answer, so with the default {{kib}} response timeout, the lookup usually fails with a timeout first (see [Troubleshooting](#forescout-eyesight-troubleshooting)). An unknown `mac` doesn't return `found: false`. The action fails with a `500` error instead.
 
     Forescout can report `ip` or `mac` as the text `undefined` for some endpoints. Look up those endpoints by another identifier.
 
@@ -105,6 +105,7 @@ The Forescout eyeSight connector exposes the following actions:
 | Symptom | Cause and fix |
 | --- | --- |
 | The login is refused with `401` and `Authentication failed for user` | Check the username and password of the Web API user. |
+| The login is refused with `401` and no message | Forescout refuses the login from an address that isn't in the **Client IPs** list. Add the outbound IP address of the {{kib}} host. See [Get API credentials](#forescout-eyesight-api-credentials). |
 | The login fails with `503` and `Service not available from this server` | Forescout documents this answer for a login on an appliance that the Enterprise Manager manages. Use the Enterprise Manager address. |
 | A certificate error, such as `self-signed certificate` | The Forescout certificate is self-signed or issued by a private authority. See **Verification mode** in [Connector configuration](#forescout-eyesight-connector-configuration). |
 | `getHost` with an `ip` or `id` fails with a timeout after about a minute | Forescout can take about a minute to answer for an unknown IP address or object ID, which can exceed the default {{kib}} response timeout of 60 seconds. The endpoint is most likely unknown to Forescout. Check it with `listHosts`, or look it up by `mac`. On self-managed and {{ech}} deployments, you can also increase `xpack.actions.responseTimeout`. |
