@@ -1,0 +1,221 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { KibanaRequest } from '@kbn/core/server';
+import { SecretsUnavailableError } from '@kbn/secrets';
+import type { SecretsPluginStart, SecretsResolver } from '@kbn/secrets-plugin/server';
+import type { WorkflowYaml } from '@kbn/workflows';
+import {
+  loadWorkflowSecrets,
+  prepareWorkflowSecrets,
+  WorkflowSecretsError,
+} from './workflow_secrets';
+
+const VALUE = 'sup3r-s3cret-value';
+
+const resolverOf = (result: Partial<Awaited<ReturnType<SecretsResolver['resolve']>>>) => ({
+  resolve: jest.fn(async () => ({
+    values: new Map<string, string>(),
+    missing: [],
+    unreadable: [],
+    ...result,
+  })),
+});
+
+const prepare = (
+  resolver: SecretsResolver | undefined,
+  { names = ['token'], isGlobalWorkflow = false } = {}
+) =>
+  prepareWorkflowSecrets({
+    names,
+    resolver,
+    isGlobalWorkflow: async () => isGlobalWorkflow,
+  });
+
+describe('prepareWorkflowSecrets', () => {
+  it('returns nothing, and reads nothing, when there are no names', async () => {
+    const resolver = resolverOf({});
+    const isGlobalWorkflow = jest.fn();
+
+    await expect(prepareWorkflowSecrets({ names: [], resolver, isGlobalWorkflow })).resolves.toBe(
+      undefined
+    );
+    expect(resolver.resolve).not.toHaveBeenCalled();
+    expect(isGlobalWorkflow).not.toHaveBeenCalled();
+  });
+
+  it('returns the values and a scrubber that knows them', async () => {
+    const resolver = resolverOf({ values: new Map([['token', VALUE]]) });
+
+    const secrets = await prepare(resolver);
+
+    expect(resolver.resolve).toHaveBeenCalledWith({ names: ['token'] });
+    expect(secrets?.values.get('token')).toBe(VALUE);
+    expect(secrets?.scrubber.scrubText(`x ${VALUE}`)).toBe('x [secrets.token]');
+  });
+
+  it('fails when secrets are not enabled', async () => {
+    await expect(prepare(undefined, { names: ['a', 'b'] })).rejects.toThrow(
+      'This workflow uses secrets ("a", "b"), but secrets are not enabled.'
+    );
+  });
+
+  it('refuses a workflow shared across all spaces', async () => {
+    const resolver = resolverOf({});
+
+    await expect(prepare(resolver, { isGlobalWorkflow: true })).rejects.toThrow(
+      /Workflows shared across all spaces cannot use secrets \("token"\)/
+    );
+    expect(resolver.resolve).not.toHaveBeenCalled();
+  });
+
+  it('names every missing and unreadable secret at once, and no value', async () => {
+    const resolver = resolverOf({
+      values: new Map([['good', VALUE]]),
+      missing: ['gone', 'also_gone'],
+      unreadable: [{ name: 'broken', message: 'cannot decrypt' }],
+    });
+
+    const failure = await prepare(resolver, {
+      names: ['good', 'gone', 'also_gone', 'broken'],
+    }).catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(WorkflowSecretsError);
+    expect(failure).toEqual(
+      expect.objectContaining({
+        message: expect.stringContaining('"gone", "also_gone"'),
+      })
+    );
+    expect(failure).toEqual(
+      expect.objectContaining({ message: expect.stringContaining('"broken"') })
+    );
+    expect(failure).toEqual(
+      expect.objectContaining({ message: expect.not.stringContaining(VALUE) })
+    );
+  });
+
+  it('reports that secrets are unavailable as a failure of the run', async () => {
+    const resolver: SecretsResolver = {
+      resolve: async () => {
+        throw new SecretsUnavailableError('Secrets are not available.');
+      },
+    };
+
+    await expect(prepare(resolver)).rejects.toBeInstanceOf(WorkflowSecretsError);
+  });
+
+  it('lets another failure through as it is', async () => {
+    const resolver: SecretsResolver = {
+      resolve: async () => {
+        throw new Error('storage is down');
+      },
+    };
+
+    await expect(prepare(resolver)).rejects.toThrow('storage is down');
+  });
+});
+
+describe('loadWorkflowSecrets', () => {
+  const request = { headers: {} } as KibanaRequest;
+  const workflowRepository = { isGlobalWorkflowRealtime: jest.fn(async () => false) };
+
+  const load = ({
+    steps,
+    secretsStart,
+  }: {
+    steps: WorkflowYaml['steps'];
+    secretsStart?: SecretsPluginStart;
+  }) => {
+    const workflowDefinition: WorkflowYaml = {
+      version: '1',
+      name: 'Test',
+      enabled: true,
+      triggers: [{ type: 'manual' }],
+      steps,
+    };
+    return loadWorkflowSecrets({
+      execution: {
+        id: 'run-1',
+        workflowId: 'workflow-1',
+        yaml: JSON.stringify(workflowDefinition),
+        workflowDefinition,
+      },
+      request,
+      secretsStart,
+      workflowRepository,
+    });
+  };
+
+  const startOf = (resolver: SecretsResolver) => ({
+    getClient: () => {
+      throw new Error('not used');
+    },
+    getResolver: jest.fn(() => resolver),
+  });
+
+  const httpStep = (url: string) => ({ name: 'call', type: 'http', with: { url } });
+
+  it('does nothing for a workflow that does not mention secrets', async () => {
+    const secretsStart = startOf(resolverOf({}));
+
+    await expect(load({ steps: [httpStep('https://x')], secretsStart })).resolves.toBe(undefined);
+    expect(secretsStart.getResolver).not.toHaveBeenCalled();
+  });
+
+  it('reads the secrets for the workload of the run', async () => {
+    const secretsStart = startOf(resolverOf({ values: new Map([['token', VALUE]]) }));
+
+    const secrets = await load({
+      steps: [httpStep('https://x/{{ secrets.token }}')],
+      secretsStart,
+    });
+
+    expect(secrets?.values.get('token')).toBe(VALUE);
+    expect(secretsStart.getResolver).toHaveBeenCalledWith({
+      request,
+      workload: {
+        plugin_id: 'workflowsExecutionEngine',
+        type: expect.any(String),
+        id: 'workflow-1',
+        execution_id: 'run-1',
+      },
+    });
+  });
+
+  it('fails when secrets are used and not enabled', async () => {
+    await expect(
+      load({ steps: [httpStep('{{ secrets.token }}')], secretsStart: undefined })
+    ).rejects.toThrow('secrets are not enabled');
+  });
+
+  it('fails before reading when a secret is used where it is not allowed', async () => {
+    const secretsStart = startOf(resolverOf({}));
+    const step = { name: 'log', type: 'console', with: { message: '{{ secrets.token }}' } };
+
+    await expect(load({ steps: [step], secretsStart })).rejects.toThrow(
+      'Secrets can only be used in the inputs of http steps. They are used in: step "log" (console).'
+    );
+    expect(secretsStart.getResolver).not.toHaveBeenCalled();
+  });
+
+  it('fails before reading when a secret is transformed', async () => {
+    const secretsStart = startOf(resolverOf({}));
+
+    await expect(
+      load({ steps: [httpStep('{{ secrets.token | upcase }}')], secretsStart })
+    ).rejects.toThrow('Secrets can only be used as they are');
+    expect(secretsStart.getResolver).not.toHaveBeenCalled();
+  });
+
+  it('reports every misuse at once', async () => {
+    const step = { name: 'log', type: 'console', with: { message: '{{ secrets.a }}' } };
+
+    await expect(
+      load({ steps: [step, httpStep('{{ secrets.b | upcase }}')], secretsStart: undefined })
+    ).rejects.toThrow(/inputs of http steps.*as they are/);
+  });
+});

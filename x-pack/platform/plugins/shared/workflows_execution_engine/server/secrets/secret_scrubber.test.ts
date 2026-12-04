@@ -1,0 +1,173 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { createSecretScrubber, getSecretMask, SecretScrubbingError } from './secret_scrubber';
+
+const KEY = 'sup3r-s3cret-api-key';
+
+const createScrubber = (secrets: Record<string, string> = { api_key: KEY }) => {
+  const scrubber = createSecretScrubber();
+  Object.entries(secrets).forEach(([name, value]) => scrubber.add({ value, name }));
+  return scrubber;
+};
+
+describe('getSecretMask', () => {
+  it('names the secret', () => {
+    expect(getSecretMask('api_key')).toBe('[secrets.api_key]');
+  });
+
+  it('is anonymous without a name', () => {
+    expect(getSecretMask()).toBe('***');
+  });
+});
+
+describe('createSecretScrubber', () => {
+  describe('scrubText', () => {
+    it('replaces the value with the mask of its secret', () => {
+      expect(createScrubber().scrubText(`Bearer ${KEY} twice ${KEY}`)).toBe(
+        'Bearer [secrets.api_key] twice [secrets.api_key]'
+      );
+    });
+
+    it('ignores case', () => {
+      expect(createScrubber().scrubText(KEY.toUpperCase())).toBe('[secrets.api_key]');
+    });
+
+    it('replaces the longest form first, so that none of it is left', () => {
+      const scrubber = createScrubber({ short: 'abcdefgh-ijkl', long: 'abcdefgh-ijkl-mnop-qrst' });
+
+      expect(scrubber.scrubText('abcdefgh-ijkl-mnop-qrst')).toBe('[secrets.long]');
+    });
+
+    it('names the mask after the first secret added when two have the same value', () => {
+      const scrubber = createScrubber({ first: KEY, second: KEY });
+
+      expect(scrubber.scrubText(KEY)).toBe('[secrets.first]');
+    });
+
+    it('does not search for a mask it has put in', () => {
+      const scrubber = createScrubber({ token_a: 'aaaa-bbbb-cccc', token_b: 'secrets.token_a' });
+
+      expect(scrubber.scrubText('aaaa-bbbb-cccc')).toBe('[secrets.token_a]');
+    });
+
+    it('treats the characters of a regular expression and a replacement as text', () => {
+      const value = 'a$&b$1.*+?^${}()|[]\\-secret';
+
+      expect(createScrubber({ k: value }).scrubText(`x ${value} y`)).toBe('x [secrets.k] y');
+    });
+
+    it('ignores a value shorter than the minimum length of a secret', () => {
+      expect(createScrubber({ short: 'abc' }).scrubText('abc')).toBe('abc');
+    });
+
+    it('returns the text of a scrubber that holds no value', () => {
+      expect(createSecretScrubber().scrubText(KEY)).toBe(KEY);
+    });
+
+    it('keeps the text that holds no value', () => {
+      expect(createScrubber().scrubText('nothing to see here')).toBe('nothing to see here');
+    });
+  });
+
+  describe('scrub', () => {
+    it('scrubs strings, keys and numbers at any depth, and keeps the rest', () => {
+      const scrubber = createScrubber({ api_key: KEY, pin: '12345678901' });
+      const date = new Date(0);
+
+      expect(
+        scrubber.scrub({
+          [KEY]: [{ nested: `a ${KEY}` }],
+          pin: 12345678901,
+          keep: [1, true, null, undefined, date],
+        })
+      ).toEqual({
+        '[secrets.api_key]': [{ nested: 'a [secrets.api_key]' }],
+        pin: '[secrets.pin]',
+        keep: [1, true, null, undefined, date],
+      });
+    });
+
+    it('does not change its argument', () => {
+      const value = { a: KEY };
+
+      createScrubber().scrub(value);
+
+      expect(value).toEqual({ a: KEY });
+    });
+
+    it.each([
+      ['binary data', Buffer.from(KEY)],
+      ['a map', new Map([['k', KEY]])],
+      ['an instance of a class', new (class Token {})()],
+      ['an error', new Error(KEY)],
+      ['a function', () => KEY],
+      ['a symbol', Symbol(KEY)],
+    ])('refuses %s, which it cannot check', (_, value) => {
+      expect(() => createScrubber().scrub({ value })).toThrow(SecretScrubbingError);
+    });
+
+    it('refuses a structure that refers to itself', () => {
+      const circular: Record<string, unknown> = {};
+      circular.self = circular;
+
+      expect(() => createScrubber().scrub(circular)).toThrow(SecretScrubbingError);
+    });
+
+    it('accepts a value that appears twice without containing itself', () => {
+      const shared = { a: KEY };
+
+      expect(createScrubber().scrub([shared, shared])).toEqual([
+        { a: '[secrets.api_key]' },
+        { a: '[secrets.api_key]' },
+      ]);
+    });
+
+    it('refuses a structure nested too deeply', () => {
+      const deep = Array.from({ length: 200 }).reduce<unknown>((inner) => [inner], KEY);
+
+      expect(() => createScrubber().scrub(deep)).toThrow(SecretScrubbingError);
+    });
+
+    it('never puts a value in the message of its error', () => {
+      expect(() => createScrubber().scrub({ value: Buffer.from(KEY) })).toThrow(
+        expect.objectContaining({ message: expect.not.stringContaining(KEY) })
+      );
+    });
+  });
+
+  describe('scrubRecord', () => {
+    it('scrubs the record and keeps its type', () => {
+      expect(createScrubber().scrubRecord({ a: KEY })).toEqual({ a: '[secrets.api_key]' });
+    });
+  });
+
+  describe('scrubError', () => {
+    it('scrubs the message and the details, and keeps the rest', () => {
+      const error = createScrubber().scrubError({
+        type: 'RequestError',
+        message: `bad ${KEY}`,
+        details: { request: { key: KEY } },
+        retryable: false,
+      });
+
+      expect(error).toEqual({
+        type: 'RequestError',
+        message: 'bad [secrets.api_key]',
+        details: { request: { key: '[secrets.api_key]' } },
+        retryable: false,
+      });
+    });
+
+    it('has no details when the error has none', () => {
+      expect(createScrubber().scrubError({ type: 'T', message: 'm' })).toEqual({
+        type: 'T',
+        message: 'm',
+      });
+    });
+  });
+});

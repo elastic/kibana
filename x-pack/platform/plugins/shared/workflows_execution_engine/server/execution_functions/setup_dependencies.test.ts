@@ -7,6 +7,7 @@
 
 import { ByteSizeValue } from '@kbn/config-schema';
 import type { ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
+import { WorkflowRepository } from '@kbn/workflows';
 import { isGraphBuildError, WorkflowGraph } from '@kbn/workflows/graph';
 import { mockContextDependencies } from './__mock__/context_dependencies';
 import { setupDependencies } from './setup_dependencies';
@@ -16,6 +17,7 @@ import { ConnectorExecutor } from '../connector_executor';
 import { WorkflowExecutionTelemetryClient } from '../lib/telemetry/workflow_execution_telemetry_client';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import { WorkflowSecretsError } from '../secrets/workflow_secrets';
 
 import '../workflow_event_logger/mocks';
 jest.mock('../repositories/workflow_execution_repository');
@@ -319,6 +321,96 @@ describe('setupDependencies', () => {
           mockFakeRequest
         )
       ).rejects.toBe(otherError);
+
+      expect(mockWorkflowExecutionRepository.updateWorkflowExecution).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('secrets', () => {
+    const mockFakeRequest = { headers: {} } as KibanaRequest;
+    const executionWith = (url: string) => {
+      const workflowDefinition = {
+        name: 'Test Workflow',
+        steps: [{ name: 'call', type: 'http', with: { url } }],
+      };
+      return {
+        ...mockWorkflowExecution,
+        workflowDefinition,
+        yaml: JSON.stringify(workflowDefinition),
+      };
+    };
+    const secretsStartOf = (result: { values?: Map<string, string>; missing?: string[] }) => ({
+      getClient: jest.fn(),
+      getResolver: jest.fn(() => ({
+        resolve: jest.fn(async () => ({
+          values: new Map<string, string>(),
+          missing: [],
+          unreadable: [],
+          ...result,
+        })),
+      })),
+    });
+    const setup = (secretsStart: ReturnType<typeof secretsStartOf> | undefined) =>
+      setupDependencies(
+        workflowRunId,
+        spaceId,
+        mockLogger,
+        mockConfig,
+        { ...mockDependencies, secretsStart },
+        mockWorkflowExecutionRepository,
+        mockStepExecutionRepository,
+        mockFakeRequest
+      );
+
+    beforeEach(() => {
+      mockDependencies.coreStart.elasticsearch.client.asScoped = jest.fn().mockReturnValue({
+        asCurrentUser: {},
+      });
+      jest.spyOn(WorkflowRepository.prototype, 'isGlobalWorkflowRealtime').mockResolvedValue(false);
+    });
+
+    it('persists the execution as FAILED and throws WorkflowSecretsError when a secret is missing', async () => {
+      mockWorkflowExecutionRepository.getWorkflowExecutionById = jest
+        .fn()
+        .mockResolvedValue(executionWith('https://x/{{ secrets.token }}'));
+
+      await expect(setup(secretsStartOf({ missing: ['token'] }))).rejects.toBeInstanceOf(
+        WorkflowSecretsError
+      );
+
+      expect(mockWorkflowExecutionRepository.updateWorkflowExecution).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: workflowRunId,
+          status: 'failed',
+          error: expect.objectContaining({
+            type: 'WorkflowSecretsError',
+            message: expect.stringContaining('"token"'),
+          }),
+        })
+      );
+    });
+
+    it('reads no secrets for a workflow that has none', async () => {
+      const secretsStart = secretsStartOf({});
+
+      await setup(secretsStart);
+
+      expect(secretsStart.getResolver).not.toHaveBeenCalled();
+    });
+
+    it('rethrows any other failure as it is, without persisting the execution', async () => {
+      mockWorkflowExecutionRepository.getWorkflowExecutionById = jest
+        .fn()
+        .mockResolvedValue(executionWith('https://x/{{ secrets.token }}'));
+      const failure = new Error('storage is down');
+      const secretsStart = {
+        getClient: jest.fn(),
+        getResolver: jest.fn(() => ({
+          resolve: jest.fn().mockRejectedValue(failure),
+        })),
+      };
+
+      await expect(setup(secretsStart)).rejects.toBe(failure);
 
       expect(mockWorkflowExecutionRepository.updateWorkflowExecution).not.toHaveBeenCalled();
     });

@@ -27,6 +27,7 @@ import type { WorkflowsMeteringService } from '../metering';
 import { workflowsExecutionEngineMock } from '../mocks';
 import { createMockWorkflowDataClient } from '../repositories/data_access_layer/mocks';
 import { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import { WorkflowSecretsError } from '../secrets/workflow_secrets';
 import { DYNAMIC_TIMEOUT_STATE_KEY } from '../step/wait_for_input_step/hitl_timeout_helpers';
 import type { WorkflowsExecutionEnginePluginStart } from '../types';
 import { workflowExecutionLoop } from '../workflow_execution_loop';
@@ -694,6 +695,28 @@ describe('resumeWorkflow', () => {
         expect(workflowExecutionRepository.getWorkflowExecutionById).toHaveBeenCalledWith(
           workflowRunId,
           spaceId
+        );
+      });
+
+      it('ends the run without a rethrow when its secrets cannot be read, and cleans up', async () => {
+        mockSetupDependencies.mockRejectedValueOnce(new WorkflowSecretsError('Secrets not found'));
+        const reportWorkflowExecution = jest.fn().mockResolvedValue(undefined);
+        const meteringService = { reportWorkflowExecution } as unknown as WorkflowsMeteringService;
+        const failedExecution = {
+          workflowId: 'workflow',
+          spaceId: 'default',
+          status: ExecutionStatus.FAILED,
+        };
+        workflowExecutionRepository.getWorkflowExecutionById
+          .mockResolvedValueOnce({ ...failedExecution, status: ExecutionStatus.WAITING })
+          .mockResolvedValue(failedExecution);
+
+        await expect(resumeWorkflowWithDefaults({ meteringService })).resolves.toEqual({});
+
+        expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
+        expect(reportWorkflowExecution).toHaveBeenCalledWith(
+          failedExecution,
+          dependencies.cloudSetup
         );
       });
 

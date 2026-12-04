@@ -11,6 +11,7 @@ import { ExecutionStatus } from '@kbn/workflows';
 import type { GraphNodeUnion, WorkflowGraph } from '@kbn/workflows/graph';
 import { ExecutionError } from '@kbn/workflows/server';
 import { KibanaApiCallError } from '@kbn/workflows-extensions/server';
+import { createSecretScrubber, SecretScrubbingError } from '../../secrets/secret_scrubber';
 import { createMockWorkflowEventLogger } from '../../workflow_event_logger/mocks';
 import type { IWorkflowEventLogger } from '../../workflow_event_logger/types';
 import { INPUT_RECORDED_STATE_KEY, StepExecutionRuntime } from '../step_execution_runtime';
@@ -984,6 +985,78 @@ describe('StepExecutionRuntime', () => {
     it('returns undefined when the node has no timeout', () => {
       expect(createRuntime({ name: 'step' }).getStepTimeoutMs()).toBeUndefined();
       expect(createRuntime().getStepTimeoutMs()).toBeUndefined();
+    });
+  });
+
+  describe('secrets', () => {
+    const KEY = 'sup3r-s3cret-api-key';
+    const scrubber = createSecretScrubber();
+    scrubber.add({ value: KEY, name: 'api_key' });
+
+    const createRuntimeWithSecrets = (secrets: boolean) =>
+      new StepExecutionRuntime({
+        node: fakeNode,
+        stackFrames: fakeStackFrames,
+        stepExecutionId: fakeStepExecutionId,
+        contextManager: {
+          getDependencies: jest.fn(() =>
+            secrets ? { workflowSecrets: { values: new Map(), scrubber } } : {}
+          ),
+        } as unknown as WorkflowContextManager,
+        workflowExecutionGraph,
+        stepLogger: workflowLogger,
+        workflowExecutionState,
+        stepIoService,
+      });
+
+    const written = (type: 'input' | 'output') =>
+      (stepIoService.write as jest.Mock).mock.calls
+        .map(([args]) => args)
+        .filter((args) => args.type === type)
+        .map(({ value }) => value);
+
+    it('records the input without the values', () => {
+      createRuntimeWithSecrets(true).setInput({ url: `https://x/${KEY}` });
+
+      expect(written('input')).toEqual([{ url: 'https://x/[secrets.api_key]' }]);
+    });
+
+    it('records the output without the values', () => {
+      createRuntimeWithSecrets(true).finishStep({ echoed: { key: KEY.toUpperCase() } });
+
+      expect(written('output')).toEqual([{ echoed: { key: '[secrets.api_key]' } }]);
+    });
+
+    it('records the output as it is when the run has no secrets', () => {
+      const output = { echoed: KEY };
+
+      createRuntimeWithSecrets(false).finishStep(output);
+
+      expect(written('output')).toEqual([output]);
+    });
+
+    it('stores nothing, and does not finish the step, when the output cannot be checked', () => {
+      expect(() => createRuntimeWithSecrets(true).finishStep({ data: Buffer.from(KEY) })).toThrow(
+        SecretScrubbingError
+      );
+
+      expect(stepIoService.write).not.toHaveBeenCalled();
+      expect(workflowExecutionState.upsertStep).not.toHaveBeenCalled();
+    });
+
+    it('records the partial output of a failed step without the values', () => {
+      createRuntimeWithSecrets(true).failStep(new Error('failed'), { partial: KEY });
+
+      expect(written('output')).toEqual([{ partial: '[secrets.api_key]' }]);
+    });
+
+    it('records no output for a failed step when its partial output cannot be checked', () => {
+      createRuntimeWithSecrets(true).failStep(new Error('failed'), { partial: Buffer.from(KEY) });
+
+      expect(written('output')).toEqual([null]);
+      expect(workflowExecutionState.upsertStep).toHaveBeenCalledWith(
+        expect.objectContaining({ status: ExecutionStatus.FAILED })
+      );
     });
   });
 });

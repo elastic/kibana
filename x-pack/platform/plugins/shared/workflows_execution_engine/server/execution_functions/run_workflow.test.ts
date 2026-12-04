@@ -29,6 +29,7 @@ import type { WorkflowsMeteringService } from '../metering';
 import { workflowsExecutionEngineMock } from '../mocks';
 import { createMockWorkflowDataClient } from '../repositories/data_access_layer/mocks';
 import { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import { WorkflowSecretsError } from '../secrets/workflow_secrets';
 import type {
   InternalResumeWorkflowExecution,
   WorkflowsExecutionEnginePluginStart,
@@ -704,6 +705,32 @@ describe('runWorkflow', () => {
           )
         );
         expect(reportWorkflowExecution).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('secrets that cannot be read', () => {
+      it('ends the run without a rethrow, and runs the clean-up of a finished run', async () => {
+        mockSetupDependencies.mockRejectedValueOnce(new WorkflowSecretsError('Secrets not found'));
+        const reportWorkflowExecution = jest.fn().mockResolvedValue(undefined);
+        const meteringService = { reportWorkflowExecution } as unknown as WorkflowsMeteringService;
+        const failedExecution = {
+          id: workflowRunId,
+          workflowId: 'wf',
+          spaceId,
+          status: ExecutionStatus.FAILED,
+        };
+        workflowExecutionRepository.getWorkflowExecutionById
+          .mockResolvedValueOnce(defaultRunningExecution())
+          .mockResolvedValue(failedExecution);
+
+        await expect(runWorkflowWithDefaults({ meteringService })).resolves.toBeUndefined();
+
+        expect(workflowRuntime.start).not.toHaveBeenCalled();
+        expect(mockWorkflowExecutionLoop).not.toHaveBeenCalled();
+        expect(reportWorkflowExecution).toHaveBeenCalledWith(
+          failedExecution,
+          dependencies.cloudSetup
+        );
       });
     });
 
