@@ -19,7 +19,6 @@ import type {
 import { createEmulatorFetch, issueAccessToken } from '@kbn/connector-emulate';
 import type { Logger } from '@kbn/logging';
 import { z } from '@kbn/zod/v4';
-import { authTypeSpecs } from '../../../../server';
 import type {
   ActionContext,
   AuthContext,
@@ -27,6 +26,7 @@ import type {
   NormalizedAuthType,
 } from '../../../connector_spec';
 import { getSchemaForAuthType } from '../../../lib';
+import { findAuthTypeSpec } from '../common/auth_type_specs';
 import type { FieldUse } from './field_use';
 import { markReturned, recordSentFields, trackFieldUse } from './field_use';
 import { trackGraphQLFieldUse } from './graphql_field_use';
@@ -60,12 +60,11 @@ export interface ContractContext {
 }
 
 const findAuthType = (id: string): NormalizedAuthType => {
-  const authType = Object.values(authTypeSpecs).find((spec) => spec.id === id);
+  const authType = findAuthTypeSpec(id);
   if (!authType) {
     throw new Error(`Unknown auth type ${id}`);
   }
-  // The registry in the actions plugin stores every spec under this type too.
-  return authType as NormalizedAuthType;
+  return authType;
 };
 
 let privateKey: string | undefined;

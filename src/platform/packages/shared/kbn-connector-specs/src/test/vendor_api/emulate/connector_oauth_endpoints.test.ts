@@ -20,7 +20,6 @@ import {
   JWT_BEARER,
 } from '@kbn/connector-emulate';
 import { loggerMock } from '@kbn/logging-mocks';
-import { authTypeSpecs } from '../../../../server';
 import type {
   AuthContext,
   AuthTypeDef,
@@ -33,6 +32,7 @@ import {
   connectorOAuthEndpoints,
   oauthOrigins,
 } from './connector_oauth_endpoints';
+import { allAuthTypeSpecs } from '../common/auth_type_specs';
 import { vendorApiExemptionsSchema } from '../connector_coverage/exemptions';
 import { sampleAuthSecrets } from '../contract/create_contract_context';
 import type { FoundConnector } from '../common/find_connector';
@@ -234,15 +234,7 @@ const requestsToken = async (authType: NormalizedAuthType): Promise<boolean> => 
 };
 
 describe('auth types', () => {
-  const configurable = [
-    ...new Map(
-      Object.values(authTypeSpecs).flatMap((spec) =>
-        'configure' in spec ? [[spec.id, spec as NormalizedAuthType] as const] : []
-      )
-    ).values(),
-  ];
-
-  it.each(configurable.map((authType) => [authType.id, authType] as const))(
+  it.each(allAuthTypeSpecs().map((authType) => [authType.id, authType] as const))(
     '%s declares tokenRequests exactly when it requests a token',
     async (_id, authType) => {
       expect(authType.tokenRequests !== undefined).toBe(await requestsToken(authType));

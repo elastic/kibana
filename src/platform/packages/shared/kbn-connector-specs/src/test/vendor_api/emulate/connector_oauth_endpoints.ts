@@ -8,7 +8,7 @@
  */
 
 import type { OAuthEndpoints, TokenGrant, TokenUrl } from '@kbn/connector-emulate';
-import { authTypeSpecs } from '../../../../server';
+import { findAuthTypeSpec } from '../common/auth_type_specs';
 import type { AuthTypeDef, AuthTypeTokenRequests, ConnectorSpec } from '../../../connector_spec';
 
 /** The token requests an auth type declares, given the connector's defaults for it. */
@@ -16,9 +16,7 @@ export const authTypeTokenRequests = ({
   type,
   defaults,
 }: AuthTypeDef): AuthTypeTokenRequests | undefined =>
-  Object.values(authTypeSpecs)
-    .find((spec) => spec.id === type)
-    ?.tokenRequests?.(defaults);
+  findAuthTypeSpec(type)?.tokenRequests?.(defaults);
 
 /**
  * The OAuth 2 token and authorization URLs a connector's auth types call, as their
