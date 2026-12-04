@@ -94,7 +94,6 @@ export class CloudUrlsService {
       this.getOrganizationAccess(coreStart),
     ]);
     const { base_url: baseUrl, organization_id: organizationId } = this.config;
-    const hasManageSecurity = Boolean(coreStart.application.capabilities.users?.save);
 
     // Without UIAM, fall back to role names: the `_ec_billing_admin` role doesn't reach Kibana, so
     // admins are treated as billing admins. On ECH a custom role named `admin` also gets billing links.
@@ -105,9 +104,10 @@ export class CloudUrlsService {
       ? withTargetOrganization(getFullCloudUrl(baseUrl, this.config.billing_url), organizationId)
       : undefined;
 
+    // Without UIAM, fall back to `users.save`, which Kibana grants with the `manage_security` privilege.
     const showUsersAndRolesUrl = organizationAccess
       ? organizationAccess.canInviteOrganizationMembers
-      : hasManageSecurity;
+      : Boolean(coreStart.application.capabilities.users?.save);
     const conditionalFullCloudUsersAndRolesUrl = showUsersAndRolesUrl
       ? withTargetOrganization(
           getFullCloudUrl(baseUrl, this.config.users_and_roles_url),
@@ -152,7 +152,9 @@ export class CloudUrlsService {
     if (!this.organizationAccess) {
       this.organizationAccess = this.config?.id
         ? coreStart.http
-            .get<CloudOrganizationAccessResponse>(ORGANIZATION_ACCESS_ROUTE, { version: '1' })
+            .get<CloudOrganizationAccessResponse>(ORGANIZATION_ACCESS_ROUTE, {
+              version: '1',
+            })
             .then(({ access }) => access)
             .catch(() => null)
         : Promise.resolve(null);
