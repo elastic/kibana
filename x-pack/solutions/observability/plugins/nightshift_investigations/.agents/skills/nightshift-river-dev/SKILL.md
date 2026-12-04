@@ -171,6 +171,12 @@ the foreground of your tool calls: start them with `setsid nohup ... &` and a lo
   Run `river proxy` again (it rewrites the bundle) and restart Kibana.
 - **`UNIMPLEMENTED` from a command:** River does not relay `RunCommandBidi`, so commands that use
   `kbn-tool` callbacks fail; plain commands work.
+- **A page in `agent-browser` hangs after a reload (spinner, requests pending):** the browser tab is
+  stuck, not Kibana. `agent-browser network requests` lists the requests as pending while `curl` to the
+  same `/internal/nightshift/*` routes answers in milliseconds and `/api/status` is fast. Do not wait or
+  reload again: `agent-browser close` and open the page again, and if it still hangs start a new session
+  (`agent-browser --session <name> open ...`, log in again). A fresh session loaded the same page
+  immediately. Do not report a page problem until a fresh session shows it too.
 - **Mock IdP login rejected (UIAM):** use a numeric username, such as `12345`.
 - **`eis.js` or `setup_local_dev.js` print their success line but never exit:** they retry a CI stats
   endpoint that has a self-signed certificate. Set `CI_STATS_DISABLED=true` in the shell that runs
