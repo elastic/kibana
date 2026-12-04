@@ -110,7 +110,7 @@ export class DiscoverServerPlugin implements Plugin<
       });
     }
 
-    plugins.embeddable.registerEmbeddableFactory(createSearchEmbeddableFactory());
+    plugins.embeddable.registerLegacyPersistableState(createSearchEmbeddableFactory());
     plugins.embeddable.registerEmbeddableServerDefinition(CHANGE_POINT_GRID_EMBEDDABLE_TYPE, {
       title: 'Change point charts',
       getTransforms: () => getChangePointGridTransforms(this.logger),

@@ -59,10 +59,21 @@ const createEsClient = (stored: Record<string, Record<string, unknown>>) => ({
       },
     };
   }),
-  index: jest.fn(async ({ id, document }: { id: string; document: Record<string, unknown> }) => {
-    stored[id] = document;
-    return { _id: id };
-  }),
+  bulk: jest.fn(
+    async ({
+      operations,
+    }: {
+      operations: Array<Record<string, unknown> & Record<string, any>>;
+    }) => {
+      const items = [];
+      for (let index = 0; index < operations.length; index += 2) {
+        const [{ _id: id }] = Object.values(operations[index]);
+        stored[id] = operations[index + 1];
+        items.push({ index: { _id: id, status: 200 } });
+      }
+      return { errors: false, items };
+    }
+  ),
   indices: { refresh: jest.fn(async () => ({})) },
   esql: { query: jest.fn() },
 });
@@ -152,8 +163,9 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
         },
       ],
     });
-    expect(esClient.index).toHaveBeenCalledWith(
-      expect.not.objectContaining({ refresh: expect.anything() }),
+    expect(esClient.bulk).toHaveBeenCalledTimes(1);
+    expect(esClient.bulk).toHaveBeenCalledWith(
+      expect.objectContaining({ refresh: 'wait_for' }),
       expect.anything()
     );
     expect(esClient.indices.refresh).not.toHaveBeenCalled();
@@ -340,7 +352,7 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
 
     const { output } = await definition(aiIndexService()).handler(context);
 
-    expect(esClient.index).not.toHaveBeenCalled();
+    expect(esClient.bulk).not.toHaveBeenCalled();
     expect(esClient.indices.refresh).not.toHaveBeenCalled();
     expect(output).toEqual(
       expect.objectContaining({
@@ -411,7 +423,7 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
     await expect(definition(aiIndexService()).handler(context)).rejects.toThrow(
       "The memories don't all have the same permissions"
     );
-    expect(esClient.index).not.toHaveBeenCalled();
+    expect(esClient.bulk).not.toHaveBeenCalled();
   });
 
   it('fails when the AI index has no dreaming config, or does not exist', async () => {
@@ -446,7 +458,7 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
     await expect(definition(aiIndexService(), false).handler(context)).rejects.toThrow(
       'Insufficient privileges'
     );
-    expect(esClient.index).not.toHaveBeenCalled();
+    expect(esClient.bulk).not.toHaveBeenCalled();
   });
 
   it('fails while dreaming is unavailable, before writing anything', async () => {
@@ -463,6 +475,6 @@ describe('getApplyDreamRelationshipsStepDefinition', () => {
     await expect(definition(aiIndexService(), true, false).handler(context)).rejects.toMatchObject({
       type: 'FeatureDisabledError',
     });
-    expect(esClient.index).not.toHaveBeenCalled();
+    expect(esClient.bulk).not.toHaveBeenCalled();
   });
 });

@@ -797,7 +797,8 @@ export class WorkflowsService {
     executionId: string,
     request: KibanaRequest,
     channel: string | undefined,
-    spaceId: string
+    spaceId: string,
+    options?: { refreshImmediately?: boolean }
   ): Promise<HitlStepClaim | null> {
     await this.ensureInitialized();
     // Resolve responder identity server-side so callers cannot spoof audit metadata.
@@ -806,7 +807,8 @@ export class WorkflowsService {
       stepExecutionId,
       executionId,
       { respondedBy, respondedAt: new Date().toISOString(), channel },
-      spaceId
+      spaceId,
+      options
     );
   }
 

@@ -219,7 +219,6 @@ export const getApplyDreamRelationshipsStepDefinition = ({
           ]),
           abortSignal: context.abortSignal,
           dryRun: plannedWrites,
-          skipRefresh: true,
         },
         resolved.operations
       );
