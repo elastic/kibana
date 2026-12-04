@@ -11,6 +11,9 @@ import type {
   AttachmentFormatContext,
   AttachmentResolveContext,
 } from '@kbn/agent-builder-server/attachments';
+import type { KibanaRequest } from '@kbn/core-http-server';
+import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
+import { WorkflowsManagementApiActions } from '@kbn/workflows';
 import { z } from '@kbn/zod/v4';
 import {
   WORKFLOW_YAML_ATTACHMENT_TYPE,
@@ -39,7 +42,34 @@ type WorkflowYamlData = z.infer<typeof workflowYamlDataSchema>;
 
 const workflowYamlOriginSchema = z.string().describe('The workflow ID to resolve');
 
-const createWorkflowYamlAttachmentType = (api: WorkflowsManagementApi) => ({
+export type GetSecurity = () => Promise<SecurityPluginStart | undefined>;
+
+/**
+ * Verifies the caller holds the `workflowsManagement:read` Kibana privilege
+ * before a workflow is resolved into an Agent Builder attachment. When the
+ * security plugin is disabled there is no privilege model to enforce.
+ */
+const hasWorkflowReadPrivilege = async (
+  getSecurity: GetSecurity,
+  request: KibanaRequest,
+  spaceId: string
+): Promise<boolean> => {
+  const security = await getSecurity();
+  if (!security) {
+    return true;
+  }
+  const { hasAllRequested } = await security.authz
+    .checkPrivilegesWithRequest(request)
+    .atSpace(spaceId, {
+      kibana: [security.authz.actions.api.get(WorkflowsManagementApiActions.read)],
+    });
+  return hasAllRequested;
+};
+
+const createWorkflowYamlAttachmentType = (
+  api: WorkflowsManagementApi,
+  getSecurity: GetSecurity
+) => ({
   id: WORKFLOW_YAML_ATTACHMENT_TYPE,
   isReadonly: true,
   validate: (input: unknown) => {
@@ -58,9 +88,12 @@ const createWorkflowYamlAttachmentType = (api: WorkflowsManagementApi) => ({
   },
   resolve: async (
     origin: string,
-    context: AttachmentResolveContext
+    { request, spaceId }: AttachmentResolveContext
   ): Promise<WorkflowYamlData | undefined> => {
-    const workflow = await api.getWorkflow(origin, context.spaceId);
+    if (!(await hasWorkflowReadPrivilege(getSecurity, request, spaceId))) {
+      return undefined;
+    }
+    const workflow = await api.getWorkflow(origin, spaceId);
     if (!workflow) return undefined;
     return { yaml: workflow.yaml, workflowId: workflow.id, name: workflow.name };
   },
@@ -180,10 +213,11 @@ const createWorkflowYamlAttachmentType = (api: WorkflowsManagementApi) => ({
 
 export function registerWorkflowYamlAttachment(
   agentBuilder: AgentBuilderPluginSetupContract,
-  api: WorkflowsManagementApi
+  api: WorkflowsManagementApi,
+  getSecurity: GetSecurity
 ): void {
   agentBuilder.attachments.registerType(
-    createWorkflowYamlAttachmentType(api) as Parameters<
+    createWorkflowYamlAttachmentType(api, getSecurity) as Parameters<
       typeof agentBuilder.attachments.registerType
     >[0]
   );

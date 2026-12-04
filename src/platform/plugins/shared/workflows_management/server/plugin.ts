@@ -293,6 +293,7 @@ export class WorkflowsPlugin
             logger: this.logger,
             api,
             aiTelemetryClient,
+            getSecurity: async () => (await core.getStartServices())[1].security,
           });
         }
       })

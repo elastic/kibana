@@ -62,3 +62,14 @@ export const hasWorkflowExecutePrivilege = (
     ...params,
     actions: [WorkflowsManagementApiActions.execute, WorkflowsManagementApiActions.read],
   });
+
+/**
+ * Verifies the caller holds the `workflowsManagement:execute` privilege before a
+ * paused workflow execution is resumed through Agent Builder. Mirrors the
+ * privileges required by the direct Workflows `.../resume` HTTP route, which
+ * does not require `workflowsManagement:read`.
+ */
+export const hasWorkflowResumePrivilege = (
+  params: CheckWorkflowPrivilegeParams
+): Promise<boolean> =>
+  hasAllApiPrivileges({ ...params, actions: [WorkflowsManagementApiActions.execute] });
