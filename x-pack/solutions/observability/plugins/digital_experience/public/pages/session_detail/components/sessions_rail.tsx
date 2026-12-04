@@ -315,19 +315,16 @@ export function SessionsRail({
   const [search, setSearch] = useDebouncedText(state.search, applySearch);
 
   // Each link is built by the router, which is far from free, and the list is 25 rows long.
-  const hrefs = useMemo(
+  const links = useMemo(
     () =>
       new Map(
-        (response?.sessions ?? []).map(({ sessionId: id }) => [id, sessionHref(id, sessionsQuery)])
-      ),
-    [response, sessionHref, sessionsQuery]
-  );
-  const replayHrefs = useMemo(
-    () =>
-      new Map(
-        (response?.sessions ?? [])
-          .filter(({ hasReplay }) => hasReplay === true)
-          .map(({ sessionId: id }) => [id, sessionHref(id, sessionsQuery, 'replay')])
+        (response?.sessions ?? []).map(({ sessionId: id, hasReplay }) => [
+          id,
+          {
+            href: sessionHref(id, sessionsQuery),
+            replayHref: hasReplay === true ? sessionHref(id, sessionsQuery, 'replay') : undefined,
+          },
+        ])
       ),
     [response, sessionHref, sessionsQuery]
   );
@@ -465,8 +462,8 @@ export function SessionsRail({
             <RailItem
               key={session.sessionId}
               session={session}
-              href={hrefs.get(session.sessionId) ?? ''}
-              replayHref={replayHrefs.get(session.sessionId)}
+              href={links.get(session.sessionId)?.href ?? ''}
+              replayHref={links.get(session.sessionId)?.replayHref}
               selected={session.sessionId === sessionId}
               timeZone={timeZone}
             />
