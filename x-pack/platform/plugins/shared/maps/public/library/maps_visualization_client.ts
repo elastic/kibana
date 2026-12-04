@@ -33,7 +33,11 @@ export const mapsVisualizationClient: Pick<
     };
   },
   update: async ({ id, data, options }) => {
-    const { id: updatedId, data: updated, meta } = await mapsLibraryClient.update(id, {
+    const {
+      id: updatedId,
+      data: updated,
+      meta,
+    } = await mapsLibraryClient.update(id, {
       ...(data as MapAttributes),
       ...toAsCodeTags(options?.references),
     });

@@ -6,10 +6,7 @@
  */
 
 import type { StorageContext } from '@kbn/content-management-plugin/server';
-import type {
-  SavedObject,
-  SavedObjectsFindOptions,
-} from '@kbn/core-saved-objects-api-server';
+import type { SavedObject, SavedObjectsFindOptions } from '@kbn/core-saved-objects-api-server';
 import Boom from '@hapi/boom';
 import type { SearchQuery } from '@kbn/content-management-plugin/common';
 import type { MapItem, MapsSearchOut } from '../../common/content_management';
