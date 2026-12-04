@@ -21,11 +21,11 @@ import {
 import { i18n } from '@kbn/i18n';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 
-export const getNewSourcesDeletionText = (newSourceNames: readonly string[]): string =>
+export const getNewSourcesDeletionText = (count: number): string =>
   i18n.translate('xpack.streams.canvas.discardModal.newSources', {
     defaultMessage:
-      "This also deletes {count, plural, one {the source} other {the # sources}} you created since then: {names}. {count, plural, one {Its API key stops} other {Their API keys stop}} working, so collectors that use {count, plural, one {it} other {them}} can't send data.",
-    values: { count: newSourceNames.length, names: newSourceNames.join(', ') },
+      'This also deletes {count, plural, one {the source} other {the sources}} you added since then, and {count, plural, one {its API key stops} other {their API keys stop}} working.',
+    values: { count },
   });
 
 export interface UnitDiscardModalProps {
@@ -70,7 +70,7 @@ export function UnitDiscardModal({
           </p>
           {newSourceNames.length > 0 ? (
             <p data-test-subj="streamsCanvasDiscardNewSources">
-              {getNewSourcesDeletionText(newSourceNames)}
+              {getNewSourcesDeletionText(newSourceNames.length)}
             </p>
           ) : null}
         </EuiText>

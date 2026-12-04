@@ -9,6 +9,8 @@ import React, { useState } from 'react';
 import {
   EuiButton,
   EuiButtonEmpty,
+  EuiFlexGroup,
+  EuiFlexItem,
   EuiModalBody,
   EuiModalFooter,
   EuiModalHeader,
@@ -82,7 +84,7 @@ export function UnitLeaveModal({
           </p>
           {newSourceNames.length > 0 ? (
             <p data-test-subj="streamsCanvasLeaveNewSources">
-              {getNewSourcesDeletionText(newSourceNames)}
+              {getNewSourcesDeletionText(newSourceNames.length)}
             </p>
           ) : null}
         </EuiText>
@@ -102,38 +104,56 @@ export function UnitLeaveModal({
         ) : null}
       </EuiModalBody>
       <EuiModalFooter>
-        <EuiButtonEmpty
-          onClick={onStay}
-          isDisabled={isDiscarding}
-          data-test-subj="streamsCanvasLeaveStay"
+        <EuiFlexGroup
+          justifyContent="spaceBetween"
+          alignItems="center"
+          gutterSize="s"
+          responsive={false}
         >
-          {i18n.translate('xpack.streams.canvas.leaveModal.stay', {
-            defaultMessage: 'Stay on map',
-          })}
-        </EuiButtonEmpty>
-        <EuiButton
-          color="danger"
-          onClick={discard}
-          isLoading={isDiscarding}
-          data-test-subj="streamsCanvasLeaveDiscard"
-        >
-          {i18n.translate('xpack.streams.canvas.leaveModal.discard', {
-            defaultMessage: 'Discard changes',
-          })}
-        </EuiButton>
-        <EuiToolTip content={isSaveBlocked ? SAVE_BLOCKED_BY_DISCARD_MESSAGE : undefined}>
-          <EuiButton
-            fill
-            onClick={onSave}
-            isDisabled={isDiscarding || isSaveBlocked}
-            hasAriaDisabled={isSaveBlocked}
-            data-test-subj="streamsCanvasLeaveSave"
-          >
-            {i18n.translate('xpack.streams.canvas.leaveModal.save', {
-              defaultMessage: 'Save changes',
-            })}
-          </EuiButton>
-        </EuiToolTip>
+          <EuiFlexItem grow={false}>
+            <EuiButtonEmpty
+              flush="left"
+              onClick={onStay}
+              isDisabled={isDiscarding}
+              data-test-subj="streamsCanvasLeaveStay"
+            >
+              {i18n.translate('xpack.streams.canvas.leaveModal.stay', {
+                defaultMessage: 'Stay on map',
+              })}
+            </EuiButtonEmpty>
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiFlexGroup gutterSize="s" responsive={false}>
+              <EuiFlexItem grow={false}>
+                <EuiButton
+                  color="danger"
+                  onClick={discard}
+                  isLoading={isDiscarding}
+                  data-test-subj="streamsCanvasLeaveDiscard"
+                >
+                  {i18n.translate('xpack.streams.canvas.leaveModal.discard', {
+                    defaultMessage: 'Discard changes',
+                  })}
+                </EuiButton>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>
+                <EuiToolTip content={isSaveBlocked ? SAVE_BLOCKED_BY_DISCARD_MESSAGE : undefined}>
+                  <EuiButton
+                    fill
+                    onClick={onSave}
+                    isDisabled={isDiscarding || isSaveBlocked}
+                    hasAriaDisabled={isSaveBlocked}
+                    data-test-subj="streamsCanvasLeaveSave"
+                  >
+                    {i18n.translate('xpack.streams.canvas.leaveModal.save', {
+                      defaultMessage: 'Save changes',
+                    })}
+                  </EuiButton>
+                </EuiToolTip>
+              </EuiFlexItem>
+            </EuiFlexGroup>
+          </EuiFlexItem>
+        </EuiFlexGroup>
       </EuiModalFooter>
     </>
   );

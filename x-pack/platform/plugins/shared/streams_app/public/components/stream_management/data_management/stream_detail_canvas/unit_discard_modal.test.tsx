@@ -38,11 +38,18 @@ describe('UnitDiscardModal', () => {
     expect(onDiscard).toHaveBeenCalledTimes(1);
   });
 
-  it('names the new source it deletes', () => {
+  it('says it deletes the new sources without naming them', () => {
     renderModal({ changeCount: 1, newSourceNames: ['US Store'] });
     expect(screen.getByText('Discard 1 unsaved change?')).toBeInTheDocument();
     expect(screen.getByTestId('streamsCanvasDiscardNewSources')).toHaveTextContent(
-      "This also deletes the source you created since then: US Store. Its API key stops working, so collectors that use it can't send data."
+      'This also deletes the source you added since then, and its API key stops working.'
+    );
+  });
+
+  it('uses the plural for several new sources', () => {
+    renderModal({ newSourceNames: ['US Store', 'EU Store'] });
+    expect(screen.getByTestId('streamsCanvasDiscardNewSources')).toHaveTextContent(
+      'This also deletes the sources you added since then, and their API keys stop working.'
     );
   });
 

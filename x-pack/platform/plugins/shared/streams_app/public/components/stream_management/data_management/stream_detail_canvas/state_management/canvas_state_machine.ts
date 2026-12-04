@@ -124,10 +124,9 @@ const APPLY_PROCESSING_DRAFT = [
   ...CLOSE_PROCESSING_FLYOUT,
 ] as const;
 
-/** No toast: the review modal, which starts every Save, shows the error. */
 const SAVE_FAILURE_TRANSITION = {
   target: 'saveFailed',
-  actions: ['storeUnitFailure', 'storeSaveDiagnostics'],
+  actions: ['storeUnitFailure', 'storeSaveDiagnostics', 'notifyUnitFailure'],
 } as const;
 
 const DISCARD_LOCALLY = [
@@ -1510,7 +1509,11 @@ function createNotifyDiscardKeptSourcesAction({ core }: Pick<CanvasStateServiceD
 
 function createNotifyUnitFailureAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
   return ({ event }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
-    if (event.type === 'xstate.error.actor.loadUnitDefinition') {
+    if (
+      event.type === 'xstate.error.actor.loadUnitDefinition' ||
+      event.type === 'xstate.error.actor.validateUnitDefinition' ||
+      event.type === 'xstate.error.actor.persistUnitDefinition'
+    ) {
       core.notifications.toasts.addError(getFormattedError(event.error), {
         title: i18n.translate('xpack.streams.streamDetailCanvas.mapConfigurationErrorMessage', {
           defaultMessage: 'Unable to update the Map configuration',

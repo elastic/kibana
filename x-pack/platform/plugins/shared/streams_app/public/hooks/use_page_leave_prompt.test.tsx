@@ -154,7 +154,9 @@ describe('usePageLeavePrompt', () => {
     act(() => rerender({ ...props, changeCount: 2, newSourceNames: ['Intake'] }));
 
     expect(screen.getByText('You have 2 unsaved changes')).toBeInTheDocument();
-    expect(screen.getByTestId('streamsCanvasLeaveNewSources')).toHaveTextContent('Intake');
+    expect(screen.getByTestId('streamsCanvasLeaveNewSources')).toHaveTextContent(
+      'This also deletes the source you added since then'
+    );
   });
 
   it('opens the review on Save and leaves once the map saved', async () => {

@@ -289,7 +289,7 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     await streams.canvasLeaveSave.click();
     await expect(streams.canvasLeaveModal).toHaveCount(0);
     await expect(streams.canvasReviewModal).toBeVisible();
-    await expect(page.testSubj.locator('streamsCanvasReviewNoProblems')).toBeVisible();
+    await expect(streams.canvasReviewSave).toBeEnabled();
     expect(writes).toHaveLength(0);
 
     await streams.canvasReviewSave.click();

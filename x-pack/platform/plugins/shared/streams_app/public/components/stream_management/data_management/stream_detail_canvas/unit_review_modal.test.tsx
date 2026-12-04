@@ -12,6 +12,7 @@ import type { Unit } from '../../../../services/unit_repository';
 import type { UnitChange, UnitChangeOp } from '../../../../services/unit_changes';
 import type { ProcessingNodeRef } from '../../../../services/unit_graph';
 import { UnitReviewModal, type UnitReviewModalProps } from './unit_review_modal';
+import type { UnitReviewCheck } from './use_unit_review_check';
 
 const unit: Unit = {
   unit: {
@@ -61,6 +62,11 @@ const rowsOf = (testSubj: string) =>
 
 const iconOf = (row: HTMLElement) => row.querySelector('[data-euiicon-type]');
 
+const orderOf = (...testSubjs: string[]) =>
+  Array.from(document.querySelectorAll('[data-test-subj]'))
+    .map((element) => element.getAttribute('data-test-subj'))
+    .filter((testSubj): testSubj is string => testSubjs.includes(testSubj ?? ''));
+
 const pipelineSlot = { kind: 'pipeline', pipelineId: 'p' } as const;
 const line = {
   from: { kind: 'source', id: 'src' },
@@ -95,7 +101,6 @@ describe('UnitReviewModal', () => {
     expect(removed).toHaveTextContent('Removed destination: archive');
     expect(within(removed).getByText('archive').tagName).toBe('B');
     expect(screen.queryByText(/Already created/)).not.toBeInTheDocument();
-    expect(screen.getByTestId('streamsCanvasReviewNoProblems')).toBeInTheDocument();
   });
 
   it('shows the change count next to each section title', () => {
@@ -262,11 +267,15 @@ describe('UnitReviewModal', () => {
         unsavedUnit: empty,
         changes: [
           processing({ kind: 'pipeline', pipelineId: 'p-c' }, 'removed'),
+          processing({ kind: 'pipeline', pipelineId: 'p-fan' }, 'removed'),
+          { kind: 'processing', op: 'removed', slot: pipelineSlot, name: 'main' },
           routing('p-eu', 'removed'),
         ],
       });
       expect(rowTexts('streamsCanvasReviewRemoved')).toEqual([
-        'Removed processing before logs-default',
+        'Removed processors before logs-default',
+        'Removed processors',
+        'Removed processors main',
         'Removed routing from EU Store',
       ]);
     });
@@ -277,6 +286,10 @@ describe('UnitReviewModal', () => {
       problems: [{ id: 'duplicateSourceIds', message: 'Source IDs must be unique.' }],
     });
     expect(screen.getByText('Source IDs must be unique.')).toBeInTheDocument();
+    expect(orderOf('streamsCanvasReviewProblems', 'streamsCanvasReviewAdded')).toEqual([
+      'streamsCanvasReviewProblems',
+      'streamsCanvasReviewAdded',
+    ]);
     expect(screen.getByTestId('streamsCanvasReviewSave')).toBeDisabled();
   });
 
@@ -285,27 +298,31 @@ describe('UnitReviewModal', () => {
     const callout = within(screen.getByTestId('streamsCanvasReviewSaveError'));
     expect(callout.getByText('Rejected')).toBeInTheDocument();
     expect(callout.getByText('Bad rule')).toBeInTheDocument();
-    const order = Array.from(
-      document.querySelectorAll('[data-test-subj^="streamsCanvasReview"]')
-    ).map((element) => element.getAttribute('data-test-subj'));
-    expect(order.indexOf('streamsCanvasReviewSaveError')).toBeLessThan(
-      order.indexOf('streamsCanvasReviewAdded')
-    );
   });
 
   describe('server check', () => {
     const saveButton = () => screen.getByTestId('streamsCanvasReviewSave');
+    const CALLOUTS = [
+      'streamsCanvasReviewSaveError',
+      'streamsCanvasReviewProblems',
+      'streamsCanvasReviewCheckErrors',
+      'streamsCanvasReviewCheckWarnings',
+    ];
 
-    it('blocks Save while the check runs', () => {
+    it('shows the Save button loading and disabled while the check runs', () => {
       renderModal({ check: { status: 'running' } });
-      expect(screen.getByText('Checking the map…')).toBeInTheDocument();
-      expect(screen.queryByTestId('streamsCanvasReviewNoProblems')).not.toBeInTheDocument();
+      expect(within(saveButton()).getByRole('progressbar')).toBeInTheDocument();
       expect(saveButton()).toBeDisabled();
+      expect(orderOf(...CALLOUTS)).toEqual([]);
     });
 
-    it('lets Save run when the check finds nothing', () => {
-      renderModal({ check: { status: 'valid', warnings: [] } });
-      expect(screen.getByText('No problems found.')).toBeInTheDocument();
+    it.each<{ name: string; check: UnitReviewCheck }>([
+      { name: 'finds nothing', check: { status: 'valid', warnings: [] } },
+      { name: 'could not run', check: { status: 'unavailable' } },
+    ])('adds nothing to the review and lets Save run when the check $name', ({ check }) => {
+      renderModal({ check });
+      expect(orderOf(...CALLOUTS)).toEqual([]);
+      expect(screen.queryByText('Checks')).not.toBeInTheDocument();
       expect(saveButton()).toBeEnabled();
     });
 
@@ -314,12 +331,12 @@ describe('UnitReviewModal', () => {
       const callout = within(screen.getByTestId('streamsCanvasReviewCheckWarnings'));
       expect(callout.getByText('You can save, but check these')).toBeInTheDocument();
       expect(callout.getByText('Slow condition')).toBeInTheDocument();
-      expect(screen.queryByTestId('streamsCanvasReviewNoProblems')).not.toBeInTheDocument();
       expect(saveButton()).toBeEnabled();
     });
 
-    it('blocks Save on errors and lists the warnings below them', () => {
+    it('blocks Save on errors and puts the callouts above the changes, save error first', () => {
       renderModal({
+        error: new Error('Rejected'),
         check: { status: 'invalid', errors: ['bad condition'], warnings: ['Slow condition'] },
       });
       const errors = screen.getByTestId('streamsCanvasReviewCheckErrors');
@@ -329,21 +346,13 @@ describe('UnitReviewModal', () => {
       expect(within(warnings).getByText('Slow condition')).toBeInTheDocument();
       expect(within(warnings).getByText('Warnings')).toBeInTheDocument();
       expect(within(warnings).queryByText('You can save, but check these')).not.toBeInTheDocument();
-      const order = Array.from(
-        document.querySelectorAll(
-          '[data-test-subj="streamsCanvasReviewCheckErrors"], [data-test-subj="streamsCanvasReviewCheckWarnings"]'
-        )
-      ).map((element) => element.getAttribute('data-test-subj'));
-      expect(order).toEqual(['streamsCanvasReviewCheckErrors', 'streamsCanvasReviewCheckWarnings']);
+      expect(orderOf(...CALLOUTS, 'streamsCanvasReviewAdded')).toEqual([
+        'streamsCanvasReviewSaveError',
+        'streamsCanvasReviewCheckErrors',
+        'streamsCanvasReviewCheckWarnings',
+        'streamsCanvasReviewAdded',
+      ]);
       expect(saveButton()).toBeDisabled();
-    });
-
-    it('says when the check could not run and still lets Save run', () => {
-      renderModal({ check: { status: 'unavailable' } });
-      expect(
-        screen.getByText("Couldn't run the server checks. They run again when you save.")
-      ).toBeInTheDocument();
-      expect(saveButton()).toBeEnabled();
     });
   });
 });

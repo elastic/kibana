@@ -1440,7 +1440,7 @@ describe('canvasStateMachine', () => {
     await waitFor(actor, failed);
     expect(persist).toHaveBeenLastCalledWith(unitWithS3, secrets);
     expect(actor.getSnapshot().context.nextUnit).toBe(unitWithS3);
-    expect(core.notifications.toasts.addError).not.toHaveBeenCalled();
+    expect(core.notifications.toasts.addError).toHaveBeenCalledTimes(1);
 
     actor.send({ type: 'unit.save' });
     await waitFor(actor, ready);

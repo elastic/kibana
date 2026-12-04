@@ -12,7 +12,6 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
-  EuiLoadingSpinner,
   EuiModal,
   EuiModalBody,
   EuiModalFooter,
@@ -146,7 +145,7 @@ const describeProcessing = (
     return (
       <FormattedMessage
         id="xpack.streams.canvas.reviewModal.processing"
-        defaultMessage="{op, select, added {New processing} edited {Edited processing} other {Removed processing}} <b>{label}</b>"
+        defaultMessage="{op, select, added {New processing} edited {Edited processing} other {Removed processors}} <b>{label}</b>"
         values={{ op: change.op, label: change.name, b: bold }}
       />
     );
@@ -155,13 +154,13 @@ const describeProcessing = (
   return destination ? (
     <FormattedMessage
       id="xpack.streams.canvas.reviewModal.processingBeforeDestination"
-      defaultMessage="{op, select, added {New <b>processing</b>} edited {Edited <b>processing</b>} other {Removed <b>processing</b>}} before {destination}"
+      defaultMessage="{op, select, added {New <b>processing</b>} edited {Edited <b>processing</b>} other {Removed <b>processors</b>}} before {destination}"
       values={{ op: change.op, destination, b: bold }}
     />
   ) : (
     <FormattedMessage
       id="xpack.streams.canvas.reviewModal.processingWithoutName"
-      defaultMessage="{op, select, added {New <b>processing</b>} edited {Edited <b>processing</b>} other {Removed <b>processing</b>}}"
+      defaultMessage="{op, select, added {New <b>processing</b>} edited {Edited <b>processing</b>} other {Removed <b>processors</b>}}"
       values={{ op: change.op, b: bold }}
     />
   );
@@ -315,14 +314,6 @@ const MessageList = ({ messages }: { messages: readonly string[] }) => (
   </ul>
 );
 
-const NoProblems = () => (
-  <EuiText size="s" color="subdued" data-test-subj="streamsCanvasReviewNoProblems">
-    {i18n.translate('xpack.streams.canvas.reviewModal.noProblems', {
-      defaultMessage: 'No problems found.',
-    })}
-  </EuiText>
-);
-
 const CHECK_WARNINGS_TITLE = i18n.translate('xpack.streams.canvas.reviewModal.checkWarningsTitle', {
   defaultMessage: 'You can save, but check these',
 });
@@ -352,13 +343,10 @@ const CheckWarnings = ({
   </KbnWarningCallout>
 );
 
-const ReviewChecks = ({
-  problems,
-  check,
-}: {
-  problems: readonly UnitProblem[];
-  check: UnitReviewCheck;
-}) => {
+const getCheckCallouts = (
+  problems: readonly UnitProblem[],
+  check: UnitReviewCheck
+): React.ReactNode => {
   if (problems.length > 0) {
     return (
       <KbnDangerCallout
@@ -377,33 +365,13 @@ const ReviewChecks = ({
   }
   switch (check.status) {
     case 'idle':
-      return <NoProblems />;
     case 'running':
-      return (
-        <EuiFlexGroup
-          gutterSize="s"
-          alignItems="center"
-          responsive={false}
-          data-test-subj="streamsCanvasReviewChecking"
-        >
-          <EuiFlexItem grow={false}>
-            <EuiLoadingSpinner size="s" />
-          </EuiFlexItem>
-          <EuiFlexItem>
-            <EuiText size="s" color="subdued">
-              {i18n.translate('xpack.streams.canvas.reviewModal.checking', {
-                defaultMessage: 'Checking the map…',
-              })}
-            </EuiText>
-          </EuiFlexItem>
-        </EuiFlexGroup>
-      );
+    case 'unavailable':
+      return null;
     case 'valid':
       return check.warnings.length > 0 ? (
         <CheckWarnings warnings={check.warnings} title={CHECK_WARNINGS_TITLE} announceOnMount />
-      ) : (
-        <NoProblems />
-      );
+      ) : null;
     case 'invalid':
       return (
         <>
@@ -426,14 +394,6 @@ const ReviewChecks = ({
             </>
           ) : null}
         </>
-      );
-    case 'unavailable':
-      return (
-        <EuiText size="s" color="subdued" data-test-subj="streamsCanvasReviewCheckUnavailable">
-          {i18n.translate('xpack.streams.canvas.reviewModal.checkUnavailable', {
-            defaultMessage: "Couldn't run the server checks. They run again when you save.",
-          })}
-        </EuiText>
       );
   }
 };
@@ -462,6 +422,7 @@ export function UnitReviewModal({
   );
   const added = changes.filter((change) => !isRemoval(change));
   const removed = changes.filter(isRemoval);
+  const checkCallouts = getCheckCallouts(problems, check);
 
   return (
     <EuiModal
@@ -505,6 +466,12 @@ export function UnitReviewModal({
             <EuiSpacer size="m" />
           </>
         ) : null}
+        {checkCallouts ? (
+          <>
+            {checkCallouts}
+            <EuiSpacer size="m" />
+          </>
+        ) : null}
         <ChangeList
           title={i18n.translate('xpack.streams.canvas.reviewModal.addedOrEdited', {
             defaultMessage: 'Added or edited',
@@ -523,15 +490,6 @@ export function UnitReviewModal({
           neighbourOf={neighbourOf}
           testSubj="streamsCanvasReviewRemoved"
         />
-        <EuiTitle size="xxs">
-          <h3>
-            {i18n.translate('xpack.streams.canvas.reviewModal.checks', {
-              defaultMessage: 'Checks',
-            })}
-          </h3>
-        </EuiTitle>
-        <EuiSpacer size="s" />
-        <ReviewChecks problems={problems} check={check} />
       </EuiModalBody>
       <EuiModalFooter>
         <EuiButtonEmpty
@@ -547,7 +505,7 @@ export function UnitReviewModal({
           <EuiButton
             fill
             onClick={onSave}
-            isLoading={isSaving}
+            isLoading={isSaving || check.status === 'running'}
             isDisabled={
               problems.length > 0 ||
               changes.length === 0 ||
