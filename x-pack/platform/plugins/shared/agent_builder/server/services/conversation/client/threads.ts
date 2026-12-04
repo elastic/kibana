@@ -158,6 +158,29 @@ export const threadWithoutParentHistory = (
   };
 };
 
+/** The most threads a parent lists. */
+export const THREADS_PER_PARENT_MAX = 50;
+
+/** `_source` allowlist of a thread summary: no step data, only what the first message and the count need. */
+export const THREAD_SUMMARY_SOURCE_FIELDS = [
+  'user_id',
+  'user_name',
+  'user_type',
+  'title',
+  'created_at',
+  'updated_at',
+  'status',
+  'read',
+  'read_by',
+  'events.id',
+  'events.type',
+  'events.created_at',
+  'events.actor',
+  'events.data.message',
+  'events.data.steer',
+  'events.data.outcome.type',
+];
+
 const isMessage = (event: ConversationEvent): boolean =>
   isUserMessageEvent(event) ||
   (isExecutionTerminatedEvent(event) && event.data.outcome.type === 'responded');

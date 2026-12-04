@@ -168,6 +168,8 @@ import {
   threadCreatedEvent,
   threadStartedEvent,
   threadSummary,
+  THREAD_SUMMARY_SOURCE_FIELDS,
+  THREADS_PER_PARENT_MAX,
   threadWithoutParentHistory,
 } from './threads';
 import type {
@@ -334,28 +336,6 @@ const CONVERSATION_LIST_SOURCE_FIELDS = [
   'attachments.id',
   'attachments.type',
   'attachments.active',
-];
-
-const THREADS_PER_PARENT_MAX = 50;
-
-/** `_source` allowlist of a thread summary: no step data, only what the first message and the count need. */
-const THREAD_SUMMARY_SOURCE_FIELDS = [
-  'user_id',
-  'user_name',
-  'user_type',
-  'title',
-  'created_at',
-  'updated_at',
-  'status',
-  'read',
-  'read_by',
-  'events.id',
-  'events.type',
-  'events.created_at',
-  'events.actor',
-  'events.data.message',
-  'events.data.steer',
-  'events.data.outcome.type',
 ];
 
 const CONVERSATION_BULK_GET_SOURCE_FIELDS = [
