@@ -6,7 +6,6 @@
  */
 
 import type { StoredScript } from '@elastic/elasticsearch/lib/api/types';
-import { CASE_SAVED_OBJECT, MAX_OBSERVABLES_PER_CASE } from '../../../common/constants';
 import { CAI_CASES_INDEX_VERSION } from './constants';
 
 export const CAI_CASES_INDEX_SCRIPT_ID = `cai_cases_script_${CAI_CASES_INDEX_VERSION}`;
@@ -138,14 +137,6 @@ export const CAI_CASES_INDEX_SCRIPT: StoredScript = {
           ctx._source.observables.add(observable);
       }
     }
-    def standalone = params.standaloneById == null ? null : params.standaloneById[ctx._id];
-    if (standalone != null && !standalone.isEmpty() && ctx._source.observables.size() < ${MAX_OBSERVABLES_PER_CASE}) {
-      ctx._source.observable_case_id = ctx._id.substring(${CASE_SAVED_OBJECT.length + 1});
-      for (def item : standalone) {
-        if (ctx._source.observables.size() >= ${MAX_OBSERVABLES_PER_CASE}) break;
-        ctx._source.observables.add(['label': null, 'type': item.typeKey, 'value': item.value]);
-      }
-    }
     
     ctx._source.owner = source.cases.owner;
     ctx._source.space_ids = source.namespaces;
@@ -168,9 +159,6 @@ export const CAI_CASES_INDEX_SCRIPT: StoredScript = {
 
     if (source.cases.total_comments != null && source.cases.total_comments >= 0){
       ctx._source.total_comments = source.cases.total_comments;
-    }
-    if (source.cases.total_observables != null && source.cases.total_observables >= 0){
-      ctx._source.total_observables = source.cases.total_observables;
     }
   `,
 };

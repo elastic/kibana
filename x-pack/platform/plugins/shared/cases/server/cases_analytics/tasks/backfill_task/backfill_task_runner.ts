@@ -21,11 +21,6 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import { isRetryableEsClientError } from '@kbn/core-elasticsearch-server-utils';
 import type { ConfigType } from '../../../config';
-import { CAI_CASES_INDEX_SCRIPT_ID } from '../../cases_index/painless_scripts';
-import {
-  reindexCasesWithObservables,
-  type CaseReindexCursor,
-} from '../../cases_index/reindex_with_observables';
 
 interface BackfillTaskRunnerFactoryConstructorParams {
   taskInstance: ConcreteTaskInstance;
@@ -42,8 +37,6 @@ export class BackfillTaskRunner implements CancellableTask {
   private readonly logger: Logger;
   private readonly errorSource = TaskErrorSource.FRAMEWORK;
   private readonly analyticsConfig: ConfigType['analytics'];
-  private readonly abortController = new AbortController();
-  private readonly cursor?: CaseReindexCursor;
 
   constructor({
     taskInstance,
@@ -54,7 +47,6 @@ export class BackfillTaskRunner implements CancellableTask {
     this.sourceIndex = taskInstance.params.sourceIndex;
     this.destIndex = taskInstance.params.destIndex;
     this.sourceQuery = taskInstance.params.sourceQuery;
-    this.cursor = taskInstance.state?.caseReindex;
     this.getESClient = getESClient;
     this.logger = logger;
     this.analyticsConfig = analyticsConfig;
@@ -69,8 +61,13 @@ export class BackfillTaskRunner implements CancellableTask {
     const esClient = await this.getESClient();
     try {
       await this.waitForDestIndex(esClient);
-      const caseReindex = await this.backfillReindex(esClient);
-      return caseReindex ? { state: { caseReindex }, runAt: new Date() } : { state: {} };
+      await this.backfillReindex(esClient);
+
+      return {
+        // one time only tasks get deleted so this state is not enough
+        // for the periodic tasks to know the backfill was complete
+        state: {}, // ?
+      };
     } catch (e) {
       if (isRetryableEsClientError(e)) {
         throwRetryableError(
@@ -86,28 +83,14 @@ export class BackfillTaskRunner implements CancellableTask {
     }
   }
 
-  public async cancel() {
-    this.abortController.abort();
-  }
+  public async cancel() {}
 
   private async backfillReindex(esClient: ElasticsearchClient) {
     const painlessScript = await this.getPainlessScript(esClient);
 
     if (painlessScript.found) {
       this.logDebug(`Reindexing from ${this.sourceIndex} to ${this.destIndex}.`);
-      const painlessScriptId = painlessScript._id;
-
-      if (painlessScriptId === CAI_CASES_INDEX_SCRIPT_ID) {
-        return reindexCasesWithObservables({
-          esClient,
-          sourceIndex: this.sourceIndex,
-          destIndex: this.destIndex,
-          sourceQuery: this.sourceQuery,
-          scriptId: painlessScriptId,
-          signal: this.abortController.signal,
-          cursor: this.cursor,
-        });
-      }
+      const painlessScriptId = await this.getPainlessScriptId(esClient);
 
       await esClient.reindex({
         source: {

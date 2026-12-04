@@ -154,7 +154,6 @@ export default ({ getService }: FtrProviderContext): void => {
           total_alerts: 0,
           total_assignees: 0,
           total_comments: 0,
-          total_observables: 0,
         });
       });
     });

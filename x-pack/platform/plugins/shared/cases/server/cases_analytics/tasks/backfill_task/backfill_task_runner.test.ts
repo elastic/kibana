@@ -11,10 +11,6 @@ import { errors as esErrors } from '@elastic/elasticsearch';
 import { BackfillTaskRunner } from './backfill_task_runner';
 import type { ConcreteTaskInstance } from '@kbn/task-manager-plugin/server';
 import { isRetryableError } from '@kbn/task-manager-plugin/server/task_running';
-import { CAI_CASES_INDEX_SCRIPT_ID } from '../../cases_index/painless_scripts';
-import { reindexCasesWithObservables } from '../../cases_index/reindex_with_observables';
-
-jest.mock('../../cases_index/reindex_with_observables');
 
 describe('BackfillTaskRunner', () => {
   const logger = loggingSystemMock.createLogger();
@@ -39,46 +35,6 @@ describe('BackfillTaskRunner', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-  });
-
-  it('backfills historical cases with the mixed-store script using existing task parameters', async () => {
-    const esClient = elasticsearchServiceMock.createElasticsearchClient();
-    esClient.indices.getMapping.mockResolvedValue({
-      [destIndex]: { mappings: { _meta: { painless_script_id: CAI_CASES_INDEX_SCRIPT_ID } } },
-    });
-    esClient.getScript.mockResolvedValue({
-      found: true,
-      _id: CAI_CASES_INDEX_SCRIPT_ID,
-      script: { lang: 'painless', source: '' },
-    });
-    const deps = {
-      logger,
-      getESClient: async () => esClient,
-      taskInstance,
-      analyticsConfig,
-    };
-    const cursor = { pitId: 'snapshot', searchAfter: [499] };
-    jest.mocked(reindexCasesWithObservables).mockResolvedValueOnce(cursor);
-    const result = await new BackfillTaskRunner(deps).run();
-    expect(result).toEqual({ runAt: expect.any(Date), state: { caseReindex: cursor } });
-    expect(reindexCasesWithObservables).toHaveBeenCalledWith({
-      esClient,
-      sourceIndex,
-      destIndex,
-      sourceQuery,
-      scriptId: CAI_CASES_INDEX_SCRIPT_ID,
-      signal: expect.any(AbortSignal),
-      cursor: undefined,
-    });
-    const resumed = new BackfillTaskRunner({
-      ...deps,
-      taskInstance: { ...taskInstance, state: result?.state ?? {} },
-    });
-    await expect(resumed.run()).resolves.toEqual({ state: {} });
-    expect(reindexCasesWithObservables).toHaveBeenLastCalledWith(
-      expect.objectContaining({ cursor })
-    );
-    expect(esClient.reindex).not.toHaveBeenCalled();
   });
 
   it('reindexes as expected', async () => {

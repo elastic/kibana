@@ -99,7 +99,7 @@ export default ({ getService }: FtrProviderContext): void => {
         200
       );
 
-      await runCAISynchronizationTask({ supertest, es: esClient, retry });
+      await runCAISynchronizationTask(supertest);
 
       await retry.tryForTime(300000, async () => {
         const caseAnalytics = await esClient.get({
@@ -152,7 +152,6 @@ export default ({ getService }: FtrProviderContext): void => {
           total_alerts: 0,
           total_assignees: 0,
           total_comments: 0,
-          total_observables: 0,
         });
       });
     });
@@ -187,7 +186,7 @@ export default ({ getService }: FtrProviderContext): void => {
         auth: authSpace1,
       });
 
-      await runCAISynchronizationTask({ supertest, es: esClient, retry, spaceId: 'space1' });
+      await runCAISynchronizationTask(supertest, 'space1');
 
       await retry.tryForTime(300000, async () => {
         const firstAttachmentAnalytics = await esClient.get({
@@ -218,7 +217,7 @@ export default ({ getService }: FtrProviderContext): void => {
         params: { ...postCommentUserReq, owner: SECURITY_SOLUTION_OWNER },
       });
 
-      await runCAISynchronizationTask({ supertest, es: esClient, retry });
+      await runCAISynchronizationTask(supertest);
 
       await retry.try(async () => {
         const commentAnalytics = await esClient.get({
@@ -278,7 +277,7 @@ export default ({ getService }: FtrProviderContext): void => {
         },
       });
 
-      await runCAISynchronizationTask({ supertest, es: esClient, retry });
+      await runCAISynchronizationTask(supertest);
 
       let activityArray: any[] = [];
       await retry.try(async () => {

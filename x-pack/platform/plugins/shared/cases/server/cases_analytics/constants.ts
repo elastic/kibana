@@ -37,7 +37,6 @@ export const CAI_NUMBER_OF_SHARDS = 1;
 /** Allocate 1 replica if there are enough data nodes, otherwise continue with 0 */
 export const CAI_AUTO_EXPAND_REPLICAS = '0-1';
 export const CAI_REFRESH_INTERVAL = '15s';
-export const CAI_SYNC_INTERVAL_MINUTES = 5;
 export const CAI_INDEX_MODE = 'lookup';
 /**
  * When a request takes a long time to complete and hits the timeout or the
