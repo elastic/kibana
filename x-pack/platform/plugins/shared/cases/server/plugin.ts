@@ -26,6 +26,7 @@ import {
   CASE_ATTACHMENT_SAVED_OBJECT,
   CASE_COMMENT_SAVED_OBJECT,
   CASE_FIELD_DEFINITION_SAVED_OBJECT,
+  CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   CASE_TEMPLATE_SAVED_OBJECT,
   CASE_USER_ACTION_SAVED_OBJECT,
@@ -414,7 +415,7 @@ export class CasePlugin implements Plugin<
         );
       } else {
         // The internal repo serves five consumers:
-        //  - The cases-surface reconciliation runner walks `cases` SOs.
+        //  - The cases runner walks `cases` SOs; the case writer reads their `cases-observables`.
         //  - The activity-surface reconciliation runner walks
         //    `cases-user-actions` SOs (created-only, no `updated_at`
         //    filter — see `reconciliation/activity_runner.ts`).
@@ -454,6 +455,7 @@ export class CasePlugin implements Plugin<
         const spacesEnabled = plugins.spaces != null;
         const v2InternalRepository = core.savedObjects.createInternalRepository([
           CASE_SAVED_OBJECT,
+          CASE_OBSERVABLE_SAVED_OBJECT,
           CASE_USER_ACTION_SAVED_OBJECT,
           CASE_COMMENT_SAVED_OBJECT,
           CASE_ATTACHMENT_SAVED_OBJECT,

@@ -13,8 +13,12 @@ import type { CaseAggregationResult, FileAttachmentAggregationResults } from '..
 import { getCasesTelemetryData } from './cases';
 import { getOnlyConnectorsFilter } from './utils';
 import { TelemetrySavedObjectsClient } from '../telemetry_saved_objects_client';
-import { OBSERVABLE_TYPE_IPV4 } from '../../../common/constants';
-import { AUTO_EXTRACT_OBSERVABLE_DESCRIPTION } from '../../../common/constants/observables';
+import { MAX_OBSERVABLES_PER_CASE, OWNERS } from '../../../common/constants';
+import {
+  AUTO_EXTRACT_OBSERVABLE_DESCRIPTION,
+  OBSERVABLE_TYPES_BUILTIN_KEYS,
+} from '../../../common/constants/observables';
+import { getObservablesTelemetry } from './observables';
 
 const MOCK_FIND_TOTAL = 5;
 const SOLUTION_TOTAL = 1;
@@ -37,10 +41,10 @@ describe('getCasesTelemetryData', () => {
       });
     };
 
-    const mockSearch = (aggregations: Record<string, unknown>) => {
+    const mockSearch = (aggregations: Record<string, unknown>, timedOut = false) => {
       savedObjectsClient.search.mockResolvedValueOnce({
         took: 0,
-        timed_out: false,
+        timed_out: timedOut,
         _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
         hits: { total: { value: 0, relation: 'eq' }, max_score: null, hits: [] },
         aggregations,
@@ -82,43 +86,8 @@ describe('getCasesTelemetryData', () => {
         totalAssignees: { value: 5 },
       };
 
-      const observables = {
-        observables: {
-          doc_count: 1,
-          byDescription: {
-            buckets: [
-              {
-                key: AUTO_EXTRACT_OBSERVABLE_DESCRIPTION,
-                doc_count: 1,
-                byType: {
-                  buckets: [
-                    {
-                      key: OBSERVABLE_TYPE_IPV4.key,
-                      doc_count: 1,
-                    },
-                  ],
-                },
-              },
-            ],
-          },
-        },
-        totalWithMaxObservables: {
-          buckets: [
-            {
-              key: 50,
-              doc_count: 1,
-            },
-            {
-              key: 3,
-              doc_count: 1,
-            },
-          ],
-        },
-      };
-
       const solutionValues = {
         counts,
-        ...observables,
         ...assignees,
       };
 
@@ -130,7 +99,6 @@ describe('getCasesTelemetryData', () => {
         securitySolution: { ...solutionValues },
         observability: { ...solutionValues },
         cases: { ...solutionValues },
-        ...observables,
         syncAlerts: {
           buckets: [
             {
@@ -318,6 +286,41 @@ describe('getCasesTelemetryData', () => {
 
       mockSearch(casesWithAlertsResult); // search[0] cases with alerts
       mockSearch({ participants: { value: 7 } }); // search[1] participants
+
+      const byType = <T>(builtin: T, custom: T) => ({
+        byType: { buckets: { default: builtin, custom } },
+      });
+      const embedded = (total: number, auto = 0) => ({
+        doc_count: total,
+        auto: { doc_count: auto },
+      });
+      const standalone = (total: number, auto = 0) => ({ doc_count: total, auto: { value: auto } });
+      mockSearch({
+        scopes: {
+          buckets: {
+            all: {
+              embedded: byType(embedded(70, 5), embedded(15, 3)),
+              standalone: byType(standalone(10_047, 4), standalone(50, 5)),
+              atLimit: { doc_count: 4 },
+            },
+            observability: {
+              embedded: byType(embedded(56, 2), embedded(4, 1)),
+              standalone: byType(standalone(0), standalone(0)),
+              atLimit: { doc_count: 1 },
+            },
+            securitySolution: {
+              embedded: byType(embedded(14, 3), embedded(11, 2)),
+              standalone: byType(standalone(45, 4), standalone(50, 5)),
+              atLimit: { doc_count: 2 },
+            },
+            cases: {
+              embedded: byType(embedded(0), embedded(0)),
+              standalone: byType(standalone(2, 0), standalone(0)),
+              atLimit: { doc_count: 0 },
+            },
+          },
+        },
+      });
     };
 
     beforeEach(() => {
@@ -394,11 +397,11 @@ describe('getCasesTelemetryData', () => {
           extractObservablesSourceSpaceDefault: 2,
           extractObservablesSourceRule: 1,
           observables: {
-            auto: { default: 1, custom: 0 },
-            manual: { default: 0, custom: 0 },
-            total: 1,
+            auto: { default: 9, custom: 8 },
+            manual: { default: 10_108, custom: 57 },
+            total: 10_182,
           },
-          totalWithMaxObservables: 1,
+          totalWithMaxObservables: 4,
           totalParticipants: 7,
           totalTags: 2,
           totalUsers: 1,
@@ -429,11 +432,11 @@ describe('getCasesTelemetryData', () => {
           },
           totalWithAlerts: 13,
           observables: {
-            auto: { default: 1, custom: 0 },
-            manual: { default: 0, custom: 0 },
-            total: 1,
+            auto: { default: 0, custom: 0 },
+            manual: { default: 2, custom: 0 },
+            total: 2,
           },
-          totalWithMaxObservables: 1,
+          totalWithMaxObservables: 0,
         },
         obs: {
           assignees: {
@@ -442,9 +445,9 @@ describe('getCasesTelemetryData', () => {
             totalWithAtLeastOne: 0,
           },
           observables: {
-            auto: { default: 1, custom: 0 },
-            manual: { default: 0, custom: 0 },
-            total: 1,
+            auto: { default: 2, custom: 1 },
+            manual: { default: 54, custom: 3 },
+            total: 60,
           },
           totalWithMaxObservables: 1,
           ...solutionAttachmentFrameworkStats,
@@ -466,11 +469,11 @@ describe('getCasesTelemetryData', () => {
             totalWithAtLeastOne: 0,
           },
           observables: {
-            auto: { default: 1, custom: 0 },
-            manual: { default: 0, custom: 0 },
-            total: 1,
+            auto: { default: 7, custom: 7 },
+            manual: { default: 52, custom: 54 },
+            total: 120,
           },
-          totalWithMaxObservables: 1,
+          totalWithMaxObservables: 2,
           ...solutionAttachmentFrameworkStats,
           total: 1,
           daily: 3,
@@ -484,6 +487,111 @@ describe('getCasesTelemetryData', () => {
           totalWithAlerts: 22,
         },
       });
+    });
+
+    it('reports zero observables and cases at the limit for every scope on an empty index', async () => {
+      mockSearch({});
+      const empty = {
+        observables: {
+          auto: { default: 0, custom: 0 },
+          manual: { default: 0, custom: 0 },
+          total: 0,
+        },
+        totalWithMaxObservables: 0,
+      };
+      await expect(getObservablesTelemetry(telemetrySavedObjectsClient)).resolves.toEqual({
+        all: empty,
+        securitySolution: empty,
+        observability: empty,
+        cases: empty,
+      });
+    });
+
+    it('counts exact type and origin categories without returning user data from either store', async () => {
+      mockSearch({});
+      await getObservablesTelemetry(telemetrySavedObjectsClient);
+
+      const typeGroups = (field: string) => ({
+        filters: { default: { terms: { [field]: OBSERVABLE_TYPES_BUILTIN_KEYS } } },
+        other_bucket_key: 'custom',
+      });
+      expect(savedObjectsClient.search).toHaveBeenCalledWith({
+        type: ['cases', 'cases-observables'],
+        namespaces: ['*'],
+        size: 0,
+        allow_partial_search_results: false,
+        runtime_mappings: {
+          is_auto_extracted_observable: {
+            type: 'long',
+            script: {
+              source: expect.stringContaining(
+                'params.marker.equals(params._source[params.soType]?.description) ? 1L : 0L'
+              ),
+              params: { marker: AUTO_EXTRACT_OBSERVABLE_DESCRIPTION, soType: 'cases-observables' },
+            },
+          },
+        },
+        aggs: {
+          scopes: {
+            filters: {
+              filters: {
+                all: { match_all: {} },
+                ...Object.fromEntries(
+                  OWNERS.map((owner) => [
+                    owner,
+                    {
+                      bool: {
+                        should: [
+                          { term: { 'cases.owner': owner } },
+                          { term: { 'cases-observables.owner': owner } },
+                        ],
+                      },
+                    },
+                  ])
+                ),
+              },
+            },
+            aggs: {
+              embedded: {
+                nested: { path: 'cases.observables' },
+                aggs: {
+                  byType: {
+                    filters: typeGroups('cases.observables.typeKey'),
+                    aggs: {
+                      auto: {
+                        filter: {
+                          term: {
+                            'cases.observables.description': AUTO_EXTRACT_OBSERVABLE_DESCRIPTION,
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              standalone: {
+                filter: { term: { type: 'cases-observables' } },
+                aggs: {
+                  byType: {
+                    filters: typeGroups('cases-observables.type_key'),
+                    aggs: { auto: { sum: { field: 'is_auto_extracted_observable' } } },
+                  },
+                },
+              },
+              atLimit: {
+                filter: { range: { 'cases.total_observables': { gte: MAX_OBSERVABLES_PER_CASE } } },
+              },
+            },
+          },
+        },
+      });
+    });
+
+    it('does not publish partial observable counts when the search times out', async () => {
+      mockSearch({}, true);
+      await expect(getObservablesTelemetry(telemetrySavedObjectsClient)).rejects.toThrow(
+        'Incomplete case observable telemetry search'
+      );
     });
 
     it('should call find with correct arguments', async () => {
@@ -564,25 +672,6 @@ describe('getCasesTelemetryData', () => {
                     ],
                   },
                 },
-                "observables": Object {
-                  "aggs": Object {
-                    "byDescription": Object {
-                      "aggs": Object {
-                        "byType": Object {
-                          "terms": Object {
-                            "field": "cases.attributes.observables.typeKey",
-                          },
-                        },
-                      },
-                      "terms": Object {
-                        "field": "cases.attributes.observables.description",
-                      },
-                    },
-                  },
-                  "nested": Object {
-                    "path": "cases.attributes.observables",
-                  },
-                },
                 "status": Object {
                   "terms": Object {
                     "field": "cases.attributes.status",
@@ -591,15 +680,6 @@ describe('getCasesTelemetryData', () => {
                 "totalAssignees": Object {
                   "value_count": Object {
                     "field": "cases.attributes.assignees.uid",
-                  },
-                },
-                "totalWithMaxObservables": Object {
-                  "terms": Object {
-                    "field": "cases.attributes.total_observables",
-                    "order": Object {
-                      "_key": "desc",
-                    },
-                    "size": 100,
                   },
                 },
               },
@@ -685,25 +765,6 @@ describe('getCasesTelemetryData', () => {
                     ],
                   },
                 },
-                "observables": Object {
-                  "aggs": Object {
-                    "byDescription": Object {
-                      "aggs": Object {
-                        "byType": Object {
-                          "terms": Object {
-                            "field": "cases.attributes.observables.typeKey",
-                          },
-                        },
-                      },
-                      "terms": Object {
-                        "field": "cases.attributes.observables.description",
-                      },
-                    },
-                  },
-                  "nested": Object {
-                    "path": "cases.attributes.observables",
-                  },
-                },
                 "status": Object {
                   "terms": Object {
                     "field": "cases.attributes.status",
@@ -714,39 +775,11 @@ describe('getCasesTelemetryData', () => {
                     "field": "cases.attributes.assignees.uid",
                   },
                 },
-                "totalWithMaxObservables": Object {
-                  "terms": Object {
-                    "field": "cases.attributes.total_observables",
-                    "order": Object {
-                      "_key": "desc",
-                    },
-                    "size": 100,
-                  },
-                },
               },
               "filter": Object {
                 "term": Object {
                   "cases.attributes.owner": "observability",
                 },
-              },
-            },
-            "observables": Object {
-              "aggs": Object {
-                "byDescription": Object {
-                  "aggs": Object {
-                    "byType": Object {
-                      "terms": Object {
-                        "field": "cases.attributes.observables.typeKey",
-                      },
-                    },
-                  },
-                  "terms": Object {
-                    "field": "cases.attributes.observables.description",
-                  },
-                },
-              },
-              "nested": Object {
-                "path": "cases.attributes.observables",
               },
             },
             "securitySolution": Object {
@@ -795,25 +828,6 @@ describe('getCasesTelemetryData', () => {
                     ],
                   },
                 },
-                "observables": Object {
-                  "aggs": Object {
-                    "byDescription": Object {
-                      "aggs": Object {
-                        "byType": Object {
-                          "terms": Object {
-                            "field": "cases.attributes.observables.typeKey",
-                          },
-                        },
-                      },
-                      "terms": Object {
-                        "field": "cases.attributes.observables.description",
-                      },
-                    },
-                  },
-                  "nested": Object {
-                    "path": "cases.attributes.observables",
-                  },
-                },
                 "status": Object {
                   "terms": Object {
                     "field": "cases.attributes.status",
@@ -822,15 +836,6 @@ describe('getCasesTelemetryData', () => {
                 "totalAssignees": Object {
                   "value_count": Object {
                     "field": "cases.attributes.assignees.uid",
-                  },
-                },
-                "totalWithMaxObservables": Object {
-                  "terms": Object {
-                    "field": "cases.attributes.total_observables",
-                    "order": Object {
-                      "_key": "desc",
-                    },
-                    "size": 100,
                   },
                 },
               },
@@ -858,15 +863,6 @@ describe('getCasesTelemetryData', () => {
             "totalAssignees": Object {
               "value_count": Object {
                 "field": "cases.attributes.assignees.uid",
-              },
-            },
-            "totalWithMaxObservables": Object {
-              "terms": Object {
-                "field": "cases.attributes.total_observables",
-                "order": Object {
-                  "_key": "desc",
-                },
-                "size": 100,
               },
             },
             "totalsByOwner": Object {

@@ -151,6 +151,13 @@ describe('buildCaseDoc', () => {
     expect(doc.case.observables).toBeUndefined();
   });
 
+  it('treats imported type keys as data even when they name object properties', () => {
+    const doc = buildCaseDoc(fullCaseSO({ observables: [] }), [
+      { typeKey: 'constructor', value: 'value' },
+    ]);
+    expect(doc.case.observables).toEqual({ constructor: ['value'] });
+  });
+
   it('skips observables without typeKey or value', () => {
     const doc = buildCaseDoc(
       fullCaseSO({
