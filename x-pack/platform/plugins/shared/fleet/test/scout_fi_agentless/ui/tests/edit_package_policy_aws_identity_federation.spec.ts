@@ -390,7 +390,31 @@ test.describe(
       });
     });
 
-    test('holds Save for a policy saved by the older form until its stack is updated', async ({
+    test('saves a rename for a policy saved by the older form, with the update callout as a notice', async ({
+      apiServices,
+      page,
+    }) => {
+      await setFlags(apiServices);
+      await mockIdentityStore(page, [
+        storedIdentity('connector-a', 'First', { iac_deployment_id: stackArnA }),
+      ]);
+      await mockVerify(page, {
+        'connector-a': { deploymentId: stackArnA, coversWidened: false, noKey: true },
+      });
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+
+      await openEdit(page);
+      await expect(page.getByTestId(identitySelect)).toContainText('First');
+      await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
+
+      // Nothing the identity grants changes, so the out-of-date template does not hold Save.
+      await editDescription(page);
+      await expect(page.getByTestId(saveButton)).toBeEnabled();
+      const body = await saveAndCapture(page, saved);
+      expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
+    });
+
+    test('holds Save for a policy saved by the older form once its inputs change, until its stack is updated', async ({
       apiServices,
       page,
     }) => {
@@ -405,12 +429,9 @@ test.describe(
       const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
 
       await openEdit(page);
-
-      await expect(page.getByTestId(sharedExistingIdentity)).toBeVisible();
-      await expect(page.getByTestId(identitySelect)).toContainText('First');
       await expect(page.getByTestId(callout)).toContainText('CloudFormation stack update required');
 
-      await editDescription(page);
+      await enableWideningInput(page);
       await expect(page.getByTestId(saveButton)).toBeDisabled();
 
       await launchUpdate(page, stackArnA);
@@ -626,7 +647,7 @@ test.describe(
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
     });
 
-    test('offers no stack update when every input is turned off and another policy uses the identity', async ({
+    test('saves an edit with every input off, offering no stack update, when another policy uses the identity', async ({
       apiServices,
       page,
     }) => {
@@ -639,7 +660,7 @@ test.describe(
           sharedWithCloudtrailPolicy: true,
         },
       });
-      await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
 
       await openEdit(page);
       // The first verdict has landed: Save is no longer held by the pending check.
@@ -650,17 +671,22 @@ test.describe(
 
       await page.getByRole('switch', { name: 'Collect Amazon GuardDuty logs via API' }).click();
 
-      // Save is blocked with no input enabled, so an update here could never be saved, and would
-      // narrow the stack under the saved GuardDuty input.
+      // Saving pauses collection; no update is offered before Save, so the stack keeps granting
+      // what the saved GuardDuty input uses until the edit is saved.
       await expect(page.getByTestId('identityFederationNoInputsCallout')).toContainText(
-        'No inputs are enabled'
+        'Saving pauses collection'
       );
       await expect(page.getByTestId(callout)).toHaveCount(0);
       await expect(page.getByTestId(updateStackButton)).toHaveCount(0);
-      await expect(page.getByTestId(saveButton)).toBeDisabled();
       expect(verifyRequests.filter((request) => request.integrations?.length === 0)).toHaveLength(
         0
       );
+      const body = await saveAndCapture(page, saved);
+      expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
+      // After the save, the identity is checked as stored, so its details offer the smaller stack.
+      await expect
+        .poll(() => verifyRequests.some((request) => request.integrations === undefined))
+        .toBe(true);
     });
 
     test('grants both inputs when one is swapped for another, until the swap is saved', async ({
@@ -748,23 +774,25 @@ test.describe(
       expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
     });
 
-    test('blocks Save when every input is turned off on the only policy using the identity', async ({
+    test('saves an edit with every input off on the only policy using the identity, pausing collection', async ({
       apiServices,
       page,
     }) => {
       await setFlags(apiServices);
       await mockIdentityStore(page, [identityA]);
       await mockVerify(page, { 'connector-a': { deploymentId: stackArnA, coversWidened: false } });
-      await mockAgentlessPolicy(page, packageVersion, 'connector-a');
+      const saved = await mockAgentlessPolicy(page, packageVersion, 'connector-a');
 
       await openEdit(page);
       await page.getByRole('switch', { name: 'Collect Amazon GuardDuty logs via API' }).click();
-      await editDescription(page);
 
       await expect(page.getByTestId('identityFederationNoInputsCallout')).toContainText(
-        'No inputs are enabled'
+        'Saving pauses collection'
       );
-      await expect(page.getByTestId(saveButton)).toBeDisabled();
+      const body = await saveAndCapture(page, saved);
+      expect(body.cloud_connector).toMatchObject({ cloud_connector_id: 'connector-a' });
+      // The managed integrations API takes inputs keyed by id, as the saved policy was served.
+      expect(body.inputs?.['guardduty-httpjson']?.enabled).toBe(false);
     });
   }
 );

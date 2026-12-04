@@ -899,13 +899,25 @@ export const StepDefinePackagePolicy: React.FunctionComponent<{
                                     'xpack.fleet.createPackagePolicy.stepDefine.identityFederationNoInputsTitle',
                                     { defaultMessage: 'No inputs are enabled' }
                                   )}
-                                  text={i18n.translate(
-                                    'xpack.fleet.createPackagePolicy.stepDefine.identityFederationNoInputsText',
-                                    {
-                                      defaultMessage:
-                                        'Turn on at least one input to save. To stop collecting with this identity, remove its CloudFormation stack instead.',
-                                    }
-                                  )}
+                                  // On edit, saving with every input off pauses collection; on
+                                  // create there is nothing for a new identity to grant.
+                                  text={
+                                    isEditPage
+                                      ? i18n.translate(
+                                          'xpack.fleet.createPackagePolicy.stepDefine.identityFederationNoInputsPausedText',
+                                          {
+                                            defaultMessage:
+                                              'Saving pauses collection. This identity keeps its permissions until its CloudFormation stack is updated or removed.',
+                                          }
+                                        )
+                                      : i18n.translate(
+                                          'xpack.fleet.createPackagePolicy.stepDefine.identityFederationNoInputsText',
+                                          {
+                                            defaultMessage:
+                                              'Turn on at least one input to save. To stop collecting with this identity, remove its CloudFormation stack instead.',
+                                          }
+                                        )
+                                  }
                                 />
                                 <EuiSpacer size="m" />
                               </>

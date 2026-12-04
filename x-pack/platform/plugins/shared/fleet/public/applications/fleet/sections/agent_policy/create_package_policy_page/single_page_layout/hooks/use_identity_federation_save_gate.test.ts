@@ -68,6 +68,13 @@ const baseParams: Params = {
   disabledIdentityFederationProviders: [],
 };
 
+// The edit page passes the policy as saved; the form starts from it.
+const editParams: Params = {
+  ...baseParams,
+  isEditPage: true,
+  savedPackagePolicy: packagePolicy('connector-1'),
+};
+
 describe('useIdentityFederationSaveGate', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -175,6 +182,60 @@ describe('useIdentityFederationSaveGate', () => {
 
       expect(result.current.isIdentityFederationSaveBlocked).toBe(false);
     });
+
+    // An edit that keeps the identity and the enabled inputs (a rename, a namespace change) saves
+    // even when the identity's template is out of date: nothing it collects changes.
+    it('lets an edit save while the identity and inputs are as loaded, whatever the check says', () => {
+      const { result } = renderHook(() => useIdentityFederationSaveGate(editParams));
+
+      act(() => result.current.onIdentityFederationReadyChange(false));
+
+      expect(result.current.isIdentityFederationSaveBlocked).toBe(false);
+    });
+
+    // The edit form starts as an empty policy and is filled once the saved one loads.
+    it('compares with the saved policy, not with the form before it loaded', () => {
+      const { result, rerender } = renderHook((params) => useIdentityFederationSaveGate(params), {
+        initialProps: {
+          ...editParams,
+          packagePolicy: { ...packagePolicy(undefined), inputs: [] },
+        } as Params,
+      });
+
+      rerender(editParams);
+      act(() => result.current.onIdentityFederationReadyChange(false));
+
+      expect(result.current.isIdentityFederationSaveBlocked).toBe(false);
+    });
+
+    it('blocks an edit on the check once the enabled inputs change', () => {
+      const { result, rerender } = renderHook((params) => useIdentityFederationSaveGate(params), {
+        initialProps: editParams,
+      });
+      const withBilling = {
+        ...packagePolicy('connector-1'),
+        inputs: [
+          ...guardDutyInputs,
+          { type: 'aws/metrics', enabled: true, policy_template: 'billing', streams: [] },
+        ],
+      } as unknown as NewPackagePolicy;
+
+      rerender({ ...editParams, packagePolicy: withBilling });
+      act(() => result.current.onIdentityFederationReadyChange(false));
+
+      expect(result.current.isIdentityFederationSaveBlocked).toBe(true);
+    });
+
+    it('blocks an edit on the check once another identity is selected', () => {
+      const { result, rerender } = renderHook((params) => useIdentityFederationSaveGate(params), {
+        initialProps: editParams,
+      });
+
+      rerender({ ...editParams, packagePolicy: packagePolicy('connector-2') });
+      act(() => result.current.onIdentityFederationReadyChange(false));
+
+      expect(result.current.isIdentityFederationSaveBlocked).toBe(true);
+    });
   });
 
   describe('no input enabled', () => {
@@ -183,13 +244,25 @@ describe('useIdentityFederationSaveGate', () => {
       inputs: guardDutyInputs.map((input) => ({ ...input, enabled: false })),
     } as NewPackagePolicy;
 
-    it.each([false, true])('blocks Save and says why (edit page: %s)', (isEditPage) => {
+    it('blocks Save on create and says why', () => {
       const { result } = renderHook(() =>
-        useIdentityFederationSaveGate({ ...baseParams, packagePolicy: allOff, isEditPage })
+        useIdentityFederationSaveGate({ ...baseParams, packagePolicy: allOff })
       );
       act(() => result.current.onIdentityFederationReadyChange(true));
 
       expect(result.current.isIdentityFederationSaveBlocked).toBe(true);
+      expect(result.current.identityFederation?.hasNoEnabledInputs).toBe(true);
+    });
+
+    // Turning every input off pauses collection, as elsewhere in Fleet; the identity is re-checked
+    // after the save.
+    it('lets an edit with every input off save, and says collection is paused', () => {
+      const { result } = renderHook(() =>
+        useIdentityFederationSaveGate({ ...baseParams, packagePolicy: allOff, isEditPage: true })
+      );
+      act(() => result.current.onIdentityFederationReadyChange(true));
+
+      expect(result.current.isIdentityFederationSaveBlocked).toBe(false);
       expect(result.current.identityFederation?.hasNoEnabledInputs).toBe(true);
     });
 

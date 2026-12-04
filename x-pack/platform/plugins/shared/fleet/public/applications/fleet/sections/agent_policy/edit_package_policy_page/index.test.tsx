@@ -35,7 +35,7 @@ import { allowedExperimentalValues } from '../../../../../../common/experimental
 import { UpgradePackagePolicyPage } from '../upgrade_package_policy_page';
 import { useIdentityFederationSaveGate } from '../create_package_policy_page/single_page_layout/hooks/use_identity_federation_save_gate';
 
-import { EditPackagePolicyPage } from '.';
+import { EditPackagePolicyForm, EditPackagePolicyPage } from '.';
 
 type MockFn = jest.MockedFunction<any>;
 
@@ -694,6 +694,20 @@ describe('edit package policy page', () => {
 
     it('hosts the save gate as the edit page', async () => {
       render();
+
+      await waitFor(() => {
+        expect(mockSaveGate).toHaveBeenLastCalledWith(
+          expect.objectContaining({ isEditPage: true })
+        );
+      });
+    });
+
+    // The upgrade page renders this form with forceUpgrade, so upgrades follow the edit rules.
+    it('hosts the save gate as the edit page on an upgrade', async () => {
+      renderResult = testRenderer.render(
+        <EditPackagePolicyForm packagePolicyId="nginx-1" policyId="agent-policy-1" forceUpgrade />,
+        { legacyRoot: true }
+      );
 
       await waitFor(() => {
         expect(mockSaveGate).toHaveBeenLastCalledWith(

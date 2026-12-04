@@ -229,6 +229,7 @@ export const EditPackagePolicyForm = memo<{
     isAgentless: hasAgentlessAgentPolicy,
     isDefineStepReplaced: !!replaceDefineStepView,
     isEditPage: true,
+    savedPackagePolicy: originalPackagePolicy,
   });
 
   const canWriteIntegrationPolicies = useAuthz().integrations.writeIntegrationPolicies;

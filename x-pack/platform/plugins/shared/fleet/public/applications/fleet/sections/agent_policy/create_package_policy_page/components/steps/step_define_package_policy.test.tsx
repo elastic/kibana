@@ -776,6 +776,32 @@ describe('StepDefinePackagePolicy', () => {
       );
     });
 
+    it('says collection is paused when an edit has no input enabled', () => {
+      renderResult = testRenderer.render(
+        <StepDefinePackagePolicy
+          packageInfo={awsPackage}
+          packagePolicy={{ ...awsPolicy, cloud_connector_id: 'connector-1' }}
+          updatePackagePolicy={mockUpdatePackagePolicy}
+          validationResults={validationResults}
+          submitAttempted={false}
+          isEditPage
+          isAgentlessSelected
+          identityFederation={{
+            provider: 'aws',
+            onReadyChange: jest.fn(),
+            hasNoEnabledInputs: true,
+          }}
+        />
+      );
+
+      const callout = renderResult.getByTestId('identityFederationNoInputsCallout');
+      expect(callout).toHaveTextContent('No inputs are enabled');
+      expect(callout).toHaveTextContent(
+        'Saving pauses collection. This identity keeps its permissions until its CloudFormation stack is updated or removed.'
+      );
+      expect(callout).not.toHaveTextContent('Turn on at least one input to save');
+    });
+
     it('locks the Setup Access selector while a launched stack is being created', () => {
       const withAccessKeys: PackageInfo = {
         ...awsPackage,

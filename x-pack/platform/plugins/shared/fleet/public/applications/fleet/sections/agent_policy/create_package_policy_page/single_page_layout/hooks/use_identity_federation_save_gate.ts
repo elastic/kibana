@@ -41,6 +41,11 @@ interface UseIdentityFederationSaveGateParams {
   /** Ignored on the edit page, which shows a saved identity whatever the release flag says. */
   disabledIdentityFederationProviders?: readonly CloudProvider[];
   isEditPage?: boolean;
+  /**
+   * Edit page: the policy as saved. An edit that keeps its identity and enabled inputs (a rename,
+   * a namespace change) saves even when the identity's template is out of date.
+   */
+  savedPackagePolicy?: Pick<NewPackagePolicy, 'inputs' | 'cloud_connector_id'>;
 }
 
 /**
@@ -56,6 +61,7 @@ export const useIdentityFederationSaveGate = ({
   isDefineStepReplaced,
   disabledIdentityFederationProviders = [],
   isEditPage = false,
+  savedPackagePolicy,
 }: UseIdentityFederationSaveGateParams) => {
   const { provider: selectedProvider } = getCloudConnectorOption(varGroups, varGroupSelections);
   const identityFederationProvider =
@@ -108,14 +114,28 @@ export const useIdentityFederationSaveGate = ({
     }
   }, [identityFederationProvider]);
   const isInputToggleLocked = !!identityFederationProvider && isCallbackWaiting;
+  // On edit, an edit that keeps the saved identity and enabled inputs (a rename, a namespace
+  // change) changes nothing the identity grants, so it saves even when the identity's template is
+  // out of date; the check's callout stays as a notice.
+  const savedSelectionKey =
+    isEditPage && savedPackagePolicy && packageInfo
+      ? `${savedPackagePolicy.cloud_connector_id}|${JSON.stringify(
+          getIdentityFederationIntegrations(packageInfo.name, savedPackagePolicy.inputs)
+        )}`
+      : undefined;
+  const isLoadedSelection =
+    savedSelectionKey !== undefined && identityFederationSelectionKey === savedSelectionKey;
+  // With no input enabled there is nothing for the identity's template to grant. On create that
+  // blocks Save; on edit it pauses collection, as elsewhere in Fleet, and the identity is
+  // re-checked after the save.
+  const hasNoEnabledInputs = integrationsKey === '[]';
   // Save waits until the shared setup reports an identity ready (created, or selected with a
   // template covering the enabled inputs) and that identity is on the policy.
-  // With no input enabled there is nothing for the identity's template to grant, and no smaller
-  // template to render: the user turns an input back on, or removes the identity's stack.
-  const hasNoEnabledInputs = integrationsKey === '[]';
   const isIdentityFederationSaveBlocked =
     !!identityFederationProvider &&
-    (!identityFederationReady || !packagePolicy.cloud_connector_id || hasNoEnabledInputs);
+    (!packagePolicy.cloud_connector_id ||
+      (!identityFederationReady && !isLoadedSelection && !(isEditPage && hasNoEnabledInputs)) ||
+      (!isEditPage && hasNoEnabledInputs));
 
   const cloudConnectorId = packagePolicy.cloud_connector_id;
   const persistRecordedIacTemplateAfterSave = useCallback(
