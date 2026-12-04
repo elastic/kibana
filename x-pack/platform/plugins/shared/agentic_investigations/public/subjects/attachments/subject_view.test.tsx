@@ -190,16 +190,16 @@ describe('SubjectView', () => {
     const longQuestion =
       'Investigate why shipping GetQuote is failing. Use platform.core.execute and check APM traces.';
     // jsdom has no text layout: title box is narrow, body probe reports full text width.
-    jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (
-      this: HTMLElement
-    ) {
-      return this.getAttribute('data-test-subj') === 'investigationSubjectTitle' ? 80 : 0;
-    });
-    jest.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (
-      this: HTMLElement
-    ) {
-      return this.getAttribute('data-title-overflow-probe') === 'true' ? 240 : 0;
-    });
+    jest
+      .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute('data-test-subj') === 'investigationSubjectTitle' ? 80 : 0;
+      });
+    jest
+      .spyOn(HTMLElement.prototype, 'offsetWidth', 'get')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.getAttribute('data-title-overflow-probe') === 'true' ? 240 : 0;
+      });
 
     renderView({
       ...base,

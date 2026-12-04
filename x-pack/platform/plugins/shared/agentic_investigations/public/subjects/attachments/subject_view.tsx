@@ -127,7 +127,7 @@ const SubjectOverflowMenu: React.FC<{
       ? [
           <EuiContextMenuItem
             key="open"
-            icon={<EuiIcon type={openAction.iconType} size="m" />}
+            icon={<EuiIcon type={openAction.iconType} size="m" aria-hidden={true} />}
             onClick={() => {
               close();
               openAction.onClick();
@@ -140,7 +140,7 @@ const SubjectOverflowMenu: React.FC<{
       : []),
     <EuiContextMenuItem
       key="view-automation"
-      icon={<EuiIcon type="workflow" size="m" />}
+      icon={<EuiIcon type="workflow" size="m" aria-hidden={true} />}
       layoutAlign="top"
       disabled={automationHref === undefined && onAutomationClick === undefined}
       onClick={(event) => {
@@ -181,32 +181,34 @@ const SubjectOverflowMenu: React.FC<{
   ];
 
   const menuButton = (
-    <EuiButtonIcon
-      size="xs"
-      color="text"
-      iconType="boxesVertical"
-      aria-label={MORE_OPTIONS}
-      aria-haspopup="menu"
-      aria-expanded={isOpen}
-      isSelected={isOpen}
-      onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
-        event.preventDefault();
-        event.stopPropagation();
-        setIsOpen((open) => !open);
-      }}
-      onKeyDown={(event) => {
-        event.stopPropagation();
-      }}
-      data-test-subj="investigationSubjectMore"
-      css={css`
-        flex-shrink: 0;
-        &:not(:hover):not(:focus-visible):not(:disabled) .euiIcon,
-        &:not(:hover):not(:focus-visible):not(:disabled) .euiIcon [fill]:not([fill='none']) {
-          fill: ${euiTheme.colors.textSubdued} !important;
-          color: ${euiTheme.colors.textSubdued} !important;
-        }
-      `}
-    />
+    <EuiToolTip content={MORE_OPTIONS} disableScreenReaderOutput>
+      <EuiButtonIcon
+        size="xs"
+        color="text"
+        iconType="boxesVertical"
+        aria-label={MORE_OPTIONS}
+        aria-haspopup="menu"
+        aria-expanded={isOpen}
+        isSelected={isOpen}
+        onClick={(event: React.MouseEvent<HTMLButtonElement>) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setIsOpen((open) => !open);
+        }}
+        onKeyDown={(event) => {
+          event.stopPropagation();
+        }}
+        data-test-subj="investigationSubjectMore"
+        css={css`
+          flex-shrink: 0;
+          &:not(:hover):not(:focus-visible):not(:disabled) .euiIcon,
+          &:not(:hover):not(:focus-visible):not(:disabled) .euiIcon [fill]:not([fill='none']) {
+            fill: ${euiTheme.colors.textSubdued} !important;
+            color: ${euiTheme.colors.textSubdued} !important;
+          }
+        `}
+      />
+    </EuiToolTip>
   );
 
   return (
@@ -221,20 +223,13 @@ const SubjectOverflowMenu: React.FC<{
       `}
     >
       <EuiPopover
-        button={
-          isOpen ? (
-            menuButton
-          ) : (
-            <EuiToolTip content={MORE_OPTIONS} disableScreenReaderOutput>
-              {menuButton}
-            </EuiToolTip>
-          )
-        }
+        button={menuButton}
         isOpen={isOpen}
         closePopover={close}
         panelPaddingSize="none"
         anchorPosition="downRight"
         ownFocus
+        aria-label={MORE_OPTIONS}
         panelStyle={{ minWidth: 220 }}
       >
         <EuiContextMenuPanel items={items} size="s" />
@@ -440,7 +435,14 @@ const CompactRow = ({
         <SubjectIcon iconType={iconType} tone={tone} />
       </span>
       <span css={textStyles}>
-        <EuiText size="s" component="div" css={css`display: block; min-inline-size: 0;`}>
+        <EuiText
+          size="s"
+          component="div"
+          css={css`
+            display: block;
+            min-inline-size: 0;
+          `}
+        >
           <span
             ref={titleRef}
             title={isTitleExpanded ? undefined : title}
@@ -477,15 +479,15 @@ const CompactRow = ({
         </span>
       )}
       {!hasOverflowMenu && onToggle === undefined && !opensFlyout && showTitleExpand && (
-        <span css={trailingStyles} data-test-subj="investigationSubjectExpand">
-          <EuiToolTip content={expandLabel}>
-            <EuiIcon
-              type={isTitleExpanded ? 'minimize' : 'maximize'}
-              size="m"
-              color="subdued"
-              aria-label={expandLabel}
-            />
-          </EuiToolTip>
+        <span css={trailingStyles}>
+          <EuiIconTip
+            type={isTitleExpanded ? 'minimize' : 'maximize'}
+            size="m"
+            color="subdued"
+            content={expandLabel}
+            aria-label={expandLabel}
+            iconProps={{ tabIndex: -1, 'data-test-subj': 'investigationSubjectExpand' }}
+          />
         </span>
       )}
       {!hasOverflowMenu &&
