@@ -253,4 +253,35 @@ describe('AgentBuilderToolsTable', () => {
       );
     });
   });
+
+  describe('table summary', () => {
+    // The summary is split across <strong> tags; match the innermost element holding all of it.
+    const getSummaryText = () =>
+      screen.getByText(
+        (_, element) =>
+          !!element?.textContent?.startsWith('Showing') &&
+          Array.from(element.children).every((child) => !child.textContent?.startsWith('Showing'))
+      ).textContent;
+
+    const changePageSize = (size: number) => {
+      fireEvent.click(screen.getByTestId('tablePaginationPopoverButton'));
+      fireEvent.click(screen.getByTestId(`tablePagination-${size}-rows`));
+    };
+
+    it('shows the range for the current page', () => {
+      renderTable();
+
+      goToPage(2);
+
+      expect(getSummaryText()).toBe('Showing 11-20 of 25 Tools');
+    });
+
+    it('uses the selected page size for the range', () => {
+      renderTable();
+
+      changePageSize(25);
+
+      expect(getSummaryText()).toBe('Showing 1-25 of 25 Tools');
+    });
+  });
 });
