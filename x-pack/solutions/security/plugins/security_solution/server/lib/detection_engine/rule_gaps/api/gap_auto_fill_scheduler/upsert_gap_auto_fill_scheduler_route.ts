@@ -5,14 +5,13 @@
  * 2.0.
  */
 
-import type { IKibanaResponse, StartServicesAccessor } from '@kbn/core/server';
+import type { IKibanaResponse } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import { RULES_MANAGEMENT_SETTINGS_API_PRIVILEGE } from '@kbn/security-solution-features/constants';
 import type { UpsertGapAutoFillSchedulerResponse } from '../../../../../../common/api/detection_engine/rule_gaps';
 import { UpsertGapAutoFillSchedulerRequestBody } from '../../../../../../common/api/detection_engine/rule_gaps';
 import { DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL } from '../../../../../../common/constants';
-import type { StartPlugins } from '../../../../../plugin_contract';
 import type { SecuritySolutionPluginRouter } from '../../../../../types';
 import { buildSiemResponse } from '../../../routes/utils';
 import {
@@ -20,12 +19,8 @@ import {
   transformGapAutoFillScheduler,
   upsertGapAutoFillScheduler,
 } from '../../logic/gap_auto_fill_scheduler';
-import { getTaskManager, getUnsecuredBackfillSavedObjectsClient } from './start_services';
 
-export const upsertGapAutoFillSchedulerRoute = (
-  router: SecuritySolutionPluginRouter,
-  getStartServices: StartServicesAccessor<StartPlugins>
-) => {
+export const upsertGapAutoFillSchedulerRoute = (router: SecuritySolutionPluginRouter) => {
   router.versioned
     .put({
       access: 'public',
@@ -59,15 +54,9 @@ export const upsertGapAutoFillSchedulerRoute = (
             productFeaturesService: ctx.securitySolution.getProductFeatureService(),
           });
 
-          const [rulesClient, taskManager, backfillSavedObjectsClient] = await Promise.all([
-            ctx.alerting.getRulesClient(),
-            getTaskManager(getStartServices),
-            getUnsecuredBackfillSavedObjectsClient(getStartServices, request),
-          ]);
+          const rulesClient = await ctx.alerting.getRulesClient();
           const scheduler = await upsertGapAutoFillScheduler({
             rulesClient,
-            taskManager,
-            backfillSavedObjectsClient,
             spaceId: ctx.securitySolution.getSpaceId(),
             request,
             body: request.body,

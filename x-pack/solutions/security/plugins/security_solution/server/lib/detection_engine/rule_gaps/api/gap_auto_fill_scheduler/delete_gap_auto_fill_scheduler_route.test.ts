@@ -6,8 +6,6 @@
  */
 
 import Boom from '@hapi/boom';
-import { SavedObjectsErrorHelpers } from '@kbn/core/server';
-import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL } from '../../../../../../common/constants';
 import { serverMock, requestContextMock, requestMock } from '../../../routes/__mocks__';
 import type {
@@ -21,13 +19,6 @@ describe('deleteGapAutoFillSchedulerRoute', () => {
   let server: ReturnType<typeof serverMock.create>;
   let clients: MockClients;
   let context: SecuritySolutionRequestHandlerContextMock;
-  let taskManager: ReturnType<typeof taskManagerMock.createStart>;
-
-  const schedulerTask = (spaceId = 'default') =>
-    taskManagerMock.createTask({
-      id: 'security-solution-gap-auto-fill-scheduler-default',
-      params: { configId: 'security-solution-gap-auto-fill-scheduler-default', spaceId },
-    });
 
   const getRequest = () =>
     requestMock.create({ method: 'delete', path: DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL });
@@ -37,12 +28,7 @@ describe('deleteGapAutoFillSchedulerRoute', () => {
     ({ clients, context } = requestContextMock.createTools());
     clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(getGapAutoFillSchedulerMock());
     clients.rulesClient.deleteGapAutoFillScheduler.mockResolvedValue(undefined);
-    taskManager = taskManagerMock.createStart();
-    taskManager.get.mockResolvedValue(schedulerTask());
-    deleteGapAutoFillSchedulerRoute(
-      server.router,
-      jest.fn().mockResolvedValue([{}, { taskManager }])
-    );
+    deleteGapAutoFillSchedulerRoute(server.router);
   });
 
   afterEach(() => {
@@ -59,27 +45,32 @@ describe('deleteGapAutoFillSchedulerRoute', () => {
     });
   });
 
-  it('deletes a disabled scheduler that has no task', async () => {
+  it('derives the scheduler id from the current space', async () => {
+    const spaceId = 'other-space';
+    context.securitySolution.getSpaceId.mockReturnValue(spaceId);
+    clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
+      getGapAutoFillSchedulerMock({ id: `security-solution-gap-auto-fill-scheduler-${spaceId}` })
+    );
+
+    await server.inject(getRequest(), requestContextMock.convertContext(context));
+
+    expect(clients.rulesClient.getGapAutoFillScheduler).toHaveBeenCalledWith({
+      id: `security-solution-gap-auto-fill-scheduler-${spaceId}`,
+    });
+    expect(clients.rulesClient.deleteGapAutoFillScheduler).toHaveBeenCalledWith({
+      id: `security-solution-gap-auto-fill-scheduler-${spaceId}`,
+    });
+  });
+
+  it('deletes a disabled scheduler', async () => {
     clients.rulesClient.getGapAutoFillScheduler.mockResolvedValue(
       getGapAutoFillSchedulerMock({ enabled: false })
-    );
-    taskManager.get.mockRejectedValue(
-      SavedObjectsErrorHelpers.createGenericNotFoundError('task', 'missing')
     );
 
     const response = await server.inject(getRequest(), requestContextMock.convertContext(context));
 
     expect(response.status).toEqual(200);
     expect(clients.rulesClient.deleteGapAutoFillScheduler).toHaveBeenCalled();
-  });
-
-  it('returns 409 instead of deleting a task owned by a scheduler in another space', async () => {
-    taskManager.get.mockResolvedValue(schedulerTask('other-space'));
-
-    const response = await server.inject(getRequest(), requestContextMock.convertContext(context));
-
-    expect(response.status).toEqual(409);
-    expect(clients.rulesClient.deleteGapAutoFillScheduler).not.toHaveBeenCalled();
   });
 
   it('returns 404 when no scheduler exists', async () => {

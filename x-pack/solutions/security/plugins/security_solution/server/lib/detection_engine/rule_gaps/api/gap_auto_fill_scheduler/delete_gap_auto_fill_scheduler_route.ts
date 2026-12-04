@@ -5,12 +5,11 @@
  * 2.0.
  */
 
-import type { IKibanaResponse, StartServicesAccessor } from '@kbn/core/server';
+import type { IKibanaResponse } from '@kbn/core/server';
 import { transformError } from '@kbn/securitysolution-es-utils';
 import { RULES_MANAGEMENT_SETTINGS_API_PRIVILEGE } from '@kbn/security-solution-features/constants';
 import type { DeleteGapAutoFillSchedulerResponse } from '../../../../../../common/api/detection_engine/rule_gaps';
 import { DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL } from '../../../../../../common/constants';
-import type { StartPlugins } from '../../../../../plugin_contract';
 import type { SecuritySolutionPluginRouter } from '../../../../../types';
 import { buildSiemResponse } from '../../../routes/utils';
 import {
@@ -19,12 +18,8 @@ import {
   ensureGapAutoFillSchedulerAccess,
   transformGapAutoFillScheduler,
 } from '../../logic/gap_auto_fill_scheduler';
-import { getTaskManager } from './start_services';
 
-export const deleteGapAutoFillSchedulerRoute = (
-  router: SecuritySolutionPluginRouter,
-  getStartServices: StartServicesAccessor<StartPlugins>
-) => {
+export const deleteGapAutoFillSchedulerRoute = (router: SecuritySolutionPluginRouter) => {
   router.versioned
     .delete({
       access: 'public',
@@ -54,13 +49,9 @@ export const deleteGapAutoFillSchedulerRoute = (
             productFeaturesService: ctx.securitySolution.getProductFeatureService(),
           });
 
-          const [rulesClient, taskManager] = await Promise.all([
-            ctx.alerting.getRulesClient(),
-            getTaskManager(getStartServices),
-          ]);
+          const rulesClient = await ctx.alerting.getRulesClient();
           const scheduler = await deleteGapAutoFillScheduler({
             rulesClient,
-            taskManager,
             spaceId: ctx.securitySolution.getSpaceId(),
           });
 

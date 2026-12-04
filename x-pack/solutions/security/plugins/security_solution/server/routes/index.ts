@@ -97,7 +97,7 @@ export const initRoutes = (
   registerManageExceptionsRoutes(router);
   registerRuleManagementRoutes(router, config, ml, logger);
   registerRuleMonitoringRoutes(router);
-  registerRuleGapsRoutes(router, getStartServices);
+  registerRuleGapsRoutes(router);
   registerRulePreviewRoutes(
     router,
     config,

@@ -170,7 +170,7 @@ export default ({ getService }: FtrProviderContext) => {
       await getScheduler().expect(404);
     });
 
-    it('is idempotent and does not reset the task when the state is unchanged', async () => {
+    it('keeps the task schedule when the state is unchanged', async () => {
       const { body: created } = await upsertScheduler({ enabled: true }).expect(200);
 
       // A new task is due immediately; wait for that first run to finish so task manager's own
@@ -190,8 +190,8 @@ export default ({ getService }: FtrProviderContext) => {
       const { body: repeated } = await upsertScheduler({ enabled: true }).expect(200);
       const taskAfter = await getSchedulerTask();
 
-      expect(repeated).toEqual(created);
-      expect(repeated.updated_at).toEqual(created.updated_at);
+      // Alerting rewrites the scheduler (and refreshes the task's API key) but keeps the task
+      expect({ ...repeated, updated_at: created.updated_at }).toEqual(created);
       expect(taskAfter?.scheduledAt).toEqual(taskBefore?.scheduledAt);
       expect(taskAfter?.runAt).toEqual(taskBefore?.runAt);
     });
