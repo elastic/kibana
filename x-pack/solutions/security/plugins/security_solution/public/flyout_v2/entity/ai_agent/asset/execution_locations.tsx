@@ -6,13 +6,13 @@
  */
 
 import React, { useId } from 'react';
-import { EuiAccordion, EuiIconTip, EuiLink, EuiText } from '@elastic/eui';
-import { PreferenceFormattedDateFromPrimitive } from '../../../../common/components/formatted_date';
+import { EuiAccordion, EuiLink, EuiText } from '@elastic/eui';
 import { AI_SECURITY_SCOPE_ID } from '../../../../entity_analytics/components/ai_security/constants';
 import type { useAssetEntityContext } from '../../../../entity_analytics/components/ai_security/hooks/use_asset_entity_context';
 import type { SessionRecord } from '../../../../entity_analytics/components/ai_security/sessions/session_records';
 import { useFlyoutApi } from '../../../use_flyout_api';
 import { getLaunchMethod, getSessionTitle } from './session_preview';
+import { EntityRiskAndCriticality } from './entity_risk_and_criticality';
 import * as i18n from './translations';
 
 type HostContext = ReturnType<typeof useAssetEntityContext>['hosts'];
@@ -70,37 +70,20 @@ const HostLink = ({
 
 const HostDetails = ({ host }: { host: NonNullable<ReturnType<HostContext['get']>> }) => {
   const hostMetadata = [host.os, host.cloudProvider, host.instanceId].filter(Boolean).join(' · ');
-  const riskLevel = host.riskLevel && i18n.HOST_RISK_LEVEL(host.riskLevel);
-  const riskScore = host.riskScore === undefined ? undefined : i18n.HOST_RISK_SCORE(host.riskScore);
   return (
     <>
-      {(hostMetadata || riskLevel || riskScore) && (
+      {hostMetadata && (
         <EuiText size="xs" color="subdued" css={{ overflowWrap: 'anywhere' }}>
           {hostMetadata}
-          {hostMetadata && (riskLevel || riskScore) && ' · '}
-          {riskLevel ?? riskScore}
-          {riskLevel && riskScore && (
-            <>
-              {' '}
-              <EuiIconTip
-                type="info"
-                aria-label={riskScore}
-                content={
-                  <>
-                    {riskScore}
-                    {host.riskTimestamp && (
-                      <>
-                        {' · '}
-                        <PreferenceFormattedDateFromPrimitive value={host.riskTimestamp} />
-                      </>
-                    )}
-                  </>
-                }
-              />
-            </>
-          )}
         </EuiText>
       )}
+      <EntityRiskAndCriticality
+        subject="host"
+        score={host.riskScore}
+        level={host.riskLevel}
+        timestamp={host.riskTimestamp}
+        criticality={host.criticality}
+      />
     </>
   );
 };
@@ -128,10 +111,10 @@ const KnownLocation = ({
           )}
         </strong>
       </EuiText>
-      {host && <HostDetails host={host} />}
       <EuiText size="xs" color="subdued">
         {count}
       </EuiText>
+      {host && <HostDetails host={host} />}
     </>
   );
 };

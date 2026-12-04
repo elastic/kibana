@@ -48,6 +48,6 @@ export const buildPeopleQuery = (spaceId: string, entityIds: readonly string[]):
     SET_UNMAPPED_NULLIFY,
     `FROM ${getEntityAlias(spaceId)}`,
     `| WHERE entity.id IN (${toList(entityIds)})`,
-    `| KEEP ${USER_ROW_COLUMNS.join(', ')}`,
+    `| KEEP ${USER_ROW_COLUMNS.join(', ')}, asset.criticality`,
     `| LIMIT ${Math.max(entityIds.length, 1)}`,
   ].join('\n');

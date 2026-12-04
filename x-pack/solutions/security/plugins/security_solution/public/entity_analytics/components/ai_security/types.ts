@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { CriticalityLevel } from '../../../../common/entity_analytics/asset_criticality/types';
 import type { RiskSeverity } from '../../../../common/search_strategy';
 import type { AgentGroup } from '../../../../common/entity_analytics/ai_security/groups/agent_group';
 import type { SessionKind } from '../../../../common/entity_analytics/ai_security/sessions/session_summary';
@@ -28,6 +29,7 @@ export interface InventoryPerson {
   /** `user.full_name`, else `entity.name`. */
   readonly name: string;
   readonly emails: readonly string[];
+  readonly criticality?: CriticalityLevel;
 }
 
 /** The person's group risk, which the store keeps on the target of the account's resolution. */

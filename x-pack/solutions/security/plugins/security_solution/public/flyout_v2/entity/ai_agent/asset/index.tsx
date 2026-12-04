@@ -45,13 +45,12 @@ import {
   type ReviewAlert,
 } from '../../../../entity_analytics/components/ai_security/sessions/build_session_list';
 import type { SessionRecord } from '../../../../entity_analytics/components/ai_security/sessions/session_records';
-import { COLUMN_PERSON_RISK } from '../../../../entity_analytics/components/ai_security/translations';
 import type { AgentGroupRow } from '../../../../entity_analytics/components/ai_security/types';
 import { getAgentDisplayName } from '../../../../entity_analytics/components/ai_security/utils';
-import { RiskScoreCell } from '../../../../entity_analytics/components/home/entities_table/risk_score_cell';
 import { useFlyoutApi } from '../../../use_flyout_api';
 import { getSessionEvidence } from './asset_evidence';
 import { ExecutionLocations, SessionLocation } from './execution_locations';
+import { EntityRiskAndCriticality } from './entity_risk_and_criticality';
 import { getAuthenticationLabel, getSessionTitle } from './session_preview';
 import * as i18n from './translations';
 
@@ -165,7 +164,7 @@ const AssetHeader = ({
         </>
       )}
       <EuiSpacer size="m" />
-      <EuiFlexGroup responsive={false} wrap gutterSize="m">
+      <EuiFlexGroup responsive={false} wrap gutterSize="m" alignItems="flexStart">
         {person && (
           <EuiFlexItem css={{ flexBasis: '12rem', minWidth: 0 }}>
             <EuiText size="xs" color="subdued">
@@ -194,18 +193,12 @@ const AssetHeader = ({
                 {personDetails}
               </EuiText>
             )}
-            {personRisk && (
-              <EuiFlexGroup
-                gutterSize="xs"
-                responsive={false}
-                wrap
-                alignItems="center"
-                aria-label={COLUMN_PERSON_RISK}
-              >
-                <EuiText size="xs">{COLUMN_PERSON_RISK}</EuiText>
-                <RiskScoreCell riskScore={personRisk.score} />
-              </EuiFlexGroup>
-            )}
+            <EntityRiskAndCriticality
+              subject="person"
+              score={personRisk?.score}
+              level={personRisk?.level}
+              criticality={person.criticality}
+            />
           </EuiFlexItem>
         )}
         <EuiFlexItem css={{ flexBasis: '12rem', minWidth: 0 }}>

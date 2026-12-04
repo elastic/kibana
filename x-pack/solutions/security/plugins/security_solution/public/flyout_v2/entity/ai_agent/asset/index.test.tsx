@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { EuiProvider } from '@elastic/eui';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { useAssetEntityContext } from '../../../../entity_analytics/components/ai_security/hooks/use_asset_entity_context';
@@ -92,7 +93,15 @@ const setRead = (overrides: Partial<Read>) =>
 
 const renderAsset = (overrides: Partial<React.ComponentProps<typeof AiAssetFlyout>> = {}) =>
   render(
-    <AiAssetFlyout row={row} alerts={[]} findings={[]} onViewActivity={jest.fn()} {...overrides} />
+    <EuiProvider>
+      <AiAssetFlyout
+        row={row}
+        alerts={[]}
+        findings={[]}
+        onViewActivity={jest.fn()}
+        {...overrides}
+      />
+    </EuiProvider>
   );
 
 beforeEach(() => {
@@ -108,6 +117,8 @@ it('shows the recorded account and source, and calls View in Activity', () => {
   expect(screen.getByText('avery@example.org')).toBeInTheDocument();
   expect(screen.getByTestId('aiAgentsSeenBy')).toBeInTheDocument();
   expect(screen.queryByTestId('aiAssetPerson')).not.toBeInTheDocument();
+  expect(screen.queryByText('Host risk score')).not.toBeInTheDocument();
+  expect(screen.queryByText(/asset criticality/)).not.toBeInTheDocument();
   fireEvent.click(screen.getByTestId('aiAssetViewActivity'));
   expect(onViewActivity).toHaveBeenCalledTimes(1);
 });
@@ -120,13 +131,19 @@ it('links the resolved person and shows their risk alongside the recorded accoun
         entityId: 'user:avery',
         name: 'Avery Example',
         emails: ['avery@example.org'],
+        criticality: 'high_impact',
       },
       personRisk: { score: 57.05 },
       accountEntityId: 'user:claude_code:avery@example.org',
     },
   });
   expect(screen.getByText('avery@example.org')).toBeInTheDocument();
+  expect(screen.getByText('Person risk score')).toBeInTheDocument();
   expect(screen.getByText('57.05')).toBeInTheDocument();
+  expect(screen.getByText('Moderate')).toBeInTheDocument();
+  expect(screen.getByText('Person asset criticality')).toBeInTheDocument();
+  expect(screen.getByText(/high impact/i)).toBeInTheDocument();
+  expect(screen.queryByText('Host asset criticality')).not.toBeInTheDocument();
   fireEvent.click(screen.getByTestId('aiAssetRecordedAccount'));
   expect(openUserFlyoutAsChild).toHaveBeenCalledWith(
     expect.objectContaining({ entityId: 'user:claude_code:avery@example.org' }),
@@ -293,6 +310,8 @@ it('shows explicit hosted execution and host metadata while keeping other locati
           os: 'Amazon Linux 2023',
           cloudProvider: 'aws',
           riskLevel: 'Moderate',
+          riskScore: 45.8256,
+          criticality: 'medium_impact',
         },
       ],
     ]),
@@ -315,7 +334,10 @@ it('shows explicit hosted execution and host metadata while keeping other locati
   });
   renderAsset({ storeInstalled: true });
   const header = screen.getByTestId('aiAssetFlyout');
-  expect(header).toHaveTextContent('Amazon Linux 2023 · aws · Moderate host risk');
+  expect(header).toHaveTextContent('Amazon Linux 2023 · aws');
+  expect(header).toHaveTextContent(/Host risk score\s*Moderate\s*45.83/);
+  expect(header).toHaveTextContent(/Host asset criticality\s*Medium impact/i);
+  expect(screen.queryByText('Person asset criticality')).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: '1 more location' }));
   expect(header).toHaveTextContent('Hosted service · release-agent');
 });

@@ -177,11 +177,6 @@ export const LOCAL_USER_ON = (userName: string): string =>
     defaultMessage: '{userName} on',
     values: { userName },
   });
-export const HOST_RISK_LEVEL = (level: string): string =>
-  i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.hostRiskLevel', {
-    defaultMessage: '{level} host risk',
-    values: { level },
-  });
 export const ALERTS_UNAVAILABLE = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiAsset.alertsUnavailable',
   { defaultMessage: 'Alerts could not be loaded.' }
@@ -197,11 +192,27 @@ export const LOCAL_ACCOUNT = i18n.translate(
 export const AGENT_ID = i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.agentId', {
   defaultMessage: 'Agent ID',
 });
-export const HOST_RISK_SCORE = (score: number): string =>
-  i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.hostRiskScore', {
-    defaultMessage: 'Host risk score {score, number}',
-    values: { score },
-  });
 export const OKTA = i18n.translate('xpack.securitySolution.flyout.entity.aiAsset.okta', {
   defaultMessage: 'Okta',
 });
+
+export const HOST_RISK_SCORE = i18n.translate(
+  'xpack.securitySolution.flyout.entity.aiAsset.hostRiskScore',
+  { defaultMessage: 'Host risk score' }
+);
+export const PERSON_RISK_SCORE = i18n.translate(
+  'xpack.securitySolution.flyout.entity.aiAsset.personRiskScore',
+  { defaultMessage: 'Person risk score' }
+);
+export const HOST_ASSET_CRITICALITY = i18n.translate(
+  'xpack.securitySolution.flyout.entity.aiAsset.hostAssetCriticality',
+  { defaultMessage: 'Host asset criticality' }
+);
+export const PERSON_ASSET_CRITICALITY = i18n.translate(
+  'xpack.securitySolution.flyout.entity.aiAsset.personAssetCriticality',
+  { defaultMessage: 'Person asset criticality' }
+);
+export const RISK_SCORE_UPDATED = i18n.translate(
+  'xpack.securitySolution.flyout.entity.aiAsset.riskScoreUpdated',
+  { defaultMessage: 'Risk score timestamp' }
+);

@@ -12,6 +12,7 @@ import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { AI_AGENTS_QUERY_KEYS } from '../constants';
 import { buildAccountRowsQuery, buildPeopleQuery } from '../queries/requester_queries';
 import type { AgentGroupRow, InventoryPerson, PersonRisk } from '../types';
+import { CriticalityLevels } from '../../../../../common/entity_analytics/asset_criticality/constants';
 import { firstString, toNumber, toStringArray } from '../utils';
 import { esqlRecords, isMissingIndexError, type EsqlRecord } from './esql';
 
@@ -44,6 +45,9 @@ const toPerson = (row: EsqlRecord): InventoryPerson | undefined => {
       emails[0] ??
       entityId,
     emails,
+    criticality: Object.values(CriticalityLevels).find(
+      (level) => level === firstString(row['asset.criticality'])
+    ),
   };
 };
 

@@ -472,10 +472,10 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
   );
   // A main flyout with the same history key gives asset, policy and session links a Back button.
   const openAiSecurityFlyout = useCallback(
-    (content: ReactNode, title: string): EntityFlyoutHandle => {
+    (content: ReactNode, title: string, size?: 's' | 'm'): EntityFlyoutHandle => {
       const ref = open(
         content,
-        mainProperties(FLYOUT_SESSION_KIND.START, title),
+        { ...mainProperties(FLYOUT_SESSION_KIND.START, title), ...(size && { size }) },
         {
           surface: FLYOUT_SURFACE.FLYOUT,
           flyoutType: FLYOUT_TYPE.GENERIC,
@@ -489,7 +489,7 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
   );
   const openAiAssetFlyout = useCallback(
     ({ title, ...props }: OpenAiAssetFlyoutParams) =>
-      openAiSecurityFlyout(<AiAssetFlyout {...props} />, title),
+      openAiSecurityFlyout(<AiAssetFlyout {...props} />, title, 'm'),
     [openAiSecurityFlyout]
   );
   const openAiPolicyFlyout = useCallback(
