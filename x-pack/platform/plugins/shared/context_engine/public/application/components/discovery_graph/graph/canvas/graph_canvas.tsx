@@ -49,6 +49,9 @@ const goUpLabel = i18n.translate('xpack.contextEngine.discoveryGraph.goUpLabel',
 const homeLabel = i18n.translate('xpack.contextEngine.discoveryGraph.homeLabel', {
   defaultMessage: 'Reset view',
 });
+const canvasAriaLabel = i18n.translate('xpack.contextEngine.discoveryGraph.canvasAriaLabel', {
+  defaultMessage: 'Discovery graph. Select a circle to zoom in.',
+});
 
 interface ControlButtonProps {
   label: string;
@@ -114,7 +117,11 @@ export const DiscoveryGraphCanvas = ({
   const reactFlowColorMode = colorMode === COLOR_MODES_STANDARD.dark ? 'dark' : 'light';
 
   return (
-    <DiscoveryGraphFrame data-test-subj="contextDiscoveryGraphCanvas">
+    <DiscoveryGraphFrame
+      data-test-subj="contextDiscoveryGraphCanvas"
+      role="group"
+      aria-label={canvasAriaLabel}
+    >
       {isLoading ? (
         <EuiProgress
           size="xs"

@@ -16,7 +16,7 @@ import {
 } from '../../constants';
 import type { DiscoveryFocus } from '../../types';
 
-export const FIT_VIEW_OPTIONS: FitViewOptions = {
+const FIT_VIEW_OPTIONS: FitViewOptions = {
   padding: FIT_PADDING,
   duration: CAMERA_DURATION_MS,
   interpolate: 'smooth',
@@ -24,7 +24,11 @@ export const FIT_VIEW_OPTIONS: FitViewOptions = {
   maxZoom: MAX_ZOOM,
 };
 
-export const useDiscoveryCamera = () => {
+export interface DiscoveryCamera {
+  flyToFocus: (focus: DiscoveryFocus) => void;
+}
+
+export const useDiscoveryCamera = (): DiscoveryCamera => {
   const { fitView, setViewport } = useReactFlow();
 
   const resetViewport = useCallback(

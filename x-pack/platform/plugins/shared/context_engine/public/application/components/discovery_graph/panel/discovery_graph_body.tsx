@@ -8,34 +8,37 @@
 import { EuiSpacer } from '@elastic/eui';
 import React, { useMemo } from 'react';
 import { DiscoveryGraphCanvas } from '../graph/canvas/graph_canvas';
-import { getRenderedNodes } from '../graph/focus/get_visibility';
+import { getRenderedNodes } from '../graph/focus/get_rendered_nodes';
 import type { DiscoveryLayout } from '../types';
 import { DiscoveryBreadcrumbs } from './discovery_breadcrumbs';
-import { KiListNotices } from './ki_list_notices';
+import { DiscoveryGraphNotices } from './discovery_graph_notices';
+import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 import { useDiscoveryFocus } from './use_discovery_focus';
 import { useDiscoveryKiNodes } from './use_discovery_ki_nodes';
 
-export interface DiscoveryGraphBodyProps {
+const EMPTY_DISCOVERY_GRAPH_NOTICES: readonly DiscoveryGraphNotice[] = [];
+
+interface DiscoveryGraphBodyProps {
   aiIndexId: string;
   layout: DiscoveryLayout;
+  notices?: readonly DiscoveryGraphNotice[];
 }
 
 export const DiscoveryGraphBody = ({
   aiIndexId,
   layout,
+  notices = EMPTY_DISCOVERY_GRAPH_NOTICES,
 }: DiscoveryGraphBodyProps): React.ReactElement => {
   const { focus, goToFocus, focusUp } = useDiscoveryFocus(layout);
 
-  const { kiNodes, isPending, error, total, isCapped } = useDiscoveryKiNodes(
-    aiIndexId,
-    layout,
-    focus
-  );
+  const { kiNodes, isPending, notices: kiNotices } = useDiscoveryKiNodes(aiIndexId, layout, focus);
 
   const renderedNodes = useMemo(
     () => getRenderedNodes({ layout, kiNodes, focus }),
     [kiNodes, layout, focus]
   );
+
+  const mergedNotices = useMemo(() => [...notices, ...kiNotices], [notices, kiNotices]);
 
   return (
     <>
@@ -47,7 +50,7 @@ export const DiscoveryGraphBody = ({
         canFocusUp={focus !== undefined}
         onFocusChange={goToFocus}
         onFocusUp={focusUp}
-        notices={<KiListNotices error={error} isCapped={isCapped} total={total} />}
+        notices={<DiscoveryGraphNotices notices={mergedNotices} />}
       />
     </>
   );

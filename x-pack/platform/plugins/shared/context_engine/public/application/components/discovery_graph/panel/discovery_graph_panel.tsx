@@ -12,6 +12,7 @@ import {
   EuiSkeletonRectangle,
   EuiSpacer,
 } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import { ReactFlowProvider } from '@xyflow/react';
@@ -25,6 +26,7 @@ import { DISCOVERY_GRAPH_TYPE_PATTERNS } from '../constants';
 import { DiscoveryGraphFrame } from '../graph/canvas/discovery_graph_frame';
 import { packTypeLayout } from '../graph/layout/pack_layout';
 import { DiscoveryGraphBody } from './discovery_graph_body';
+import type { DiscoveryGraphNotice } from './discovery_graph_notices';
 
 export interface DiscoveryGraphPanelProps {
   aiIndex: GetAiIndexResponse;
@@ -82,7 +84,7 @@ const DiscoveryGraphEmpty = (): React.ReactElement => (
           <p>
             <FormattedMessage
               id="xpack.contextEngine.discoveryGraph.emptyBody"
-              defaultMessage="Dreamed types appear here once Knowledge documents exist."
+              defaultMessage="Fact and entity types appear here once dreaming creates Knowledge documents."
             />
           </p>
         }
@@ -113,6 +115,24 @@ export const DiscoveryGraphPanel = ({
 
   const hasTypes = (typeCountsData?.types.length ?? 0) > 0;
 
+  const graphBodyNotices = useMemo((): readonly DiscoveryGraphNotice[] => {
+    if (typeCountsData?.truncated !== true) {
+      return [];
+    }
+
+    return [
+      {
+        id: 'typesTruncated',
+        severity: 'warning',
+        'data-test-subj': 'contextDiscoveryGraphTypeCountsTruncated',
+        title: i18n.translate('xpack.contextEngine.discoveryGraph.typesTruncatedTitle', {
+          defaultMessage: 'Showing the first {shown, number} types',
+          values: { shown: typeCountsData.types.length },
+        }),
+      },
+    ];
+  }, [typeCountsData?.truncated, typeCountsData?.types.length]);
+
   const renderContent = (): React.ReactElement => {
     if (isTypeCountsLoading) {
       return <DiscoveryGraphLoading />;
@@ -128,7 +148,7 @@ export const DiscoveryGraphPanel = ({
 
     return (
       <ReactFlowProvider>
-        <DiscoveryGraphBody aiIndexId={aiIndex.id} layout={layout} />
+        <DiscoveryGraphBody aiIndexId={aiIndex.id} layout={layout} notices={graphBodyNotices} />
       </ReactFlowProvider>
     );
   };

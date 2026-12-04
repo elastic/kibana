@@ -16,10 +16,10 @@ import { KiViewModeToggle } from '../ki_view_mode_toggle';
 
 interface ListKiHeaderProps {
   /** Documents that match the status and search filters. */
-  total?: number;
+  total: number;
   /** True only before the first data arrives. */
-  isLoading?: boolean;
-  hasError?: boolean;
+  isLoading: boolean;
+  hasError: boolean;
   discoverHref?: string;
   viewMode: KiViewMode;
   onViewModeChange: (viewMode: KiViewMode) => void;
@@ -28,8 +28,8 @@ interface ListKiHeaderProps {
 /** The row above the tiles: count, Discover link and the List/Graph toggle. */
 export const ListKiHeader = ({
   total,
-  isLoading = false,
-  hasError = false,
+  isLoading,
+  hasError,
   discoverHref,
   viewMode,
   onViewModeChange,
@@ -54,11 +54,9 @@ export const ListKiHeader = ({
     [euiTheme]
   );
 
-  const showCount = total !== undefined;
-
   return (
     <div css={styles.row} data-test-subj="contextListKiHeader">
-      {showCount && isLoading ? (
+      {isLoading ? (
         <EuiSkeletonTitle
           size="xs"
           css={styles.countSkeleton}
@@ -66,7 +64,7 @@ export const ListKiHeader = ({
         />
       ) : null}
       {/* The list shows the error; a count of 0 next to it would be wrong. */}
-      {showCount && !isLoading && !hasError ? (
+      {!isLoading && !hasError ? (
         <EuiText size="m">
           <h3 data-test-subj="contextListKiHeaderCount">
             <FormattedMessage

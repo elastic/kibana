@@ -21,12 +21,14 @@ export const getRenderedNodes = ({
   const path = getFocusPath(layout, focus);
   const pathIds = new Set(path.map(({ id }) => id));
 
-  return [...layout.nodes, ...kiNodes]
-    // This filter only applies to Groups and types because the KI documents are only fetched when the type is focused. 
-    .filter(({ parentId }) => parentId === undefined || pathIds.has(parentId))
-    .map((node) => ({
-      node,
-      isContainer: pathIds.has(node.id),
-      isSelected: node.id === focus,
-    }));
+  return (
+    [...layout.nodes, ...kiNodes]
+      // KIs load only for the focused type, so only groups and types are filtered by path.
+      .filter(({ parentId }) => parentId === undefined || pathIds.has(parentId))
+      .map((node) => ({
+        node,
+        isContainer: pathIds.has(node.id),
+        isSelected: node.id === focus,
+      }))
+  );
 };

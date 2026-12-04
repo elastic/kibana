@@ -13,8 +13,8 @@ import {
   AI_INDEX_KI_GROUPS_PATH,
   AI_INDEX_KI_HISTOGRAM_PATH,
   AI_INDEX_KI_LIST_PATH,
-  AI_INDEX_KI_TYPE_COUNTS_PATH,
   AI_INDEX_KI_RESTORE_PATH,
+  AI_INDEX_KI_TYPE_COUNTS_PATH,
 } from '../../../common/constants';
 import type { KiLifecycleStatus } from '../../../common/step_types/ki';
 import type { KiStatus } from '../../../common/ki_lifecycle_status';

@@ -20,7 +20,7 @@ const breadcrumbsAriaLabel = i18n.translate(
   { defaultMessage: 'Discovery graph navigation' }
 );
 
-export interface DiscoveryBreadcrumbsProps {
+interface DiscoveryBreadcrumbsProps {
   layout: DiscoveryLayout;
   focus: DiscoveryFocus;
   onFocusChange: (focus: DiscoveryFocus) => void;

@@ -5,19 +5,26 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { useMemo } from 'react';
 import { MAX_KI_PAGE_SIZE } from '../../../../../common/constants';
 import { useListKi } from '../../../hooks/use_list_ki';
+import { getErrorMessage } from '../../../utils/get_error_message';
 import { packKiLayout } from '../graph/layout/pack_layout';
 import type { DiscoveryFocus, DiscoveryLayout, DiscoveryNode } from '../types';
+import type { DiscoveryGraphNotice } from './discovery_graph_notices';
+
+const kiListLoadErrorTitle = i18n.translate(
+  'xpack.contextEngine.discoveryGraph.kiListLoadErrorTitle',
+  {
+    defaultMessage: 'Unable to load Knowledge documents for this type',
+  }
+);
 
 interface UseDiscoveryKiNodesResult {
   kiNodes: DiscoveryNode[];
   isPending: boolean;
-  error: Error | undefined;
-  total: number;
-  /** The focused type has more KIs than the page shows. */
-  isCapped: boolean;
+  notices: DiscoveryGraphNotice[];
 }
 
 export const useDiscoveryKiNodes = (
@@ -45,11 +52,37 @@ export const useDiscoveryKiNodes = (
     return packKiLayout(typeNode, kis);
   }, [typeNode, isPending, kis]);
 
+  const notices = useMemo((): DiscoveryGraphNotice[] => {
+    const next: DiscoveryGraphNotice[] = [];
+
+    if (error !== undefined) {
+      next.push({
+        id: 'kiListError',
+        severity: 'danger',
+        'data-test-subj': 'contextDiscoveryGraphKiListError',
+        title: kiListLoadErrorTitle,
+        body: getErrorMessage(error),
+      });
+    }
+
+    if (isCapped) {
+      next.push({
+        id: 'kiListCap',
+        severity: 'warning',
+        'data-test-subj': 'contextDiscoveryGraphKiListCap',
+        title: i18n.translate('xpack.contextEngine.discoveryGraph.showingPartialList', {
+          defaultMessage: 'Showing {shown, number} of {total, number} Knowledge documents',
+          values: { shown: MAX_KI_PAGE_SIZE, total },
+        }),
+      });
+    }
+
+    return next;
+  }, [error, isCapped, total]);
+
   return {
     kiNodes,
     isPending,
-    error,
-    total,
-    isCapped,
+    notices,
   };
 };

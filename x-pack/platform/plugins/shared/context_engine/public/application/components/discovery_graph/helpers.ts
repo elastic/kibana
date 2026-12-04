@@ -5,20 +5,16 @@
  * 2.0.
  */
 
+import murmurhash from 'murmurhash';
 import type { LevelId } from './graph/levels';
 import type { DiscoveryNode } from './types';
 
 export const getNodeId = (level: LevelId, key: string): string => `${level}:${key}`;
 
+const UINT32_RANGE = 2 ** 32;
+
 /** Deterministic pseudo-random number in [0, 1) derived from a string. */
-export const hashToUnit = (text: string): number => {
-  let hash = 0;
-  for (let i = 0; i < text.length; i++) {
-    hash = (hash * 31 + text.charCodeAt(i)) % 2147483647;
-  }
-  const scrambled = Math.sin(hash) * 10000;
-  return scrambled - Math.floor(scrambled);
-};
+export const hashToUnit = (text: string): number => murmurhash.v3(text) / UINT32_RANGE;
 
 /** Top-left corner of the circle's bounding box. */
 export const getBoundingBoxOrigin = ({

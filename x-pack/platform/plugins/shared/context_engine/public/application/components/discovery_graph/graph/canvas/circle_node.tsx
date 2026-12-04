@@ -12,6 +12,8 @@ import {
   transparentize,
   useEuiTheme,
 } from '@elastic/eui';
+import { i18n } from '@kbn/i18n';
+import { FormattedNumber } from '@kbn/i18n-react';
 import { css } from '@emotion/react';
 import type { NodeProps } from '@xyflow/react';
 import React, { memo } from 'react';
@@ -39,7 +41,7 @@ const NodeLabel = ({ label, count, fontSize, maxWidth }: NodeLabelProps): React.
     </EuiFlexItem>
     {count !== undefined ? (
       <EuiFlexItem grow={false} style={{ fontSize: '0.75em' }}>
-        {count}
+        <FormattedNumber value={count} />
       </EuiFlexItem>
     ) : null}
   </EuiFlexGroup>
@@ -56,6 +58,13 @@ const CircleNodeComponent = ({
   const labelFontSize = r * LABEL_FONT_RATIO;
   const labelMaxWidth = r * LABEL_WIDTH_RATIO;
   const interactive = levelConfig.isFocusable && !isContainer;
+  const accessibleName =
+    count !== undefined
+      ? i18n.translate('xpack.contextEngine.discoveryGraph.circleNodeAriaLabel', {
+          defaultMessage: '{label}, {count, number}',
+          values: { label, count },
+        })
+      : label;
 
   const shellCss = css({
     width: '100%',
@@ -80,7 +89,7 @@ const CircleNodeComponent = ({
 
   if (interactive) {
     return (
-      <EuiFlexGroup {...shellProps} component="button" type="button" aria-label={label}>
+      <EuiFlexGroup {...shellProps} component="button" type="button" aria-label={accessibleName}>
         <NodeLabel label={label} count={count} fontSize={labelFontSize} maxWidth={labelMaxWidth} />
       </EuiFlexGroup>
     );

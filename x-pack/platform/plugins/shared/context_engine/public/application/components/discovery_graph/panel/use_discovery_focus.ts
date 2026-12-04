@@ -25,6 +25,14 @@ export const useDiscoveryFocus = (layout: DiscoveryLayout): UseDiscoveryFocusRes
 
   useEffect(() => () => window.clearTimeout(focusTimeoutRef.current), []);
 
+  useEffect(() => {
+    if (focus !== undefined && !layout.byId.has(focus)) {
+      window.clearTimeout(focusTimeoutRef.current);
+      setFocus(undefined);
+      flyToFocus(undefined);
+    }
+  }, [focus, flyToFocus, layout]);
+
   const goToFocus = useCallback(
     (next: DiscoveryFocus) => {
       window.clearTimeout(focusTimeoutRef.current);

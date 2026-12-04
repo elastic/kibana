@@ -9,15 +9,19 @@ import { EuiPanel } from '@elastic/eui';
 import React from 'react';
 import { CANVAS_HEIGHT } from '../../constants';
 
-export interface DiscoveryGraphFrameProps {
+interface DiscoveryGraphFrameProps {
   children: React.ReactNode;
   'data-test-subj'?: string;
+  role?: React.AriaRole;
+  'aria-label'?: string;
 }
 
 /** Bordered, viewport-sized box shared by the canvas, its loading skeleton and the empty state. */
 export const DiscoveryGraphFrame = ({
   children,
   'data-test-subj': dataTestSubj,
+  role,
+  'aria-label': ariaLabel,
 }: DiscoveryGraphFrameProps): React.ReactElement => (
   <EuiPanel
     hasBorder
@@ -26,6 +30,8 @@ export const DiscoveryGraphFrame = ({
     borderRadius="m"
     css={{ height: CANVAS_HEIGHT, overflow: 'hidden' }}
     data-test-subj={dataTestSubj}
+    role={role}
+    aria-label={ariaLabel}
   >
     {children}
   </EuiPanel>

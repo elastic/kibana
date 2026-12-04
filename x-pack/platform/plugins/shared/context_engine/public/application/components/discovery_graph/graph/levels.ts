@@ -10,7 +10,7 @@ import { i18n } from '@kbn/i18n';
 import { ENTITY_TYPE_PREFIX, FACT_TYPE_PREFIX } from '../../../../../common/dreaming';
 
 export type LevelId = 'group' | 'type' | 'ki';
-export type GroupId = 'fact' | 'entity';
+type GroupId = 'fact' | 'entity';
 /** Maps to a React Flow node type. */
 export type NodeShape = 'circle' | 'dot';
 
