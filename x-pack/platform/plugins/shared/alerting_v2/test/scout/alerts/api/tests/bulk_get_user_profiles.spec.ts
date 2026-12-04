@@ -22,7 +22,7 @@ import {
 } from '../fixtures';
 
 /**
- * Security-owned route every alerting_v2 page uses to resolve user display
+ * Security-owned route alerting_v2 pages use to resolve user display
  * names and avatars. It is gated by the `bulkGetUserProfiles` API privilege.
  */
 const BULK_GET_USER_PROFILES_PATH = '/internal/security/user_profile/_bulk_get';
@@ -81,8 +81,8 @@ apiTest.describe('Bulk get user profiles API', { tag: testData.API_ENGINE_TAG },
 
     const suggestionHeaders = await getHeadersForRole(requestAuth, ALERTING_V2_ALERTS_READ_ROLE);
 
-    // Profile activation happens asynchronously on login, so poll until the
-    // freshly activated profile becomes searchable and its uid is known.
+    /* Profile activation happens asynchronously on login, so poll until the
+     * freshly activated profile becomes searchable and its uid is known. */
     await expect
       .poll(
         async () => {
@@ -134,6 +134,7 @@ apiTest.describe('Bulk get user profiles API', { tag: testData.API_ENGINE_TAG },
       const response = await bulkGetProfiles(apiClient, [seededUid], headers);
 
       expect(response).toHaveStatusCode(403);
+      expect(response.body.message).toContain('bulkGetUserProfiles');
     }
   );
 });
