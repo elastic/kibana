@@ -15,6 +15,7 @@ const applied: MetricsGridSettings = {
   gaugeAggregation: 'avg',
   histogramPercentile: 'p95',
   histogramVisualization: 'lnsXY',
+  showExemplars: false,
   dimensions: ['host.name'],
   searchTerm: '',
 };
@@ -36,6 +37,7 @@ describe('getChangedSettings', () => {
       gaugeAggregation: 'min',
       histogramPercentile: 'p90',
       histogramVisualization: 'lnsXY',
+      showExemplars: false,
       dimensions: ['host.name'],
       searchTerm: '',
     };
@@ -44,6 +46,12 @@ describe('getChangedSettings', () => {
       gaugeAggregation: 'min',
       histogramPercentile: 'p90',
     });
+  });
+
+  it('returns a toggled boolean setting', () => {
+    const draft: MetricsGridSettings = { ...applied, showExemplars: true };
+
+    expect(getChangedSettings(draft, applied)).toEqual({ showExemplars: true });
   });
 
   it('ignores a `dimensions` difference -- it is not a flyout-editable setting', () => {

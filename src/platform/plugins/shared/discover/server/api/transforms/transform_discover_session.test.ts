@@ -1245,6 +1245,7 @@ describe('discover session API transforms', () => {
         gridSortField: 'recency',
         gridSortDirection: 'desc',
         histogramVisualization: 'lnsHeatmap',
+        showExemplars: true,
       };
       const savedMetricsSession = {
         ...discoverSessionAttributes,

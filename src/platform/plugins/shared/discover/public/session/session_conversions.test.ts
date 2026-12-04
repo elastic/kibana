@@ -453,6 +453,7 @@ describe('Discover session conversion and UI preparation', () => {
       histogram_visualization: 'lnsHeatmap',
       grid_sort_field: 'recency',
       grid_sort_direction: 'desc',
+      show_exemplars: true,
     };
     const metricsResponse: DiscoverSessionApiResponse = {
       ...response,
@@ -471,6 +472,7 @@ describe('Discover session conversion and UI preparation', () => {
       histogramVisualization: 'lnsHeatmap',
       gridSortField: 'recency',
       gridSortDirection: 'desc',
+      showExemplars: true,
     });
     expect(toDiscoverSessionApiData(session)).toStrictEqual(metricsResponse.data);
   });
