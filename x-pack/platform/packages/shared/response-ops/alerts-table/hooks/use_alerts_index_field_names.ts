@@ -39,7 +39,8 @@ export const useAlertsIndexFieldNames = ({
     queryKey: queryKeys.alertsIndexFields(ruleTypeIds),
     queryFn: ({ signal }) =>
       http.get<AlertsIndexFieldsResponse>(`${BASE_RAC_ALERTS_API_PATH}/fields`, {
-        query: { rule_type_ids: ruleTypeIds },
+        // Mapped fields without values yet (e.g. assignees) are still sortable
+        query: { rule_type_ids: ruleTypeIds, include_empty_fields: true },
         signal,
       }),
     select: selectFieldNames,
