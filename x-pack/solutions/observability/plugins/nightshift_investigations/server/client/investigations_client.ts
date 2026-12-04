@@ -429,13 +429,13 @@ export interface OpenInvestigationOptions {
 export interface OpenedInvestigation {
   investigationId: string;
   outcome: 'opened' | 'continued';
+  startedEvent: Omit<InvestigationStartedEvent, 'workflow_execution_id'>;
   /** Rolls back an `opened` investigation, unless a run has recorded itself on its conversation. */
   release?: () => Promise<void>;
 }
 
 interface PreparedInvestigation extends OpenedInvestigation {
   isFollowUp: boolean;
-  startedEvent: Omit<InvestigationStartedEvent, 'workflow_execution_id'>;
   launch: {
     workflow: InstalledWorkflow;
     spaceId: string;
@@ -603,10 +603,12 @@ export class NightshiftInvestigationsClient {
     request: StartInvestigationRequest,
     options: OpenInvestigationOptions
   ): Promise<OpenedInvestigation> {
-    const { investigationId, outcome, release } = await this.prepare(request, options, {
-      createConversation: true,
-    });
-    return { investigationId, outcome, ...(release ? { release } : {}) };
+    const { investigationId, outcome, startedEvent, release } = await this.prepare(
+      request,
+      options,
+      { createConversation: true }
+    );
+    return { investigationId, outcome, startedEvent, ...(release ? { release } : {}) };
   }
 
   /** `start` leaves the conversation to its run: one created before the launch races the run's `_ensure` write. */
@@ -1150,14 +1152,16 @@ export class NightshiftInvestigationsClient {
       }
       return newInvestigation;
     };
-    const claim = await subjectsClient.claimSubjects({
-      conversationId: newInvestigationId,
-      subjects: keys,
-      isHolderOpen: async (conversationId) => {
-        const [holder] = await findInvestigationConversations(conversations, [conversationId]);
-        return holder?.status === 'open';
-      },
-    });
+    const claimKeys = () =>
+      subjectsClient.claimSubjects({
+        conversationId: newInvestigationId,
+        subjects: keys,
+        isHolderOpen: async (conversationId) => {
+          const [holder] = await findInvestigationConversations(conversations, [conversationId]);
+          return holder?.status === 'open';
+        },
+      });
+    const claim = await claimKeys();
     if (claim.claimed) {
       return chargeNew();
     }
@@ -1166,7 +1170,10 @@ export class NightshiftInvestigationsClient {
     // still creating it. Continuing it then is right, and the follow-up path creates it.
     const [holder] = await findInvestigationConversations(conversations, [claim.heldBy]);
     if (!holder) {
-      return { id: claim.heldBy, recorded: [] };
+      // A holder refused the quota releases its claims: claim again, or this start would run on
+      // an investigation that no longer holds a claim.
+      const retry = await claimKeys();
+      return retry.claimed ? chargeNew() : { id: retry.heldBy, recorded: [] };
     }
     if (holder.status === 'open') {
       return (await withRoom(holder.id)) ?? chargeNew();

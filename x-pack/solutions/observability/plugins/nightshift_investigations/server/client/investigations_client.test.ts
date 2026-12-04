@@ -2160,6 +2160,14 @@ describe('NightshiftInvestigationsClient.open()', () => {
       const opened = await openAlert();
 
       expect(opened).toMatchObject(expected);
+      expect(opened.startedEvent).toMatchObject({
+        investigation_id: expected.investigationId,
+        is_follow_up: expected.outcome === 'continued',
+        trigger_type: 'manual',
+        entry_point: 'start_api',
+        subject_type: 'alert',
+      });
+      expect(opened.startedEvent).not.toHaveProperty('workflow_execution_id');
       expect('release' in opened).toBe(expected.outcome === 'opened');
       expect(mockManagement.runWorkflow).not.toHaveBeenCalled();
       expect(telemetry.reportInvestigationStarted).not.toHaveBeenCalled();
@@ -2205,16 +2213,29 @@ describe('NightshiftInvestigationsClient.open()', () => {
         },
         created: 1,
       },
-    ])('$name continues the same investigation with no charge', async (testCase) => {
+      {
+        name: 'after the holder was refused the quota and released its claims',
+        arrange: () => {
+          subjectsClient.claimSubjects
+            .mockResolvedValueOnce({ claimed: false, heldBy: 'inv-first' })
+            .mockResolvedValueOnce({ claimed: true });
+          investigationQuotaCallback.mockResolvedValue({ allowed: true, release });
+        },
+        created: 1,
+        investigationId: 'inv-new',
+        outcome: 'opened',
+        charged: 1,
+      },
+    ])('$name', async (testCase) => {
       investigationQuotaCallback.mockResolvedValue({ allowed: false, limit: 1 });
       testCase.arrange();
 
       await expect(openAlert()).resolves.toMatchObject({
-        investigationId: 'inv-first',
-        outcome: 'continued',
+        investigationId: testCase.investigationId ?? 'inv-first',
+        outcome: testCase.outcome ?? 'continued',
       });
 
-      expect(investigationQuotaCallback).not.toHaveBeenCalled();
+      expect(investigationQuotaCallback).toHaveBeenCalledTimes(testCase.charged ?? 0);
       expect(conversations.create).toHaveBeenCalledTimes(testCase.created);
     });
   });
