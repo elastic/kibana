@@ -154,6 +154,18 @@ export const useFindingEvidence = (finding: PolicyFinding | undefined) => {
   return { record, revision };
 };
 
+/** The policy as it was at one revision, read from the engine's change history. */
+export const usePolicyRevision = (policyId: AiPolicyId, revision: number | undefined) => {
+  const { http } = useKibana().services;
+  const spaceId = useSpaceId();
+  return useQuery({
+    queryKey: [AI_AGENTS_QUERY_KEYS.policyRevision, spaceId, policyId, revision, 'snapshot'],
+    enabled: !!spaceId && revision !== undefined,
+    queryFn: () =>
+      readPolicyRevisionSnapshot(http, spaceId ?? 'default', policyId, revision as number),
+  });
+};
+
 /**
  * The approved tools and account domains the published policies hold, in the shape the rows use to
  * say a tool or an account is not approved. A domain is approved if either domain policy approves it.

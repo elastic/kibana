@@ -53,7 +53,7 @@ describe('policy findings in sessions', () => {
     ).toBeUndefined();
   });
 
-  it('places a process the tool started in the one session of that tool running on the host', () => {
+  it('leaves a finding with no conversation and no launch process in no session, whatever ran then', () => {
     const running = session({
       id: 'cursor:proc-2',
       kind: 'endpoint_launch',
@@ -64,20 +64,14 @@ describe('policy findings in sessions', () => {
       start: '2026-12-03T09:45:42.000Z',
       end: '2026-12-03T09:45:51.000Z',
     });
-    const child = finding({
-      processEntityId: 'child',
+    const other = finding({
+      processEntityId: 'not-a-launch',
       hostId: 'host-1',
       tool: 'cursor',
       time: '2026-12-03T09:45:45.000Z',
     });
-    expect(findSessionOfFinding(child, [...records, running])?.id).toBe('cursor:proc-2');
-    // A second session running then makes it ambiguous, so it is placed in neither.
-    expect(
-      findSessionOfFinding(child, [...records, running, { ...running, id: 'cursor:proc-3' }])
-    ).toBeUndefined();
-    expect(
-      findSessionOfFinding({ ...child, time: '2026-12-03T11:00:00.000Z' }, [...records, running])
-    ).toBeUndefined();
+    expect(findSessionOfFinding(other, [...records, running])).toBeUndefined();
+    expect(countPolicyFindings([other], [...records, running]).byGroup.size).toBe(0);
   });
 
   it('counts the findings of each session and of each inventory row, and drops one in no session', () => {
@@ -90,8 +84,27 @@ describe('policy findings in sessions', () => {
       ],
       records
     );
-    expect(Object.fromEntries(bySession)).toEqual({ 'claude_code:conv-1': 2, 'cursor:proc-1': 1 });
-    expect(byGroup.get('account|claude_code|avery@example.org')).toBe(2);
-    expect([...byGroup.values()].reduce((a, b) => a + b, 0)).toBe(3);
+    expect(Object.fromEntries([...bySession].map(([id, { count }]) => [id, count]))).toEqual({
+      'claude_code:conv-1': 2,
+      'cursor:proc-1': 1,
+    });
+    expect(byGroup.get('account|claude_code|avery@example.org')?.count).toBe(2);
+    expect([...byGroup.values()].reduce((total, { count }) => total + count, 0)).toBe(3);
+  });
+
+  it('names the newest finding of a session', () => {
+    const { bySession } = countPolicyFindings(
+      [
+        finding({ actionKey: 'old', conversationId: 'conv-1', time: '2026-12-03T10:00:00.000Z' }),
+        finding({
+          actionKey: 'new',
+          policyId: 'claude-code-outside-domain',
+          conversationId: 'conv-1',
+          time: '2026-12-03T10:05:00.000Z',
+        }),
+      ],
+      records
+    );
+    expect(bySession.get('claude_code:conv-1')?.newest.actionKey).toBe('new');
   });
 });

@@ -5,11 +5,12 @@
  * 2.0.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   EuiAccordion,
   EuiBadge,
   EuiButton,
+  EuiCallOut,
   EuiComboBox,
   EuiEmptyPrompt,
   EuiFlexGroup,
@@ -25,6 +26,7 @@ import {
 } from '@elastic/eui';
 import { KbnDangerCallout } from '@kbn/ui-callout';
 import {
+  getApprovedFromTags,
   getPolicy,
   normalisePolicyValues,
   type AiPolicyDefinition,
@@ -38,7 +40,9 @@ import {
   usePolicyCoverage,
   usePolicyFindings,
   usePolicyPreview,
+  usePolicyRevision,
 } from '../hooks/use_policies';
+import type { PolicyFocus } from './policy_focus';
 import type { PolicyState } from './policies_api';
 import * as i18n from './translations';
 
@@ -160,6 +164,40 @@ const PreviewResult = ({ preview }: { preview: PolicyPreviewResponse }) => (
   </>
 );
 
+/** The approved values a policy held at one revision, from the engine's change history. */
+const RevisionValues = ({
+  definition,
+  revision,
+  current,
+}: {
+  definition: AiPolicyDefinition;
+  revision: number;
+  current: number | undefined;
+}) => {
+  const snapshot = usePolicyRevision(definition.id, revision);
+  return (
+    <EuiCallOut
+      size="s"
+      iconType="clock"
+      announceOnMount
+      title={
+        snapshot.data
+          ? i18n.REVISION_VALUES_TITLE(
+              revision,
+              getApprovedFromTags(snapshot.data.metadata.tags).join(', ') || i18n.NONE,
+              snapshot.data.updated_at ? new Date(snapshot.data.updated_at).toLocaleString() : '-'
+            )
+          : snapshot.isLoading
+          ? ''
+          : i18n.REVISION_VALUES_MISSING(revision)
+      }
+      data-test-subj={`aiSecurityPolicyRevisionValues-${definition.id}`}
+    >
+      {revision === current ? i18n.REVISION_IS_CURRENT : null}
+    </EuiCallOut>
+  );
+};
+
 const PolicyRow = ({
   definition,
   state,
@@ -170,7 +208,9 @@ const PolicyRow = ({
   toggle,
   publishing,
   toggling,
+  focus,
 }: {
+  focus?: PolicyFocus;
   definition: AiPolicyDefinition;
   state: PolicyState;
   findings: readonly PolicyFinding[];
@@ -188,8 +228,23 @@ const PolicyRow = ({
   const dirty = !same(normalisePolicyValues(definition.valueKind, edited), state.approved);
   const options = useMemo(() => edited.map((label) => ({ label })), [edited]);
   const rule = state.rule;
+  // A link from an action opens this policy: its approved values, with those of one revision when it names one.
+  const [valuesOpen, setValuesOpen] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const focused = focus?.policyId === definition.id ? focus : undefined;
+  useEffect(() => {
+    if (!focused) return;
+    setValuesOpen(true);
+    rowRef.current?.scrollIntoView?.({ block: 'center' });
+  }, [focused]);
   return (
-    <EuiPanel hasBorder paddingSize="m" data-test-subj={POLICIES_TEST_IDS.row(definition.id)}>
+    <EuiPanel
+      hasBorder
+      paddingSize="m"
+      panelRef={rowRef}
+      color={focused ? 'primary' : undefined}
+      data-test-subj={POLICIES_TEST_IDS.row(definition.id)}
+    >
       <EuiFlexGroup gutterSize="m" alignItems="flexStart" responsive>
         <EuiFlexItem>
           <EuiTitle size="xs">
@@ -256,8 +311,23 @@ const PolicyRow = ({
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="s" />
-      <EuiAccordion id={`policy-${definition.id}`} buttonContent={i18n.EDIT_VALUES}>
+      <EuiAccordion
+        id={`policy-${definition.id}`}
+        buttonContent={i18n.EDIT_VALUES}
+        forceState={valuesOpen ? 'open' : 'closed'}
+        onToggle={setValuesOpen}
+      >
         <EuiSpacer size="s" />
+        {focused?.revision !== undefined && (
+          <>
+            <RevisionValues
+              definition={definition}
+              revision={focused.revision}
+              current={rule?.version}
+            />
+            <EuiSpacer size="s" />
+          </>
+        )}
         <EuiComboBox
           fullWidth
           aria-label={definition.valuesLabel}
@@ -331,8 +401,10 @@ const PolicyRow = ({
 /** The Policies tab: each policy with its revision, last run, findings and what it couldn't evaluate. */
 export const PoliciesTab = ({
   onOpenFinding,
+  focus,
 }: {
   onOpenFinding: (finding: PolicyFinding) => void;
+  focus?: PolicyFocus;
 }) => {
   const { policies, isLoading, isError, setUp, publish, toggle } = usePolicies();
   const findings = usePolicyFindings();
@@ -381,6 +453,7 @@ export const PoliciesTab = ({
               toggle={(enabled) => toggle.mutate({ policyId: state.policyId, enabled })}
               publishing={publish.isLoading}
               toggling={toggle.isLoading}
+              focus={focus}
             />
             <EuiSpacer size="m" />
           </React.Fragment>

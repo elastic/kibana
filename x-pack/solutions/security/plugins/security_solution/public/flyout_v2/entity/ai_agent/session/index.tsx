@@ -6,7 +6,7 @@
  */
 
 import type { FC } from 'react';
-import React, { memo } from 'react';
+import React, { memo, useState } from 'react';
 import {
   EuiAccordion,
   EuiFlexGroup,
@@ -29,7 +29,10 @@ import { getAgentDisplayName } from '../../../../entity_analytics/components/ai_
 import { getSessionKindTitle } from '../../../../entity_analytics/components/ai_security/session_view/session_kind_labels';
 import { SingleSession } from '../../../../entity_analytics/components/ai_security/session_view/agent_activity';
 import { SessionMap } from '../../../../entity_analytics/components/ai_security/session_view/session_map';
-import { ActionsExplorer } from '../../../../entity_analytics/components/ai_security/session_view/actions_explorer';
+import {
+  ActionsExplorer,
+  type SessionSelection,
+} from '../../../../entity_analytics/components/ai_security/session_view/actions_explorer';
 
 export const AI_AGENT_SESSION_TEST_IDS = {
   root: 'aiAgentSessionFlyout',
@@ -74,6 +77,8 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
   alertId,
 }) {
   const { data, record, state, notFound } = useAiAgentSession(sessionId);
+  // The map and the actions share one selection. A finding opens it on the action it names.
+  const [selection, setSelection] = useState<SessionSelection>({ actionKey });
   const findings = usePolicyFindings();
   const findingCount = record
     ? (findings.data?.findings ?? []).filter((finding) => findSessionOfFinding(finding, [record]))
@@ -131,7 +136,11 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
         </EuiFlexGroup>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        <SessionMap session={record} />
+        <SessionMap
+          session={record}
+          selectedTool={selection.tool}
+          onSelectTool={(tool) => setSelection({ tool, fromMap: true })}
+        />
         <EuiSpacer size="m" />
         {record.firstPrompt && (
           <>
@@ -145,7 +154,9 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
           agent={identity}
           sessions={data}
           record={record}
-          initialActionKey={actionKey}
+          selection={selection}
+          onSelect={setSelection}
+          requestedActionKey={actionKey}
           initialAlertId={alertId}
         />
         {/* The full timeline is built on Elastic Defend's processes, so a session no process source saw has none. */}

@@ -49,6 +49,11 @@ const OBSERVED_ONLY = t(
   'observedOnly',
   'Tools the agent ran. A tool in its definition that never ran is not shown: a configured tool is not a tool that ran.'
 );
+const SELECT_TOOL = (tool: string) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.sessionMap.selectTool', {
+    defaultMessage: 'Select the first action that used {tool}',
+    values: { tool },
+  });
 const OPEN_PERSON = t('openPerson', 'Open the person');
 const OPEN_HOST = t('openHost', 'Open the host');
 const OPEN_LOCAL = t('openLocal', 'Open the local account');
@@ -107,7 +112,17 @@ const Arrow = () => (
  * With Entity Store on, the requester opens the person's flyout. The machine opens the host's and the
  * local account the user's, in both modes, since those flyouts show what the summaries hold.
  */
-export const SessionMap = ({ session }: { session: SessionRecord }) => {
+export const SessionMap = ({
+  session,
+  selectedTool,
+  onSelectTool,
+}: {
+  session: SessionRecord;
+  /** The tool of the selected action, marked on the map. */
+  selectedTool?: string;
+  /** Selecting a tool selects the first action that used it. */
+  onSelectTool?: (tool: string) => void;
+}) => {
   const { openUserFlyout, openHostFlyout } = useFlyoutApi();
   const accounts = useMemo(
     () =>
@@ -228,9 +243,21 @@ export const SessionMap = ({ session }: { session: SessionRecord }) => {
         {tools.length > 0 ? (
           tools.map((tool) => (
             <EuiFlexItem key={tool} grow={false}>
-              <EuiBadge color="hollow" data-test-subj="aiSessionMapTool">
-                {tool}
-              </EuiBadge>
+              {onSelectTool ? (
+                <EuiBadge
+                  color={tool === selectedTool ? 'primary' : 'hollow'}
+                  onClick={() => onSelectTool(tool)}
+                  onClickAriaLabel={SELECT_TOOL(tool)}
+                  aria-current={tool === selectedTool}
+                  data-test-subj="aiSessionMapTool"
+                >
+                  {tool}
+                </EuiBadge>
+              ) : (
+                <EuiBadge color="hollow" data-test-subj="aiSessionMapTool">
+                  {tool}
+                </EuiBadge>
+              )}
             </EuiFlexItem>
           ))
         ) : (

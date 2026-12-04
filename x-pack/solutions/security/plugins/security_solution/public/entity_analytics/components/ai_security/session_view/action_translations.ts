@@ -74,3 +74,15 @@ export const NO_ACTIONS = (source: string) =>
     values: { source },
   });
 export const SELECT_ACTION = t('selectAction', 'Select an action');
+export const OPEN_REVISION = t(
+  'openRevision',
+  'Open the Policies tab with the approved values at this revision'
+);
+export const EDIT_CURRENT_POLICY = t('editCurrentPolicy', 'Edit current policy');
+export const ACTION_MISSING = t('actionMissing', 'No action in this session has this key');
+export const ACTION_MISSING_WHY = (key: string) =>
+  i18n.translate(`${ID}.actionMissingWhy`, {
+    defaultMessage:
+      "The finding names {key}, which this session's sources do not hold. Its own evidence is below.",
+    values: { key },
+  });

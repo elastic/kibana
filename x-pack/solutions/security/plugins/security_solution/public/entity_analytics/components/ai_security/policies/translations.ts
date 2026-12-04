@@ -142,3 +142,19 @@ export const FLYOUT_SEEN_MORE = (evaluations: number) =>
       'The engine recorded {evaluations, plural, one {# event} other {# events}} for this action. They are one finding.',
     values: { evaluations },
   });
+
+export const REVISION_VALUES_TITLE = (revision: number, values: string, changed: string) =>
+  i18n.translate(`${ID}.revisionValuesTitle`, {
+    defaultMessage:
+      'Approved values at revision {revision}: {values}. That revision was published {changed}.',
+    values: { revision, values, changed },
+  });
+export const REVISION_VALUES_MISSING = (revision: number) =>
+  i18n.translate(`${ID}.revisionValuesMissing`, {
+    defaultMessage: 'The engine holds no record of revision {revision}.',
+    values: { revision },
+  });
+export const REVISION_IS_CURRENT = i18n.translate(`${ID}.revisionIsCurrent`, {
+  defaultMessage: 'This is the current revision.',
+});
+export const NONE = i18n.translate(`${ID}.none`, { defaultMessage: 'none' });

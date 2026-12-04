@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   EuiButtonEmpty,
   EuiEmptyPrompt,
@@ -59,6 +59,10 @@ import {
   type AiAgentTileId,
   type TileContext,
 } from '../components/ai_security/components/agent_filters';
+import {
+  usePolicyFocusRequests,
+  type PolicyFocus,
+} from '../components/ai_security/policies/policy_focus';
 import { getSessionsState } from '../components/ai_security/sessions/sessions_state';
 import {
   countPolicyFindings,
@@ -235,16 +239,28 @@ export const EntityAnalyticsAiSecurityPage = () => {
     setTab('sessions');
   }, []);
 
+  // The session flyout open from this page, closed when its policy link takes the person to the Policies tab.
+  const sessionFlyout = useRef<{ close: () => void } | undefined>();
+  const [policyFocus, setPolicyFocus] = useState<PolicyFocus | undefined>();
+  usePolicyFocusRequests(
+    useCallback((focus: PolicyFocus) => {
+      sessionFlyout.current?.close();
+      setPolicyFocus(focus);
+      setTab('policies');
+    }, [])
+  );
+
   // A session opens on its own. Nothing about it needs a grouping, an agent or the store.
   const onOpenSession = useCallback(
-    ({ session, detection }: SessionListRow) =>
-      openAiAgentSessionFlyout({
+    ({ session, detection }: SessionListRow) => {
+      sessionFlyout.current = openAiAgentSessionFlyout({
         sessionId: session.id,
         entityName: getAgentDisplayName(session.agentName),
         scopeId: AI_SECURITY_SCOPE_ID,
         // A row that has an alert opens on the action the alert fired on.
         alertId: detection?.alertId,
-      }),
+      });
+    },
     [openAiAgentSessionFlyout]
   );
 
@@ -254,7 +270,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
     (finding: PolicyFinding) => {
       const record = findSessionOfFinding(finding, sessionRecords.data?.data ?? []);
       if (record) {
-        openAiAgentSessionFlyout({
+        sessionFlyout.current = openAiAgentSessionFlyout({
           sessionId: record.id,
           entityName: getAgentDisplayName(record.agentName),
           scopeId: AI_SECURITY_SCOPE_ID,
@@ -320,7 +336,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
       {tab === 'sources' ? (
         <SourcesTab />
       ) : tab === 'policies' ? (
-        <PoliciesTab onOpenFinding={onOpenFinding} />
+        <PoliciesTab onOpenFinding={onOpenFinding} focus={policyFocus} />
       ) : tab === 'sessions' ? (
         isError || listState === 'error' ? (
           <KbnDangerCallout announceOnMount title={SESSIONS_LOAD_ERROR}>
@@ -384,6 +400,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
               groupsByKey={groupsByKey}
               loading={listState === 'loading'}
               findingsBySession={findingCounts.bySession}
+              onOpenFinding={onOpenFinding}
               onOpenSession={onOpenSession}
             />
           </EuiPanel>
@@ -529,6 +546,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
               storeInstalled={storeInstalled}
               approvedLists={approved.lists}
               findingsByRow={findingCounts.byGroup}
+              onOpenFinding={onOpenFinding}
               onOpenGroup={onOpenGroup}
             />
           </EuiPanel>

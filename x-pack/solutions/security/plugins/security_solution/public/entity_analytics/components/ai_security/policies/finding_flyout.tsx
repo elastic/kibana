@@ -52,10 +52,119 @@ const pickCommand = (source: Record<string, unknown> | undefined): string | unde
   return candidates.find((value): value is string => typeof value === 'string' && value !== '');
 };
 
-/**
- * One policy finding: the action, read from the source record the rule event names, and the policy
- * as it was at the revision that raised it, read from the engine's change history.
- */
+/** The action a finding is on, from the source record its rule event names, and the policy at the revision that raised it. */
+export const FindingEvidence = ({ finding }: { finding: PolicyFinding }) => {
+  const policy = getPolicy(finding.policyId);
+  const { record, revision } = useFindingEvidence(finding);
+  const command = pickCommand(record.data?.source);
+  const snapshot = revision.data?.snapshot;
+  const approved = getApprovedFromTags(snapshot?.metadata.tags);
+  return (
+    <>
+      <EuiTitle size="xs">
+        <h3>{i18n.FLYOUT_ACTION}</h3>
+      </EuiTitle>
+      <EuiSpacer size="s" />
+      <EuiDescriptionList
+        type="column"
+        compressed
+        data-test-subj="aiSecurityFindingAction"
+        listItems={[
+          { title: 'Time', description: when(finding.time) },
+          ...(finding.toolName ? [{ title: 'Tool', description: finding.toolName }] : []),
+          ...(finding.tool ? [{ title: 'AI tool', description: finding.tool }] : []),
+          {
+            title: 'Outcome the tool reported',
+            description: finding.outcome ?? i18n.OUTCOME_UNKNOWN,
+          },
+          ...(finding.account ? [{ title: 'Account', description: finding.account }] : []),
+          ...(finding.hostName ? [{ title: 'Machine', description: finding.hostName }] : []),
+          ...(finding.osUser ? [{ title: 'Local account', description: finding.osUser }] : []),
+          ...(finding.conversationId
+            ? [{ title: 'Conversation', description: finding.conversationId }]
+            : []),
+          ...(finding.callId ? [{ title: 'Call', description: finding.callId }] : []),
+          ...(finding.sourceRef
+            ? [
+                {
+                  title: 'Source record',
+                  description: `${finding.sourceRef.index} / ${finding.sourceRef.id}`,
+                },
+              ]
+            : []),
+        ]}
+      />
+      {command && (
+        <>
+          <EuiSpacer size="s" />
+          <EuiCodeBlock
+            language="bash"
+            fontSize="s"
+            paddingSize="s"
+            isCopyable
+            data-test-subj="aiSecurityFindingCommand"
+          >
+            {command}
+          </EuiCodeBlock>
+        </>
+      )}
+      {record.isLoading && <EuiLoadingSpinner size="m" />}
+      {record.data && !record.data.found && (
+        <EuiText size="s" color="subdued" data-test-subj="aiSecurityFindingRecordMissing">
+          {i18n.FLYOUT_RECORD_MISSING}
+        </EuiText>
+      )}
+      <EuiSpacer size="s" />
+      <EuiText size="xs" color="subdued">
+        {i18n.FLYOUT_SEEN_MORE(finding.evaluations)}
+      </EuiText>
+      <EuiSpacer size="l" />
+      <EuiTitle size="xs">
+        <h3>{i18n.FLYOUT_REVISION}</h3>
+      </EuiTitle>
+      <EuiSpacer size="s" />
+      {revision.isLoading && <EuiLoadingSpinner size="m" />}
+      {revision.data && !snapshot && (
+        <EuiText size="s" color="subdued">
+          {i18n.FLYOUT_SNAPSHOT_MISSING}
+        </EuiText>
+      )}
+      {snapshot && (
+        <>
+          <EuiDescriptionList
+            type="column"
+            compressed
+            data-test-subj="aiSecurityFindingRevision"
+            listItems={[
+              { title: 'Revision', description: String(snapshot.version) },
+              {
+                title: policy?.valuesLabel ?? 'Approved',
+                description: approved.join(', ') || 'None',
+              },
+              {
+                title: 'Reads every',
+                description: `${snapshot.schedule.every}, back ${snapshot.schedule.lookback}`,
+              },
+              { title: 'Changed', description: when(snapshot.updated_at) },
+            ]}
+          />
+          <EuiSpacer size="s" />
+          <EuiCodeBlock
+            language="esql"
+            fontSize="s"
+            paddingSize="s"
+            overflowHeight={160}
+            isCopyable
+          >
+            {`${snapshot.query.base}\n${snapshot.query.breach.segment}`}
+          </EuiCodeBlock>
+        </>
+      )}
+    </>
+  );
+};
+
+/** One policy finding, in a flyout of its own. */
 export const PolicyFindingFlyout = ({
   finding,
   onClose,
@@ -64,10 +173,6 @@ export const PolicyFindingFlyout = ({
   onClose: () => void;
 }) => {
   const policy = getPolicy(finding.policyId);
-  const { record, revision } = useFindingEvidence(finding);
-  const command = pickCommand(record.data?.source);
-  const snapshot = revision.data?.snapshot;
-  const approved = getApprovedFromTags(snapshot?.metadata.tags);
   return (
     <EuiFlyout
       size="m"
@@ -99,105 +204,7 @@ export const PolicyFindingFlyout = ({
         </EuiFlexGroup>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
-        <EuiTitle size="xs">
-          <h3>{i18n.FLYOUT_ACTION}</h3>
-        </EuiTitle>
-        <EuiSpacer size="s" />
-        <EuiDescriptionList
-          type="column"
-          compressed
-          data-test-subj="aiSecurityFindingAction"
-          listItems={[
-            { title: 'Time', description: when(finding.time) },
-            ...(finding.toolName ? [{ title: 'Tool', description: finding.toolName }] : []),
-            ...(finding.tool ? [{ title: 'AI tool', description: finding.tool }] : []),
-            {
-              title: 'Outcome the tool reported',
-              description: finding.outcome ?? i18n.OUTCOME_UNKNOWN,
-            },
-            ...(finding.account ? [{ title: 'Account', description: finding.account }] : []),
-            ...(finding.hostName ? [{ title: 'Machine', description: finding.hostName }] : []),
-            ...(finding.osUser ? [{ title: 'Local account', description: finding.osUser }] : []),
-            ...(finding.conversationId
-              ? [{ title: 'Conversation', description: finding.conversationId }]
-              : []),
-            ...(finding.callId ? [{ title: 'Call', description: finding.callId }] : []),
-            ...(finding.sourceRef
-              ? [
-                  {
-                    title: 'Source record',
-                    description: `${finding.sourceRef.index} / ${finding.sourceRef.id}`,
-                  },
-                ]
-              : []),
-          ]}
-        />
-        {command && (
-          <>
-            <EuiSpacer size="s" />
-            <EuiCodeBlock
-              language="bash"
-              fontSize="s"
-              paddingSize="s"
-              isCopyable
-              data-test-subj="aiSecurityFindingCommand"
-            >
-              {command}
-            </EuiCodeBlock>
-          </>
-        )}
-        {record.isLoading && <EuiLoadingSpinner size="m" />}
-        {record.data && !record.data.found && (
-          <EuiText size="s" color="subdued" data-test-subj="aiSecurityFindingRecordMissing">
-            {i18n.FLYOUT_RECORD_MISSING}
-          </EuiText>
-        )}
-        <EuiSpacer size="s" />
-        <EuiText size="xs" color="subdued">
-          {i18n.FLYOUT_SEEN_MORE(finding.evaluations)}
-        </EuiText>
-        <EuiSpacer size="l" />
-        <EuiTitle size="xs">
-          <h3>{i18n.FLYOUT_REVISION}</h3>
-        </EuiTitle>
-        <EuiSpacer size="s" />
-        {revision.isLoading && <EuiLoadingSpinner size="m" />}
-        {revision.data && !snapshot && (
-          <EuiText size="s" color="subdued">
-            {i18n.FLYOUT_SNAPSHOT_MISSING}
-          </EuiText>
-        )}
-        {snapshot && (
-          <>
-            <EuiDescriptionList
-              type="column"
-              compressed
-              data-test-subj="aiSecurityFindingRevision"
-              listItems={[
-                { title: 'Revision', description: String(snapshot.version) },
-                {
-                  title: policy?.valuesLabel ?? 'Approved',
-                  description: approved.join(', ') || 'None',
-                },
-                {
-                  title: 'Reads every',
-                  description: `${snapshot.schedule.every}, back ${snapshot.schedule.lookback}`,
-                },
-                { title: 'Changed', description: when(snapshot.updated_at) },
-              ]}
-            />
-            <EuiSpacer size="s" />
-            <EuiCodeBlock
-              language="esql"
-              fontSize="s"
-              paddingSize="s"
-              overflowHeight={160}
-              isCopyable
-            >
-              {`${snapshot.query.base}\n${snapshot.query.breach.segment}`}
-            </EuiCodeBlock>
-          </>
-        )}
+        <FindingEvidence finding={finding} />
       </EuiFlyoutBody>
     </EuiFlyout>
   );

@@ -284,7 +284,7 @@ export const AGENTS_EMPTY_BODY = i18n.translate(
 
 export const TAB_SESSIONS = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tabs.sessions',
-  { defaultMessage: 'Sessions' }
+  { defaultMessage: 'Activity' }
 );
 export const TAB_AGENTS = i18n.translate(
   'xpack.securitySolution.entityAnalytics.aiSecurity.tabs.agents',
@@ -730,3 +730,12 @@ export const POLICY_FINDING_BADGE_TOOLTIP = (count: number) =>
       '{count, plural, one {# action matched} other {# actions matched}} a policy. Policy findings are not in the risk score.',
     values: { count },
   });
+export const POLICY_FINDING_NAMED_COUNT = (policy: string, count: number) =>
+  i18n.translate('xpack.securitySolution.entityAnalytics.aiSecurity.policyFindingNamedCount', {
+    defaultMessage: '{policy} · {count}',
+    values: { policy, count },
+  });
+export const POLICY_FINDING_OPEN = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.policyFindingOpen',
+  { defaultMessage: 'Open the action the finding is on' }
+);

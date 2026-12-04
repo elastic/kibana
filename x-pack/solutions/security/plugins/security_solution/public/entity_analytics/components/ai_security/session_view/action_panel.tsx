@@ -13,6 +13,7 @@ import {
   EuiDescriptionList,
   EuiFlexGroup,
   EuiFlexItem,
+  EuiLink,
   EuiSpacer,
   EuiText,
   EuiTitle,
@@ -28,6 +29,7 @@ import {
 } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { useFindingEvidence } from '../hooks/use_policies';
+import { requestPolicyFocus } from '../policies/policy_focus';
 import { esqlRecords } from '../hooks/esql';
 import { SET_UNMAPPED_NULLIFY } from '../../home/entities_grid/queries/esql';
 import { getEndpointProcessIndex } from '../constants';
@@ -80,7 +82,16 @@ const PolicyFindingRow = ({ finding }: { finding: PolicyFinding }) => {
           <EuiBadge color="hollow">{t.POLICY_FINDING}</EuiBadge>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <EuiBadge color="primary">{t.REVISION(finding.revision)}</EuiBadge>
+          <EuiToolTip content={t.OPEN_REVISION}>
+            <EuiBadge
+              color="primary"
+              onClick={() => requestPolicyFocus(finding.policyId, finding.revision)}
+              onClickAriaLabel={t.OPEN_REVISION}
+              data-test-subj={`aiActionFindingRevision-${finding.policyId}`}
+            >
+              {t.REVISION(finding.revision)}
+            </EuiBadge>
+          </EuiToolTip>
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiToolTip content={t.NOT_IN_RISK_SCORE_WHY}>
@@ -101,6 +112,12 @@ const PolicyFindingRow = ({ finding }: { finding: PolicyFinding }) => {
           ? ''
           : t.REVISION_MISSING}
       </EuiText>
+      <EuiLink
+        onClick={() => requestPolicyFocus(finding.policyId)}
+        data-test-subj={`aiActionFindingEditPolicy-${finding.policyId}`}
+      >
+        <EuiText size="xs">{t.EDIT_CURRENT_POLICY}</EuiText>
+      </EuiLink>
     </div>
   );
 };

@@ -26,6 +26,9 @@ import { getAgentDisplayName } from '../utils';
 import { getSessionGroup } from './agent_groups';
 import { MockBadge, PolicyFindingBadge } from '../components/agent_status_badges';
 import type { SessionRecord } from './session_records';
+import type { FindingSummary } from './policy_finding_counts';
+import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
+import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import {
   COLUMN_AGENT,
   COLUMN_COMMANDS,
@@ -62,7 +65,9 @@ export interface SessionsTableProps {
   readonly groupsByKey: ReadonlyMap<string, AgentGroupRow>;
   readonly loading: boolean;
   /** Policy findings in each session, by the session's ID. */
-  readonly findingsBySession?: ReadonlyMap<string, number>;
+  readonly findingsBySession?: ReadonlyMap<string, FindingSummary>;
+  /** Opens the action a finding is on. */
+  readonly onOpenFinding?: (finding: PolicyFinding) => void;
   readonly onOpenSession: (row: SessionListRow) => void;
 }
 
@@ -77,7 +82,14 @@ const sessionOwner = (
 
 /** Every session in the window, those an alert fired in first. */
 export const SessionsTable = memo(
-  ({ rows, groupsByKey, loading, findingsBySession, onOpenSession }: SessionsTableProps) => {
+  ({
+    rows,
+    groupsByKey,
+    loading,
+    findingsBySession,
+    onOpenFinding,
+    onOpenSession,
+  }: SessionsTableProps) => {
     const columns = useMemo<Array<EuiBasicTableColumn<SessionListRow>>>(
       () => [
         {
@@ -230,7 +242,7 @@ export const SessionsTable = memo(
                 </EuiFlexItem>
               )}
               {(isLaunch(session) ||
-                !!findingsBySession?.get(session.id) ||
+                !!findingsBySession?.has(session.id) ||
                 session.permissionPromptsOff ||
                 session.headless ||
                 isUnattended(session)) && (
@@ -241,9 +253,16 @@ export const SessionsTable = memo(
                         {LAUNCH_BADGE}
                       </EuiBadge>
                     )}
-                    {!!findingsBySession?.get(session.id) && (
+                    {findingsBySession?.has(session.id) && (
                       <PolicyFindingBadge
-                        count={findingsBySession.get(session.id) ?? 0}
+                        count={findingsBySession.get(session.id)?.count ?? 0}
+                        policyName={
+                          getPolicy(findingsBySession.get(session.id)?.newest.policyId ?? '')?.name
+                        }
+                        onOpen={() => {
+                          const newest = findingsBySession.get(session.id)?.newest;
+                          if (newest) onOpenFinding?.(newest);
+                        }}
                         data-test-subj="aiSecuritySessionPolicyFinding"
                       />
                     )}
@@ -317,7 +336,7 @@ export const SessionsTable = memo(
             ),
         },
       ],
-      [groupsByKey, findingsBySession, onOpenSession]
+      [groupsByKey, findingsBySession, onOpenFinding, onOpenSession]
     );
     const items = useMemo(() => [...rows], [rows]);
     return (

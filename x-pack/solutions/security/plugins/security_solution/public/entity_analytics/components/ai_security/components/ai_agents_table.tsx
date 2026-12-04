@@ -20,6 +20,9 @@ import { FormattedRelativePreferenceDate } from '../../../../common/components/f
 import { RiskScoreCell } from '../../home/entities_table/risk_score_cell';
 import type { ApprovedLists } from '../../../../../common/entity_analytics/ai_security/approved/approval';
 import type { AgentGroupRow } from '../types';
+import type { FindingSummary } from '../sessions/policy_finding_counts';
+import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
+import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import { getAgentDisplayName } from '../utils';
 import { getKindCounts } from '../sessions/agent_groups';
 import type { TopDetection } from '../sessions/build_detections';
@@ -88,7 +91,9 @@ export interface AiAgentsTableProps {
   /** The approved lists, once set up. They give the Not approved and Personal account badges. */
   readonly approvedLists?: ApprovedLists;
   /** Policy findings in the sessions of each row, by row key. */
-  readonly findingsByRow?: ReadonlyMap<string, number>;
+  readonly findingsByRow?: ReadonlyMap<string, FindingSummary>;
+  /** Opens the action a finding is on. */
+  readonly onOpenFinding?: (finding: PolicyFinding) => void;
   readonly onOpenGroup: (row: AgentGroupRow) => void;
   readonly initialPageSize?: number;
   readonly 'data-test-subj'?: string;
@@ -104,6 +109,7 @@ export const AiAgentsTable = memo(
     storeInstalled = false,
     approvedLists,
     findingsByRow,
+    onOpenFinding,
     onOpenGroup,
     initialPageSize = 25,
     'data-test-subj': dataTestSubj = AI_AGENTS_TABLE_TEST_ID,
@@ -157,10 +163,15 @@ export const AiAgentsTable = memo(
                   data-test-subj="aiAgentsTablePersonalAccountBadge"
                 />
               ),
-              !!findingsByRow?.get(row.key) && (
+              findingsByRow?.has(row.key) && (
                 <PolicyFindingBadge
                   key="policyFinding"
-                  count={findingsByRow.get(row.key) ?? 0}
+                  count={findingsByRow.get(row.key)?.count ?? 0}
+                  policyName={getPolicy(findingsByRow.get(row.key)?.newest.policyId ?? '')?.name}
+                  onOpen={() => {
+                    const newest = findingsByRow.get(row.key)?.newest;
+                    if (newest) onOpenFinding?.(newest);
+                  }}
                   data-test-subj="aiAgentsTablePolicyFindingBadge"
                 />
               ),
@@ -324,6 +335,7 @@ export const AiAgentsTable = memo(
       alertsUnavailable,
       approvedLists,
       findingsByRow,
+      onOpenFinding,
       onOpenGroup,
       storeInstalled,
       topDetections,
