@@ -6,7 +6,7 @@
  */
 
 import type { OverviewPercentile } from '../../../../common/overview_filters';
-import type { HistogramBuckets } from '../../../../common/types/applications';
+import type { HistogramBuckets, WebVitals } from '../../../../common/types/applications';
 import type { ApplicationOverview, OverviewTrendPoint } from '../../../../common/types/overview';
 import { getPercentile } from '../../../lib/helpers/aggregations';
 import { NO_WEB_VITALS } from '../../../../common/core_web_vitals';
@@ -23,13 +23,15 @@ const toTrend = (logs?: OverviewLogsAggregations): OverviewTrendPoint[] =>
 
 /**
  * One application's Overview vitals and trend. Missing aggregations are the empty data of indices
- * that do not exist: counts are zero, and percentiles without samples are `null`.
+ * that do not exist: counts are zero, and percentiles without samples are `null`. `webVitals`, from
+ * the session summaries, replaces the logs' when set.
  */
 export const toOverview = (
   serviceName: string,
   percentile: OverviewPercentile,
   trendHistogram: HistogramBuckets,
-  logs?: OverviewLogsAggregations
+  logs?: OverviewLogsAggregations,
+  webVitals?: WebVitals
 ): ApplicationOverview => {
   const metrics = logs?.inEnvironment;
   return {
@@ -37,7 +39,7 @@ export const toOverview = (
     percentile,
     pageLoads: { count: Math.round(metrics?.pageLoads.weight.value ?? 0) },
     loadTime: { percentileMs: metrics ? getPercentile(metrics.pageLoads.loadTime) : null },
-    webVitals: metrics ? toWebVitals(metrics) : NO_WEB_VITALS,
+    webVitals: webVitals ?? (metrics ? toWebVitals(metrics) : NO_WEB_VITALS),
     trend: toTrend(logs),
     trendHistogram,
   };

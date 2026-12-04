@@ -22,7 +22,8 @@ import {
   toDraft,
 } from './field_config';
 import type { AwsServiceMatrixEntry } from '../../aws_service_matrix';
-import type { RegistryVarGroup, RegistryVarsEntry } from '../../../../../common';
+import type { RegistryVarGroup } from '../../../../../common/types/models/package_spec';
+import type { RegistryVarsEntry } from '../../../../../common/types/models/epm';
 
 function makeVarDef(
   name: string,
