@@ -13,6 +13,10 @@ upstream task additionally excludes test files and snapshots, so changes to a
 project's own tests do not invalidate its dependents' test tasks. Shared test support, including fixtures,
 can affect downstream projects that import it.
 
+The integration task excludes unit Jest test files from its broad project inputs.
+It hashes `integration_tests*` test files through a separate internal task, so
+integration test edits still select their owning project.
+
 Unit Jest composes these inputs:
 
 - `default` for the project's files, including source, tests, fixtures, configs, and assets.

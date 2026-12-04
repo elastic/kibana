@@ -100,6 +100,8 @@ tags: [jest-unit-tests, jest-integration-tests, scout-tests]
     write('leaf/docs/README.mdx', '# leaf\n');
     write('leaf/template/README.md.ejs', '# <%= name %>\n');
     write('leaf/server/notes.md', '# notes\n');
+    write('leaf/public/flyout_v2/panel.test.tsx', "it('panel', () => {});\n");
+    write('leaf/integration_tests/panel.test.tsx', "it('integration panel', () => {});\n");
     write('leaf/test/scout/ui/fixtures/shared.ts', 'export const helper = 1;\n');
     write('leaf/test/scout/ui/tests/local.spec.ts', "test('local', () => {});\n");
     write(
@@ -200,6 +202,13 @@ if (process.env.MOON_FIXTURE_ARGS_OUTPUT) fs.appendFileSync(process.env.MOON_FIX
   it('keeps a test-only change in its owning project', () => {
     expect(affectedProjects('jest-unit-tests', 'leaf/index.test.ts')).toEqual(['leaf']);
     expect(affectedProjects('jest-unit-tests', 'leaf/index.test.ts', 'deep')).toEqual(['leaf']);
+    expect(affectedProjects('jest-integration-tests', 'leaf/index.test.ts', 'deep')).toEqual([]);
+    expect(
+      affectedProjects('jest-integration-tests', 'leaf/public/flyout_v2/panel.test.tsx', 'deep')
+    ).toEqual([]);
+    expect(
+      affectedProjects('jest-integration-tests', 'leaf/integration_tests/panel.test.tsx', 'deep')
+    ).toEqual(['leaf']);
   });
 
   it('selects transitive consumers for a source change', () => {
