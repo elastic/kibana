@@ -30,14 +30,32 @@ const RESULT: KnowledgePurgeResult = {
 };
 const SINCE = '2026-01-10T00:00:00.000Z';
 
-const renderPurge = () => {
+const addInfo = jest.fn();
+
+const statusPolls = () => fetch.mock.calls.filter(([endpoint]) => endpoint.startsWith('GET'));
+
+const httpError = (status: number) =>
+  Object.assign(new Error(`HTTP ${status}`), {
+    name: 'HttpFetchError',
+    request: {},
+    response: { status },
+  });
+const notFound = httpError(404);
+const conflict = httpError(409);
+
+/** Renders the hook after the page found no purge to pick up, then forgets that first probe. */
+const renderPurge = async () => {
+  fetch.mockRejectedValueOnce(notFound);
   const queryClient = new QueryClient({
     defaultOptions: { mutations: { retry: false }, queries: { retry: false } },
   });
   const wrapper = ({ children }: { children: React.ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
-  return renderHook(() => usePurgeKnowledge(), { wrapper });
+  const rendered = renderHook(() => usePurgeKnowledge(), { wrapper });
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
+  fetch.mockClear();
+  return rendered;
 };
 
 /** The purge never finishes on its own: every status poll says it is still running. */
@@ -46,10 +64,11 @@ const neverFinishes = () => fetch.mockResolvedValue({ status: 'running' });
 describe('usePurgeKnowledge', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    fetch.mockReset();
     jest.useFakeTimers();
     mockUseKibana.mockReturnValue({
       services: {
-        notifications: { toasts: { addDanger, addSuccess, addWarning } },
+        notifications: { toasts: { addDanger, addSuccess, addWarning, addInfo } },
         nightshiftInvestigations: { investigationsClient: { fetch } },
       },
     });
@@ -61,7 +80,7 @@ describe('usePurgeKnowledge', () => {
 
   it('stops polling and shows no error when the page closes mid-purge', async () => {
     neverFinishes();
-    const { result, unmount } = renderPurge();
+    const { result, unmount } = await renderPurge();
 
     act(() => result.current.mutate({ since: SINCE }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
@@ -82,14 +101,13 @@ describe('usePurgeKnowledge', () => {
 
   it('stops following the first purge when a second one starts, without an error toast', async () => {
     neverFinishes();
-    const { result } = renderPurge();
+    const { result } = await renderPurge();
 
     act(() => result.current.mutate({ since: SINCE }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
     act(() => result.current.mutate({ since: SINCE }));
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(2));
 
-    const statusPolls = () => fetch.mock.calls.filter(([endpoint]) => endpoint.startsWith('GET'));
     // Each poll interval, only the second purge's follower asks for the status.
     await act(async () => {
       await jest.advanceTimersByTimeAsync(2000);
@@ -107,7 +125,7 @@ describe('usePurgeKnowledge', () => {
       fetch.mockImplementation(async (endpoint: string) =>
         endpoint.startsWith('POST') ? { status: 'running' } : status
       );
-    const { result } = renderPurge();
+    const { result } = await renderPurge();
 
     answerStatusWith({ status: 'completed', result: RESULT });
     act(() => result.current.mutate({ since: SINCE }));
@@ -124,5 +142,43 @@ describe('usePurgeKnowledge', () => {
     });
     await waitFor(() => expect(addDanger).toHaveBeenCalledTimes(1));
     expect(addDanger).toHaveBeenCalledWith(expect.objectContaining({ text: 'boom' }));
+  });
+
+  it('follows a purge that is already running when the page opens', async () => {
+    // The probe on mount and the attach both see it running, then it finishes.
+    fetch
+      .mockResolvedValueOnce({ status: 'running' })
+      .mockResolvedValueOnce({ status: 'running' })
+      .mockResolvedValue({ status: 'completed', result: { ...RESULT, since: 'elsewhere' } });
+    const queryClient = new QueryClient();
+    const wrapper = ({ children }: { children: React.ReactNode }) => (
+      <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+    );
+
+    renderHook(() => usePurgeKnowledge(), { wrapper });
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(2000);
+    });
+
+    // Its cutoff is unknown here, so the result is the one being followed whatever its cutoff.
+    await waitFor(() => expect(addSuccess).toHaveBeenCalledTimes(1));
+    expect(fetch.mock.calls.every(([endpoint]) => endpoint.startsWith('GET'))).toBe(true);
+    expect(addDanger).not.toHaveBeenCalled();
+  });
+
+  it('follows the running purge, with an info toast, when starting one hits a conflict', async () => {
+    const { result } = await renderPurge();
+    fetch.mockImplementation(async (endpoint: string) => {
+      if (endpoint.startsWith('POST')) throw conflict;
+      return { status: 'completed', result: { ...RESULT, since: 'elsewhere' } };
+    });
+
+    act(() => result.current.mutate({ since: SINCE }));
+
+    await waitFor(() => expect(addSuccess).toHaveBeenCalledTimes(1));
+    expect(addInfo).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'A purge is already running' })
+    );
+    expect(addDanger).not.toHaveBeenCalled();
   });
 });

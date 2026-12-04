@@ -17,7 +17,7 @@ import {
 } from '@kbn/nightshift-investigations-plugin/common';
 import { useKibana } from '../../../hooks/use_kibana';
 import { getFormattedError } from '../../../common/errors';
-import { isHttpNotFoundError } from '../../../common/http_error';
+import { isHttpConflictError, isHttpNotFoundError } from '../../../common/http_error';
 
 const purgeKeys = {
   preview: (since: string) => ['nightshift', 'knowledge', 'purge', 'preview', since] as const,
@@ -69,8 +69,8 @@ export const followKnowledgePurge = async ({
   pollIntervalMs = PURGE_POLL_INTERVAL_MS,
   timeoutMs = PURGE_FOLLOW_TIMEOUT_MS,
 }: {
-  /** The cutoff this purge was started with. */
-  since: string;
+  /** The cutoff this purge was started with; unknown when following a purge another page started. */
+  since: string | undefined;
   start: () => Promise<KnowledgePurgeStatus>;
   getStatus: () => Promise<KnowledgePurgeStatus>;
   signal?: AbortSignal;
@@ -114,7 +114,7 @@ export const followKnowledgePurge = async ({
   // The status route answers with the latest purge of the space, which another operator may have
   // started in the gap between two polls. A different cutoff means the result is not ours. This
   // covers a completed result only: a failed status carries no cutoff to compare.
-  if (status.result.since !== since) {
+  if (since !== undefined && status.result.since !== since) {
     throw new Error(
       i18n.translate('xpack.nightshift.settings.purge.resultMismatchError', {
         defaultMessage:
@@ -134,25 +134,47 @@ export const usePurgeKnowledge = () => {
   // The purge keeps running server-side; leaving the page only stops this tab from following it.
   useEffect(() => () => followRef.current?.abort(), []);
 
-  return useMutation<KnowledgePurgeResult, Error, { since: string }>({
-    mutationFn: ({ since }) => {
+  const mutation = useMutation<KnowledgePurgeResult, Error, { since?: string }>({
+    // Without a `since` the purge was started elsewhere, so this only follows it.
+    mutationFn: async ({ since }) => {
       // One follower at a time, so a second purge started here never leaves the first polling.
       followRef.current?.abort();
       const controller = new AbortController();
       followRef.current = controller;
-      return followKnowledgePurge({
-        since,
-        signal: controller.signal,
-        start: () =>
-          client!.fetch('POST /internal/nightshift/knowledge/purge', {
-            signal: null,
-            params: { body: { since, confirm: KNOWLEDGE_PURGE_CONFIRMATION } },
-          }) as Promise<KnowledgePurgeStatus>,
-        getStatus: () =>
-          client!.fetch('GET /internal/nightshift/knowledge/purge/status', {
-            signal: null,
-          }) as Promise<KnowledgePurgeStatus>,
-      });
+      const getStatus = () =>
+        client!.fetch('GET /internal/nightshift/knowledge/purge/status', {
+          signal: null,
+        }) as Promise<KnowledgePurgeStatus>;
+      const follow = (followedSince: string | undefined, started: KnowledgePurgeStatus) =>
+        followKnowledgePurge({
+          since: followedSince,
+          signal: controller.signal,
+          start: async () => started,
+          getStatus,
+        });
+
+      if (since === undefined) return follow(undefined, await getStatus());
+
+      let started: KnowledgePurgeStatus;
+      try {
+        started = (await client!.fetch('POST /internal/nightshift/knowledge/purge', {
+          signal: null,
+          params: { body: { since, confirm: KNOWLEDGE_PURGE_CONFIRMATION } },
+        })) as KnowledgePurgeStatus;
+      } catch (error) {
+        if (!isHttpConflictError(error)) throw error;
+        // A purge is already running, so this is not a failure: follow the one that is.
+        notifications.toasts.addInfo({
+          title: i18n.translate('xpack.nightshift.settings.purge.alreadyRunningToastTitle', {
+            defaultMessage: 'A purge is already running',
+          }),
+          text: i18n.translate('xpack.nightshift.settings.purge.alreadyRunningToastText', {
+            defaultMessage: 'Following the purge that is already running in this space.',
+          }),
+        });
+        return follow(undefined, await getStatus());
+      }
+      return follow(since, started);
     },
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ['nightshift'] });
@@ -202,4 +224,27 @@ export const usePurgeKnowledge = () => {
       });
     },
   });
+
+  const { mutate } = mutation;
+  // A purge keeps running after a reload, so pick it up again instead of showing an idle section.
+  useEffect(() => {
+    if (!client) return;
+    let isCancelled = false;
+    (
+      client.fetch('GET /internal/nightshift/knowledge/purge/status', {
+        signal: null,
+      }) as Promise<KnowledgePurgeStatus>
+    )
+      .then((status) => {
+        if (!isCancelled && status.status === 'running') mutate({});
+      })
+      // A 404 means there is no recent purge, which is the usual case; any other failure only
+      // means this page does not follow a purge it could not see.
+      .catch(() => undefined);
+    return () => {
+      isCancelled = true;
+    };
+  }, [client, mutate]);
+
+  return mutation;
 };

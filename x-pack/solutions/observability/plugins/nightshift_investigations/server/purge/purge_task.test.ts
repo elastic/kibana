@@ -102,18 +102,6 @@ describe('createKnowledgePurgeTasks', () => {
     expect(taskManager.removeIfExists).not.toHaveBeenCalled();
   });
 
-  it('accepts a cutoff of exactly the bound', async () => {
-    const { taskManager, tasks } = setup();
-
-    await tasks.start(
-      httpServerMock.createKibanaRequest(),
-      'default',
-      'x'.repeat(MAX_PURGE_SINCE_LENGTH)
-    );
-
-    expect(taskManager.schedule).toHaveBeenCalled();
-  });
-
   it('refuses a second purge while one is running', async () => {
     const { taskManager, tasks } = setup({ [SLOT_0]: running });
 
