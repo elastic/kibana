@@ -18,11 +18,15 @@ export function transformLayersOut(layers: StoredLayer[]) {
       ) as typeof transformed.style;
     }
     if ('sourceDescriptor' in transformed && transformed.sourceDescriptor) {
-      transformed.sourceDescriptor = transformSourceOut(transformed.sourceDescriptor);
+      transformed.sourceDescriptor = transformSourceOut(
+        transformed.sourceDescriptor
+      ) as typeof transformed.sourceDescriptor;
     }
     if ('joins' in transformed && Array.isArray(transformed.joins)) {
       transformed.joins = transformed.joins.map((join) =>
-        join.right ? { ...join, right: transformSourceOut(join.right) } : join
+        join.right
+          ? { ...join, right: transformSourceOut(join.right) as typeof join.right }
+          : join
       );
     }
     return transformed;
