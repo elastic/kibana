@@ -49,6 +49,35 @@ describe('transformStyleOut', () => {
     });
   });
 
+  // Style from the Scout "MVT geotile grid (style meta from ES)" map. Client throws when is_enabled is undefined.
+  test('should default field_meta_options.is_enabled to true when stored style has no fieldMetaOptions', () => {
+    const style = transformStyleOut(LAYER_TYPE.MVT_VECTOR, {
+      type: LAYER_STYLE_TYPE.VECTOR,
+      properties: {
+        fillColor: {
+          type: STYLE_TYPE.DYNAMIC,
+          options: {
+            field: { name: 'max_of_bytes', origin: FIELD_ORIGIN.SOURCE },
+            color: 'Blues',
+          },
+        },
+      },
+    });
+    expect(style).toEqual({
+      type: LAYER_STYLE_TYPE.VECTOR,
+      properties: {
+        fill_color: {
+          type: STYLE_TYPE.DYNAMIC,
+          options: {
+            field: { name: 'max_of_bytes', origin: FIELD_ORIGIN.SOURCE },
+            color: 'Blues',
+            field_meta_options: { is_enabled: true },
+          },
+        },
+      },
+    });
+  });
+
   test('should read snake_case keys before camelCase keys', () => {
     expect(
       transformStyleOut(LAYER_TYPE.GEOJSON_VECTOR, {

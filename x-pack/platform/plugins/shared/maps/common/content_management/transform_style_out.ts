@@ -162,7 +162,8 @@ function transformFieldOut(field?: MaybeLegacyCamelCased): StylePropertyField | 
 
 function transformFieldMetaOptionsOut(stored: MaybeLegacyCamelCased = {}): FieldMetaOptions {
   return {
-    is_enabled: (stored.is_enabled ?? stored.isEnabled) as boolean,
+    // legacy styles may be saved without field meta options
+    is_enabled: (stored.is_enabled ?? stored.isEnabled ?? true) as boolean,
     ...(stored.sigma !== undefined && { sigma: stored.sigma as number }),
     ...(stored.percentiles !== undefined && { percentiles: stored.percentiles as number[] }),
   };
