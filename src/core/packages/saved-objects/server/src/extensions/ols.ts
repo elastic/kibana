@@ -111,6 +111,14 @@ export interface ISavedObjectsOlsExtension {
     current?: StoredAcl;
     change: AclChange;
   }): Promise<{ next: Acl; warnings: AclWarning[]; commitAudit: () => void }>;
+
+  /**
+   * Runs a repository operation with audit events held until it completes. Events that other
+   * extensions write about an object this extension denied are dropped, so that a hidden object is
+   * logged only as an object-level denial. PoC only: the per-call audit scope of D1 and D12 replaces
+   * it (roadmap X9a and X11).
+   */
+  runInAuditScope<T>(operation: () => Promise<T>): Promise<T>;
 }
 
 /**

@@ -35,7 +35,7 @@ import {
 } from '@kbn/ols';
 import type { AuditEvent, AuditLogger } from '@kbn/security-plugin-types-server';
 
-import { olsAuditEvent, type OlsAuditEventParams } from './audit';
+import { olsAuditEvent, type OlsAuditEventParams, recordDeniedObject } from './audit';
 import type { OlsServiceStartParams } from './ols_service';
 import { resolvePrincipal } from './principal';
 import { validateRecipients } from './recipients';
@@ -386,6 +386,9 @@ export class ScopedOlsService implements ScopedOlsServiceContract {
 
       const objectDecision = toObjectDecision(decision, operation);
       decisions.set(id, objectDecision);
+      if (objectDecision.status !== 'allowed') {
+        recordDeniedObject(type, id);
+      }
       this.audit({
         action: objectDecision.status === 'allowed' ? 'ols_admin_override' : 'ols_denied',
         type,

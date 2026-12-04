@@ -103,4 +103,8 @@ export const createFailClosedOlsExtension = (
       'Object-level security (OLS) is unavailable for this request'
     );
   },
+
+  async runInAuditScope(operation) {
+    return await operation();
+  },
 });

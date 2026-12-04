@@ -32,6 +32,7 @@ const createMockedTypeRegistry = ({
     isMultiNamespace: jest.fn().mockReturnValue(isMultiNamespace),
     setAccessControlEnabled: jest.fn(),
     isAccessControlEnabled: jest.fn().mockReturnValue(accessControlEnabled),
+    getAccessPolicy: jest.fn().mockReturnValue(undefined),
   };
   return typeRegistry as ISavedObjectTypeRegistryInternal;
 };
@@ -1611,5 +1612,29 @@ describe('the stored ACL', () => {
     const raw = namespaceAgnosticSerializer.savedObjectToRaw(saved);
     expect(namespaceAgnosticSerializer.rawToSavedObject(raw, withAcl).acl).toEqual(saved.acl);
     expect(raw._source).not.toHaveProperty(['acl.owner.id']);
+  });
+});
+
+describe('the stored ACL of a type with an access policy (PoC)', () => {
+  const registry = {
+    isNamespaceAgnostic: jest.fn().mockReturnValue(true),
+    isSingleNamespace: jest.fn().mockReturnValue(false),
+    isMultiNamespace: jest.fn().mockReturnValue(false),
+    isAccessControlEnabled: jest.fn().mockReturnValue(true),
+    getAccessPolicy: jest.fn().mockReturnValue({}),
+  } as unknown as ISavedObjectTypeRegistryInternal;
+  const serializer = new SavedObjectsSerializer(registry);
+  const doc: SavedObjectsRawDoc = {
+    _id: 'foo:bar',
+    _source: {
+      type: 'foo',
+      foo: {},
+      acl: { version: 1, owner: { type: 'user', id: 'u_owner' } },
+    } as SavedObjectsRawDoc['_source'],
+  };
+
+  it('includes the ACL unless the caller sets includeAcl to false', () => {
+    expect(serializer.rawToSavedObject(doc).acl).toBeDefined();
+    expect(serializer.rawToSavedObject(doc, { includeAcl: false })).not.toHaveProperty('acl');
   });
 });
