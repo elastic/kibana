@@ -76,6 +76,9 @@ export const createCasesTelemetry = ({
       logger,
     });
 
+    // A failed collection returns {}; an unused cluster still has a populated, zero-count report.
+    if (Object.keys(telemetryData).length === 0) return;
+
     await savedObjectsClient.create(CASE_TELEMETRY_SAVED_OBJECT, telemetryData, {
       id: CASE_TELEMETRY_SAVED_OBJECT_ID,
       overwrite: true,
