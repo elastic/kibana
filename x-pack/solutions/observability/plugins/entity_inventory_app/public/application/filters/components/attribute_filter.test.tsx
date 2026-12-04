@@ -19,10 +19,13 @@ configure({ asyncUtilTimeout: 2000 });
 
 const mockUseAttributeValues = useAttributeValues as jest.MockedFunction<typeof useAttributeValues>;
 
-const hookResult = (overrides: Partial<ReturnType<typeof useAttributeValues>> = {}) => ({
+const hookResult = (
+  overrides: Partial<ReturnType<typeof useAttributeValues>> = {}
+): ReturnType<typeof useAttributeValues> => ({
   values: ['linux'],
   invalidSelections: [],
   isLoading: false,
+  error: undefined,
   canSearchOnServer: false,
   isTruncated: false,
   totalValues: 1 as number | undefined,
