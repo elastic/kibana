@@ -24,15 +24,6 @@ import type { StoredLayer } from '../../../server';
 import type { RenderToolTipContent } from '../../classes/tooltips/tooltip_property';
 import { MAP_RENDERER_TYPE } from './types';
 
-function normalizeLayerList(layerList: LayerDescriptor[]) {
-  return transformLayersOut(layerList as unknown as StoredLayer[]) as unknown as LayerDescriptor[];
-}
-
-function getLayers(layerList: LayerDescriptor[]) {
-  const basemapLayer = createBasemapLayerDescriptor();
-  return basemapLayer ? [basemapLayer, ...layerList] : layerList;
-}
-
 export interface Props {
   title?: string;
   filters?: Filter[];
@@ -53,7 +44,13 @@ export function MapRenderer(props: Props) {
   const beforeApiReadyLayerListRef = useRef<LayerDescriptor[] | undefined>(undefined);
   const viewMode$ = new BehaviorSubject(props.interactive === false ? 'non-interactive' : 'view');
 
-  const layers = useMemo(() => getLayers(normalizeLayerList(props.layerList)), [props.layerList]);
+  const layers = useMemo(() => {
+    const normalizedLayerList = transformLayersOut(
+      props.layerList as unknown as StoredLayer[]
+    ) as unknown as LayerDescriptor[];
+    const basemapLayer = createBasemapLayerDescriptor();
+    return basemapLayer ? [basemapLayer, ...normalizedLayerList] : normalizedLayerList;
+  }, [props.layerList]);
 
   useEffect(() => {
     if (mapApiRef.current) {
