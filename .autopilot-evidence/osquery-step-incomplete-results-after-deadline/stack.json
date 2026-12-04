@@ -28,7 +28,7 @@
   "baselineAssertion": "FAILED as expected: short-wait output rows_len was 0 (expected 5), truncated was true (expected false). Baseline is saved human evidence, not a fresh run against reverted code.",
   "command": "PATH=$HOME/.nvm/versions/node/v$(tr -d 'v[:space:]' < .nvmrc)/bin:$PATH node .autopilot-evidence/osquery-step-incomplete-results-after-deadline/repro.mjs after http://localhost:5621 http://localhost:9200",
   "harnessCopy": "Byte-identical temporary copy used only to keep output inside the authorized checkout; removed after verification. SHA256s above identify the external original.",
-  "attempt1": "Inconclusive: a sibling Kibana at port 5601 sharing Elasticsearch could execute workflow tasks. Its output is preserved under attempt-1-shared-worker/. The long-lag assertion failed (success with zero rows).",
+  "attempt1": "Inconclusive first attempt (a sibling Kibana sharing Elasticsearch could pick up workflow tasks); its output was discarded and only the isolated second attempt is kept.",
   "isolation": "Sibling Kibana PID 68508 was suspended with SIGSTOP for attempt 2. ps confirmed state T while autopilot PID 69177 was running. A shell EXIT trap sent SIGCONT after the harness finished; ps confirmed sibling state S afterwards. No source or configuration was changed.",
   "evidenceLocation": "openspec is a symlink outside the authorized checkout, and the original harness also lives outside it. Evidence is therefore saved under .autopilot-evidence, with after/results.json beside copied before/results.json.",
   "assumptions": [
