@@ -6,11 +6,15 @@
  */
 
 import expect from '@kbn/expect';
+import { MAX_OBSERVABLES_PER_CASE, OBSERVABLE_TYPE_IPV4 } from '@kbn/cases-plugin/common/constants';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
 import { getPostCaseRequest } from '../../../../common/lib/mock';
 import {
+  addObservable,
   createCase,
   deleteCases,
+  getCase,
+  seedObservables,
   updateCase,
   deleteAllCaseItems,
   getAuthWithSuperUser,
@@ -88,6 +92,51 @@ export default ({ getService }: FtrProviderContext): void => {
       await es.indices.refresh({ index: '.cases' });
       const countResult = await es.count({ index: '.cases', q: `case.id:"${created.id}"` });
       expect(countResult.count).to.eql(1);
+    });
+
+    it('mirrors the case response preview from both stores but keeps the stored total', async () => {
+      const created = await createCase(supertestWithoutAuth, getPostCaseRequest(), 200, auth);
+      const caseId = created.id;
+      await waitForAnalyticsCase(es, caseId);
+      const typeKey = OBSERVABLE_TYPE_IPV4.key;
+      const standalone = Array.from({ length: MAX_OBSERVABLES_PER_CASE }, (_, i) => ({
+        id: `analytics-${i}`,
+        typeKey,
+        value: `10.0.1.${i}`,
+        createdAt: new Date(Date.UTC(2026, 0, 1) - i).toISOString(),
+      }));
+      const seedArgs = { es, caseId, owner: created.owner, space: 'space1' };
+      await seedObservables({ ...seedArgs, observables: standalone.slice(0, 1) });
+      await addObservable({
+        supertest: supertestWithoutAuth,
+        caseId,
+        auth,
+        params: { observable: { typeKey, value: '10.0.0.1', description: null } },
+      });
+      await waitForAnalyticsCaseUpdate(es, caseId, (doc) => doc.case.total_observables === 2);
+      // The API stored 2. Seeding more objects changes the preview but not that counter.
+      await seedObservables({ ...seedArgs, observables: standalone.slice(1) });
+
+      const response = await getCase({ supertest: supertestWithoutAuth, caseId, auth });
+      expect(response.total_observables).to.be(MAX_OBSERVABLES_PER_CASE + 1);
+      expect(response.observables).to.have.length(MAX_OBSERVABLES_PER_CASE);
+      const expectedPreview = { [typeKey]: response.observables.map(({ value }) => value) };
+      const title = 'case with a mixed observable preview';
+      await updateCase({
+        supertest: supertestWithoutAuth,
+        params: { cases: [{ id: caseId, version: response.version, title }] },
+        auth,
+      });
+      await waitForAnalyticsCaseUpdate(es, caseId, (doc) => doc.case.title === title);
+      const live = await getAnalyticsCase(es, caseId);
+      expect(live.case.observables).to.eql(expectedPreview);
+      expect(live.case.total_observables).to.be(2);
+
+      await resetV2(supertest);
+      await waitForAnalyticsCase(es, caseId);
+      const rebuilt = await getAnalyticsCase(es, caseId);
+      expect(rebuilt.case.observables).to.eql(expectedPreview);
+      expect(rebuilt.case.total_observables).to.be(2);
     });
 
     it('deleteCase → analytics doc removed', async () => {

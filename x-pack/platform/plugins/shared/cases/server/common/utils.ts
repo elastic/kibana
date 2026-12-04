@@ -46,7 +46,6 @@ import {
   CASE_VIEW_TAB_PATH,
   FILE_ATTACHMENT_TYPE,
   GENERAL_CASES_OWNER,
-  MAX_OBSERVABLES_PER_CASE,
   OWNER_INFO,
   PERSISTABLE_ATTACHMENT_TYPES,
   UNIFIED_TO_EXTERNAL_REFERENCE_TYPE_MAP,
@@ -79,6 +78,7 @@ import {
 } from '../../common/utils/attachments';
 import { toUnifiedAttributes } from '../services/attachments/operations/utils';
 import type { CaseWithFieldObservables, ObservablesPreview } from '../services/observables';
+import { mergeObservableValues } from '../services/observables/utils';
 import { AttachmentTransformedAttributesSchema } from './types/attachments_v1';
 import { decodeOrThrowZod } from './runtime_types';
 
@@ -209,11 +209,10 @@ export const mergeObservablesPreview = <T extends CaseWithFieldObservables>(
   preview: ObservablesPreview | undefined
 ): T & { total_observables: number } => {
   const { observables } = theCase;
-  const room = Math.max(0, MAX_OBSERVABLES_PER_CASE - observables.length);
 
   return {
     ...theCase,
-    observables: [...observables, ...(preview?.oldest ?? []).slice(0, room)],
+    observables: mergeObservableValues(observables, preview?.oldest ?? []),
     total_observables: observables.length + (preview?.count ?? 0),
   };
 };
