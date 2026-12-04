@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Responder } from '../contract/types';
+import type { ContractRequest, Responder } from '../contract/types';
+import { isRecord } from '../openapi/schema_walk';
 import { validateValue } from '../openapi/schema_violations';
 import type {
   ContractOperation,
@@ -155,9 +156,60 @@ const conformingExamples = (operation: ContractOperation, { schema, examples }: 
       }).length === 0
   );
 
+// A path parameter arrives as a string, so it is also tried as the number or boolean it spells.
+const echoCandidates = (value: unknown, fromPath: boolean): unknown[] => {
+  if (!fromPath || typeof value !== 'string') {
+    return [value];
+  }
+  const candidates: unknown[] = [value];
+  if (value.trim() !== '' && Number.isFinite(Number(value))) {
+    candidates.push(Number(value));
+  }
+  if (value === 'true' || value === 'false') {
+    candidates.push(value === 'true');
+  }
+  return candidates;
+};
+
+/**
+ * The sampled body with each top-level property it has that the request names, as a path
+ * parameter or a top-level body property, set to the request's value, where that still conforms.
+ */
+const echoRequest = (
+  body: unknown,
+  { pathParameters = {}, body: requestBody }: ContractRequest,
+  conformsToBody: (value: unknown) => boolean
+): unknown => {
+  if (!isRecord(body)) {
+    return body;
+  }
+  const values = new Map<string, { value: unknown; fromPath: boolean }>();
+  if (isRecord(requestBody)) {
+    Object.entries(requestBody).forEach(([name, value]) =>
+      values.set(name, { value, fromPath: false })
+    );
+  }
+  Object.entries(pathParameters).forEach(([name, value]) =>
+    values.set(name, { value, fromPath: true })
+  );
+  let echoed: Record<string, unknown> = body;
+  for (const [name, { value, fromPath }] of values) {
+    if (Object.hasOwn(echoed, name) && value !== undefined) {
+      const fitting = echoCandidates(value, fromPath)
+        .map((candidate) => ({ ...echoed, [name]: candidate }))
+        .find(conformsToBody);
+      echoed = fitting ?? echoed;
+    }
+  }
+  return echoed;
+};
+
 const createSampleResponder =
   (boundary: boolean): Responder =>
-  (operation, { headers: { accept } }) => {
+  (operation, request) => {
+    const {
+      headers: { accept },
+    } = request;
     const {
       responses,
       spec: { document },
@@ -202,13 +254,22 @@ const createSampleResponder =
     }
     headers['content-type'] = content.mediaType;
     const examples = boundary ? [] : conformingExamples(operation, content);
-    const body = examples.length > 0 ? examples[0] : sample(content.schema, boundary);
+    if (examples.length > 0) {
+      return { statusCode, headers, body: examples[0] };
+    }
+    const sampled = sample(content.schema, boundary);
+    const { schema } = content;
+    const body =
+      boundary || !schema
+        ? sampled
+        : echoRequest(sampled, request, (value) => conforms(schema, value));
     return { statusCode, headers, body };
   };
 
 /**
  * Answers with the operation's success response (see `selectResponse`): the media type's first
- * example that matches its schema, otherwise a deterministic sample of the schema.
+ * example that matches its schema, otherwise a deterministic sample of the schema whose
+ * top-level properties take the request's values of the same name (see `echoRequest`).
  */
 export const sampleResponse: Responder = createSampleResponder(false);
 

@@ -240,6 +240,103 @@ describe('sampleResponse', () => {
     expect(statusCalls.flatMap(({ responseViolations }) => responseViolations)).toEqual([]);
   });
 
+  describe('echoing the request', () => {
+    const issue = {
+      type: 'object',
+      required: ['id', 'title'],
+      properties: {
+        id: { type: 'integer' },
+        key: { type: 'string', pattern: '^[A-Z]+-\\d+$' },
+        title: { type: 'string', maxLength: 10 },
+        open: { type: 'boolean' },
+      },
+    };
+    const ok = (schema: unknown, example?: unknown) => ({
+      '200': {
+        description: 'ok',
+        content: {
+          'application/json': { schema, ...(example === undefined ? {} : { example }) },
+        },
+      },
+    });
+    const issues = {
+      ...spec,
+      paths: {
+        '/issues': {
+          post: {
+            requestBody: { content: { 'application/json': { schema: { type: 'object' } } } },
+            responses: ok(issue),
+          },
+        },
+        '/issues/{id}': {
+          get: {
+            parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+            responses: ok(issue),
+          },
+        },
+        '/keys/{key}': {
+          get: {
+            parameters: [{ name: 'key', in: 'path', required: true, schema: { type: 'string' } }],
+            responses: ok(issue),
+          },
+        },
+        '/examples/{id}': {
+          get: {
+            parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+            responses: ok(issue, { id: 1, title: 'From docs' }),
+          },
+        },
+      },
+    };
+    const json = async (
+      options: Partial<Parameters<typeof createEmulatorFetch>[0]>,
+      url: string,
+      init?: RequestInit
+    ) => (await createEmulatorFetch({ specs: [issues], ...options }).fetch(url, init)).json();
+
+    it('answers a path parameter and top-level body properties with their values', async () => {
+      expect(await json({}, 'https://api.example.com/issues/42')).toEqual(
+        expect.objectContaining({ id: 42 })
+      );
+      expect(
+        await json({}, 'https://api.example.com/issues', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ title: 'Login', open: true, unknown: 'x' }),
+        })
+      ).toEqual({ id: 0, title: 'Login', key: expect.any(String), open: true });
+    });
+
+    it('keeps the sample where the value does not fit the response schema', async () => {
+      expect(await json({}, 'https://api.example.com/issues/abc')).toEqual(
+        expect.objectContaining({ id: 0 })
+      );
+      expect(
+        await json({}, 'https://api.example.com/issues', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ title: 'Far too long a title', id: 'seven' }),
+        })
+      ).toEqual(expect.objectContaining({ id: 0, title: 'string' }));
+      expect(await json({}, 'https://api.example.com/keys/lowercase')).toEqual(
+        expect.not.objectContaining({ key: 'lowercase' })
+      );
+      expect(await json({}, 'https://api.example.com/keys/OPS-7')).toEqual(
+        expect.objectContaining({ key: 'OPS-7' })
+      );
+    });
+
+    it("serves the vendor's examples as they are, and boundary samples unechoed", async () => {
+      expect(await json({}, 'https://api.example.com/examples/42')).toEqual({
+        id: 1,
+        title: 'From docs',
+      });
+      expect(await json({ sampling: 'boundary' }, 'https://api.example.com/issues/42')).toEqual(
+        expect.not.objectContaining({ id: 42 })
+      );
+    });
+  });
+
   it("answers at the schema bounds with sampling: 'boundary', fixtures still winning", async () => {
     const { fetch: boundaryFetch, calls: boundaryCalls } = createEmulatorFetch({
       specs: [
