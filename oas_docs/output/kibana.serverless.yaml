@@ -51008,6 +51008,11 @@ paths:
         '404':
           content:
             application/json:
+              examples:
+                notFoundExample:
+                  description: No cloud connector has the given ID
+                  value:
+                    message: Error getting cloud connectors in Fleet, cloud connector cloud-connector-id-1 not found
               schema:
                 additionalProperties: false
                 type: object
