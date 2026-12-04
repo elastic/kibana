@@ -889,7 +889,7 @@ class AgentPolicyService {
 
     const agentPolicies = await pMap(
       bulkGetResponse.saved_objects,
-      async (agentPolicySO) => {
+      async (agentPolicySO, index) => {
         if (isSavedObjectErrorResult(agentPolicySO)) {
           if (options.ignoreMissing && agentPolicySO.error.statusCode === 404) {
             logger.debug(
@@ -915,8 +915,16 @@ class AgentPolicyService {
         if (options.withPackagePolicies) {
           logger.debug(`Retrieving package policies for agent policies [${agentPolicySO.id}]`);
 
+          // Load package policies from the same space(s) as the agent policy, otherwise a cross-space
+          // caller (`spaceId: '*'`) silently gets the package policies of the client's own space.
+          // https://github.com/elastic/kibana/issues/307864
+          const { namespaces: spaceIds } = objects[index];
           agentPolicy.package_policies =
-            (await packagePolicyService.findAllForAgentPolicy(soClient, agentPolicySO.id)) || [];
+            (await packagePolicyService.findAllForAgentPolicy(
+              soClient,
+              agentPolicySO.id,
+              spaceIds ? { spaceIds } : {}
+            )) || [];
         }
 
         return agentPolicy;
@@ -1872,7 +1880,7 @@ class AgentPolicyService {
       agentVersions?: string[];
       spaceId?: string;
     }
-  ) {
+  ): Promise<string[]> {
     return withActiveSpan(
       'deploy-policies',
       { attributes: { 'transaction.type': 'fleet' } },
@@ -1896,7 +1904,7 @@ class AgentPolicyService {
           if (options?.throwOnAnyError) {
             throw new Error(message);
           }
-          return;
+          return [];
         }
 
         for (const policyId of agentPolicyIds) {
@@ -2036,6 +2044,8 @@ class AgentPolicyService {
           fleetServerPolicy,
         ]);
 
+        const failedPolicyIds = new Set<string>();
+
         // Skip the bulk write if there is nothing to index — an empty bulk request
         // is rejected by Elasticsearch with a 400. Agentless handling below still runs.
         if (fleetServerPoliciesBulkBody.length > 0) {
@@ -2087,6 +2097,12 @@ class AgentPolicyService {
 
             if (options?.throwOnAnyError) {
               throw new Error(errorMessage);
+            }
+
+            for (const { policyId } of erroredDocuments) {
+              if (policyId) {
+                failedPolicyIds.add(policyId);
+              }
             }
           }
         }
@@ -2167,15 +2183,24 @@ class AgentPolicyService {
         );
         t.end();
 
+        // Policy ids written to `.fleet-policies`, so callers only reassign agents to policies that exist
+        const writtenPolicyIds = [
+          ...new Set(
+            fleetServerPolicies.map((fsp) => fsp.policy_id).filter((id) => !failedPolicyIds.has(id))
+          ),
+        ];
+
         if (appContextService.getExperimentalFeatures().enableVersionSpecificPolicies) {
-          const versionSpecificAgentPolicyIds = fleetServerPolicies
-            .map((fsp) => fsp.policy_id)
-            .filter((id) => hasVersionSuffix(id));
+          const versionSpecificAgentPolicyIds = writtenPolicyIds.filter((id) =>
+            hasVersionSuffix(id)
+          );
           await scheduleReassignAgentsToVersionSpecificPoliciesTask(
             appContextService.getTaskManagerStart()!,
             versionSpecificAgentPolicyIds
           );
         }
+
+        return writtenPolicyIds;
       }
     );
   }
