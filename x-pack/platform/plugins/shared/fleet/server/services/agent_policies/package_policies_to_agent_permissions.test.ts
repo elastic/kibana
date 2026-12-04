@@ -817,6 +817,65 @@ describe('storedPackagePoliciesToAgentPermissions()', () => {
       });
     });
 
+    describe('stored type differs from the permission type', () => {
+      let mockLogger: ReturnType<typeof loggingSystemMock.createLogger>;
+      beforeEach(() => {
+        mockLogger = loggingSystemMock.createLogger();
+        jest.spyOn(appContextService, 'getLogger').mockReturnValue(mockLogger);
+      });
+      afterEach(() => {
+        jest.mocked(appContextService.getLogger).mockReset();
+      });
+
+      it('logs a warning when the stored type differs from the manifest type', async () => {
+        await storedPackagePoliciesToAgentPermissions(
+          packageInfoCache,
+          'test',
+          buildPolicy({ type: 'metrics', dataset: 'some-logs' })
+        );
+        expect(mockLogger.warn).toHaveBeenCalledWith(
+          expect.stringContaining(
+            'has data_stream.type "metrics", but its agent output permissions are built for "logs"'
+          )
+        );
+      });
+
+      it('does not log a warning when the stored type matches', async () => {
+        await storedPackagePoliciesToAgentPermissions(
+          packageInfoCache,
+          'test',
+          buildPolicy({ type: 'logs', dataset: 'some-logs' })
+        );
+        expect(mockLogger.warn).not.toHaveBeenCalled();
+      });
+
+      it('does not log a warning when a declared type var differs from the stored type', async () => {
+        // The stored type is only synced from the var on create, so it can be stale after an
+        // update; the agent config and the permissions both follow the declared var.
+        await storedPackagePoliciesToAgentPermissions(packageInfoCache, 'test', [
+          {
+            ...buildPolicy({ type: 'metrics', dataset: 'sql_input.mysql' })[0],
+            package: { name: 'sql_input', version: '1.0.0', title: 'SQL Input' },
+            inputs: [
+              {
+                type: 'sql/metrics',
+                enabled: true,
+                streams: [
+                  {
+                    id: 'stream-1',
+                    enabled: true,
+                    data_stream: { type: 'metrics', dataset: 'sql_input.mysql' },
+                    vars: { [DATA_STREAM_TYPE_VAR_NAME]: { value: 'logs' } },
+                  },
+                ],
+              },
+            ],
+          } as PackagePolicy,
+        ]);
+        expect(mockLogger.warn).not.toHaveBeenCalled();
+      });
+    });
+
     it.each(['*', 'foo*', 'fo?', '.hidden', '/regex/'])(
       'skips a stream whose stored dataset is %s',
       async (dataset) => {

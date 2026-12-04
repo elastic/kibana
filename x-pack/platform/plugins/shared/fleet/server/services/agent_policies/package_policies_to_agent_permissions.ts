@@ -350,6 +350,18 @@ export function storedPackagePoliciesToAgentPermissions(
                     return;
                   }
 
+                  // The agent config writes to the declared type var, or else the stored type.
+                  // Flag a type there that differs from the one the output permissions are
+                  // built for.
+                  const agentConfigType = typeVar || stream.data_stream.type;
+                  if (agentConfigType && agentConfigType !== resolvedType) {
+                    appContextService
+                      .getLogger()
+                      ?.warn(
+                        `Stream "${stream.id}" in package policy "${packagePolicy.id}" has data_stream.type "${agentConfigType}", but its agent output permissions are built for "${resolvedType}" from package "${pkg.name}"`
+                      );
+                  }
+
                   const manifestEs = registryDs?.elasticsearch;
                   // Dynamic dataset/namespace flags come from the manifest data stream on
                   // every path, OTel included. Policies compiled by Fleet copy these flags
