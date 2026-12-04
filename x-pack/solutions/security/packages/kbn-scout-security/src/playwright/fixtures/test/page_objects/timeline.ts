@@ -37,6 +37,8 @@ export class TimelinePage {
   readonly superTimelineBadge: Locator;
   readonly viewSuperTimelineAction: Locator;
   readonly addToFavoritesButton: Locator;
+  /** Data providers area of the query tab (e.g. filled by an "Investigate in Timeline" action). */
+  readonly dataProviders: Locator;
 
   constructor(private readonly page: ScoutPage) {
     this.panel = this.page.testSubj.locator('timeline-modal-header-panel');
@@ -61,6 +63,7 @@ export class TimelinePage {
     // Same node as queryInput (`timelineQueryInput` on QueryStringInput).
     this.kqlTextarea = this.queryInput;
     this.searchContainer = this.page.testSubj.locator('timeline-search-or-filter-search-container');
+    this.dataProviders = this.page.testSubj.locator('dataProviders');
     this.saveButtonTooltipAnchor = this.page.locator(
       'span:has([data-test-subj="timeline-modal-save-timeline"])'
     );

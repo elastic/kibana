@@ -6,6 +6,7 @@
  */
 
 import type { ScoutPage, Locator } from '@kbn/scout';
+import { euiSelectors } from '@kbn/scout';
 
 /**
  * Page object for the flyout_v2 host entity flyout, opened via `services.overlays.openSystemFlyout`
@@ -27,15 +28,37 @@ export class HostFlyout {
   public readonly alertsInsightsToolTable: Locator;
   /** "Copy link to Entity Analytics" button in the header actions. */
   public readonly copyLinkButton: Locator;
+  /** EUI "Back" button, shown when the host flyout replaced another flyout of its group. */
+  public readonly backButton: Locator;
+  /** "Observed attributes" accordion (data from the default Security data view). */
+  public readonly observedData: Locator;
+  /** Number of alerts in the alerts insight. */
+  public readonly alertsInsightCount: Locator;
+  /** Footer "Take action" button. */
+  public readonly takeActionButton: Locator;
+  /** "Investigate in Timeline" item of the Take action menu. */
+  public readonly investigateInTimelineItem: Locator;
+
   constructor(page: ScoutPage) {
     this.header = page.testSubj.locator('host-panel-header');
     this.title = this.header.locator('[data-test-subj="flyoutTitleText"]');
+    this.observedData = page.testSubj.locator('observedEntity-accordion');
+    this.alertsInsightCount = page.testSubj.locator('securitySolutionFlyoutInsightsAlertsCount');
+    this.takeActionButton = page.testSubj
+      .locator('take-action-button')
+      .getByRole('button', { name: 'Take action' });
+    this.investigateInTimelineItem = page.testSubj.locator(
+      'investigate-in-timeline-take-action-button'
+    );
     this.alertsInsightLink = page.testSubj.locator('securitySolutionFlyoutInsightsAlertsTitleLink');
     this.alertsInsightsTool = page.testSubj.locator('alertsInsightsTool');
     this.alertsInsightsToolTable = page.testSubj.locator(
       'securitySolutionFlyoutAlertsFindingsTable'
     );
     this.copyLinkButton = page.testSubj.locator('entity-analytics-flyout-copy-link');
+    this.backButton = page
+      .locator(euiSelectors.flyout.ROOT_SELECTOR, { has: this.header })
+      .locator(page.testSubj.locator('euiFlyoutMenuBackButton'));
   }
 
   /** Wait for the host flyout to be visible and its header rendered. */
@@ -55,5 +78,11 @@ export class HostFlyout {
       .getByRole('row')
       .filter({ hasText: ruleName })
       .getByTestId('securitySolutionFlyoutAlertsFindingsTableExpandButton');
+  }
+
+  /** Open the footer Take action menu and pick "Investigate in Timeline". */
+  async investigateInTimeline() {
+    await this.takeActionButton.click();
+    await this.investigateInTimelineItem.click();
   }
 }

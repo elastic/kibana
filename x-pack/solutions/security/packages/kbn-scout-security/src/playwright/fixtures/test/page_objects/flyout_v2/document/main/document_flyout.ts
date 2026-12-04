@@ -16,6 +16,10 @@ import { AlertsTablePage } from '../../../alerts_table';
 export class DocumentFlyout {
   /** Header title text for alerts and events. */
   public readonly title: Locator;
+  /** Header "Share alert" button, which copies the alert details redirect link. */
+  public readonly shareButton: Locator;
+  /** Header pager, shown when the flyout was opened from a table with more than one document. */
+  public readonly pagination: Locator;
   /** Workflow status badge (open / acknowledged / closed). */
   public readonly statusBadge: Locator;
   /** Assignees content. */
@@ -121,6 +125,7 @@ export class DocumentFlyout {
   constructor(page: ScoutPage) {
     this.page = page;
     this.title = page.testSubj.locator('securitySolutionFlyoutAlertTitleText');
+    this.shareButton = page.testSubj.locator('securitySolutionFlyoutHeaderShareButton');
     this.statusBadge = page.testSubj.locator('rule-status-badge');
     this.assignees = page.testSubj.locator('securitySolutionFlyoutHeaderAssignees');
     this.assigneesAddButton = page.testSubj.locator(
@@ -153,6 +158,7 @@ export class DocumentFlyout {
 
     const flyoutRoot = page.locator(euiSelectors.flyout.ROOT_SELECTOR, { has: this.title });
     this.severity = flyoutRoot.locator(page.testSubj.locator('severity'));
+    this.pagination = page.testSubj.locator('securitySolutionFlyoutV2DocumentPagination');
     this.riskScoreValue = page.testSubj.locator('securitySolutionFlyoutHeaderRiskScoreValue');
     this.notesAddButton = page.testSubj.locator('securitySolutionFlyoutHeaderNotesAddNoteButton');
     this.notesCount = page.testSubj.locator('securitySolutionFlyoutHeaderNotesCount');
@@ -387,5 +393,10 @@ export class DocumentFlyout {
   /** Return the avatar locator for the given username, scoped to the flyout header assignees area. */
   getAssigneeAvatar(username: string): Locator {
     return this.assignees.locator(`[data-test-subj="securitySolutionUsersAvatar-${username}"]`);
+  }
+
+  /** A button of the header pager (EuiPagination's first / previous / next / last buttons). */
+  paginationButton(button: 'first' | 'previous' | 'next' | 'last'): Locator {
+    return this.pagination.getByTestId(`pagination-button-${button}`);
   }
 }

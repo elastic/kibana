@@ -15,6 +15,7 @@ import {
   getFlyoutV2Kinds,
   type AlertDocument,
 } from '../../../../fixtures/alerts';
+import { captureCopiedText } from '../../../../fixtures/clipboard';
 
 const ALERTS_PAGE_SCOPE_ID = 'alerts-page';
 // Entry links load the whole alerts page, then fetch the document before the flyout opens.
@@ -77,6 +78,25 @@ spaceTest.describe(
 
         // The redirect filters the table down to the linked alert.
         await pageObjects.alertsTablePage.waitForRuleAlert(ruleName);
+      }
+    );
+
+    spaceTest(
+      'the header share button copies the redirect link, which reopens the same alert',
+      async ({ page, pageObjects }) => {
+        const { documentFlyout } = pageObjects;
+        await documentFlyout.openForRule(ruleName);
+
+        const link = await captureCopiedText(page, () => documentFlyout.shareButton.click());
+        expect(new URL(link).pathname).toMatch(
+          new RegExp(`/app/security/alerts/redirect/${alert.id}$`)
+        );
+
+        await page.goto(link);
+        await expect(documentFlyout.title).toContainText(ruleName, {
+          timeout: FLYOUT_OPEN_TIMEOUT_MS,
+        });
+        expect(getFlyoutV2Kinds(page.url())).toStrictEqual(['document']);
       }
     );
 

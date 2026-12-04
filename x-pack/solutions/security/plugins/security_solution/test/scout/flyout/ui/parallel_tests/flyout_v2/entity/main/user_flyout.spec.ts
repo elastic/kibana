@@ -16,6 +16,15 @@
 
 import { spaceTest, tags, CUSTOM_QUERY_RULE, USER_NAME } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
+import {
+  OBSERVED_HOST_OS_NAME,
+  OBSERVED_USER_DOMAIN,
+  deleteObservedEvent,
+  indexObservedEntityEvent,
+} from '../../../../fixtures/observed_events';
+
+const OBSERVED_USER_HOST_NAME = 'scout-user-observed-host';
+const TIMELINE_OPEN_TIMEOUT_MS = 15_000;
 
 spaceTest.describe(
   'User entity flyout v2',
@@ -23,7 +32,7 @@ spaceTest.describe(
   () => {
     let ruleName: string;
 
-    spaceTest.beforeEach(async ({ browserAuth, apiServices, scoutSpace }, testInfo) => {
+    spaceTest.beforeEach(async ({ browserAuth, apiServices, esClient, scoutSpace }, testInfo) => {
       // Rule execution can be slow under parallel load.
       testInfo.setTimeout(testInfo.timeout + 90_000);
 
@@ -39,10 +48,16 @@ spaceTest.describe(
       });
       await apiServices.detectionAlerts.waitForAlerts(ruleName, 1, 60_000);
 
+      await indexObservedEntityEvent(esClient, scoutSpace.id, {
+        hostName: OBSERVED_USER_HOST_NAME,
+        userName: USER_NAME,
+      });
+
       await browserAuth.loginAsPlatformEngineer();
     });
 
-    spaceTest.afterEach(async ({ apiServices, scoutSpace }) => {
+    spaceTest.afterEach(async ({ apiServices, esClient, scoutSpace }) => {
+      await deleteObservedEvent(esClient, scoutSpace.id);
       await apiServices.detectionRule.deleteAll();
       await apiServices.detectionAlerts.deleteAll();
       await apiServices.user.cleanupUserFixture(scoutSpace.id);
@@ -61,5 +76,35 @@ spaceTest.describe(
 
       await expect(userFlyout.title).toContainText(USER_NAME);
     });
+
+    spaceTest(
+      'without an entity store record, shows the observed attributes and the alerts count',
+      async ({ pageObjects }) => {
+        const { alertsTablePage, userFlyout } = pageObjects;
+        await alertsTablePage.navigate();
+        await alertsTablePage.waitForRuleAlert(ruleName);
+        await alertsTablePage.clickUserNameCell(USER_NAME);
+        await userFlyout.waitForUserFlyout();
+
+        await expect(userFlyout.observedData).toContainText(OBSERVED_USER_DOMAIN);
+        await expect(userFlyout.observedData).toContainText(OBSERVED_HOST_OS_NAME);
+        await expect(userFlyout.alertsInsightCount).toHaveText('1');
+      }
+    );
+
+    spaceTest(
+      'Investigate in Timeline opens Timeline with a user.name query',
+      async ({ pageObjects }) => {
+        const { alertsTablePage, userFlyout, timelinePage } = pageObjects;
+        await alertsTablePage.navigate();
+        await alertsTablePage.waitForRuleAlert(ruleName);
+        await alertsTablePage.clickUserNameCell(USER_NAME);
+        await userFlyout.waitForUserFlyout();
+
+        await userFlyout.investigateInTimeline();
+        await expect(timelinePage.panel).toBeVisible({ timeout: TIMELINE_OPEN_TIMEOUT_MS });
+        await expect(timelinePage.queryInput).toHaveValue(`user.name: "${USER_NAME}"`);
+      }
+    );
   }
 );

@@ -22,6 +22,14 @@ export class IocFlyout {
   public readonly indicatorName: Locator;
   /** The whole IOC flyout (header blocks, tabs, footer). */
   public readonly root: Locator;
+  /** Footer "Take action" button. */
+  public readonly takeActionButton: Locator;
+  /** "Investigate in Timeline" item of the Take action menu. */
+  public readonly investigateInTimelineItem: Locator;
+  /** "Add to existing case" item of the Take action menu. */
+  public readonly addToCaseItem: Locator;
+  /** Toast shown once the indicator is attached to a case. */
+  public readonly caseAttachedToast: Locator;
 
   private readonly page: ScoutPage;
 
@@ -30,6 +38,12 @@ export class IocFlyout {
     this.title = page.testSubj.locator('securitySolutionFlyoutIOCDetailsTitleText');
     this.indicatorName = page.testSubj.locator('tiFlyoutOverviewTitle');
     this.root = page.locator(euiSelectors.flyout.ROOT_SELECTOR, { has: this.title });
+    this.takeActionButton = page.testSubj.locator('tiIndicatorFlyoutTakeActionButton');
+    this.investigateInTimelineItem = page.testSubj.locator(
+      'tiIndicatorFlyoutInvestigateInTimelineContextMenu'
+    );
+    this.addToCaseItem = page.testSubj.locator('tiIndicatorFlyoutAddToCaseContextMenu');
+    this.caseAttachedToast = page.testSubj.locator('cases-toast-success-attach');
   }
 
   /** "View details" button of the indicators table row that contains the given text. */
@@ -47,5 +61,27 @@ export class IocFlyout {
     await this.page.testSubj
       .locator('tiIndicatorsTable')
       .waitFor({ state: 'visible', timeout: INDICATORS_PAGE_TIMEOUT_MS });
+  }
+
+  /** Take action → Investigate in Timeline. */
+  async investigateInTimeline() {
+    await this.takeActionButton.click();
+    await this.investigateInTimelineItem.click();
+  }
+
+  /** Take action → Add to existing case → create a new case from the case selector. */
+  async addToNewCase(title: string) {
+    await this.takeActionButton.click();
+    await this.addToCaseItem.click();
+    await this.page.testSubj
+      .locator('all-cases-modal')
+      .locator('[data-test-subj="cases-table-add-case-filter-bar"]')
+      .click();
+    const createCaseFlyout = this.page.testSubj.locator('create-case-flyout');
+    await createCaseFlyout.locator('[data-test-subj="caseTitle"] input').fill(title);
+    await createCaseFlyout
+      .locator('[data-test-subj="caseDescription"] textarea')
+      .fill('Created by the Scout IOC flyout specs.');
+    await createCaseFlyout.locator('[data-test-subj="create-case-submit"]').click();
   }
 }
