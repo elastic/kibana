@@ -6,16 +6,20 @@
  */
 
 import type { KibanaRequest } from '@kbn/core/server';
+import type { InvestigationNotificationDestination } from '../../../common';
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 import {
   getInvestigationQuotaReachedMessage,
   getNightshiftSettingsUrl,
+  getInvestigationNotCreatedMessage,
+  getNotStartedNoticeTargets,
   getQuotaNoticeId,
-  notifyInvestigationLimitReached,
+  getWorkflowExecutionUrl,
+  notifyInvestigationNotStarted,
   type LimitNoticeReason,
-  type LimitNoticeTarget,
-} from './notify_investigation_quota_reached';
+  type NotStartedNoticeTarget,
+} from './notify_investigation_not_started';
 
 const settingsLocator = {
   getRedirectUrl: jest.fn().mockReturnValue('/app/r?l=NIGHTSHIFT_SETTINGS_LOCATOR'),
@@ -33,11 +37,11 @@ const marker = (id: string, date: string) =>
     attributes: { automationId: id, date, used: 1 },
   }) as never;
 
-describe('notifyInvestigationLimitReached', () => {
+describe('notifyInvestigationNotStarted', () => {
   const request = {} as KibanaRequest;
   const signal = new AbortController().signal;
   const logger = { warn: jest.fn() };
-  const threadTarget = (channel: string): LimitNoticeTarget => ({
+  const threadTarget = (channel: string): NotStartedNoticeTarget => ({
     connectorId: 'elastic-apps-slack',
     channel,
     threadTs: '1700000000.000100',
@@ -50,14 +54,14 @@ describe('notifyInvestigationLimitReached', () => {
     const getActions = jest.fn().mockReturnValue({
       getActionsClientWithRequestInSpace: jest.fn().mockResolvedValue({ execute }),
     });
-    const notify = (targets: LimitNoticeTarget[], reason: LimitNoticeReason) =>
-      notifyInvestigationLimitReached({
+    const notify = (targets: NotStartedNoticeTarget[], reason: LimitNoticeReason) =>
+      notifyInvestigationNotStarted({
         getSoClient: () => soClient,
         getActions,
         request,
         spaceId: 'default',
         targets,
-        reason,
+        notice: { type: 'limit_reached', reason },
         settingsLocator,
         kibanaUrl,
         signal: runSignal,
@@ -231,7 +235,7 @@ describe('notifyInvestigationLimitReached', () => {
     const { getActions } = setup();
 
     await expect(
-      notifyInvestigationLimitReached({
+      notifyInvestigationNotStarted({
         getSoClient: () => {
           throw new Error('savedObjects is not available');
         },
@@ -239,7 +243,7 @@ describe('notifyInvestigationLimitReached', () => {
         request,
         spaceId: 'default',
         targets: [threadTarget('C1')],
-        reason: { type: 'quota', deniedBy: 'automatic' },
+        notice: { type: 'limit_reached', reason: { type: 'quota', deniedBy: 'automatic' } },
         settingsLocator,
         kibanaUrl,
         signal,
@@ -281,5 +285,147 @@ describe('getNightshiftSettingsUrl', () => {
     expect(getInvestigationQuotaReachedMessage({ deniedBy: 'manual', limit: 1 })).toBe(
       "Elastic nightshift has reached today's limit of 1 manual investigation. New investigations resume at 00:00 UTC, or an admin can raise the limit in settings."
     );
+  });
+});
+
+describe('not-created notices', () => {
+  const request = {} as KibanaRequest;
+  const signal = new AbortController().signal;
+  const logger = { warn: jest.fn() };
+  const workflowExecutionUrl =
+    'https://kibana.example.com/app/workflows/wf-1?executionId=exec-1&tab=executions';
+
+  const setup = (abortSignal: AbortSignal = signal) => {
+    const soClient = savedObjectsClientMock.create();
+    const execute = jest.fn().mockResolvedValue({ status: 'ok' });
+    const getActions = jest.fn().mockReturnValue({
+      getActionsClientWithRequestInSpace: jest.fn().mockResolvedValue({ execute }),
+    });
+    const notify = () =>
+      notifyInvestigationNotStarted({
+        getSoClient: () => soClient,
+        getActions,
+        request,
+        spaceId: 'default',
+        targets: [
+          { connectorId: 'slack-1', channel: 'C1' },
+          { connectorId: 'slack-1', channel: 'C2' },
+        ],
+        notice: {
+          type: 'not_created',
+          executionId: 'exec-1',
+          reason: 'Model unavailable',
+          workflowExecutionUrl,
+        },
+        signal: abortSignal,
+        logger,
+      });
+    return { soClient, execute, notify };
+  };
+
+  it('keeps thread-mode destinations only when asked to', () => {
+    const notificationDestinations: InvestigationNotificationDestination[] = [
+      { type: 'slack', connector_id: 'slack-1', params: { channel: 'C1' } },
+      { type: 'slack', connector_id: 'slack-1', params: { channel: 'C2', thread_ts: '17.1' } },
+    ];
+    expect(getNotStartedNoticeTargets({ notificationDestinations })).toEqual([
+      { connectorId: 'slack-1', channel: 'C1' },
+    ]);
+    expect(getNotStartedNoticeTargets({ notificationDestinations, includeThreads: true })).toEqual([
+      { connectorId: 'slack-1', channel: 'C1' },
+      { connectorId: 'slack-1', channel: 'C2', threadTs: '17.1' },
+    ]);
+  });
+
+  it('does not claim the execution once the run is cancelled', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const { soClient, execute, notify } = setup(controller.signal);
+    await notify();
+    expect(soClient.create).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('claims one marker per execution and posts to every channel', async () => {
+    const { soClient, execute, notify } = setup();
+    await notify();
+    expect(soClient.create).toHaveBeenCalledTimes(1);
+    expect(soClient.create).toHaveBeenCalledWith(
+      'nightshift-automation-budget',
+      expect.objectContaining({ automationId: 'investigation-not-created-notice:exec-1' }),
+      { id: 'investigation-not-created-notice:exec-1', overwrite: false }
+    );
+    expect(execute.mock.calls.map(([{ params }]) => params.subActionParams.channel)).toEqual([
+      'C1',
+      'C2',
+    ]);
+  });
+
+  it('posts nothing when another handler claimed the execution', async () => {
+    const { soClient, execute, notify } = setup();
+    soClient.create.mockRejectedValue(
+      SavedObjectsErrorHelpers.createConflictError('nightshift-automation-budget', 'exec-1')
+    );
+    await notify();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('describes the failure with a link to the execution', () => {
+    expect(
+      getInvestigationNotCreatedMessage({
+        reason: 'Model\n unavailable <@U1>',
+        workflowExecutionUrl,
+      })
+    ).toBe(
+      'Elastic nightshift could not start an investigation: Model unavailable &lt;@U1&gt;. <https://kibana.example.com/app/workflows/wf-1?executionId=exec-1&amp;tab=executions|View the failed workflow execution>'
+    );
+  });
+
+  it("shows only the message of a failed HTTP step's JSON response body", () => {
+    const body = JSON.stringify({
+      statusCode: 500,
+      error: 'Internal Server Error',
+      message: 'conversation store unavailable',
+      attributes: { data: {} },
+    });
+    expect(getInvestigationNotCreatedMessage({ reason: `HTTP 500: ${body}` })).toMatch(
+      /^Elastic nightshift could not start an investigation: conversation store unavailable\. /
+    );
+    expect(getInvestigationNotCreatedMessage({ reason: 'HTTP 502: {"statusCode":502' })).toMatch(
+      /^Elastic nightshift could not start an investigation: HTTP 502: \{/
+    );
+    expect(getInvestigationNotCreatedMessage({ reason: 'HTTP 503: {"statusCode":503}' })).toMatch(
+      /^Elastic nightshift could not start an investigation: Request failed with status 503\. /
+    );
+  });
+
+  it('bounds the reason and works without a link', () => {
+    const message = getInvestigationNotCreatedMessage({ reason: 'x'.repeat(5000) });
+    expect(message.length).toBeLessThan(700);
+    expect(message).toMatch(/The workflow execution history has the details\.$/);
+  });
+
+  it('builds space-aware workflow execution URLs', () => {
+    expect(
+      getWorkflowExecutionUrl({
+        workflowId: 'wf-1',
+        executionId: 'exec-1',
+        spaceId: 'default',
+        kibanaUrl: 'https://kibana.example.com',
+      })
+    ).toBe(workflowExecutionUrl);
+    expect(
+      getWorkflowExecutionUrl({
+        workflowId: 'wf-1',
+        executionId: 'exec-1',
+        spaceId: 'ops',
+        kibanaUrl: 'https://kibana.example.com/base/',
+      })
+    ).toBe(
+      'https://kibana.example.com/base/s/ops/app/workflows/wf-1?executionId=exec-1&tab=executions'
+    );
+    expect(
+      getWorkflowExecutionUrl({ workflowId: 'wf-1', executionId: 'exec-1', spaceId: 'default' })
+    ).toBeUndefined();
   });
 });
