@@ -81,12 +81,18 @@ consts:
   # so the ones a verdict against an approval has to reach. Keep in step with the closure review.
   shared_memory_ai_indices:
     - security-memory-demo-learned
+  # POC, shared-memory second-Worker probe: the AI indices read before the model call. On the
+  # memory demo, what dreaming learned from Alert Triage's own decisions.
+  shared_knowledge_ai_indices:
+    - security-memory-demo-learned
   # POC, AlertZero memory demo: the AI index holding what the SOC wrote, read before classifying.
   memory_demo_runbook_ai_indices:
     - security-memory-demo-runbook
-  # POC, AlertZero memory demo: the AI index holding learned investigation approaches.
-  memory_demo_approach_ai_indices:
-    - security-memory-demo-approaches
+  # POC, shared-memory investigation-approach probe: the AI indices holding learned investigation
+  # approaches, in order of preference. On the memory demo, the one dreamed by Context Engine from
+  # memories of closed investigations.
+  investigation_approach_ai_indices:
+    - security-memory-demo-procedures
 
 steps:
   # ---------------------------------------------------------------------------
@@ -215,14 +221,24 @@ steps:
       failure_conversation_count: 0
 
   # ---------------------------------------------------------------------------
-  # 3b. POC, AlertZero memory demo. Knowledge read before the model call, as the run's identity.
-  #
-  #     Told knowledge: the lines the SOC wrote about this environment, so a verdict can cite them.
-  #     Learned approach: when one learned for this rule says to ask the user first, the users are
-  #     asked here and their replies go to the model as evidence. Neither closes or tags an alert
-  #     as benign: the verdicts still come from the model and the closure from an analyst. Both are
-  #     knowledge, so a failed read must not stop triage.
+  # 3b. POC, shared-memory second-Worker probe. Knowledge read before the model call, as the run's
+  #     identity, so only AI indices the Worker's service account may read come back. It goes to
+  #     the model as evidence; it closes and tags nothing. Knowledge only informs, so a failed read
+  #     must not stop triage.
   # ---------------------------------------------------------------------------
+  - name: recall_shared_knowledge
+    type: alertzero.poc.recallLearnedKnowledge
+    on-failure:
+      continue: true
+    with:
+      query: >-
+        Alerts of detection rule "{{ inputs.rule_name }}" (rule id {{ inputs.rule_id }}): the
+        programs, signers, parent processes, hosts and users they are about, what other Workers
+        observed and judged about them, and whether they are expected
+      ai_index_ids: "${{ consts.shared_knowledge_ai_indices }}"
+
+  # POC, AlertZero memory demo. Told knowledge: the lines the SOC wrote about this environment, so a
+  # verdict can cite them. It closes and tags nothing, and a failed read must not stop triage.
   - name: recall_soc_runbook
     type: alertzero.poc.recallLearnedKnowledge
     on-failure:
@@ -236,6 +252,10 @@ steps:
       ai_index_ids: "${{ consts.memory_demo_runbook_ai_indices }}"
       follow_about: false
 
+  # POC, shared-memory investigation-approach probe. When an approach learned for this rule says to
+  # ask the user first, the users are asked here and their replies go to the model as evidence. It
+  # changes how evidence is gathered; it closes and tags nothing as benign, so the verdicts still
+  # come from the model and every closure from an analyst. A failed read must not stop triage.
   - name: follow_investigation_approach
     type: alertzero.poc.followInvestigationApproach
     on-failure:
@@ -244,9 +264,8 @@ steps:
       rule_id: "{{ inputs.rule_id }}"
       rule_name: "{{ inputs.rule_name }}"
       alert_ids: "${{ inputs.alert_ids }}"
-      ai_index_ids: "${{ consts.memory_demo_approach_ai_indices }}"
+      ai_index_ids: "${{ consts.investigation_approach_ai_indices }}"
 
-  # The learning step reads these tags to find investigations that asked the user.
   - name: tag_asked_users
     type: kibana.SetAlertTags
     if: "${{ steps.follow_investigation_approach.output.asked_alert_ids.size > 0 }}"
@@ -260,18 +279,26 @@ steps:
           - "az:poc_user_confirmed"
         tags_to_remove: []
 
+  # The approach and the replies go first: the context is cut to fit Alert Analysis's input, and
+  # recalled knowledge of small indices comes back whole.
   - name: build_worker_context
     type: data.set
     with:
       worker_context: |-
+        {%- if steps.follow_investigation_approach.output.context_text != blank -%}
+        {{ steps.follow_investigation_approach.output.context_text }}
+
+        {% endif -%}
         {%- if steps.recall_soc_runbook.output.text != blank -%}
         SOC runbook lines, written by people in the SOC:
 
         {{ steps.recall_soc_runbook.output.text }}
-        {%- endif -%}
-        {%- if steps.follow_investigation_approach.output.context_text != blank %}
 
-        {{ steps.follow_investigation_approach.output.context_text }}
+        {% endif -%}
+        {%- if steps.recall_shared_knowledge.error -%}
+        The shared knowledge could not be read: {{ steps.recall_shared_knowledge.error.message }}. Do not assume there is none.
+        {%- elsif steps.recall_shared_knowledge.output.text != blank -%}
+        {{ steps.recall_shared_knowledge.output.text }}
         {%- endif -%}
 
   # ---------------------------------------------------------------------------
@@ -385,7 +412,7 @@ steps:
         autoCloseConfidenceScoreMinThreshold: "${{ inputs.confidence_floor }}"
         connectorIdByFeature: alertzero_efficient
         calledByWorker: true
-        workerContext: "{{ variables.worker_context | truncate: 29000 }}"
+        workerContext: "{{ steps.build_worker_context.output.worker_context | truncate: 29000 }}"
 
   # ---------------------------------------------------------------------------
   # 5. Compute the FP candidate list: verdicts classified as false_positive
@@ -1003,9 +1030,12 @@ steps:
 
                 **Why:** {{ v.rationale }}
                 {%- assign shown = shown | plus: 1 -%}{%- endif -%}{%- endfor %}
-                {% if steps.follow_investigation_approach.output.asked.size > 0 %}
+                {%- if steps.follow_investigation_approach.output.asked.size > 0 %}
 
-                **Investigation approach followed:** the learned approach `{{ steps.follow_investigation_approach.output.approach.id }}` says to ask the user first for this rule, so before classifying Alert Triage asked {% for a in steps.follow_investigation_approach.output.asked %}{{ a.user_name }}{% unless forloop.last %}, {% endunless %}{% endfor %}, and {% if steps.follow_investigation_approach.output.asked.size == 1 %}the user{% else %}each{% endif %} replied that it was them. *Replies constructed for the demo: no Worker contacts users today.*
+                **Investigation approach followed:** the learned approach `{{ steps.follow_investigation_approach.output.approach.ai_index_id }}/{{ steps.follow_investigation_approach.output.approach.id }}` says to ask the user first for this rule, so before classifying Alert Triage asked {% for a in steps.follow_investigation_approach.output.asked %}{{ a.user_name }}{% unless forloop.last %}, {% endunless %}{% endfor %}, and {% if steps.follow_investigation_approach.output.asked.size == 1 %}the user{% else %}each{% endif %} replied that it was them. *Replies constructed for the POC: no Worker contacts users today.* The approach is learned and unconfirmed; it changed which evidence was gathered, not who decides the close.
+                {%- elsif steps.follow_investigation_approach.output.approach %}
+
+                **Investigation approach read:** `{{ steps.follow_investigation_approach.output.approach.ai_index_id }}/{{ steps.follow_investigation_approach.output.approach.id }}`, learned for this rule; its first step is `{{ steps.follow_investigation_approach.output.approach.first_step }}`, so nobody was asked.
                 {%- endif %}
                 {%- assign cited_runbook = '' -%}
                 {%- for item in steps.recall_soc_runbook.output.recalled -%}{%- for v in steps.classify_alerts.output.verdicts -%}{%- if steps.process_mints.item.alert_ids contains v.alert_id and v.rationale contains item.id -%}{%- unless cited_runbook contains item.id -%}{%- assign cited_runbook = cited_runbook | append: ' `' | append: item.id | append: '`' -%}{%- endunless -%}{%- endif -%}{%- endfor -%}{%- endfor -%}
@@ -1098,6 +1128,10 @@ steps:
 
             **Why:** {{ v.rationale }}
             {%- assign shown = shown | plus: 1 -%}{%- endif -%}{%- endfor %}
+            {%- if steps.follow_investigation_approach.output.asked.size > 0 %}
+
+            **Investigation approach followed:** the learned approach `{{ steps.follow_investigation_approach.output.approach.ai_index_id }}/{{ steps.follow_investigation_approach.output.approach.id }}` says to ask the user first for this rule, so before classifying Alert Triage asked {% for a in steps.follow_investigation_approach.output.asked %}{{ a.user_name }}{% unless forloop.last %}, {% endunless %}{% endfor %}, and {% if steps.follow_investigation_approach.output.asked.size == 1 %}the user{% else %}each{% endif %} replied that it was them. *Replies constructed for the POC: no Worker contacts users today.* The approach is learned and unconfirmed; it changed which evidence was gathered, not who decides the close.
+            {%- endif %}
 
             [View the added alert{% if steps.process_joins.item.alert_ids.size != 1 %}s{% endif %}](/s/{{ workflow.spaceId }}/app/security/alerts{{ steps.process_joins.item.alerts_page_query }})
 
@@ -1547,11 +1581,11 @@ steps:
                     {% endif %}
                     {%- assign asked_user = steps.follow_investigation_approach.output.asked | where: 'alert_id', foreach.item.alert_id | first -%}
                     {% if asked_user %}
-                    **Asked the user first**, because the learned approach `{{ steps.follow_investigation_approach.output.approach.id }}` says to for this rule:
+                    **Asked the user first**, because the learned approach `{{ steps.follow_investigation_approach.output.approach.ai_index_id }}/{{ steps.follow_investigation_approach.output.approach.id }}` says to for this rule:
                     > {{ asked_user.question }}
                     > {{ asked_user.user_name }}: "{{ asked_user.reply }}"
 
-                    *Reply constructed for the demo: no Worker contacts users today.*
+                    *Reply constructed for the POC: no Worker contacts users today.*
                     {% endif %}
                     {%- for item in steps.recall_soc_runbook.output.recalled %}{% if foreach.item.rationale contains item.id %}
                     {%- assign summary_parts = item.content | split: '## Summary' -%}
@@ -1632,11 +1666,11 @@ steps:
                 {% endif %}
                 {%- assign asked_user = steps.follow_investigation_approach.output.asked | where: 'alert_id', foreach.item.alert_id | first -%}
                 {% if asked_user %}
-                **Asked the user first**, because the learned approach `{{ steps.follow_investigation_approach.output.approach.id }}` says to for this rule:
+                **Asked the user first**, because the learned approach `{{ steps.follow_investigation_approach.output.approach.ai_index_id }}/{{ steps.follow_investigation_approach.output.approach.id }}` says to for this rule:
                 > {{ asked_user.question }}
                 > {{ asked_user.user_name }}: "{{ asked_user.reply }}"
 
-                *Reply constructed for the demo: no Worker contacts users today.*
+                *Reply constructed for the POC: no Worker contacts users today.*
                 {% endif %}
                 {%- for item in steps.recall_soc_runbook.output.recalled %}{% if foreach.item.rationale contains item.id %}
                 {%- assign summary_parts = item.content | split: '## Summary' -%}

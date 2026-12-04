@@ -6,32 +6,26 @@
  */
 
 /**
- * POC, AlertZero memory demo. Not product code.
+ * POC, shared-memory investigation-approach probe. Not product code. Copied from the AlertZero
+ * memory demo branch.
  *
  * Asking the user an alert is about whether the activity was theirs. No AlertZero Worker contacts
- * users today, and a Slack round trip is mocked in the demo, so the reply is constructed: it always
- * confirms, and every record of it says it was constructed.
+ * users today, so the reply is constructed: it always confirms, and every record of it says it was
+ * constructed.
  */
 
 import { getField } from '../../alert_triage/pattern_key';
 
 type AlertSource = Record<string, unknown>;
 
-/** The alert fields a question and an investigation summary read. */
+/** The alert fields a question reads. */
 export const ASK_USER_ALERT_FIELDS: readonly string[] = [
   '@timestamp',
   'user.name',
   'source.ip',
   'source.geo.country_name',
   'source.geo.city_name',
-  'user_agent.original',
   'event.action',
-  'event.outcome',
-  'kibana.alert.rule.name',
-  'kibana.alert.rule.uuid',
-  'kibana.alert.workflow_status',
-  'kibana.alert.workflow_reason',
-  'kibana.alert.workflow_tags',
 ];
 
 export const CONSTRUCTED_CONFIRMATION =

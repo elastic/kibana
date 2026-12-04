@@ -6,16 +6,17 @@
  */
 
 /**
- * POC, AlertZero memory demo. Not product code.
+ * POC, shared-memory investigation-approach probe. Not product code. Copied from the AlertZero
+ * memory demo branch, and changed to read Recall's result union and to prefer AI indices in order.
  *
  * Before Alert Triage classifies a batch, looks for an investigation approach learned for the
  * batch's rule, and when it says to ask the user first, asks each alert's user and hands the replies
- * to the model as evidence. The approach changes how the Worker gathers evidence, within what the
- * demo lets it do; it never closes or tags an alert as benign by itself, so an analyst still decides.
+ * to the model as evidence. The approach changes how the Worker gathers evidence; it never closes or
+ * tags an alert as benign by itself, so an analyst still decides.
  *
  * The approach is matched on its `rule_id` and `first_step` attributes, which Recall returns, so
- * whether a step runs does not depend on a model reading the approach's text. Stands in for a Worker
- * following knowledge from Context Engine's planned procedural dreaming.
+ * whether a step runs does not depend on a model reading the approach's text. An approach written
+ * by AlertZero's own learning step and one dreamed by Context Engine carry the same attributes.
  */
 
 import type { ContextEnginePluginStart } from '@kbn/context-engine-plugin/server';
@@ -37,38 +38,53 @@ export interface RecalledApproach {
   attributes: Record<string, unknown>;
 }
 
-/** The first recalled approach learned for this rule, as Recall ranked them. */
-export const findApproachForRule = (
-  results: Array<{
-    id: string;
-    source: string;
-    content: string;
-    attributes?: Record<string, unknown>;
-  }>,
-  ruleId: string
-): RecalledApproach | null => {
-  const match = results.find(
-    ({ attributes }) => attributes?.rule_id === ruleId && typeof attributes?.first_step === 'string'
-  );
-  if (!match) return null;
-  const attributes = match.attributes ?? {};
-  return {
-    id: match.id,
-    ai_index_id: match.source.slice(AI_INDEX_SOURCE_PREFIX.length),
-    first_step: String(attributes.first_step),
-    content: match.content,
-    attributes,
-  };
-};
+interface RecallItem {
+  id: string;
+  source: string;
+  content?: string;
+  attributes?: Record<string, unknown>;
+}
+
+/** Every recalled approach learned for this rule, ordered by the AI indices' order, then by rank. */
+export const findApproachesForRule = (
+  results: readonly RecallItem[],
+  ruleId: string,
+  aiIndexIds: readonly string[]
+): RecalledApproach[] =>
+  results
+    .filter(
+      ({ source, attributes }) =>
+        source.startsWith(AI_INDEX_SOURCE_PREFIX) &&
+        String(attributes?.rule_id ?? '') === ruleId &&
+        typeof attributes?.first_step === 'string'
+    )
+    .map(({ id, source, content, attributes = {} }) => ({
+      id,
+      ai_index_id: source.slice(AI_INDEX_SOURCE_PREFIX.length),
+      first_step: String(attributes.first_step),
+      content: content ?? '',
+      attributes,
+    }))
+    .map((approach, rank) => ({ approach, rank }))
+    .sort(
+      (a, b) =>
+        aiIndexIds.indexOf(a.approach.ai_index_id) - aiIndexIds.indexOf(b.approach.ai_index_id) ||
+        a.rank - b.rank
+    )
+    .map(({ approach }) => approach);
 
 export const renderApproach = (approach: RecalledApproach): string => {
-  const trust =
-    typeof approach.attributes.trust === 'string' ? `, ${approach.attributes.trust}` : '';
-  const count =
-    typeof approach.attributes.learned_from_count === 'number'
-      ? `, learned from ${approach.attributes.learned_from_count} closed investigations`
-      : '';
-  return `[${approach.id}] Learned investigation approach for this rule (learned knowledge${trust}${count}):\n${approach.content}`;
+  const { trust, learned_from_count: count } = approach.attributes;
+  const details = [
+    'learned knowledge',
+    typeof trust === 'string' ? trust : undefined,
+    count !== undefined && count !== null
+      ? `learned from ${count} closed investigations`
+      : undefined,
+  ].filter(Boolean);
+  return `[${approach.ai_index_id}/${approach.id}] Learned investigation approach for this rule (${details.join(
+    ', '
+  )}):\n${approach.content}`;
 };
 
 export const getPocFollowInvestigationApproachStepDefinition = ({
@@ -88,16 +104,33 @@ export const getPocFollowInvestigationApproachStepDefinition = ({
           message: 'Context Engine or the workflow request is not available',
         });
       }
-      const nothing = { approach: null, asked: [], asked_alert_ids: [], context_text: '' };
 
       const { results } = await contextEngine.getRecallClient(request).recall({
         query: `How to investigate alerts of detection rule "${input.rule_name}" (rule id ${input.rule_id}): the learned investigation approach and its first step`,
         include: input.ai_index_ids.map((id) => `${AI_INDEX_SOURCE_PREFIX}${id}` as const),
       });
-      const approach = findApproachForRule(results, input.rule_id);
-      if (!approach) return { output: nothing };
+      const approaches = findApproachesForRule(results, input.rule_id, input.ai_index_ids);
+      const found = approaches.map(({ id, ai_index_id: aiIndexId, first_step: firstStep }) => ({
+        id,
+        ai_index_id: aiIndexId,
+        first_step: firstStep,
+      }));
+      const [approach] = approaches;
+      if (!approach) {
+        return {
+          output: { approach: null, found, asked: [], asked_alert_ids: [], context_text: '' },
+        };
+      }
       if (approach.first_step !== APPROACH_FIRST_STEP_ASK_USER) {
-        return { output: { ...nothing, approach, context_text: renderApproach(approach) } };
+        return {
+          output: {
+            approach,
+            found,
+            asked: [],
+            asked_alert_ids: [],
+            context_text: renderApproach(approach),
+          },
+        };
       }
 
       const { spaceId } = contextManager.getContext().workflow;
@@ -115,6 +148,7 @@ export const getPocFollowInvestigationApproachStepDefinition = ({
       return {
         output: {
           approach,
+          found,
           asked,
           asked_alert_ids: asked.map(({ alert_id: alertId }) => alertId),
           context_text: [renderApproach(approach), ...asked.map(renderAskedUser)].join('\n\n'),

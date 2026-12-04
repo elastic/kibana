@@ -9,10 +9,14 @@ import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
 import { z, lazySchema } from '@kbn/zod/v4';
 
-/** POC, AlertZero memory demo (learning how to investigate). Not product code. */
+/**
+ * POC, shared-memory investigation-approach probe. Not product code. Copied on purpose from the
+ * AlertZero memory demo branch (`dd582256cbfa`), not merged.
+ */
 export const POC_ASK_USER_STEP_ID = 'alertzero.poc.askUser' as const;
 export const POC_FOLLOW_INVESTIGATION_APPROACH_STEP_ID =
   'alertzero.poc.followInvestigationApproach' as const;
+/** POC, AlertZero memory demo: the input of the demo's own learning step. */
 export const POC_COLLECT_CLOSED_INVESTIGATIONS_STEP_ID =
   'alertzero.poc.collectClosedInvestigations' as const;
 
@@ -68,6 +72,16 @@ export const pocAskUserStepCommonDefinition: CommonStepDefinition<
   outputSchema: askUserOutputSchema,
 };
 
+const approachSchema = lazySchema(() =>
+  z.object({
+    id: z.string(),
+    ai_index_id: z.string(),
+    first_step: z.string(),
+    content: z.string(),
+    attributes: z.record(z.string(), z.unknown()),
+  })
+);
+
 const followInputSchema = lazySchema(() =>
   z.object({
     rule_id: idSchema.describe('The detection rule every alert of the batch belongs to.'),
@@ -77,22 +91,20 @@ const followInputSchema = lazySchema(() =>
       .array(idSchema)
       .min(1)
       .max(10)
-      .describe('The AI indices that hold learned investigation approaches.'),
+      .describe(
+        'The AI indices that hold learned investigation approaches, in order of preference: the approach followed comes from the first that holds one for the rule.'
+      ),
   })
 );
 
 const followOutputSchema = lazySchema(() =>
   z.object({
-    approach: z
-      .object({
-        id: z.string(),
-        ai_index_id: z.string(),
-        first_step: z.string(),
-        content: z.string(),
-        attributes: z.record(z.string(), z.unknown()),
-      })
+    approach: approachSchema
       .nullable()
-      .describe('The learned approach for this rule, or null when there is none.'),
+      .describe('The learned approach followed for this rule, or null when there is none.'),
+    found: z
+      .array(z.object({ id: z.string(), ai_index_id: z.string(), first_step: z.string() }))
+      .describe('Every approach recalled for this rule, in order of preference.'),
     asked: z.array(askedUserSchema).describe('The users asked because of the approach.'),
     asked_alert_ids: z.array(z.string()),
     context_text: z
@@ -115,7 +127,6 @@ export const pocFollowInvestigationApproachStepCommonDefinition: CommonStepDefin
   inputSchema: followInputSchema,
   outputSchema: followOutputSchema,
 };
-
 const collectInputSchema = lazySchema(() =>
   z.object({
     rule_id: idSchema.describe('The detection rule whose closed investigations to read.'),

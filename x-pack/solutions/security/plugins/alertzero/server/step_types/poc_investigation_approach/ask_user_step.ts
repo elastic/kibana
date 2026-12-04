@@ -6,10 +6,11 @@
  */
 
 /**
- * POC, AlertZero memory demo. Not product code.
+ * POC, shared-memory investigation-approach probe. Not product code. Copied from the AlertZero
+ * memory demo branch.
  *
  * Asks each alert's user whether the activity was theirs, for an analyst's investigation. Stands in
- * for a real ask-the-user path (a Slack round trip, mocked in the demo): the reply is constructed.
+ * for a real ask-the-user path, which AlertZero does not have: the reply is constructed.
  */
 
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';

@@ -140,9 +140,11 @@ consts:
   # list. The attachment shows the first 20 ids. The proposal text does not.
   alerts_per_attachment: 20
   # POC, shared-memory probes: the Context Engine AI indices
-  # holding knowledge learned from analyst decisions.
+  # holding knowledge learned from analyst decisions. The investigation-approach probe adds
+  # the approaches learned from closed investigations: dreamed, and from AlertZero's own step.
   learned_knowledge_ai_indices:
     - security-memory-demo-learned
+    - security-memory-demo-procedures
   # POC, shared-memory recent memory probe: the Worker whose session memory is read
   # as recent memory. Reading it needs contextEngine:manage_memory. The trust probe
   # stopped reading it; the memory demo reads it.
@@ -534,9 +536,12 @@ steps:
     on-failure:
       continue: true
 
+  # POC, shared-memory second-Worker probe: a stand-in agent of Rule Tuning's own, configured on
+  # the stack, that names AI indices so Agent Builder saves this step's rounds to Context Engine.
+  # The shared alertzero-thin-agent names none, and `configuration_overrides` takes no AI indices.
   - name: diagnose_rule
     type: ai.agent
-    agent-id: alertzero-thin-agent
+    agent-id: alertzero-rule-tuning-poc
     # Keep in sync with ALERTZERO_BALANCED_INFERENCE_FEATURE_ID in @kbn/alertzero-common.
     connector-id-by-feature: alertzero_balanced
     # plugin-id: per-Worker cost attribution; aggregate-by: ALERTZERO_INFERENCE_PARENT_FEATURE_ID.

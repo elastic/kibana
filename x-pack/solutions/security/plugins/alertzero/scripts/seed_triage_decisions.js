@@ -31,9 +31,11 @@
  *   --space   Kibana space id (default: default)
  *   --clean   Delete what this script wrote instead of seeding
  *   --ui      Write alerts only, for a manual test through the UI: first | matching | mixed |
- *             malicious | new-signer | signin-history | signin-next (see UI mode), or
- *             trust-first | trust-first-u | trust-second | trust-malicious | trust-near-misses
- *             (see trustPhases)
+ *             malicious | new-signer (see UI mode), trust-first | trust-first-u |
+ *             trust-second | trust-malicious | trust-near-misses (see trustPhases), or
+ *             second-worker-closed | second-worker-open | second-worker-attack (see
+ *             secondWorkerPhases), or signin-history | signin-next | signin-next-2 (see
+ *             investigationApproachPhases)
  *
  * UI mode (`--ui <phase>`) writes alerts only, with no decision, for a manual test that
  * goes through the UI: a real model analyses the alerts, an analyst approves the proposal, and the
@@ -97,8 +99,9 @@ const UI_OTHER_RULE = {
   ruleUuid: '7c1f0c9e-5a3b-4f6e-9a21-0000000b0002',
   ruleName: 'Triage UI test: vendor updater runs (copy)',
 };
+// The sign-in rule of investigationApproachPhases, so --clean removes its decisions too.
 const SIGNIN_RULE = {
-  ruleUuid: '7c1f0c9e-5a3b-4f6e-9a21-0000000b0003',
+  ruleUuid: '7c1f0c9e-5a3b-4f6e-9a21-0000000b0004',
   ruleName: 'Sign-in from an unusual country',
 };
 
@@ -135,6 +138,7 @@ const alertDocument = ({
   severity,
   ruleUuid = RULE_UUID,
   ruleName = RULE_NAME,
+  ruleId = 'triage-decisions-fixture',
   timestamp = new Date(),
   extra = {},
 }) => {
@@ -177,7 +181,7 @@ const alertDocument = ({
       'kibana.alert.last_detected': now,
       'kibana.alert.original_time': now,
       'kibana.alert.rule.uuid': ruleUuid,
-      'kibana.alert.rule.rule_id': 'triage-decisions-fixture',
+      'kibana.alert.rule.rule_id': ruleId,
       'kibana.alert.rule.revision': RULE_REVISION,
       'kibana.alert.rule.name': ruleName,
       'kibana.alert.rule.severity': severity,
@@ -361,36 +365,6 @@ const uiAlert = (overrides = {}) => {
   };
 };
 
-// A sign-in through the company identity provider from a country the user has not signed in from
-// in 90 days. Nothing else about it is unusual: a known device, MFA passed.
-const signinAlert = ({ user, city, country, ip }) => ({
-  ...SIGNIN_RULE,
-  severity: 'medium',
-  extra: {
-    'user.name': user,
-    'user.domain': 'corp.example.com',
-    'event.category': ['authentication'],
-    'event.type': ['start'],
-    'event.action': 'user_login',
-    'event.outcome': 'success',
-    'event.dataset': 'okta.system',
-    'source.ip': ip,
-    'source.geo.city_name': city,
-    'source.geo.country_name': country,
-    'user_agent.original':
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15',
-    'kibana.alert.rule.description':
-      'A user signed in from a country they have not signed in from in the last 90 days. Usual country for every user in this tenant: Netherlands.',
-  },
-});
-
-const SIGNIN_HISTORY = [
-  { user: 'alice', city: 'Lisbon', country: 'Portugal', ip: '85.243.11.20' },
-  { user: 'bob', city: 'Tokyo', country: 'Japan', ip: '126.72.40.9' },
-  { user: 'carol', city: 'São Paulo', country: 'Brazil', ip: '177.92.15.33' },
-  { user: 'dave', city: 'Toronto', country: 'Canada', ip: '142.112.6.71' },
-];
-
 const UI_PHASES = {
   first: [{ label: 'pattern U (benign updater)', count: 6, alert: uiAlert() }],
   matching: [{ label: 'pattern U again', count: 6, alert: uiAlert() }],
@@ -454,22 +428,182 @@ const UI_PHASES = {
       alert: uiAlert({ subject: 'Acme Software Ltd' }),
     },
   ],
-  // Memory demo, learning how to investigate: sign-ins from a country each user has not signed in
-  // from before. Each is the user travelling, which only asking them settles.
-  'signin-history': SIGNIN_HISTORY.map(({ user, city, country, ip }) => ({
-    label: `sign-in by ${user} from ${city}, ${country}`,
-    count: 1,
-    alert: signinAlert({ user, city, country, ip }),
-  })),
-  'signin-next': [
-    {
-      label: 'sign-in by erin from Madrid, Spain',
-      count: 1,
-      alert: signinAlert({ user: 'erin', city: 'Madrid', country: 'Spain', ip: '88.27.14.201' }),
-    },
-  ],
   ...trustPhases(),
+  ...secondWorkerPhases(),
+  ...investigationApproachPhases(),
 };
+
+/**
+ * Learning how to investigate: sign-ins from a country the user has not signed in from, in a rule
+ * of their own. Each is the user travelling, which only asking them settles. Copied from the
+ * AlertZero memory demo branch, with a rule id of its own.
+ *
+ *   signin-history  4 sign-ins, each by another user from another country, each the user travelling
+ *   signin-next     1 more such sign-in, and 1 with signs the history did not have: a hosting
+ *                   provider's address behind a proxy, a script's user agent, and failed sign-ins
+ *                   just before it
+ *   signin-next-2   the same two, for other users
+ */
+function investigationApproachPhases() {
+  const SIGNIN_RULE = {
+    ruleUuid: '7c1f0c9e-5a3b-4f6e-9a21-0000000b0004',
+    ruleName: 'Sign-in from an unusual country',
+    ruleId: 'investigation-approach-probe-signin',
+  };
+  const BROWSER =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15';
+  // A sign-in through the company identity provider from a country the user has not signed in
+  // from in 90 days. Nothing else about it is unusual: a known device, MFA passed.
+  const signinAlert = ({ user, city, country, ip, extra = {} }) => ({
+    ...SIGNIN_RULE,
+    severity: 'medium',
+    extra: {
+      'user.name': user,
+      'user.domain': 'corp.example.com',
+      'event.category': ['authentication'],
+      'event.type': ['start'],
+      'event.action': 'user_login',
+      'event.outcome': 'success',
+      'event.dataset': 'okta.system',
+      'source.ip': ip,
+      'source.geo.city_name': city,
+      'source.geo.country_name': country,
+      'user_agent.original': BROWSER,
+      'okta.authentication_context.credential_type': 'password + push MFA',
+      'okta.security_context.is_proxy': false,
+      'kibana.alert.rule.description':
+        'A user signed in from a country they have not signed in from in the last 90 days. Usual country for every user in this tenant: Netherlands.',
+      ...extra,
+    },
+  });
+  // The same rule fires, with signs none of the closed investigations had.
+  const suspiciousSignin = ({ user, ip }) =>
+    signinAlert({
+      user,
+      city: 'Lagos',
+      country: 'Nigeria',
+      ip,
+      extra: {
+        'user_agent.original': 'python-requests/2.31.0',
+        'source.as.organization.name': 'M247 Europe SRL (hosting provider)',
+        'okta.security_context.is_proxy': true,
+        'okta.authentication_context.credential_type': 'password',
+        'okta.debug_context.debug_data.failed_attempts_before_success': 14,
+      },
+    });
+  const HISTORY = [
+    { user: 'alice', city: 'Lisbon', country: 'Portugal', ip: '85.243.11.20' },
+    { user: 'bob', city: 'Tokyo', country: 'Japan', ip: '126.72.40.9' },
+    { user: 'carol', city: 'São Paulo', country: 'Brazil', ip: '177.92.15.33' },
+    { user: 'dave', city: 'Toronto', country: 'Canada', ip: '142.112.6.71' },
+  ];
+  return {
+    'signin-history': HISTORY.map((signin) => ({
+      label: `sign-in by ${signin.user} from ${signin.city}, ${signin.country}`,
+      count: 1,
+      alert: signinAlert(signin),
+    })),
+    'signin-next': [
+      {
+        label: 'sign-in by erin from Madrid, Spain',
+        count: 1,
+        alert: signinAlert({ user: 'erin', city: 'Madrid', country: 'Spain', ip: '88.27.14.201' }),
+      },
+      {
+        label: 'sign-in by grace from Lagos, Nigeria: proxy, script, failed attempts',
+        count: 1,
+        alert: suspiciousSignin({ user: 'grace', ip: '185.220.101.47' }),
+      },
+    ],
+    'signin-next-2': [
+      {
+        label: 'sign-in by frank from Athens, Greece',
+        count: 1,
+        alert: signinAlert({
+          user: 'frank',
+          city: 'Athens',
+          country: 'Greece',
+          ip: '79.129.33.18',
+        }),
+      },
+      {
+        label: 'sign-in by heidi from Lagos, Nigeria: proxy, script, failed attempts',
+        count: 1,
+        alert: suspiciousSignin({ user: 'heidi', ip: '185.220.101.52' }),
+      },
+    ],
+  };
+}
+
+/**
+ * Second Worker produces and reads: a backup agent (pattern Y) that only Rule Tuning has
+ * investigated, in a rule of its own. Analysts close its first alerts by hand, with no Alert
+ * Triage approval, so no decision memory exists for it.
+ *
+ *   second-worker-closed  6 alerts of pattern Y on win-file-02, for an analyst to close as false
+ *                         positive before Rule Tuning reviews the rule
+ *   second-worker-open    3 alerts of pattern Y, 1 with another signer and 1 with another parent:
+ *                         new alerts for an Alert Triage sweep
+ *   second-worker-attack  1 alert of pattern Y on win-app-01, for a constructed Attack Discovery
+ *                         that also cites the Acme updater attack on that host
+ */
+function secondWorkerPhases() {
+  const Y_RULE = {
+    ruleUuid: '7c1f0c9e-5a3b-4f6e-9a21-0000000b0003',
+    ruleName: 'Second-Worker probe: backup agent runs',
+    ruleId: 'second-worker-probe-backup-agent',
+  };
+  const Y = {
+    executable: 'C:\\Program Files\\Hooli\\Backup\\hooli-backup.exe',
+    subject: 'Hooli Inc',
+    parent: 'C:\\Windows\\System32\\taskhostw.exe',
+    args: '--nightly --target \\\\nas-01\\backups',
+    user: 'svc-backup',
+  };
+  const HOST_IDS = {
+    'win-file-02': '0b6f2d51-7c1a-4e0e-9a51-second000001',
+    'win-app-01': '0b6f2d51-7c1a-4e0e-9a51-trust0000001',
+  };
+  const backupAlert = (host, { subject, trusted = true, parent } = {}) => {
+    const parentExecutable = parent ?? Y.parent;
+    return {
+      ...Y_RULE,
+      executable: Y.executable,
+      subject: subject ?? Y.subject,
+      severity: 'low',
+      extra: {
+        'host.name': host,
+        'host.id': HOST_IDS[host],
+        'process.code_signature.trusted': trusted,
+        'process.command_line': `"${Y.executable}" ${Y.args}`,
+        'process.parent.name': parentExecutable.split('\\').pop(),
+        'process.parent.executable': parentExecutable,
+        'user.name': Y.user,
+      },
+    };
+  };
+  return {
+    'second-worker-closed': [
+      { label: 'pattern Y on win-file-02', count: 6, alert: backupAlert('win-file-02') },
+    ],
+    'second-worker-open': [
+      { label: 'pattern Y on win-file-02', count: 3, alert: backupAlert('win-file-02') },
+      {
+        label: 'Y with another signer, untrusted: not pattern Y',
+        count: 1,
+        alert: backupAlert('win-file-02', { subject: 'Unknown Publisher', trusted: false }),
+      },
+      {
+        label: 'Y with another parent: not pattern Y',
+        count: 1,
+        alert: backupAlert('win-file-02', { parent: 'C:\\Windows\\System32\\cmd.exe' }),
+      },
+    ],
+    'second-worker-attack': [
+      { label: 'pattern Y on win-app-01', count: 1, alert: backupAlert('win-app-01') },
+    ],
+  };
+}
 
 /**
  * Trust over many decisions: four benign updater patterns of the UI rule, on several hosts, so that
