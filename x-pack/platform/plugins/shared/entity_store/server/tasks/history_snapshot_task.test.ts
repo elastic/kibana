@@ -70,11 +70,11 @@ describe('runHistorySnapshotTask — schedule reconciliation', () => {
 
     jest
       .mocked(EntityStoreGlobalStateClient)
-      .mockImplementation(() => ({ find: mockFind } as unknown as EntityStoreGlobalStateClient));
+      .mockImplementation(() => ({ find: mockFind }) as unknown as EntityStoreGlobalStateClient);
     jest
       .mocked(HistorySnapshotClient)
       .mockImplementation(
-        () => ({ runHistorySnapshot: mockRunHistorySnapshot } as unknown as HistorySnapshotClient)
+        () => ({ runHistorySnapshot: mockRunHistorySnapshot }) as unknown as HistorySnapshotClient
       );
 
     core = {
@@ -172,6 +172,7 @@ describe('runHistorySnapshotTask — schedule reconciliation', () => {
 
       expect(mockRunHistorySnapshot).toHaveBeenCalledWith({
         abortSignal: expect.any(AbortSignal),
+        trigger: 'task',
         run,
         deadline: Date.now() + 25 * 60 * 1000,
       });

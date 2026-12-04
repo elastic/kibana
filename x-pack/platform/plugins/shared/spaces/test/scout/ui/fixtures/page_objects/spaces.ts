@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { CHROME_HEADER_TEST_SUBJECTS } from '@kbn/core-chrome-browser-components';
+import { CHROME_HEADER_TEST_SUBJECTS } from '@kbn/core-chrome-browser-components/test_subjects';
 import { DEFAULT_SPACE_ID } from '@kbn/core-spaces-common';
 import type { KibanaUrl, ScoutPage } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
@@ -21,7 +21,10 @@ export type SpaceSolution = 'es' | 'oblt' | 'security' | 'classic';
  * specs, per Scout convention.
  */
 export class SpacesPage {
-  constructor(private readonly page: ScoutPage, private readonly kbnUrl: KibanaUrl) {}
+  constructor(
+    private readonly page: ScoutPage,
+    private readonly kbnUrl: KibanaUrl
+  ) {}
 
   async isProjectHeaderVisible() {
     return await this.page.testSubj.locator(CHROME_HEADER_TEST_SUBJECTS.root).isVisible();
