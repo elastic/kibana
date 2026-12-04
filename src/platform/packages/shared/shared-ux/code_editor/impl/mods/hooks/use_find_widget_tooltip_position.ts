@@ -10,7 +10,8 @@
 import { useCallback } from 'react';
 import type { monaco } from '@kbn/monaco';
 
-// Monaco's `HoverPosition.BELOW`, which is not part of its public API.
+// Monaco's `HoverPosition.BELOW`, a `const enum` that is not part of its public API, see
+// https://github.com/microsoft/vscode/blob/main/src/vs/base/browser/ui/hover/hoverWidget.ts
 const HOVER_POSITION_BELOW = 2;
 
 const FIND_WIDGET_SELECTOR = '.find-widget';
@@ -26,6 +27,7 @@ const isInsideFindWidget = (target: HTMLElement | { targetElements: readonly HTM
 
 /**
  * Opens the tooltips of the find widget below their control, so they are not clipped by the editor.
+ * The hover service is shared by all Monaco editors, so it also applies to those created outside `CodeEditor`.
  */
 export const useFindWidgetTooltipPosition = (): ((
   editor: monaco.editor.IStandaloneCodeEditor
@@ -40,6 +42,8 @@ export const useFindWidgetTooltipPosition = (): ((
     const createHover = hoverService._createHover;
 
     hoverService._createHover = (options, skipLastFocusedUpdate) => {
+      // Changed in place, not copied: Monaco sets `id` on this object, keeps it and later compares it
+      // with new hovers by `id`. It is not the find widget's own object, `setupDelayedHover` spreads that.
       if (options.position?.hoverPosition === undefined && isInsideFindWidget(options.target)) {
         options.position = { ...options.position, hoverPosition: HOVER_POSITION_BELOW };
       }

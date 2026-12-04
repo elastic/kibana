@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { monaco } from '@kbn/monaco';
 import { useFindWidgetTooltipPosition } from './use_find_widget_tooltip_position';
 
@@ -23,7 +23,7 @@ const createEditor = (hoverService?: FakeHoverService) =>
     getContribution: jest
       .fn()
       .mockReturnValue(hoverService ? { _hoverService: hoverService } : null),
-  } as unknown as monaco.editor.IStandaloneCodeEditor);
+  }) as unknown as monaco.editor.IStandaloneCodeEditor;
 
 const createFindWidgetButton = (doc: Document = document) => {
   const widget = doc.createElement('div');
@@ -147,6 +147,16 @@ describe('useFindWidgetTooltipPosition', () => {
     expect(result).toEqual({ self: service, skipLastFocusedUpdate: true });
   });
 
+  it('passes the options object it was given on to the original method', () => {
+    wrap();
+    const options = { target: createFindWidgetButton(), content: 'Find' };
+
+    hoverService._createHover(options);
+
+    // Monaco compares the options it stores with the next ones by `id`, which it sets on this object
+    expect(originalCreateHover.mock.calls[0][0]).toBe(options);
+  });
+
   it('only wraps a given hover service once', () => {
     wrap();
     const wrapped = hoverService._createHover;
@@ -170,7 +180,12 @@ describe('useFindWidgetTooltipPosition', () => {
         content: string;
         target: HTMLElement;
       }) => { anchor: number } | undefined;
+      hideHover: (force?: boolean) => void;
     }
+
+    const getRealHoverService = () =>
+      editor.getContribution('editor.contrib.findController')
+        ?._hoverService as unknown as RealHoverService;
 
     // `AnchorPosition.BELOW` in Monaco's context view
     const ANCHOR_BELOW = 0;
@@ -185,6 +200,7 @@ describe('useFindWidgetTooltipPosition', () => {
     });
 
     afterEach(() => {
+      getRealHoverService().hideHover(true);
       editor.dispose();
       container.remove();
     });
@@ -192,8 +208,7 @@ describe('useFindWidgetTooltipPosition', () => {
     it('opens hovers inside the find widget below and leaves other hovers above', () => {
       const { result } = renderHook(() => useFindWidgetTooltipPosition());
       result.current(editor);
-      const realHoverService = editor.getContribution('editor.contrib.findController')
-        ?._hoverService as unknown as RealHoverService;
+      const realHoverService = getRealHoverService();
       const findWidgetButton = createFindWidgetButton();
       const otherElement = document.body.appendChild(document.createElement('div'));
 
@@ -204,6 +219,63 @@ describe('useFindWidgetTooltipPosition', () => {
       expect(
         realHoverService.showInstantHover({ content: 'Other', target: otherElement })?.anchor
       ).toBe(ANCHOR_ABOVE);
+    });
+
+    it('does not open the same hover twice, as without the hook', () => {
+      const { result } = renderHook(() => useFindWidgetTooltipPosition());
+      result.current(editor);
+      const realHoverService = getRealHoverService();
+      const findWidgetButton = createFindWidgetButton();
+
+      const first = realHoverService.showInstantHover({
+        content: 'Next Match',
+        target: findWidgetButton,
+      });
+      const second = realHoverService.showInstantHover({
+        content: 'Next Match',
+        target: findWidgetButton,
+      });
+
+      expect(first).toBeDefined();
+      expect(second).toBeUndefined();
+    });
+
+    // The pointer of a hover is on its top edge when the hover is below its control
+    const getHoverPointer = () => document.querySelector('.workbench-hover-pointer');
+
+    it('opens the tooltips of the buttons of the real find widget below them', async () => {
+      const { result } = renderHook(() => useFindWidgetTooltipPosition());
+      result.current(editor);
+      await editor.getAction('actions.find')?.run();
+      const [firstButton, secondButton] = Array.from(
+        container.querySelectorAll<HTMLElement>('.find-widget .button')
+      );
+
+      // jsdom has no layout: place the buttons where a tooltip fits above them, which is Monaco's default
+      const rect = {
+        x: 100,
+        y: 300,
+        top: 300,
+        bottom: 320,
+        left: 100,
+        right: 120,
+        width: 20,
+        height: 20,
+      };
+
+      // The same button twice, as its tooltip options are created again for every hover
+      for (const button of [firstButton, secondButton, firstButton]) {
+        jest
+          .spyOn(button, 'getBoundingClientRect')
+          .mockReturnValue({ ...rect, toJSON: () => rect });
+        button.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+
+        await waitFor(() => expect(getHoverPointer()).not.toBeNull());
+        expect(getHoverPointer()?.classList.contains('top')).toBe(true);
+
+        getRealHoverService().hideHover(true);
+        await waitFor(() => expect(getHoverPointer()).toBeNull());
+      }
     });
   });
 });
