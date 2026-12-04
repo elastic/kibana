@@ -132,6 +132,13 @@ describe('diffUnits', () => {
     expect(diffUnits(unit, structuredClone(unit), noNewSources)).toEqual([]);
   });
 
+  it('finds nothing when only the creation ids differ', () => {
+    const saved = savedUnit();
+    expect(
+      diffUnits(saved, { ...saved, source_creation_ids: { src: 'c-1' } }, noNewSources)
+    ).toEqual([]);
+  });
+
   it('lists a source created on the Map, although it is saved', () => {
     const unit = addSource(savedUnit(), 'new-src');
     expect(diffUnits(unit, unit, { newSourceIds: ['new-src'] })).toEqual<UnitChange[]>([

@@ -109,6 +109,8 @@ export const putStreamsUnitRoute = createServerRoute({
     unitConfigHooks,
   }): Promise<{
     acknowledged: true;
+    // Only the sources this write added. A source already stored has no id here.
+    added_source_creation_ids: StreamsUnit.SourceCreationIds;
     compiled_config?: string;
     api_keys_may_remain?: true;
     ui_metadata_not_persisted?: true;
@@ -146,6 +148,7 @@ export const putStreamsUnitRoute = createServerRoute({
     let apiKeysMayRemain = false;
     const {
       compiled_config: compiledConfig,
+      added_source_creation_ids: addedSourceCreationIds,
       ui_metadata_not_persisted: uiMetadataNotPersisted,
       remote_destinations_unverified: remoteDestinationsUnverified,
     } = await streamsUnitService.upsertUnit({
@@ -169,6 +172,7 @@ export const putStreamsUnitRoute = createServerRoute({
 
     return {
       acknowledged: true,
+      added_source_creation_ids: addedSourceCreationIds,
       ...(compiledConfig !== undefined ? { compiled_config: compiledConfig } : {}),
       ...(apiKeysMayRemain ? { api_keys_may_remain: true } : {}),
       ...(uiMetadataNotPersisted ? { ui_metadata_not_persisted: true } : {}),

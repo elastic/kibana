@@ -67,6 +67,13 @@ export const streamsConfigurationSavedObjectAttributesV1 = schema.object({
   ),
   // Set on documents that only hold `api_keys` for a unit that has not been saved.
   key_only: schema.maybe(schema.boolean()),
+  // Server-only: source id to the id assigned when a unit write added the source. Never sent to the distributor.
+  source_creation_ids: schema.maybe(
+    schema.recordOf(schema.string({ maxLength: 256 }), schema.string({ maxLength: 64 }), {
+      validate: (ids) =>
+        Object.keys(ids).length > 2000 ? 'must have at most 2000 entries' : undefined,
+    })
+  ),
 });
 
 export const streamsConfigurationEncryptedType: EncryptedSavedObjectTypeRegistration = {
@@ -83,6 +90,7 @@ export type StreamsConfigurationSavedObjectAttributes =
     sealed_credentials?: StoredUnitCredential[];
     api_keys?: UnitApiKey[];
     key_only?: boolean;
+    source_creation_ids?: StreamsUnit.SourceCreationIds;
   };
 
 export const streamsUiMetadataSavedObjectAttributesV1 = schema.object({

@@ -160,9 +160,6 @@ export const streamsUnitSchema = z.strictObject({
 
 export const streamsUnitUiMetadataSchema = recursiveRecord.default({});
 
-/** The `ui_metadata` key that maps a source id to the token written when the Map created it. */
-export const STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY = 'source_creations';
-
 /**
  * Named plaintext credentials for a unit. Each key is a credential name that a
  * config value references as `{ credential: <name> }`; values are never stored
@@ -175,10 +172,25 @@ export const streamsUnitSecretsSchema = z
     message: 'At most 500 unit secrets are allowed',
   });
 
-export const streamsUnitResponseSchema = z.object({
-  unit: streamsUnitSchema,
-  ui_metadata: streamsUnitUiMetadataSchema,
-});
+/**
+ * Source id to the id the server gave the source when a write added it. A source deleted and
+ * added again gets a new one. Server-assigned only, never read from a request.
+ */
+export const streamsUnitSourceCreationIdsSchema = lazySchema(() =>
+  z
+    .record(z.string().max(256), z.string().max(64))
+    .refine((ids) => Object.keys(ids).length <= 2000, {
+      message: 'At most 2000 source creation ids are allowed',
+    })
+);
+
+export const streamsUnitResponseSchema = lazySchema(() =>
+  z.object({
+    unit: streamsUnitSchema,
+    ui_metadata: streamsUnitUiMetadataSchema,
+    source_creation_ids: streamsUnitSourceCreationIdsSchema.optional(),
+  })
+);
 
 export const streamsUnitUpsertRequestSchema = z.object({
   unit: streamsUnitSchema,
@@ -481,6 +493,7 @@ export namespace StreamsUnit {
   export type UiMetadata = z.infer<typeof streamsUnitUiMetadataSchema>;
   export type Secrets = z.infer<typeof streamsUnitSecretsSchema>;
   export type GetResponse = z.infer<typeof streamsUnitResponseSchema>;
+  export type SourceCreationIds = z.infer<typeof streamsUnitSourceCreationIdsSchema>;
   export type UpsertRequest = z.infer<typeof streamsUnitUpsertRequestSchema>;
   export type StatsRequest = z.infer<typeof streamsUnitStatsRequestSchema>;
   export type StatsComponentRef = z.infer<typeof streamsUnitStatsComponentRefSchema>;

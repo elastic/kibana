@@ -37,7 +37,6 @@ export {
   streamsUnitStatsSourceResultSchema,
   streamsUnitUiMetadataSchema,
   streamsUnitUpsertRequestSchema,
-  STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY,
 } from './src/models/unit';
 export type { StreamsUnit } from './src/models/unit';
 export {

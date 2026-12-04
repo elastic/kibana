@@ -54,7 +54,9 @@ import {
 } from '../../../../../services/unit_repository';
 import {
   applySourceCreate,
-  getSourceCreationToken,
+  getSourceCreationId,
+  isSameUnit,
+  withCreatedSourceIds,
 } from '../../../../../services/unit_component_save';
 import { diffUnits } from '../../../../../services/unit_changes';
 import { getUnitProblems } from '../../../../../services/unit_problems';
@@ -192,13 +194,13 @@ const isSameCreatedSource = (stored: UnitSource, created: UnitSource): boolean =
 const isOwnCreatedSource = (stored: Unit, created: Unit, sourceId: string): boolean => {
   const ours = getUnitSources(created).find(({ id }) => id === sourceId);
   const theirs = getUnitSources(stored).find(({ id }) => id === sourceId);
-  const token = getSourceCreationToken(created, sourceId);
+  const creationId = getSourceCreationId(created, sourceId);
   return (
     ours !== undefined &&
     theirs !== undefined &&
     isSameCreatedSource(theirs, ours) &&
-    token !== undefined &&
-    token === getSourceCreationToken(stored, sourceId)
+    creationId !== undefined &&
+    creationId === getSourceCreationId(stored, sourceId)
   );
 };
 
@@ -313,7 +315,7 @@ export const canvasStateMachine = setup({
     storeNextUnit: assign(({ context, event }) =>
       event.type === 'unit.stage' || event.type === 'unit.restore' || event.type === 'unit.changed'
         ? {
-            nextUnit: isEqual(event.unitDefinition, context.unit)
+            nextUnit: isSameUnit(event.unitDefinition, context.unit)
               ? context.unit
               : event.unitDefinition,
             error: undefined,
@@ -334,7 +336,7 @@ export const canvasStateMachine = setup({
       if (event.type !== 'xstate.done.actor.persistSourceCreate' || !context.sourceSave) {
         return {};
       }
-      const unit = event.output;
+      const unit = withCreatedSourceIds(event.output, context.unit);
       const nextUnit = applySourceCreate(context.nextUnit, unit, context.sourceSave.sourceIds);
       const {
         heldDestinationKeys = {},
@@ -343,7 +345,7 @@ export const canvasStateMachine = setup({
       } = context;
       return {
         unit,
-        nextUnit: isEqual(nextUnit, unit) ? unit : nextUnit,
+        nextUnit: isSameUnit(nextUnit, unit) ? unit : nextUnit,
         newSourceIds: [...new Set([...newSourceIds, ...context.sourceSave.sourceIds])],
         // The source save wrote a unit without the staged destinations, so the server has revoked
         // any held key it stored. The next Save mints fresh keys and deletes these.
@@ -895,6 +897,7 @@ export const canvasStateMachine = setup({
                     target: 'ready',
                     actions: [
                       'notifyDiscardUnconfirmed',
+                      'notifyDiscardKeptSources',
                       'storeLoadedUnitDefinition',
                       'syncNextUnitToSources',
                       'syncNextUnitToDestinations',
@@ -907,6 +910,7 @@ export const canvasStateMachine = setup({
                     guard: 'isDiscardUnconfirmed',
                     target: 'ready',
                     actions: [
+                      'notifyDiscardKeptSources',
                       'storeLoadedUnitDefinition',
                       'syncNextUnitToSources',
                       'syncNextUnitToDestinations',
@@ -1451,13 +1455,34 @@ function createNotifyDiscardKeysMayRemainAction({ core }: Pick<CanvasStateServic
   };
 }
 
+/** New sources that Discard kept, from its answer or, after a lost answer, from the reload. */
+const getDiscardKeptSources = (
+  context: CanvasState,
+  event: CanvasUrlEvent
+): { unit: Unit; sourceIds: string[] } | undefined => {
+  if (event.type === 'xstate.done.actor.discardUnitChanges') {
+    return { unit: event.output.unit, sourceIds: event.output.keptSourceIds };
+  }
+  if (event.type !== 'xstate.done.actor.loadUnitDefinition' || !context.discardUnconfirmed) {
+    return undefined;
+  }
+  // Sources the reload no longer has were deleted. Unconfirmed ones stay listed for the next Discard.
+  const unconfirmed = new Set(getUnconfirmedNewSourceIds(context, event.output));
+  const loaded = new Set(getUnitSources(event.output).map(({ id }) => id));
+  return {
+    unit: event.output,
+    sourceIds: (context.newSourceIds ?? []).filter((id) => loaded.has(id) && !unconfirmed.has(id)),
+  };
+};
+
 function createNotifyDiscardKeptSourcesAction({ core }: Pick<CanvasStateServiceDeps, 'core'>) {
-  return ({ event }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
-    if (event.type !== 'xstate.done.actor.discardUnitChanges') {
+  return ({ context, event }: ActionArgs<CanvasState, CanvasUrlEvent, CanvasUrlEvent>) => {
+    const keptSources = getDiscardKeptSources(context, event);
+    if (!keptSources) {
       return;
     }
-    const kept = new Set(event.output.keptSourceIds);
-    const names = getUnitSources(event.output.unit)
+    const kept = new Set(keptSources.sourceIds);
+    const names = getUnitSources(keptSources.unit)
       .filter(({ id }) => kept.has(id))
       .map(({ id, name }) => name?.trim() || id);
     if (names.length === 0) {
@@ -1471,7 +1496,7 @@ function createNotifyDiscardKeptSourcesAction({ core }: Pick<CanvasStateServiceD
       }),
       text: i18n.translate('xpack.streams.streamDetailCanvas.discardKeptSourcesText', {
         defaultMessage:
-          '{names} {count, plural, one {is still saved and its API key still works} other {are still saved and their API keys still work}}. {count, plural, one {It was} other {They were}} changed or connected outside this map, or {count, plural, one {its creation was} other {their creation was}} not fully recorded.',
+          'Discard kept {names}. It did not revoke any API keys for {count, plural, one {this source} other {these sources}}.',
         values: { count: names.length, names: names.join(', ') },
       }),
     });

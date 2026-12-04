@@ -7,6 +7,7 @@
 
 import { isEqual } from 'lodash';
 import type { Unit } from './unit_repository';
+import { isSameUnit } from './unit_component_save';
 import {
   GRAPH_ENDPOINT_KIND,
   LINE_TARGET_KIND,
@@ -474,7 +475,7 @@ export const diffUnits = (
   const [publishedSaved, publishedUnsaved] = getPublished();
   if (
     changes.length === 0
-      ? !isEqual(publishedSaved, publishedUnsaved)
+      ? !isSameUnit(publishedSaved, publishedUnsaved)
       : hasUnlistedSignalChange(publishedSaved, publishedUnsaved, changes, [
           ...savedLines.values(),
           ...unsavedLines.values(),

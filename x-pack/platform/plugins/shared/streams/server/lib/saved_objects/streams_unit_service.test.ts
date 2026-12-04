@@ -19,7 +19,7 @@ import {
 } from '@kbn/encrypted-saved-objects-plugin/server';
 import type { Logger } from '@kbn/logging';
 import { loggerMock } from '@kbn/logging-mocks';
-import { STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY, type StreamsUnit } from '@kbn/streams-schema';
+import type { StreamsUnit } from '@kbn/streams-schema';
 import { StatusError } from '../streams/errors/status_error';
 import { StreamsUnitService } from './streams_unit_service';
 import { createConfigDistributorClient } from '../unit_config/config_distributor_client';
@@ -246,6 +246,7 @@ describe('StreamsUnitService', () => {
         secrets,
         sealed_credentials: storedFor(['es-prod']),
         api_keys: [],
+        source_creation_ids: { 'otlp-input': expect.any(String) },
       },
       {
         id: 'default',
@@ -304,7 +305,10 @@ describe('StreamsUnitService', () => {
 
     await expect(
       service.upsertUnit({ unitId: 'default', unit, ui_metadata: {}, secrets, onPublished })
-    ).resolves.toEqual({ ui_metadata_not_persisted: true });
+    ).resolves.toEqual({
+      added_source_creation_ids: { 'otlp-input': expect.any(String) },
+      ui_metadata_not_persisted: true,
+    });
     expect(order).toEqual(['publish', 'onPublished']);
   });
 
@@ -333,6 +337,7 @@ describe('StreamsUnitService', () => {
         secrets,
         sealed_credentials: storedFor(['es-prod']),
         api_keys: [],
+        source_creation_ids: { 'otlp-input': expect.any(String) },
       },
       expect.anything()
     );
@@ -385,6 +390,7 @@ describe('StreamsUnitService', () => {
         secrets: { 'es-prod': 's3cret', 's3-archive': 'bucket' },
         sealed_credentials: storedFor(['es-prod', 's3-archive']),
         api_keys: [],
+        source_creation_ids: { 'otlp-input': expect.any(String) },
       },
       expect.anything()
     );
@@ -416,6 +422,7 @@ describe('StreamsUnitService', () => {
         secrets,
         sealed_credentials: storedFor(['es-prod']),
         api_keys: [],
+        source_creation_ids: { 'otlp-input': expect.any(String) },
       },
       expect.anything()
     );
@@ -535,6 +542,7 @@ describe('StreamsUnitService', () => {
         secrets: { 'es-shared': 'x' },
         sealed_credentials: storedFor(['es-shared']),
         api_keys: [],
+        source_creation_ids: { 'otlp-input': expect.any(String) },
       },
       expect.anything()
     );
@@ -714,7 +722,10 @@ describe('StreamsUnitService', () => {
 
     await expect(
       service.upsertUnit({ unitId: 'default', unit, ui_metadata: {}, secrets })
-    ).resolves.toEqual({ compiled_config: 'receivers: {}' });
+    ).resolves.toEqual({
+      compiled_config: 'receivers: {}',
+      added_source_creation_ids: { 'otlp-input': expect.any(String) },
+    });
   });
 
   describe('validateUpsert', () => {
@@ -1402,6 +1413,7 @@ describe('StreamsUnitService', () => {
         secrets,
         sealed_credentials: storedFor(['es-prod']),
         api_keys: [],
+        source_creation_ids: { 'otlp-input': expect.any(String) },
       });
     });
 
@@ -1486,7 +1498,14 @@ describe('StreamsUnitService', () => {
 
       expect(soClient.create).toHaveBeenLastCalledWith(
         'streams-configuration',
-        { ...stored.attributes, api_keys: [] },
+        {
+          ...stored.attributes,
+          api_keys: [],
+          // Assigned against the document the rollback overwrites, so the PUT's id stays.
+          source_creation_ids: (
+            soClient.create.mock.calls[0][1] as StreamsConfigurationSavedObjectAttributes
+          ).source_creation_ids,
+        },
         expect.objectContaining({ id: 'default', overwrite: true })
       );
     });
@@ -1694,6 +1713,22 @@ describe('StreamsUnitService', () => {
         unitId: 'default',
         unit,
         credentials: sealedFor(['es-prod']),
+      });
+    });
+
+    it('keeps the stored creation ids in a re-seal write', async () => {
+      const soClient = soClientAt('v2');
+      const service = createService({
+        soClient,
+        encryptedSavedObjectsClient: decrypting(
+          storedAt(oldKidBlobs, { source_creation_ids: { 'otlp-input': 'created-1' } })
+        ),
+      });
+
+      await expect(service.republishUnit('default')).resolves.toBe('resealed');
+
+      expect(soClient.create.mock.calls[0][1]).toMatchObject({
+        source_creation_ids: { 'otlp-input': 'created-1' },
       });
     });
 
@@ -2233,7 +2268,13 @@ describe('StreamsUnitService', () => {
     expect(soClient.delete).not.toHaveBeenCalled();
     expect(soClient.create).toHaveBeenLastCalledWith(
       'streams-configuration',
-      { ...storedConfiguration.attributes, api_keys: [] },
+      {
+        ...storedConfiguration.attributes,
+        api_keys: [],
+        source_creation_ids: (
+          soClient.create.mock.calls[0][1] as StreamsConfigurationSavedObjectAttributes
+        ).source_creation_ids,
+      },
       {
         id: 'default',
         overwrite: true,
@@ -2326,57 +2367,363 @@ describe('StreamsUnitService', () => {
     });
   });
 
-  it('drops the creation token of a source that a PUT without UI metadata removed', async () => {
-    const unitWithFileDrop: StreamsUnit.Configuration = {
+  describe('source creation ids', () => {
+    const withSource = (id: string): StreamsUnit.Configuration => ({
       ...unit,
-      sources: [...unit.sources, { id: 'file-drop', type: 'file', supported_telemetry: ['logs'] }],
-    };
-    let storedMetadata: StreamsUnit.UiMetadata | undefined;
-    let hasConfiguration = false;
-    const soClient = createSoClient();
-    soClient.get.mockImplementation(async (type: string) => {
-      if (type === 'streams-configuration') {
-        if (!hasConfiguration) {
+      sources: [...unit.sources, { id, type: 'otlp', supported_telemetry: ['logs'] }],
+    });
+    type StoredConfiguration = SavedObject<StreamsConfigurationSavedObjectAttributes>;
+
+    /** An in-memory saved objects store with version checks, as the real client has. */
+    const createStore = ({
+      initial,
+      failMetadataWrite = () => false,
+      publishUnit,
+      validateUnit,
+    }: {
+      initial?: StoredConfiguration;
+      failMetadataWrite?: () => boolean;
+      publishUnit?: PublishUnitConfig;
+      validateUnit?: ValidateUnitConfig;
+    } = {}) => {
+      let configuration = initial;
+      let metadata: StreamsUnit.UiMetadata | undefined;
+      let version = 0;
+      const soClient = createSoClient();
+      soClient.get.mockImplementation(async (type: string) => {
+        if (type === 'streams-configuration') {
+          if (!configuration) {
+            throw notFoundError;
+          }
+          return configuration;
+        }
+        if (metadata === undefined) {
           throw notFoundError;
         }
-        return storedConfiguration;
-      }
-      if (storedMetadata === undefined) {
-        throw notFoundError;
-      }
-      return asSavedObject<StreamsUiMetadataSavedObjectAttributes>(
-        'streams-ui-metadata',
-        { metadata: storedMetadata },
-        { id: 'default-streams-ui-metadata' }
-      );
-    });
-    soClient.create.mockImplementation(async (type: string, attributes) => {
-      if (type === 'streams-configuration') {
-        hasConfiguration = true;
-      }
-      if (type === 'streams-ui-metadata') {
-        storedMetadata = (attributes as StreamsUiMetadataSavedObjectAttributes).metadata;
-      }
-      return asSavedObject(type, attributes);
-    });
-    const service = createService({ soClient });
-
-    await service.upsertUnit({
-      unitId: 'default',
-      unit: unitWithFileDrop,
-      secrets,
-      ui_metadata: {
-        [STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY]: {
-          'otlp-input': 'token-0',
-          'file-drop': 'token-1',
+        return asSavedObject<StreamsUiMetadataSavedObjectAttributes>(
+          'streams-ui-metadata',
+          { metadata },
+          { id: 'default-streams-ui-metadata' }
+        );
+      });
+      soClient.create.mockImplementation(async (type: string, attributes, options) => {
+        if (type === 'streams-configuration') {
+          if (options?.version !== undefined && options.version !== configuration?.version) {
+            throw SavedObjectsErrorHelpers.createConflictError(type, 'default');
+          }
+          configuration = {
+            ...asSavedObject(type, attributes as StreamsConfigurationSavedObjectAttributes),
+            version: `v${++version}`,
+          };
+          return configuration;
+        }
+        if (failMetadataWrite()) {
+          throw new Error('metadata write failed');
+        }
+        metadata = (attributes as StreamsUiMetadataSavedObjectAttributes).metadata;
+        return asSavedObject(type, attributes);
+      });
+      const service = createService({ soClient, publishUnit, validateUnit });
+      return {
+        soClient,
+        service,
+        put: (body: { unit: StreamsUnit.Configuration; ui_metadata?: StreamsUnit.UiMetadata }) =>
+          service.upsertUnit({ unitId: 'default', secrets, ...body }),
+        get: () => service.getUnit('default'),
+        stored: () => configuration,
+        ids: (): StreamsUnit.SourceCreationIds =>
+          configuration?.attributes.source_creation_ids ?? {},
+        replace: (next: StoredConfiguration) => {
+          configuration = { ...next, version: `v${++version}` };
         },
-      },
-    });
-    await service.upsertUnit({ unitId: 'default', unit, secrets });
-    await service.upsertUnit({ unitId: 'default', unit: unitWithFileDrop, secrets });
+      };
+    };
 
-    expect(storedMetadata).toEqual({
-      [STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY]: { 'otlp-input': 'token-0' },
+    it('gives a new source a creation id and keeps it while the source stays', async () => {
+      const store = createStore();
+
+      const first = await store.put({ unit });
+      const firstIds = store.ids();
+      const second = await store.put({ unit: withSource('web') });
+
+      expect(first.added_source_creation_ids).toEqual({ 'otlp-input': expect.any(String) });
+      expect(second.added_source_creation_ids).toEqual({ web: expect.any(String) });
+      expect(store.ids()).toEqual({
+        'otlp-input': firstIds['otlp-input'],
+        web: second.added_source_creation_ids.web,
+      });
+      expect((await store.get()).source_creation_ids).toEqual(store.ids());
+    });
+
+    it('returns no creation id for a source that a PUT finds already stored', async () => {
+      const store = createStore();
+      await store.put({ unit });
+      // Another client adds the source first, then a client that loaded before writes it too.
+      const theirs = await store.put({ unit: withSource('intake') });
+
+      const ours = await store.put({ unit: withSource('intake') });
+
+      expect(ours.added_source_creation_ids).toEqual({});
+      expect(store.ids().intake).toBe(theirs.added_source_creation_ids.intake);
+    });
+
+    it('gives a source deleted and created again under the same id a new creation id', async () => {
+      const store = createStore();
+
+      const created = await store.put({ unit: withSource('web') });
+      const deleted = await store.put({ unit });
+      const again = await store.put({ unit: withSource('web') });
+
+      expect(deleted.added_source_creation_ids).toEqual({});
+      expect(again.added_source_creation_ids).toEqual({ web: expect.any(String) });
+      expect(again.added_source_creation_ids.web).not.toBe(created.added_source_creation_ids.web);
+    });
+
+    it.each([
+      ['all writes succeed', false],
+      ['the UI metadata write fails on the delete', true],
+    ])(
+      'ignores a creation id a client writes back from an earlier GET when %s',
+      async (_, failOnDelete) => {
+        let failNext = false;
+        const store = createStore({ failMetadataWrite: () => failNext });
+        const created = await store.put({ unit: withSource('web') });
+        const earlier = await store.get();
+
+        failNext = failOnDelete;
+        await store.put({ unit });
+        failNext = false;
+        const restored = await store.put({
+          unit: earlier.unit,
+          ui_metadata: {
+            ...earlier.ui_metadata,
+            source_creations: { web: created.added_source_creation_ids.web },
+            source_creation_ids: earlier.source_creation_ids,
+          },
+        });
+
+        expect(restored.added_source_creation_ids).toEqual({ web: expect.any(String) });
+        expect(restored.added_source_creation_ids.web).not.toBe(
+          created.added_source_creation_ids.web
+        );
+        expect(store.ids()).toEqual({
+          'otlp-input': earlier.source_creation_ids?.['otlp-input'],
+          web: restored.added_source_creation_ids.web,
+        });
+      }
+    );
+
+    it('stores and returns the creation id when the UI metadata write fails at create', async () => {
+      const store = createStore({ failMetadataWrite: () => true });
+
+      const created = await store.put({ unit: withSource('web') });
+
+      expect(created.ui_metadata_not_persisted).toBe(true);
+      expect(created.added_source_creation_ids.web).toEqual(expect.any(String));
+      expect((await store.get()).source_creation_ids).toEqual(created.added_source_creation_ids);
+    });
+
+    const withSources = (...ids: string[]): StreamsUnit.Configuration => ({
+      ...unit,
+      sources: [
+        ...unit.sources,
+        ...ids.map((id) => ({ id, type: 'otlp' as const, supported_telemetry: ['logs' as const] })),
+      ],
+    });
+    /** Another client deletes `web` and creates it again, so the stored `web` has a new id. */
+    const replaceWeb = (store: ReturnType<typeof createStore>) => {
+      const current = store.stored();
+      if (!current) {
+        throw new Error('nothing stored');
+      }
+      store.replace({
+        ...current,
+        attributes: {
+          ...current.attributes,
+          unit: withSource('web'),
+          source_creation_ids: { ...current.attributes.source_creation_ids, web: 'replacement' },
+        },
+      });
+    };
+
+    it('keeps the creation ids when publish fails and nobody else wrote', async () => {
+      const publishUnit = jest.fn().mockResolvedValue(undefined);
+      const store = createStore({ publishUnit });
+      await store.put({ unit: withSource('web') });
+      const before = store.ids();
+      publishUnit.mockRejectedValueOnce(new Error('distributor down'));
+
+      await expect(store.put({ unit: withSources('web', 'other') })).rejects.toThrow(
+        'distributor down'
+      );
+
+      expect(store.ids()).toEqual(before);
+      expect(store.stored()?.attributes.unit).toEqual(withSource('web'));
+    });
+
+    it.each([
+      ['before the failing PUT writes', 'validate'],
+      ['after the failing PUT wrote', 'publish'],
+    ])(
+      'keeps the id of a source another client created again %s, when the publish fails',
+      async (_, when) => {
+        const validateUnit = jest.fn().mockResolvedValue({});
+        const publishUnit = jest.fn().mockResolvedValue(undefined);
+        const store = createStore({ validateUnit, publishUnit });
+        await store.put({ unit: withSource('web') });
+        const original = store.ids().web;
+        if (when === 'validate') {
+          validateUnit.mockImplementationOnce(async () => {
+            replaceWeb(store);
+            return {};
+          });
+        }
+        publishUnit.mockImplementationOnce(async () => {
+          if (when === 'publish') {
+            replaceWeb(store);
+          }
+          throw new Error('distributor down');
+        });
+
+        await expect(store.put({ unit: withSources('web', 'other') })).rejects.toThrow(
+          'distributor down'
+        );
+
+        expect(store.stored()?.attributes.unit).toEqual(withSource('web'));
+        expect(store.ids().web).toBe('replacement');
+        expect(store.ids().web).not.toBe(original);
+      }
+    );
+
+    it('gives a new id to a source the failing PUT deleted, as the rollback adds it again', async () => {
+      const publishUnit = jest.fn().mockResolvedValue(undefined);
+      const store = createStore({ publishUnit });
+      await store.put({ unit: withSource('web') });
+      const before = store.ids();
+      publishUnit.mockRejectedValueOnce(new Error('distributor down'));
+
+      await expect(store.put({ unit })).rejects.toThrow('distributor down');
+
+      expect(store.ids()['otlp-input']).toBe(before['otlp-input']);
+      expect(store.ids().web).toEqual(expect.any(String));
+      expect(store.ids().web).not.toBe(before.web);
+    });
+
+    it('assigns against the document a conflict retry re-reads and keeps its API keys', async () => {
+      const recordedKey: UnitApiKey = {
+        key_id: 'key-1',
+        component_type: 'source',
+        component_id: 'web',
+        created_at: '2026-12-04T00:00:00.000Z',
+      };
+      let interfere = false;
+      const store = createStore({
+        // Another client writes between this PUT's read and its write.
+        validateUnit: jest.fn(async () => {
+          const current = store.stored();
+          if (interfere && current) {
+            interfere = false;
+            store.replace({
+              ...current,
+              attributes: {
+                ...current.attributes,
+                unit: withSource('web'),
+                source_creation_ids: { ...current.attributes.source_creation_ids, web: 'theirs' },
+                api_keys: [recordedKey],
+              },
+            });
+          }
+          return {};
+        }),
+      });
+      await store.put({ unit });
+      interfere = true;
+
+      const result = await store.put({ unit: withSource('web') });
+
+      expect(result.added_source_creation_ids).toEqual({});
+      expect(store.stored()?.attributes.api_keys).toEqual([recordedKey]);
+      expect(store.ids().web).toBe('theirs');
+    });
+
+    it('gives every source a creation id on the first PUT to a document stored without them', async () => {
+      const store = createStore({ initial: { ...storedConfiguration, version: 'v0' } });
+
+      const loaded = await store.get();
+      expect(loaded).not.toHaveProperty('source_creation_ids');
+      expect(store.soClient.create).not.toHaveBeenCalled();
+
+      const saved = await store.put({ unit: withSource('web') });
+      expect(store.ids()).toEqual({
+        'otlp-input': expect.any(String),
+        web: expect.any(String),
+      });
+      // The stored source predates the ids, so this write did not add it.
+      expect(saved.added_source_creation_ids).toEqual({ web: store.ids().web });
+    });
+
+    it('treats a key-only document as having no stored sources', async () => {
+      const store = createStore({
+        initial: {
+          ...storedConfiguration,
+          version: 'v0',
+          attributes: {
+            ...storedConfiguration.attributes,
+            key_only: true,
+            source_creation_ids: { 'otlp-input': 'stale' },
+          },
+        },
+      });
+
+      const saved = await store.put({ unit });
+
+      expect(saved.added_source_creation_ids['otlp-input']).toEqual(expect.any(String));
+      expect(saved.added_source_creation_ids['otlp-input']).not.toBe('stale');
+    });
+
+    it('gives a new creation id to a source the stored unit does not have, whatever the stored ids say', async () => {
+      const store = createStore({
+        initial: {
+          ...storedConfiguration,
+          version: 'v0',
+          attributes: { ...storedConfiguration.attributes, source_creation_ids: { web: 'stale' } },
+        },
+      });
+
+      const saved = await store.put({ unit: withSource('web') });
+
+      expect(saved.added_source_creation_ids.web).toEqual(expect.any(String));
+      expect(saved.added_source_creation_ids.web).not.toBe('stale');
+    });
+
+    it('assigns and writes nothing on a validation run', async () => {
+      const store = createStore();
+      await store.put({ unit });
+      store.soClient.create.mockClear();
+
+      const verdict = await store.service.validateUpsert({
+        unitId: 'default',
+        unit: withSource('web'),
+      });
+
+      expect(verdict).not.toHaveProperty('source_creation_ids');
+      expect(store.soClient.create).not.toHaveBeenCalled();
+    });
+
+    it('sends no creation id to the validation or the publish', async () => {
+      const validateUnit = jest.fn().mockResolvedValue({});
+      const publishUnit = jest.fn().mockResolvedValue(undefined);
+      const store = createStore({ validateUnit, publishUnit });
+
+      await store.put({ unit: withSource('web') });
+      const first = store.ids();
+      await store.put({ unit: withSource('web'), ui_metadata: { source_creations: first } });
+
+      const sent = JSON.stringify([validateUnit.mock.calls, publishUnit.mock.calls]);
+      expect(sent).not.toContain('source_creation');
+      for (const creationId of Object.values(store.ids())) {
+        expect(sent).not.toContain(creationId);
+      }
     });
   });
 

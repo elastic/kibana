@@ -5,52 +5,42 @@
  * 2.0.
  */
 
-import { isEqual } from 'lodash';
-import { v4 as uuidv4 } from 'uuid';
-import { STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY as SOURCE_CREATIONS_KEY } from '@kbn/streams-schema';
+import { isEqual, omit } from 'lodash';
 import { replaceUnit } from './unit_pipeline';
 import type { Unit } from './unit_repository';
 
-// A Map, so a source id such as `constructor` or `__proto__` never reads or writes the prototype.
-type SourceCreationTokens = Map<string, string>;
-
-const creationTokensOf = (unit: Unit): SourceCreationTokens => {
-  const value: unknown = unit.ui_metadata?.[SOURCE_CREATIONS_KEY];
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return new Map();
-  }
-  return new Map(
-    Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string')
-  );
+/**
+ * The id the server gave the source when a write added it. A source deleted and written again
+ * gets a new one, so Discard can tell it apart from its own.
+ */
+export const getSourceCreationId = (unit: Unit, sourceId: string): string | undefined => {
+  const ids = unit.source_creation_ids;
+  // `hasOwn`, so a source id such as `constructor` never reads the prototype.
+  return ids && Object.hasOwn(ids, sourceId) ? ids[sourceId] : undefined;
 };
 
-const withCreationTokens = (unit: Unit, tokens: SourceCreationTokens): Unit => {
-  const present = new Set(unit.unit.sources.map(({ id }) => id));
-  const kept: SourceCreationTokens = new Map(Array.from(tokens).filter(([id]) => present.has(id)));
-  if (isEqual(kept, creationTokensOf(unit))) {
-    return unit;
-  }
-  const { [SOURCE_CREATIONS_KEY]: _previous, ...uiMetadata } = unit.ui_metadata ?? {};
-  return {
-    ...unit,
-    ui_metadata:
-      kept.size > 0
-        ? { ...uiMetadata, [SOURCE_CREATIONS_KEY]: Object.fromEntries(kept) }
-        : uiMetadata,
-  };
-};
+/** Whether two units differ only in their creation ids, which the server assigns. */
+export const isSameUnit = (left: Unit, right: Unit): boolean =>
+  isEqual(omit(left, 'source_creation_ids'), omit(right, 'source_creation_ids'));
 
 /**
- * The token written when the source was created. A source deleted and created again under the
- * same id gets a new one, so Discard can tell it apart from its own.
+ * `unit` with every creation id `listed` has, and the one of `held` for any other source. A PUT
+ * answer lists only the sources its write added, so a listed id is always this tab's.
  */
-export const getSourceCreationToken = (unit: Unit, sourceId: string): string | undefined =>
-  creationTokensOf(unit).get(sourceId);
+const withCreationIds = (unit: Unit, held: Unit, listed: Unit): Unit => {
+  const ids = unit.unit.sources.flatMap(({ id }) => {
+    const creationId = getSourceCreationId(listed, id) ?? getSourceCreationId(held, id);
+    return creationId === undefined ? [] : [[id, creationId] as const];
+  });
+  const next = ids.length > 0 ? Object.fromEntries(ids) : undefined;
+  if (isEqual(next, unit.source_creation_ids)) {
+    return unit;
+  }
+  const { source_creation_ids: _previous, ...rest } = unit;
+  return next ? { ...rest, source_creation_ids: next } : rest;
+};
 
-export const withNewSourceCreationToken = (unit: Unit, sourceId: string): Unit =>
-  withCreationTokens(unit, new Map(creationTokensOf(unit)).set(sourceId, uuidv4()));
-
-/** `base` with the sources `sourceIds` and their creation tokens taken from `created`, and nothing else. */
+/** `base` with the sources `sourceIds` taken from `created`, and every creation id `created` lists. */
 export const applySourceCreate = (
   base: Unit,
   created: Unit,
@@ -63,15 +53,13 @@ export const applySourceCreate = (
       sources.set(source.id, source);
     }
   }
-  const tokens = creationTokensOf(base);
-  const createdTokens = creationTokensOf(created);
-  for (const id of selected) {
-    const token = createdTokens.get(id);
-    if (token === undefined) {
-      tokens.delete(id);
-    } else {
-      tokens.set(id, token);
-    }
-  }
-  return withCreationTokens(replaceUnit(base, { sources: Array.from(sources.values()) }), tokens);
+  return withCreationIds(
+    replaceUnit(base, { sources: Array.from(sources.values()) }),
+    base,
+    created
+  );
 };
+
+/** The stored unit after a source create, with the ids of `held` for every source it does not list. */
+export const withCreatedSourceIds = (stored: Unit, held: Unit): Unit =>
+  withCreationIds(stored, held, stored);

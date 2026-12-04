@@ -14,8 +14,9 @@ import { makeZodValidationObject } from '@kbn/server-route-repository/src/make_z
 import type { StreamsUnit } from '@kbn/streams-schema';
 import type { UnitConfigHooks } from '../../../lib/unit_config/types';
 import { unitValidationError } from '../../../lib/unit_config/validation_verdict';
-import { putStreamsUnitRoute, validateStreamsUnitRoute } from './route';
+import { getStreamsUnitRoute, putStreamsUnitRoute, validateStreamsUnitRoute } from './route';
 
+const getRoute = getStreamsUnitRoute['GET /internal/streams/unit/{id}'];
 const putRoute = putStreamsUnitRoute['PUT /internal/streams/unit/{id}'];
 const validateRoute = validateStreamsUnitRoute['POST /internal/streams/unit/{id}/_validate'];
 
@@ -252,5 +253,93 @@ describe('POST /internal/streams/unit/{id}/_validate', () => {
     await call(jsonBody({ unit, secrets: { 'es-out': SECRET } }));
 
     expect(JSON.stringify(loggerMock.collect(logger))).not.toContain(SECRET);
+  });
+});
+
+describe('PUT and GET /internal/streams/unit/{id} source creation ids', () => {
+  /** Both routes on one in-memory store, so a PUT is read back by the GET. */
+  const setupStore = () => {
+    let configuration: { attributes: unknown; version: string } | undefined;
+    let version = 0;
+    const unitSoClient = savedObjectsClientMock.create();
+    unitSoClient.getCurrentNamespace.mockReturnValue('default');
+    unitSoClient.get.mockImplementation(async (type: string, id: string) => {
+      if (type !== 'streams-configuration' || !configuration) {
+        throw notFoundError;
+      }
+      return { id, type, references: [], ...configuration };
+    });
+    unitSoClient.create.mockImplementation(async (type: string, attributes) => {
+      if (type === 'streams-configuration') {
+        configuration = { attributes, version: `v${++version}` };
+      }
+      return { id: 'default', type, references: [], attributes };
+    });
+    const encryptedSavedObjectsClient = {
+      getDecryptedAsInternalUser: jest.fn(async (type: string, id: string) =>
+        unitSoClient.get(type, id)
+      ),
+    };
+    const unitConfigHooks = {
+      validate: jest.fn().mockResolvedValue({}),
+      publish: jest.fn(),
+      prepareCredentials: jest.fn(async ({ secrets }: { secrets: StreamsUnit.Secrets }) => ({
+        credentials: Object.keys(secrets).map((name) => ({ name, ciphertext: `sealed:${name}` })),
+        sealed: [],
+      })),
+      probeRemoteDestination: jest.fn(),
+    };
+    const context = {
+      params: { path: { id: 'default' } },
+      request: { headers: { 'content-type': 'application/json' } },
+      logger: loggerMock.create(),
+      telemetry: {
+        startTrackingEndpointLatency: jest.fn().mockReturnValue(jest.fn()),
+        reportStreamsStateError: jest.fn(),
+      },
+      getScopedClients: jest.fn().mockResolvedValue({
+        unitSoClient,
+        uiSettingsClient: { get: jest.fn().mockResolvedValue(true) },
+        encryptedSavedObjectsClient,
+        canEncrypt: true,
+        invalidateApiKeysAsInternalUser: jest.fn(),
+      }),
+      unitConfigHooks,
+    };
+    return {
+      put: (body: unknown) =>
+        putRoute.handler({
+          ...context,
+          params: { ...context.params, body: jsonBody(body) },
+        } as never),
+      get: () => getRoute.handler(context as never),
+    };
+  };
+
+  it('returns the ids of added sources from the PUT and all ids from the GET', async () => {
+    const { put, get } = setupStore();
+
+    const created = await put({ unit, ui_metadata: {}, secrets: { 'es-out': SECRET } });
+    const loaded = await get();
+
+    expect(created).toMatchObject({
+      acknowledged: true,
+      added_source_creation_ids: { app: expect.any(String) },
+    });
+    expect(created).not.toHaveProperty('source_creation_ids');
+    expect(loaded.source_creation_ids).toEqual(created.added_source_creation_ids);
+  });
+
+  it('returns no creation id for a source a PUT finds already stored, also from a full GET response', async () => {
+    const { put, get } = setupStore();
+    await put({ unit, ui_metadata: {}, secrets: { 'es-out': SECRET } });
+    const loaded = await get();
+
+    const again = await put({ unit, ui_metadata: {} });
+    const written = await put({ ...loaded, source_creation_ids: { app: 'forged' } });
+
+    expect(again).toMatchObject({ acknowledged: true, added_source_creation_ids: {} });
+    expect(written).toMatchObject({ acknowledged: true, added_source_creation_ids: {} });
+    expect((await get()).source_creation_ids).toEqual(loaded.source_creation_ids);
   });
 });

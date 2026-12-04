@@ -22,14 +22,10 @@ import {
 import type { ProcessingNodeRef } from '../../../../../services/unit_graph';
 import type { UnitSignal } from '../../../../../services/unit_pipeline';
 import { createDefaultUnit, type Unit } from '../../../../../services/unit_repository';
-import {
-  getSourceCreationToken,
-  withNewSourceCreationToken,
-} from '../../../../../services/unit_component_save';
-import {
-  STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY,
-  type UnitDestination,
-} from '@kbn/streams-schema';
+import { createUnitRepository } from '../../../../../services/unit_repository';
+import { getSourceCreationId } from '../../../../../services/unit_component_save';
+import type { StreamsUnit, UnitDestination } from '@kbn/streams-schema';
+import type { StreamsRepositoryClient } from '@kbn/streams-plugin/public/api';
 import { diffUnits } from '../../../../../services/unit_changes';
 import {
   getUnitDestinations,
@@ -982,7 +978,11 @@ describe('canvas save', () => {
 
   it('deletes a created source on Discard after its key was generated', async () => {
     let stored = withArchive(loadedUnit());
-    const persist = jest.fn(async (unit: Unit) => (stored = unit));
+    // The server gives the new source a creation id, as the PUT answer does.
+    const persist = jest.fn(
+      async (unit: Unit) =>
+        (stored = { ...unit, source_creation_ids: { 'new-intake': 'server-1' } })
+    );
     const { canvas, sourcesRef } = await startSourceCreate(persist, {
       staged: connectSourceToArchive,
       load: async () => stored,
@@ -1854,9 +1854,38 @@ describe('canvas destination keys', () => {
 
   describe('discard', () => {
     let stored: Unit;
+    let assigned: number;
+    const sourceIds = (unitDefinition: Unit) => getUnitSources(unitDefinition).map(({ id }) => id);
+    /**
+     * Stores the unit as the server does: a source it already had keeps its creation id. Answers as
+     * the repository does, with the ids of the added sources only.
+     */
+    const putStored = (unitDefinition: Unit): Unit => {
+      const before = new Set(sourceIds(stored));
+      const ids = Object.fromEntries(
+        sourceIds(unitDefinition).map((id) => [
+          id,
+          (before.has(id) && getSourceCreationId(stored, id)) || `created-${++assigned}`,
+        ])
+      );
+      stored = { ...omit(unitDefinition, 'source_creation_ids'), source_creation_ids: ids };
+      const added = Object.entries(ids).filter(([id]) => !before.has(id));
+      const answer = omit(stored, 'source_creation_ids');
+      return added.length > 0
+        ? { ...answer, source_creation_ids: Object.fromEntries(added) }
+        : answer;
+    };
+    const withCreationId = (current: Unit, id: string, creationId?: string): Unit => ({
+      ...current,
+      source_creation_ids:
+        creationId === undefined
+          ? omit(current.source_creation_ids, id)
+          : { ...current.source_creation_ids, [id]: creationId },
+    });
     beforeEach(() => {
       stored = unit;
-      persist.mockImplementation(async (unitDefinition: Unit) => (stored = unitDefinition));
+      assigned = 0;
+      persist.mockImplementation(async (unitDefinition: Unit) => putStored(unitDefinition));
       load.mockImplementation(async () => stored);
     });
     const createSource = async (
@@ -1865,13 +1894,10 @@ describe('canvas destination keys', () => {
     ) => {
       actor.send({
         type: 'unit.changed',
-        unitDefinition: withNewSourceCreationToken(
-          withUnitSources(unit, [
-            ...getUnitSources(unit),
-            { id, type: 'otlp', supported_telemetry: telemetry },
-          ]),
-          id
-        ),
+        unitDefinition: withUnitSources(unit, [
+          ...getUnitSources(unit),
+          { id, type: 'otlp', supported_telemetry: telemetry },
+        ]),
         sourceIds: [id],
         intent: 'create',
       });
@@ -1882,7 +1908,6 @@ describe('canvas destination keys', () => {
       await waitFor(actor, outcome);
     };
     const context = () => actor.getSnapshot().context;
-    const sourceIds = (unitDefinition: Unit) => getUnitSources(unitDefinition).map(({ id }) => id);
 
     it('discards edits locally when nothing is stored or kept', async () => {
       stageLocal(unitWithLocal, 'local-es');
@@ -1912,15 +1937,12 @@ describe('canvas destination keys', () => {
 
     it.each([
       [
-        'its token is missing in the stored unit, as after a failed metadata write at create',
-        (current: Unit): Unit => ({
-          ...current,
-          ui_metadata: omit(current.ui_metadata, STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY),
-        }),
+        'the stored unit has no creation id for it',
+        (current: Unit): Unit => withCreationId(current, 'intake'),
       ],
       [
-        'its token in the stored unit is different',
-        (current: Unit): Unit => withNewSourceCreationToken(current, 'intake'),
+        'its creation id in the stored unit is different',
+        (current: Unit): Unit => withCreationId(current, 'intake', 'theirs'),
       ],
       [
         'another tab connected it',
@@ -1948,7 +1970,7 @@ describe('canvas destination keys', () => {
       expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
       expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
         title: 'Discard kept a new source',
-        text: expect.stringMatching(/^intake is still saved and its API key still works\./),
+        text: 'Discard kept intake. It did not revoke any API keys for this source.',
       });
     });
 
@@ -1999,8 +2021,8 @@ describe('canvas destination keys', () => {
 
     it('keeps a source that another tab deleted and created again with the same fields', async () => {
       await createSource();
-      expect(getSourceCreationToken(stored, 'intake')).toBeDefined();
-      stored = withNewSourceCreationToken(stored, 'intake');
+      expect(getSourceCreationId(stored, 'intake')).toBeDefined();
+      stored = withCreationId(stored, 'intake', 'theirs');
       await discard();
 
       expect(persist).toHaveBeenCalledTimes(1);
@@ -2008,37 +2030,299 @@ describe('canvas destination keys', () => {
       expect(context().newSourceIds).toBeUndefined();
     });
 
-    it('keeps a source that another client deleted and created again without UI metadata', async () => {
+    it('keeps a source that another client deleted and wrote back from an earlier GET', async () => {
       await createSource();
-      // The server drops the token of a removed source, so the source created again has none.
-      stored = {
-        ...stored,
-        ui_metadata: omit(stored.ui_metadata, STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY),
-      };
+      const earlier = stored;
+      putStored(
+        withUnitSources(
+          stored,
+          getUnitSources(stored).filter(({ id }) => id !== 'intake')
+        )
+      );
+      putStored(earlier);
       await discard();
 
       expect(persist).toHaveBeenCalledTimes(1);
       expect(sourceIds(context().unit)).toContain('intake');
       expect(context().newSourceIds).toBeUndefined();
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
+        title: 'Discard kept a new source',
+        text: 'Discard kept intake. It did not revoke any API keys for this source.',
+      });
     });
 
-    it('keeps a new source when neither the Map nor the stored unit has its creation token', async () => {
+    it('keeps and warns for a new source when the answer to its create had no creation id', async () => {
+      persist.mockImplementationOnce(async (unitDefinition: Unit) =>
+        omit(putStored(unitDefinition), 'source_creation_ids')
+      );
+      await createSource();
+      expect(getSourceCreationId(context().unit, 'intake')).toBeUndefined();
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(1);
+      expect(sourceIds(context().unit)).toContain('intake');
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the held creation id of a source that the answer to a second create does not list', async () => {
+      await createSource();
+      const earlier = stored;
+      putStored(
+        withUnitSources(
+          stored,
+          getUnitSources(stored).filter(({ id }) => id !== 'intake')
+        )
+      );
+      putStored(earlier);
       actor.send({
         type: 'unit.changed',
-        unitDefinition: withUnitSources(unit, [
-          ...getUnitSources(unit),
-          { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
+        unitDefinition: withUnitSources(context().unit, [
+          ...getUnitSources(context().unit),
+          { id: 'second', type: 'otlp', supported_telemetry: ['logs'] },
         ]),
-        sourceIds: ['intake'],
+        sourceIds: ['second'],
         intent: 'create',
       });
       await waitFor(actor, ready);
-      expect(getSourceCreationToken(stored, 'intake')).toBeUndefined();
+      expect(getSourceCreationId(context().unit, 'intake')).not.toBe(
+        getSourceCreationId(stored, 'intake')
+      );
+
       await discard();
 
-      expect(persist).toHaveBeenCalledTimes(1);
       expect(sourceIds(context().unit)).toContain('intake');
-      expect(context().newSourceIds).toBeUndefined();
+      expect(sourceIds(context().unit)).not.toContain('second');
+    });
+
+    it('deletes both new sources when another client deleted the first and the second create added it back', async () => {
+      await createSource('intake');
+      putStored(
+        withUnitSources(
+          stored,
+          getUnitSources(stored).filter(({ id }) => id !== 'intake')
+        )
+      );
+      await createSource('spare');
+      expect(getSourceCreationId(context().unit, 'intake')).toBe(
+        getSourceCreationId(stored, 'intake')
+      );
+
+      await discard();
+
+      expect(sourceIds(stored)).not.toContain('intake');
+      expect(sourceIds(stored)).not.toContain('spare');
+      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+    });
+
+    it('deletes its own new source with the id constructor', async () => {
+      await createSource('constructor');
+      await discard();
+
+      expect(persist).toHaveBeenCalledTimes(2);
+      expect(sourceIds(context().unit)).not.toContain('constructor');
+      expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+    });
+
+    it('takes no unsaved change from a unit that differs only in creation ids', async () => {
+      await createSource();
+      actor.send({
+        type: 'unit.stage',
+        unitDefinition: { ...context().unit, source_creation_ids: { intake: 'other' } },
+      });
+
+      expect(context().nextUnit).toBe(context().unit);
+      expect(diffUnits(context().unit, context().nextUnit, { newSourceIds: [] })).toEqual([]);
+    });
+
+    describe('through the unit repository', () => {
+      /** The server as the repository sees it: it assigns creation ids and can fail the layout write. */
+      const createServer = () => {
+        let assignedIds = 0;
+        let current: Unit = { ...unit, source_creation_ids: {} };
+        const server = {
+          failLayoutWrite: false,
+          get: (): Unit => current,
+          put: (body: StreamsUnit.UpsertRequest) => {
+            const before = new Set(getUnitSources(current).map(({ id }) => id));
+            const ids: Record<string, string> = Object.fromEntries(
+              getUnitSources({ ...current, unit: body.unit }).map(({ id }) => [
+                id,
+                (before.has(id) && getSourceCreationId(current, id)) || `server-${++assignedIds}`,
+              ])
+            );
+            current = {
+              unit: body.unit,
+              ui_metadata: server.failLayoutWrite ? current.ui_metadata : body.ui_metadata,
+              source_creation_ids: ids,
+            };
+            return {
+              acknowledged: true,
+              added_source_creation_ids: Object.fromEntries(
+                Object.entries(ids).filter(([id]) => !before.has(id))
+              ),
+              ...(server.failLayoutWrite ? { ui_metadata_not_persisted: true } : {}),
+            };
+          },
+        };
+        const streamsRepositoryClient = {
+          fetch: jest.fn(async (endpoint: string, { params }: { params: { body?: unknown } }) =>
+            endpoint.startsWith('GET')
+              ? server.get()
+              : server.put(params.body as StreamsUnit.UpsertRequest)
+          ),
+        } as unknown as StreamsRepositoryClient;
+        const repository = createUnitRepository({
+          streamsRepositoryClient,
+          unitId: STREAMS_DEFAULT_UNIT_ID,
+        });
+        persist.mockImplementation(repository.persist);
+        load.mockImplementation(repository.load);
+        return { server, streamsRepositoryClient };
+      };
+
+      it.each([
+        ['all writes succeed', false],
+        ['the layout write fails on the delete', true],
+      ])(
+        'keeps a source another client deleted and wrote back from an earlier GET when %s',
+        async (_, failOnDelete) => {
+          const { server } = createServer();
+          await createSource();
+          const earlier = server.get();
+
+          server.failLayoutWrite = failOnDelete;
+          server.put({
+            unit: {
+              ...earlier.unit,
+              sources: earlier.unit.sources.filter(({ id }) => id !== 'intake'),
+            },
+            ui_metadata: earlier.ui_metadata,
+          });
+          server.failLayoutWrite = false;
+          server.put(earlier as StreamsUnit.UpsertRequest);
+          await discard();
+
+          expect(sourceIds(server.get())).toContain('intake');
+          expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
+            title: 'Discard kept a new source',
+            text: 'Discard kept intake. It did not revoke any API keys for this source.',
+          });
+        }
+      );
+
+      it('keeps and warns for a source another client created first under the same id', async () => {
+        const { server } = createServer();
+        // Another client adds `intake` after this tab loaded, so the tab also picks that id.
+        server.put({
+          unit: {
+            ...unit.unit,
+            sources: [
+              ...unit.unit.sources,
+              { id: 'intake', type: 'otlp', supported_telemetry: ['logs'] },
+            ],
+          },
+          ui_metadata: unit.ui_metadata,
+        });
+        await createSource();
+        expect(getSourceCreationId(context().unit, 'intake')).toBeUndefined();
+
+        await discard();
+
+        expect(sourceIds(server.get())).toContain('intake');
+        expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
+          title: 'Discard kept a new source',
+          text: 'Discard kept intake. It did not revoke any API keys for this source.',
+        });
+      });
+
+      it('keeps and warns for a new source whose first create landed without an answer and was sent again', async () => {
+        const { server, streamsRepositoryClient } = createServer();
+        (streamsRepositoryClient.fetch as jest.Mock).mockImplementationOnce(
+          async (
+            _endpoint: string,
+            { params }: { params: { body: StreamsUnit.UpsertRequest } }
+          ) => {
+            server.put(params.body);
+            throw new Error('Network error');
+          }
+        );
+        await createSource();
+        expect(sourceIds(context().unit)).not.toContain('intake');
+        await createSource();
+
+        await discard();
+
+        expect(sourceIds(server.get())).toContain('intake');
+        expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
+          title: 'Discard kept a new source',
+          text: 'Discard kept intake. It did not revoke any API keys for this source.',
+        });
+      });
+
+      it('deletes both new sources when another client deleted the first and the second create added it back', async () => {
+        const { server } = createServer();
+        await createSource('intake');
+        const created = server.get();
+        server.put({
+          unit: {
+            ...created.unit,
+            sources: created.unit.sources.filter(({ id }) => id !== 'intake'),
+          },
+          ui_metadata: created.ui_metadata,
+        });
+        await createSource('spare');
+
+        await discard();
+
+        expect(sourceIds(server.get())).not.toContain('intake');
+        expect(sourceIds(server.get())).not.toContain('spare');
+        expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+      });
+
+      it('keeps and warns for a source created again while a PUT whose publish failed was running', async () => {
+        const { server } = createServer();
+        await createSource();
+        // The failing PUT read this document. Another client then deletes and creates `intake` again.
+        const snapshot = server.get();
+        server.put({
+          unit: {
+            ...snapshot.unit,
+            sources: snapshot.unit.sources.filter(({ id }) => id !== 'intake'),
+          },
+          ui_metadata: snapshot.ui_metadata,
+        });
+        server.put(snapshot as StreamsUnit.UpsertRequest);
+        const replacement = getSourceCreationId(server.get(), 'intake');
+        // The rollback writes the snapshot's unit, with ids assigned against the document it overwrites.
+        server.put(snapshot as StreamsUnit.UpsertRequest);
+        expect(getSourceCreationId(server.get(), 'intake')).toBe(replacement);
+
+        await discard();
+
+        expect(sourceIds(server.get())).toContain('intake');
+        expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
+          title: 'Discard kept a new source',
+          text: 'Discard kept intake. It did not revoke any API keys for this source.',
+        });
+      });
+
+      it('deletes its own new source when the layout write failed at create', async () => {
+        const { server, streamsRepositoryClient } = createServer();
+        server.failLayoutWrite = true;
+        await createSource();
+        server.failLayoutWrite = false;
+
+        await discard();
+
+        expect(sourceIds(server.get())).not.toContain('intake');
+        expect(core.notifications.toasts.addWarning).not.toHaveBeenCalled();
+        const sentBodies = (streamsRepositoryClient.fetch as jest.Mock).mock.calls
+          .map(([, { params }]) => params.body)
+          .filter(Boolean);
+        expect(sentBodies).not.toContainEqual(
+          expect.objectContaining({ source_creation_ids: expect.anything() })
+        );
+      });
     });
 
     it('deletes a new source that the server stored with its signals reordered and a field added', async () => {
@@ -2063,7 +2347,7 @@ describe('canvas destination keys', () => {
       ]);
       actor.send({ type: 'unit.stage', unitDefinition: edited });
       persist.mockImplementationOnce(async (unitDefinition: Unit) => {
-        stored = unitDefinition;
+        putStored(unitDefinition);
         throw lostResponse();
       });
       await save(failed);
@@ -2219,6 +2503,47 @@ describe('canvas destination keys', () => {
       expect(sourceIds(context().unit)).toContain('intake');
     });
 
+    it('warns only for the source another client connected when the Discard answer is lost', async () => {
+      await createSource();
+      actor.send({
+        type: 'unit.changed',
+        unitDefinition: withUnitSources(context().unit, [
+          ...getUnitSources(context().unit),
+          { id: 'second', type: 'otlp', supported_telemetry: ['logs'] },
+        ]),
+        sourceIds: ['second'],
+        intent: 'create',
+      });
+      await waitFor(actor, ready);
+      stored = {
+        ...stored,
+        unit: {
+          ...stored.unit,
+          pipelines: [
+            {
+              id: 'p-second',
+              supported_telemetry: ['logs'],
+              config: [{ name: 'sources', value: ['second'] }],
+            },
+          ],
+        },
+      };
+      persist.mockImplementationOnce(async (unitDefinition: Unit) => {
+        putStored(unitDefinition);
+        throw lostResponse();
+      });
+      await discard();
+
+      expect(sourceIds(context().unit)).toEqual(expect.arrayContaining(['second']));
+      expect(sourceIds(context().unit)).not.toContain('intake');
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledTimes(1);
+      expect(core.notifications.toasts.addWarning).toHaveBeenCalledWith({
+        title: 'Discard kept a new source',
+        text: 'Discard kept second. It did not revoke any API keys for this source.',
+      });
+      expect(context().newSourceIds).toBeUndefined();
+    });
+
     it('keeps a source another tab put under the id of ours after an unanswered Discard PUT', async () => {
       await createSource();
       persist.mockImplementationOnce(async () => {
@@ -2242,7 +2567,7 @@ describe('canvas destination keys', () => {
     it('keeps an identical source another tab created again after an unanswered Discard PUT', async () => {
       await createSource();
       persist.mockImplementationOnce(async () => {
-        stored = withNewSourceCreationToken(stored, 'intake');
+        stored = withCreationId(stored, 'intake', 'theirs');
         throw lostResponse();
       });
       await discard();
@@ -2259,7 +2584,7 @@ describe('canvas destination keys', () => {
       let land = () => {};
       persist.mockImplementationOnce(async (unitDefinition: Unit) => {
         land = () => {
-          stored = unitDefinition;
+          putStored(unitDefinition);
         };
         throw kibanaError(504);
       });
@@ -2281,7 +2606,7 @@ describe('canvas destination keys', () => {
     it('drops an unconfirmed new source that the reload no longer finds, without a warning', async () => {
       await createSource();
       persist.mockImplementationOnce(async (unitDefinition: Unit) => {
-        stored = unitDefinition;
+        putStored(unitDefinition);
         throw kibanaError(504);
       });
       await discard();

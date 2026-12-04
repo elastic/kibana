@@ -9,11 +9,8 @@ import type { Logger, SavedObject, SavedObjectsClientContract } from '@kbn/core/
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { ALL_SPACES_ID } from '@kbn/core-spaces-common';
 import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-plugin/server';
-import {
-  collectUnitComponentIds,
-  STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY,
-  type StreamsUnit,
-} from '@kbn/streams-schema';
+import { v4 as uuidv4 } from 'uuid';
+import { collectUnitComponentIds, type StreamsUnit } from '@kbn/streams-schema';
 import { StatusError } from '../streams/errors/status_error';
 import {
   STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
@@ -61,10 +58,22 @@ const isConflictError = (error: unknown): boolean =>
 const MAX_WRITE_ATTEMPTS = 5;
 
 /** The `api_keys` and version of a configuration write, for writes that must not drop keys. */
+/** The unit and creation ids of a document a write overwrites, undefined when it has no unit. */
+type OverwrittenSources = Pick<
+  StreamsConfigurationSavedObjectAttributes,
+  'unit' | 'source_creation_ids'
+>;
+
 interface WrittenApiKeys {
   apiKeys: UnitApiKey[];
   version?: string;
+  sources?: OverwrittenSources;
 }
+
+const overwrittenSourcesOf = (
+  current: SavedObject<StreamsConfigurationSavedObjectAttributes> | undefined
+): OverwrittenSources | undefined =>
+  current && !isKeyOnly(current.attributes) ? current.attributes : undefined;
 
 const emptyUnit = (): StreamsUnit.Configuration => ({
   sources: [],
@@ -80,31 +89,51 @@ const emptyUnit = (): StreamsUnit.Configuration => ({
 const isKeyOnly = (attributes: StreamsConfigurationSavedObjectAttributes): boolean =>
   attributes.key_only === true;
 
-const pruneEntries = (
-  metadata: StreamsUnit.UiMetadata,
-  key: string,
-  keptIds: ReadonlySet<string>
-): StreamsUnit.UiMetadata => {
-  const value = metadata[key];
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return {};
-  }
-  return { [key]: Object.fromEntries(Object.entries(value).filter(([id]) => keptIds.has(id))) };
-};
-
-/** A source deleted and created again under the same id must not keep its old creation token. */
-const pruneStaleMetadata = (
+const pruneStaleNodeMetadata = (
   metadata: StreamsUnit.UiMetadata,
   unit: StreamsUnit.Configuration
-): StreamsUnit.UiMetadata => ({
-  ...metadata,
-  ...pruneEntries(metadata, 'nodes', new Set(collectUnitComponentIds(unit))),
-  ...pruneEntries(
-    metadata,
-    STREAMS_UNIT_SOURCE_CREATIONS_METADATA_KEY,
-    new Set(unit.sources.map(({ id }) => id))
-  ),
-});
+): StreamsUnit.UiMetadata => {
+  const nodes = metadata.nodes;
+
+  if (!nodes || typeof nodes !== 'object' || Array.isArray(nodes)) {
+    return metadata;
+  }
+
+  const componentIds = new Set(collectUnitComponentIds(unit));
+  const prunedNodes = Object.fromEntries(
+    Object.entries(nodes).filter(([nodeId]) => componentIds.has(nodeId))
+  );
+
+  return {
+    ...metadata,
+    nodes: prunedNodes,
+  };
+};
+
+/**
+ * A source the overwritten document already has keeps its creation id. Any other source gets a new
+ * one, so a source deleted and written back, even from an old GET response, gets a new id.
+ * `added` holds the ids of the sources the stored unit does not have, the ones this write adds.
+ */
+const assignSourceCreationIds = (
+  unit: StreamsUnit.Configuration,
+  stored: OverwrittenSources | undefined
+): { ids: StreamsUnit.SourceCreationIds; added: StreamsUnit.SourceCreationIds } => {
+  const storedSourceIds = new Set((stored?.unit.sources ?? []).map(({ id }) => String(id)));
+  const storedIds = stored?.source_creation_ids ?? {};
+  const sources = Array.isArray(unit.sources) ? unit.sources : [];
+  const ids: StreamsUnit.SourceCreationIds = {};
+  const added: StreamsUnit.SourceCreationIds = {};
+  for (const { id } of sources) {
+    const storedId = Object.hasOwn(storedIds, id) ? storedIds[id] : undefined;
+    ids[id] = storedSourceIds.has(id) && storedId ? storedId : uuidv4();
+    // A stored source without an id (written before ids existed) is not one this write adds.
+    if (!storedSourceIds.has(id)) {
+      added[id] = ids[id];
+    }
+  }
+  return { ids, added };
+};
 
 const emptySecrets = (): StreamsUnit.Secrets => ({});
 
@@ -307,6 +336,7 @@ export class StreamsUnitService {
     onPublished?: (previousUnit: StreamsUnit.Configuration | undefined) => Promise<void>;
   }): Promise<
     UnitValidationResult & {
+      added_source_creation_ids: StreamsUnit.SourceCreationIds;
       ui_metadata_not_persisted?: true;
       remote_destinations_unverified?: RemoteDestinationUnverified[];
     }
@@ -327,10 +357,13 @@ export class StreamsUnitService {
     // `secrets`, `unit_id` or `sealed_credentials` (ESO encrypted / AAD attributes).
     // A conflict means keys were recorded meanwhile: re-read so they are kept.
     let written: WrittenApiKeys = { apiKeys: [] };
+    let addedSourceCreationIds: StreamsUnit.SourceCreationIds = {};
     await this.retryOnConflict(async (attempt) => {
       const current =
         attempt === 1 ? existingConfiguration : await this.getConfigurationSavedObject(unitId);
       const apiKeys = current?.attributes.api_keys ?? [];
+      // Assigned against the document this attempt overwrites, never read from the request.
+      const { ids, added } = assignSourceCreationIds(unit, overwrittenSourcesOf(current));
       const version = await this.writeConfiguration({
         savedObjectId: unitId,
         unitId,
@@ -338,11 +371,14 @@ export class StreamsUnitService {
         secrets: secretsToStore,
         sealedCredentials: sealed,
         apiKeys,
+        sourceCreationIds: ids,
         overwrite: Boolean(current),
         version: current?.version,
       });
-      written = { apiKeys, version };
+      written = { apiKeys, version, sources: { unit, source_creation_ids: ids } };
+      addedSourceCreationIds = added;
     });
+    const created = { added_source_creation_ids: addedSourceCreationIds };
 
     try {
       await this.publishUnit({ unitId, unit, credentials });
@@ -368,16 +404,16 @@ export class StreamsUnitService {
     try {
       await this.writeUiMetadata({
         configurationSavedObjectId: unitId,
-        metadata: pruneStaleMetadata(metadataToWrite, unit),
+        metadata: pruneStaleNodeMetadata(metadataToWrite, unit),
       });
     } catch (error) {
       // The unit is already stored and published. Fail the metadata write
       // in-band so the PUT can still acknowledge the live configuration.
       this.logger.error(`Failed to persist Streams unit UI metadata [${unitId}]: ${error}`);
-      return { ...validation, ui_metadata_not_persisted: true, ...unverified };
+      return { ...validation, ...created, ui_metadata_not_persisted: true, ...unverified };
     }
 
-    return { ...validation, ...unverified };
+    return { ...validation, ...created, ...unverified };
   }
 
   /** Runs the checks and the validation of `upsertUnit` without writing or publishing anything. */
@@ -599,6 +635,7 @@ export class StreamsUnitService {
       secrets,
       sealed_credentials: storedSealed = [],
       api_keys: apiKeys = [],
+      source_creation_ids: sourceCreationIds,
     } = stored.attributes;
     const { credentials, sealed } = await this.prepareUnitCredentials({
       secrets,
@@ -623,6 +660,7 @@ export class StreamsUnitService {
           secrets,
           sealedCredentials: sealed,
           apiKeys,
+          sourceCreationIds,
           overwrite: true,
           version: stored.version,
         });
@@ -705,10 +743,12 @@ export class StreamsUnitService {
     }
 
     const uiMetadata = await this.getUiMetadataSavedObject(configuration.id);
+    const { unit, source_creation_ids: sourceCreationIds } = configuration.attributes;
 
     return {
-      unit: configuration.attributes.unit,
+      unit,
       ui_metadata: uiMetadata?.attributes.metadata ?? {},
+      ...(sourceCreationIds ? { source_creation_ids: sourceCreationIds } : {}),
     };
   }
 
@@ -772,6 +812,7 @@ export class StreamsUnitService {
     secrets,
     sealedCredentials,
     apiKeys,
+    sourceCreationIds,
     keyOnly,
     overwrite,
     version,
@@ -782,6 +823,7 @@ export class StreamsUnitService {
     secrets: StreamsUnit.Secrets;
     sealedCredentials: StoredUnitCredential[];
     apiKeys: UnitApiKey[];
+    sourceCreationIds?: StreamsUnit.SourceCreationIds;
     keyOnly?: true;
     /** Without overwrite, the write fails with 409 if the document already exists. */
     overwrite: boolean;
@@ -796,6 +838,7 @@ export class StreamsUnitService {
         secrets,
         sealed_credentials: sealedCredentials,
         api_keys: apiKeys,
+        ...(sourceCreationIds ? { source_creation_ids: sourceCreationIds } : {}),
         ...(keyOnly ? { key_only: keyOnly } : {}),
       },
       {
@@ -880,7 +923,7 @@ export class StreamsUnitService {
   ): Promise<void> {
     await this.retryOnConflict(async (attempt) => {
       // A conflict means keys were recorded after the write: re-read so they are kept.
-      const current =
+      const current: WrittenApiKeys | undefined =
         attempt === 1
           ? written
           : await this.getConfigurationSavedObject(configurationSavedObjectId).then(
@@ -888,6 +931,7 @@ export class StreamsUnitService {
                 configuration && {
                   apiKeys: configuration.attributes.api_keys ?? [],
                   version: configuration.version,
+                  sources: overwrittenSourcesOf(configuration),
                 }
             );
       if (!current) {
@@ -896,9 +940,19 @@ export class StreamsUnitService {
       const { apiKeys } = current;
 
       if (previousConfiguration) {
+        // Ids are assigned against the document this write overwrites, never taken from the snapshot,
+        // which may predate another client deleting and creating a source again.
+        const { source_creation_ids: _snapshotIds, ...previous } = previousConfiguration.attributes;
+        const sourceCreationIds = isKeyOnly(previousConfiguration.attributes)
+          ? undefined
+          : assignSourceCreationIds(previous.unit, current.sources).ids;
         await this.soClient.create<StreamsConfigurationSavedObjectAttributes>(
           STREAMS_CONFIGURATION_SAVED_OBJECT_TYPE,
-          { ...previousConfiguration.attributes, api_keys: apiKeys },
+          {
+            ...previous,
+            api_keys: apiKeys,
+            ...(sourceCreationIds ? { source_creation_ids: sourceCreationIds } : {}),
+          },
           {
             id: previousConfiguration.id,
             overwrite: true,
