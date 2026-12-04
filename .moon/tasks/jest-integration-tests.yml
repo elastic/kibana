@@ -41,6 +41,7 @@ tasks:
       # Integration tests have their own hash task; unit tests do not affect this one.
       - '!**/*.test.{js,mjs,ts,tsx}'
       - '!**/*.spec.{js,mjs,ts,tsx}'
+      - '!**/jest.config.{js,cjs,json}'
       - '!test/{functional,ftr}/**/*'
       - '!test/scout*/**/*'
     options:
