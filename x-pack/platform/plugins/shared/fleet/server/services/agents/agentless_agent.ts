@@ -105,10 +105,28 @@ export interface AgentlessRumClient {
    * false when it rejects it as invalid. Rejects when Agentless API cannot answer.
    */
   validate(policy: AgentlessRumPolicy): Promise<boolean>;
-  publish(policy: AgentlessRumPolicy, options?: AgentlessRumRequestOptions): Promise<void>;
+  /**
+   * Publishes the policy. Resolves with the revision stored by Agentless API when it rejects the
+   * publish with a revision conflict, and with undefined otherwise.
+   */
+  publish(
+    policy: AgentlessRumPolicy,
+    options?: AgentlessRumRequestOptions
+  ): Promise<number | undefined>;
 }
 
 const RUM_API_PATH = '/api/extensions/v1/rum-config';
+
+/** Reads the stored revision from a 409 RUM_REVISION_CONFLICT response, if that is what it is. */
+const getRumRevisionConflict = (error: unknown): number | undefined => {
+  if (!axios.isAxiosError(error) || error.response?.status !== 409) {
+    return undefined;
+  }
+  const { code, current_revision: currentRevision } = error.response.data ?? {};
+  return code === 'RUM_REVISION_CONFLICT' && Number.isSafeInteger(currentRevision)
+    ? currentRevision
+    : undefined;
+};
 
 const RUM_NOT_CONFIGURED = 'AGENTLESS_RUM_NOT_CONFIGURED';
 
@@ -275,6 +293,16 @@ class AgentlessAgentServiceImpl implements AgentlessAgentService {
             )
           );
         } catch (error) {
+          const currentRevision = getRumRevisionConflict(error);
+          if (currentRevision !== undefined) {
+            logger.warn(
+              this.withRequestIdMessage(
+                `[Agentless API] Publishing the RUM policy conflicts with stored revision ${currentRevision}`,
+                traceId
+              )
+            );
+            return currentRevision;
+          }
           this.logRumError('Publishing the RUM policy', error, traceId);
         }
         throw new Error('Failed to publish the RUM policy to Agentless API');

@@ -63,6 +63,7 @@
     "@kbn/zod",
     "@kbn/core-http-server",
     "@kbn/as-code-shared-schemas",
+    "@kbn/as-code-utils",
     "@kbn/as-code-shared-transforms",
     "@kbn/as-code-data-views-schema",
     "@kbn/as-code-data-views-transforms",
