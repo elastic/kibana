@@ -29,23 +29,22 @@ import {
 } from '@kbn/presentation-publishing';
 import { createChatAdapter } from './chat_adapter';
 import {
-  findDashboardAttachment,
   isAttachmentShownInDashboard,
   isOpenDashboardUpdate,
   reconcileStaging,
+  resolveDashboardAttachmentLink,
   type AreDashboardStatesEqual,
 } from './reconcile';
 import {
   APPLY_AGENT_CHANGES_ERROR_TITLE,
   applyAttachment,
-  canApplyAgentChangesInPlace,
   type ApplyAttachmentOutcome,
 } from './show_attachment';
 import { createOriginSyncSubscription } from './origin_sync_subscription';
 import { createOtherDashboardUpdateNotifier } from './other_dashboard_update_notifier';
 import type { DashboardLocator } from './open_in_dashboard_app';
 import { handlePreview } from '../handle_preview';
-import type { IdGenerator } from '..';
+import type { IdGenerator, StagedDashboards } from '..';
 
 /**
  * Layout manager refreshes `getSerializedState()` panel configs only after
@@ -69,6 +68,12 @@ export interface DashboardAppIntegrationParams {
   dashboardLocator?: DashboardLocator;
   toasts: NotificationsStart['toasts'];
   draftAttachmentId: IdGenerator;
+  /**
+   * Which dashboard each attachment was staged from. Agent changes to a dashboard the user can't
+   * edit open in a new dashboard, so such a dashboard is staged without an origin, and this tells
+   * which updates are its own.
+   */
+  stagedDashboards: StagedDashboards;
   checkSavedDashboardExist: (dashboardId: string) => Promise<boolean>;
   /** Called with the attachment version the open dashboard shows, `undefined` when it shows none. */
   setShownAttachmentVersion: (shown: ShownAttachmentVersion | undefined) => void;
@@ -99,6 +104,7 @@ export const registerDashboardAppIntegration = ({
   dashboardLocator,
   toasts,
   draftAttachmentId,
+  stagedDashboards,
   checkSavedDashboardExist,
   setShownAttachmentVersion,
   getUpdateOrigin,
@@ -107,26 +113,50 @@ export const registerDashboardAppIntegration = ({
   // agent updates carry no version until the conversation that has them is published
   let attachments: Array<DashboardAttachment & { version?: number }> | undefined;
   let conversationId: string | undefined;
-  // Attachments staged from this dashboard without an origin, because agent changes to a dashboard
-  // the user can't edit open in a new dashboard, which the origin then follows on save. One per
-  // conversation started here, so switching back to an earlier conversation still finds its own.
-  const unlinkedStagedAttachmentIds = new Set<string>();
-
-  // a dashboard that can't be linked, e.g. a managed one, is staged as a new attachment every time
-  const isLinkable = () => canWriteDashboards && canApplyAgentChangesInPlace(api);
 
   const stageOpenDashboard = async () => {
-    const linkable = isLinkable();
-    const dashboardId = linkable ? api.savedObjectId$.getValue() : undefined;
-    const dashboardAttachment = linkable
-      ? findDashboardAttachment({ attachments: attachments ?? [], dashboardId })
-      : undefined;
+    const { attributes: dashboardState } = api.getSerializedState();
+    const { origin, attachment: dashboardAttachment } = resolveDashboardAttachmentLink({
+      api,
+      canWriteDashboards,
+      attachments: attachments ?? [],
+      isStagedFromSavedDashboard: stagedDashboards.isStagedFromSavedDashboard,
+    });
+    const isNewConversation = !conversationId;
+    const { current } = draftAttachmentId;
+    // The draft id this dashboard is staged under when it has no attachment in the conversation:
+    // - if a panel pointer in the chat input points at an earlier draft of this dashboard, that
+    //   draft's id, so the pointer keeps pointing at it
+    // - else, in a new conversation, a new id when another dashboard staged under the current draft
+    //   id has a panel pointer to it, so that dashboard stays in the chat input
+    // - else the current draft id
+    // A dashboard linked to an attachment is staged under the attachment's id, not a draft id.
+    const getDraftId = (): string => {
+      if (dashboardAttachment) {
+        return current;
+      }
+      return isNewConversation
+        ? stagedDashboards.getDraftId(draftAttachmentId, api)
+        : (stagedDashboards.getPointedDraftId(api) ?? current);
+    };
+    const draftId = getDraftId();
+    // when this dashboard goes back to its earlier draft, the dashboard opened in between and
+    // staged under the current draft id leaves the chat input, unless a panel pointer points at it
+    if (
+      draftId !== current &&
+      !stagedDashboards.isPointerTarget(current) &&
+      stagedDashboards.isStagedFromOtherDashboard(current, api)
+    ) {
+      chat.remove(current);
+      stagedDashboards.remove(current);
+    }
     const attachmentId = reconcileStaging({
       dashboardAttachmentId: dashboardAttachment?.id,
-      isNewConversation: !conversationId,
-      draftAttachmentId: draftAttachmentId.current,
+      isNewConversation,
+      // a reopened dashboard has a new api, but takes its draft back
+      isDraftStagedFromDashboard: stagedDashboards.isStagedFromSameDashboard(draftId, api),
+      draftAttachmentId: draftId,
     });
-    const { attributes: dashboardState } = api.getSerializedState();
     const isShown = dashboardAttachment
       ? await isAttachmentShownInDashboard({
           areEqual,
@@ -142,19 +172,14 @@ export const registerDashboardAppIntegration = ({
     if (!attachmentId) {
       return;
     }
+    // the dashboard takes the attachment's updates, e.g. a copy opened for agent changes
+    stagedDashboards.add(attachmentId, api);
     // the conversation already has what the dashboard shows, e.g. the agent's applied changes
     if (isShown) {
       chat.unstage(attachmentId);
       return;
     }
-    if (!linkable) {
-      unlinkedStagedAttachmentIds.add(attachmentId);
-    }
-    chat.stage({
-      id: attachmentId,
-      origin: dashboardId,
-      data: dashboardStateToAttachmentData(dashboardState),
-    });
+    chat.stage({ id: attachmentId, origin, data: dashboardStateToAttachmentData(dashboardState) });
   };
 
   // never throws, since a throw would end the integration
@@ -203,7 +228,9 @@ export const registerDashboardAppIntegration = ({
     const isOpenDashboard = isOpenDashboardUpdate({
       attachment,
       dashboardId: api.savedObjectId$.getValue(),
-      isStagedFromDashboard: (attachmentId) => unlinkedStagedAttachmentIds.has(attachmentId),
+      isStagedFromDashboard: (attachmentId) => stagedDashboards.isStagedFrom(attachmentId, api),
+      isStagedFromOtherDashboard: (attachmentId) =>
+        stagedDashboards.isStagedFromOtherDashboard(attachmentId, api),
     });
     // without write access, opening another dashboard would show unsaved changes that look saved
     if (!canWriteDashboards) {
@@ -217,7 +244,12 @@ export const registerDashboardAppIntegration = ({
       return undefined;
     }
     try {
-      return await applyAttachment({ attachment, api, dashboardLocator, toasts });
+      const outcome = await applyAttachment({ attachment, api, dashboardLocator, toasts });
+      // the new dashboard, e.g. an editable copy of a managed one, takes the attachment's next updates
+      if (outcome === 'opened-new-dashboard') {
+        stagedDashboards.remove(attachment.id);
+      }
+      return outcome;
     } catch (error) {
       toasts.addError(error, { title: APPLY_AGENT_CHANGES_ERROR_TITLE });
       return undefined;
@@ -228,6 +260,8 @@ export const registerDashboardAppIntegration = ({
     tap((change) => {
       attachments = change?.attachments;
       conversationId = change?.conversationId;
+      // a sent draft is no longer staged, so its pointers no longer keep its id for the dashboard
+      stagedDashboards.removePointerTargets(change?.attachmentIds ?? []);
     }),
     // a new conversation is published again while its first message is sent, before it gets its
     // id, so it needs the dashboard only once

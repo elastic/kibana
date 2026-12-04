@@ -11,7 +11,7 @@ import type {
   AgentBuilderPluginStart,
   BrowserChatEvent,
 } from '@kbn/agent-builder-browser';
-import { getLatestVersion } from '@kbn/agent-builder-common/attachments';
+import { getLatestVersion, isAttachmentActive } from '@kbn/agent-builder-common/attachments';
 import {
   isToolUiEvent,
   type ToolUiEvent,
@@ -35,8 +35,10 @@ export type ConversationDashboardAttachment = DashboardAttachment & { version: n
 
 export interface ConversationChange {
   conversationId: string | undefined;
-  /** The conversation's dashboard attachments, each at its latest version. */
+  /** The conversation's active dashboard attachments, each at its latest version. */
   attachments: ConversationDashboardAttachment[];
+  /** The ids of all the conversation's attachments, also removed ones. */
+  attachmentIds: string[];
 }
 
 export interface ChatAdapter {
@@ -48,6 +50,8 @@ export interface ChatAdapter {
   stage: (attachment: Omit<DashboardAttachment, 'type'>) => void;
   /** Removes the attachment from the chat input when it is the one staged. */
   unstage: (attachmentId: string) => void;
+  /** Removes the attachment from the chat input, e.g. one another dashboard staged. */
+  remove: (attachmentId: string) => void;
   /** Persists the attachment's origin, keeping the rendered conversation in sync. */
   updateOrigin: (
     attachmentId: string,
@@ -60,6 +64,7 @@ const toDashboardAttachments = (
 ): ConversationDashboardAttachment[] =>
   (conversation?.attachments ?? [])
     .filter(isDashboardAttachment)
+    .filter(isAttachmentActive)
     .flatMap((attachment): ConversationDashboardAttachment[] => {
       const { id, type, origin } = attachment;
       const latestVersion = getLatestVersion(attachment);
@@ -102,7 +107,11 @@ export const createChatAdapter = ({
     }),
     map((change) =>
       change
-        ? { conversationId: change.id, attachments: toDashboardAttachments(change.conversation) }
+        ? {
+            conversationId: change.id,
+            attachments: toDashboardAttachments(change.conversation),
+            attachmentIds: (change.conversation?.attachments ?? []).map(({ id }) => id),
+          }
         : null
     )
   );
@@ -131,6 +140,12 @@ export const createChatAdapter = ({
       }
       agentBuilder.removeAttachment(attachmentId);
       stagedAttachmentId = undefined;
+    },
+    remove: (attachmentId) => {
+      agentBuilder.removeAttachment(attachmentId);
+      if (stagedAttachmentId === attachmentId) {
+        stagedAttachmentId = undefined;
+      }
     },
     updateOrigin: (attachmentId, origin) => getUpdateOrigin(attachmentId)?.(origin),
   };

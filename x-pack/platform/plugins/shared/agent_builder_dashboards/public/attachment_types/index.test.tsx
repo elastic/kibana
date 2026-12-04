@@ -26,6 +26,7 @@ import type { VersionedAttachment } from '@kbn/agent-builder-common/attachments'
 import { DASHBOARD_UPDATED_UI_EVENT, type DashboardUpdatedUiEventData } from '../../common';
 import type { ActiveConversation } from '@kbn/agent-builder-browser/events';
 import { createIdGenerator, registerDashboardAttachmentUiDefinition } from '.';
+import { createStagedDashboards } from './staged_dashboards';
 
 jest.mock('@kbn/dashboard-plugin/public', () => ({
   DashboardRenderer: jest.fn(() => null),
@@ -234,6 +235,7 @@ describe('registerDashboardAttachmentUiDefinition', () => {
       },
       currentAppId$,
       draftAttachmentId: createIdGenerator(),
+      getStagedDashboards: jest.fn().mockResolvedValue(createStagedDashboards()),
       toasts: notificationServiceMock.createStartContract().toasts,
     };
   };
@@ -336,6 +338,7 @@ describe('registerDashboardAttachmentUiDefinition', () => {
         ui: { SearchBar: jest.fn() },
       } as unknown as UnifiedSearchPublicPluginStart,
       draftAttachmentId: createIdGenerator(),
+      getStagedDashboards: jest.fn().mockResolvedValue(createStagedDashboards()),
       toasts: notificationServiceMock.createStartContract().toasts,
     };
 

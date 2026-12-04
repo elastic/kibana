@@ -6,6 +6,7 @@
  */
 
 import type {
+  KibanaRequest,
   CoreSetup,
   CoreStart,
   Plugin,
@@ -20,7 +21,10 @@ import type {
   AgentBuilderDashboardsPluginStart,
 } from './types';
 import { registerSkills } from './skills';
-import { createDashboardAttachmentType } from './attachment_types';
+import {
+  createDashboardAttachmentType,
+  createDashboardPanelAttachmentType,
+} from './attachment_types';
 import { createDashboardSmlType } from './sml_types';
 import { createDashboardAppStateValidator } from './tools/generate/validate_dashboard_app_state';
 
@@ -52,6 +56,14 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
           dashboard.client.read(savedObjectsClient, id, { isDashboardAppRequest: true }),
       };
     };
+    const canWriteDashboards = async (request: KibanaRequest): Promise<boolean> => {
+      const [coreStart] = await coreSetup.getStartServices();
+      const { dashboard_v2: dashboardCapabilities } =
+        await coreStart.capabilities.resolveCapabilities(request, {
+          capabilityPath: 'dashboard_v2.*',
+        });
+      return dashboardCapabilities?.showWriteControls === true;
+    };
     const getDashboardValidator = async () => {
       const [, startDeps] = await coreSetup.getStartServices();
       return createDashboardAppStateValidator(startDeps.embeddable);
@@ -62,6 +74,11 @@ export class AgentBuilderDashboardsPlugin implements Plugin<
         logger: this.logger,
         getDashboardClient,
       }) as Parameters<typeof setupDeps.agentBuilder.attachments.registerType>[0]
+    );
+    setupDeps.agentBuilder.attachments.registerType(
+      createDashboardPanelAttachmentType({ canWriteDashboards }) as Parameters<
+        typeof setupDeps.agentBuilder.attachments.registerType
+      >[0]
     );
     setupDeps.agentBuilderSml.registerType(createDashboardSmlType({ getDashboardClient }));
 

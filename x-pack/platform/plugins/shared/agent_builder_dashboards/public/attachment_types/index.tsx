@@ -11,8 +11,10 @@ import {
   combineLatest,
   distinctUntilChanged,
   EMPTY,
+  filter,
   from,
   map,
+  pairwise,
   switchMap,
 } from 'rxjs';
 import { v4 as uuidv4 } from 'uuid';
@@ -21,7 +23,7 @@ import { ActionButtonType } from '@kbn/agent-builder-browser/attachments';
 import type { ChromeStart, NotificationsStart } from '@kbn/core/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
 import type { UpdateOriginResponse } from '@kbn/agent-builder-common';
-import { DASHBOARD_ATTACHMENT_TYPE } from '@kbn/agent-builder-dashboards-common';
+import { DASHBOARD_ATTACHMENT_TYPE } from '@kbn/agent-builder-dashboards-common/constants';
 import type { DashboardAttachment } from '@kbn/agent-builder-dashboards-common/types';
 import type {
   DashboardApi,
@@ -32,6 +34,7 @@ import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
 import type { DashboardCanvasAttachmentProps } from './async_services';
 import type { ShownAttachmentVersion } from './dashboard_integration/dashboard_app_integration';
+import type { StagedDashboards } from './staged_dashboards';
 
 export interface IdGenerator {
   readonly current: string;
@@ -68,6 +71,7 @@ export const registerDashboardAttachmentUiDefinition = ({
   dashboardPlugin,
   canWriteDashboards,
   draftAttachmentId,
+  getStagedDashboards,
   toasts,
 }: {
   agentBuilder: AgentBuilderPluginStart;
@@ -78,6 +82,7 @@ export const registerDashboardAttachmentUiDefinition = ({
   dashboardPlugin: DashboardStart;
   canWriteDashboards: boolean;
   draftAttachmentId: IdGenerator;
+  getStagedDashboards: () => Promise<StagedDashboards>;
   toasts: NotificationsStart['toasts'];
 }): (() => void) => {
   let dashboardApi: DashboardApi | undefined;
@@ -103,6 +108,20 @@ export const registerDashboardAttachmentUiDefinition = ({
     undefined
   );
 
+  // closing the chat, switching conversations or sending the first message clears the chat input,
+  // so no staged pointer points at a draft anymore; opening the chat, e.g. from "Add to chat",
+  // stages them
+  const pointerTargetsSubscription = agentBuilder.events.ui.activeConversation$
+    .pipe(
+      pairwise(),
+      filter(
+        ([previous, current]) =>
+          previous !== null && (current === null || previous.id !== current.id)
+      ),
+      switchMap(() => getStagedDashboards())
+    )
+    .subscribe((stagedDashboards) => stagedDashboards.clearPointerTargets());
+
   const dashboardAppApiSubscription = combineLatest([
     dashboardPlugin.dashboardAppClientApi$,
     chrome.sidebar.getCurrentAppId$(),
@@ -114,8 +133,8 @@ export const registerDashboardAttachmentUiDefinition = ({
         // integrates dashboard app with agent only when both dashboard and chat are active
         const isAgentOpen = appId === 'agentBuilder';
         return api && isAgentOpen
-          ? from(import('./async_services')).pipe(
-              switchMap(({ createDashboardAppIntegration$ }) =>
+          ? from(Promise.all([import('./async_services'), getStagedDashboards()])).pipe(
+              switchMap(([{ createDashboardAppIntegration$ }, stagedDashboards]) =>
                 createDashboardAppIntegration$({
                   agentBuilder,
                   api,
@@ -124,6 +143,7 @@ export const registerDashboardAttachmentUiDefinition = ({
                   dashboardLocator,
                   toasts,
                   draftAttachmentId,
+                  stagedDashboards,
                   checkSavedDashboardExist,
                   setShownAttachmentVersion: (shown) => shownAttachmentVersion$.next(shown),
                   getUpdateOrigin: (attachmentId) => updateOriginByAttachmentId.get(attachmentId),
@@ -203,9 +223,13 @@ export const registerDashboardAttachmentUiDefinition = ({
   });
 
   return () => {
+    pointerTargetsSubscription.unsubscribe();
     dashboardAppApiSubscription.unsubscribe();
     dashboardApi = undefined;
     updateOriginByAttachmentId.clear();
     shownAttachmentVersion$.complete();
   };
 };
+
+export { registerDashboardPanelAttachmentUiDefinition } from './dashboard_panel_ui_definition';
+export type { StagedDashboards } from './staged_dashboards';

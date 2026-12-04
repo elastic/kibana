@@ -1,0 +1,403 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { filter, firstValueFrom, take, timeout } from 'rxjs';
+import { upperFirst } from 'lodash';
+import { v4 as uuidv4 } from 'uuid';
+import { i18n } from '@kbn/i18n';
+import { AGENT_BUILDER_EVENT_TYPES } from '@kbn/agent-builder-common';
+import {
+  getLatestVersion,
+  hashContent,
+  isAttachmentActive,
+  type VersionedAttachment,
+} from '@kbn/agent-builder-common/attachments';
+import type { ActiveConversation, AgentBuilderPluginStart } from '@kbn/agent-builder-browser';
+import type { AnalyticsServiceStart, NotificationsStart } from '@kbn/core/public';
+import {
+  DASHBOARD_ATTACHMENT_TYPE,
+  DASHBOARD_PANEL_ATTACHMENT_TYPE,
+  DASHBOARD_PANEL_LABEL_MAX_LENGTH,
+  dashboardStateToAttachmentData,
+  findPanelById,
+  getDashboardPanelAttachmentId,
+  getPanelLabel,
+  isDashboardAttachment,
+  type AttachmentPanel,
+  type DashboardAttachmentData,
+  type PendingDashboardAttachment,
+  type PendingDashboardPanelAttachment,
+} from '@kbn/agent-builder-dashboards-common';
+import type { DashboardApi, DashboardStart } from '@kbn/dashboard-plugin/public';
+import { ADD_TO_CHAT_ACTION_ID } from '@kbn/embeddable-plugin/public';
+import {
+  apiHasParentApi,
+  apiHasType,
+  apiHasUniqueId,
+  apiPublishesTitle,
+  getTitle,
+  type EmbeddableApiContext,
+  type HasType,
+  type HasTypeDisplayName,
+  type HasUniqueId,
+} from '@kbn/presentation-publishing';
+import type { UiActionsActionDefinition as ActionDefinition } from '@kbn/ui-actions-plugin/public';
+import type { IdGenerator, StagedDashboards } from '../attachment_types';
+import {
+  isAttachmentShownInDashboard,
+  resolveDashboardAttachmentLink,
+  type AreDashboardStatesEqual,
+} from '../attachment_types/dashboard_integration/reconcile';
+
+export const DASHBOARD_PANEL_ADD_TO_CHAT_PATHWAY = 'dashboard_panel';
+
+/** How long to wait for the open conversation to load before staging the dashboard anyway. */
+export const CONVERSATION_LOAD_TIMEOUT_MS = 10_000;
+const MAX_CONVERSATION_RESOLVE_ATTEMPTS = 3;
+
+export interface DashboardAddToChatActionDeps {
+  agentBuilder: Pick<
+    AgentBuilderPluginStart,
+    'openChat' | 'addAttachment' | 'events' | 'getAgentBuilderAccess'
+  >;
+  dashboardAppApi$: DashboardStart['dashboardAppClientApi$'];
+  analytics: AnalyticsServiceStart;
+  areEqual: AreDashboardStatesEqual;
+  canWriteDashboards: boolean;
+  draftAttachmentId: IdGenerator;
+  stagedDashboards: StagedDashboards;
+  toasts: NotificationsStart['toasts'];
+}
+
+type ConversationDashboardAttachment = VersionedAttachment<
+  typeof DASHBOARD_ATTACHMENT_TYPE,
+  DashboardAttachmentData
+>;
+
+/** The dashboard open in the dashboard app, when it holds the panel. */
+const getPanelDashboard = (
+  embeddable: unknown,
+  { dashboardAppApi$ }: DashboardAddToChatActionDeps
+): DashboardApi | undefined => {
+  const dashboardAppApi = dashboardAppApi$.getValue();
+  return dashboardAppApi && apiHasParentApi(embeddable) && embeddable.parentApi === dashboardAppApi
+    ? dashboardAppApi
+    : undefined;
+};
+
+const isDashboardPanel = (embeddable: unknown): embeddable is HasUniqueId & HasType =>
+  apiHasUniqueId(embeddable) && apiHasType(embeddable);
+
+const hasTypeDisplayName = (embeddable: unknown): embeddable is HasTypeDisplayName =>
+  typeof (embeddable as Partial<HasTypeDisplayName> | null)?.getTypeDisplayName === 'function';
+
+const getFallbackLabel = (embeddable: unknown): string => {
+  const displayName = hasTypeDisplayName(embeddable) ? embeddable.getTypeDisplayName() : undefined;
+  return displayName
+    ? upperFirst(displayName)
+    : i18n.translate('xpack.agentBuilderDashboards.attachments.dashboardPanel.visualizationLabel', {
+        defaultMessage: 'Visualization',
+      });
+};
+
+/** Title, else a label derived from the config, else a label for the panel type. */
+const getPointerLabel = (
+  embeddable: HasUniqueId & HasType,
+  panel: AttachmentPanel | undefined
+): string => {
+  const title = apiPublishesTitle(embeddable) ? getTitle(embeddable) : undefined;
+  const derived = panel ? getPanelLabel(panel) : undefined;
+  return (title || derived || getFallbackLabel(embeddable)).slice(
+    0,
+    DASHBOARD_PANEL_LABEL_MAX_LENGTH
+  );
+};
+
+const hasPanel = (attachment: ConversationDashboardAttachment, panelId: string): boolean => {
+  const data = getLatestVersion(attachment)?.data;
+  return Boolean(data && findPanelById(data.panels, panelId));
+};
+
+const reportClicked = (
+  analytics: AnalyticsServiceStart,
+  attachmentTypes: readonly string[]
+): void => {
+  try {
+    analytics.reportEvent(AGENT_BUILDER_EVENT_TYPES.AddToChatClicked, {
+      pathway: DASHBOARD_PANEL_ADD_TO_CHAT_PATHWAY,
+      attachments: [...attachmentTypes],
+    });
+  } catch {
+    // never break the action on telemetry errors
+  }
+};
+
+/**
+ * Sends a pointer to any panel, plus the dashboard when the chat lacks it.
+ */
+export const createDashboardAddToChatAction = (
+  deps: DashboardAddToChatActionDeps
+): ActionDefinition<EmbeddableApiContext> => {
+  const {
+    agentBuilder,
+    analytics,
+    areEqual,
+    canWriteDashboards,
+    draftAttachmentId,
+    stagedDashboards,
+    toasts,
+  } = deps;
+
+  const getPointableDashboard = async (embeddable: unknown): Promise<DashboardApi | undefined> => {
+    const dashboardApi = getPanelDashboard(embeddable, deps);
+    if (!dashboardApi || !isDashboardPanel(embeddable)) {
+      return undefined;
+    }
+    const { hasRequiredLicense, hasLlmConnector } = await agentBuilder.getAgentBuilderAccess();
+    return hasRequiredLicense && hasLlmConnector ? dashboardApi : undefined;
+  };
+
+  // an open conversation that is still loading has no attachments to link to yet; one that doesn't
+  // load in time gets the dashboard staged anyway
+  const getActiveConversation = () => {
+    const { activeConversation$ } = agentBuilder.events.ui;
+    return firstValueFrom(
+      activeConversation$.pipe(
+        filter((active) => !active?.id || active.conversation !== undefined),
+        timeout({
+          first: CONVERSATION_LOAD_TIMEOUT_MS,
+          with: () => activeConversation$.pipe(take(1)),
+        })
+      )
+    );
+  };
+  // the binding as it is now, without waiting for a conversation to load
+  const getConversationBinding = () =>
+    firstValueFrom(agentBuilder.events.ui.activeConversation$.pipe(take(1)));
+  const getAttachmentVersionsKey = (active: ActiveConversation | null | undefined): string =>
+    JSON.stringify([
+      active?.id,
+      // a restored or relinked attachment keeps its version
+      active?.conversation?.attachments?.map(
+        ({ id, current_version: version, active: isActive, origin }) => [
+          id,
+          version,
+          isActive,
+          origin,
+        ]
+      ),
+    ]);
+
+  return {
+    id: ADD_TO_CHAT_ACTION_ID,
+    type: ADD_TO_CHAT_ACTION_ID,
+    order: 25,
+    getDisplayName: () =>
+      i18n.translate('xpack.agentBuilderDashboards.addToChat.displayName', {
+        defaultMessage: 'Add to chat',
+      }),
+    getIconType: () => 'addToChat',
+    isCompatible: async ({ embeddable }) => Boolean(await getPointableDashboard(embeddable)),
+    execute: async ({ embeddable }) => {
+      const dashboardApi = await getPointableDashboard(embeddable);
+      if (!dashboardApi || !isDashboardPanel(embeddable)) {
+        return;
+      }
+
+      const { attributes: dashboardState } = dashboardApi.getSerializedState();
+      const dashboardData = dashboardStateToAttachmentData(dashboardState);
+      const panel = findPanelById(dashboardData.panels, embeddable.uuid);
+      const buildDashboardAttachment = (
+        id: string,
+        origin: string | undefined
+      ): PendingDashboardAttachment => ({
+        id,
+        origin,
+        type: DASHBOARD_ATTACHMENT_TYPE,
+        data: dashboardData,
+      });
+      const buildPanelPointer = (
+        dashboardAttachmentId: string
+      ): PendingDashboardPanelAttachment => ({
+        id: getDashboardPanelAttachmentId({ dashboardAttachmentId, panelId: embeddable.uuid }),
+        type: DASHBOARD_PANEL_ATTACHMENT_TYPE,
+        data: {
+          dashboard_attachment_id: dashboardAttachmentId,
+          panel_id: embeddable.uuid,
+          label: getPointerLabel(embeddable, panel),
+          // the serialized type, e.g. `vega` for a by-value ES|QL Vega panel the embeddable reports
+          // as `visualization`, is the one the agent edits by
+          panel_type: panel?.type ?? embeddable.type,
+          request_id: uuidv4(),
+        },
+      });
+
+      // an unlinked dashboard, e.g. a managed one, points at a copy it already sent that still matches
+      // it, because the chat skips a dashboard input whose content it already stores; a copy the
+      // dashboard has since diverged from, e.g. by its filters, is staged again so the agent reads
+      // the current one. Without such a copy, e.g. since a page reload cleared the staging record,
+      // it points at the only matching copy without an origin that no dashboard staged
+      const findSentAttachment = async (
+        conversationDashboards: ConversationDashboardAttachment[]
+      ): Promise<ConversationDashboardAttachment | undefined> => {
+        const isShown = (attachment: ConversationDashboardAttachment): Promise<boolean> => {
+          const data = getLatestVersion(attachment)?.data;
+          return data
+            ? isAttachmentShownInDashboard({ areEqual, dashboardState, data })
+            : Promise.resolve(false);
+        };
+        const candidates = conversationDashboards.filter(
+          (attachment) => isAttachmentActive(attachment) && hasPanel(attachment, embeddable.uuid)
+        );
+        const tracked = candidates.filter(({ id }) =>
+          stagedDashboards.isStagedFromSameDashboard(id, dashboardApi)
+        );
+        for (const candidate of tracked.toReversed()) {
+          if (await isShown(candidate)) {
+            return candidate;
+          }
+        }
+        const untracked = candidates.filter(
+          ({ id, origin }) =>
+            !origin &&
+            !stagedDashboards.isStagedFromSameDashboard(id, dashboardApi) &&
+            !stagedDashboards.isStagedFromOtherDashboard(id, dashboardApi)
+        );
+        const shownUntracked: ConversationDashboardAttachment[] = [];
+        for (const candidate of untracked) {
+          if (await isShown(candidate)) {
+            shownUntracked.push(candidate);
+          }
+        }
+        return shownUntracked.length === 1 ? shownUntracked[0] : undefined;
+      };
+      const findStoredCopy = (
+        conversationDashboards: ConversationDashboardAttachment[]
+      ): ConversationDashboardAttachment | undefined => {
+        const contentHash = hashContent(dashboardData);
+        return conversationDashboards.findLast(
+          (attachment) => getLatestVersion(attachment)?.content_hash === contentHash
+        );
+      };
+      // a copy another dashboard was staged from or links to belongs to that dashboard
+      const isOwnCopy = ({ id, origin }: ConversationDashboardAttachment): boolean =>
+        origin
+          ? origin === dashboardApi.savedObjectId$.getValue()
+          : stagedDashboards.isStagedFromSameDashboard(id, dashboardApi) ||
+            !stagedDashboards.isStagedFromOtherDashboard(id, dashboardApi);
+      const resolveConversation = async () => {
+        const conversation = await getActiveConversation();
+        const conversationDashboards =
+          conversation?.conversation?.attachments?.filter(isDashboardAttachment) ?? [];
+        const link = resolveDashboardAttachmentLink({
+          api: dashboardApi,
+          canWriteDashboards,
+          attachments: conversationDashboards.filter(isAttachmentActive),
+          isStagedFromSavedDashboard: stagedDashboards.isStagedFromSavedDashboard,
+        });
+        // the chat skips a staged dashboard whose content it already stores, also a deleted one,
+        // so the pointer targets that copy
+        const stored = link.attachment
+          ? undefined
+          : ((await findSentAttachment(conversationDashboards)) ??
+            findStoredCopy(conversationDashboards));
+        return { conversation, link, stored };
+      };
+
+      // the comparison is async: resolve again if the user switched or closed the chat, or its
+      // attachments changed, meanwhile, so the pointer never targets a dashboard id of another
+      // conversation; gives up rather than staging against a binding that keeps changing
+      let resolved: Awaited<ReturnType<typeof resolveConversation>> | undefined;
+      for (let attempt = 0; attempt < MAX_CONVERSATION_RESOLVE_ATTEMPTS && !resolved; attempt++) {
+        const candidate = await resolveConversation();
+        const binding = await getConversationBinding();
+        if (
+          getAttachmentVersionsKey(binding) === getAttachmentVersionsKey(candidate.conversation)
+        ) {
+          resolved = candidate;
+        }
+      }
+      if (!resolved) {
+        toasts.addWarning({
+          title: i18n.translate('xpack.agentBuilderDashboards.addToChat.conversationChangedTitle', {
+            defaultMessage: "Couldn't add the panel to the chat",
+          }),
+          text: i18n.translate('xpack.agentBuilderDashboards.addToChat.conversationChangedText', {
+            defaultMessage: 'The conversation changed while the panel was being added. Try again.',
+          }),
+        });
+        return;
+      }
+      const {
+        conversation: activeConversation,
+        link: { origin, attachment: linkedAttachment },
+        stored: storedAttachment,
+      } = resolved;
+      if (storedAttachment && !isOwnCopy(storedAttachment)) {
+        toasts.addWarning({
+          title: i18n.translate('xpack.agentBuilderDashboards.addToChat.otherDashboardCopyTitle', {
+            defaultMessage: "Couldn't add the panel to the chat",
+          }),
+          text: i18n.translate('xpack.agentBuilderDashboards.addToChat.otherDashboardCopyText', {
+            defaultMessage:
+              'The conversation already has another dashboard with the same content. Start a new conversation to add this panel.',
+          }),
+        });
+        return;
+      }
+      if (storedAttachment && !isAttachmentActive(storedAttachment)) {
+        toasts.addWarning({
+          title: i18n.translate('xpack.agentBuilderDashboards.addToChat.removedDashboardTitle', {
+            defaultMessage: "Couldn't add the panel to the chat",
+          }),
+          text: i18n.translate('xpack.agentBuilderDashboards.addToChat.removedDashboardText', {
+            defaultMessage:
+              'This dashboard was removed from the conversation. Start a new conversation to add its panels.',
+          }),
+        });
+        return;
+      }
+
+      let attachments: Array<PendingDashboardAttachment | PendingDashboardPanelAttachment>;
+      if (storedAttachment) {
+        // a reopened dashboard takes the copy's updates, as the dashboard it was staged from did,
+        // unless it was reopened again while this click resolved
+        if (deps.dashboardAppApi$.getValue() === dashboardApi) {
+          stagedDashboards.add(storedAttachment.id, dashboardApi);
+        }
+        attachments = [buildPanelPointer(storedAttachment.id)];
+      } else {
+        // without a linked attachment, e.g. in a new conversation, the dashboard is staged under the
+        // draft id, which the dashboard app integration then keeps up to date
+        const dashboardAttachmentId =
+          linkedAttachment?.id ?? stagedDashboards.getDraftId(draftAttachmentId, dashboardApi);
+        // restages a panel added since the dashboard was last staged, e.g. within the reconcile debounce
+        const isPanelStaged = Boolean(
+          linkedAttachment && hasPanel(linkedAttachment, embeddable.uuid)
+        );
+        if (!isPanelStaged) {
+          stagedDashboards.add(dashboardAttachmentId, dashboardApi);
+        }
+        stagedDashboards.addPointerTarget(dashboardAttachmentId);
+        attachments = [
+          ...(isPanelStaged ? [] : [buildDashboardAttachment(dashboardAttachmentId, origin)]),
+          buildPanelPointer(dashboardAttachmentId),
+        ];
+      }
+
+      if (activeConversation) {
+        attachments.forEach((attachment) => agentBuilder.addAttachment(attachment));
+      } else {
+        agentBuilder.openChat({ newConversation: true, sessionTag: 'dashboard', attachments });
+      }
+      reportClicked(
+        analytics,
+        attachments.map(({ type }) => type)
+      );
+    },
+  };
+};
