@@ -455,7 +455,10 @@ describe('osquery.runQuery step', () => {
         [RESULTS]: resultsRoute(0),
       });
 
-      expect(await result).toEqual({ state: expect.any(Object) });
+      const reading = await result;
+
+      expect(reading).toEqual({ state: expect.any(Object) });
+      expect(reading).not.toHaveProperty('nextPollDelayMs');
     });
 
     it('keeps polling when the count read fails', async () => {
