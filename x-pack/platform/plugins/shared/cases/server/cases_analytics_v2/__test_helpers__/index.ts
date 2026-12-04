@@ -20,7 +20,7 @@ import type {
   SavedObjectsClientContract,
   SavedObjectsFindResponse,
 } from '@kbn/core/server';
-import type { savedObjectsClientMock } from '@kbn/core/server/mocks';
+import type { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import type { DataView, DataViewSpec, RuntimeFieldSpec } from '@kbn/data-views-plugin/common';
 import type { DataViewsServerPluginStart } from '@kbn/data-views-plugin/server';
 import { stringify as stringifyYaml } from 'yaml';
@@ -115,6 +115,31 @@ export const makeCase = (
       settings: { syncAlerts: false },
     } as unknown as CasePersistedAttributes,
   }) as SavedObject<CasePersistedAttributes>;
+
+/** Provides an existing mirror revision and realtime case lookups for writer fixtures. */
+export const stubExistingCaseMirrors = (
+  es: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>,
+  client: ReturnType<typeof savedObjectsClientMock.create>
+): void => {
+  es.mget.mockResponseImplementation((request) => ({
+    body: {
+      docs: (Array.isArray(request?.ids) ? request.ids : []).map((_id) => ({
+        _id,
+        _index: '.cases',
+        found: true,
+        _seq_no: 10,
+        _primary_term: 1,
+      })),
+    },
+  }));
+  client.bulkGet.mockImplementation(async (requests) => ({
+    saved_objects: requests.map(({ id, type, fields, namespaces }) =>
+      fields
+        ? { id, type, error: { statusCode: 404, error: 'Not Found', message: 'deleted' } }
+        : { ...makeCase(id), namespaces }
+    ),
+  }));
+};
 
 /**
  * Build a `cases-user-actions` SO with safe defaults, for the activity

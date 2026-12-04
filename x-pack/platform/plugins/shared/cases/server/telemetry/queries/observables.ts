@@ -19,10 +19,9 @@ import {
 } from '../../../common/constants/observables';
 import type { Owner } from '../../../common/constants/types';
 import type { TelemetrySavedObjectsClient } from '../telemetry_saved_objects_client';
-import type { SolutionTelemetry } from '../types';
+import type { ObservableMetrics } from '../types';
 
 type Scope = Owner | 'all';
-type ScopeTelemetry = Pick<SolutionTelemetry, 'observables' | 'totalWithMaxObservables'>;
 type TypeGroup = 'default' | 'custom';
 
 interface ByType<AutoCount> {
@@ -50,12 +49,12 @@ const byType = (field: string, auto: estypes.AggregationsAggregationContainer) =
   },
 });
 
-const buildScope = (scope?: ScopeAggregations): ScopeTelemetry => {
+const buildScope = (scope: ScopeAggregations): ObservableMetrics => {
   const counts = (type: TypeGroup) => {
-    const embedded = scope?.embedded.byType.buckets[type];
-    const standalone = scope?.standalone.byType.buckets[type];
-    const total = (embedded?.doc_count ?? 0) + (standalone?.doc_count ?? 0);
-    const auto = (embedded?.auto.doc_count ?? 0) + (standalone?.auto.value ?? 0);
+    const embedded = scope.embedded.byType.buckets[type];
+    const standalone = scope.standalone.byType.buckets[type];
+    const total = embedded.doc_count + standalone.doc_count;
+    const auto = embedded.auto.doc_count + standalone.auto.value;
     return { total, auto, manual: total - auto };
   };
   const builtin = counts('default');
@@ -66,14 +65,14 @@ const buildScope = (scope?: ScopeAggregations): ScopeTelemetry => {
       manual: { default: builtin.manual, custom: custom.manual },
       total: builtin.total + custom.total,
     },
-    totalWithMaxObservables: scope?.atLimit.doc_count ?? 0,
+    totalWithMaxObservables: scope.atLimit.doc_count,
   };
 };
 
 /** Counts both stores without returning observable values, descriptions, or custom type keys. */
 export const getObservablesTelemetry = async (
   savedObjectsClient: TelemetrySavedObjectsClient
-): Promise<Record<Scope, ScopeTelemetry>> => {
+): Promise<Record<Scope, ObservableMetrics>> => {
   const response = await savedObjectsClient.search<
     SavedObjectsRawDocSource,
     { scopes: { buckets: Record<Scope, ScopeAggregations> } }
@@ -83,12 +82,12 @@ export const getObservablesTelemetry = async (
     size: 0,
     allow_partial_search_results: false,
     runtime_mappings: {
-      // The standalone description is stored but not indexed. Read it only in the standalone
-      // aggregation and emit a numeric flag, including zero for a null or missing description.
+      // The standalone description is not indexed. Emit one fixed keyword per auto observable;
+      // all other documents, including those without a description, count only toward the total.
       [standaloneAutoFlag]: {
-        type: 'long',
+        type: 'keyword',
         script: {
-          source: `emit(params.marker.equals(params._source[params.soType]?.description) ? 1L : 0L)`,
+          source: `if (params.marker.equals(params._source[params.soType]?.description)) { emit('auto'); }`,
           params: {
             marker: AUTO_EXTRACT_OBSERVABLE_DESCRIPTION,
             soType: CASE_OBSERVABLE_SAVED_OBJECT,
@@ -128,7 +127,7 @@ export const getObservablesTelemetry = async (
           standalone: {
             filter: { term: { type: CASE_OBSERVABLE_SAVED_OBJECT } },
             aggs: byType(`${CASE_OBSERVABLE_SAVED_OBJECT}.type_key`, {
-              sum: { field: standaloneAutoFlag },
+              value_count: { field: standaloneAutoFlag },
             }),
           },
           atLimit: {
@@ -142,14 +141,19 @@ export const getObservablesTelemetry = async (
       },
     },
   });
-  if (response.timed_out || response._shards.failed > 0) {
+  const scopes = response.aggregations?.scopes?.buckets;
+  if (
+    response.timed_out ||
+    response._shards.failed > 0 ||
+    !scopes?.all ||
+    OWNERS.some((owner) => !scopes[owner])
+  ) {
     throw new Error('Incomplete case observable telemetry search');
   }
-  const scopes = response.aggregations?.scopes?.buckets;
   return {
-    all: buildScope(scopes?.all),
-    securitySolution: buildScope(scopes?.securitySolution),
-    observability: buildScope(scopes?.observability),
-    cases: buildScope(scopes?.cases),
+    all: buildScope(scopes.all),
+    securitySolution: buildScope(scopes.securitySolution),
+    observability: buildScope(scopes.observability),
+    cases: buildScope(scopes.cases),
   };
 };

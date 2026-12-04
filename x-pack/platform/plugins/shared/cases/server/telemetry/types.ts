@@ -169,12 +169,15 @@ export interface AttachmentFramework {
   };
 }
 
-export interface SolutionTelemetry extends Count, AttachmentFramework {
+export interface ObservableMetrics {
+  observables: ObservablesTelemetry;
+  totalWithMaxObservables: number;
+}
+
+export interface SolutionTelemetry extends Count, AttachmentFramework, Partial<ObservableMetrics> {
   assignees: Assignees;
   totalWithAlerts: number;
   status: Status;
-  observables: ObservablesTelemetry;
-  totalWithMaxObservables: number;
 }
 
 export interface Status {
@@ -339,27 +342,21 @@ export interface ObservableTypeSettingsTelemetry {
 
 export interface CasesTelemetry {
   cases: {
-    all: Count &
-      AttachmentFramework & {
-        assignees: Assignees;
-        status: Status;
-        syncAlertsOn: number;
-        syncAlertsOff: number;
-        extractObservablesOn: number;
-        extractObservablesOff: number;
-        extractObservablesSourceExplicit: number;
-        extractObservablesSourceTemplate: number;
-        extractObservablesSourceSpaceDefault: number;
-        extractObservablesSourceRule: number;
-        observables: ObservablesTelemetry;
-        totalWithMaxObservables: number;
-        totalUsers: number;
-        totalParticipants: number;
-        totalTags: number;
-        totalWithAlerts: number;
-        totalWithConnectors: number;
-        latestDates: LatestDates;
-      };
+    all: SolutionTelemetry & {
+      syncAlertsOn: number;
+      syncAlertsOff: number;
+      extractObservablesOn: number;
+      extractObservablesOff: number;
+      extractObservablesSourceExplicit: number;
+      extractObservablesSourceTemplate: number;
+      extractObservablesSourceSpaceDefault: number;
+      extractObservablesSourceRule: number;
+      totalUsers: number;
+      totalParticipants: number;
+      totalTags: number;
+      totalWithConnectors: number;
+      latestDates: LatestDates;
+    };
     sec: SolutionTelemetry;
     obs: SolutionTelemetry;
     main: SolutionTelemetry;

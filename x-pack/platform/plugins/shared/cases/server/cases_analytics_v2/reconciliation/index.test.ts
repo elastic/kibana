@@ -20,6 +20,7 @@ import { runActivityReconciliation } from './activity_runner';
 import { runAttachmentsReconciliation } from './attachments_runner';
 import { runIncrementalIdBackfill } from '../incremental_id_backfill/runner';
 import { sweepDeletedSpaces } from './deleted_spaces_sweep';
+import { reconcileObservablePreviews } from './observable_previews';
 import {
   clampCursorToNotFuture,
   INCREMENTAL_ID_BACKFILL_TICK_BUDGET_MS,
@@ -34,6 +35,7 @@ jest.mock('./activity_runner');
 jest.mock('./attachments_runner');
 jest.mock('../incremental_id_backfill/runner');
 jest.mock('./deleted_spaces_sweep');
+jest.mock('./observable_previews');
 const mockRunReconciliation = runReconciliation as jest.MockedFunction<typeof runReconciliation>;
 const mockRunActivityReconciliation = runActivityReconciliation as jest.MockedFunction<
   typeof runActivityReconciliation
@@ -233,6 +235,7 @@ describe('registerReconciliationTask run()', () => {
   } = {}) => {
     const taskManager = taskManagerMock.createSetup() as unknown as TaskManagerSetupContract;
     const esClient = elasticsearchServiceMock.createElasticsearchClient();
+    esClient.deleteByQuery.mockResponse({ timed_out: false, failures: [] });
     const savedObjectsClient = savedObjectsClientMock.create();
 
     registerReconciliationTask({
@@ -258,7 +261,7 @@ describe('registerReconciliationTask run()', () => {
       signal,
     }).run as () => Promise<{ state: Record<string, unknown>; taskRunError?: unknown }>;
 
-    return { run };
+    return { run, esClient };
   };
 
   beforeEach(() => {
@@ -270,10 +273,40 @@ describe('registerReconciliationTask run()', () => {
     });
     mockRunIncrementalIdBackfill.mockResolvedValue({ repaired: 1, completed: true });
     mockSweepDeletedSpaces.mockResolvedValue();
+    jest.mocked(reconcileObservablePreviews).mockResolvedValue(undefined);
   });
 
   afterEach(() => {
     jest.clearAllMocks();
+  });
+
+  it('cleans abandoned first-write reservations without blocking the cursor on a cleanup failure', async () => {
+    const { run, esClient } = setupRun();
+    esClient.deleteByQuery.mockRejectedValue(new Error('temporarily unavailable'));
+    const { state, taskRunError } = await run();
+    expect(esClient.deleteByQuery).toHaveBeenCalledWith(
+      {
+        index: '.cases',
+        conflicts: 'proceed',
+        query: { range: { mirror_reserved_at: { lt: 'now-5m' } } },
+      },
+      { signal: expect.anything() }
+    );
+    expect(state.cases_last_run_at).toBe('CASES_NEW');
+    expect(taskRunError).toBeUndefined();
+  });
+
+  it('resumes the independent observable pass at the last successful page after a failure', async () => {
+    const scan = jest.mocked(reconcileObservablePreviews);
+    scan.mockResolvedValueOnce('page-2').mockRejectedValueOnce(new Error('unavailable'));
+    const first = await setupRun({ state: { observable_preview_resume_after: 'page-1' } }).run();
+    expect(scan.mock.calls.map(([, , after]) => after)).toEqual(['page-1', 'page-2']);
+    expect(first.state.observable_preview_resume_after).toBe('page-2');
+    expect(first.state.cases_last_run_at).toBe('CASES_NEW');
+    expect(first.taskRunError).toBeDefined();
+    const next = await setupRun({ state: first.state }).run();
+    expect(scan.mock.calls[2][2]).toBe('page-2');
+    expect(next.state).not.toHaveProperty('observable_preview_resume_after');
   });
 
   it('runs all three surfaces in order on the happy path and advances every cursor', async () => {

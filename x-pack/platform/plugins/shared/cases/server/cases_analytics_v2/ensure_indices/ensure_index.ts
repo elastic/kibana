@@ -19,9 +19,8 @@ export interface EnsureIndexDeps {
 /**
  * Idempotently creates an analytics index if it doesn't already exist, or
  * applies an additive mapping sync when it does. Safe to call from multiple
- * Kibana nodes concurrently — the create loser hits an `already_exists`
- * exception and short-circuits; the putMapping is idempotent for
- * already-present fields.
+ * Kibana nodes concurrently. A caller that needs to migrate materialized
+ * dynamic fields also syncs after losing a create race.
  *
  * Settings applied to every analytics index (callers add their own, e.g.
  * `index.mode: lookup` for `.cases`):
@@ -46,10 +45,7 @@ export interface EnsureIndexDeps {
  * temporarily over the shard limit); the `/reset` route lets errors
  * propagate to its own error handler and returns 500 so administrators
  * get an actionable response rather than a silent 202 followed by a
- * writer flood. The one exception is `resource_already_exists_exception`,
- * which is swallowed here — two Kibana nodes racing on bootstrap both
- * want the index to exist, so the loser's "already exists" error is a
- * success.
+ * writer flood.
  */
 export const ensureIndex = async ({
   esClient,
@@ -57,29 +53,29 @@ export const ensureIndex = async ({
   index,
   mappings,
   settings,
+  syncDynamicFields,
 }: EnsureIndexDeps & {
   index: string;
   mappings: MappingTypeMapping;
   settings?: IndicesIndexSettings;
+  syncDynamicFields?: () => Promise<void>;
 }): Promise<void> => {
-  try {
-    const exists = await esClient.indices.exists({ index });
-    if (exists) {
-      // `indices.create` only runs on first bootstrap, so fields later added to
-      // the mapping never reach an already-created index. The analytics indices
-      // are `dynamic: 'strict'`, so a doc carrying an unmapped field is rejected
-      // with `mapper_parsing_exception` (silently swallowed by the writer).
-      // Apply an additive, idempotent mapping sync so new fields exist before
-      // any writer emits them.
-      await esClient.indices.putMapping({
-        index,
-        properties: mappings.properties,
-        dynamic_templates: mappings.dynamic_templates,
-      });
-      logger.debug(`${index} already exists; applied additive mapping sync`);
-      return;
+  const syncExistingMappings = async () => {
+    const { acknowledged } = await esClient.indices.putMapping({
+      index,
+      properties: mappings.properties,
+      dynamic_templates: mappings.dynamic_templates,
+    });
+    if (syncDynamicFields) {
+      if (!acknowledged) throw new Error(`Mapping sync for ${index} was not acknowledged`);
+      await syncDynamicFields();
     }
+    logger.debug(`${index} already exists; applied additive mapping sync`);
+  };
 
+  if (await esClient.indices.exists({ index })) return syncExistingMappings();
+
+  try {
     await esClient.indices.create({
       index,
       settings: {
@@ -94,11 +90,12 @@ export const ensureIndex = async ({
   } catch (err) {
     // Two Kibana nodes starting in parallel can both pass the `exists`
     // check and race on `create`. The loser gets
-    // `resource_already_exists_exception` — the index exists, which is
-    // exactly what was needed, so swallow and return.
-    const errType = err?.body?.error?.type ?? err?.meta?.body?.error?.type;
-    if (errType === 'resource_already_exists_exception') {
+    // `resource_already_exists_exception`. The winner may have used an
+    // older dynamic template; migrate before enabling this node's writer.
+    const error = err?.body?.error ?? err?.meta?.body?.error;
+    if (error?.type === 'resource_already_exists_exception') {
       logger.debug(`${index} already exists (concurrent bootstrap)`);
+      if (syncDynamicFields) await syncExistingMappings();
       return;
     }
 
@@ -111,9 +108,8 @@ export const ensureIndex = async ({
     //
     //   PUT _cluster/settings
     //   { "persistent": { "cluster.max_shards_per_node": 1500 } }
-    if (errType === 'validation_exception') {
-      const reason: string =
-        err?.body?.error?.reason ?? err?.meta?.body?.error?.reason ?? err?.message ?? '';
+    if (error?.type === 'validation_exception') {
+      const reason: string = error.reason ?? err?.message ?? '';
       if (reason.includes('shards')) {
         throw new Error(
           `Bootstrap of ${index} failed: cluster may be at the shard limit. ` +

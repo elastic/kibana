@@ -6,7 +6,10 @@
  */
 
 import expect from '@kbn/expect';
-import { OBSERVABLE_TYPE_IPV4 } from '@kbn/cases-plugin/common/constants';
+import {
+  CASE_OBSERVABLE_SAVED_OBJECT,
+  OBSERVABLE_TYPE_IPV4,
+} from '@kbn/cases-plugin/common/constants';
 import { ALERTING_CASES_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import type { FtrProviderContext } from '../../../../common/ftr_provider_context';
 import { getPostCaseRequest } from '../../../../common/lib/mock';
@@ -140,6 +143,53 @@ export default ({ getService }: FtrProviderContext): void => {
 
       await reconcileVisibleCases();
       await waitForAnalyticsCase(es, created.id, { expect: 'present' });
+    });
+
+    it('removes a deleted standalone preview even when its parent patch never committed', async () => {
+      const created = await createCase(supertestWithoutAuth, getPostCaseRequest(), 200, auth);
+      const caseId = created.id;
+      const typeKey = OBSERVABLE_TYPE_IPV4.key;
+      const childId = `child-${caseId}`;
+      await seedObservables({
+        es,
+        caseId,
+        owner: created.owner,
+        space: 'space1',
+        observables: [{ id: childId, typeKey, value: '10.0.0.2', createdAt: created.created_at }],
+      });
+      await addObservable({
+        supertest: supertestWithoutAuth,
+        caseId,
+        auth,
+        params: { observable: { typeKey, value: '10.0.0.1', description: null } },
+      });
+      await waitForAnalyticsCaseUpdate(
+        es,
+        caseId,
+        (doc) => doc.case.observables?.[typeKey]?.length === 2
+      );
+      const old = '2024-01-01T00:00:00.000Z';
+      await es.update({
+        index: ALERTING_CASES_SAVED_OBJECT_INDEX,
+        id: `cases:${caseId}`,
+        doc: { updated_at: old, cases: { created_at: old, updated_at: old } },
+        refresh: true,
+      });
+      await runReconcileSoon(supertest);
+      await es.delete({
+        index: ALERTING_CASES_SAVED_OBJECT_INDEX,
+        id: `${CASE_OBSERVABLE_SAVED_OBJECT}:${childId}`,
+        refresh: true,
+      });
+      await runReconcileSoon(supertest);
+      await waitForAnalyticsCaseUpdate(
+        es,
+        caseId,
+        (doc) => doc.case.observables?.[typeKey]?.length === 1
+      );
+      const repaired = await getAnalyticsCase(es, caseId);
+      expect(repaired.case.observables).to.eql({ [typeKey]: ['10.0.0.1'] });
+      expect(repaired.case.total_observables).to.be(2);
     });
 
     it('mirrors the case response preview from both stores after a missed observable-only update', async () => {

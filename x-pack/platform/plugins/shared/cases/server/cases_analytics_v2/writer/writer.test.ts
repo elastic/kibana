@@ -14,7 +14,11 @@ import {
   OBSERVABLE_KEY_FIELDS,
 } from '../../services/observables/utils';
 import { CASE_INDEX_NAME } from '../constants';
-import { makeCase, makeObservablePreviewResponse } from '../__test_helpers__';
+import {
+  makeCase,
+  makeObservablePreviewResponse,
+  stubExistingCaseMirrors,
+} from '../__test_helpers__';
 import { CasesAnalyticsV2Writer } from '.';
 
 /**
@@ -25,6 +29,7 @@ import { CasesAnalyticsV2Writer } from '.';
 const buildWriterUnderTest = () => {
   const esClient = elasticsearchServiceMock.createElasticsearchClient();
   const savedObjectsClient = savedObjectsClientMock.create();
+  stubExistingCaseMirrors(esClient, savedObjectsClient);
   savedObjectsClient.search.mockResolvedValue(makeObservablePreviewResponse());
   const logger = loggerMock.create();
   const writer = new CasesAnalyticsV2Writer({
@@ -58,6 +63,7 @@ describe('CasesAnalyticsV2Writer', () => {
     so.attributes.observables = makeFieldObservables(MAX_OBSERVABLES_PER_CASE - 1);
     const values = so.attributes.observables.map(({ value }) => value);
     so.attributes.total_observables = 120;
+    savedObjectsClient.bulkGet.mockResolvedValue({ saved_objects: [so] });
     savedObjectsClient.search.mockResolvedValue(
       makeObservablePreviewResponse([{ 'case-1': ['oldest', 'next'] }])
     );
@@ -85,6 +91,7 @@ describe('CasesAnalyticsV2Writer', () => {
       ];
       // Imported totals need not match live counts. In particular zero is not proof of no objects.
       cases[0].attributes.total_observables = 0;
+      savedObjectsClient.bulkGet.mockResolvedValue({ saved_objects: cases });
       savedObjectsClient.search.mockResolvedValue(
         makeObservablePreviewResponse([{ A: ['1'], B: ['2'] }, { A: ['3'] }, { C: ['4'] }])
       );
@@ -146,6 +153,7 @@ describe('CasesAnalyticsV2Writer', () => {
     so.attributes.observables = makeFieldObservables(MAX_OBSERVABLES_PER_CASE + 4);
     const values = so.attributes.observables.map(({ value }) => value);
     so.attributes.total_observables = 100;
+    savedObjectsClient.bulkGet.mockResolvedValue({ saved_objects: [so] });
     esClient.bulk.mockResponse({ errors: false, items: [], took: 1 });
 
     await writer.bulkUpsertCasesAwait([so]);
@@ -170,10 +178,10 @@ describe('CasesAnalyticsV2Writer', () => {
       // 2 cases × 2 entries (header + doc) = 4 operations.
       expect(operations).toHaveLength(4);
       expect(operations[0]).toEqual({
-        index: { _index: CASE_INDEX_NAME, _id: 'case-A' },
+        index: { _index: CASE_INDEX_NAME, _id: 'case-A', if_seq_no: 10, if_primary_term: 1 },
       });
       expect(operations[2]).toEqual({
-        index: { _index: CASE_INDEX_NAME, _id: 'case-B' },
+        index: { _index: CASE_INDEX_NAME, _id: 'case-B', if_seq_no: 10, if_primary_term: 1 },
       });
     });
 
@@ -218,9 +226,9 @@ describe('CasesAnalyticsV2Writer', () => {
 
       const operations = (esClient.bulk as unknown as jest.Mock).mock.calls[0][0].operations;
       expect(operations).toEqual([
-        { delete: { _index: CASE_INDEX_NAME, _id: 'a' } },
-        { delete: { _index: CASE_INDEX_NAME, _id: 'b' } },
-        { delete: { _index: CASE_INDEX_NAME, _id: 'c' } },
+        { delete: { _index: CASE_INDEX_NAME, _id: 'a', if_seq_no: 10, if_primary_term: 1 } },
+        { delete: { _index: CASE_INDEX_NAME, _id: 'b', if_seq_no: 10, if_primary_term: 1 } },
+        { delete: { _index: CASE_INDEX_NAME, _id: 'c', if_seq_no: 10, if_primary_term: 1 } },
       ]);
     });
 
