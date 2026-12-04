@@ -18,7 +18,7 @@ jest.mock('../../../data/investigations/use_start_investigation', () => ({
   useStartInvestigation: () => ({ startInvestigation: mockStartInvestigation, isStarting: false }),
 }));
 jest.mock('./use_onboarding', () => ({
-  useStartOnboardingSuggestions: () => ({ mutate: mockRetry, isLoading: false }),
+  useStartOnboardingSuggestions: () => ({ start: mockRetry, isLoading: false }),
 }));
 
 const suggestion = (title: string, index: number) => ({

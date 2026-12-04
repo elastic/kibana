@@ -11,11 +11,9 @@ applies_to:
 
 Use the Microsoft Defender for Endpoint (v2) connector to contain and investigate devices in Microsoft Defender for Endpoint. You can list, isolate, and release devices, run live response scripts and antivirus scans, and manage block and allow indicators.
 
-::::{note}
-This connector is currently available in **Agent Builder** only. Workflow support is planned for a future release. Actions marked _(API only)_ aren't available to agents yet. You can run them with the [Run a connector](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute) API.
-::::
+You can use this connector in **Agent Builder** and **Workflows**. Some actions are not exposed to agents. You can use them in workflows or run them with the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 
-The actions marked _(API only)_ run arbitrary scripts on a device or change many tenant-wide indicators in one call, so they aren't available to agents.
+The actions marked _(Not exposed to agents)_ run arbitrary scripts on a device or change many tenant-wide indicators in one call, so they aren't available to agents.
 
 Alerts, incidents, and advanced hunting are not part of this connector.
 
@@ -120,7 +118,7 @@ Response actions require a comment (up to 2,000 characters), which is shown in t
 `getFile`
 :   Collect a file from a device with live response, by its full path on the device (for example `C:\Windows\Temp\sample.exe`). When the action has succeeded, get a download link with `getActionResults`.
 
-`runScript` _(API only)_
+`runScript` _(Not exposed to agents)_
 :   Run a script from the live response library on a device, with optional arguments. Pass the script's file name as listed by `getLibraryFiles`, without a path. When the action has succeeded, get the script output with `getActionResults`.
 
 ### Machine actions [microsoft-defender-for-endpoint-machine-actions]
@@ -188,13 +186,13 @@ Indicators that the connector creates appear in the Microsoft Defender portal un
 `submitIndicator`
 :   Create or update a tenant-wide indicator for a file hash, certificate, IPv4 address, domain, or URL, with an action such as `Audit`, `Block`, or `Allowed`. The legacy `Alert` and `AlertAndBlock` actions aren't supported: use `Audit` or `Block` with `generateAlert` set to `true` instead. IP indicators take a single public IPv4 address; private ranges, IPv6 addresses, and CIDR ranges aren't supported. Submitting the same value with a different action creates a second indicator. Microsoft stores `Block` on a certificate thumbprint as `BlockAndRemediate`. `Audit` requires `generateAlert` set to `true`, and `educateUrl` applies only to a URL indicator with `Block` or `Warn`. Set `expirationTime` in UTC with a `Z` suffix, for example `2026-12-31T00:00:00Z`; without it, the indicator never expires.
 
-`deleteIndicator` _(API only)_
+`deleteIndicator` _(Not exposed to agents)_
 :   Delete a custom indicator by ID. Deleting an ID that doesn't exist also succeeds.
 
-`batchSubmitIndicators` _(API only)_
+`batchSubmitIndicators` _(Not exposed to agents)_
 :   Create or update up to 500 custom indicators in one call, with the same fields and rules as `submitIndicator`. The call succeeds even when some indicators fail, and returns the result of each indicator and the number that failed.
 
-`batchDeleteIndicators` _(API only)_
+`batchDeleteIndicators` _(Not exposed to agents)_
 :   Delete up to 500 custom indicators by ID in one call. Unknown IDs aren't rejected.
 
 ## Usage notes [microsoft-defender-for-endpoint-usage-notes]

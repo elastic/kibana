@@ -88,12 +88,6 @@ type ReconcileState = Pick<
   'reconcileFrom' | 'reconcileUntil' | 'reconcileWindowMs' | 'lastReconcileStartedAt'
 >;
 
-/** The sessions settings the task runs with. */
-export interface SessionsTaskSettings extends SessionsSettings {
-  /** Summary queries run at once. */
-  concurrency: number;
-}
-
 export interface RunSessionsTaskParams {
   platform: SessionsPlatform;
   state: SessionsTaskState;
@@ -383,7 +377,7 @@ const TASK_COST_MB: ReadonlyArray<[TaskCost, number]> = [
  * What a run costs Task Manager, which budgets a node's capacity by it: the cheapest cost whose
  * memory covers the summary queries in flight, so one is an ordinary task, the default of two a
  * large one, and up to the maximum of four an extra large one. A task type's cost is fixed at
- * registration, so it follows the configured concurrency rather than a single run's.
+ * registration, so it follows kibana.yml's concurrency rather than one saved in the app.
  */
 export const taskCostOf = (concurrency: number): TaskCost => {
   const mb = concurrency * MB_PER_SUMMARY_QUERY;
@@ -394,19 +388,25 @@ export const taskCostOf = (concurrency: number): TaskCost => {
  * Registers the task that builds a platform's session summaries with ES|QL. It runs with the API
  * key Task Manager granted on behalf of the user who enabled sessions, never as the internal user,
  * so it only summarizes what that user can read. Only the index template is the internal user's.
+ * It reads its settings at the start of every run, so settings saved in the app apply from the
+ * next.
  */
 export const registerSessionsTask = ({
   platform,
   core,
   logger,
   taskManager,
-  settings,
+  configuredConcurrency,
+  getSettings,
 }: {
   platform: SessionsPlatform;
   core: CoreSetup;
   logger: Logger;
   taskManager: TaskManagerSetupContract;
-  settings: SessionsTaskSettings;
+  /** kibana.yml's concurrency, which sets the task's cost. */
+  configuredConcurrency: number;
+  /** The settings saved in the app over kibana.yml's; never fails. */
+  getSettings: () => Promise<SessionsSettings>;
 }): void => {
   const stateSchema = platform.reconcile ? reconcilingStateSchemaV1 : stateSchemaV1;
   taskManager.registerTaskDefinitions({
@@ -416,11 +416,12 @@ export const registerSessionsTask = ({
       // A run starts no window after 45s and stops one after 4m; this only stops one stuck on a
       // query.
       timeout: '5m',
-      cost: taskCostOf(settings.concurrency),
+      cost: taskCostOf(configuredConcurrency),
       stateSchemaByVersion: { 1: { schema: stateSchema, up: (state) => state } },
       createTaskRunner: ({ taskInstance, signal, fakeRequest }) => ({
         run: async () => {
           const [coreStart] = await core.getStartServices();
+          const { frequency, concurrency } = await getSettings();
           const result = await runSessionsTask({
             platform,
             state: taskInstance.state,
@@ -432,13 +433,9 @@ export const registerSessionsTask = ({
             signal,
             logger,
             now: Date.now(),
-            concurrency: settings.concurrency,
+            concurrency,
           });
-          return withConfiguredInterval(
-            result,
-            taskInstance.schedule?.interval,
-            settings.frequency
-          );
+          return withConfiguredInterval(result, taskInstance.schedule?.interval, frequency);
         },
       }),
     },
