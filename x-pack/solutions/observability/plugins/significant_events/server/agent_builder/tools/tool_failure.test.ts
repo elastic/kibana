@@ -185,6 +185,26 @@ describe('reportToolFailure', () => {
     expect(logger.debug).toHaveBeenCalledWith(`${TOOL_ID} refused the call: unknown_source`);
   });
 
+  it('logs a forbidden call at debug and preserves its telemetry classification', () => {
+    const telemetry = createTelemetry();
+    const { logger } = report({
+      error: forbidden('Managing significant events requires the nightshift manage privilege'),
+      telemetry,
+    });
+
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(logger.debug).toHaveBeenCalledWith(`${TOOL_ID} refused the call: forbidden`);
+    expect(telemetry.trackAgentToolFailed).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error_code: 'forbidden',
+        input_rejected: false,
+        status_code: 403,
+      }),
+      expect.anything()
+    );
+  });
+
   it('logs any other failure at error, with its stack at debug', () => {
     const { logger } = report({ error: new Error('index_not_found_exception') });
 

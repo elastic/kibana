@@ -145,7 +145,7 @@ export const reportToolFailure = ({
 }): ToolFailure => {
   const classified = classifyToolFailure(error);
   const failure = inputRejected === undefined ? classified : { ...classified, inputRejected };
-  if (failure.inputRejected) {
+  if (failure.inputRejected || failure.code === 'forbidden') {
     logger.debug(`${toolId} refused the call: ${failure.code}`);
   } else {
     logger[errorLogLevel](errorLogMessage);
