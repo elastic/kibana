@@ -9,10 +9,15 @@ import React, { memo } from 'react';
 import { URL_PARAM_KEY } from '../../../common/hooks/constants';
 import type { FlyoutSessionContextValue } from '../../session_context';
 import { FlyoutSessionContextProvider } from '../../session_context';
-import { timelineFlyoutHistoryKey } from '../constants/flyout_history';
+import { documentFlyoutHistoryKey, timelineFlyoutHistoryKey } from '../constants/flyout_history';
 import { FLYOUT_V2_TIMELINE_URL_PARAM, FLYOUT_V2_URL_PARAM } from './flyout_v2_url_param';
 import { useLegacyFlyoutUrlInterop } from './use_expandable_flyout_url_interop';
 import { useFlyoutV2RestoreFromUrl } from './use_flyout_v2_restore';
+
+const PAGE_SESSION_CONTEXT: FlyoutSessionContextValue = {
+  session: 'start',
+  historyKey: documentFlyoutHistoryKey,
+};
 
 const TIMELINE_SESSION_CONTEXT: FlyoutSessionContextValue = {
   session: 'start',
@@ -42,7 +47,13 @@ FlyoutV2UrlParamSync.displayName = 'FlyoutV2UrlParamSync';
  * Restores the page and Timeline flyouts from the URL (and migrates legacy expandable-flyout
  * links) when the app loads.
  *
- * The Timeline flyouts are restored under Timeline's own history key, the same one
+ * Each pair runs under an explicit history key. Without one, `useFlyoutSessionContext` falls back
+ * to Discover's doc viewer key while `useIsInSecurityApp` is still `false` (the first render, before
+ * `currentAppId$` emits): flyouts opened from that render would join the wrong history group and
+ * their chain would never be written to the URL.
+ *
+ * The page flyouts are restored under `documentFlyoutHistoryKey`, the app-wide default inside the
+ * Security app. The Timeline flyouts are restored under Timeline's own history key, the same one
  * `TimelineModal` provides to flyouts opened from inside Timeline, so they join Timeline's history
  * group (above Timeline, closed by Timeline's Esc handling) and keep writing to `flyoutV2Timeline`
  * instead of the page's `flyoutV2`.
@@ -51,7 +62,12 @@ FlyoutV2UrlParamSync.displayName = 'FlyoutV2UrlParamSync';
  */
 export const FlyoutV2UrlStateSync = memo(() => (
   <>
-    <FlyoutV2UrlParamSync legacyParamKey={URL_PARAM_KEY.flyout} v2ParamKey={FLYOUT_V2_URL_PARAM} />
+    <FlyoutSessionContextProvider value={PAGE_SESSION_CONTEXT}>
+      <FlyoutV2UrlParamSync
+        legacyParamKey={URL_PARAM_KEY.flyout}
+        v2ParamKey={FLYOUT_V2_URL_PARAM}
+      />
+    </FlyoutSessionContextProvider>
     <FlyoutSessionContextProvider value={TIMELINE_SESSION_CONTEXT}>
       <FlyoutV2UrlParamSync
         legacyParamKey={URL_PARAM_KEY.timelineFlyout}

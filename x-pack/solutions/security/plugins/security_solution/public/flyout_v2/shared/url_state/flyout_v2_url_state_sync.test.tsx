@@ -103,6 +103,19 @@ describe('FlyoutV2UrlStateSync', () => {
     pageCalls.forEach(({ historyKey }) => expect(historyKey).toBe(documentFlyoutHistoryKey));
   });
 
+  it('restores page flyouts under the document history key before the app id is known', () => {
+    // Without an explicit key, the first render (app id not known yet) resolves Discover's doc
+    // viewer key, whose writer never writes the chain to the URL.
+    (useIsInSecurityApp as jest.Mock).mockReturnValue(false);
+    const calls = recordCalls();
+
+    render(<FlyoutV2UrlStateSync />);
+
+    const pageCalls = calls.filter((c) => c.v2ParamKey === FLYOUT_V2_URL_PARAM);
+    expect(pageCalls).toHaveLength(2);
+    pageCalls.forEach(({ historyKey }) => expect(historyKey).toBe(documentFlyoutHistoryKey));
+  });
+
   it('opens every flyout under a history key that writes back to the param it was restored from', () => {
     const calls = recordCalls();
 
