@@ -131,7 +131,7 @@ export const AttachmentPillsRow: React.FC<AttachmentPillsRowProps> = ({
         const attachmentId = attachment.id ?? `${attachment.type}-${index}`;
         const fileName =
           attachment.type === AttachmentType.image
-            ? (attachment.data as { name?: string } | undefined)?.name ?? attachment.description
+            ? ((attachment.data as { name?: string } | undefined)?.name ?? attachment.description)
             : getFileAttachmentInfo(attachment)?.name;
         return (
           <EuiFlexItem key={attachmentId} grow={false} role="listitem">

@@ -15,14 +15,7 @@ import type { MapAttributes } from '../../server';
 
 export function getMapClient(
   cm: ContentManagementPublicStart = getContentManagement()
-): VisualizationClient<'map', MapAttributes> {
-  const get = async (id: string) => {
-    return cm.client.get<MapCrudTypes['GetIn'], MapCrudTypes['GetOut']>({
-      contentTypeId,
-      id,
-    });
-  };
-
+): Omit<VisualizationClient<'map', MapAttributes>, 'get'> {
   const create = async ({ data, options }: Omit<MapCrudTypes['CreateIn'], 'contentTypeId'>) => {
     const res = await cm.client.create<MapCrudTypes['CreateIn'], MapCrudTypes['CreateOut']>({
       contentTypeId,
@@ -58,10 +51,9 @@ export function getMapClient(
   };
 
   return {
-    get,
     create,
     update,
     delete: deleteMap,
     search,
-  } as VisualizationClient<'map', MapAttributes>;
+  } as Omit<VisualizationClient<'map', MapAttributes>, 'get'>;
 }

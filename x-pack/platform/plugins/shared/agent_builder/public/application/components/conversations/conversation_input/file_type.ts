@@ -88,7 +88,10 @@ export const getFileTypeLabel = (mimeType: FileMimeType): string =>
   TYPE_LABEL_BY_MIME_TYPE[mimeType];
 
 /** The file name of a `text` attachment that comes from a file, otherwise undefined. */
-export const getTextFileName = (attachment: { type: string; data?: unknown }): string | undefined =>
+export const getTextFileName = (attachment: {
+  type: string;
+  data?: unknown;
+}): string | undefined =>
   attachment.type === AttachmentType.text
     ? (attachment.data as Partial<TextAttachmentData> | undefined)?.name
     : undefined;
@@ -107,7 +110,7 @@ export const getFileAttachmentInfo = (attachment: {
   const { type, data, description } = attachment;
   const name =
     type === AttachmentType.binary
-      ? (data as Partial<BinaryAttachmentData> | undefined)?.name ?? description
+      ? ((data as Partial<BinaryAttachmentData> | undefined)?.name ?? description)
       : getTextFileName(attachment);
   if (!name) return undefined;
   return { name, mimeType: (data as { mime_type?: string } | undefined)?.mime_type };

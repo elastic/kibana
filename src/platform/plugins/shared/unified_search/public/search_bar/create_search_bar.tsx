@@ -321,7 +321,9 @@ export function createSearchBar({
             esqlVariablesConfig={props.esqlVariablesConfig}
             onOpenQueryInNewTab={props.onOpenQueryInNewTab}
             useBackgroundSearchButton={props.useBackgroundSearchButton}
+            cachedResultsLoadedAt={props.cachedResultsLoadedAt}
             esqlQueryStats={props.esqlQueryStats}
+            esqlCommandHeat={props.esqlCommandHeat}
             enableResourceBrowser={props.enableResourceBrowser}
             enableCreateView={props.enableCreateView}
             enableDateRangePicker={props.enableDateRangePicker}

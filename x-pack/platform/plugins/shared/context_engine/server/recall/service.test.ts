@@ -1,0 +1,249 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import type { RecallIncludeEntry, RecallRequest } from '@kbn/context-engine-common';
+import type { AiIndexSearchResult } from '../ai_indices/data_read_service';
+import type { SessionMemory, SessionMemoryService } from '../session_memory/types';
+import { createRecallService, type RecallContext } from './service';
+
+const USER_ID = 'user-1';
+const QUERY = 'deployment checklist';
+const SPACE_ID = 'ops-space';
+
+const memory = (overrides: Partial<SessionMemory> = {}): SessionMemory => ({
+  id: 'memory-1',
+  sessionId: 'session-1',
+  userId: USER_ID,
+  aiIndexIds: ['ops'],
+  content: 'The checklist lives in the runbook',
+  attributes: {},
+  revisedAt: '2026-11-21T10:00:00.000Z',
+  ...overrides,
+});
+
+describe('createRecallService', () => {
+  let search: jest.MockedFunction<RecallContext['aiIndexDataReadService']['search']>;
+  let searchSessionMemories: jest.MockedFunction<SessionMemoryService['search']>;
+  let getNow: jest.Mock<number, []>;
+
+  const recall = (overrides: Partial<RecallRequest> = {}, spaceId = SPACE_ID) =>
+    createRecallService({ sessionMemoryService: { search: searchSessionMemories }, getNow }).recall(
+      { aiIndexDataReadService: { search }, spaceId },
+      { query: QUERY, user_id: USER_ID, include: ['ai_index:*'], ...overrides }
+    );
+
+  beforeEach(() => {
+    search = jest.fn();
+    search.mockResolvedValue([]);
+    searchSessionMemories = jest.fn();
+    searchSessionMemories.mockResolvedValue([]);
+    getNow = jest.fn<number, []>().mockReturnValue(1_000);
+  });
+
+  describe('input validation', () => {
+    it.each<[string, Partial<RecallRequest>, RegExp]>([
+      ['a blank user_id', { user_id: '   ' }, /user_id/],
+      ['a blank query', { query: '   ' }, /query/],
+      ['an empty include', { include: [] }, /include/],
+      ['an invalid include entry', { include: ['ai_index:Bad'] }, /Bad/],
+    ])('rejects %s without searching', async (_label, overrides, pattern) => {
+      await expect(recall(overrides)).rejects.toThrow(pattern);
+      expect(search).not.toHaveBeenCalled();
+      expect(searchSessionMemories).not.toHaveBeenCalled();
+    });
+
+    it('rejects a blank spaceId without searching', async () => {
+      await expect(recall({ include: ['session_memory', 'ai_index:*'] }, '  ')).rejects.toThrow(
+        /spaceId/
+      );
+      expect(search).not.toHaveBeenCalled();
+      expect(searchSessionMemories).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('AI index selection', () => {
+    it('searches every AI index for ai_index:*', async () => {
+      await recall({ include: ['session_events', 'ai_index:*', 'ai_index:ops'] });
+
+      expect(search).toHaveBeenCalledTimes(1);
+      expect(search).toHaveBeenCalledWith({ query: QUERY, userId: USER_ID, size: 100 });
+    });
+
+    it('searches only the named AI indices for ai_index:<id>', async () => {
+      await recall({ include: ['ai_index:ops', 'ai_index:docs', 'ai_index:ops'] });
+
+      expect(search).toHaveBeenCalledWith({
+        query: QUERY,
+        userId: USER_ID,
+        aiIndexIds: ['ops', 'docs'],
+        size: 100,
+      });
+    });
+
+    it('does not search session memory unless include names it', async () => {
+      await recall({ include: ['ai_index:*'] });
+
+      expect(searchSessionMemories).not.toHaveBeenCalled();
+    });
+
+    it('returns no results without searching for include ["session_events"]', async () => {
+      getNow.mockReturnValueOnce(1_000).mockReturnValueOnce(1_004);
+
+      await expect(recall({ include: ['session_events'] })).resolves.toEqual({
+        results: [],
+        took_ms: 4,
+      });
+      expect(search).not.toHaveBeenCalled();
+      expect(searchSessionMemories).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('session memory', () => {
+    it.each<[RecallIncludeEntry[]]>([[['session_memory']], [['session_events', 'session_memory']]])(
+      "searches the user's memories in the space for include %j",
+      async (include) => {
+        await recall({ include });
+
+        expect(searchSessionMemories).toHaveBeenCalledWith(
+          { space: SPACE_ID, userId: USER_ID },
+          { query: QUERY, size: 100 }
+        );
+        expect(search).not.toHaveBeenCalled();
+      }
+    );
+
+    it('narrows the memory search to session_ids and keeps them away from AI indices', async () => {
+      await recall({ include: ['session_memory', 'ai_index:*'], session_ids: ['s1', 's2'] });
+
+      expect(searchSessionMemories).toHaveBeenCalledWith(
+        { space: SPACE_ID, userId: USER_ID },
+        { query: QUERY, sessionIds: ['s1', 's2'], size: 100 }
+      );
+      expect(search).toHaveBeenCalledWith({ query: QUERY, userId: USER_ID, size: 100 });
+    });
+
+    it('maps memories to session_memory results, leaving out empty attributes', async () => {
+      const attributes = { incident: 'INC-4211' };
+      searchSessionMemories.mockResolvedValue([
+        memory({ attributes }),
+        memory({ id: 'memory-2', sessionId: 'session-2', content: 'Rollbacks need approval' }),
+      ]);
+
+      const { results } = await recall({ include: ['session_memory'] });
+
+      expect(results).toEqual([
+        {
+          id: 'memory-1',
+          session_id: 'session-1',
+          source: 'session_memory',
+          date: '2026-11-21T10:00:00.000Z',
+          content: 'The checklist lives in the runbook',
+          attributes: { incident: 'INC-4211' },
+        },
+        {
+          id: 'memory-2',
+          session_id: 'session-2',
+          source: 'session_memory',
+          date: '2026-11-21T10:00:00.000Z',
+          content: 'Rollbacks need approval',
+        },
+      ]);
+      expect(results[0].attributes).not.toBe(attributes);
+      expect(results[1]).not.toHaveProperty('attributes');
+    });
+
+    it('searches AI indices and session memory concurrently, AI index results first', async () => {
+      let resolveAiIndices: (results: AiIndexSearchResult[]) => void = () => {};
+      let resolveMemories: (results: SessionMemory[]) => void = () => {};
+      search.mockReturnValue(new Promise((resolve) => (resolveAiIndices = resolve)));
+      searchSessionMemories.mockReturnValue(new Promise((resolve) => (resolveMemories = resolve)));
+
+      const pending = recall({ include: ['session_memory', 'ai_index:*'] });
+      await Promise.resolve();
+
+      expect(search).toHaveBeenCalledTimes(1);
+      expect(searchSessionMemories).toHaveBeenCalledTimes(1);
+
+      resolveMemories([memory()]);
+      resolveAiIndices([{ id: 'ki-1', aiIndexId: 'ops', content: 'Deployments need a ticket' }]);
+      const { results } = await pending;
+
+      expect(results.map(({ id, source }) => [id, source])).toEqual([
+        ['ki-1', 'ai_index:ops'],
+        ['memory-1', 'session_memory'],
+      ]);
+    });
+
+    it('propagates session memory search errors', async () => {
+      const failure = new Error('memory search failed');
+      searchSessionMemories.mockRejectedValue(failure);
+
+      await expect(recall({ include: ['session_memory'] })).rejects.toBe(failure);
+    });
+  });
+
+  describe('results', () => {
+    it('maps AI index search results to recall results in order', async () => {
+      const searchResults: AiIndexSearchResult[] = [
+        {
+          id: 'ki-1',
+          aiIndexId: 'ops',
+          date: '2026-11-20T10:00:00.000Z',
+          content: 'Deployments require a change ticket',
+          attributes: { service: 'checkout', tags: ['deploy'] },
+        },
+        { id: 'ki-2', aiIndexId: 'docs', content: 'Run the checklist before deploying' },
+      ];
+      search.mockResolvedValue(searchResults);
+
+      const { results } = await recall();
+
+      expect(results).toEqual([
+        {
+          id: 'ki-1',
+          source: 'ai_index:ops',
+          date: '2026-11-20T10:00:00.000Z',
+          content: 'Deployments require a change ticket',
+          attributes: { service: 'checkout', tags: ['deploy'] },
+        },
+        { id: 'ki-2', source: 'ai_index:docs', content: 'Run the checklist before deploying' },
+      ]);
+      expect(results[1]).not.toHaveProperty('date');
+      expect(results[1]).not.toHaveProperty('attributes');
+    });
+
+    it('measures took_ms from the start of the recall', async () => {
+      getNow.mockReturnValueOnce(1_000).mockReturnValueOnce(1_250);
+
+      await expect(recall()).resolves.toEqual({ results: [], took_ms: 250 });
+    });
+
+    it('clamps took_ms to zero when the clock goes backwards', async () => {
+      getNow.mockReturnValueOnce(1_000).mockReturnValueOnce(900);
+
+      await expect(recall()).resolves.toEqual({ results: [], took_ms: 0 });
+    });
+
+    it('defaults to the system clock', async () => {
+      const response = await createRecallService({
+        sessionMemoryService: { search: searchSessionMemories },
+      }).recall(
+        { aiIndexDataReadService: { search }, spaceId: SPACE_ID },
+        { query: QUERY, user_id: USER_ID, include: ['ai_index:*'] }
+      );
+
+      expect(response.took_ms).toBeGreaterThanOrEqual(0);
+    });
+  });
+
+  it('propagates search errors', async () => {
+    const failure = new Error('cluster unavailable');
+    search.mockRejectedValue(failure);
+
+    await expect(recall()).rejects.toBe(failure);
+  });
+});

@@ -81,15 +81,18 @@ find during Task 7's live chat test or after the PR is open.
 `create-connector` runs in a forked context and can't ask the user anything, so agree on the actions
 first. Unless the user already named them, propose a set as "Choose the actions" in `create-connector`
 describes, one line per action (name, vendor operation, scope, the question it answers) with the notable
-operations left out, and confirm it with `AskUserQuestion`. When building a batch, confirm every
-connector's set in one round rather than stopping before each. If the user asked not to be interrupted,
-go ahead with the proposals; the PR's `## Actions` section then says they are unconfirmed.
+operations left out, and confirm it with `AskUserQuestion`. In the same confirmation, agree the inbound
+events: when the vendor pushes webhooks or the connector should be bi-directional, propose the event keys as "Choose the inbound events" in
+`create-connector` describes. A connector that only calls the vendor gets no events; say so. When
+building a batch, confirm every connector's set in one round rather than stopping before each. If the
+user asked not to be interrupted, go ahead with the proposals; the PR's `## Actions` section then says
+they are unconfirmed.
 
-Invoke the `create-connector` skill with `$ARGUMENTS` and the agreed actions:
+Invoke the `create-connector` skill with `$ARGUMENTS` and the agreed actions and events:
 
 ```
 Skill: create-connector
-Args: $ARGUMENTS actions: <action names, each with its vendor operation>
+Args: $ARGUMENTS actions: <action names, each with its vendor operation> events: <event keys, or none>
 ```
 
 This runs in a forked context and will generate:
@@ -316,7 +319,7 @@ Mark task 9 as `completed`.
 
 Mark task 10 as `in_progress`.
 
-Do one final review using the **review-connector** skill. Verify no TODOs/placeholders, consistent naming, no debug artifacts. Rerun the vendor API contract test (`node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_vendor_api_contract.test.ts`) and, if the connector has a `vendor_api/manifest.json`, `node scripts/connector_vendor_api --connector <id> --check`, as fixes made since Task 1 often leave the artifacts out of date. An exempt connector has no manifest, and `--check` fails without one. The review skill will also run docs quality checks (`docs-check-style`, `crosslink-validator`, `frontmatter-audit`, `content-type-checker`, `applies-to-tagging`) on any connector docs. Make any final minor fixes if needed.
+Do one final review using the **review-connector** skill. Verify no TODOs/placeholders, consistent naming, no debug artifacts. Rerun the vendor API contract test (`node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts`) and, if the connector has a `vendor_api/manifest.json`, `node scripts/connector_vendor_api --connector <id> --check`, as fixes made since Task 1 often leave the artifacts out of date. An exempt connector has no manifest, and `--check` fails without one. The review skill will also run docs quality checks (`docs-check-style`, `crosslink-validator`, `frontmatter-audit`, `content-type-checker`, `applies-to-tagging`) on any connector docs. Make any final minor fixes if needed.
 
 Mark task 10 as `completed`.
 

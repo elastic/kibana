@@ -20,7 +20,7 @@ Start with the deterministic checks and report every failure for the connector u
 
 ```bash
 node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_quality_contract.test.ts
-node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/connector_spec_vendor_api_contract.test.ts
+node scripts/jest src/platform/packages/shared/kbn-connector-specs/src/test/vendor_api/connector_spec_vendor_api_contract.test.ts
 ```
 
 They cover the docs page location, the availability statement and workflow claims on the docs page,
@@ -43,12 +43,9 @@ and whether the vendor API artifacts are trustworthy.
   they operate on (e.g., "Search messages, list public channels, and send messages in Slack"). Flag descriptions that
   are vague ("Connect to X to pull data"), say nothing about capabilities ("Kibana Stack Connector for X"), or omit
   actions the connector actually provides. Keep to one sentence, ~15 words.
-- **`supportedFeatureIds` on a brand-new connector type**: A new connector must reach Production-NonCanary
-  before it can declare user-facing features, otherwise a rollout or rollback can leave a node without the
-  type and break any user action referencing it. A PR that adds a connector may only declare
-  `['agentBuilder']`. Flag `'workflows'` or any other user-facing feature ID on a newly added
-  connector and ask for it to move to a follow-up PR. A PR that adds feature IDs to an existing connector
-  is fine as long as that connector is already registered in every Production-NonCanary version.
+- **`supportedFeatureIds` on a new connector type**: A new connector ships
+  `['agentBuilder', 'workflows']` and its `events` in the same PR. Flag a new connector that leaves out
+  `'workflows'` or the agreed `events` for a follow-up PR.
 - **Schema UI**: Every config field in `schema` has `.meta()` with at least `label` (or uses a `UISchemas.*` helper).
   Otherwise fields render as unlabeled.
 - **Config fields without a widget**: Flag a `z.boolean()`, `z.array()`, or `z.record()` field in the
@@ -83,9 +80,19 @@ and whether the vendor API artifacts are trustworthy.
   discriminator in `ctx.secrets.authType` (`slack.ts` is the precedent), so a `config` check is always
   false. Check the test too: a test that puts `authType` in `config` passes while the real branch is dead,
   which is how this shipped in the Bitbucket connector.
-- **`test.enabled`**: If the spec defines a `test` block, it must include `enabled: true`. Without it, the
-  handler compiles and type-checks fine, but the "Test connector" button stays disabled in the Kibana UI.
-  Flag any `test` block missing `enabled: true`.
+- **`test.enabled`**: If the spec defines a `test` block and has outbound actions, it must include
+  `enabled: true`. Without it, the handler compiles and type-checks fine, but the "Test connector"
+  button stays disabled in the Kibana UI. Flag any such `test` block missing `enabled: true`. An
+  inbound-only spec (`actions: {}`) keeps `enabled: false`.
+- **Inbound `events`**: When the vendor pushes webhooks the connector is supposed to receive, the spec
+  declares `events` next to `actions` (a dual spec). Flag a second connector or a classic ActionType
+  added for the inbound half. Flag `events` whose `metadata.id` is missing from `SPECS_ALLOWED_EVENTS`,
+  an `eventId` that is not the `@kbn/connector-topics` `name` (that name still equals
+  `buildEventId(metadata.id, definitionKey)`), a schema copied onto the spec, `events.headers` that are not
+  lowercase or that include `authorization` or `cookie`, `ingestTokenHash` on the schema, and
+  `handleEvents` logging `rawBody` at info. A recognized body emits one typed event; an unrecognized
+  body emits none; a handshake returns `type: 'http'` and does not emit. See the package README's
+  Inbound events section.
 - **ICU-unsafe help text**: Any string passed through `i18n.translate()` (`metadata.description`, `.meta({ helpText })`,
   etc.) is parsed as an ICU message — a literal `<placeholder>` is read as an unclosed XML tag and throws
   `FORMAT_ERROR` at spec-serialization time. Flag any translated string containing bare `<...>`.
@@ -462,7 +469,7 @@ Report documentation issues alongside code issues.
   the PR description
 - **TypeScript** (touched files): Use strict equality (`===` / `!==`), follow repo style (early returns, explicit
   types, no `any`)
-- **Lint**: Run `node scripts/eslint <touched files>` and treat any reported error as a must-fix. This is
+- **Lint**: Run `node scripts/lint <touched files>` and treat any reported error as a must-fix. This is
   fast, requires no running Kibana/Elasticsearch, and catches mechanical rule violations (e.g. a forbidden
   non-null assertion, `@typescript-eslint/no-non-null-assertion`, in a freshly-written test file) that a
   manual reading pass can miss and that would otherwise only surface once CI's lint step fails.
@@ -501,6 +508,7 @@ Report documentation issues alongside code issues.
   | a handler replacing a nested object | its least obvious field set on the current resource, surviving an update that omits it |
   | more than one auth type | each auth-specific branch, with `authType` in `ctx.secrets` rather than `ctx.config` |
   | resource variants documented by the vendor | one fixture per variant, asserting its output and constraint |
+  | `events` | the id allowlisted, `eventId` equal to the `@kbn/connector-topics` `name`, a recognized body emitted and accepted by `validateEmittedEvents`, an unrecognized body emitting nothing, and a handshake returning `type: 'http'` when the vendor has one |
 
   Do not read the first row as a reason to make every error a result. An ordinary `GET` that 404s or 500s
   is an error, and should stay one; the row applies to an action whose non-2xx answer is part of what the

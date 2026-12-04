@@ -25,12 +25,10 @@ const mockItems = [
 ];
 
 const createFindItems = (items = mockItems, total?: number) =>
-  jest.fn(
-    async (_params: FindItemsParams): Promise<FindItemsResult> => ({
-      items,
-      total: total ?? items.length,
-    })
-  );
+  jest.fn(async (_params: FindItemsParams): Promise<FindItemsResult> => ({
+    items,
+    total: total ?? items.length,
+  }));
 
 const createWrapper =
   (options?: {
@@ -79,6 +77,19 @@ describe('ContentListTable', () => {
       expect(await screen.findByText('Dashboard One')).toBeInTheDocument();
       // The `tableCaption` prop renders as a screen-reader-only `<caption>` element.
       expect(screen.getByRole('table')).toBeInTheDocument();
+    });
+
+    it('clears aria-busy once the fetch settles', async () => {
+      const Wrapper = createWrapper();
+      render(
+        <Wrapper>
+          <ContentListTable title="My Dashboards" />
+        </Wrapper>
+      );
+
+      expect(await screen.findByText('Dashboard One')).toBeInTheDocument();
+
+      expect(screen.getByTestId('content-list-table')).toHaveAttribute('aria-busy', 'false');
     });
 
     it('renders items from the provider', async () => {
@@ -267,21 +278,20 @@ describe('ContentListTable', () => {
      */
     const makeLoadingWrapper =
       (providerId: string, initialPageSize = 20) =>
-      ({ children }: { children: React.ReactNode }) =>
-        (
-          <ContentListProvider
-            id={providerId}
-            labels={{ entity: 'dashboard', entityPlural: 'dashboards' }}
-            features={{ pagination: { initialPageSize } }}
-            dataSource={{
-              findItems: jest.fn(
-                () => new Promise<{ items: typeof mockItems; total: number }>(() => {})
-              ),
-            }}
-          >
-            {children}
-          </ContentListProvider>
-        );
+      ({ children }: { children: React.ReactNode }) => (
+        <ContentListProvider
+          id={providerId}
+          labels={{ entity: 'dashboard', entityPlural: 'dashboards' }}
+          features={{ pagination: { initialPageSize } }}
+          dataSource={{
+            findItems: jest.fn(
+              () => new Promise<{ items: typeof mockItems; total: number }>(() => {})
+            ),
+          }}
+        >
+          {children}
+        </ContentListProvider>
+      );
 
     it('renders the skeleton (not the real table) while the initial query is in flight', async () => {
       const LoadingWrapper = makeLoadingWrapper('skeleton-smoke-test');

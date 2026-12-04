@@ -17,7 +17,7 @@ const pdf = (id: string, currentVersion = 1) =>
     type: 'binary',
     current_version: currentVersion,
     versions: [],
-  } as unknown as VersionedAttachment);
+  }) as unknown as VersionedAttachment;
 
 const imageRef: AttachmentVersionRef = {
   attachment_id: 'img-1',

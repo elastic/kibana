@@ -27,15 +27,12 @@ import type { DocumentExtractionAvailability } from './attachment_types/binary/e
 import { createDocumentExtractionAvailability } from './attachment_types/binary/extraction/extraction_availability';
 import { registerBinarySupportedTypesRoute } from './routes/binary_supported_types';
 
-export class AgentBuilderPlatformPlugin
-  implements
-    Plugin<
-      AgentBuilderPlatformPluginSetup,
-      AgentBuilderPlatformPluginStart,
-      PluginSetupDependencies,
-      PluginStartDependencies
-    >
-{
+export class AgentBuilderPlatformPlugin implements Plugin<
+  AgentBuilderPlatformPluginSetup,
+  AgentBuilderPlatformPluginStart,
+  PluginSetupDependencies,
+  PluginStartDependencies
+> {
   private logger: Logger;
   private documentExtractionAvailability?: DocumentExtractionAvailability;
   private readonly isServerless: boolean;

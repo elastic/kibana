@@ -14,7 +14,7 @@ const storedAttachment = (id: string, type: string, data: unknown): VersionedAtt
     type,
     current_version: 1,
     versions: [{ version: 1, data, content_hash: hashContent(data) }],
-  } as VersionedAttachment);
+  }) as VersionedAttachment;
 
 const notes = { content: '# Hi', name: 'notes.md' };
 

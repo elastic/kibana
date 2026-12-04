@@ -1072,7 +1072,7 @@ describe('SearchInterceptor', () => {
           .catch(() => {});
         const [path, options] = mockCoreSetup.http.post.mock.calls[0] as unknown as [
           path: string,
-          options: HttpFetchOptions
+          options: HttpFetchOptions,
         ];
         const body = JSON.parse(options?.body as string);
         expect(path).toEqual('/internal/search/ese');
@@ -2607,7 +2607,7 @@ describe('SearchInterceptor', () => {
           .mockImplementation(
             (passedProjectRouting?: string) => passedProjectRouting ?? projectRouting
           ),
-      } as unknown as ICPSManager);
+      }) as unknown as ICPSManager;
 
     const getSearchInterceptor = (overrides?: Partial<SearchInterceptorDeps>) => {
       return new SearchInterceptor({
@@ -2977,8 +2977,9 @@ describe('SearchInterceptor', () => {
       )[1];
       const pollBody = JSON.parse(pollRequest?.body as string);
 
-      // Should use DEFAULT_MULTIPLEXING_POLL_LENGTH (30s)
-      expect(pollBody.params.wait_for_completion_timeout).toBe('30s');
+      // Should use DEFAULT_MULTIPLEXING_POLL_LENGTH (30s), sent as an option
+      expect(pollBody.pollLength).toBe('30s');
+      expect(pollBody.params.wait_for_completion_timeout).toBeUndefined();
     });
 
     test('should not set wait_for_completion_timeout when pollLength is not set and protocol does not support multiplexing', async () => {
@@ -3048,6 +3049,7 @@ describe('SearchInterceptor', () => {
 
       // Should not have wait_for_completion_timeout
       expect(pollBody.params.wait_for_completion_timeout).toBeUndefined();
+      expect(pollBody.pollLength).toBeUndefined();
     });
 
     test('should not set wait_for_completion_timeout when pollLength is set even if protocol supports multiplexing', async () => {
@@ -3117,6 +3119,7 @@ describe('SearchInterceptor', () => {
 
       // Should not have wait_for_completion_timeout
       expect(pollBody.params.wait_for_completion_timeout).toBeUndefined();
+      expect(pollBody.pollLength).toBeUndefined();
     });
   });
 });

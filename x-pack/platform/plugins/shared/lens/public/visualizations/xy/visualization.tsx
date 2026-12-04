@@ -32,7 +32,8 @@ import { type AccessorConfig, DimensionTrigger } from '@kbn/visualization-ui-com
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import { getColorsFromMapping } from '@kbn/coloring';
 import { ToolbarButton } from '@kbn/shared-ux-button-toolbar';
-import { getKbnPalettes, useKbnPalettes, KbnPalette } from '@kbn/palettes';
+import { getKbnPalettes, KbnPalette } from '@kbn/palettes';
+import { useKbnPalettes } from '@kbn/palettes-components';
 
 import { useKibanaIsDarkMode } from '@kbn/react-kibana-context-theme';
 import type {
@@ -413,12 +414,10 @@ export const getXyVisualization = ({
     }
   },
 
-  hasLayerSettings({ state, layerId: currentLayerId, frame }) {
+  hasLayerSettings({ state, layerId: currentLayerId }) {
     const layer = state.layers?.find(({ layerId }) => layerId === currentLayerId);
     return {
-      // the only annotation layer setting (ignore global filters) only affects query-based
-      // annotations, which are not supported on ES|QL charts
-      data: Boolean(layer && isAnnotationsLayer(layer) && !isEsqlChart(frame.datasourceLayers)),
+      data: Boolean(layer && isAnnotationsLayer(layer)),
       appearance: false,
     };
   },
@@ -479,8 +478,8 @@ export const getXyVisualization = ({
     // Check locally if it has one accessor OR one accessor per axis
     const layerHasOnlyOneAccessor = Boolean(
       dataLayer.accessors.length < 2 ||
-        (left.length && left.length < 2) ||
-        (right.length && right.length < 2)
+      (left.length && left.length < 2) ||
+      (right.length && right.length < 2)
     );
     // Check also for multiple layers that can stack for percentage charts
     // Make sure that if multiple dimensions are defined for a single dataLayer, they should belong to the same axis
@@ -557,8 +556,8 @@ export const getXyVisualization = ({
                 triggerIconType: dataLayer.collapseFn
                   ? 'aggregate'
                   : i === 0
-                  ? 'colorBy'
-                  : undefined,
+                    ? 'colorBy'
+                    : undefined,
                 palette: dataLayer.collapseFn ? undefined : i === 0 ? colors : undefined,
               }))
             : [],
@@ -584,8 +583,8 @@ export const getXyVisualization = ({
     return firstDataLayer?.colorMapping
       ? { type: 'colorMapping', value: firstDataLayer.colorMapping }
       : firstDataLayer?.palette
-      ? { type: 'legacyPalette', value: firstDataLayer.palette }
-      : undefined;
+        ? { type: 'legacyPalette', value: firstDataLayer.palette }
+        : undefined;
   },
 
   getDropProps(dropProps) {

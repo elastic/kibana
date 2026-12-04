@@ -6,6 +6,7 @@
  */
 
 import { i18n } from '@kbn/i18n';
+import { v5 as uuidv5 } from 'uuid';
 
 export const MAX_WATCHLIST_NAME_LENGTH = 256;
 export const MAX_WATCHLIST_DESCRIPTION_LENGTH = 1000;
@@ -33,9 +34,20 @@ export const WATCHLISTS_ENTITIES_UNASSIGN_URL =
 const PRIVILEGED_USER_WATCHLIST_ID = 'privileged-user-monitoring-watchlist-id';
 export const PRIVILEGED_USER_WATCHLIST_NAME = 'Privileged Users';
 
+/**
+ * Names of the system (prebuilt) watchlists. User-created watchlists cannot use them: the UI and
+ * the installer identify these watchlists by name. Keep in sync with `getPrebuiltWatchlists`.
+ */
+export const RESERVED_WATCHLIST_NAMES: readonly string[] = [PRIVILEGED_USER_WATCHLIST_NAME];
+
 /** Saved object id for the prebuilt privileged-users watchlist in a given Kibana space. */
 export const getPrivilegedUserWatchlistSavedObjectId = (namespace: string): string =>
   `${PRIVILEGED_USER_WATCHLIST_ID}-${namespace}`;
+
+const PREBUILT_ENTITY_SOURCE_SO_ID_NAMESPACE = '1ca08187-09e0-4fb3-ac94-222f7cb1d535';
+
+export const getPrebuiltEntitySourceSavedObjectId = (name: string, namespace: string): string =>
+  uuidv5(`${name}-${namespace}`, PREBUILT_ENTITY_SOURCE_SO_ID_NAMESPACE);
 
 export const PREBUILT_WATCHLIST_NAMES: Record<string, string> = {
   [PRIVILEGED_USER_WATCHLIST_ID]: i18n.translate(

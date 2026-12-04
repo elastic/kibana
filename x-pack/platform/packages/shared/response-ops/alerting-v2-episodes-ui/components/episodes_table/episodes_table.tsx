@@ -16,6 +16,7 @@ import {
   EuiText,
   EuiToolTip,
   logicalCSS,
+  useDataGridColumnSelector,
   useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
@@ -51,10 +52,12 @@ import {
   getRowHeight,
   type CustomCellRenderer,
   type CustomGridColumnsConfiguration,
+  type UnifiedDataTableRenderCustomToolbar,
   type UnifiedDataTableSettings,
 } from '@kbn/unified-data-table';
 import type { EpisodesFilterState, EpisodesSortState } from '@kbn/alerting-v2-common-queries';
 import { AlertEpisodeDetailsFlyout } from '../details/details_flyout';
+import type { AlertEpisodeDetailsServices } from '../details/types';
 import { AlertEpisodeAssigneeCell } from '../assignee_cell';
 import {
   EpisodeDurationCell,
@@ -75,7 +78,7 @@ import { useAlertingRulesCache } from '../../hooks/use_alerting_rules_cache';
 import { useAlertingRuleSourceDataViews } from '../../hooks/use_alerting_rule_source_data_views';
 import { useEpisodeActions } from '../../hooks/use_episode_actions';
 import { useEpisodesBulkActions } from '../../hooks/use_episodes_bulk_actions';
-import { useAlertHost } from '../../context/alert_host_context';
+import { useAlertHost, type CachedRule } from '../../context/alert_host_context';
 import { resolveTableHeight, TABLE_ROW_LINE_HEIGHT_PX } from '../../utils/resolve_table_height';
 import { useFetchAlertingEpisodesQuery } from '../../hooks/use_fetch_alerting_episodes_query';
 import { useInvalidateEpisodeQueries } from '../../hooks/use_invalidate_episode_queries';
@@ -86,8 +89,17 @@ import {
   DEFAULT_EPISODES_TABLE_CONFIG,
   DEFAULT_EPISODES_TABLE_SORT,
   DEFAULT_EPISODES_TABLE_VISIBLE_COLUMNS,
+  EPISODES_TABLE_COLUMN_IDS,
+  EPISODES_TABLE_TIME_COLUMN_ID,
+  isEpisodesTableColumnId,
+  resolveSortForVisibleColumns,
   type EpisodesTableColumnSettings,
 } from '../../utils/episodes_table_config';
+import {
+  EPISODES_TABLE_COLUMN_LABELS,
+  SELECTOR_COLUMNS,
+  SELECTOR_OPTIONS,
+} from './episodes_table_columns';
 import {
   EPISODES_LIST_COLUMN_ALERT_TAGS,
   EPISODES_LIST_COLUMN_ASSIGNEES,
@@ -139,18 +151,25 @@ const COLUMN_CUSTOMIZATIONS: CustomGridColumnsConfiguration = {
     displayAsText: EPISODES_LIST_COLUMN_REASON,
     isSortable: false,
   }),
+  // Always shown, including when the data view has no time field and the grid would offer Remove.
+  [EPISODES_TABLE_TIME_COLUMN_ID]: ({ column }) =>
+    column.actions ? { ...column, actions: { ...column.actions, showHide: false } } : column,
 };
 
-// Drops the default column actions this table can't support yet.
-// - showHide: there is no way to add a column back, so a removed column would be lost for good.
-const removeUnsupportedDefaultActions = (column: EuiDataGridColumn): EuiDataGridColumn =>
-  column.actions ? { ...column, actions: { ...column.actions, showHide: false } } : column;
+/*
+ * The Columns popover is the only way to reorder, so its order (hidden columns included) is the
+ * single source of column order. Header moves would change the visible order behind its back.
+ */
+const withoutMoveActions = (column: EuiDataGridColumn): EuiDataGridColumn =>
+  column.actions
+    ? { ...column, actions: { ...column.actions, showMoveLeft: false, showMoveRight: false } }
+    : column;
 
 const CUSTOM_GRID_COLUMNS_CONFIGURATION: CustomGridColumnsConfiguration = Object.fromEntries(
-  DEFAULT_EPISODES_TABLE_VISIBLE_COLUMNS.map((columnId) => [
+  [EPISODES_TABLE_TIME_COLUMN_ID, ...EPISODES_TABLE_COLUMN_IDS].map((columnId) => [
     columnId,
     (props: Parameters<CustomGridColumnsConfiguration[string]>[0]) =>
-      removeUnsupportedDefaultActions(COLUMN_CUSTOMIZATIONS[columnId]?.(props) ?? props.column),
+      withoutMoveActions(COLUMN_CUSTOMIZATIONS[columnId]?.(props) ?? props.column),
   ])
 );
 
@@ -199,6 +218,7 @@ const getTableCss = (euiTheme: EuiThemeComputed, height: CSSProperties['height']
 `;
 
 export interface EpisodesTableServices {
+  agentBuilder?: AlertEpisodeDetailsServices['agentBuilder'];
   application: ApplicationStart;
   data: DataPublicPluginStart;
   dataViews: DataViewsPublicPluginStart;
@@ -244,7 +264,11 @@ export interface EpisodesTableProps {
   showLimitedResultsNotice?: boolean;
 
   renderAdditionalToolbarControls?: () => ReactNode;
-  onRuleNameClick?: (ruleId: string, sourceRuleInfo?: { category?: string }) => void;
+  onRuleNameClick?: (
+    ruleId: string,
+    sourceRuleInfo?: { category?: string },
+    cachedRule?: CachedRule
+  ) => void;
   getRuleDetailsHref?: (ruleId: string, isSourceRule?: boolean) => string | undefined;
   getEpisodeDetailsHref?: (episodeId: string) => string;
 }
@@ -323,16 +347,6 @@ export const EpisodesTable = ({
   const closeFlyout = useCallback(() => setExpandedDoc(undefined), []);
 
   const { openRuleFlyout: hostOpenRuleFlyout, closeRuleFlyout: hostCloseRuleFlyout } = host;
-  const onRuleNameClick = useMemo(() => {
-    const open = onRuleNameClickProp ?? hostOpenRuleFlyout;
-    if (!open) {
-      return undefined;
-    }
-    return (ruleId: string, sourceRuleInfo?: { category?: string }) => {
-      setExpandedDoc(undefined);
-      open(ruleId, sourceRuleInfo);
-    };
-  }, [onRuleNameClickProp, hostOpenRuleFlyout]);
 
   const expandDoc = useCallback(
     (doc?: DataTableRecord) => {
@@ -393,6 +407,17 @@ export const EpisodesTable = ({
 
   const { rulesCache, loading: isLoadingRules } = useAlertingRulesCache({ ruleIds, services });
 
+  const onRuleNameClick = useMemo(() => {
+    const open = onRuleNameClickProp ?? hostOpenRuleFlyout;
+    if (!open) {
+      return undefined;
+    }
+    return (ruleId: string, sourceRuleInfo?: { category?: string }) => {
+      setExpandedDoc(undefined);
+      open(ruleId, sourceRuleInfo, rulesCache[ruleId]);
+    };
+  }, [onRuleNameClickProp, hostOpenRuleFlyout, rulesCache]);
+
   const sourceDataViewsByRule = useAlertingRuleSourceDataViews({
     rules: rulesCache,
     dataViews: services.dataViews,
@@ -434,52 +459,84 @@ export const EpisodesTable = ({
     [height, minHeight, maxHeight, rowHeight, loadedEpisodesCount]
   );
 
-  const renderCustomToolbar = useMemo(
-    () =>
-      getRenderCustomToolbarWithElements({
-        leftSide: (
-          <EuiFlexGroup
-            alignItems="center"
-            responsive={false}
-            gutterSize="xs"
-            css={css`
-              ${logicalCSS('padding-horizontal', euiTheme.size.s)}
-            `}
-          >
-            <EuiFlexItem grow={false}>
-              {isEpisodeListCapped ? (
-                <EuiToolTip content={EPISODES_LIST_ITEM_COUNT_CAPPED_TOOLTIP(fetchSize)}>
-                  <EuiText size="xs" data-test-subj="alertEpisodesItemCount" tabIndex={0}>
-                    {EPISODES_LIST_ITEM_COUNT_CAPPED(fetchSize)}
-                  </EuiText>
-                </EuiToolTip>
-              ) : (
-                <EuiText size="xs" data-test-subj="alertEpisodesItemCount">
-                  {EPISODES_LIST_ITEM_COUNT(loadedEpisodesCount)}
-                </EuiText>
-              )}
-            </EuiFlexItem>
-            {renderAdditionalToolbarControls ? (
-              <>
-                <EuiFlexItem grow={false}>
-                  <EuiText size="xs" color="subdued">
-                    |
-                  </EuiText>
-                </EuiFlexItem>
-                <EuiFlexItem grow={false}>{renderAdditionalToolbarControls()}</EuiFlexItem>
-              </>
-            ) : null}
-          </EuiFlexGroup>
-        ),
-      }),
-    [
-      euiTheme.size.s,
-      fetchSize,
-      isEpisodeListCapped,
-      loadedEpisodesCount,
-      renderAdditionalToolbarControls,
-    ]
+  const applyVisibleColumns = useCallback(
+    (columnIds: string[]) => {
+      const nextVisibleColumns = columnIds.filter(isEpisodesTableColumnId);
+      setVisibleColumns(nextVisibleColumns);
+      const nextSort = resolveSortForVisibleColumns(episodesSort, nextVisibleColumns);
+      if (
+        nextSort.sortField !== episodesSort.sortField ||
+        nextSort.sortDirection !== episodesSort.sortDirection
+      ) {
+        setSort(nextSort);
+      }
+    },
+    [episodesSort, setSort, setVisibleColumns]
   );
+
+  const gridColumns = useMemo(
+    () => (visibleColumns.length > 0 ? [EPISODES_TABLE_TIME_COLUMN_ID, ...visibleColumns] : []),
+    [visibleColumns]
+  );
+
+  const [columnSelector] = useDataGridColumnSelector(
+    SELECTOR_COLUMNS,
+    { visibleColumns, setVisibleColumns: applyVisibleColumns },
+    SELECTOR_OPTIONS,
+    EPISODES_TABLE_COLUMN_LABELS
+  );
+
+  const renderCustomToolbar = useMemo<UnifiedDataTableRenderCustomToolbar>(() => {
+    const renderToolbar = getRenderCustomToolbarWithElements({
+      leftSide: (
+        <EuiFlexGroup
+          alignItems="center"
+          responsive={false}
+          gutterSize="xs"
+          css={css`
+            ${logicalCSS('padding-horizontal', euiTheme.size.s)}
+          `}
+        >
+          <EuiFlexItem grow={false}>
+            {isEpisodeListCapped ? (
+              <EuiToolTip content={EPISODES_LIST_ITEM_COUNT_CAPPED_TOOLTIP(fetchSize)}>
+                <EuiText size="xs" data-test-subj="alertEpisodesItemCount" tabIndex={0}>
+                  {EPISODES_LIST_ITEM_COUNT_CAPPED(fetchSize)}
+                </EuiText>
+              </EuiToolTip>
+            ) : (
+              <EuiText size="xs" data-test-subj="alertEpisodesItemCount">
+                {EPISODES_LIST_ITEM_COUNT(loadedEpisodesCount)}
+              </EuiText>
+            )}
+          </EuiFlexItem>
+          {renderAdditionalToolbarControls ? (
+            <>
+              <EuiFlexItem grow={false}>
+                <EuiText size="xs" color="subdued">
+                  |
+                </EuiText>
+              </EuiFlexItem>
+              <EuiFlexItem grow={false}>{renderAdditionalToolbarControls()}</EuiFlexItem>
+            </>
+          ) : null}
+        </EuiFlexGroup>
+      ),
+    });
+    // The grid's own column control can only reorder, so the selector takes its toolbar slot.
+    return (props) =>
+      renderToolbar({
+        ...props,
+        toolbarProps: { ...props.toolbarProps, columnControl: columnSelector },
+      });
+  }, [
+    columnSelector,
+    euiTheme.size.s,
+    fetchSize,
+    isEpisodeListCapped,
+    loadedEpisodesCount,
+    renderAdditionalToolbarControls,
+  ]);
 
   const renderDocumentView = useCallback<RenderDocumentViewCallback>(
     (hit) => {
@@ -504,6 +561,8 @@ export const EpisodesTable = ({
           getRuleDetailsHref={(ruleId) => getRuleDetailsHref(ruleId) ?? ''}
           getEpisodeDetailsHref={getEpisodeDetailsHref}
           services={{
+            agentBuilder: services.agentBuilder,
+            application: services.application,
             data: services.data,
             http: services.http,
             expressions: services.expressions,
@@ -579,13 +638,6 @@ export const EpisodesTable = ({
     onSuccess: invalidateEpisodeQueries,
   });
 
-  const onSetColumns = useCallback(
-    (cols: string[], _hideTimeCol: boolean) => {
-      setVisibleColumns(cols);
-    },
-    [setVisibleColumns]
-  );
-
   const externalCustomRenderers = useMemo<CustomCellRenderer>(
     () => ({
       'episode.status': (props) => <EpisodeStatusCell {...props} />,
@@ -649,9 +701,9 @@ export const EpisodesTable = ({
           }}
           rowLineHeightOverride={TABLE_ROW_LINE_HEIGHT}
           dataView={dataView}
-          columns={visibleColumns}
-          onSetColumns={onSetColumns}
-          canDragAndDropColumns
+          columns={gridColumns}
+          onSetColumns={applyVisibleColumns}
+          isColumnSelectorEnabled={false}
           showTimeCol={!!dataView.timeFieldName}
           customGridColumnsConfiguration={CUSTOM_GRID_COLUMNS_CONFIGURATION}
           externalCustomRenderers={externalCustomRenderers}

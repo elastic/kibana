@@ -27,6 +27,9 @@ export interface AttachmentTileProps {
   isHighlighted?: boolean;
   /** Hides the content while a removable tile is hovered, so only the remove button shows. */
   hideContentOnHover?: boolean;
+  /** Makes the content a button. Needs `clickAriaLabel`. */
+  onClick?: () => void;
+  clickAriaLabel?: string;
 }
 
 /** The fixed-size frame shared by the image and the document attachment tiles. */
@@ -37,10 +40,13 @@ export const AttachmentTile: React.FC<AttachmentTileProps> = ({
   onRemoveAttachment,
   isHighlighted = false,
   hideContentOnHover = false,
+  onClick,
+  clickAriaLabel,
 }) => {
   const { euiTheme } = useEuiTheme();
   const [isHovered, setIsHovered] = useState(false);
   const canRemoveAttachment = Boolean(onRemoveAttachment);
+  const isInteractive = canRemoveAttachment || Boolean(onClick);
 
   return (
     <div
@@ -52,11 +58,13 @@ export const AttachmentTile: React.FC<AttachmentTileProps> = ({
         border-radius: ${euiTheme.size.s};
         background-color: ${euiTheme.colors.backgroundBaseSubdued};
         box-shadow: 0 0 0 ${euiTheme.border.width.thin}
-          ${isHighlighted
-            ? euiTheme.colors.borderStrongPrimary
-            : canRemoveAttachment && isHovered
-            ? euiTheme.colors.borderBasePrimary
-            : euiTheme.colors.borderBaseSubdued};
+          ${
+            isHighlighted
+              ? euiTheme.colors.borderStrongPrimary
+              : isInteractive && isHovered
+                ? euiTheme.colors.borderBasePrimary
+                : euiTheme.colors.borderBaseSubdued
+          };
         overflow: hidden;
         flex-shrink: 0;
 
@@ -79,7 +87,26 @@ export const AttachmentTile: React.FC<AttachmentTileProps> = ({
           opacity: ${hideContentOnHover && canRemoveAttachment && isHovered ? 0 : 1};
         `}
       >
-        {children}
+        {onClick ? (
+          <button
+            type="button"
+            aria-label={clickAriaLabel}
+            onClick={onClick}
+            data-test-subj={`agentBuilderAttachmentPillView-${attachmentId}`}
+            css={css`
+              display: block;
+              width: 100%;
+              height: 100%;
+              &:focus-visible {
+                outline-offset: -${euiTheme.focus.width};
+              }
+            `}
+          >
+            {children}
+          </button>
+        ) : (
+          children
+        )}
       </div>
       <div
         css={css`

@@ -13,10 +13,10 @@ import {
   EuiDescriptionList,
   EuiFlyout,
   EuiFlyoutBody,
+  EuiFlyoutFooter,
   EuiFlyoutHeader,
   EuiFlexGroup,
   EuiFlexItem,
-  EuiHorizontalRule,
   EuiIcon,
   EuiLoadingSpinner,
   EuiPanel,
@@ -35,6 +35,9 @@ import { RevealedApiKeyCallout } from './revealed_api_key_callout';
 import type { SourcesController } from './sources_context';
 import { DeleteSourcesConfirmation } from './delete_sources_confirmation';
 import type { SourceApiKeyPrivilegeFailure } from './source_api_keys';
+
+const SOURCE_DETAILS_FLYOUT_WIDTH = 640;
+const SOURCE_DETAILS_FLYOUT_MIN_WIDTH = 384;
 
 const getSourceApiKeyPrivilegeHint = (
   failure: SourceApiKeyPrivilegeFailure,
@@ -131,7 +134,9 @@ export const SourceDetailsFlyout = ({
         ownFocus
         aria-labelledby={flyoutTitleId}
         onClose={onClose}
-        size="s"
+        size={SOURCE_DETAILS_FLYOUT_WIDTH}
+        resizable
+        minWidth={SOURCE_DETAILS_FLYOUT_MIN_WIDTH}
         data-test-subj="streamsSourceDetailsFlyout"
       >
         <EuiFlyoutHeader hasBorder>
@@ -270,29 +275,22 @@ export const SourceDetailsFlyout = ({
                   </EuiText>
                 </>
               )}
-              <EuiHorizontalRule />
-              <EuiText size="xs" color="danger">
-                <strong>
-                  {i18n.translate('xpack.streams.sources.dangerAreaLabel', {
-                    defaultMessage: 'Danger area',
-                  })}
-                </strong>
-              </EuiText>
-              <EuiSpacer size="s" />
-              <EuiButton
-                color="danger"
-                fill
-                size="s"
-                onClick={() => setIsConfirmingDelete(true)}
-                data-test-subj="streamsSourceDeleteButton"
-              >
-                {i18n.translate('xpack.streams.sources.deleteSourceButtonLabel', {
-                  defaultMessage: 'Delete source',
-                })}
-              </EuiButton>
             </>
           )}
         </EuiFlyoutBody>
+        {!readOnly && (
+          <EuiFlyoutFooter>
+            <EuiButton
+              color="danger"
+              onClick={() => setIsConfirmingDelete(true)}
+              data-test-subj="streamsSourceDeleteButton"
+            >
+              {i18n.translate('xpack.streams.sources.deleteSourceButtonLabel', {
+                defaultMessage: 'Delete source',
+              })}
+            </EuiButton>
+          </EuiFlyoutFooter>
+        )}
       </EuiFlyout>
       {isConfirmingDelete && (
         <DeleteSourcesConfirmation

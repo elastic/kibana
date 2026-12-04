@@ -22,7 +22,8 @@ import { CUSTOM_CONTENT_IFRAME_SANDBOX } from './constants';
 export interface CustomContentComponentProps {
   services: CustomContentRendererServices;
   embeddableId: string;
-  esqlQuery: string | undefined;
+  /** The panel's queries: the first is `rows` in the template, the others `queries[1]`, `queries[2]`, ... None for a static panel. */
+  esqlQueries: readonly string[];
   timeRange: TimeRange | undefined;
   generationVersion: number;
   savedTemplate: string | undefined;
@@ -31,6 +32,7 @@ export interface CustomContentComponentProps {
   query: Query | AggregateQuery | undefined;
   filters: Filter[] | undefined;
   esqlVariables: ESQLControlVariable[] | undefined;
+  isFetchContextReady?: boolean;
   previewHtml: string | null;
   /** Whether the host can hand an empty panel over to the agent. Drives the empty prompt's copy. */
   isAiAvailable?: boolean;
@@ -72,7 +74,7 @@ const IFRAME_TITLE = i18n.translate('xpack.customContent.iframeTitle', {
 export const CustomContentComponent = ({
   services,
   embeddableId,
-  esqlQuery,
+  esqlQueries,
   timeRange,
   generationVersion,
   savedTemplate,
@@ -81,6 +83,7 @@ export const CustomContentComponent = ({
   query,
   filters,
   esqlVariables,
+  isFetchContextReady,
   previewHtml,
   isAiAvailable = false,
   isGenerating = false,
@@ -95,7 +98,7 @@ export const CustomContentComponent = ({
   const { html, isLoading, error, noContent } = useCustomContentHtml({
     services,
     embeddableId,
-    esqlQuery,
+    esqlQueries,
     timeRange,
     generationVersion,
     savedTemplate,
@@ -106,6 +109,7 @@ export const CustomContentComponent = ({
     query,
     filters,
     esqlVariables,
+    isFetchContextReady,
     isInteractive,
     requestAdapter,
     setApproximationApplied,

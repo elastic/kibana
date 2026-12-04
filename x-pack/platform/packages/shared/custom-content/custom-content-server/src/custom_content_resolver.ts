@@ -20,7 +20,7 @@ import {
   stripMarkdownFences,
 } from '@kbn/custom-content-common';
 import { extractDeclaredHeight } from './extract_declared_height';
-import { getLiquidSyntaxError } from './liquid_syntax';
+import { findTemplateProblem } from './find_template_problem';
 
 const CSS_VARS_GUIDANCE = `Use these CSS custom properties — they resolve to the host application's real design tokens for both light and dark themes at render time. Use them for EVERY space, radius and font declaration and for every UI color — surfaces, text, borders, chrome and data marks. Never hardcode a pixel spacing value or a font stack, and never hardcode one of those colors, or the panel will look foreign next to the charts beside it. (Illustrations are the exception; see below.)
 - Required body reset: body { margin: 0; padding: var(--cc-space-l); box-sizing: border-box; font-family: var(--cc-font-family); color: var(--cc-color-text); background: var(--cc-color-background); }
@@ -63,7 +63,7 @@ Size for the data you were actually given. If the schema description or prompt s
 
 Emit nothing before this comment — no markdown fence, no blank line.`;
 
-const FRAME_FILL_GUIDANCE = `FRAME FILL — the dashboard layout decides the final size of the panel, so the frame can be taller than the height you declared. Wrap the whole template in one root container with \`min-height: 100%\`, \`display: flex\` and \`flex-direction: column\`, and let the main surface (the card, or the group of cards, that holds the content) grow with \`flex: 1\`. A card background then reaches the bottom of the frame instead of ending partway down it. Never give the root or the main surface a fixed height.`;
+const FRAME_FILL_GUIDANCE = `FRAME FILL — the dashboard layout decides the final size of the panel, so the frame can be taller than the height you declared. Wrap the whole template in one root container with \`min-height: 100%\`, \`display: flex\` and \`flex-direction: column\`, and let the main surface (the card, or the group of cards, that holds the content) grow with \`flex: 1\`. A card background then reaches the bottom of the frame instead of ending partway down it. Never give the root or the main surface a fixed height. The frame can also be shorter than you declared, so let the large elements give way: size big numbers, headings and the gaps between sections with \`clamp()\` and \`vh\` units (for example \`font-size: clamp(18px, 6vh, 36px)\`), so they shrink with the frame instead of being cut off. Keep body text and table rows at fixed sizes.`;
 
 const SANDBOX_GUIDANCE = `ABSOLUTE, NON-NEGOTIABLE RULE: the template renders inside a sandboxed iframe with scripting disabled. ANY JavaScript you write — a <script> tag, an inline event handler (onclick, onmouseover, ...), or building any part of the markup at runtime via document.getElementById/innerHTML/addEventListener/JSON.parse/fetch — will NEVER RUN. It is completely dead code and will render as a BLANK PANEL.
 - Write every element directly as static HTML/SVG — never assemble markup as a string in JavaScript and inject it via innerHTML.
@@ -88,6 +88,10 @@ LIQUID SYNTAX:
 import { sanitizeCellValue } from './sanitize_cell_value';
 
 const SAMPLE_ROW_COUNT = 3;
+// How much of a query's text the model is shown: the longest query a visualization attachment can
+// hold. A panel on a dashboard can store far more, and every query is in the prompt, even for a
+// restyle.
+const MAX_QUERY_TEXT_LENGTH = 4096;
 const SAMPLE_TIME_RANGE = { from: 'now-5y', to: 'now' };
 
 const getEsErrorReason = (error: unknown): string => {
@@ -129,6 +133,13 @@ function formatSampleTable(columns: Array<{ name: string }>, rows: unknown[][]):
   return `${header}\n${separator}\n${dataRows}`;
 }
 
+const MULTI_QUERY_DATA_MODEL_GUIDANCE = `MULTIPLE QUERIES — this panel has more than one ES|QL query:
+- \`rows\` and \`max\` are the results of the FIRST query, exactly as above; they are the same as queries[0].
+- The other queries are read by position: queries[1] is the second query, queries[2] the third, and so on. Each one has its own \`rows\` and \`max\`, in the same shape as above, e.g. {% for row in queries[1].rows %}...{% endfor %} and queries[1].max["column name"]. A column's .pct is relative to that query's own max.
+- Every query has its own columns. Use each query for the data it returns and never look for one query's column in another.
+- A query's rows can be empty on their own; give each section its own empty state where it makes sense.
+- Keep every existing reference to queries[n] in a template you are refining, unless the user asks to remove it or the request says queries were removed or moved.`;
+
 function colorSection(): string {
   return `VISUAL DESIGN — ${CSS_VARS_GUIDANCE}
 - The panel sits on a dashboard beside Lens and Vega charts: same type scale, same spacing rhythm, same corner rounding.
@@ -162,12 +173,12 @@ CONTENT RULES:
 - For status indicators: use colored badges/pills with CSS background-color.`;
 }
 
-function buildSystemPromptTemplate(): string {
+function buildSystemPromptTemplate(hasAdditionalQueries: boolean): string {
   return `You are a data visualization assistant embedded in a Kibana dashboard panel.
 
 Generate a reusable HTML template using Liquid template syntax. The template is filled with real ES|QL query results at render time — do NOT embed literal data values.
 
-${LIQUID_DATA_MODEL_GUIDANCE}
+${LIQUID_DATA_MODEL_GUIDANCE}${hasAdditionalQueries ? `\n\n${MULTI_QUERY_DATA_MODEL_GUIDANCE}` : ''}
 
 OUTPUT RULES:
 - Output ONLY the HTML template. No markdown fences, no explanation.
@@ -207,71 +218,202 @@ export interface ResolvedCustomContentTemplate {
 /** Generates a custom content template, or refines `existingTemplate` when one is given. */
 export type CustomContentTemplateResolver = (params: {
   prompt: string;
-  esqlQuery?: string;
+  /**
+   * All the panel's queries, in the order its template reads them: the first is `rows`, the others
+   * `queries[1]`, `queries[2]`, ... A panel with none gets a static template.
+   */
+  esqlQueries?: readonly string[];
+  /**
+   * Which of the queries are new or changing, by position. Only those are run, to give the model
+   * their real columns and sample rows; a query that is not changing is described by the template
+   * that already reads it, and the model is given its text only.
+   */
+  changedQueries?: readonly boolean[];
+  /** Positions the stored queries had before this edit removed them. */
+  removedQueries?: readonly number[];
+  /** Stored queries that moved to another position because an earlier one was removed. */
+  movedQueries?: ReadonlyArray<{ from: number; to: number }>;
   existingTemplate?: string;
-  /** True when the panel already has an ES|QL query that is not changing. Selects the Liquid system prompt without re-sampling. */
-  hasExistingQuery?: boolean;
   /** The values of the dashboard controls a query may refer to (`?name`), bound when it is sampled. */
   esqlVariables?: ESQLControlVariable[];
 }) => Promise<ResolvedCustomContentTemplate>;
+
+interface SampledData {
+  columns: Array<{ name: string; type: string }>;
+  values: unknown[][];
+}
+
+/** What the template calls a query's rows: `rows` for the first, `queries[n]` for the others. */
+const queryName = (position: number): string => (position === 0 ? 'rows' : `queries[${position}]`);
+
+/** How a template names a query, for a note about it. */
+const queryLabel = (position: number): string =>
+  position === 0 ? '`rows` / `max`' : `\`queries[${position}]\``;
+
+/** Every form a template can read a query by: `rows` / `max` are the first query, as is `queries[0]`. */
+const queryReads = (position: number): string =>
+  position === 0
+    ? '`rows`, `max` or `queries[0]`'
+    : `\`queries[${position}]\` (and its \`.rows\` and \`.max\`)`;
+
+const STATIC_PANEL_NOTE = `STATIC PANEL — this panel has no ES|QL query, so its template is shown as plain HTML: Liquid is not rendered, and any {{ }} or {% %} tag would appear on the panel as raw text. If the current template still reads data, rewrite it as static HTML: remove every Liquid tag and everything that reads rows, max or queries (loops, values, empty states), and keep the titles, labels, layout and design.`;
+
+/**
+ * Tells the model which queries are gone and how the references to the others change, all in the
+ * names of the current template, since a freed name can be taken by another query.
+ */
+const describeQueryRemoval = (
+  removed: readonly number[],
+  moved: ReadonlyArray<{ from: number; to: number }>,
+  queryCount: number
+): string =>
+  [
+    'QUERIES REMOVED — the queries of this panel changed. The names below are the ones the CURRENT template uses: apply every change at once, as one rewrite of the current template.',
+    ...removed.map(
+      (position) =>
+        `- The query read as ${queryReads(position)} was removed: delete the parts that show it (its loops, values and empty states).`
+    ),
+    ...moved.map(
+      ({ from, to }) =>
+        `- The query read as ${queryReads(from)} is now read as ${queryLabel(to)}: rename those references.`
+    ),
+    ...removed
+      .filter((position) => position < queryCount && !moved.some(({ to }) => to === position))
+      .map(
+        (position) =>
+          `- After this edit ${queryLabel(position)} is a new or changed query, described in this request, not the removed one.`
+      ),
+    'Keep the rest of the layout and design.',
+  ].join('\n');
+
+/** A query's columns, and a few of its rows. */
+function describeData({ columns, values }: SampledData): string {
+  const schemaLines = columns
+    .map((c) => `  - ${sanitizeCellValue(c.name)} (${sanitizeCellValue(c.type)})`)
+    .join('\n');
+  const sampleSection =
+    values.length > 0
+      ? `\n\nSample rows:\n${formatSampleTable(columns, values)}`
+      : '\n\nNote: no rows available for the current time range.';
+  return `Data schema:\n${schemaLines}${sampleSection}`;
+}
+
+/** A query after the first: its text always, and its data when it is new or changing. */
+function describeOtherQuery(query: string, position: number, data: SampledData | undefined) {
+  const name = queryName(position);
+  const text =
+    query.length > MAX_QUERY_TEXT_LENGTH
+      ? `${query.slice(0, MAX_QUERY_TEXT_LENGTH)}… (truncated)`
+      : query;
+  const header = `${name} — the template reads this query's rows as ${name}.rows${
+    data ? '' : ' (not changing)'
+  }:\n\`\`\`esql\n${text}\n\`\`\``;
+  return data && data.columns.length > 0 ? `${header}\n${describeData(data)}` : header;
+}
 
 export const createCustomContentTemplateResolver = ({
   modelProvider,
   esClient,
   logger,
 }: CustomContentTemplateResolverDeps): CustomContentTemplateResolver => {
-  return async ({ prompt, esqlQuery, existingTemplate, hasExistingQuery, esqlVariables }) => {
-    let columns: Array<{ name: string; type: string }> = [];
-    let values: unknown[][] = [];
+  return async ({
+    prompt,
+    esqlQueries = [],
+    changedQueries = [],
+    removedQueries = [],
+    movedQueries = [],
+    existingTemplate,
+    esqlVariables,
+  }) => {
+    const [esqlQuery, ...additionalEsqlQueries] = esqlQueries;
 
-    if (esqlQuery) {
+    const sampleQuery = async (query: string, position: number): Promise<SampledData> => {
       try {
-        const sampledQuery = appendLimitToQuery(esqlQuery, SAMPLE_ROW_COUNT);
+        const sampledQuery = appendLimitToQuery(query, SAMPLE_ROW_COUNT);
         const params = getNamedParams(sampledQuery, SAMPLE_TIME_RANGE, esqlVariables);
         const result = await esClient.asCurrentUser.esql.query({
           query: sampledQuery,
           ...(params.length ? { params } : {}),
         });
-        columns = (result.columns ?? []) as Array<{ name: string; type: string }>;
-        values = (result.values ?? []) as unknown[][];
+        return {
+          columns: (result.columns ?? []) as Array<{ name: string; type: string }>,
+          values: (result.values ?? []) as unknown[][],
+        };
       } catch (err) {
         logger.warn(`custom_content template resolver: ES|QL sample fetch failed — ${err}`);
-        throw new Error(describeSamplingFailure(err));
+        const message = describeSamplingFailure(err);
+        // The message of a single-query panel is left as it is.
+        throw new Error(
+          esqlQueries.length > 1
+            ? `Query ${position + 1} (${queryName(position)}): ${message}`
+            : message
+        );
       }
-    }
+    };
 
-    const systemPrompt =
-      esqlQuery || hasExistingQuery ? buildSystemPromptTemplate() : buildSystemPromptStatic();
+    // Only the queries that are new or changing are run, all at once.
+    const sampled = await Promise.all(
+      esqlQueries.map((query, position) =>
+        query && changedQueries[position] ? sampleQuery(query, position) : undefined
+      )
+    );
+
+    const systemPrompt = esqlQuery
+      ? buildSystemPromptTemplate(additionalEsqlQueries.length > 0)
+      : buildSystemPromptStatic();
+
+    // What the model is told about the queries after the first: their text, and their data when they are changing.
+    const otherQueriesSection = additionalEsqlQueries
+      .map((query, index) => describeOtherQuery(query, index + 1, sampled[index + 1]))
+      .join('\n\n');
 
     let userContent: string;
-    if (esqlQuery) {
+    const sampledFirst = sampled[0];
+    if (sampledFirst) {
       const promptPrefix = prompt ? `${prompt}\n\n` : '';
+      const { columns } = sampledFirst;
       let schemaSection: string;
       if (columns.length > 0) {
-        const schemaLines = columns
-          .map((c) => `  - ${sanitizeCellValue(c.name)} (${sanitizeCellValue(c.type)})`)
-          .join('\n');
-        const sampleSection =
-          values.length > 0
-            ? `\n\nSample rows:\n${formatSampleTable(columns, values)}`
-            : '\n\nNote: no rows available for the current time range.';
-        schemaSection = `Data schema:\n${schemaLines}${sampleSection}\n\nGenerate an HTML template that accesses each column via bracket notation using its exact name, e.g. row["${sanitizeCellValue(
+        schemaSection = `${describeData(
+          sampledFirst
+        )}\n\nGenerate an HTML template that accesses each column via bracket notation using its exact name, e.g. row["${sanitizeCellValue(
           columns[0].name
         )}"].value.`;
       } else {
         schemaSection =
           'Note: schema unavailable. Generate a suitable template for this ES|QL query.';
       }
+      const withOtherQueries = otherQueriesSection
+        ? `${schemaSection}\n\n${otherQueriesSection}`
+        : schemaSection;
 
       if (existingTemplate) {
-        userContent = `${promptPrefix}Current template:\n${existingTemplate}\n\n${schemaSection}\n\nUpdate the template above to reflect the changes. Preserve the overall layout, design, and color choices — only change what is necessary.`;
+        userContent = `${promptPrefix}Current template:\n${existingTemplate}\n\n${withOtherQueries}\n\nUpdate the template above to reflect the changes. Preserve the overall layout, design, and color choices — only change what is necessary.`;
       } else {
-        userContent = `${promptPrefix}${schemaSection}`;
+        userContent = `${promptPrefix}${withOtherQueries}`;
       }
     } else if (existingTemplate) {
-      userContent = `Current template:\n${existingTemplate}\n\nUpdate instructions: ${prompt}\n\nPreserve the overall layout, design, and color choices — only change what is necessary.`;
+      const withOtherQueries = otherQueriesSection ? `${otherQueriesSection}\n\n` : '';
+      const instructions = prompt
+        ? `Update instructions: ${prompt}\n\n`
+        : changedQueries.some(Boolean)
+          ? 'Update the template to use the changed queries described above.\n\n'
+          : '';
+      userContent = `Current template:\n${existingTemplate}\n\n${withOtherQueries}${instructions}Preserve the overall layout, design, and color choices — only change what is necessary.`;
     } else {
-      userContent = prompt;
+      userContent = otherQueriesSection ? `${prompt}\n\n${otherQueriesSection}` : prompt;
+    }
+
+    // A template that read data must be told what happened to it, or it keeps reading it.
+    const changeNote = !existingTemplate
+      ? undefined
+      : !esqlQuery
+        ? STATIC_PANEL_NOTE
+        : removedQueries.length > 0
+          ? describeQueryRemoval(removedQueries, movedQueries, esqlQueries.length)
+          : undefined;
+    if (changeNote) {
+      userContent = `${changeNote}\n\n${userContent}`;
     }
 
     const { inferenceClient } = await modelProvider.getDefaultModel();
@@ -288,23 +430,27 @@ export const createCustomContentTemplateResolver = ({
       };
     };
 
+    const templateChecks = {
+      queryCount: esqlQueries.length,
+      queriesRemoved: removedQueries.length > 0,
+    };
     let generated = await generate();
-    const syntaxError = getLiquidSyntaxError(generated.template);
-    if (syntaxError) {
+    const problem = findTemplateProblem(generated.template, templateChecks);
+    if (problem) {
       logger.warn(
-        `custom_content template resolver: invalid Liquid, retrying once — ${syntaxError}`
+        `custom_content template resolver: unusable template, retrying once — ${problem}`
       );
       messages.push(
         { role: MessageRole.Assistant, content: generated.content },
         {
           role: MessageRole.User,
-          content: `That template is not valid Liquid: ${syntaxError}\n\nReturn the complete corrected template.`,
+          content: `That template cannot be used: ${problem}.\n\nReturn the complete corrected template.`,
         }
       );
       generated = await generate();
-      const retryError = getLiquidSyntaxError(generated.template);
-      if (retryError) {
-        throw new Error(`Generated template was rejected: invalid Liquid syntax (${retryError}).`);
+      const retryProblem = findTemplateProblem(generated.template, templateChecks);
+      if (retryProblem) {
+        throw new Error(`Generated template was rejected: ${retryProblem}.`);
       }
     }
     const { template, height } = generated;

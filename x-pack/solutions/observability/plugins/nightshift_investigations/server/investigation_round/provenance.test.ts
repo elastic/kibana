@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { coreMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { applyWikiEdits } from '../wiki/optimize';
 import { createWikiPageStore } from '../wiki/page_store';
@@ -230,10 +231,11 @@ describe('PR 3b write provenance, reinforcementSessionRegistry, and applied_writ
         .mockResolvedValue([{ success: true, content: Buffer.from(markdown, 'utf8') }]),
     };
     const tools = createDecisionTreeTools({
-      getSandboxStart: () => ({ getSession: jest.fn().mockReturnValue(sandboxSession) } as never),
+      getSandboxStart: () => ({ getSession: jest.fn().mockReturnValue(sandboxSession) }) as never,
       connectorNames: ['elasticsearch'],
       getSpaceId: () => 'space-1',
       getUsername: () => 'jdoe',
+      analytics: coreMock.createSetup().analytics,
       logger: loggerMock.create(),
     });
     const recordSysTool = tools.find((t) => t.id === 'nightshift_record_system_learning')!;
@@ -278,7 +280,7 @@ describe('PR 3b write provenance, reinforcementSessionRegistry, and applied_writ
     });
 
     const step = decisionTreeReinforceStepDefinition({
-      getAgentBuilder: () => ({ agents: { runAgent } } as never),
+      getAgentBuilder: () => ({ agents: { runAgent } }) as never,
     });
 
     const result = await step.handler({
