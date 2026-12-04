@@ -5,11 +5,14 @@
  * 2.0.
  */
 
+import { getAgentGroup, type AgentGroup } from '../groups/agent_group';
 import { getSessionId, type AiAgentSessionSummary } from './session_summary';
 
 /** One asset the list can be narrowed to. Every field given has to match. */
 export interface SessionsAssetFilter {
   readonly agentName: string;
+  /** Match the exact inventory group, including missing user or machine on an install. */
+  readonly groupKey?: string;
   readonly agentId?: string;
   /** The account email as a source reported it, compared without case. */
   readonly requesterEmail?: string;
@@ -32,6 +35,24 @@ export interface SessionsFilter {
   readonly userName?: string;
   readonly asset?: SessionsAssetFilter;
 }
+
+export const assetFilterForRow = (
+  row: AgentGroup & {
+    toolName: string;
+    agentId?: string;
+    accountEmail?: string;
+    hostId?: string;
+    userName?: string;
+  }
+): SessionsFilter => ({
+  asset: {
+    groupKey: row.key,
+    agentName: row.toolName,
+    ...(row.kind === 'hosted' && { agentId: row.agentId }),
+    ...(row.kind === 'account' && { requesterEmail: row.accountEmail }),
+    ...(row.kind === 'install' && { hostId: row.hostId, userName: row.userName }),
+  },
+});
 
 const lower = (value: string | undefined): string | undefined => value?.toLowerCase();
 
@@ -59,6 +80,17 @@ export const matchesSessionsFilter = (
   }
   const { asset } = filter;
   if (!asset) return true;
+  if (asset.groupKey !== undefined) {
+    return (
+      getAgentGroup({
+        toolName: agentName,
+        agentId: summary.gen_ai.agent.id,
+        requesterEmail: summary.ai_agent_session.requester_email,
+        hostId: summary.host?.id,
+        userName: summary.user?.name,
+      })?.key === asset.groupKey && agentName === asset.agentName
+    );
+  }
   return (
     agentName === asset.agentName &&
     (asset.agentId === undefined || summary.gen_ai.agent.id === asset.agentId) &&

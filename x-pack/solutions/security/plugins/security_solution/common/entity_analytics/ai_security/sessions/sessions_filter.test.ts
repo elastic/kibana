@@ -6,7 +6,7 @@
  */
 
 import type { AiAgentSessionSummary } from './session_summary';
-import { matchesSessionsFilter, selectSessions } from './sessions_filter';
+import { assetFilterForRow, matchesSessionsFilter, selectSessions } from './sessions_filter';
 
 const summary = (
   id: string,
@@ -61,6 +61,38 @@ describe('matchesSessionsFilter', () => {
     expect(
       sessions.map((item) => matchesSessionsFilter(item, { hostId: 'h2', userName: 'ec2-user' }))
     ).toEqual([true, false, true]);
+  });
+
+  it('keeps hosted agents, accounts and installations on the same machine separate', () => {
+    const install = summary('a', '2026-12-03', { host: 'machine' });
+    const account = summary('b', '2026-12-03', { host: 'machine', email: 'A@Example.org' });
+    const otherUser = summary('c', '2026-12-03', { host: 'machine', user: 'alex' });
+    const hosted = { ...account, gen_ai: { agent: { name: 'claude_code', id: 'agent' } } };
+    const rows = [
+      assetFilterForRow({
+        kind: 'install',
+        key: 'install|claude_code|machine|',
+        toolName: 'claude_code',
+        hostId: 'machine',
+      }),
+      assetFilterForRow({
+        kind: 'account',
+        key: 'account|claude_code|a@example.org',
+        toolName: 'claude_code',
+        accountEmail: 'a@example.org',
+      }),
+      assetFilterForRow({
+        kind: 'hosted',
+        key: 'hosted|claude_code|agent',
+        toolName: 'claude_code',
+        agentId: 'agent',
+      }),
+    ];
+    expect(
+      rows.map((row) =>
+        [install, account, otherUser, hosted].filter((s) => matchesSessionsFilter(s, row))
+      )
+    ).toEqual([[install], [account], [hosted]]);
   });
 
   it('narrows the alternatives with an asset', () => {

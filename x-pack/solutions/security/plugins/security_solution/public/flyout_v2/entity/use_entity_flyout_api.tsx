@@ -43,6 +43,8 @@ import type { HostProps } from './host/main';
 import type { UserProps } from './user/main';
 import type { ServiceProps } from './service/main';
 import type { GenericEntityProps } from './generic/main';
+import type { AiAssetFlyoutProps } from './ai_agent/asset';
+import type { AiPolicyFlyoutProps } from '../../entity_analytics/components/ai_security/policies/policy_flyout';
 import type { AiAgentSessionProps } from './ai_agent/session';
 import type { VulnerabilityInsightsProps } from './host/tools/vulnerability_insights';
 import type { EntraInsightsProps } from './user/tools/entra_insights';
@@ -65,6 +67,14 @@ import type { EntityViewMode } from '../../../common/entity_analytics/entity_sto
 
 // Lazy-loaded so consumers of this hook don't statically pull the entity flyout graph into their
 // bundle; each chunk only loads when the corresponding flyout is actually opened.
+const AiAssetFlyout = lazy(() =>
+  import('./ai_agent/asset').then((m) => ({ default: m.AiAssetFlyout }))
+);
+const AiPolicyFlyout = lazy(() =>
+  import('../../entity_analytics/components/ai_security/policies/policy_flyout').then((m) => ({
+    default: m.AiPolicyFlyout,
+  }))
+);
 const AiAgentSession = lazy(() =>
   import('./ai_agent/session').then((m) => ({ default: m.AiAgentSession }))
 );
@@ -118,6 +128,8 @@ interface WithTitle {
 }
 
 // Main entity flyouts — each reuses the component's own props, plus an optional title.
+export type OpenAiAssetFlyoutParams = AiAssetFlyoutProps & { title: string };
+export type OpenAiPolicyFlyoutParams = AiPolicyFlyoutProps & { title: string };
 export type OpenAiAgentSessionFlyoutParams = AiAgentSessionProps & WithTitle;
 export type OpenHostFlyoutParams = HostProps & WithTitle;
 export type OpenUserFlyoutParams = UserProps & WithTitle;
@@ -184,6 +196,8 @@ export interface EntityFlyoutApi {
   openServiceFlyoutAsChild: (params: OpenServiceFlyoutParams) => void;
   /** Opens the generic entity details flyout as a new, top-level flyout (fresh session). */
   openGenericEntityFlyout: (params: OpenGenericEntityFlyoutParams) => EntityFlyoutHandle;
+  openAiAssetFlyout: (params: OpenAiAssetFlyoutParams) => EntityFlyoutHandle;
+  openAiPolicyFlyout: (params: OpenAiPolicyFlyoutParams) => EntityFlyoutHandle;
   /** Opens one AI agent session on its own. Not URL-synced. */
   openAiAgentSessionFlyout: (params: OpenAiAgentSessionFlyoutParams) => EntityFlyoutHandle;
   /** Opens the generic entity details flyout as a child of the currently open flyout. */
@@ -433,6 +447,32 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
       );
     },
     [open, mainProperties, readRootDescriptor, writeOnOpen, buildOnClose]
+  );
+  const openAiSecurityFlyout = useCallback(
+    (content: ReactNode, title: string): EntityFlyoutHandle => {
+      const ref = open(
+        content,
+        mainProperties(sessionMode, title),
+        {
+          surface: FLYOUT_SURFACE.FLYOUT,
+          flyoutType: FLYOUT_TYPE.GENERIC,
+          session: sessionMode,
+        },
+        FLYOUT_SESSION_KIND.INHERIT
+      );
+      return { close: () => ref.close(), onClose: ref.onClose };
+    },
+    [open, mainProperties, sessionMode]
+  );
+  const openAiAssetFlyout = useCallback(
+    ({ title, ...props }: OpenAiAssetFlyoutParams) =>
+      openAiSecurityFlyout(<AiAssetFlyout {...props} />, title),
+    [openAiSecurityFlyout]
+  );
+  const openAiPolicyFlyout = useCallback(
+    ({ title, ...props }: OpenAiPolicyFlyoutParams) =>
+      openAiSecurityFlyout(<AiPolicyFlyout {...props} />, title),
+    [openAiSecurityFlyout]
   );
   const openAiAgentSessionFlyout = useCallback(
     ({ title, origin, ...props }: OpenAiAgentSessionFlyoutParams): EntityFlyoutHandle => {
@@ -1003,6 +1043,8 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
       openServiceFlyoutAsChild,
       openGenericEntityFlyout,
       openGenericEntityFlyoutAsChild,
+      openAiAssetFlyout,
+      openAiPolicyFlyout,
       openAiAgentSessionFlyout,
       openEntityFlyout,
       openEntityDetailsAsChild,
@@ -1026,6 +1068,8 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
       openServiceFlyoutAsChild,
       openGenericEntityFlyout,
       openGenericEntityFlyoutAsChild,
+      openAiAssetFlyout,
+      openAiPolicyFlyout,
       openAiAgentSessionFlyout,
       openEntityFlyout,
       openEntityDetailsAsChild,

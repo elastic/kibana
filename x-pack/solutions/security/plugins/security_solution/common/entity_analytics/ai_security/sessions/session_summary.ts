@@ -41,16 +41,16 @@ export interface AiAgentSessionGetResponse extends ScopedSessionsRead {
 }
 
 /** The part of a session summary an AI tools section reads. */
-export type AiToolsSessionSummary = Pick<AiAgentSessionSummary, 'user'> & {
+export type AiToolsSessionSummary = Pick<AiAgentSessionSummary, 'user' | 'host' | 'tags'> & {
   readonly event: Pick<AiAgentSessionSummary['event'], 'start'>;
-  readonly gen_ai: { readonly agent: Pick<AiAgentSessionSummary['gen_ai']['agent'], 'name'> };
+  readonly gen_ai: Pick<AiAgentSessionSummary['gen_ai'], 'agent'>;
   readonly process?: Pick<
     NonNullable<AiAgentSessionSummary['process']>,
     'entity_id' | 'entry_leader' | 'interactive'
   >;
   readonly ai_agent_session: Pick<
     AiAgentSessionSummary['ai_agent_session'],
-    'id' | 'kind' | 'requester_email'
+    'id' | 'kind' | 'requester_email' | 'sources'
   >;
 };
 

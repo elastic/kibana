@@ -24,6 +24,16 @@ const MAX_KEYS = 100;
 
 const forEntitySchema = lazySchema(() =>
   z.object({
+    asset: z
+      .object({
+        agentName: z.string().min(1).max(128),
+        groupKey: z.string().min(1).max(1400).optional(),
+        agentId: z.string().max(512).optional(),
+        requesterEmail: z.string().max(320).optional(),
+        hostId: z.string().max(512).optional(),
+        userName: z.string().max(512).optional(),
+      })
+      .optional(),
     accounts: z
       .array(z.object({ tool: z.string().max(128), email: z.string().max(320) }))
       .max(MAX_KEYS)

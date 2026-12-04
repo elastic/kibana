@@ -25,7 +25,8 @@ import { isDefined } from '../utils';
 /** Whether a filter names an account, an email, a machine or an OS user. A filter that names none matches everything, so it is not read. */
 export const hasUsableKeys = (filter: SessionsFilter | undefined): boolean =>
   !!filter &&
-  (!!filter.accounts?.length ||
+  (!!filter.asset?.agentName ||
+    !!filter.accounts?.length ||
     !!filter.emails?.length ||
     !!filter.hostId ||
     !!filter.hostName ||

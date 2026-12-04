@@ -19,62 +19,35 @@ import {
   EuiText,
 } from '@elastic/eui';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { useInventoryData } from '../components/ai_security/hooks/use_inventory_data';
+import { InventoryHeader } from '../components/ai_security/components/inventory_header';
+import type { Lead } from '../components/ai_security/inventory/where_to_investigate';
+import type { SessionListRow } from '../components/ai_security/sessions/build_session_list';
+import { findSessionOfFinding } from '../components/ai_security/sessions/policy_finding_counts';
 import { SecurityPageName } from '../../app/types';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
 import { HeaderPage } from '../../common/components/header_page';
 import { SpyRoute } from '../../common/utils/route/spy_routes';
 import { useFlyoutApi } from '../../flyout_v2/use_flyout_api';
-import { useApprovedLists, usePolicyFindings } from '../components/ai_security/hooks/use_policies';
 import { SourcesTab } from '../components/ai_security/sources/sources_tab';
 import { PoliciesTab } from '../components/ai_security/policies/policies_tab';
 import { WhereToInvestigate } from '../components/ai_security/inventory/where_to_investigate_panel';
-import { buildLeads, type Lead } from '../components/ai_security/inventory/where_to_investigate';
-import {
-  InventoryHeader,
-  type HeaderOption,
-  type LinkFilter,
-} from '../components/ai_security/components/inventory_header';
 import { PolicyFindingFlyout } from '../components/ai_security/policies/finding_flyout';
 import type { PolicyFinding } from '../../../common/entity_analytics/ai_security/policies/policy_types';
-import type { AiPolicyId } from '../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import { TAB_POLICIES } from '../components/ai_security/policies/tab_label';
 import { TAB_SOURCES } from '../components/ai_security/sources/tab_label';
-import { useAgentGroups } from '../components/ai_security/hooks/use_agent_groups';
-import { useStartSessionJob } from '../components/ai_security/hooks/use_start_session_job';
 import { AiAgentsTable, getGroupLabel } from '../components/ai_security/components/ai_agents_table';
 import { IntegrationCards } from '../components/ai_security/components/integration_cards';
-import { useSourceData } from '../components/ai_security/hooks/use_source_data';
-import { useDetections } from '../components/ai_security/hooks/use_detections';
 import { HuntAiAgentsButton } from '../components/ai_security/components/hunt_ai_agents_button';
-import { filterBySearch } from '../components/ai_security/components/agent_filters';
-import { getPolicy } from '../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import {
   usePolicyFocusRequests,
   type PolicyFocus,
 } from '../components/ai_security/policies/policy_focus';
-import { getSessionsState } from '../components/ai_security/sessions/sessions_state';
-import {
-  countPolicyFindings,
-  findSessionOfFinding,
-} from '../components/ai_security/sessions/policy_finding_counts';
 import { SessionsTable } from '../components/ai_security/sessions/sessions_table';
-import { useSessionAlerts } from '../components/ai_security/sessions/use_session_alerts';
-import {
-  buildSessionList,
-  type SessionListRow,
-} from '../components/ai_security/sessions/build_session_list';
-import {
-  useSessionRecords,
-  useSessionsStored,
-} from '../components/ai_security/hooks/use_session_summaries';
 import type { SessionKind } from '../../../common/entity_analytics/ai_security/sessions/session_summary';
 import { AI_SECURITY_SCOPE_ID } from '../components/ai_security/constants';
 import type { AgentGroupRow } from '../components/ai_security/types';
 import { getAgentDisplayName } from '../components/ai_security/utils';
-import {
-  SOURCE_CONFIG,
-  type SourceKey,
-} from '../components/ai_security/components/source_badge_config';
 import { getKindCounts, getSessionGroup } from '../components/ai_security/sessions/agent_groups';
 import {
   AGENTS_EMPTY_BODY,
@@ -112,64 +85,45 @@ const countByKind = (kinds: readonly SessionKind[]): Partial<Record<SessionKind,
   );
 
 export const EntityAnalyticsAiSecurityPage = () => {
-  const inventory = useAgentGroups();
-  const approved = useApprovedLists();
-  const { rows: allRows, isLoading, isError, storeInstalled } = inventory;
-  // Mock rows stay in the list and sort after the real ones. They count in the headline numbers only when asked.
-  const [includeMock, setIncludeMock] = useState(false);
-  const [linkFilter, setLinkFilter] = useState<LinkFilter>('all');
-  const [sourceFilter, setSourceFilter] = useState('');
-  const [ruleFilter, setRuleFilter] = useState('');
-  const mockCount = useMemo(() => allRows.filter(({ mockOnly }) => mockOnly).length, [allRows]);
-  const rows = useMemo(
-    () => [...allRows].sort((a, b) => Number(!!a.mockOnly) - Number(!!b.mockOnly)),
-    [allRows]
-  );
-  const countedRows = useMemo(
-    () => (includeMock ? rows : rows.filter(({ mockOnly }) => !mockOnly)),
-    [rows, includeMock]
-  );
-  const policyFindings = usePolicyFindings();
-  const { openAiAgentSessionFlyout } = useFlyoutApi();
-  const sourceData = useSourceData();
-  const sourceSending = useMemo(
-    () => new Map([...(sourceData.data ?? [])].map(([source, { events }]) => [source, events > 0])),
-    [sourceData.data]
-  );
-  const sourcesMissingData = [...(sourceData.data?.values() ?? [])].some(
-    ({ events }) => events === 0
-  );
-  const sessionsStored = useSessionsStored();
-  const statsState = inventory.sessionsState;
-  const groupsByKey = useMemo(() => new Map(rows.map((row) => [row.key, row])), [rows]);
-  const sessionRecords = useSessionRecords();
-  const sessionAlerts = useSessionAlerts();
-  const listState = getSessionsState({
-    isLoading: sessionRecords.isLoading,
-    isError: sessionRecords.isError,
-    missing: sessionRecords.data?.missing,
-  });
-  // The job only exists with the stored mode on. A direct read never waits for it.
-  useStartSessionJob({ enabled: sessionsStored, missing: listState === 'missing' });
-  const allSessionRows = useMemo(
-    () => buildSessionList(sessionRecords.data?.data ?? [], sessionAlerts.data ?? []),
-    [sessionRecords.data, sessionAlerts.data]
-  );
-
-  const accountRows = useMemo(
-    () => countedRows.filter(({ kind }) => kind === 'account'),
-    [countedRows]
-  );
-  const findingCounts = useMemo(
-    () => countPolicyFindings(policyFindings.data?.findings ?? [], sessionRecords.data?.data ?? []),
-    [policyFindings.data, sessionRecords.data]
-  );
-  const [search, setSearch] = useState('');
   const [tab, setTab] = useState<PageTab>('agents');
   const [openFinding, setOpenFinding] = useState<PolicyFinding | undefined>();
-  // A grouping whose sessions the Sessions tab shows. Set by opening a row of the Agents tab.
   const [sessionGroup, setSessionGroup] = useState<AgentGroupRow | null>(null);
-  const detections = useDetections(countedRows, inventory.detectionCounts);
+  const { openAiAgentSessionFlyout } = useFlyoutApi();
+  const {
+    inventory,
+    approved,
+    rows,
+    countedRows,
+    mockCount,
+    includeMock,
+    setIncludeMock,
+    linkFilter,
+    setLinkFilter,
+    sourceFilter,
+    setSourceFilter,
+    ruleFilter,
+    setRuleFilter,
+    sourceSending,
+    sourceData,
+    sourcesMissingData,
+    statsState,
+    groupsByKey,
+    sessionRecords,
+    listState,
+    allSessionRows,
+    accountRows,
+    findingCounts,
+    search,
+    setSearch,
+    detections,
+    ruleOptions,
+    sourceOptions,
+    shownRows,
+    leads,
+    isLoading,
+    isError,
+    storeInstalled,
+  } = useInventoryData();
 
   const sessionRows = useMemo(
     () =>
@@ -178,52 +132,6 @@ export const EntityAnalyticsAiSecurityPage = () => {
         : allSessionRows,
     [allSessionRows, sessionGroup]
   );
-
-  // The rules and policies a row can be filtered by: the alert rules that fired in its sessions, and the policies
-  // with a finding that still matches in them.
-  const ruleOptions = useMemo((): HeaderOption[] => {
-    const policies = new Set(
-      [...findingCounts.byGroup.values()].flatMap(({ policies: ids }) => [...ids])
-    );
-    return [
-      ...detections.strip.map(({ rule }) => ({ value: `alert|${rule}`, label: rule })),
-      ...[...policies].map((id) => ({
-        value: `policy|${id}`,
-        label: getPolicy(id)?.name ?? id,
-      })),
-    ];
-  }, [detections.strip, findingCounts.byGroup]);
-  const sourceOptions = useMemo(
-    (): HeaderOption[] =>
-      [...new Set(rows.flatMap(({ sources }) => sources))].sort().map((source) => ({
-        value: source,
-        label: SOURCE_CONFIG[source as SourceKey]?.name ?? source,
-      })),
-    [rows]
-  );
-  const shownRows = useMemo(() => {
-    const linkedRows =
-      linkFilter === 'all'
-        ? rows
-        : rows.filter(
-            (row) =>
-              row.kind === 'account' && (linkFilter === 'linked' ? !!row.person : !row.person)
-          );
-    const sourceRows = sourceFilter
-      ? linkedRows.filter(({ sources }) => sources.includes(sourceFilter))
-      : linkedRows;
-    const [ruleKind, ruleKey] = ruleFilter.split('|');
-    const ruleRows = !ruleFilter
-      ? sourceRows
-      : ruleKind === 'alert'
-      ? sourceRows.filter(({ key }) =>
-          detections.strip.find(({ rule }) => rule === ruleKey)?.rowIds.includes(key)
-        )
-      : sourceRows.filter(({ key }) =>
-          findingCounts.byGroup.get(key)?.policies.has(ruleKey as AiPolicyId)
-        );
-    return filterBySearch(ruleRows, search);
-  }, [rows, linkFilter, sourceFilter, ruleFilter, detections.strip, findingCounts.byGroup, search]);
 
   // A grouping opens its own evidence: its sessions, in the Sessions tab.
   const onOpenGroup = useCallback((row: AgentGroupRow) => {
@@ -275,22 +183,6 @@ export const EntityAnalyticsAiSecurityPage = () => {
     [sessionRecords.data, openAiAgentSessionFlyout]
   );
 
-  const leads = useMemo(
-    () =>
-      buildLeads({
-        findings: policyFindings.data?.findings ?? [],
-        sessions: allSessionRows,
-        groupsByKey,
-        includeMock,
-        findingSessions: (finding) => {
-          const record = findSessionOfFinding(finding, sessionRecords.data?.data ?? []);
-          return record
-            ? allSessionRows.find(({ session }) => session.id === record.id)
-            : undefined;
-        },
-      }),
-    [policyFindings.data, allSessionRows, groupsByKey, includeMock, sessionRecords.data]
-  );
   const onOpenLead = useCallback(
     ({ target }: Lead) =>
       target.kind === 'finding' ? onOpenFinding(target.finding) : onOpenSession(target.row),

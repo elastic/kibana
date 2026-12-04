@@ -23,6 +23,7 @@ import type { NormalisedGroup } from '../../../../../common/entity_analytics/ai_
 import { getSessionId } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
 import type {
   AiAgentSessionSummary,
+  AiToolsSessionSummary,
   SessionKind,
   SessionSource,
 } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
@@ -56,19 +57,6 @@ export interface InventoryGroup extends AgentGroup {
   readonly sources: readonly SessionSource[];
   readonly counts: Readonly<Partial<Record<SessionKind, number>>>;
 }
-
-type AiToolsSession = Pick<AiAgentSessionSummary, 'user'> & {
-  readonly event: Pick<AiAgentSessionSummary['event'], 'start'>;
-  readonly gen_ai: { readonly agent: Pick<AiAgentSessionSummary['gen_ai']['agent'], 'name'> };
-  readonly process?: Pick<
-    NonNullable<AiAgentSessionSummary['process']>,
-    'entity_id' | 'entry_leader' | 'interactive'
-  >;
-  readonly ai_agent_session: Pick<
-    AiAgentSessionSummary['ai_agent_session'],
-    'id' | 'kind' | 'requester_email'
-  >;
-};
 
 export interface SessionCursor {
   readonly start: string;
@@ -474,8 +462,9 @@ export const readAiToolsSessions = async (
   input: ReadContext,
   filter: SessionsFilter,
   now = Date.now()
-): Promise<ReadResult<readonly AiToolsSession[]>> => {
+): Promise<ReadResult<readonly AiToolsSessionSummary[]>> => {
   if (
+    !filter.asset &&
     !filter.hostId &&
     !filter.hostName &&
     !filter.userName &&
@@ -486,19 +475,26 @@ export const readAiToolsSessions = async (
   }
   const { context, status, isPartial, queryCount } = coverage(input);
   const { summaries } = await candidates(context, { filter }, now, status);
-  const data = summaries.map((summary): AiToolsSession => {
+  const data = summaries.map((summary): AiToolsSessionSummary => {
     const { id, kind, requester_email: requesterEmail } = summary.ai_agent_session;
     const { process } = summary;
     return {
       event: { start: summary.event.start },
-      gen_ai: { agent: { name: summary.gen_ai.agent.name } },
+      gen_ai: { agent: summary.gen_ai.agent },
+      host: summary.host,
+      tags: summary.tags,
       user: summary.user,
       process: process && {
         entity_id: process.entity_id,
         interactive: process.interactive,
         entry_leader: process.entry_leader,
       },
-      ai_agent_session: { id, kind, requester_email: requesterEmail },
+      ai_agent_session: {
+        id,
+        kind,
+        requester_email: requesterEmail,
+        sources: summary.ai_agent_session.sources,
+      },
     };
   });
   return { data, partial: isPartial(), queries: queryCount() };
