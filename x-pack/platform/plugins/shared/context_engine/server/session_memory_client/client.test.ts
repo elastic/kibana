@@ -37,7 +37,11 @@ const flushPromises = () => new Promise((resolve) => setImmediate(resolve));
 
 const actionOf = (privilege: string) => `api:${privilege}`;
 
-const aiIndex = (id: string) => ({ id, dest: { type: 'data_stream', value: `ai-index-ds-${id}` } });
+const aiIndex = (id: string, managed = false) => ({
+  id,
+  managed,
+  dest: { type: 'data_stream', value: `ai-index-ds-${id}` },
+});
 
 type AuthenticatedPrincipal = ReturnType<
   SessionMemoryClientDeps['core']['security']['authc']['getPrincipal']
@@ -386,6 +390,23 @@ describe('session memory client', () => {
         expect(sessionEvents.saveEvents).not.toHaveBeenCalled();
       });
 
+      it('accepts managed AI indices, alone or mixed with unmanaged ones', async () => {
+        aiIndexService.get.mockImplementation(async (id: string) => aiIndex(id, id === 'shared'));
+
+        await expect(save({ aiIndexIds: ['shared'] })).resolves.toBeDefined();
+        await expect(save({ aiIndexIds: ['ops', 'shared'] })).resolves.toBeDefined();
+        expect(sessionEvents.saveEvents).toHaveBeenCalledTimes(2);
+      });
+
+      it('accepts an AI index whose dreaming is turned off', async () => {
+        aiIndexService.get.mockImplementation(async (id: string) => ({
+          ...aiIndex(id),
+          dreaming: { enabled: false, facts: [{ type: 'preference' }] },
+        }));
+
+        await expect(save({ aiIndexIds: ['ops'] })).resolves.toBeDefined();
+      });
+
       it('reports a missing AI index before an unwritable one', async () => {
         notWritableDests.add('ai-index-ds-ops');
         aiIndexService.get.mockImplementation(async (id: string) => {
@@ -489,6 +510,15 @@ describe('session memory client', () => {
     const remember = (overrides: Record<string, unknown> = {}) =>
       createClient().remember({ ...input, ...overrides });
     const remembered = () => sessionMemory.remember.mock.calls[0];
+
+    it('rejects a managed AI index without writing the memory', async () => {
+      aiIndexService.get.mockImplementation(async (id: string) => aiIndex(id, true));
+
+      await expect(remember({ aiIndexIds: ['shared'] })).rejects.toThrow(
+        "AI index 'shared' is not writable. It is managed, and managed AI indices do not take memories."
+      );
+      expect(sessionMemory.remember).not.toHaveBeenCalled();
+    });
 
     it('remembers in the background under a generated id with deduplicated AI indices', async () => {
       const { id } = await remember({ aiIndexIds: ['ops-memory', 'ops-memory'] });

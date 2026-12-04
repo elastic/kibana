@@ -97,6 +97,12 @@ export interface ESQLEditorProps {
    * Shows the action to create an ES|QL view from the current query.
    */
   enableCreateView?: boolean;
+  /**
+   * Adds a warning to the warnings popover explaining that the query has no time field, so the
+   * time picker does not add a time filter, and how to make it. The host sets it when it knows
+   * it is the case. Defaults to false.
+   */
+  showNoTimeFieldWarning?: boolean;
   /** Stats about the last request made */
   queryStats?: ESQLQueryStats;
   /**
@@ -129,7 +135,7 @@ interface ESQLVariableService {
   addVariable: (variable: ESQLControlVariable) => void;
 }
 
-export interface EsqlPluginStartBase {
+interface EsqlPluginStartBase {
   variablesService: ESQLVariableService;
   getLicense: () => Promise<ILicense | undefined>;
   /** False when the optional inference plugin is absent; NL / suggest-fix UI should stay hidden. */

@@ -29,6 +29,10 @@ export function formatServiceGroupName(group: ServiceMapGroup): string {
       });
     case 'noValue':
       return formatNoValueGroupName(group.attribute);
+    case 'noSavedGroup':
+      return i18n.translate('xpack.apm.serviceMap.serviceGroup.noSavedGroup', {
+        defaultMessage: 'No service group',
+      });
   }
 }
 

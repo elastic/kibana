@@ -11,7 +11,7 @@ import type { RulesClientApi } from '@kbn/alerting-v2-plugin/server';
 import type { ElasticsearchClient, Logger } from '@kbn/core/server';
 import { Logger as CoreLogger } from '@kbn/core-di';
 import { inject, injectable } from 'inversify';
-import { DetectionEngineSystemClient } from '../engine/tokens';
+import { DetectionEngineSystemClient, ScopeSpaceId } from '../engine/tokens';
 import { getStrategyTag, MANAGED_RULE_TAG } from './rule_identity';
 import { DetectionRulesClient } from './tokens';
 
@@ -57,7 +57,8 @@ export class ManagedRuleReader {
   constructor(
     @inject(DetectionRulesClient) private readonly rulesClient: Pick<RulesClientApi, 'findRules'>,
     @inject(DetectionEngineSystemClient) private readonly esClient: ElasticsearchClient,
-    @inject(CoreLogger) private readonly logger: Logger
+    @inject(CoreLogger) private readonly logger: Logger,
+    @inject(ScopeSpaceId) private readonly spaceId: string
   ) {}
 
   /** Every managed rule of the space, or only those of one strategy. */
@@ -94,20 +95,18 @@ export class ManagedRuleReader {
   }
 
   /**
-   * The rows the given rules wrote in `space_id` during `[from, to)` (epoch milliseconds), newest
+   * The rows the given rules wrote in the scope's space during `[from, to)` (epoch milliseconds), newest
    * run first. The range is on `@timestamp`, the time `.rule-events` indexed the row, not on when
    * the run was scheduled: a run that writes late is read by the next window instead of being lost.
    * Read with the engine's system client: `.rule-events` is not the account's to read, and the
    * filter keeps the read to the space and its own rules.
    */
   public async readRows({
-    spaceId,
     ruleIds,
     from,
     to,
     abortSignal,
   }: {
-    spaceId: string;
     ruleIds: string[];
     from: number;
     to: number;
@@ -117,6 +116,7 @@ export class ManagedRuleReader {
       return [];
     }
 
+    const { spaceId } = this;
     const timestamp = esql.col('@timestamp');
     const isSignal = esql.exp`type == ${esql.str('signal')}`;
     const inSpace = esql.exp`space_id == ${esql.str(spaceId)}`;

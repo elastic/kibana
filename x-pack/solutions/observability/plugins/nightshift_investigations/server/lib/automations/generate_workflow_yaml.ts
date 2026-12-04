@@ -8,6 +8,7 @@
 import { stringify } from 'yaml';
 import { IF_CONDITION_MAX_LENGTH } from '@kbn/workflows';
 import { SLACK_MESSAGE_EVENT_ID } from '@kbn/connector-specs';
+import { ELASTIC_APPS_SLACK_CONNECTOR_ID } from '@kbn/elastic-apps-common';
 import {
   CLASSIC_ALERT_SOURCE,
   EXTERNAL_ALERT_SOURCE,
@@ -16,10 +17,14 @@ import {
 import { parsePresetSchedule } from '../../../common/automation_schedule';
 import type { InvestigationNotificationDestination } from '../../../common';
 import type { NightshiftAutomationAttributes, NightshiftTriggerRow, OverlapPolicy } from './types';
+import {
+  getAlertSourceFiltersTooLongMessage,
+  getNoAvailableAlertTriggerMessage,
+  getSlackFiltersTooLongMessage,
+} from '../../routes/error_messages';
 
 // Defaults to the Elastic Slack app when no connector is selected; the channel remains user-selected.
-// Mirrors significant_events/server/lib/slack_app/service.ts, which depends on this plugin.
-export const ELASTIC_APPS_SLACK_CONNECTOR_ID = 'elastic-apps-slack';
+export { ELASTIC_APPS_SLACK_CONNECTOR_ID };
 
 const ALERT_TRIGGER_TYPE = 'alerting.v1.alertStatusChanged';
 const ALERT_V2_TRIGGER_TYPE = 'alerting.alertStatusChanged';
@@ -77,7 +82,7 @@ export function generateWorkflowYaml({
   const classicRows = alertRows.filter(passesClassic);
   const universalRows = universalAlerts ? alertRows.filter(passesUniversal) : [];
   if (alertRows.some((row) => !passesClassic(row) && !(universalAlerts && passesUniversal(row)))) {
-    throw new Error('The selected alert sources have no available trigger. Select another source.');
+    throw new Error(getNoAvailableAlertTriggerMessage());
   }
   const hasMultipleTriggers =
     Number(classicRows.length > 0) +
@@ -466,7 +471,7 @@ function buildSlackCondition(rows: SlackRow[]): string {
   const condition = `${exclusions} and (${rowFilter})`;
   // The workflow API saves a longer condition as an invalid, disabled workflow without an error.
   if (condition.length > IF_CONDITION_MAX_LENGTH) {
-    throw new Error('The Slack filters are too long. Remove some channels, users or apps.');
+    throw new Error(getSlackFiltersTooLongMessage());
   }
   return condition;
 }
@@ -580,7 +585,7 @@ function buildCondition(rows: AlertRow[], statusCondition: string, withSources: 
   const condition =
     rowConditions.length === 1 ? rowConditions[0] : rowConditions.map((c) => `(${c})`).join(' OR ');
   if (condition.length > IF_CONDITION_MAX_LENGTH) {
-    throw new Error('The alert source filters are too long. Remove some sources.');
+    throw new Error(getAlertSourceFiltersTooLongMessage());
   }
   return condition;
 }

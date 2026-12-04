@@ -6,7 +6,7 @@
  */
 
 import type { SearchRequest, SearchResponse } from '@elastic/elasticsearch/lib/api/types';
-import { elasticsearchServiceMock } from '@kbn/core/server/mocks';
+import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { SESSIONS_INDEX_PATTERN } from '../../../common/sessions';
 import { TELEMETRY_SDK_LANGUAGE } from '@kbn/apm-types';
 import {
@@ -86,7 +86,7 @@ const summaryResponse = (
 });
 
 const sessionSource = (times: { start_time?: string; end_time?: string }) => ({
-  session: { id: 'abc' },
+  session: { id: 'abc', sampling_rate: 1 },
   service: { name: 'web' },
   ...times,
 });
