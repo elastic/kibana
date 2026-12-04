@@ -406,8 +406,17 @@ export const withConfiguredInterval = (
     ? result
     : { state: result.state, schedule: { interval: frequency } };
 
-/** Kibana memory each summary query in flight holds, about. */
-const MB_PER_SUMMARY_QUERY = 50;
+/**
+ * Kibana memory a window's session ids hold, about: one hash range of 100,000 (6 MB) and the response
+ * it came in, as a window queries a range only when it needs more.
+ */
+const MB_FOR_SESSION_IDS = 10;
+/**
+ * Kibana memory each summary query in flight holds, at most, about: a batch of 5,000 browser
+ * sessions held 8 MB, and one whose rows reach 10,000, as applications share session ids, twice
+ * that and the text of its response.
+ */
+const MB_PER_SUMMARY_QUERY = 20;
 /** The most memory Task Manager budgets a task of each cost for, about. */
 const TASK_COST_MB: ReadonlyArray<[TaskCost, number]> = [
   [TaskCost.Normal, 50],
@@ -417,12 +426,12 @@ const TASK_COST_MB: ReadonlyArray<[TaskCost, number]> = [
 
 /**
  * What a run costs Task Manager, which budgets a node's capacity by it: the cheapest cost whose
- * memory covers the summary queries in flight, so one is an ordinary task, the default of two a
- * large one, and up to the maximum of four an extra large one. A task type's cost is fixed at
+ * memory covers a window's ids and the summary queries in flight, so one or the default of two is
+ * an ordinary task, and three or the maximum of four a large one. A task type's cost is fixed at
  * registration, so it follows kibana.yml's concurrency rather than one saved in the app.
  */
 export const taskCostOf = (concurrency: number): TaskCost => {
-  const mb = concurrency * MB_PER_SUMMARY_QUERY;
+  const mb = MB_FOR_SESSION_IDS + concurrency * MB_PER_SUMMARY_QUERY;
   return TASK_COST_MB.find(([, budget]) => mb <= budget)?.[0] ?? TaskCost.ExtraLarge;
 };
 

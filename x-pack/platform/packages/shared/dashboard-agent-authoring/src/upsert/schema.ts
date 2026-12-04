@@ -7,6 +7,7 @@
 
 import { z, lazySchema } from '@kbn/zod/v4';
 import { optionsSchema, timeRangeSchema } from '@kbn/agent-builder-dashboards-common';
+import { serializedTitlesSchema } from '@kbn/presentation-publishing-schemas';
 import { controlInputSchema } from '../controls';
 import { upsertPanelContentSchema } from '../panels';
 
@@ -46,7 +47,24 @@ const upsertPanelSchema = lazySchema(() =>
     content: upsertPanelContentSchema
       .optional()
       .describe(
-        'Panel content. Required for new panels. For an existing panel, edits it (e.g. content with a `query` describing the change) and must match its kind; to change the kind, remove the panel and add a new one with a new id. Omit to only move the panel.'
+        'Panel content. Required for new panels. For an existing panel, edits it (e.g. content with a `query` describing the change) and must match its kind; to change the kind, remove the panel and add a new one with a new id. Omit to only move the panel or change its display settings.'
+      ),
+    hide_title: serializedTitlesSchema.shape.hide_title.describe(
+      'When true, the panel title is hidden.'
+    ),
+    hide_border: serializedTitlesSchema.shape.hide_border.describe(
+      'When true, the panel border is hidden.'
+    ),
+    time_range: z
+      .object({
+        from: z.string().max(100),
+        to: z.string().max(100),
+        mode: z.enum(['absolute', 'relative']).optional(),
+      })
+      .nullable()
+      .optional()
+      .describe(
+        "Panel time range, in the dashboard `time_range` format, overriding the dashboard's. null removes it."
       ),
   })
 );

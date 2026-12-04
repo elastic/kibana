@@ -663,16 +663,16 @@ describe('registerSessionsTask', () => {
   it('registers a task that a stuck query cannot hold for long', () => {
     const { definition } = setup();
 
-    // kibana.yml runs 2 queries at once, about 100 MB of queries, so it claims a large share.
-    expect(definition).toEqual(expect.objectContaining({ timeout: '5m', cost: TaskCost.Large }));
+    // kibana.yml runs 2 queries at once, about 50 MB of ids and queries, so it claims an ordinary share.
+    expect(definition).toEqual(expect.objectContaining({ timeout: '5m', cost: TaskCost.Normal }));
     expect(Object.keys(definition.stateSchemaByVersion ?? {})).toEqual(['1']);
   });
 
   it.each([
     [1, TaskCost.Normal],
-    [2, TaskCost.Large],
-    [3, TaskCost.ExtraLarge],
-    [4, TaskCost.ExtraLarge],
+    [2, TaskCost.Normal],
+    [3, TaskCost.Large],
+    [4, TaskCost.Large],
   ])('costs Task Manager more as the summary queries run %s at a time', (concurrency, cost) => {
     expect(taskCostOf(concurrency)).toBe(cost);
   });
