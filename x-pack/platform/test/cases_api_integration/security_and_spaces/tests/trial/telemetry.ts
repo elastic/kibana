@@ -266,11 +266,11 @@ export default ({ getService }: FtrProviderContext): void => {
         const securityCasesTelemetry = casesTelemetry.cases.sec;
 
         for (const telemetry of [allCasesTelemetry, securityCasesTelemetry]) {
-          // 1 manual (addObservable call)
-          expect(telemetry.observables.manual.default).toBe(1);
-          // 1 from first case + 50 from second case = 51 auto-extracted
-          expect(telemetry.observables.auto.default).toBe(51);
-          expect(telemetry.observables.total).toBe(52);
+          expect(telemetry.observables).toEqual({
+            manual: { default: 1, custom: 0 },
+            auto: { default: 51, custom: 0 },
+            total: 52,
+          });
           // second case has exactly MAX_OBSERVABLES_PER_CASE observables
           expect(telemetry.totalWithMaxObservables).toBe(1);
         }
@@ -362,7 +362,7 @@ export default ({ getService }: FtrProviderContext): void => {
           auto: { default: MAX_OBSERVABLES_PER_CASE, custom: 1 },
           total: 2 * MAX_OBSERVABLES_PER_CASE,
         });
-        expect(obs.observables.total).toBe(0);
+        expect(obs.observables?.total).toBe(0);
         expect(all.totalWithMaxObservables).toBe(1);
         expect(sec.totalWithMaxObservables).toBe(1);
         expect(main.totalWithMaxObservables).toBe(0);

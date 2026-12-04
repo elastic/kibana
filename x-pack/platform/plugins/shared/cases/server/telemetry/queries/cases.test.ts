@@ -63,6 +63,30 @@ describe('getCasesTelemetryData', () => {
       ]);
     };
 
+    const byType = <T>(builtin: T, custom: T) => ({
+      byType: { buckets: { default: builtin, custom } },
+    });
+    const embedded = (total: number, auto = 0) => ({
+      doc_count: total,
+      auto: { doc_count: auto },
+    });
+    const standalone = (total: number, auto = 0) => ({ doc_count: total, auto: { value: auto } });
+    const emptyScope = {
+      embedded: byType(embedded(0), embedded(0)),
+      standalone: byType(standalone(0), standalone(0)),
+      atLimit: { doc_count: 0 },
+    };
+    const emptyObservableAggs = {
+      scopes: {
+        buckets: {
+          all: emptyScope,
+          cases: emptyScope,
+          observability: emptyScope,
+          securitySolution: emptyScope,
+        },
+      },
+    };
+
     const mockResponse = () => {
       const counts = {
         buckets: [
@@ -287,14 +311,6 @@ describe('getCasesTelemetryData', () => {
       mockSearch(casesWithAlertsResult); // search[0] cases with alerts
       mockSearch({ participants: { value: 7 } }); // search[1] participants
 
-      const byType = <T>(builtin: T, custom: T) => ({
-        byType: { buckets: { default: builtin, custom } },
-      });
-      const embedded = (total: number, auto = 0) => ({
-        doc_count: total,
-        auto: { doc_count: auto },
-      });
-      const standalone = (total: number, auto = 0) => ({ doc_count: total, auto: { value: auto } });
       mockSearch({
         scopes: {
           buckets: {
@@ -490,7 +506,7 @@ describe('getCasesTelemetryData', () => {
     });
 
     it('reports zero observables and cases at the limit for every scope on an empty index', async () => {
-      mockSearch({});
+      mockSearch(emptyObservableAggs);
       const empty = {
         observables: {
           auto: { default: 0, custom: 0 },
@@ -508,7 +524,7 @@ describe('getCasesTelemetryData', () => {
     });
 
     it('counts exact type and origin categories without returning user data from either store', async () => {
-      mockSearch({});
+      mockSearch(emptyObservableAggs);
       await getObservablesTelemetry(telemetrySavedObjectsClient);
 
       const typeGroups = (field: string) => ({
@@ -522,11 +538,9 @@ describe('getCasesTelemetryData', () => {
         allow_partial_search_results: false,
         runtime_mappings: {
           is_auto_extracted_observable: {
-            type: 'long',
+            type: 'keyword',
             script: {
-              source: expect.stringContaining(
-                'params.marker.equals(params._source[params.soType]?.description) ? 1L : 0L'
-              ),
+              source: `if (params.marker.equals(params._source[params.soType]?.description)) { emit('auto'); }`,
               params: { marker: AUTO_EXTRACT_OBSERVABLE_DESCRIPTION, soType: 'cases-observables' },
             },
           },
@@ -574,7 +588,7 @@ describe('getCasesTelemetryData', () => {
                 aggs: {
                   byType: {
                     filters: typeGroups('cases-observables.type_key'),
-                    aggs: { auto: { sum: { field: 'is_auto_extracted_observable' } } },
+                    aggs: { auto: { value_count: { field: 'is_auto_extracted_observable' } } },
                   },
                 },
               },
@@ -588,7 +602,18 @@ describe('getCasesTelemetryData', () => {
     });
 
     it('does not publish partial observable counts when the search times out', async () => {
-      mockSearch({}, true);
+      mockSearch(emptyObservableAggs, true);
+      await expect(getObservablesTelemetry(telemetrySavedObjectsClient)).rejects.toThrow(
+        'Incomplete case observable telemetry search'
+      );
+    });
+
+    it('does not report zero for missing aggregations or owner buckets', async () => {
+      mockSearch({});
+      await expect(getObservablesTelemetry(telemetrySavedObjectsClient)).rejects.toThrow(
+        'Incomplete case observable telemetry search'
+      );
+      mockSearch({ scopes: { buckets: { all: emptyScope } } });
       await expect(getObservablesTelemetry(telemetrySavedObjectsClient)).rejects.toThrow(
         'Incomplete case observable telemetry search'
       );

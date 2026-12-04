@@ -22,6 +22,7 @@ import type {
   CaseAggregationResult,
   Buckets,
   MaxBucketOnCaseAggregation,
+  ObservableMetrics,
   SolutionTelemetry,
   FileAttachmentAggregationResults,
   CustomFieldsTelemetry,
@@ -317,7 +318,7 @@ export const getSolutionValues = ({
   owner,
 }: {
   caseAggregations?: CaseAggregationResult;
-  observableMetrics: Pick<SolutionTelemetry, 'observables' | 'totalWithMaxObservables'>;
+  observableMetrics?: ObservableMetrics;
   attachmentsByType?: AttachmentsByTypeRaw;
   filesAggregations?: FileAttachmentAggregationResults;
   totalWithAlertsByOwner?: Record<Owner, number>;
