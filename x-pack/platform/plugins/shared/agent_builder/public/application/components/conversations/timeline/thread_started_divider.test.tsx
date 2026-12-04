@@ -14,11 +14,11 @@ import {
   TimelineEventType,
   type ThreadStartedEvent,
 } from '@kbn/agent-builder-common';
-import { useThreadParent } from '../../../hooks/use_thread_parent';
+import { useThreadParent } from '../../../hooks/threads/use_thread_parent';
 import { ThreadStartedDivider } from './thread_started_divider';
 
-jest.mock('../../../hooks/use_thread_parent', () => ({
-  ...jest.requireActual('../../../hooks/use_thread_parent'),
+jest.mock('../../../hooks/threads/use_thread_parent', () => ({
+  ...jest.requireActual('../../../hooks/threads/use_thread_parent'),
   useThreadParent: jest.fn(),
 }));
 

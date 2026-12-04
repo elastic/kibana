@@ -129,7 +129,7 @@ export const EmbeddableConversationTitle = ({
           </EuiContextMenuItem>,
         ]
       : []),
-    ...(canDelete
+    ...(!isThread && canDelete
       ? [
           <EuiContextMenuItem
             key="delete"

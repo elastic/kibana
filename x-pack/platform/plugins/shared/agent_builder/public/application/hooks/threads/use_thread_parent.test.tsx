@@ -10,21 +10,21 @@ import type { PropsWithChildren } from 'react';
 import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { ConversationParentRelation, type Conversation } from '@kbn/agent-builder-common';
-import { useConversationContext } from '../context/conversation/conversation_context';
-import { queryKeys } from '../query_keys';
-import { useAgentBuilderServices } from './use_agent_builder_service';
-import { useConversation, useIsThread } from './use_conversation';
+import { useConversationContext } from '../../context/conversation/conversation_context';
+import { queryKeys } from '../../query_keys';
+import { useAgentBuilderServices } from '../use_agent_builder_service';
+import { useConversation, useIsThread } from '../use_conversation';
+import { useNavigation } from '../use_navigation';
 import { useIsThreadsEnabled } from './use_is_threads_enabled';
-import { useNavigation } from './use_navigation';
 import { useThreadParent } from './use_thread_parent';
 
-jest.mock('../context/conversation/conversation_context', () => ({
+jest.mock('../../context/conversation/conversation_context', () => ({
   useConversationContext: jest.fn(),
 }));
-jest.mock('./use_agent_builder_service', () => ({ useAgentBuilderServices: jest.fn() }));
-jest.mock('./use_conversation', () => ({ useConversation: jest.fn(), useIsThread: jest.fn() }));
+jest.mock('../use_agent_builder_service', () => ({ useAgentBuilderServices: jest.fn() }));
+jest.mock('../use_conversation', () => ({ useConversation: jest.fn(), useIsThread: jest.fn() }));
 jest.mock('./use_is_threads_enabled', () => ({ useIsThreadsEnabled: jest.fn() }));
-jest.mock('./use_navigation', () => ({ useNavigation: jest.fn() }));
+jest.mock('../use_navigation', () => ({ useNavigation: jest.fn() }));
 
 const setConversationId: (conversationId?: string) => void = jest.fn();
 const getConversation = jest.fn();
@@ -68,7 +68,7 @@ const setState = ({
   } as ReturnType<typeof useNavigation>);
 };
 
-const ParentLink: React.FC = () => {
+const ParentLink = () => {
   const parent = useThreadParent();
   return (
     <a href={parent?.href} onClick={parent?.onClick} data-test-subj="parentLink">
@@ -102,6 +102,23 @@ describe('useThreadParent', () => {
       title: 'Polishing ESQL Query',
       href: '/app/agent_builder/agents/agent-1/conversations/parent-1',
     });
+  });
+
+  it('uses a cached parent without refetching on mount even after invalidation', async () => {
+    setState();
+    queryClient.setQueryData(queryKeys.conversations.byId('parent-1'), {
+      id: 'parent-1',
+      title: 'Cached Parent Title',
+    });
+    await queryClient.invalidateQueries({
+      queryKey: queryKeys.conversations.byId('parent-1'),
+      refetchType: 'none',
+    });
+
+    const { result } = renderHook(() => useThreadParent(), { wrapper });
+
+    expect(result.current?.title).toBe('Cached Parent Title');
+    expect(getConversation).not.toHaveBeenCalled();
   });
 
   it('names the parent generically while it loads', () => {

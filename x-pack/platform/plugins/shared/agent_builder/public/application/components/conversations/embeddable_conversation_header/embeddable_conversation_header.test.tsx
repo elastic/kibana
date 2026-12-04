@@ -12,7 +12,7 @@ import { __IntlProvider as IntlProvider } from '@kbn/i18n-react';
 import { useResolvedAgent } from '../../../hooks/agents/use_resolved_agent';
 import { useAgentId, useHasActiveConversation } from '../../../hooks/use_conversation';
 import { useConversationTemplateDisplay } from '../../../hooks/use_conversation_template_display';
-import { useThreadParent, type ThreadParent } from '../../../hooks/use_thread_parent';
+import { useThreadParent, type ThreadParent } from '../../../hooks/threads/use_thread_parent';
 import { EmbeddableConversationHeader } from './embeddable_conversation_header';
 
 jest.mock('./embeddable_menu_button', () => ({
@@ -40,7 +40,7 @@ jest.mock('../../../hooks/use_conversation_template_display', () => ({
   useConversationTemplateDisplay: jest.fn(),
 }));
 
-jest.mock('../../../hooks/use_thread_parent', () => ({
+jest.mock('../../../hooks/threads/use_thread_parent', () => ({
   useThreadParent: jest.fn(),
 }));
 

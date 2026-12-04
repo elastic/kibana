@@ -29,7 +29,7 @@ import {
   useHasPersistedConversation,
   useIsThread,
 } from '../../../hooks/use_conversation';
-import { useThreadParent } from '../../../hooks/use_thread_parent';
+import { useThreadParent } from '../../../hooks/threads/use_thread_parent';
 import { useConversationTemplateDisplay } from '../../../hooks/use_conversation_template_display';
 import { useConversationListMutations } from '../../../hooks/use_conversation_list_mutations';
 import { useDownloadConversation } from '../../../hooks/use_download_conversation';
@@ -48,10 +48,13 @@ import { useHeaderPanel, type MenuRunParams } from './use_header_panel';
 
 const ebt = (action: string) => ({ action, detail: 'conversation' });
 
+const getUntitledLabel = (isThread: boolean): string =>
+  isThread ? labels.newThread : labels.newChat;
+
 // The server saves a new chat as "New conversation", and a new thread with an empty title, until
 // the generated title arrives.
-const getDisplayTitle = (title: string | undefined, untitledLabel: string): string =>
-  !title || title === DEFAULT_CONVERSATION_TITLE ? untitledLabel : title;
+const getDisplayTitle = (title: string | undefined, isThread: boolean): string =>
+  !title || title === DEFAULT_CONVERSATION_TITLE ? getUntitledLabel(isThread) : title;
 
 export const ConversationAppHeader: React.FC = () => {
   const { conversation, isLoading } = useConversation();
@@ -90,13 +93,12 @@ export const ConversationAppHeader: React.FC = () => {
   const summaryReturnFocusRef = useRef<() => void>();
 
   const savedConversation = hasPersistedConversation ? conversation : undefined;
-  const untitledLabel = isThread ? labels.newThread : labels.newChat;
 
   if (!savedConversation) {
     return (
       <AppHeader
         spacing="compact"
-        title={isLoading ? '' : getDisplayTitle(conversation?.title, untitledLabel)}
+        title={isLoading ? '' : getDisplayTitle(conversation?.title, isThread)}
       />
     );
   }
@@ -109,9 +111,9 @@ export const ConversationAppHeader: React.FC = () => {
 
   const title: AppHeaderTitle = canRename
     ? {
-        text: getDisplayTitle(savedConversation.title, untitledLabel),
+        text: getDisplayTitle(savedConversation.title, isThread),
         ariaLabel: labels.editTitle,
-        placeholder: untitledLabel,
+        placeholder: getUntitledLabel(isThread),
         onSave: async (nextTitle) => {
           try {
             await conversationActions.renameConversation(savedConversation.id, nextTitle);
@@ -120,7 +122,7 @@ export const ConversationAppHeader: React.FC = () => {
           }
         },
       }
-    : getDisplayTitle(savedConversation.title, untitledLabel);
+    : getDisplayTitle(savedConversation.title, isThread);
 
   const isPinned = Boolean(savedConversation.pinned);
   const { PIN_CONVERSATION, UNPIN_CONVERSATION } = AGENT_BUILDER_UI_EBT.action.conversationList;
@@ -212,7 +214,7 @@ export const ConversationAppHeader: React.FC = () => {
         ebt: ebt(AGENT_BUILDER_UI_EBT.action.conversation.DOWNLOAD_CONVERSATION),
         run: downloadConversation,
       },
-      ...(canDelete
+      ...(!isThread && canDelete
         ? [
             {
               id: 'delete',

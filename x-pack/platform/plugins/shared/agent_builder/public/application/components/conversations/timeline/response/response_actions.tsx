@@ -23,11 +23,11 @@ import { useToasts } from '../../../../hooks/use_toasts';
 import { useTracingEnabled } from '../../../../hooks/use_tracing_enabled';
 import { useAgentId } from '../../../../hooks/use_conversation';
 import { useConversationId } from '../../../../context/conversation/use_conversation_id';
-import { useOpenThread, type ThreadCut } from '../../../../context/open_thread/open_thread_context';
+import { useOpenThread } from '../../../../context/threads/open_thread_context';
 import { ExecutionMetadataPopover } from './execution_metadata_popover';
 import { TraceButton } from './trace_button';
 import { FeedbackActions } from './feedback_actions';
-import { OpenThreadButton } from './open_thread_button';
+import { CreateThreadButton } from './create_thread_button';
 
 const copyLabels = {
   response: {
@@ -63,15 +63,13 @@ const actionsStyles =
 interface ResponseActionsProps {
   content: string;
   isVisible: boolean;
-  /** Present for a completed execution; enables the trace button and the metadata popover. */
+  /** Present for a completed execution; enables the trace button, metadata popover, and open-thread action. */
   executionTerminatedEvent?: ExecutionTerminatedEvent;
   steps?: ConversationRoundStep[];
   /** Which side of the exchange `content` comes from, so the copy wording matches it. */
   copyTarget?: keyof typeof copyLabels;
   /** When set, renders the thumbs up/down feedback buttons. */
   executionId?: string;
-  /** When set, renders the open-thread button for this cut. */
-  threadCut?: ThreadCut;
 }
 
 export const ResponseActions: React.FC<ResponseActionsProps> = ({
@@ -81,7 +79,6 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
   steps,
   copyTarget = 'response',
   executionId,
-  threadCut,
 }) => {
   const { addSuccessToast } = useToasts();
   const isTracingEnabled = useTracingEnabled();
@@ -107,8 +104,9 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
   }, [executionTerminatedEvent?.data.trace_id]);
 
   const showTraceButton = isTracingEnabled && Boolean(traceId);
+  const cutEventId = executionTerminatedEvent?.id;
   const isOpeningThreadHere =
-    threadCut !== undefined && openThreadState?.pendingCutEventId === threadCut.cutEventId;
+    cutEventId !== undefined && openThreadState?.pendingCutEventId === cutEventId;
 
   return (
     <EuiFlexGroup
@@ -150,9 +148,9 @@ export const ResponseActions: React.FC<ResponseActionsProps> = ({
           />
         </EuiFlexItem>
       )}
-      {threadCut && openThreadState?.canStartThreadAt(threadCut.cutEventId) && (
+      {cutEventId && openThreadState?.canStartThreadAt(cutEventId) && (
         <EuiFlexItem grow={false}>
-          <OpenThreadButton cut={threadCut} openThreadState={openThreadState} />
+          <CreateThreadButton cutEventId={cutEventId} openThreadState={openThreadState} />
         </EuiFlexItem>
       )}
       {executionId && (

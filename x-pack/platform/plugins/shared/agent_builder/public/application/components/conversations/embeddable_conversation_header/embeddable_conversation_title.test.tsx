@@ -111,6 +111,23 @@ describe('EmbeddableConversationTitle', () => {
     expect(screen.getByTestId('agentBuilderConversationTitle')).toHaveTextContent('New thread');
   });
 
+  it('hides delete on a thread even when the server allows it, while keeping rename', () => {
+    renderTitle({ permissions: { rename: true, delete: true }, isThread: true });
+    openTitleMenu();
+
+    expect(screen.getByTestId('agentBuilderConversationRenameButton')).toBeInTheDocument();
+    expect(screen.queryByTestId('agentBuilderConversationDeleteButton')).not.toBeInTheDocument();
+  });
+
+  it('renders a plain title on a thread when only delete is permitted', () => {
+    renderTitle({ permissions: { rename: false, delete: true }, isThread: true });
+
+    expect(screen.queryByTestId('agentBuilderConversationTitleButton')).not.toBeInTheDocument();
+    expect(screen.getByTestId('agentBuilderConversationTitle')).toHaveTextContent(
+      'My conversation'
+    );
+  });
+
   it('renders an icon-only read-only badge for read-only conversations', () => {
     renderTitle({ permissions: { rename: true, delete: true }, isReadOnly: true });
 

@@ -27,7 +27,7 @@ import {
   useHasPersistedConversation,
   useIsThread,
 } from '../../../hooks/use_conversation';
-import { useThreadParent, type ThreadParent } from '../../../hooks/use_thread_parent';
+import { useThreadParent, type ThreadParent } from '../../../hooks/threads/use_thread_parent';
 import { useConversationListMutations } from '../../../hooks/use_conversation_list_mutations';
 import { useConversationTemplateDisplay } from '../../../hooks/use_conversation_template_display';
 import { useQueryState } from '../../../hooks/use_query_state';
@@ -46,7 +46,7 @@ jest.mock('../../../hooks/use_conversation', () => ({
   useIsThread: jest.fn(),
 }));
 
-jest.mock('../../../hooks/use_thread_parent', () => ({
+jest.mock('../../../hooks/threads/use_thread_parent', () => ({
   useThreadParent: jest.fn(),
 }));
 
@@ -520,7 +520,7 @@ describe('ConversationAppHeader', () => {
       title: 'Polishing ESQL Query',
       href: '/app/agent_builder/agents/agent-1/conversations/parent-1',
     };
-    const threadPermissions = { rename: true, delete: false, update_access_control: false };
+    const threadPermissions = { rename: true, delete: true, update_access_control: false };
 
     it('links back to the parent, labelled with its title', () => {
       setUp({ isThread: true, threadParent, can: threadPermissions });

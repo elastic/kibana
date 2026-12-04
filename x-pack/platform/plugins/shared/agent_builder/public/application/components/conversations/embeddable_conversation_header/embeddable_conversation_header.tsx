@@ -23,7 +23,7 @@ import { EmbeddableMenuButton } from './embeddable_menu_button';
 import { useResolvedAgent } from '../../../hooks/agents/use_resolved_agent';
 import { useAgentId, useHasActiveConversation } from '../../../hooks/use_conversation';
 import { useConversationTemplateDisplay } from '../../../hooks/use_conversation_template_display';
-import { useThreadParent, type ThreadParent } from '../../../hooks/use_thread_parent';
+import { useThreadParent, type ThreadParent } from '../../../hooks/threads/use_thread_parent';
 
 const newConversationTitleLabel = i18n.translate(
   'xpack.agentBuilder.embeddableHeader.newConversation',
@@ -70,7 +70,7 @@ const backButtonStyles = ({ euiTheme }: UseEuiTheme) => css`
   color: ${euiTheme.colors.textSubdued};
 `;
 
-const ThreadParentBackButton: React.FC<{ parent: ThreadParent }> = ({ parent }) => {
+const ThreadParentBackButton = ({ parent }: { parent: ThreadParent }) => {
   const label = getBackToParentLabel(parent.title);
 
   return (

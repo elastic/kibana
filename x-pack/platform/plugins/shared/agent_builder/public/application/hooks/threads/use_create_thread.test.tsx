@@ -9,23 +9,23 @@ import React from 'react';
 import type { PropsWithChildren } from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import { useConversationContext } from '../context/conversation/conversation_context';
-import type { ConversationActions } from '../context/conversation/use_conversation_actions';
-import { queryKeys } from '../query_keys';
-import { useConversationStream } from './use_conversation_stream';
-import { useNavigation } from './use_navigation';
+import { useConversationContext } from '../../context/conversation/conversation_context';
+import type { ConversationActions } from '../../context/conversation/use_conversation_actions';
+import { queryKeys } from '../../query_keys';
+import { useConversationStream } from '../use_conversation_stream';
+import { useNavigation } from '../use_navigation';
 import { useCreateThread } from './use_create_thread';
 
 const mockCreateThread = jest.fn();
 
-jest.mock('../context/conversation/conversation_context', () => ({
+jest.mock('../../context/conversation/conversation_context', () => ({
   useConversationContext: jest.fn(),
 }));
-jest.mock('./use_agent_builder_service', () => ({
+jest.mock('../use_agent_builder_service', () => ({
   useAgentBuilderServices: () => ({ conversationsService: { createThread: mockCreateThread } }),
 }));
-jest.mock('./use_conversation_stream', () => ({ useConversationStream: jest.fn() }));
-jest.mock('./use_navigation', () => ({ useNavigation: jest.fn() }));
+jest.mock('../use_conversation_stream', () => ({ useConversationStream: jest.fn() }));
+jest.mock('../use_navigation', () => ({ useNavigation: jest.fn() }));
 
 const thread = { id: 'thread-1', agent_id: 'agent-1', events: [] };
 const sendMessage = jest.fn();

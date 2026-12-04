@@ -10,25 +10,25 @@ import type { PropsWithChildren } from 'react';
 import { act, renderHook } from '@testing-library/react';
 import { createExecutionTerminatedEvent } from '../../components/conversations/timeline/items/execution_terminated_event.factory';
 import { createUserMessageEvent } from '../../components/conversations/timeline/items/user_message_event.factory';
-import { useCreateThread } from '../../hooks/use_create_thread';
+import { useCreateThread } from '../../hooks/threads/use_create_thread';
 import {
   useConversation,
   useConversationReadOnly,
   useHasPersistedConversation,
   useIsThread,
 } from '../../hooks/use_conversation';
-import { useIsThreadsEnabled } from '../../hooks/use_is_threads_enabled';
+import { useIsThreadsEnabled } from '../../hooks/threads/use_is_threads_enabled';
 import { useToasts } from '../../hooks/use_toasts';
 import { OpenThreadProvider, useOpenThread } from './open_thread_context';
 
-jest.mock('../../hooks/use_create_thread', () => ({ useCreateThread: jest.fn() }));
+jest.mock('../../hooks/threads/use_create_thread', () => ({ useCreateThread: jest.fn() }));
 jest.mock('../../hooks/use_conversation', () => ({
   useConversation: jest.fn(),
   useConversationReadOnly: jest.fn(),
   useHasPersistedConversation: jest.fn(),
   useIsThread: jest.fn(),
 }));
-jest.mock('../../hooks/use_is_threads_enabled', () => ({ useIsThreadsEnabled: jest.fn() }));
+jest.mock('../../hooks/threads/use_is_threads_enabled', () => ({ useIsThreadsEnabled: jest.fn() }));
 jest.mock('../../hooks/use_toasts', () => ({ useToasts: jest.fn() }));
 
 type CreateThreadMutation = ReturnType<typeof useCreateThread>;
@@ -104,11 +104,10 @@ describe('OpenThreadProvider', () => {
   it('creates the thread at the cut it is given', () => {
     setState();
     const { result } = renderHook(() => useOpenThread(), { wrapper });
-    const cut = { cutEventId: 'event-1' };
 
-    act(() => result.current?.openThread(cut));
+    act(() => result.current?.openThread('event-1'));
 
-    expect(mutate).toHaveBeenCalledWith(cut, expect.anything());
+    expect(mutate).toHaveBeenCalledWith({ cutEventId: 'event-1' }, expect.anything());
   });
 
   it('shows the server error in a toast when the thread cannot be created', () => {
@@ -120,7 +119,7 @@ describe('OpenThreadProvider', () => {
       );
     const { result } = renderHook(() => useOpenThread(), { wrapper });
 
-    act(() => result.current?.openThread({ cutEventId: 'event-1' }));
+    act(() => result.current?.openThread('event-1'));
 
     expect(addErrorToast).toHaveBeenCalledWith({
       title: 'Could not start a new thread',

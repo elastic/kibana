@@ -10,7 +10,7 @@ import { EuiHorizontalRule, EuiLink, EuiText, type UseEuiTheme } from '@elastic/
 import { css } from '@emotion/react';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { ThreadStartedEvent } from '@kbn/agent-builder-common';
-import { fallbackParentTitle, useThreadParent } from '../../../hooks/use_thread_parent';
+import { fallbackParentTitle, useThreadParent } from '../../../hooks/threads/use_thread_parent';
 import { formatDividerDate } from './conversation_date_divider';
 
 interface ThreadStartedDividerProps {
@@ -40,7 +40,7 @@ const parentLinkStyles = ({ euiTheme }: UseEuiTheme) => css`
   font-weight: ${euiTheme.font.weight.semiBold};
 `;
 
-export const ThreadStartedDivider: React.FC<ThreadStartedDividerProps> = ({ event }) => {
+export const ThreadStartedDivider = ({ event }: ThreadStartedDividerProps) => {
   const parent = useThreadParent();
   const parentTitle = parent?.title ?? fallbackParentTitle;
 

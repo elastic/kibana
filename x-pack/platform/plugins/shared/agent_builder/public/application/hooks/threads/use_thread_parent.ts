@@ -10,13 +10,13 @@ import { useMemo } from 'react';
 import { i18n } from '@kbn/i18n';
 import { useQuery } from '@kbn/react-query';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
-import { useConversationContext } from '../context/conversation/conversation_context';
-import { queryKeys } from '../query_keys';
-import { appPaths } from '../utils/app_paths';
-import { useAgentBuilderServices } from './use_agent_builder_service';
-import { useConversation, useIsThread } from './use_conversation';
+import { useConversationContext } from '../../context/conversation/conversation_context';
+import { queryKeys } from '../../query_keys';
+import { appPaths } from '../../utils/app_paths';
+import { useAgentBuilderServices } from '../use_agent_builder_service';
+import { useConversation, useIsThread } from '../use_conversation';
+import { useNavigation } from '../use_navigation';
 import { useIsThreadsEnabled } from './use_is_threads_enabled';
-import { useNavigation } from './use_navigation';
 
 export const fallbackParentTitle = i18n.translate('xpack.agentBuilder.threadParent.fallbackTitle', {
   defaultMessage: 'Parent conversation',
@@ -52,6 +52,9 @@ export const useThreadParent = (): ThreadParent | undefined => {
       }
       return conversationsService.get({ conversationId: parentId });
     },
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: (failureCount, httpError: IHttpFetchError) => {
       const status = httpError?.response?.status;
       if (status === 403 || status === 404) {

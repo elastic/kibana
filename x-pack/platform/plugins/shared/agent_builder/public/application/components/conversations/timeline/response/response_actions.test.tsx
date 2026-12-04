@@ -14,7 +14,7 @@ import { ConversationRoundStepType } from '@kbn/agent-builder-common';
 import { createExecutionTerminatedEvent } from '../items/execution_terminated_event.factory';
 import { ResponseActions } from './response_actions';
 import { useToasts } from '../../../../hooks/use_toasts';
-import { useOpenThread } from '../../../../context/open_thread/open_thread_context';
+import { useOpenThread } from '../../../../context/threads/open_thread_context';
 
 const render = (ui: React.ReactElement) => rtlRender(ui, { wrapper: EuiProvider });
 
@@ -40,7 +40,7 @@ jest.mock('../../../../context/conversation/conversation_context', () => ({
   useConversationContext: () => ({ isEmbeddedContext: false }),
 }));
 
-jest.mock('../../../../context/open_thread/open_thread_context', () => ({
+jest.mock('../../../../context/threads/open_thread_context', () => ({
   useOpenThread: jest.fn(),
 }));
 
@@ -60,18 +60,20 @@ describe('ResponseActions', () => {
   });
 
   describe('open thread', () => {
-    const threadCut = { cutEventId: 'event-1' };
+    const terminated = createExecutionTerminatedEvent({ id: 'event-1' });
 
-    it('starts a thread at the cut when threads can start here', async () => {
+    it('starts a thread at the terminated event when threads can start here', async () => {
       jest
         .mocked(useOpenThread)
         .mockReturnValue({ openThread, canStartThreadAt, isPending: false });
-      render(<ResponseActions content="the answer" isVisible threadCut={threadCut} />);
+      render(
+        <ResponseActions content="the answer" isVisible executionTerminatedEvent={terminated} />
+      );
 
       await userEvent.click(screen.getByRole('button', { name: 'Start new thread from here' }));
 
       expect(canStartThreadAt).toHaveBeenCalledWith('event-1');
-      expect(openThread).toHaveBeenCalledWith(threadCut);
+      expect(openThread).toHaveBeenCalledWith('event-1');
     });
 
     it('renders no thread button when the server would refuse the cut', () => {
@@ -79,24 +81,28 @@ describe('ResponseActions', () => {
       jest
         .mocked(useOpenThread)
         .mockReturnValue({ openThread, canStartThreadAt, isPending: false });
-      render(<ResponseActions content="the answer" isVisible threadCut={threadCut} />);
+      render(
+        <ResponseActions content="the answer" isVisible executionTerminatedEvent={terminated} />
+      );
 
-      expect(screen.queryByTestId('agentBuilderOpenThreadButton')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('agentBuilderCreateThreadButton')).not.toBeInTheDocument();
     });
 
-    it('renders no thread button without a cut', () => {
+    it('renders no thread button without a terminated event', () => {
       jest
         .mocked(useOpenThread)
         .mockReturnValue({ openThread, canStartThreadAt, isPending: false });
       render(<ResponseActions content="the answer" isVisible />);
 
-      expect(screen.queryByTestId('agentBuilderOpenThreadButton')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('agentBuilderCreateThreadButton')).not.toBeInTheDocument();
     });
 
     it('renders no thread button when threads cannot start here', () => {
-      render(<ResponseActions content="the answer" isVisible threadCut={threadCut} />);
+      render(
+        <ResponseActions content="the answer" isVisible executionTerminatedEvent={terminated} />
+      );
 
-      expect(screen.queryByTestId('agentBuilderOpenThreadButton')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('agentBuilderCreateThreadButton')).not.toBeInTheDocument();
     });
 
     it('disables every thread button while one is being created', () => {
@@ -106,9 +112,11 @@ describe('ResponseActions', () => {
         isPending: true,
         pendingCutEventId: 'other-event',
       });
-      render(<ResponseActions content="the answer" isVisible threadCut={threadCut} />);
+      render(
+        <ResponseActions content="the answer" isVisible executionTerminatedEvent={terminated} />
+      );
 
-      expect(screen.getByTestId('agentBuilderOpenThreadButton')).toBeDisabled();
+      expect(screen.getByTestId('agentBuilderCreateThreadButton')).toBeDisabled();
     });
 
     it('stays visible without hover while its thread is being created', () => {
@@ -118,10 +126,16 @@ describe('ResponseActions', () => {
         isPending: true,
         pendingCutEventId: 'event-1',
       });
-      render(<ResponseActions content="the answer" isVisible={false} threadCut={threadCut} />);
+      render(
+        <ResponseActions
+          content="the answer"
+          isVisible={false}
+          executionTerminatedEvent={terminated}
+        />
+      );
 
       expect(
-        screen.getByTestId('agentBuilderOpenThreadButton').closest('.euiFlexGroup')
+        screen.getByTestId('agentBuilderCreateThreadButton').closest('.euiFlexGroup')
       ).toHaveStyleRule('opacity', '1');
     });
 
@@ -132,10 +146,16 @@ describe('ResponseActions', () => {
         isPending: true,
         pendingCutEventId: 'other-event',
       });
-      render(<ResponseActions content="the answer" isVisible={false} threadCut={threadCut} />);
+      render(
+        <ResponseActions
+          content="the answer"
+          isVisible={false}
+          executionTerminatedEvent={terminated}
+        />
+      );
 
       expect(
-        screen.getByTestId('agentBuilderOpenThreadButton').closest('.euiFlexGroup')
+        screen.getByTestId('agentBuilderCreateThreadButton').closest('.euiFlexGroup')
       ).toHaveStyleRule('opacity', '0');
     });
   });

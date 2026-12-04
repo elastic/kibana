@@ -59,13 +59,13 @@ test.describe('Agent Builder — threads', { tag: [...tags.stateful.classic] }, 
         hasText: PARENT_MESSAGE,
       });
       await userMessage.hover();
-      await expect(userMessage.getByTestId('agentBuilderOpenThreadButton')).toHaveCount(0);
+      await expect(userMessage.getByTestId('agentBuilderCreateThreadButton')).toHaveCount(0);
     });
 
     await test.step('a thread from an agent response opens idle and ready to type', async () => {
       await page.testSubj
         .locator('agentBuilderResponseMessage', { hasText: PARENT_RESPONSE })
-        .getByTestId('agentBuilderOpenThreadButton')
+        .getByTestId('agentBuilderCreateThreadButton')
         .click();
 
       await expect(page).not.toHaveURL(conversationUrl(parentId), { timeout: RUN_TIMEOUT_MS });
@@ -74,7 +74,7 @@ test.describe('Agent Builder — threads', { tag: [...tags.stateful.classic] }, 
       });
       await expect(page.testSubj.locator('agentBuilderUserMessageLayout')).toHaveCount(0);
       await expect(page.testSubj.locator('agentBuilderResponseMessage')).toHaveCount(0);
-      await expect(page.testSubj.locator('agentBuilderOpenThreadButton')).toHaveCount(0);
+      await expect(page.testSubj.locator('agentBuilderCreateThreadButton')).toHaveCount(0);
       await expect(editor).toBeFocused();
     });
 

@@ -365,15 +365,10 @@ describe('threads', () => {
     expect(renderWithCached(() => useIsThread(), {}).result.current).toBe(false);
   });
 
-  it('never offers delete or sharing on a thread, but keeps rename', () => {
-    expect(renderWithCached(() => useConversationPermissions(), thread).result.current).toEqual({
-      rename: true,
-      delete: false,
-      update_access_control: false,
-    });
-  });
-
-  it('passes the server permissions through for a top-level conversation', () => {
+  it('passes the server permissions through unchanged for threads and top-level conversations', () => {
+    expect(renderWithCached(() => useConversationPermissions(), thread).result.current).toEqual(
+      allowed
+    );
     expect(renderWithCached(() => useConversationPermissions(), {}).result.current).toEqual(
       allowed
     );

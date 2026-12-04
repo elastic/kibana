@@ -83,23 +83,18 @@ export const useConversation = () => {
   return { conversation, isLoading, isFetching, isFetched, isError, error };
 };
 
-const isThreadConversation = (conversation?: Conversation): boolean =>
-  conversation ? isThread(conversation) : false;
-
 export const useIsThread = (): boolean => {
   const { conversation } = useConversation();
-  return isThreadConversation(conversation);
+  return conversation ? isThread(conversation) : false;
 };
 
 export const useConversationPermissions = (): ConversationPermissions => {
   const { conversation } = useConversation();
-  const isConversationThread = isThreadConversation(conversation);
 
   return {
     rename: conversation?.permissions.rename ?? false,
-    delete: !isConversationThread && (conversation?.permissions.delete ?? false),
-    update_access_control:
-      !isConversationThread && (conversation?.permissions.update_access_control ?? false),
+    delete: conversation?.permissions.delete ?? false,
+    update_access_control: conversation?.permissions.update_access_control ?? false,
   };
 };
 
