@@ -55,7 +55,7 @@ export const getMissingRuleMigrationResourcesTool = (
 
 Returns a flat array of { name, type } objects. An empty array means no resources are missing.
 
-The start skill groups this array by type before presenting it to the user. Read-only.`,
+The calling skill groups this array by type before presenting it to the user. Read-only.`,
     schema,
     tags: ['security', 'siem-migration', 'rules'],
     handler: async ({ migration_id: migrationId }, { request }) => {

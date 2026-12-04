@@ -39,6 +39,7 @@ import { createRecommendPrebuiltRulesSkill } from './recommend_prebuilt_rules';
 import { createDetectionCoverageSkill } from './detection_coverage';
 import { createEndpointForensicAnalysisSkill } from './endpoint_forensic_analysis';
 import { createElasticDefendPolicyManagementSkill } from './elastic_defend_policy_management';
+import { isRuleMigrationChatCreateEnabled } from '../tools/siem_migrations';
 import { SIEM_READINESS_AGENT_BUILDER_ENABLED } from '../siem_readiness_feature_flag';
 
 interface RegisterSkillsOpts {
@@ -116,35 +117,32 @@ export const registerSkills = async ({
     !experimentalFeatures.siemMigrationsDisabled &&
     experimentalFeatures.siemRuleMigrationsAgentBuilderEnabled
   ) {
-    // Sentinel create-from-chat additionally requires the Sentinel import feature. When off, the
-    // create skill is not registered and no sibling skill content may point at it.
-    const sentinelChatCreate =
-      experimentalFeatures.siemRuleMigrationsAgentBuilderEnabled &&
-      experimentalFeatures.sentinelRulesMigration;
+    // Create-from-chat and chat resource upload additionally require both vendor import
+    // features (Sentinel and QRadar). When off, the create skill is not registered and no
+    // sibling skill content may point at it.
+    const chatCreate = isRuleMigrationChatCreateEnabled(experimentalFeatures);
+    await agentBuilder.skills.register(createAutomaticMigrationRulesSummarizeSkill({ chatCreate }));
     await agentBuilder.skills.register(
-      createAutomaticMigrationRulesSummarizeSkill({ sentinelChatCreate })
+      createAutomaticMigrationRulesStartMigrationSkill({ chatCreate })
     );
     await agentBuilder.skills.register(
-      createAutomaticMigrationRulesStartMigrationSkill({ sentinelChatCreate })
+      createAutomaticMigrationRulesStopMigrationSkill({ chatCreate })
     );
     await agentBuilder.skills.register(
-      createAutomaticMigrationRulesStopMigrationSkill({ sentinelChatCreate })
+      createAutomaticMigrationRulesUpdateMigrationSkill({ chatCreate })
     );
     await agentBuilder.skills.register(
-      createAutomaticMigrationRulesUpdateMigrationSkill({ sentinelChatCreate })
+      createAutomaticMigrationRulesDeleteMigrationSkill({ chatCreate })
     );
     await agentBuilder.skills.register(
-      createAutomaticMigrationRulesDeleteMigrationSkill({ sentinelChatCreate })
+      createAutomaticMigrationRulesUpdateTranslatedRuleSkill({ chatCreate })
     );
     await agentBuilder.skills.register(
-      createAutomaticMigrationRulesUpdateTranslatedRuleSkill({ sentinelChatCreate })
+      createAutomaticMigrationRulesInstallRulesSkill({ chatCreate })
     );
-    await agentBuilder.skills.register(
-      createAutomaticMigrationRulesInstallRulesSkill({ sentinelChatCreate })
-    );
-    if (sentinelChatCreate) {
+    if (chatCreate) {
       await agentBuilder.skills.register(
-        createAutomaticMigrationRulesCreateMigrationSkill({ sentinelChatCreate })
+        createAutomaticMigrationRulesCreateMigrationSkill({ chatCreate })
       );
     }
   }

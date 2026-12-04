@@ -23,7 +23,7 @@ import {
 import { RULE_MIGRATION_SKILLS } from './rules/skill_catalog';
 
 export const createAutomaticMigrationRulesUpdateMigrationSkill = ({
-  sentinelChatCreate,
+  chatCreate,
 }: RuleMigrationContentOptions) =>
   defineSkillType({
     id: RULE_MIGRATION_SKILLS.UPDATE.id,
@@ -40,7 +40,7 @@ export const createAutomaticMigrationRulesUpdateMigrationSkill = ({
 
 ${AUTOMATIC_MIGRATION_GENERAL_GUIDELINES}
 
-${getAutomaticRuleMigrationCapabilitiesBlock({ sentinelChatCreate })}
+${getAutomaticRuleMigrationCapabilitiesBlock({ chatCreate })}
 
 ${NAME_NEVER_ID_BLOCK}
 
@@ -70,7 +70,7 @@ ${MIGRATION_NAME_DISAMBIGUATION_BLOCK}
    has been renamed to 'Splunk Q3 - reviewed'"). The tool returns only \`{ ok: true, migration_id }\`;
    use the name from step 1, never the id.
 
-${getAutomaticMigrationNavigationBlock({ sentinelChatCreate })}
+${getAutomaticMigrationNavigationBlock({ chatCreate })}
 
 To check migration progress, route the user to the **${RULE_MIGRATION_SKILLS.SUMMARIZE.id}** skill.
 `,

@@ -117,7 +117,8 @@ export const AGENT_BUILDER_BUILTIN_TOOLS = [
   `${internalNamespaces.security}.siem_migration.delete_rule_migration`,
   `${internalNamespaces.security}.siem_migration.update_translated_rule`,
   `${internalNamespaces.security}.siem_migration.install_migration_rules`,
-  `${internalNamespaces.security}.siem_migration.create_sentinel_rule_migration`,
+  `${internalNamespaces.security}.siem_migration.create_rule_migration`,
+  `${internalNamespaces.security}.siem_migration.add_rule_migration_resources`,
   `${internalNamespaces.security}.alert-triage`,
 
   // Streams

@@ -25,7 +25,7 @@ import {
 import { RULE_MIGRATION_SKILLS } from './rules/skill_catalog';
 
 export const createAutomaticMigrationRulesDeleteMigrationSkill = ({
-  sentinelChatCreate,
+  chatCreate,
 }: RuleMigrationContentOptions) =>
   defineSkillType({
     id: RULE_MIGRATION_SKILLS.DELETE.id,
@@ -44,7 +44,7 @@ ${AUTOMATIC_MIGRATION_GENERAL_GUIDELINES}
 
 ${MIGRATION_STATE_FRESHNESS_BLOCK}
 
-${getAutomaticRuleMigrationCapabilitiesBlock({ sentinelChatCreate })}
+${getAutomaticRuleMigrationCapabilitiesBlock({ chatCreate })}
 
 ${NAME_NEVER_ID_BLOCK}
 
@@ -82,7 +82,7 @@ ${MIGRATION_NAME_DISAMBIGUATION_BLOCK}
 5. **Report**: confirm deletion by name (e.g. "Migration 'Splunk Q1 Stopped' has been deleted.").
    The tool returns \`{ ok: true, migration_id }\`; use the resolved name, not the id.
 
-${getAutomaticMigrationNavigationBlock({ sentinelChatCreate })}
+${getAutomaticMigrationNavigationBlock({ chatCreate })}
 
 To check progress before deciding to delete, route to **${RULE_MIGRATION_SKILLS.SUMMARIZE.id}**.
 `,

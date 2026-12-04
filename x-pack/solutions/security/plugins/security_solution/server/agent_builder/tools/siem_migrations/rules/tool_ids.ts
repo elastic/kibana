@@ -16,8 +16,11 @@ import { securityTool } from '../../constants';
 export const SIEM_MIGRATION_GET_RULE_MIGRATION_TOOL_ID = securityTool(
   'siem_migration.get_rule_migration'
 );
-export const SIEM_MIGRATION_CREATE_SENTINEL_RULE_MIGRATION_TOOL_ID = securityTool(
-  'siem_migration.create_sentinel_rule_migration'
+export const SIEM_MIGRATION_CREATE_RULE_MIGRATION_TOOL_ID = securityTool(
+  'siem_migration.create_rule_migration'
+);
+export const SIEM_MIGRATION_ADD_RULE_MIGRATION_RESOURCES_TOOL_ID = securityTool(
+  'siem_migration.add_rule_migration_resources'
 );
 export const SIEM_MIGRATION_START_RULE_MIGRATION_TOOL_ID = securityTool(
   'siem_migration.start_rule_migration'

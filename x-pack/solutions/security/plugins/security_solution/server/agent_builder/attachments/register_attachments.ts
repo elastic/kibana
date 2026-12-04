@@ -24,6 +24,7 @@ import { createInvestigationTimelineAttachmentType } from './investigation_timel
 import { createSiemReadinessAttachmentType } from './siem_readiness';
 import { createRulePreviewAttachmentType, getRulePreviewAlertCount } from './rule_preview';
 import { createRuleMigrationItemsAttachmentType } from './rule_migration_items';
+import { isRuleMigrationChatCreateEnabled } from '../tools/siem_migrations';
 import { SIEM_READINESS_AGENT_BUILDER_ENABLED } from '../siem_readiness_feature_flag';
 
 /**
@@ -74,9 +75,7 @@ export const registerAttachments = async (
   ) {
     agentBuilder.attachments.registerType(
       createRuleMigrationItemsAttachmentType({
-        sentinelChatCreate:
-          experimentalFeatures.siemRuleMigrationsAgentBuilderEnabled &&
-          experimentalFeatures.sentinelRulesMigration,
+        chatCreate: isRuleMigrationChatCreateEnabled(experimentalFeatures),
       })
     );
   }

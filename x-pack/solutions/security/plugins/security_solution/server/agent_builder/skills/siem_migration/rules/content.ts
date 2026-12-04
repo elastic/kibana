@@ -28,11 +28,12 @@ import { RULE_MIGRATION_SKILLS } from './skill_catalog';
  */
 export interface RuleMigrationContentOptions {
   /**
-   * Whether a Sentinel rule migration can be created from this chat
-   * (`siemRuleMigrationsAgentBuilderEnabled && sentinelRulesMigration`). When false, the create
-   * skill and its tool are not registered, so no rendered prompt may point at them.
+   * Whether rule migrations can be created from this chat and missing resources uploaded here
+   * (`isRuleMigrationChatCreateEnabled`: the agent-builder flag and both vendor imports). When
+   * false, the create skill and its tools are not registered, so no rendered prompt may point
+   * at them.
    */
-  sentinelChatCreate: boolean;
+  chatCreate: boolean;
 }
 
 /**
@@ -40,14 +41,12 @@ export interface RuleMigrationContentOptions {
  * capability map, the rule_migration_items attachment and the skill definitions share one source.
  * Bullets (not headings) keep sibling descriptions nested under the capability map.
  *
- * The create skill is listed only when Sentinel chat create is enabled — a flag-off deployment
+ * The create skill is listed only when chat create is enabled — a flag-off deployment
  * must not point at an unregistered skill.
  */
-export const getRuleMigrationSkillList = ({
-  sentinelChatCreate,
-}: RuleMigrationContentOptions): string =>
+export const getRuleMigrationSkillList = ({ chatCreate }: RuleMigrationContentOptions): string =>
   Object.values(RULE_MIGRATION_SKILLS)
-    .filter(({ id }) => sentinelChatCreate || id !== RULE_MIGRATION_SKILLS.CREATE.id)
+    .filter(({ id }) => chatCreate || id !== RULE_MIGRATION_SKILLS.CREATE.id)
     .map(({ id, description }) => {
       const indented = description
         .split('\n')
@@ -63,7 +62,7 @@ export const getRuleMigrationSkillList = ({
  * do"). This is the single source of truth — do not duplicate the list per skill.
  */
 export const getAutomaticRuleMigrationCapabilitiesBlock = ({
-  sentinelChatCreate,
+  chatCreate,
 }: RuleMigrationContentOptions): string => `
 ## Automatic Rule Migration Capabilities (sibling skills)
 
@@ -71,7 +70,7 @@ Automatic Rule Migration is split across sibling skills. This skill handles one 
 are available when the user's request shifts. Naming a sibling does not auto-load its tools; when
 the user's request moves to a sibling's workflow, load that skill with load_skill and follow it.
 
-${getRuleMigrationSkillList({ sentinelChatCreate })}
+${getRuleMigrationSkillList({ chatCreate })}
 `;
 
 /**
@@ -129,25 +128,34 @@ attribute that separates them):
 `;
 
 /**
- * Navigation addendum rendered only when Sentinel chat create is enabled: the chat can create
- * Sentinel migrations, and a migration id handed over by a sibling skill is reused, never asked for.
+ * Navigation addendum rendered only when chat create is enabled: the chat can create Microsoft
+ * Sentinel and QRadar migrations and upload their missing watchlists / reference sets, and a
+ * migration id handed over by a sibling skill is reused, never asked for. MITRE mappings are
+ * deliberately left out: they are offered only inside the create flow.
  */
-const SENTINEL_CHAT_CREATE_NAVIGATION_ADDENDUM = `
+const CHAT_CREATE_NAVIGATION_ADDENDUM = `
 
-Exception: a **Microsoft Sentinel** rule migration can be created in this chat with \`${RULE_MIGRATION_SKILLS.CREATE.id}\` (the user uploads the Sentinel export file here). Splunk and QRadar migrations, and missing resources for any vendor, are still uploaded in the UI. When the vendor is unknown, mention both options.
+Exception: Microsoft Sentinel and QRadar rule migrations can be created in this chat with \`${RULE_MIGRATION_SKILLS.CREATE.id}\` (the user uploads the export file here), and their missing watchlists (Sentinel) and reference sets (QRadar) can be uploaded here with the same skill. Splunk migrations, and their missing macros and lookups, are still uploaded in the UI. When the user has not said which SIEM their rules come from, ask; never guess it from a file.
 
-If a sibling skill returned a migration id earlier in this conversation, use that id and verify it with the single-migration stats tool; do not ask the user for it.
-If no migration exists and the user's rules are Microsoft Sentinel, say a migration must be created first and load \`${RULE_MIGRATION_SKILLS.CREATE.id}\`. For other vendors, direct them to LaunchPad → Manage Automatic Migrations.`;
+If a sibling skill returned a migration id earlier in this conversation, use that id; do not ask the user for it.
+If no migration exists and the user's rules are from Microsoft Sentinel or QRadar, say a migration must be created first and load \`${RULE_MIGRATION_SKILLS.CREATE.id}\`. For Splunk, direct them to LaunchPad → Manage Automatic Migrations.`;
+
+/** User-facing (safe inside quoted text shown to the user). */
+export const CHAT_RESOURCE_UPLOAD_PLACE =
+  'in the Automatic Migration UI, or here in chat for Microsoft Sentinel and QRadar migrations';
+
+/** Agent instruction; never inside user-facing quotes. Starts with a space. */
+export const CHAT_RESOURCE_UPLOAD_HANDOFF = ` For a Microsoft Sentinel or QRadar migration, to upload in chat load \`${RULE_MIGRATION_SKILLS.CREATE.id}\` with load_skill and follow its "Workflow: add missing resources" with this migration id.`;
 
 export const getAutomaticMigrationNavigationBlock = ({
-  sentinelChatCreate,
+  chatCreate,
 }: RuleMigrationContentOptions): string => `
 ## Navigation
 
 The Automatic Migration feature is accessible via **LaunchPad → Manage Automatic Migrations** in the
 Kibana UI. When directing the user to the UI (e.g. to upload rules or create a new migration), always
 reference this path. Do not invent or guess alternative navigation paths.${
-  sentinelChatCreate ? SENTINEL_CHAT_CREATE_NAVIGATION_ADDENDUM : ''
+  chatCreate ? CHAT_CREATE_NAVIGATION_ADDENDUM : ''
 }
 `;
 

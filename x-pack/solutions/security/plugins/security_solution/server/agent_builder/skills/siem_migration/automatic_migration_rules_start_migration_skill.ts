@@ -18,6 +18,8 @@ import {
 import {
   getAutomaticRuleMigrationCapabilitiesBlock,
   getAutomaticMigrationNavigationBlock,
+  CHAT_RESOURCE_UPLOAD_PLACE,
+  CHAT_RESOURCE_UPLOAD_HANDOFF,
   NAME_NEVER_ID_BLOCK,
   MIGRATION_NAME_DISAMBIGUATION_BLOCK,
   MIGRATION_TYPE_DISAMBIGUATION_BLOCK,
@@ -28,7 +30,7 @@ import {
 import { RULE_MIGRATION_SKILLS } from './rules/skill_catalog';
 
 export const createAutomaticMigrationRulesStartMigrationSkill = ({
-  sentinelChatCreate,
+  chatCreate,
 }: RuleMigrationContentOptions) =>
   defineSkillType({
     id: RULE_MIGRATION_SKILLS.START.id,
@@ -47,7 +49,7 @@ ${AUTOMATIC_MIGRATION_GENERAL_GUIDELINES}
 
 ${MIGRATION_STATE_FRESHNESS_BLOCK}
 
-${getAutomaticRuleMigrationCapabilitiesBlock({ sentinelChatCreate })}
+${getAutomaticRuleMigrationCapabilitiesBlock({ chatCreate })}
 
 ${NAME_NEVER_ID_BLOCK}
 
@@ -99,7 +101,11 @@ ${MIGRATION_NAME_DISAMBIGUATION_BLOCK}
   >
   > - **Reference Sets (3):** \`threat_ip_list\`, \`blocked_domains\`, \`geo_exceptions\`
   >
-> You can upload them in the Automatic Migration UI, or start now and reprocess affected rules afterward.
+> ${
+      chatCreate
+        ? 'You can upload them here in chat or in the Automatic Migration UI, or start now and reprocess affected rules afterward.'
+        : 'You can upload them in the Automatic Migration UI, or start now and reprocess affected rules afterward.'
+    }
 
 ## Pre-Flight Checks
 
@@ -136,12 +142,22 @@ ${MIGRATION_NAME_DISAMBIGUATION_BLOCK}
   > - **Macros (2):** \`my_macro\`, \`another_macro\`
   > - **Lookups (1):** \`threat_intel_lookup\`
   >
-  > You can upload missing resources in the Automatic Migration UI before starting, or start now
+  > You can upload missing resources ${
+    chatCreate ? CHAT_RESOURCE_UPLOAD_PLACE : 'in the Automatic Migration UI'
+  } before starting, or start now
   > and reprocess the affected rules after uploading. Which would you prefer?
 
   Do **not** block the user — they may still confirm and start with missing resources.
   - If they want to proceed, continue to Connector Selection.
-  - If they want to upload first, direct them to **LaunchPad → Manage Automatic Migrations**.
+  - If they want to upload first, direct them to **LaunchPad → Manage Automatic Migrations**.${
+    chatCreate ? `${CHAT_RESOURCE_UPLOAD_HANDOFF} It hands back here to start.` : ''
+  }${
+      chatCreate
+        ? `
+
+  If, in this run, the user was handed here from the create skill's upload step for this migration and skipped the uploads there, do not ask about missing resources again; proceed.`
+        : ''
+    }
 
 ### Pre-flight: Connector Selection
 
@@ -267,7 +283,7 @@ Never skip step 2 — you must resolve titles to item ids; titles are not accept
   }\` skill, and tell the user what you found. If the migration
   has already finished, say so plainly — do not describe it as a failure.
 
-${getAutomaticMigrationNavigationBlock({ sentinelChatCreate })}
+${getAutomaticMigrationNavigationBlock({ chatCreate })}
 
 If the user asks to delete a migration, route them to the **${
       RULE_MIGRATION_SKILLS.DELETE.id

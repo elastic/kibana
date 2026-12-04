@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { convertSentinelWatchlistToResource } from './sentinel_watchlist';
+import { convertSentinelWatchlistToResource } from './watchlist';
 
 describe('convertSentinelWatchlistToResource', () => {
   it('uses the watchlist alias as the resource name for ARM template uploads', () => {

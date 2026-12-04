@@ -19,11 +19,9 @@ import { UploadFileButton } from '../..';
 import { FILE_UPLOAD_ERROR } from '../../../../translations/file_upload_error';
 import type { SiemMigrationResourceData } from '../../../../../../../common/siem_migrations/model/common.gen';
 import * as i18n from './translations';
-import {
-  assertMissingLookups,
-  convertQradarReferenceSetToLookup,
-  convertSentinelWatchlistToResource,
-} from '../utils';
+import { assertMissingLookups } from '../utils';
+import { convertQradarReferenceSetToLookup } from '../../../../../../../common/siem_migrations/parsers/qradar/reference_set';
+import { convertSentinelWatchlistToResource } from '../../../../../../../common/siem_migrations/parsers/sentinel/watchlist';
 import { MigrationSource } from '../../../../types';
 import { useRuleMigrationVendorCopy } from '../../../../../rules/hooks/use_rule_migration_vendor_copy';
 

@@ -8,7 +8,7 @@
 import { httpServerMock } from '@kbn/core-http-server-mocks';
 import type { SelfClient } from '../../../../../common/self_client/self_client';
 import type { SentinelArmResource } from '../../../../../../common/siem_migrations/model/vendor/rules/sentinel.gen';
-import { createSentinelRuleMigration } from './create_sentinel_rule_migration';
+import { createRuleMigration } from './create_rule_migration';
 
 const SCHEDULED_RULE: SentinelArmResource = {
   name: 'rule-guid',
@@ -21,7 +21,10 @@ const SCHEDULED_RULE: SentinelArmResource = {
   },
 };
 
-describe('createSentinelRuleMigration', () => {
+const QRADAR_XML =
+  '<?xml version="1.0" encoding="UTF-8"?><content><rule name="Suspicious Login"/></content>';
+
+describe('createRuleMigration', () => {
   const request = httpServerMock.createKibanaRequest();
   let callSelfClient: jest.MockedFunction<SelfClient>;
 
@@ -35,11 +38,11 @@ describe('createSentinelRuleMigration', () => {
       .mockResolvedValueOnce({ ok: true, status: 200, body: { message: 'ok', count: 1 } })
       .mockResolvedValueOnce({ ok: true, status: 200, body: [] });
 
-    const result = await createSentinelRuleMigration({
+    const result = await createRuleMigration({
       callSelfClient,
       request,
       name: 'My migration',
-      resources: [SCHEDULED_RULE],
+      rules: { vendor: 'microsoft-sentinel', body: { resources: [SCHEDULED_RULE] } },
     });
 
     expect(callSelfClient).toHaveBeenNthCalledWith(1, request, '/internal/siem_migrations/rules', {
@@ -73,11 +76,11 @@ describe('createSentinelRuleMigration', () => {
       })
       .mockResolvedValueOnce({ ok: true, status: 200, body: undefined });
 
-    const result = await createSentinelRuleMigration({
+    const result = await createRuleMigration({
       callSelfClient,
       request,
       name: 'My migration',
-      resources: [SCHEDULED_RULE],
+      rules: { vendor: 'microsoft-sentinel', body: { resources: [SCHEDULED_RULE] } },
     });
 
     expect(callSelfClient).toHaveBeenNthCalledWith(
@@ -106,11 +109,11 @@ describe('createSentinelRuleMigration', () => {
       })
       .mockResolvedValueOnce({ ok: false, status: 500, message: 'Internal Server Error' });
 
-    const result = await createSentinelRuleMigration({
+    const result = await createRuleMigration({
       callSelfClient,
       request,
       name: 'My migration',
-      resources: [SCHEDULED_RULE],
+      rules: { vendor: 'microsoft-sentinel', body: { resources: [SCHEDULED_RULE] } },
     });
 
     expect(result).toEqual({
@@ -124,7 +127,12 @@ describe('createSentinelRuleMigration', () => {
 
   it('should refuse an empty resources list without calling any route', async () => {
     await expect(
-      createSentinelRuleMigration({ callSelfClient, request, name: 'My migration', resources: [] })
+      createRuleMigration({
+        callSelfClient,
+        request,
+        name: 'My migration',
+        rules: { vendor: 'microsoft-sentinel', body: { resources: [] } },
+      })
     ).rejects.toThrow('Can not create a migration without rules');
 
     expect(callSelfClient).not.toHaveBeenCalled();
@@ -138,11 +146,11 @@ describe('createSentinelRuleMigration', () => {
       body: { message: 'A migration with this name already exists' },
     });
 
-    const result = await createSentinelRuleMigration({
+    const result = await createRuleMigration({
       callSelfClient,
       request,
       name: 'My migration',
-      resources: [SCHEDULED_RULE],
+      rules: { vendor: 'microsoft-sentinel', body: { resources: [SCHEDULED_RULE] } },
     });
 
     expect(callSelfClient).toHaveBeenCalledTimes(1);
@@ -161,15 +169,100 @@ describe('createSentinelRuleMigration', () => {
       .mockResolvedValueOnce({ ok: true, status: 200, body: { message: 'ok', count: 1 } })
       .mockResolvedValueOnce({ ok: false, status: 500, message: 'Internal Server Error' });
 
-    const result = await createSentinelRuleMigration({
+    const result = await createRuleMigration({
       callSelfClient,
       request,
       name: 'My migration',
-      resources: [SCHEDULED_RULE],
+      rules: { vendor: 'microsoft-sentinel', body: { resources: [SCHEDULED_RULE] } },
     });
 
-    // The migration is fully created; the watchlist report is advisory and must not roll it back.
+    // The migration is fully created; the resources report is advisory and must not roll it back.
+    // `undefined` means "unknown", never "nothing missing".
     expect(callSelfClient).toHaveBeenCalledTimes(3);
-    expect(result).toEqual({ ok: true, migrationId: 'm1', count: 1, missingResources: [] });
+    expect(result).toEqual({
+      ok: true,
+      migrationId: 'm1',
+      count: 1,
+      missingResources: undefined,
+    });
+  });
+
+  it('should add QRadar rules to the QRadar route as xml', async () => {
+    callSelfClient
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { migration_id: 'm1' } })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { message: 'Successfully imported 3 QRadar rules', count: 3 },
+      })
+      .mockResolvedValueOnce({ ok: true, status: 200, body: [] });
+
+    const result = await createRuleMigration({
+      callSelfClient,
+      request,
+      name: 'My migration',
+      rules: { vendor: 'qradar', body: { xml: QRADAR_XML } },
+    });
+
+    expect(callSelfClient).toHaveBeenNthCalledWith(
+      2,
+      request,
+      '/internal/siem_migrations/rules/m1/qradar/rules',
+      { method: 'POST', body: { xml: QRADAR_XML } }
+    );
+    expect(callSelfClient).toHaveBeenNthCalledWith(
+      3,
+      request,
+      '/internal/siem_migrations/rules/m1/resources/missing',
+      { method: 'GET' }
+    );
+    expect(callSelfClient).toHaveBeenCalledTimes(3);
+    expect(result).toEqual({ ok: true, migrationId: 'm1', count: 3, missingResources: [] });
+  });
+
+  it('should roll back a QRadar migration when the route rejects the XML', async () => {
+    callSelfClient
+      .mockResolvedValueOnce({ ok: true, status: 200, body: { migration_id: 'm1' } })
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        message: 'Bad Request',
+        body: { message: 'No rules found in the provided XML' },
+      })
+      .mockResolvedValueOnce({ ok: true, status: 200, body: undefined });
+
+    const result = await createRuleMigration({
+      callSelfClient,
+      request,
+      name: 'My migration',
+      rules: { vendor: 'qradar', body: { xml: QRADAR_XML } },
+    });
+
+    expect(callSelfClient).toHaveBeenNthCalledWith(
+      3,
+      request,
+      '/internal/siem_migrations/rules/m1',
+      { method: 'DELETE' }
+    );
+    expect(result).toEqual({
+      ok: false,
+      response: expect.objectContaining({
+        status: 400,
+        body: { message: 'No rules found in the provided XML' },
+      }),
+    });
+  });
+
+  it('should refuse an empty QRadar export without calling any route', async () => {
+    await expect(
+      createRuleMigration({
+        callSelfClient,
+        request,
+        name: 'My migration',
+        rules: { vendor: 'qradar', body: { xml: '' } },
+      })
+    ).rejects.toThrow('Can not create a migration without rules');
+
+    expect(callSelfClient).not.toHaveBeenCalled();
   });
 });

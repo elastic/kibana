@@ -16,6 +16,8 @@ import {
 import {
   getAutomaticRuleMigrationCapabilitiesBlock,
   getAutomaticMigrationNavigationBlock,
+  CHAT_RESOURCE_UPLOAD_PLACE,
+  CHAT_RESOURCE_UPLOAD_HANDOFF,
   NAME_NEVER_ID_BLOCK,
   AUTOMATIC_MIGRATION_GENERAL_GUIDELINES,
   type RuleMigrationContentOptions,
@@ -23,7 +25,7 @@ import {
 import { RULE_MIGRATION_SKILLS } from './rules/skill_catalog';
 
 export const createAutomaticMigrationRulesSummarizeSkill = ({
-  sentinelChatCreate,
+  chatCreate,
 }: RuleMigrationContentOptions) =>
   defineSkillType({
     id: RULE_MIGRATION_SKILLS.SUMMARIZE.id,
@@ -39,7 +41,7 @@ is read-only: it inspects and summarizes, it does not mutate.
 
 ${AUTOMATIC_MIGRATION_GENERAL_GUIDELINES}
 
-${getAutomaticRuleMigrationCapabilitiesBlock({ sentinelChatCreate })}
+${getAutomaticRuleMigrationCapabilitiesBlock({ chatCreate })}
 
 ${NAME_NEVER_ID_BLOCK}
 
@@ -89,10 +91,12 @@ ${NAME_NEVER_ID_BLOCK}
   State the page number and that more pages exist when \`total\` exceeds the rows shown.
 - **Missing resources** (part of every single-migration summary): group by \`type\` and list every
   resource name under its type, with a count per type. An empty result means nothing is missing — say so. To resolve them, the user
-  uploads the resources in the Automatic Migration UI and reprocesses the affected rules
-  (\`${RULE_MIGRATION_SKILLS.START.id}\` skill).
+  uploads the resources ${
+    chatCreate ? CHAT_RESOURCE_UPLOAD_PLACE : 'in the Automatic Migration UI'
+  } and reprocesses the affected rules
+  (\`${RULE_MIGRATION_SKILLS.START.id}\` skill).${chatCreate ? CHAT_RESOURCE_UPLOAD_HANDOFF : ''}
 
-${getAutomaticMigrationNavigationBlock({ sentinelChatCreate })}
+${getAutomaticMigrationNavigationBlock({ chatCreate })}
 
 ## Grounding
 

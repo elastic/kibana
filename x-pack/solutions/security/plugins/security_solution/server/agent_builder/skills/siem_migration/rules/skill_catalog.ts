@@ -20,7 +20,7 @@ export const RULE_MIGRATION_SKILLS = {
   CREATE: {
     id: 'automatic-migration-rules-create-migration',
     description:
-      'Create a new Microsoft Sentinel rule migration from a Sentinel analytics-rules export file the user uploads in chat. Sentinel only. Does not start translation, and does not create Splunk or QRadar migrations (those are created in the UI).',
+      'Create a new Microsoft Sentinel or QRadar rule migration from a rules export the user uploads in chat, or upload missing watchlists (Sentinel) and reference sets (QRadar) for an existing migration from chat files. Does not start translation. Splunk migrations and their resources are handled in the UI.',
   },
   SUMMARIZE: {
     id: 'automatic-migration-rules-summarize',

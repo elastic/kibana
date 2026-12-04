@@ -145,4 +145,18 @@ describe('registerSkills - siem migration create skill', () => {
 
     expect(registeredSkillIds(agentBuilder)).not.toContain(CREATE_MIGRATION_SKILL_ID);
   });
+
+  it('should not register the create skill when the QRadar import is off', async () => {
+    const agentBuilder = createAllowListEnforcingAgentBuilder();
+    const opts = buildOpts(agentBuilder);
+
+    await expect(
+      registerSkills({
+        ...opts,
+        experimentalFeatures: { ...opts.experimentalFeatures, qradarRulesMigration: false },
+      })
+    ).resolves.toBeUndefined();
+
+    expect(registeredSkillIds(agentBuilder)).not.toContain(CREATE_MIGRATION_SKILL_ID);
+  });
 });

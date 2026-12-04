@@ -24,7 +24,7 @@ import {
 import { RULE_MIGRATION_SKILLS } from './rules/skill_catalog';
 
 export const createAutomaticMigrationRulesStopMigrationSkill = ({
-  sentinelChatCreate,
+  chatCreate,
 }: RuleMigrationContentOptions) =>
   defineSkillType({
     id: RULE_MIGRATION_SKILLS.STOP.id,
@@ -43,7 +43,7 @@ ${AUTOMATIC_MIGRATION_GENERAL_GUIDELINES}
 
 ${MIGRATION_STATE_FRESHNESS_BLOCK}
 
-${getAutomaticRuleMigrationCapabilitiesBlock({ sentinelChatCreate })}
+${getAutomaticRuleMigrationCapabilitiesBlock({ chatCreate })}
 
 ${NAME_NEVER_ID_BLOCK}
 
@@ -72,7 +72,7 @@ ${MIGRATION_NAME_DISAMBIGUATION_BLOCK}
    \`${SIEM_MIGRATION_GET_RULE_MIGRATION_STATS_TOOL_ID}\` and report the live status — do not speculate
    about the cause.
 
-${getAutomaticMigrationNavigationBlock({ sentinelChatCreate })}
+${getAutomaticMigrationNavigationBlock({ chatCreate })}
 
 To resume a stopped migration or check its progress, route the user to the
 **${RULE_MIGRATION_SKILLS.START.id}** or **${RULE_MIGRATION_SKILLS.SUMMARIZE.id}** sibling skill.

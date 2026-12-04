@@ -32,9 +32,9 @@ const ruleMigrationItemsDataSchema = z.object({
 type RuleMigrationItemsAttachmentData = z.infer<typeof ruleMigrationItemsDataSchema>;
 
 export const createRuleMigrationItemsAttachmentType = ({
-  sentinelChatCreate,
+  chatCreate,
 }: RuleMigrationContentOptions): AttachmentTypeDefinition => {
-  const skillList = getRuleMigrationSkillList({ sentinelChatCreate });
+  const skillList = getRuleMigrationSkillList({ chatCreate });
   return {
     id: SecurityAgentBuilderAttachments.ruleMigrationItems,
     validate: (input) => {

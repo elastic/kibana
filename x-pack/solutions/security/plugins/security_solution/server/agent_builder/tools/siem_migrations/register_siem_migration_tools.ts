@@ -10,8 +10,10 @@ import type { Logger } from '@kbn/logging';
 import type { SecuritySolutionPluginCoreSetupDependencies } from '../../../plugin_contract';
 import type { ExperimentalFeatures } from '../../../../common';
 import type { ProductFeaturesService } from '../../../lib/product_features_service/product_features_service';
+import { isRuleMigrationChatCreateEnabled } from './common/chat_create';
 import { getRuleMigrationTool } from './rules/get_rule_migration_tool';
-import { createSentinelRuleMigrationTool } from './rules/create_sentinel_rule_migration_tool';
+import { createRuleMigrationTool } from './rules/create_rule_migration_tool';
+import { addRuleMigrationResourcesTool } from './rules/add_rule_migration_resources_tool';
 import { startRuleMigrationTool } from './rules/start_rule_migration_tool';
 import { getAllRuleMigrationStatsTool } from './rules/get_all_rule_migration_stats_tool';
 import { getMigrationRulesTool } from './rules/get_migration_rules_tool';
@@ -33,16 +35,14 @@ export const registerSiemMigrationTools = (
   experimentalFeatures: ExperimentalFeatures
 ) => {
   agentBuilder.tools.register(getRuleMigrationTool(core, logger, productFeaturesService));
-  // Sentinel create-from-chat additionally requires the Sentinel import feature and the
-  // agent-builder flag (the latter is already guaranteed by the caller, kept explicit so this
-  // stays correct if the call site changes), and ships in lockstep with the
+  // Chat create-from-upload and resource upload additionally require both vendor import
+  // features, so the routes they replay are always registered (the agent-builder flag is
+  // already guaranteed by the caller), and ship in lockstep with the
   // automatic-migration-rules-create-migration skill.
-  if (
-    experimentalFeatures.siemRuleMigrationsAgentBuilderEnabled &&
-    experimentalFeatures.sentinelRulesMigration
-  ) {
+  if (isRuleMigrationChatCreateEnabled(experimentalFeatures)) {
+    agentBuilder.tools.register(createRuleMigrationTool(core, logger, productFeaturesService));
     agentBuilder.tools.register(
-      createSentinelRuleMigrationTool(core, logger, productFeaturesService)
+      addRuleMigrationResourcesTool(core, logger, productFeaturesService)
     );
   }
   agentBuilder.tools.register(startRuleMigrationTool(core, logger, productFeaturesService));

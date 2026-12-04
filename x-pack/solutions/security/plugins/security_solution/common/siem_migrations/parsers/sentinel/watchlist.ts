@@ -9,8 +9,8 @@ import { i18n } from '@kbn/i18n';
 import {
   SentinelWatchlistResource,
   SentinelWatchlistTemplate,
-} from '../../../../../../../common/siem_migrations/model/vendor/common/sentinel.gen';
-import type { SiemMigrationResourceData } from '../../../../../../../common/siem_migrations/model/common.gen';
+} from '../../model/vendor/common/sentinel.gen';
+import type { SiemMigrationResourceData } from '../../model/common.gen';
 
 export interface ConvertSentinelWatchlistToResourceParams {
   fileContent: string;

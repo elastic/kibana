@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { SiemMigrationResourceData } from '../../../../../../../common/siem_migrations/model/common.gen';
+import type { SiemMigrationResourceData } from '../../model/common.gen';
 
 interface QradarReferenceSetExportEntry {
   value?: string | number | boolean;

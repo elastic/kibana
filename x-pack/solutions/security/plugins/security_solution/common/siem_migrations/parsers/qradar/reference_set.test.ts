@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { convertQradarReferenceSetToLookup } from './qradar_reference_set';
+import { convertQradarReferenceSetToLookup } from './reference_set';
 
 describe('convertQradarReferenceSetToLookup', () => {
   const fallbackName = 'fallback-set';

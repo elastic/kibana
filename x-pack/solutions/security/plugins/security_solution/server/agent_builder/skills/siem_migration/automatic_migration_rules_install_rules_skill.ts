@@ -27,7 +27,7 @@ import {
 import { RULE_MIGRATION_SKILLS } from './rules/skill_catalog';
 
 export const createAutomaticMigrationRulesInstallRulesSkill = ({
-  sentinelChatCreate,
+  chatCreate,
 }: RuleMigrationContentOptions) =>
   defineSkillType({
     id: RULE_MIGRATION_SKILLS.INSTALL.id,
@@ -44,7 +44,7 @@ export const createAutomaticMigrationRulesInstallRulesSkill = ({
 
 ${AUTOMATIC_MIGRATION_GENERAL_GUIDELINES}
 
-${getAutomaticRuleMigrationCapabilitiesBlock({ sentinelChatCreate })}
+${getAutomaticRuleMigrationCapabilitiesBlock({ chatCreate })}
 
 ${NAME_NEVER_ID_BLOCK}
 
@@ -118,7 +118,7 @@ Then ask, as a multiple-choice question, whether the user wants to:
   Security > Detection Rules: All when missing.
 - Explain API errors plainly and do not claim installation succeeded.
 
-${getAutomaticMigrationNavigationBlock({ sentinelChatCreate })}
+${getAutomaticMigrationNavigationBlock({ chatCreate })}
 
 Rule item ids are internal. They are not migration ids or installed Elastic rule ids, and must
 never be requested from or displayed to the user.

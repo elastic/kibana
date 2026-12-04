@@ -9,20 +9,28 @@ import { ToolResultType } from '@kbn/agent-builder-common';
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 import type { SelfClientResponse } from '../../../../common/self_client/self_client';
 
+/**
+ * Extracts a human-readable message from a failed self-client response: the route's own
+ * `body.message` when present, otherwise the fallback (when given) with the HTTP status
+ * and the transport message.
+ */
+export const routeErrorMessage = (
+  response: SelfClientResponse & { ok: false },
+  fallbackMessage?: string
+): string => {
+  if (response.body && typeof response.body === 'object' && 'message' in response.body) {
+    return String(response.body.message);
+  }
+  return fallbackMessage !== undefined
+    ? `${fallbackMessage} (HTTP ${response.status}): ${response.message}`
+    : `HTTP ${response.status}: ${response.message}`;
+};
+
 /** Builds a tool error result from a failed self-client response, extracting its message body. */
 export const createToolErrorResult = (
   response: SelfClientResponse & { ok: false },
   fallbackMessage: string
-) => {
-  const bodyMessage =
-    response.body && typeof response.body === 'object' && 'message' in response.body
-      ? String((response.body as { message: unknown }).message)
-      : undefined;
-  const message =
-    bodyMessage ?? `${fallbackMessage} (HTTP ${response.status}): ${response.message}`;
-
-  return createToolError(message);
-};
+) => createToolError(routeErrorMessage(response, fallbackMessage));
 
 /** Builds a tool error result from a plain message. */
 export const createToolError = (message: string) => ({

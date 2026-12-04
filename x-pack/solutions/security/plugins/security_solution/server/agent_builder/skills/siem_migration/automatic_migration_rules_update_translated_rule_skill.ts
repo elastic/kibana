@@ -17,6 +17,7 @@ import {
 import {
   getAutomaticRuleMigrationCapabilitiesBlock,
   getAutomaticMigrationNavigationBlock,
+  CHAT_RESOURCE_UPLOAD_HANDOFF,
   NAME_NEVER_ID_BLOCK,
   MIGRATION_NAME_DISAMBIGUATION_BLOCK,
   AUTOMATIC_MIGRATION_GENERAL_GUIDELINES,
@@ -28,7 +29,7 @@ import { RULE_MIGRATION_SKILLS } from './rules/skill_catalog';
 const CANDIDATE_PAGE_SIZE = 5;
 
 export const createAutomaticMigrationRulesUpdateTranslatedRuleSkill = ({
-  sentinelChatCreate,
+  chatCreate,
 }: RuleMigrationContentOptions) =>
   defineSkillType({
     id: RULE_MIGRATION_SKILLS.UPDATE_TRANSLATED_RULE.id,
@@ -72,7 +73,7 @@ instead with the \`${RULE_MIGRATION_SKILLS.START.id}\` skill.
 
 ${AUTOMATIC_MIGRATION_GENERAL_GUIDELINES}
 
-${getAutomaticRuleMigrationCapabilitiesBlock({ sentinelChatCreate })}
+${getAutomaticRuleMigrationCapabilitiesBlock({ chatCreate })}
 
 ${NAME_NEVER_ID_BLOCK}
 
@@ -184,7 +185,9 @@ and field details, and rewriting both the query and the integration match in one
 1. if the current query has macro or lookup placeholders
     (\`[macro:…]\`, \`[lookup:…]\`), ask the user whether to proceed without them.
     - If yes: remove the missing resource references from the proposed query.
-    - If no: inform the user they can upload the missing resources and reprocess this rule again.
+    - If no: inform the user they can upload the missing resources and reprocess this rule again.${
+      chatCreate ? CHAT_RESOURCE_UPLOAD_HANDOFF : ''
+    }
 2. If user says that some of the field names are incorrect, your job is to find right field names for
    that particular index and fix the query.
    In case you are not able to find the correct field names, ask user which field names are incorrect
@@ -331,7 +334,7 @@ and \`CommandLine\` → \`process.args\`. Detection logic unchanged.
 - Every call must include a \`comment\` explaining every aspect changed. Never send a placeholder,
   a bare "updated the query", or a restatement of the full query.
 
-${getAutomaticMigrationNavigationBlock({ sentinelChatCreate })}
+${getAutomaticMigrationNavigationBlock({ chatCreate })}
 `,
     getRegistryTools: () => [
       SIEM_MIGRATION_GET_MIGRATION_RULES_TOOL_ID,
