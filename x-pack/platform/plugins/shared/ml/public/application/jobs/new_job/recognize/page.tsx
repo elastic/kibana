@@ -394,7 +394,9 @@ export const Page: FC<PageProps> = ({ moduleId, existingGroupIds }) => {
                           defaultMessage="You don't have permission to create some of this module's objects ({objectTypes}). The jobs will be created, but none of the module's dashboards, visualizations or saved Discover sessions will be saved."
                           values={{
                             objectTypes: unwritableKibanaObjectTypes
-                              .map((objectType) => getKibanaObjectLabels()[objectType] ?? objectType)
+                              .map(
+                                (objectType) => getKibanaObjectLabels()[objectType] ?? objectType
+                              )
                               .join(', '),
                           }}
                         />

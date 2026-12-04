@@ -32,7 +32,7 @@ const createCapabilities = (
     dashboard_v2: { createNew: overrides.dashboard_v2 ?? false },
     discover_v2: { save: overrides.discover_v2 ?? false },
     visualize_v2: { save: overrides.visualize_v2 ?? false },
-  } as Capabilities);
+  }) as Capabilities;
 
 describe('getUnwritableKibanaObjectTypes', () => {
   it('returns no types when the user can write all of them', () => {

@@ -131,8 +131,7 @@ export class MlServerPlugin implements Plugin<
     this.home = plugins.home;
     this.cases = plugins.cases;
     this.serverless.cpsEnabled = plugins.cps?.getCpsEnabled() ?? false;
-    const { admin, reservedAdmin, manageKibanaSavedObjects, user, apmUser } =
-      getPluginPrivileges();
+    const { admin, reservedAdmin, manageKibanaSavedObjects, user, apmUser } = getPluginPrivileges();
 
     plugins.features.registerKibanaFeature({
       id: PLUGIN_ID,
