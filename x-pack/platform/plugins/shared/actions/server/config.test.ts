@@ -960,15 +960,15 @@ describe('config validation', () => {
       );
     });
 
-    test('rejects a response timeout above 24d', () => {
-      expect(() => configSchema.validate({ catalog: { responseTimeout: '25d' } })).toThrow(
-        /\[catalog\.responseTimeout\]: Value must be equal to or less than \[P24D\]/
+    test('rejects a response timeout above 5m', () => {
+      expect(() => configSchema.validate({ catalog: { responseTimeout: '6m' } })).toThrow(
+        /\[catalog\.responseTimeout\]: Value must be equal to or less than \[PT5M\]/
       );
     });
 
     test.each([
       ['1s', 1000],
-      ['24d', 24 * 24 * 3600 * 1000],
+      ['5m', 5 * 60 * 1000],
     ])('accepts a response timeout of %s', (responseTimeout, expectedMs) => {
       const { catalog } = configSchema.validate({ catalog: { responseTimeout } });
       expect(catalog.responseTimeout.asMilliseconds()).toBe(expectedMs);
