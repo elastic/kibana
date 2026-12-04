@@ -48,6 +48,7 @@ import {
   setStubKibanaServices,
 } from '@kbn/embeddable-plugin/public/mocks';
 import { renderWithI18n } from '@kbn/test-jest-helpers';
+import { SavedObjectNotFound } from '@kbn/kibana-utils-plugin/common';
 import { initializeDrilldownsManager } from '@kbn/embeddable-plugin/public/drilldowns/drilldowns_manager';
 
 jest.mock('./utils/serialization_utils', () => ({
@@ -457,6 +458,39 @@ describe('saved search embeddable', () => {
       await waitFor(() => {
         expect(queryByTestId('discoverEmbeddableMissingDataViewCallout')).toBeVisible();
         expect(queryByTestId('discoverDocTable')).not.toBeInTheDocument();
+      });
+    });
+
+    it('should publish the missing data view as the blocking error when the saved data view is gone', async () => {
+      discoverServiceMock.data.search.searchSource.create = jest
+        .fn()
+        .mockRejectedValueOnce(
+          new SavedObjectNotFound({
+            type: 'index-pattern',
+            typeDisplayName: 'data view',
+            id: 'gone',
+          })
+        )
+        .mockImplementation(async () => createSearchSourceMock({}));
+      runtimeState = {
+        time_range: { from: 'now-15m', to: 'now' },
+        serializedSearchSource: { index: 'gone' },
+      } as SearchEmbeddableRuntimeState;
+
+      const { api } = await factory.buildEmbeddable({
+        initializeDrilldownsManager: mockInitializeDrilldownsManager,
+        initialState: { savedObjectId: 'id' },
+        finalizeApi: finalizeApiMock,
+        uuid,
+        parentApi: mockedDashboardApi,
+      });
+      await waitOneTick();
+
+      const blockingError = api.blockingError$.getValue();
+      expect(blockingError).toBeInstanceOf(SavedObjectNotFound);
+      expect(blockingError).toMatchObject({
+        savedObjectType: 'index-pattern',
+        savedObjectId: 'gone',
       });
     });
 

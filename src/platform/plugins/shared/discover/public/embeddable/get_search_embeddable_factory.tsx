@@ -162,7 +162,10 @@ export const getSearchEmbeddableFactory = ({
         searchError$,
         inlineEditingApi.isInlineEditing$,
       ]).subscribe(([searchError, isInlineEditing]) => {
-        blockingError$.next(isInlineEditing ? undefined : searchError);
+        // The typed missing data view error lets the panel show its standard message
+        blockingError$.next(
+          isInlineEditing ? undefined : (searchError ?? searchEmbeddable.missingDataViewError)
+        );
       });
 
       const stateApi = initializeStateApi<SearchEmbeddablePanelApiState>({
