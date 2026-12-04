@@ -716,9 +716,11 @@ A Task Manager task (`digital_experience:sessions-summaries`, every minute) summ
 sessions from `traces-*.otel-*,logs-*.otel-*` into `digital-experience-sessions-browser-<version>` with
 ES|QL, one document per `service.name` + `session.id`: start/end time and duration, page views with
 entry/exit page and journey, page loads, clicks, JS errors, frustration signals, HTTP requests and
-failed requests, p75 Core Web Vitals with their samples by rating, the p75 load time (`load_time`,
-from the page loads' `browser.navigation_timing.load_event_end`, with how many page loads had one,
-as the Overview leaves out those without), and app version (`service.version`), environment, user,
+failed requests with the total duration of the requests that report one
+(`http_request_duration`), p75 Core Web Vitals with their samples by rating, the p75 load time
+(`load_time`, from the page loads' `browser.navigation_timing.load_event_end`, with how many page
+loads had one, as the Overview leaves out those without), the load times and each vital's samples as
+`histogram` fields (`load_time.histogram`, `web_vital_histograms`), and app version (`service.version`), environment, user,
 browser, OS, device (else "Mobile" or "Desktop" from `browser.mobile`, as the Overview's device
 filter) and geo attributes.Like the applications list, it only reads browser SDK data (`telemetry.sdk.language: webjs`), and it
 skips events with an empty `service.name` or `session.id`.
@@ -847,9 +849,106 @@ keep Elasticsearch from applying it to the index.
 The field was mapped without a `SESSIONS_VERSION` bump, so a summary has it once its session gets
 new events. Until then the API exposes it as `hasReplay: null`, which is not the same as `false`.
 
-`load_time` was added without a bump too, as nothing reads it yet. An index built before it keeps
-it in `_source` only (`dynamic: false`), and the summaries it already holds lack it until their
-session gets new events, so the first reader of `load_time` needs a `SESSIONS_VERSION` bump.
+`load_time`, `http_request_duration`, `load_time.histogram`, `web_vital_histograms` and
+`session.sampling_rate` were added without a bump too, as sessions have not shipped: the Overview
+KPIs, their first reader, expect every summary to have them. A summaries index built before them
+has to be deleted, and the task rebuilds it with them.
+
+The Overview reads the summaries only for a time range they cover (`summaries_cover.ts`, with the
+task's checkpoint and lag threshold from `getSummariesReach`):
+
+- The range must be at least 6 hours long (`MIN_SUMMARIES_RANGE_MS`), past or up to now. Shorter
+  ones almost always fail the bound below, and their events are cheap to read.
+- It must start within the 30 days the summaries are kept. The KPIs compare it with the period
+  before (`summariesCover`), which must start within them too, so the last 15 days is the longest
+  range they answer; the panels below have no previous period (`summariesCoverPeriod`), so up to
+  the last 30 days.
+- A range they don't reach the end of, such as one up to now, reads them only when 1% of it is at
+  least the lag threshold (`sessionsLagThresholdSeconds`, five minutes with the default schedule),
+  and only while they reach within that 1% of its end, so that refreshing it doesn't switch it
+  between the two sources. With the default schedule that is 8 hours 20 minutes; a slower schedule
+  needs a longer range.
+- Each summaries search then bounds its own error (`withinEdgeShare`). A session counts with all
+  its events, also those outside the range, and only the sessions crossing its edges (started
+  before it, or ending after it) have any: what they hold is the most the summaries can count
+  beyond the events. Every count of 50 or more (the sessions, page loads, JS errors, requests, load
+  time and vital samples, in total and in each breakdown row) must have at most 2% of it there
+  (`MAX_EDGE_SHARE`), or the request reads the events. A count stays within 2% of the events', and
+  a percentile is one of the events' within two points (p73 to p77 for the p75). How long the
+  sessions last decides which ranges pass, so the gate holds for any application without a range
+  length tuned on test data.
+
+Summaries being rebuilt for another version, a page filter or a KQL query read the events too. The
+scorecard always reads the events: its baseline reaches back further than the summaries are kept,
+and its periods compare only on the same source.
+
+Read from the summaries by those rules, of the sessions that overlap the range, each with one ES|QL
+query whose `filter` is the scope of the summaries (`summariesScopeQuery`):
+
+- The KPI row (`sessions_kpis.ts`): each summary counts as the `1 / session.sampling_rate` sessions
+  it stands for, summed in the query.
+- The Core Web Vitals panel: the p75 of each vital merges the sessions' `web_vital_histograms`, and
+  the ratings add up their `web_vital_samples`. The logs search then leaves the vitals out
+  (`withWebVitals`).
+- The breakdowns and their segments (`sessions_breakdowns.ts`): the page loads, LCP and INP p75 and
+  JS errors of each browser, system, device and country, a `FORK` branch each and one for the
+  totals. Every country is read and bounded, as the map shades each one, and the list shows the
+  first 50. The usage search then leaves them out (`withBreakdowns`), and the usage response
+  carries the application's scope without the range (`summariesQuery`).
+- The country map, which takes that scope as the filter of its ES|QL Lens query
+  (`audienceMapSummariesQuery`) and the sessions that overlap Lens's own time range (`?_tstart`,
+  `?_tend`), so the map follows the time of wherever it is opened, such as Discover or a case. The
+  map waits for the usage to know which source to draw.
+
+ES|QL takes a percentile of a `histogram` field only cast to `tdigest` or `exponential_histogram`
+(`PERCENTILE(field::tdigest, 75)`, Elasticsearch 9.4); without the cast, the p75 of the sessions'
+own p75s was 3% to 6% off at the median and up to 88% for a country. Against the `percentiles`
+aggregation the queries replaced, on synthtrace data: every count and sum was the same, the KPI and
+vital p75s within 1%, and the p75 of a breakdown row or a country within 0.5% at the median but up
+to 7% to 23% for a small one, which the aggregation had closer to the events. The ES|QL queries took
+3 to 4 times as long, 5 to 60 ms against 1 to 26 ms on a local node.
+
+How far the summaries are from the events depends on how long the sessions last, which is why the
+gate measures it instead of trusting a range length. On 48 hours of synthtrace data, two apps,
+every row with 50 or more of a count compared:
+
+| Sessions in the data | Worst row, 24 hours | Worst row, 46 hours |
+| --- | --- | --- |
+| up to 30 minutes | 3% to 4% | 4% to 7% |
+| up to 45 minutes | 4% to 5% | 5% to 7% |
+| also 30 minutes to 2 hours | 14% to 74% | 5% to 12% |
+| also most of a day | 74% to 142% | 10% |
+
+Over the top few rows alone, sessions up to about 40 minutes were within 2% from 24 hours. The bound
+kept every range above 2% on the events, and passed only where the share of the crossing sessions
+was at most 2% (the KPI row of one app over 24 hours). The country map's p75 from the histograms was
+within 0.5% of the events at the median. The bound added no measurable time: the breakdowns search
+took 9 to 39 ms with and without it, the KPI search 2 to 7 ms.
+
+The sessions trend stays on the events. It counts a session in each bucket it has an event in, and
+the summaries know only when a session starts and ends: counting the sessions that overlap each
+bucket matched the events exactly with buckets of 30 minutes or more, but was 4% to 70% higher at
+the median with shorter ones, where a session's idle gaps cover whole buckets. Lens can't count
+overlaps either, as neither ES|QL nor a data view can spread a session over the buckets it spans.
+The page loads, load time and vitals trends, the top pages, clicks and frustration, and the JS
+errors need single events.
+
+**Sampling.** A summary keeps the share of sessions EDOT Browser records (`session.sampling_rate`,
+1 when the SDK reports none), the lowest rate of the session's events: the replay records carry no
+rate and read as 1. The Overview KPIs split the summaries' counts by rate and scale them up with
+`extrapolatedCount`, as the events' counts are, so that both sources count every session a sampled
+one stands for. Percentiles, sample counts and the latency stay those of the recorded sessions.
+
+**Histograms.** A percentile across sessions can't come from each session's own p75: on the
+synthtrace data the p75 of p75s was 3% to 5% higher than the p75 of the samples for LCP, INP, FCP
+and TTFB, and 9% to 14% for CLS. Each summary keeps its latest 50 load times and samples of each
+vital (`SESSIONS_HISTOGRAM_MAX_SAMPLES`), which Kibana stores as an Elasticsearch `histogram` of 2%
+buckets, to 4 significant digits; a session with more has its counts scaled up to all its samples.
+A `percentiles` aggregation merges them: the load time at p50, p75 and p95 and the p75 of every vital
+were within 0.3% of the events on the same data. ES|QL `TOP` reserves memory for its whole limit per
+session, so the limit is low: on a batch of 5,000 sessions the summary query's request breaker peak
+went from about 28 MB to about 55 MB with 50, at the same speed, where 1,000 took 2,500 sessions to
+about 195 MB.
 
 ### Summary query
 
@@ -868,12 +967,15 @@ FROM traces-*.otel-*, logs-*.otel-*
             BY service, session, page_url = attributes.url.full)
        (WHERE (event_name == "browser.web_vital" OR name == "browser.web_vital") AND <has a value>
         | EVAL lcp = CASE(vital == "lcp", vital_value, null), ...
-        | STATS lcp_p75 = PERCENTILE(lcp, 75), lcp_samples = COUNT(lcp), ...
+        | STATS lcp_p75 = PERCENTILE(lcp, 75), lcp_samples = COUNT(lcp),
+                lcp_values = TOP(@timestamp, 50, "desc", lcp) WHERE lcp IS NOT NULL, ...
             BY service, session)
        (WHERE event_name == "browser.navigation_timing" AND <has a load event>
-        | STATS load_time_p75 = PERCENTILE(load_time, 75), load_time_samples = COUNT(load_time)
+        | STATS load_time_p75 = PERCENTILE(load_time, 75), load_time_samples = COUNT(load_time),
+                load_time_values = TOP(@timestamp, 50, "desc", load_time) WHERE load_time IS NOT NULL
             BY service, session)
 | STATS <every session, vital and load time column> = MAX(<column>),
+        <each *_values column> = TOP(<column>, 50, "asc"),
         pages = TOP(first_view, 30, "asc", page_url) WHERE page_url IS NOT NULL,
         exit = LAST(page_url, last_view) WHERE page_url IS NOT NULL
   BY service, session
