@@ -17,6 +17,7 @@ import {
   EuiFlexGroup,
   EuiFlexItem,
   EuiFormRow,
+  EuiIconTip,
   EuiScreenReaderOnly,
   EuiSpacer,
   EuiSwitch,
@@ -50,6 +51,7 @@ interface ExcludedValuesFieldProps {
   path: string;
   typeKey: string;
   excludedValues: readonly string[];
+  enabled: boolean;
   disabled: boolean;
   onChange: (path: string, excludedValues: string[]) => void;
 }
@@ -58,6 +60,7 @@ const ExcludedValuesField: React.FC<ExcludedValuesFieldProps> = ({
   path,
   typeKey,
   excludedValues,
+  enabled,
   disabled,
   onChange,
 }) => {
@@ -91,7 +94,7 @@ const ExcludedValuesField: React.FC<ExcludedValuesFieldProps> = ({
         placeholder={i18n.EXCLUDED_VALUES_PLACEHOLDER}
         compressed
         fullWidth
-        isDisabled={disabled}
+        isDisabled={disabled || !enabled}
         isInvalid={error !== undefined}
         noSuggestions
         isCaseSensitive
@@ -218,12 +221,25 @@ const ObservableTypePathsTableComponent: React.FC<ObservableTypePathsTableProps>
         ),
       },
       {
-        name: i18n.EXCLUDED_VALUES_COLUMN,
-        render: ({ path, excludedValues = [] }: ObservableTypePath) => (
+        name: (
+          <EuiFlexGroup gutterSize="xs" alignItems="center" responsive={false}>
+            <EuiFlexItem grow={false}>{i18n.EXCLUDED_VALUES_COLUMN}</EuiFlexItem>
+            <EuiFlexItem grow={false}>
+              <EuiIconTip
+                type="question"
+                size="s"
+                content={i18n.EXCLUDED_VALUES_HINT}
+                aria-label={i18n.EXCLUDED_VALUES_HINT}
+              />
+            </EuiFlexItem>
+          </EuiFlexGroup>
+        ),
+        render: ({ path, enabled, excludedValues = [] }: ObservableTypePath) => (
           <ExcludedValuesField
             path={path}
             typeKey={typeKey}
             excludedValues={excludedValues}
+            enabled={enabled}
             disabled={disabled}
             onChange={updateExcludedValues}
           />
