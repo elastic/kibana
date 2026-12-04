@@ -25,10 +25,6 @@ export interface ResolvedUnitProfile extends UnitProfile {
   known: boolean;
 }
 
-/**
- * The profile of each unit a strategy reports. The floors are not here: they are in
- * `BASELINE_SETTINGS.min_delta`, so evals can override them.
- */
 /** Latency skews right, so its band is on a log scale; a minute without a reading is unknown, not zero. */
 const latencyProfile = (toMs: number): UnitProfile => ({
   scale: 'log',
@@ -37,6 +33,10 @@ const latencyProfile = (toMs: number): UnitProfile => ({
   to_ms: toMs,
 });
 
+/**
+ * The profile of each unit a strategy reports. The floors are not here: they are in
+ * `BASELINE_SETTINGS.min_delta`, so evals can override them.
+ */
 const UNIT_PROFILES: Readonly<Record<string, UnitProfile>> = {
   /** Milliseconds, as the latency check reports. */
   ms: latencyProfile(1),

@@ -251,8 +251,16 @@ describe('compareWithNormal', () => {
         unit_known: true,
       });
       expect(result.threshold).toBeCloseTo(Math.expm1(logCenter + 3 * MAD_SCALE * logMad));
-      // a linear band would flag the same value
-      expect(1_000).toBeGreaterThan(250 + 3 * MAD_SCALE * 150);
+
+      // the same readings on a linear unit flag the value, so the log scale is what keeps it normal
+      const linear = compare({
+        signal: signalAt(50, 1_000, { unit: 'widgets' }),
+        history: series(
+          Array.from({ length: 40 }, (_, i) => (i % 2 === 0 ? 100 : 400)),
+          'widgets'
+        ),
+      });
+      expect(linear.comparison).toBe('above_normal');
     });
 
     it('counts a negative value as 0 on the log scale instead of giving a NaN threshold', () => {

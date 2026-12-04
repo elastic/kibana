@@ -8,8 +8,9 @@
 import { schema } from '@kbn/config-schema';
 import { inject, injectable } from 'inversify';
 import { v4 as uuidv4 } from 'uuid';
-import type { CoreStart, IKibanaResponse, KibanaRequest } from '@kbn/core/server';
+import type { CoreStart, IKibanaResponse, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
+import { Logger as CoreLogger } from '@kbn/core-di';
 import { CoreStart as CoreStartToken, Request } from '@kbn/core-di-server';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import {
@@ -79,7 +80,8 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
     @inject(DetectionAccountService) private readonly account: DetectionAccountService,
     @inject(AccountScope) private readonly accountScope: AccountScope,
     @inject(CoreStartToken('elasticsearch'))
-    private readonly elasticsearch: CoreStart['elasticsearch']
+    private readonly elasticsearch: CoreStart['elasticsearch'],
+    @inject(CoreLogger) private readonly logger: Logger
   ) {
     super(ctx, request);
   }
@@ -109,6 +111,7 @@ export class JudgeCaseReplayRoute extends BaseEngineRoute<JudgeCaseReplayBody | 
               signals,
               store: scope.get(DetectionSignalStore),
               spaceId,
+              logger: this.logger,
               abortSignal,
             });
 
