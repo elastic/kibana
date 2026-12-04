@@ -17,6 +17,45 @@ export const AI_AGENT_SESSIONS_RUN_URL = '/internal/security_solution/ai_agent_s
 /** The session list for a time window and a filter. Everything on the page reads sessions through this route. */
 export const AI_AGENT_SESSIONS_LIST_URL = '/internal/security_solution/ai_agent_sessions/list';
 
+/** One session by its ID, read from the sources with no list built. */
+export const AI_AGENT_SESSION_GET_URL = '/internal/security_solution/ai_agent_sessions/get';
+/** The sessions of one person's accounts or one machine, read from the sources with no list built. */
+export const AI_AGENT_SESSIONS_FOR_ENTITY_URL =
+  '/internal/security_solution/ai_agent_sessions/for_entity';
+
+/**
+ * What a scoped read says about how much it read. `partial` is true when a source hit a row cap or a
+ * shard failed, so the result may be incomplete.
+ */
+export interface ScopedSessionsRead {
+  readonly partial: boolean;
+  /** Milliseconds the server took. */
+  readonly took: number;
+}
+
+export interface AiAgentSessionGetResponse extends ScopedSessionsRead {
+  /** Absent when no session with this ID was found in the records read. */
+  readonly summary?: AiAgentSessionSummary;
+}
+
+/** The part of a session summary an AI tools section reads. */
+export type AiToolsSessionSummary = Pick<AiAgentSessionSummary, 'user'> & {
+  readonly event: Pick<AiAgentSessionSummary['event'], 'start'>;
+  readonly gen_ai: { readonly agent: Pick<AiAgentSessionSummary['gen_ai']['agent'], 'name'> };
+  readonly process?: Pick<
+    NonNullable<AiAgentSessionSummary['process']>,
+    'entity_id' | 'entry_leader' | 'interactive'
+  >;
+  readonly ai_agent_session: Pick<
+    AiAgentSessionSummary['ai_agent_session'],
+    'id' | 'kind' | 'requester_email'
+  >;
+};
+
+export interface AiAgentSessionsForEntityResponse extends ScopedSessionsRead {
+  readonly sessions: readonly AiToolsSessionSummary[];
+}
+
 /**
  * Where the list comes from. `direct` reads the sources and works the sessions out on each request and
  * stores nothing. `stored` reads the summaries the job wrote.

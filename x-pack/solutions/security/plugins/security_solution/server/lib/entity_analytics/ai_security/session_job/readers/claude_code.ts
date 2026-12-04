@@ -137,19 +137,20 @@ export const claudeCodeReader: SourceReader<ClaudeCodeEvent[]> = {
         const start = firstString(row.start);
         const end = firstString(row.end);
         const emails = toStringArray(row.emails);
-        if (!nativeId || !start || !end) continue;
-        if (emails.length > 1) {
-          ambiguous.push(nativeId);
-          continue;
+        if (nativeId && start && end) {
+          if (emails.length > 1) {
+            ambiguous.push(nativeId);
+          } else {
+            facts.push({
+              source: 'claude_code',
+              kind: 'conversation',
+              toolName: 'claude_code',
+              nativeId,
+              endpointLink: { agentName: 'claude_code' },
+              facts: { start, end, ...(emails[0] && { requesterEmail: emails[0] }) },
+            });
+          }
         }
-        facts.push({
-          source: 'claude_code',
-          kind: 'conversation',
-          toolName: 'claude_code',
-          nativeId,
-          endpointLink: { agentName: 'claude_code' },
-          facts: { start, end, ...(emails[0] && { requesterEmail: emails[0] }) },
-        });
       }
       // The full reader arbitrates conflicting emails in source timestamp order.
       const raw = await claudeCodeReader.readGroups(context, ambiguous);

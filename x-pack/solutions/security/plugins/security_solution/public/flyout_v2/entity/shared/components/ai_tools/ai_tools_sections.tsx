@@ -64,6 +64,7 @@ export const UserAiToolsSection = ({
   return (
     <AiToolsSection
       sessions={sessions.data ?? []}
+      partial={sessions.partial}
       riskInputIds={storeOn ? riskOfPerson.data ?? risk.data : undefined}
       entityIds={[
         (entityRecord as { entity?: { id?: string } } | undefined)?.entity?.id ?? '',
@@ -89,6 +90,7 @@ export const HostAiToolsSection = ({
   return (
     <AiToolsSection
       sessions={sessions.data ?? []}
+      partial={sessions.partial}
       entityIds={hostId ? [`host:${hostId}`] : undefined}
       note={HOST_NOTE}
     />

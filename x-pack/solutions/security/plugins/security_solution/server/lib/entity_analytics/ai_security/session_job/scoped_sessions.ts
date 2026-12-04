@@ -413,23 +413,24 @@ export const readSessionInventory = async (
       hostId: summary.host?.id,
       userName: summary.user?.name,
     });
-    if (!group) continue;
-    const known = groups.get(group.key);
-    const seen = summary.event.end ?? summary.event.start;
-    groups.set(group.key, {
-      ...group,
-      toolName,
-      agentId,
-      accountEmail: requesterEmail?.toLowerCase(),
-      ...(group.kind === 'install' && {
-        hostId: summary.host?.id,
-        hostName: summary.host?.name,
-        userName: summary.user?.name,
-      }),
-      lastSeen: known && known.lastSeen > seen ? known.lastSeen : seen,
-      sources: [...new Set([...(known?.sources ?? []), ...sources])],
-      counts: { ...known?.counts, [kind]: (known?.counts[kind] ?? 0) + 1 },
-    });
+    if (group) {
+      const known = groups.get(group.key);
+      const seen = summary.event.end ?? summary.event.start;
+      groups.set(group.key, {
+        ...group,
+        toolName,
+        agentId,
+        accountEmail: requesterEmail?.toLowerCase(),
+        ...(group.kind === 'install' && {
+          hostId: summary.host?.id,
+          hostName: summary.host?.name,
+          userName: summary.user?.name,
+        }),
+        lastSeen: known && known.lastSeen > seen ? known.lastSeen : seen,
+        sources: [...new Set([...(known?.sources ?? []), ...sources])],
+        counts: { ...known?.counts, [kind]: (known?.counts[kind] ?? 0) + 1 },
+      });
+    }
   }
   return { data: Object.fromEntries(groups), partial: isPartial() };
 };

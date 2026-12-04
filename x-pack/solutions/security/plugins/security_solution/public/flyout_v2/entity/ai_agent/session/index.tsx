@@ -19,7 +19,7 @@ import {
   EuiTitle,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
-import { KbnDangerCallout } from '@kbn/ui-callout';
+import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { PolicyFindingBadge } from '../../../../entity_analytics/components/ai_security/components/agent_status_badges';
 import { useAiAgentSession } from '../../../../entity_analytics/components/ai_security/hooks/use_ai_agent_sessions';
 import type { AgentIdentity } from '../../../../entity_analytics/components/ai_security/types';
@@ -35,13 +35,17 @@ import {
 export const AI_AGENT_SESSION_TEST_IDS = {
   root: 'aiAgentSessionFlyout',
   notFound: 'aiAgentSessionFlyoutNotFound',
+  partial: 'aiAgentSessionFlyoutPartial',
 } as const;
 
 const PROMPT = i18n.translate('xpack.securitySolution.flyout.entity.aiAgentSession.prompt', {
   defaultMessage: 'First prompt:',
 });
 const NOT_FOUND = i18n.translate('xpack.securitySolution.flyout.entity.aiAgentSession.notFound', {
-  defaultMessage: 'This session is not in the last 30 days of session summaries.',
+  defaultMessage: 'Session could not be confirmed from the records read.',
+});
+const PARTIAL = i18n.translate('xpack.securitySolution.flyout.entity.aiAgentSession.partial', {
+  defaultMessage: 'Some source records could not be read. Results and counts may be incomplete.',
 });
 const FULL_TIMELINE = i18n.translate(
   'xpack.securitySolution.flyout.entity.aiAgentSession.fullTimeline',
@@ -74,7 +78,7 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
   actionKey,
   alertId,
 }) {
-  const { data, record, state, notFound } = useAiAgentSession(sessionId);
+  const { data, record, state, notFound, partial } = useAiAgentSession(sessionId);
   // The map and the actions share one selection. A finding opens it on the action it names.
   const [selection, setSelection] = useState<SessionSelection>({ actionKey });
   // The count the action list gives, so the header and the list agree.
@@ -131,6 +135,17 @@ export const AiAgentSession: FC<AiAgentSessionProps> = memo(function AiAgentSess
         </EuiFlexGroup>
       </EuiFlyoutHeader>
       <EuiFlyoutBody>
+        {partial && (
+          <>
+            <KbnWarningCallout
+              announceOnMount
+              size="s"
+              title={PARTIAL}
+              data-test-subj={AI_AGENT_SESSION_TEST_IDS.partial}
+            />
+            <EuiSpacer size="m" />
+          </>
+        )}
         <ActionsExplorer
           agent={identity}
           sessions={data}

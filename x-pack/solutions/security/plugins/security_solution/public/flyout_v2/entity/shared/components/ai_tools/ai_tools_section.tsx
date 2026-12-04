@@ -22,6 +22,7 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
+import { KbnWarningCallout } from '@kbn/ui-callout';
 import { FormattedRelativePreferenceDate } from '../../../../../common/components/formatted_date';
 import { useFlyoutApi } from '../../../../use_flyout_api';
 import {
@@ -90,6 +91,9 @@ const FINDINGS_TITLE = i18n.translate('xpack.securitySolution.flyout.entity.aiTo
 const NOT_IN_RISK = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.notInRisk', {
   defaultMessage: 'Not in the score’s returned inputs',
 });
+const PARTIAL = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.partial', {
+  defaultMessage: 'Some source records could not be read. Results and counts may be incomplete.',
+});
 const OPEN_LAUNCH = i18n.translate('xpack.securitySolution.flyout.entity.aiTools.openLaunch', {
   defaultMessage: 'Open launch',
 });
@@ -116,6 +120,8 @@ export interface AiToolsSectionProps {
   readonly riskInputIds?: ReadonlySet<string>;
   /** The entities whose latest risk score says whether a policy finding counted, by entity ID. */
   readonly entityIds?: readonly string[];
+  /** A scoped read hit a row cap, so the sessions and their counts may be incomplete. */
+  readonly partial?: boolean;
   /** A line under the title: how the sessions were found. */
   readonly note?: string;
   readonly 'data-test-subj'?: string;
@@ -130,6 +136,7 @@ export const AiToolsSection = ({
   sessions,
   riskInputIds,
   entityIds,
+  partial,
   note,
   'data-test-subj': dataTestSubj = AI_TOOLS_SECTION_TEST_ID,
 }: AiToolsSectionProps) => {
@@ -183,7 +190,8 @@ export const AiToolsSection = ({
     ({ account, stillMatches }) => stillMatches && !!account && emails.has(account.toLowerCase())
   );
 
-  if (sessions.length === 0) return null;
+  // A read that hit a cap says so even when it kept nothing.
+  if (sessions.length === 0 && !partial) return null;
 
   /** One panel per tool and account. A flyout is narrow, so each fact is a line and not a column. */
   const renderRow = (row: ToolRow) => {
@@ -252,6 +260,17 @@ export const AiToolsSection = ({
         }
       >
         <EuiSpacer size="s" />
+        {partial && (
+          <>
+            <KbnWarningCallout
+              announceOnMount
+              size="s"
+              title={PARTIAL}
+              data-test-subj="aiToolsSectionPartial"
+            />
+            <EuiSpacer size="xs" />
+          </>
+        )}
         {note && (
           <>
             <EuiText size="xs" color="subdued" data-test-subj="aiToolsSectionNote">

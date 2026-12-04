@@ -220,11 +220,10 @@ export const readDescendantLinks = async (
   for (const row of rows) {
     const machine = getHost(row);
     const event = toProcessEvent(row);
-    if (!machine || !event) continue;
-    const key = hostKey(machine);
-    const events = byHost.get(key) ?? [];
-    events.push(event);
-    byHost.set(key, events);
+    if (machine && event) {
+      const key = hostKey(machine);
+      byHost.set(key, [...(byHost.get(key) ?? []), event]);
+    }
   }
   return new Map(installs.map((install) => [install.entityId, byHost.get(hostKey(install)) ?? []]));
 };

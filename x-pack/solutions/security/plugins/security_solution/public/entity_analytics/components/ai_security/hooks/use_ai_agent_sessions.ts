@@ -36,33 +36,40 @@ import { getSessionsState } from '../sessions/sessions_state';
 import type { AgentIdentity } from '../types';
 import { isClaudeCode, isDefined } from '../utils';
 import { fetchOrderedArgs, optionalRecords, recordsIfIndexExists } from './esql';
-import { useSessionRecords } from './use_session_summaries';
+import { useSessionById } from './use_scoped_sessions';
 
 const NO_ALERTS: never[] = [];
 
 /**
- * One session by its summary ID, whether or not it has an agent or an account. It is built the same
- * way as an agent's sessions, so the same row and the same timeline show it. `notFound` is true when
- * the summaries were read and none has this ID.
+ * One session by its ID, read from the sources with no list built, whether or not it has an agent or an
+ * account. It is built the same way as an agent's sessions, so the same row and the same timeline show it.
+ * `notFound` is true when the records were read and none gives this ID. `partial` is true when a source hit a
+ * row cap, so the session or its counts may be incomplete.
  */
 export const useAiAgentSession = (sessionId: string) => {
-  const records = useSessionRecords();
+  const read = useSessionById(sessionId);
   const alerts = useSessionAlerts();
   const state: SessionsState = getSessionsState({
-    isLoading: records.isLoading || alerts.isLoading,
-    isError: records.isError,
-    missing: records.data?.missing,
+    isLoading: read.isLoading || alerts.isLoading,
+    isError: read.isError,
+    missing: false,
   });
-  const record = records.data?.data.find(({ id }) => id === sessionId);
+  const record = read.data?.record;
   const data = useMemo((): AgentSessions | undefined => {
     if (state !== 'ready' || !record) return undefined;
     return buildSessionsFromSummaries({
       records: [record],
       alerts: alerts.data ?? NO_ALERTS,
-      now: records.dataUpdatedAt,
+      now: read.dataUpdatedAt,
     });
-  }, [state, record, records.dataUpdatedAt, alerts.data]);
-  return { data, record, state, notFound: state === 'ready' && !record };
+  }, [state, record, read.dataUpdatedAt, alerts.data]);
+  return {
+    data,
+    record,
+    state,
+    notFound: state === 'ready' && !record,
+    partial: read.data?.partial === true,
+  };
 };
 
 /** The commands each session ran, for the session rows, from the session summaries. */

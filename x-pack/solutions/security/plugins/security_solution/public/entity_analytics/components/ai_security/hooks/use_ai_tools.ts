@@ -19,7 +19,7 @@ import { buildPersonGroupQuery } from '../queries/ai_tools_queries';
 import type { SessionsFilter } from '../../../../../common/entity_analytics/ai_security/sessions/sessions_filter';
 import { firstString, toStringArray } from '../utils';
 import { esqlRecords } from './esql';
-import { useSessionsRead } from './use_session_summaries';
+import { useSessionsOfEntity } from './use_scoped_sessions';
 
 /** The sessions that match the filter, newest first, read through the sessions route. */
 /**
@@ -35,11 +35,16 @@ const toAlertAlias = (index: string): string =>
 /** One alert in a risk score's inputs: its index and its ID, never the ID alone. */
 export const riskInputKey = (index: string, id: string): string => `${toAlertAlias(index)}|${id}`;
 
+/**
+ * The sessions of one person's accounts or one machine, read with no list built. A filter with no usable key
+ * is an empty result and no request. `partial` is true when a source hit a row cap.
+ */
 export const useAiToolSessions = (filter: SessionsFilter | undefined, enabled = true) => {
-  const read = useSessionsRead(filter, enabled && !!filter);
+  const read = useSessionsOfEntity(filter, enabled);
   return {
     ...read,
-    data: useMemo(() => read.data?.data, [read.data]),
+    data: useMemo(() => read.data?.records, [read.data]),
+    partial: read.data?.partial === true,
   };
 };
 
