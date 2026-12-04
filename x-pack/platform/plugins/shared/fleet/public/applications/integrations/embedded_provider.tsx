@@ -5,13 +5,15 @@
  * 2.0.
  */
 
-import React, { memo, useState } from 'react';
+import React, { memo, useMemo, useState } from 'react';
 import useObservable from 'react-use/lib/useObservable';
 import { createMemoryHistory } from 'history';
+import type { ChromeStart } from '@kbn/core/public';
 import { Router } from '@kbn/shared-ux-router';
 import { QueryClientProvider } from '@kbn/react-query';
 import { EuiThemeProvider } from '@kbn/kibana-react-plugin/common';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
+import { RedirectAppLinks } from '@kbn/shared-ux-link-redirect-app';
 
 import { ConfigContext, FleetStatusProvider, KibanaVersionContext } from '../../hooks';
 import { SpaceSettingsContextProvider } from '../../hooks/use_space_settings_context';
@@ -30,8 +32,22 @@ const PassThroughContext: React.FC<{ children?: React.ReactNode }> = ({ children
   <>{children}</>
 );
 
+/**
+ * The host owns the breadcrumbs and the document title, so the page-level calls Fleet makes on
+ * them (`useBreadcrumbs`) do nothing while embedded.
+ */
+const createEmbeddedChrome = (chrome: ChromeStart): ChromeStart => ({
+  ...chrome,
+  setBreadcrumbs: () => {},
+  docTitle: { ...chrome.docTitle, change: () => {}, reset: () => {} },
+});
+
 export interface EmbeddedIntegrationsProviderProps {
-  /** Router path the embedded UI starts on. Defaults to `/`. */
+  /**
+   * Router path the embedded UI starts on. Defaults to `/`. Read once on mount: changing it
+   * afterwards has no effect, so remount the provider (for example with a new `key`) to start
+   * somewhere else.
+   */
   initialPath?: string;
   children: React.ReactNode;
 }
@@ -41,9 +57,13 @@ export interface EmbeddedIntegrationsProviderProps {
  *
  * Provides the same contexts as `IntegrationsAppContext`, without the parts that only make sense
  * when Integrations owns the page: the app header, the permission layout, and the Kibana render
- * context the host already provides. Routing runs on a memory history, so nothing rendered inside
- * can change the host's URL. Fleet's start services are read from Fleet itself, so a host does
- * not need to declare Fleet's start dependencies.
+ * context the host already provides. Router navigation stays in a memory history, and calls to
+ * set breadcrumbs or the document title are ignored, so the host keeps its URL and chrome.
+ *
+ * Components that navigate through the `application` service or follow an absolute app link
+ * (for example the current package card) still leave the host; embedding surfaces must avoid or
+ * override those. Fleet's start services are read from Fleet itself, so a host does not need to
+ * declare Fleet's start dependencies.
  */
 export const EmbeddedIntegrationsProvider: React.FC<EmbeddedIntegrationsProviderProps> = memo(
   ({ initialPath = '/', children }) => {
@@ -51,38 +71,44 @@ export const EmbeddedIntegrationsProvider: React.FC<EmbeddedIntegrationsProvider
     const [history] = useState(() => createMemoryHistory({ initialEntries: [initialPath] }));
     const { darkMode } = useObservable(startServices.theme.theme$, startServices.theme.getTheme());
     const CloudContext = startServices.cloud?.CloudContextProvider ?? PassThroughContext;
+    const services = useMemo(
+      () => ({ ...startServices, chrome: createEmbeddedChrome(startServices.chrome) }),
+      [startServices]
+    );
 
     return (
-      <KibanaContextProvider services={{ ...startServices }}>
-        <ConfigContext.Provider value={config}>
-          <KibanaVersionContext.Provider value={kibanaVersion}>
-            {/* Needed by styled-components that read `props.theme.eui`, as in IntegrationsAppContext */}
-            <EuiThemeProvider darkMode={darkMode}>
-              <QueryClientProvider client={integrationsQueryClient}>
-                <UIExtensionsContext.Provider value={extensions}>
-                  <FleetStatusProvider>
-                    <SpaceSettingsContextProvider>
-                      <startServices.customIntegrations.ContextProvider>
-                        <CloudContext>
-                          <Router history={history}>
-                            <ReadOnlyContextProvider>
-                              <AgentPolicyContextProvider>
-                                <PackageInstallProvider startServices={startServices}>
-                                  <FlyoutContextProvider>{children}</FlyoutContextProvider>
-                                </PackageInstallProvider>
-                              </AgentPolicyContextProvider>
-                            </ReadOnlyContextProvider>
-                          </Router>
-                        </CloudContext>
-                      </startServices.customIntegrations.ContextProvider>
-                    </SpaceSettingsContextProvider>
-                  </FleetStatusProvider>
-                </UIExtensionsContext.Provider>
-              </QueryClientProvider>
-            </EuiThemeProvider>
-          </KibanaVersionContext.Provider>
-        </ConfigContext.Provider>
-      </KibanaContextProvider>
+      <RedirectAppLinks coreStart={{ application: startServices.application }}>
+        <KibanaContextProvider services={services}>
+          <ConfigContext.Provider value={config}>
+            <KibanaVersionContext.Provider value={kibanaVersion}>
+              {/* Needed by styled-components that read `props.theme.eui`, as in IntegrationsAppContext */}
+              <EuiThemeProvider darkMode={darkMode}>
+                <QueryClientProvider client={integrationsQueryClient}>
+                  <UIExtensionsContext.Provider value={extensions}>
+                    <FleetStatusProvider>
+                      <SpaceSettingsContextProvider>
+                        <startServices.customIntegrations.ContextProvider>
+                          <CloudContext>
+                            <Router history={history}>
+                              <ReadOnlyContextProvider>
+                                <AgentPolicyContextProvider>
+                                  <PackageInstallProvider startServices={services}>
+                                    <FlyoutContextProvider>{children}</FlyoutContextProvider>
+                                  </PackageInstallProvider>
+                                </AgentPolicyContextProvider>
+                              </ReadOnlyContextProvider>
+                            </Router>
+                          </CloudContext>
+                        </startServices.customIntegrations.ContextProvider>
+                      </SpaceSettingsContextProvider>
+                    </FleetStatusProvider>
+                  </UIExtensionsContext.Provider>
+                </QueryClientProvider>
+              </EuiThemeProvider>
+            </KibanaVersionContext.Provider>
+          </ConfigContext.Provider>
+        </KibanaContextProvider>
+      </RedirectAppLinks>
     );
   }
 );

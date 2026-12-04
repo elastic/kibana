@@ -18,6 +18,7 @@ import { ExperimentalFeaturesService } from '../../services/experimental_feature
 import { setFleetAppServices } from '../../services/fleet_app_services';
 
 import { EmbeddedIntegrationsProvider } from './embedded_provider';
+import { useBreadcrumbs } from './hooks';
 
 const FleetProbe = () => {
   const { agents } = useConfig();
@@ -39,6 +40,11 @@ const FleetProbe = () => {
   );
 };
 
+const BreadcrumbsProbe = () => {
+  useBreadcrumbs('integrations_all');
+  return null;
+};
+
 describe('EmbeddedIntegrationsProvider', () => {
   const startServices = createStartServices();
 
@@ -57,11 +63,11 @@ describe('EmbeddedIntegrationsProvider', () => {
   });
 
   // Rendered under a bare I18nProvider, as a host would, with no Integrations app context.
-  const renderInHost = (initialPath?: string) =>
+  const renderInHost = (initialPath?: string, children: React.ReactNode = <FleetProbe />) =>
     render(
       <I18nProvider>
         <EmbeddedIntegrationsProvider initialPath={initialPath}>
-          <FleetProbe />
+          {children}
         </EmbeddedIntegrationsProvider>
       </I18nProvider>
     );
@@ -91,5 +97,12 @@ describe('EmbeddedIntegrationsProvider', () => {
     expect(window.location.href).toBe(hostHref);
     expect(startServices.application.navigateToUrl).not.toHaveBeenCalled();
     expect(startServices.application.navigateToApp).not.toHaveBeenCalled();
+  });
+
+  it("leaves the host's breadcrumbs and document title unchanged", () => {
+    renderInHost(undefined, <BreadcrumbsProbe />);
+
+    expect(startServices.chrome.setBreadcrumbs).not.toHaveBeenCalled();
+    expect(startServices.chrome.docTitle.change).not.toHaveBeenCalled();
   });
 });
