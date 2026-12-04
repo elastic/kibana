@@ -101,6 +101,9 @@ describe('EvaluationScoreService', () => {
 
   it('refresh refreshes the scores data stream, tolerating one that does not exist yet', async () => {
     const { coreDataStreams } = createDataStreamsMock();
+    esClient.indices.refresh.mockResolvedValueOnce({
+      _shards: { total: 2, successful: 2, failed: 0 },
+    });
     const service = new EvaluationScoreService(
       loggingSystemMock.createLogger(),
       coreDataStreams,
@@ -114,6 +117,27 @@ describe('EvaluationScoreService', () => {
       ignore_unavailable: true,
       allow_no_indices: true,
     });
+  });
+
+  it('refresh throws when some shards fail to refresh', async () => {
+    const { coreDataStreams } = createDataStreamsMock();
+    esClient.indices.refresh.mockResolvedValueOnce({
+      _shards: {
+        total: 2,
+        successful: 1,
+        failed: 1,
+        failures: [{ reason: { type: 'shard_not_found_exception', reason: 'no such shard' } }],
+      },
+    });
+    const service = new EvaluationScoreService(
+      loggingSystemMock.createLogger(),
+      coreDataStreams,
+      esClient
+    );
+
+    await expect(service.refresh()).rejects.toThrow(
+      'Refreshing evaluation scores failed on 1 of 2 shards: no such shard'
+    );
   });
 
   it('write maps request fields and preserves deterministic ids', async () => {

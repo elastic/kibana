@@ -137,12 +137,21 @@ export class EvaluationScoreService {
 
   /** Makes every score written so far searchable, including those written with `waitForRefresh: false`. */
   async refresh(): Promise<void> {
-    await this.esClient.indices.refresh({
+    const { _shards: shards } = await this.esClient.indices.refresh({
       index: EvaluationIndices.SCORES,
       // Nothing to refresh before the first score is written.
       ignore_unavailable: true,
       allow_no_indices: true,
     });
+    // The refresh API answers 200 even when some shards fail, leaving their scores unsearchable.
+    if (shards && shards.failed > 0) {
+      const reasons = (shards.failures ?? []).map(({ reason }) => reason.reason ?? reason.type);
+      throw new Error(
+        `Refreshing evaluation scores failed on ${shards.failed} of ${shards.total} shards${
+          reasons.length > 0 ? `: ${reasons.join(', ')}` : ''
+        }`
+      );
+    }
   }
 
   async write(

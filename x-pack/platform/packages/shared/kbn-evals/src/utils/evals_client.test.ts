@@ -175,11 +175,23 @@ describe('EvalsClient', () => {
     kbnClient.request.mockResolvedValue(asKbnResponse(undefined, 200));
     const client = new EvalsClient(kbnClient, createLog());
 
-    await client.refreshScores();
+    await expect(client.refreshScores()).resolves.toBe(true);
 
     expect(kbnClient.request).toHaveBeenCalledWith(
-      expect.objectContaining({ path: EVALS_SCORES_REFRESH_URL, method: 'POST' })
+      expect.objectContaining({
+        path: EVALS_SCORES_REFRESH_URL,
+        method: 'POST',
+        ignoreErrors: [404],
+      })
     );
+  });
+
+  it('refreshScores resolves to false when the server has no refresh route', async () => {
+    const kbnClient = createMockKbnClient();
+    kbnClient.request.mockResolvedValue(asKbnResponse({ message: 'Not Found' }, 404));
+    const client = new EvalsClient(kbnClient, createLog());
+
+    await expect(client.refreshScores()).resolves.toBe(false);
   });
 
   it('ingestScores returns partial success payloads without throwing on 207', async () => {

@@ -335,24 +335,29 @@ describe('KibanaEvalsClient', () => {
         },
       });
 
-      await expect(
-        client.runExperiment(
-          {
-            datasets: [dataset],
-            task: async ({ input }) => {
-              if (input?.q === 0) {
-                throw new Error('task failed');
-              }
-              await otherTasksReleased;
-              return {};
+      try {
+        await expect(
+          client.runExperiment(
+            {
+              datasets: [dataset],
+              task: async ({ input }) => {
+                if (input?.q === 0) {
+                  throw new Error('task failed');
+                }
+                await otherTasksReleased;
+                return {};
+              },
             },
-          },
-          [evaluator]
-        )
-      ).rejects.toThrow('task failed');
+            [evaluator]
+          )
+        ).rejects.toThrow('task failed');
 
-      expect(events).toEqual(['complete']);
-      releaseOtherTasks();
+        expect(events).toEqual(['complete']);
+      } finally {
+        // Let the blocked jobs finish here rather than during the next test.
+        releaseOtherTasks();
+        await new Promise((resolve) => setImmediate(resolve));
+      }
     });
 
     it('still settles the experiment when the hook throws', async () => {

@@ -269,13 +269,19 @@ export class EvalsClient {
     return IngestScoresResponse.parse(data);
   }
 
-  /** Makes every score ingested so far searchable, including those sent with `waitForRefresh: false`. */
-  async refreshScores(): Promise<void> {
-    await this.kbnClient.request({
+  /**
+   * Makes every score ingested so far searchable, including those sent with `waitForRefresh: false`.
+   * Resolves to `false` when the server has no refresh route: such a server also ignores
+   * `refresh=false`, so every write to it already waited for a refresh.
+   */
+  async refreshScores(): Promise<boolean> {
+    const { status } = await this.kbnClient.request({
       path: this.path(EVALS_SCORES_REFRESH_URL),
       method: 'POST',
       headers: VERSIONED_HEADERS,
+      ignoreErrors: [404],
     });
+    return status !== 404;
   }
 
   async getExperimentStats(

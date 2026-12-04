@@ -324,9 +324,19 @@ export const evaluate = base.extend<{}, EvaluationSpecificWorkerFixtures>({
       let scoreIngestFailures = 0;
       // Each score write skips the index refresh wait (5s per request). Refreshing once each
       // experiment ends makes its scores searchable by the time `runExperiment` resolves.
+      // A Kibana without the refresh route still waits on every write, so it needs no refresh.
+      let refreshSupported = true;
       const refreshScores = async (): Promise<void> => {
+        if (!refreshSupported) {
+          return;
+        }
         try {
-          await evalsClient.refreshScores();
+          refreshSupported = await evalsClient.refreshScores();
+          if (!refreshSupported) {
+            log.info(
+              'The evaluations Kibana has no score refresh route, so each score write waits for a refresh instead'
+            );
+          }
         } catch (error) {
           log.warning(
             `Refreshing scores failed, so scores written in the last few seconds may be missing from the summary: ${error}`
