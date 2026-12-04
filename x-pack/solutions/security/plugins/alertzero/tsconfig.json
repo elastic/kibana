@@ -86,8 +86,8 @@
     "@kbn/core-test-helpers-kbn-server",
     "@kbn/discover-shared-plugin",
     "@kbn/core-notifications-browser",
-    "@kbn/kibana-utils-plugin",
     "@kbn/discover-plugin",
-    "@kbn/workflows-execution-engine"
+    "@kbn/workflows-execution-engine",
+    "@kbn/kibana-utils-browser"
   ]
 }

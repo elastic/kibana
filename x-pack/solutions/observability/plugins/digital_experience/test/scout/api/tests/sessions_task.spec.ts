@@ -332,7 +332,8 @@ apiTest.describe(
           const at = (offsetMs: number) => new Date(startMs + offsetMs).toISOString();
           const noSamples = { count: 0, good: 0, needs_improvement: 0, poor: 0 };
           expect(await getSummary(esClient, SESSION)).toStrictEqual({
-            session: { id: SESSION },
+            // The test events report no sampling rate: the session counts as recorded in full.
+            session: { id: SESSION, sampling_rate: 1 },
             service: { name: APP, version: null },
             start_time: at(0),
             end_time: at(30 * SECOND_MS),
@@ -351,6 +352,8 @@ apiTest.describe(
             frustration_pages: ['/home'],
             http_request_count: 3,
             http_failed_request_count: 2,
+            // All three requests report 10 ms, one with no response.
+            http_request_duration: { sum_ms: 30, count: 3 },
             bounced: false,
             has_replay: true,
             // Pages in first-view order, once each, without their query string.
@@ -370,7 +373,12 @@ apiTest.describe(
               fcp: noSamples,
               ttfb: noSamples,
             },
-            load_time: { p75: 1500, count: 1 },
+            // Each sample as its 2% bucket, to 4 significant digits.
+            web_vital_histograms: {
+              lcp: { values: [2007], counts: [1] },
+              cls: { values: [0.1005], counts: [1] },
+            },
+            load_time: { p75: 1500, count: 1, histogram: { values: [1491], counts: [1] } },
             search: [
               SESSION.toLowerCase(),
               'jane@example.com',

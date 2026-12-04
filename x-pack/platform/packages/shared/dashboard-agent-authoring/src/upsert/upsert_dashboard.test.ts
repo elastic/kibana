@@ -541,6 +541,113 @@ describe('executeDashboardUpsert', () => {
     expect(findPanel(result.dashboardData, 'notes')).toBeDefined();
   });
 
+  describe('panel settings', () => {
+    const drilldowns = [{ type: 'url_drilldown', label: 'Open host', url: 'https://example.com' }];
+    const panelSettings = {
+      drilldowns,
+      hide_title: true,
+      hide_border: true,
+      time_range: { from: 'now-7d', to: 'now' },
+    };
+
+    it('keeps them out of the resolver input when editing a Lens panel', async () => {
+      const existing = createPanel('requests', LENS_EMBEDDABLE_TYPE, {
+        ...ESQL_METRIC_CONFIG,
+        ...panelSettings,
+      });
+      const resolvePanelContent = createResolverMock(createResolvePanelContent());
+
+      const result = await executeDashboardUpsert({
+        dashboardData: { title: 'Test', panels: [existing] },
+        upsert: { panels: [{ id: 'requests', content: metricRequest('change the title') }] },
+        logger,
+        resolvePanelContent,
+      });
+
+      expect(resolvePanelContent).toHaveBeenCalledWith(
+        expect.objectContaining({
+          existingPanel: expect.objectContaining({ config: ESQL_METRIC_CONFIG }),
+        })
+      );
+      expect(result.failures).toEqual([]);
+      expect(findPanel(result.dashboardData, 'requests')?.config).toEqual({
+        type: 'metric',
+        ...panelSettings,
+      });
+    });
+
+    it('sets them from the panel item without editing the content', async () => {
+      const existing = createPanel('notes', 'markdown', { content: 'Notes', title: 'Notes' });
+
+      const result = await executeDashboardUpsert({
+        dashboardData: { title: 'Test', panels: [existing] },
+        upsert: { panels: [{ id: 'notes', hide_title: true, hide_border: true }] },
+        logger,
+      });
+
+      expect(result.failures).toEqual([]);
+      expect(findPanel(result.dashboardData, 'notes')?.config).toEqual({
+        content: 'Notes',
+        title: 'Notes',
+        hide_title: true,
+        hide_border: true,
+      });
+    });
+
+    it('sets them on a new panel', async () => {
+      const result = await executeDashboardUpsert({
+        dashboardData: { title: 'Test', panels: [] },
+        upsert: { panels: [{ id: 'notes', content: markdownContent('Notes'), hide_title: true }] },
+        logger,
+      });
+
+      expect(result.failures).toEqual([]);
+      expect(findPanel(result.dashboardData, 'notes')?.config).toEqual(
+        expect.objectContaining({ content: 'Notes', hide_title: true })
+      );
+    });
+
+    it('keeps the ones an edit leaves out, then applies the edited config and the panel item', async () => {
+      const existing = createPanel('swimlane', 'ml_anomaly_swimlane', {
+        job_ids: ['job-1'],
+        swimlane_type: 'overall',
+        ...panelSettings,
+      });
+
+      const result = await executeDashboardUpsert({
+        dashboardData: { title: 'Test', panels: [existing] },
+        upsert: {
+          panels: [
+            {
+              id: 'swimlane',
+              content: {
+                type: 'ml_anomaly_swimlane',
+                config: {
+                  job_ids: ['job-2'],
+                  swimlane_type: 'overall',
+                  hide_title: false,
+                  hide_border: false,
+                },
+              },
+              hide_title: true,
+              time_range: null,
+            },
+          ],
+        },
+        logger,
+      });
+
+      expect(result.failures).toEqual([]);
+      expect(findPanel(result.dashboardData, 'swimlane')?.config).toEqual({
+        job_ids: ['job-2'],
+        swimlane_type: 'overall',
+        drilldowns,
+        hide_title: true,
+        hide_border: false,
+      });
+    });
+  });
+
   it('places new panels below existing panels, which keep their place, until the layout step', async () => {
     const result = await executeDashboardUpsert({
       dashboardData: { title: 'Test', panels: [createLensPanel('existing', 0)] },

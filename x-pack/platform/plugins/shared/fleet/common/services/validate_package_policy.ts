@@ -26,6 +26,8 @@ import type {
 import {
   DATASET_VAR_NAME,
   DATA_STREAM_TYPE_VAR_NAME,
+  PACKAGE_POLICY_SECRET_IDS_MAX_SIZE,
+  PACKAGE_POLICY_SECRET_YAML_MAX_LENGTH,
   VALIDATE_DATASTREAMS_PERMISSION_REGEX,
 } from '../constants';
 
@@ -671,6 +673,131 @@ export const validatePackagePolicy = (
   return validationResults;
 };
 
+const EXACT_COMPILED_SECRET_REF_RE = /^\$co\.elastic\.secret\{([^}]+)\}$/;
+const COMPILED_SECRET_REF_RE = /\$co\.elastic\.secret\{([^}]+)\}/g;
+
+export type StructuredSecretYamlError =
+  | 'unlisted-id'
+  | 'literal-string'
+  | 'unused-id'
+  | 'non-object-root'
+  | 'circular-reference'
+  | 'unsupported-object';
+
+export function isPlainObject(node: object): boolean {
+  const proto = Object.getPrototypeOf(node);
+  return proto === Object.prototype || proto === null;
+}
+
+export function validateStructuredSecretYaml(
+  root: unknown,
+  allowedIds: ReadonlySet<string>
+): StructuredSecretYamlError | null {
+  if (!root || typeof root !== 'object') {
+    return 'non-object-root';
+  }
+  if (!Array.isArray(root) && !isPlainObject(root)) {
+    return 'unsupported-object';
+  }
+
+  const referencedIds = new Set<string>();
+  const ancestors = new Set<object>();
+
+  const walk = (node: unknown): StructuredSecretYamlError | null => {
+    if (typeof node === 'string') {
+      if (node.length === 0) {
+        return null;
+      }
+      const exactMatch = EXACT_COMPILED_SECRET_REF_RE.exec(node);
+      if (exactMatch) {
+        if (!allowedIds.has(exactMatch[1])) {
+          return 'unlisted-id';
+        }
+        referencedIds.add(exactMatch[1]);
+        return null;
+      }
+      for (const [, refId] of node.matchAll(COMPILED_SECRET_REF_RE)) {
+        if (!allowedIds.has(refId)) {
+          return 'unlisted-id';
+        }
+      }
+      return 'literal-string';
+    }
+    if (!node || typeof node !== 'object') {
+      return null;
+    }
+    if (!Array.isArray(node) && !isPlainObject(node)) {
+      return 'unsupported-object';
+    }
+    if (ancestors.has(node)) {
+      return 'circular-reference';
+    }
+    ancestors.add(node);
+    try {
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          const err = walk(item);
+          if (err) return err;
+        }
+        return null;
+      }
+      for (const [key, val] of Object.entries(node)) {
+        for (const [, refId] of key.matchAll(COMPILED_SECRET_REF_RE)) {
+          if (!allowedIds.has(refId)) {
+            return 'unlisted-id';
+          }
+          referencedIds.add(refId);
+        }
+        const err = walk(val);
+        if (err) return err;
+      }
+      return null;
+    } finally {
+      ancestors.delete(node);
+    }
+  };
+
+  const err = walk(root);
+  if (err) {
+    return err;
+  }
+
+  for (const id of allowedIds) {
+    if (!referencedIds.has(id)) {
+      return 'unused-id';
+    }
+  }
+
+  return null;
+}
+
+function countYamlStringLeaves(
+  node: unknown,
+  limit: number,
+  ancestors = new Set<object>()
+): number {
+  if (typeof node === 'string') {
+    return node.length > 0 ? 1 : 0;
+  }
+  if (!node || typeof node !== 'object' || ancestors.has(node)) {
+    return 0;
+  }
+  ancestors.add(node);
+  let count = 0;
+  try {
+    const children = Array.isArray(node) ? node : Object.values(node);
+    for (const child of children) {
+      count += countYamlStringLeaves(child, limit - count, ancestors);
+      if (count > limit) {
+        return count;
+      }
+    }
+    return count;
+  } finally {
+    ancestors.delete(node);
+  }
+}
+
 export const validatePackagePolicyConfig = (
   configEntry: PackagePolicyConfigRecordEntry | undefined,
   varDef: RegistryVarsEntry,
@@ -713,6 +840,36 @@ export const validatePackagePolicyConfig = (
     }
   }
 
+  if (
+    parsedValue &&
+    typeof parsedValue === 'object' &&
+    parsedValue.isSecretRef !== undefined &&
+    typeof parsedValue.isSecretRef !== 'boolean'
+  ) {
+    errors.push(
+      i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceFlag', {
+        defaultMessage: 'Secret reference is invalid, isSecretRef must be a boolean',
+      })
+    );
+    return errors;
+  }
+
+  if (
+    parsedValue &&
+    typeof parsedValue === 'object' &&
+    parsedValue.isSecretRef === true &&
+    parsedValue.yaml !== undefined &&
+    (varDef.secret !== true || varDef.type !== 'yaml')
+  ) {
+    errors.push(
+      i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYamlNotAllowed', {
+        defaultMessage:
+          'Secret reference is invalid, yaml is only allowed for yaml secret variables',
+      })
+    );
+    return errors;
+  }
+
   if (varDef.secret === true && parsedValue && parsedValue.isSecretRef === true) {
     if (!parsedValue.id && (!parsedValue.ids || parsedValue.ids.length === 0)) {
       errors.push(
@@ -750,6 +907,113 @@ export const validatePackagePolicyConfig = (
       return errors;
     }
 
+    if (
+      varDef.type === 'yaml' &&
+      parsedValue.ids &&
+      parsedValue.ids.length > PACKAGE_POLICY_SECRET_IDS_MAX_SIZE
+    ) {
+      errors.push(
+        i18n.translate('xpack.fleet.packagePolicyValidation.tooManySecretReferenceIds', {
+          defaultMessage: 'Secret reference is invalid, ids exceeds maximum of {max} entries',
+          values: { max: PACKAGE_POLICY_SECRET_IDS_MAX_SIZE },
+        })
+      );
+      return errors;
+    }
+
+    if (parsedValue.yaml !== undefined) {
+      if (typeof parsedValue.yaml !== 'string') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYaml', {
+            defaultMessage: 'Secret reference is invalid, yaml must be a string',
+          })
+        );
+        return errors;
+      }
+
+      if (parsedValue.yaml.length > PACKAGE_POLICY_SECRET_YAML_MAX_LENGTH) {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.secretReferenceYamlTooLong', {
+            defaultMessage:
+              'Secret reference is invalid, yaml exceeds maximum length of {max} characters',
+            values: { max: PACKAGE_POLICY_SECRET_YAML_MAX_LENGTH },
+          })
+        );
+        return errors;
+      }
+
+      let parsedSecretYaml: unknown;
+      try {
+        parsedSecretYaml = safeLoadYaml(parsedValue.yaml);
+      } catch (e) {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.invalidYamlFormatErrorMessage', {
+            defaultMessage: 'Invalid YAML format',
+          })
+        );
+        return errors;
+      }
+
+      // Inspect the parsed YAML tree (not raw source text) so YAML escapes cannot smuggle
+      // unlisted secret IDs past reuse checks and plaintext string leaves cannot slip through.
+      const allowedIds = new Set<string>(
+        parsedValue.ids ?? (parsedValue.id ? [parsedValue.id] : [])
+      );
+      const yamlSecretError = validateStructuredSecretYaml(parsedSecretYaml, allowedIds);
+      if (yamlSecretError === 'unlisted-id') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYamlId', {
+            defaultMessage:
+              'Secret reference is invalid, yaml references a secret id not listed in id or ids',
+          })
+        );
+        return errors;
+      }
+      if (yamlSecretError === 'literal-string') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYamlValue', {
+            defaultMessage:
+              'Secret reference is invalid, yaml must not contain plaintext string values',
+          })
+        );
+        return errors;
+      }
+      if (yamlSecretError === 'unused-id') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.unusedSecretReferenceYamlId', {
+            defaultMessage:
+              'Secret reference is invalid, every secret id in id or ids must be referenced in yaml',
+          })
+        );
+        return errors;
+      }
+      if (yamlSecretError === 'non-object-root') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.invalidSecretReferenceYamlRoot', {
+            defaultMessage: 'Secret reference is invalid, yaml must be a YAML object or array',
+          })
+        );
+        return errors;
+      }
+      if (yamlSecretError === 'circular-reference') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.circularSecretReferenceYaml', {
+            defaultMessage:
+              'Secret reference is invalid, circular YAML references are not supported',
+          })
+        );
+        return errors;
+      }
+      if (yamlSecretError === 'unsupported-object') {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.unsupportedSecretReferenceYamlType', {
+            defaultMessage: 'Secret reference is invalid, unsupported YAML value type',
+          })
+        );
+        return errors;
+      }
+    }
+
     return null;
   }
 
@@ -758,6 +1022,20 @@ export const validatePackagePolicyConfig = (
       // Coerce to string before parsing to match the behavior of js-yaml.load,
       // which internally calls String(input). The yaml package requires a string.
       parsedValue = safeLoadYaml(String(value));
+      if (
+        varDef.secret === true &&
+        parsedValue &&
+        typeof parsedValue === 'object' &&
+        countYamlStringLeaves(parsedValue, PACKAGE_POLICY_SECRET_IDS_MAX_SIZE) >
+          PACKAGE_POLICY_SECRET_IDS_MAX_SIZE
+      ) {
+        errors.push(
+          i18n.translate('xpack.fleet.packagePolicyValidation.tooManySecretYamlValues', {
+            defaultMessage: 'Exceeds maximum of {max} secret values',
+            values: { max: PACKAGE_POLICY_SECRET_IDS_MAX_SIZE },
+          })
+        );
+      }
     } catch (e) {
       errors.push(
         i18n.translate('xpack.fleet.packagePolicyValidation.invalidYamlFormatErrorMessage', {

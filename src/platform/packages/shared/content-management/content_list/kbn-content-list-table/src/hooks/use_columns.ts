@@ -100,7 +100,14 @@ export const useColumns = (
   children: ReactNode,
   onDelete?: (items: ContentListItem[]) => void
 ): ResolvedColumn[] => {
-  const { item: itemConfig, isReadOnly, labels, supports, features } = useContentListConfig();
+  const {
+    item: itemConfig,
+    isReadOnly,
+    labels,
+    supports,
+    features,
+    allowedSorts: { isAllowed: isSortAllowed },
+  } = useContentListConfig();
   const { euiTheme } = useEuiTheme();
 
   return useMemo(() => {
@@ -111,6 +118,7 @@ export const useColumns = (
       entityName: labels.entity,
       supports,
       features,
+      isSortAllowed,
       actions: { onDelete },
       euiTheme,
     };
@@ -137,5 +145,14 @@ export const useColumns = (
     // parent render, so including them would defeat memoization. Re-running when context
     // deps change is sufficient.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [itemConfig, isReadOnly, labels.entity, supports, features, onDelete, euiTheme]);
+  }, [
+    itemConfig,
+    isReadOnly,
+    labels.entity,
+    supports,
+    features,
+    isSortAllowed,
+    onDelete,
+    euiTheme,
+  ]);
 };

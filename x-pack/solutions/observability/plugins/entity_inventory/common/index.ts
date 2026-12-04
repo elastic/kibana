@@ -99,6 +99,12 @@ export interface InventoryType {
   suggestedFilters: string[];
   /** The definition's `dynamic.sources`, in source order. */
   sources: InventoryTypeSource[];
+  /**
+   * Columns visible by default, in display order; absent shows every column. The first one leads
+   * the row and names the entity, and the app falls back to the first non-null identity field when
+   * it is empty. The app does not read it yet.
+   */
+  defaultColumns?: string[];
 }
 
 export interface GetTypesResponse {
