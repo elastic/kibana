@@ -59,7 +59,7 @@ describe('createContextEngineService', () => {
       expect(service.isAvailable()).toBe(true);
     });
 
-    it('recalls as the user of the request, from the given AI Indices only, up to the largest token budget', async () => {
+    it("recalls as the user of the request, from the given AI Indices and the user's saved memories, up to the largest token budget", async () => {
       const { service, getRecallClient, recall } = setup();
 
       await service.recall({ query: 'who is on call?', aiIndexIds: ['runbooks', 'elastic'] });
@@ -67,7 +67,7 @@ describe('createContextEngineService', () => {
       expect(getRecallClient).toHaveBeenCalledWith(request);
       expect(recall).toHaveBeenCalledWith({
         query: 'who is on call?',
-        include: ['ai_index:runbooks', 'ai_index:elastic'],
+        include: ['ai_index:runbooks', 'ai_index:elastic', 'session_memory'],
         tokenBudget: MAX_RECALL_TOKEN_BUDGET,
       });
     });

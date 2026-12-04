@@ -125,3 +125,28 @@ export const createAutomationBudget = (
     },
   };
 };
+
+/**
+ * Claims a marker that never resets, unlike the daily budgets kept in the same saved object type.
+ * Resolves to false when another caller already claimed it.
+ */
+export const claimNoticeMarker = async (
+  soClient: BudgetRepository,
+  markerId: string
+): Promise<boolean> => {
+  const marker: NightshiftAutomationBudgetAttributes = {
+    automationId: markerId,
+    date: today(),
+    used: 1,
+  };
+  try {
+    await soClient.create(NIGHTSHIFT_AUTOMATION_BUDGET_SO_TYPE, marker, {
+      id: markerId,
+      overwrite: false,
+    });
+    return true;
+  } catch (error) {
+    if (!isConflict(error)) throw error;
+    return false;
+  }
+};
