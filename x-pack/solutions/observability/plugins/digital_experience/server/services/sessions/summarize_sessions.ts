@@ -255,7 +255,9 @@ const writeSessions = async (
 
 /**
  * The ids of the sessions with an event in the window, an `IDS_PER_QUERY` hash range per query, each
- * queried only when it is asked for.
+ * queried only when it is asked for. The count only sets how many ranges there are: a range's query
+ * returns all of its ids, so events that arrive after the count make a range larger and are
+ * summarized too, rather than left out.
  */
 async function* changedSessionIds(
   esClient: ElasticsearchClient,
@@ -304,7 +306,8 @@ const summarizeBatch = async (
  * a row each, is split in two. It queries a range's ids only once fewer than a round's are left, so
  * a window holds about one range of ids rather than all of them (320,000 ids took 19.5 MB), and
  * every round but the last is full. A failed batch fails the window once the others of its round
- * are done. Starts no round after `stopAt`, and then reports the window unfinished.
+ * are done. Starts no round after `stopAt`, and then reports the window unfinished; a window whose
+ * last round ended past `stopAt` is still finished.
  */
 const summarizeSessionIds = async (
   platform: SessionsPlatform,
@@ -327,7 +330,8 @@ const summarizeSessionIds = async (
   const halves: string[][] = [];
   let written = 0;
   while (rangesLeft || next < ids.length || halves.length > 0) {
-    if (Date.now() >= stopAt) {
+    // With ids still waiting, the window is unfinished without querying another range.
+    if (Date.now() >= stopAt && (next < ids.length || halves.length > 0)) {
       return { written, finished: false };
     }
     while (rangesLeft && ids.length - next < roundSize * batchSize) {
@@ -347,6 +351,10 @@ const summarizeSessionIds = async (
     round.push(...halves.splice(0, roundSize - round.length));
     if (round.length === 0) {
       break;
+    }
+    // Checked again here, as the range just queried may have taken the rest of the time.
+    if (Date.now() >= stopAt) {
+      return { written, finished: false };
     }
     const results = await Promise.allSettled(
       round.map((batch) =>

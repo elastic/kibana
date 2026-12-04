@@ -6,7 +6,7 @@
  */
 
 import { Readable } from 'stream';
-import type { estypes } from '@elastic/elasticsearch';
+import { errors, type estypes } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { MOBILE_SESSIONS_INDEX, SESSIONS_INDEX } from '../../../common/sessions';
@@ -451,6 +451,57 @@ describe('summarizeSessions', () => {
       expect(progress.caughtUp).toBe(false);
       expect(queriesOf(esClient)).toEqual(['count', 'ids', SESSIONS_PER_QUERY, SESSIONS_PER_QUERY]);
     });
+
+    it('finishes a window whose last round ended past the time limit, rather than failing it', async () => {
+      // Two full batches of one range: once the second ends past the limit, no ids are left.
+      const esClient = setUp({
+        changed: () => 2 * SESSIONS_PER_QUERY,
+        ids: () => Array.from({ length: 2 * SESSIONS_PER_QUERY }, (_, index) => `s${index}`),
+        summaryRows: () => [summaryRow('one')],
+        beforeSummary: async () => {
+          now += SUMMARY_MS;
+        },
+      });
+
+      const progress = await run(esClient, {
+        checkpoint: new Date(UNTIL - MINUTE).toISOString(),
+        concurrency: 1,
+        timeLimitMs: 2 * MINUTE,
+      });
+
+      expect(progress).toEqual(
+        expect.objectContaining({
+          checkpoint: new Date(UNTIL).toISOString(),
+          caughtUp: true,
+          sessions: 2,
+        })
+      );
+      expect(queriesOf(esClient)).toEqual(['count', 'ids', SESSIONS_PER_QUERY, SESSIONS_PER_QUERY]);
+    });
+
+    it('starts no round once querying a range of ids took the rest of the time limit', async () => {
+      let idQueries = 0;
+      const esClient = setUp({
+        changed: () => 2 * IDS_PER_QUERY + 1,
+        // A batch of ids per range, and the second range takes longer than the time left.
+        ids: () => {
+          idQueries++;
+          if (idQueries === 2) {
+            now += 80_000;
+          }
+          return Array.from({ length: SESSIONS_PER_QUERY }, (_, index) => `${idQueries}-${index}`);
+        },
+        summaryRows: () => [summaryRow('one')],
+        beforeSummary: async () => {
+          now += 50_000;
+        },
+      });
+
+      const progress = await run(esClient, { concurrency: 1, timeLimitMs: 2 * MINUTE });
+
+      expect(progress.caughtUp).toBe(false);
+      expect(queriesOf(esClient)).toEqual(['count', 'ids', SESSIONS_PER_QUERY, 'ids']);
+    });
   });
 
   it('queries a range of ids only once fewer than a round of them are left, in full batches', async () => {
@@ -637,6 +688,23 @@ describe('summarizeSessions', () => {
       'Writing session summaries failed: security_exception: denied'
     );
   });
+
+  it.each([429, 503])(
+    'fails the window when Elasticsearch answers a bulk with a %d, as no streamed body is retried',
+    async (statusCode) => {
+      const esClient = setUp();
+      const error = new errors.ResponseError(
+        elasticsearchServiceMock.createApiResponse({ statusCode, body: { status: statusCode } })
+      );
+      answerBulks(esClient, async () => {
+        throw error;
+      });
+
+      // The run fails before its checkpoint moves, so the next run summarizes the window again.
+      await expect(run(esClient)).rejects.toBe(error);
+      expect(esClient.transport.request).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('leaves out a summary Elasticsearch refuses, rather than retrying it forever', async () => {
     const esClient = setUp();
