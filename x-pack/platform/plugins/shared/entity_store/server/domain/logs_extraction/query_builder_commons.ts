@@ -306,6 +306,8 @@ export function mapPostAggFilterFieldsToRecentForEsql(
   entityDefinition: Pick<ExtractedEntityDefinition, 'extraction'>
 ): Condition {
   const destinations = statsFieldDestinations(entityDefinition.extraction.fields);
+  // A record condition's flag is a column of the aggregation too.
+  entityDefinition.extraction.recordConditions?.forEach(({ name }) => destinations.add(name));
 
   const mapNode = (node: Condition): Condition => {
     if (isAlwaysCondition(node) || isNeverCondition(node)) {
