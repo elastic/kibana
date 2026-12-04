@@ -114,6 +114,7 @@
     "@kbn/core-chrome-app-menu-components",
     "@kbn/core-chrome-browser-mocks",
     "@kbn/sort-predicates",
+    "@kbn/presentation-panel-message",
     "@kbn/presentation-publishing",
     "@kbn/saved-objects-finder-plugin",
     "@kbn/unified-data-table",

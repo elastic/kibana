@@ -10,6 +10,7 @@ import { i18n } from '@kbn/i18n';
 import { RedirectAppLinks } from '@kbn/shared-ux-link-redirect-app';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { CoreStart } from '@kbn/core/public';
+import { MissingDataSourceError } from '@kbn/presentation-panel-message';
 import type { Dispatch } from '@reduxjs/toolkit';
 import { partition } from 'lodash';
 import type {
@@ -174,7 +175,7 @@ function getUnknownDatasourceTypeError(): UserMessage {
 function getMissingIndexPatternsErrors(
   core: CoreStart,
   missingIndexPatterns: string[]
-): UserMessage[] {
+): UserMessage[] | Error {
   // Check for access to both Management app && specific indexPattern section
   const { management: isManagementEnabled } = core.application.capabilities.navLinks;
   const isIndexPatternManagementEnabled =
@@ -239,6 +240,8 @@ function getMissingIndexPatternsErrors(
           'Could not find the {count, plural, one {data view} other {data views}}: {ids}',
         values: { count: missingIndexPatterns.length, ids: missingIndexPatterns.join(', ') },
       }),
+      // Published as the blocking error of the embeddable, to let the panel tell the data views apart
+      error: new MissingDataSourceError({ kind: 'dataView', names: missingIndexPatterns }),
     },
   ];
 }
