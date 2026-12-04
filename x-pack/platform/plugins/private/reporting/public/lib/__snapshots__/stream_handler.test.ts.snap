@@ -4,19 +4,23 @@ exports[`stream handler findChangedStatusJobs finds changed status jobs 1`] = `
 Object {
   "completed": Array [
     Object {
+      "attempts": undefined,
       "csvContainsFormulas": false,
       "errorCode": undefined,
       "id": "job-source-mock1",
       "jobtype": undefined,
+      "maxAttempts": undefined,
       "maxSizeReached": false,
       "status": "completed",
       "title": "specimen",
     },
     Object {
+      "attempts": undefined,
       "csvContainsFormulas": true,
       "errorCode": undefined,
       "id": "job-source-mock4",
       "jobtype": undefined,
+      "maxAttempts": undefined,
       "maxSizeReached": false,
       "status": "completed",
       "title": "specimen",
@@ -24,10 +28,12 @@ Object {
   ],
   "failed": Array [
     Object {
+      "attempts": undefined,
       "csvContainsFormulas": false,
       "errorCode": undefined,
       "id": "job-source-mock2",
       "jobtype": undefined,
+      "maxAttempts": undefined,
       "maxSizeReached": false,
       "status": "failed",
       "title": "specimen",
@@ -158,7 +164,7 @@ Array [
             data-test-errorText="this is the failed report error"
             size="m"
           >
-            Can't generate this report because the browser closed unexpectedly. The report was not retried because it would likely fail again. Try reducing the amount of data in the report.
+            Can't generate this report because the browser closed unexpectedly. Try reducing the amount of data in the report. The report was not retried automatically because it would likely fail again.
           </EuiCallOut>
           <EuiSpacer />
           <p>

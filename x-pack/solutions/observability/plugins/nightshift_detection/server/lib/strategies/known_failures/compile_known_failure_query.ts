@@ -299,6 +299,7 @@ export function compileEvidenceQuery({ esql, from, to, cpsEnabled }: EvidenceRan
 /**
  * The knowledge indicator's matches per `bucketMinutes` over `[from, to)`, with literal timestamps,
  * so the judge sees how far a rise stands above the level before it without reading every line.
+ * Newest minutes first: the reader holds only the first rows, so they are the ones that include the rise.
  *
  * @throws Error when the indicator cannot be counted, as {@link compileKnownFailureQuery} does.
  */
@@ -315,7 +316,7 @@ export function compileCountEvidenceQuery({
       `STATS matches = COUNT(*) BY period = BUCKET(@timestamp, ${bucketMinutes} minutes, "${toIso(
         range.from
       )}", "${toIso(range.to)}", {"include_empty_buckets": true})`,
-      'SORT period',
+      'SORT period DESC',
     ].join('\n| '),
     cpsEnabled: range.cpsEnabled,
   });

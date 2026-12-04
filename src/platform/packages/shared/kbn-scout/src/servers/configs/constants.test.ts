@@ -21,7 +21,7 @@ describe('Scout security test fixtures', () => {
     ['stateful SAML metadata', STATEFUL_IDP_METADATA_PATH],
     ['serverless SAML metadata', SERVERLESS_IDP_METADATA_PATH],
     ['OIDC JWKS', JWKS_PATH],
-  ])('%s exists at %s', (_description, fixturePath) => {
+  ])('%s exists', (_description, fixturePath) => {
     expect(existsSync(fixturePath)).toBe(true);
   });
 });

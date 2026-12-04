@@ -530,6 +530,107 @@ describe('Run Single Report Task', () => {
     });
   });
 
+  it.each(['failed', 'completed'])(
+    'ends the task without running a report again that is already %s',
+    async (status) => {
+      const runTaskFn = jest.fn().mockResolvedValue({ content_type: 'application/pdf' });
+      mockReporting.getExportTypesRegistry().register({
+        id: 'test1',
+        name: 'Test1',
+        setup: jest.fn(),
+        start: jest.fn(),
+        createJob: () => new Promise(() => {}),
+        runTask: runTaskFn,
+        shouldNotifyUsage: () => true,
+        getFeatureUsageName: () => 'Reporting: test1 single export',
+        notifyUsage: jest.fn(),
+        jobContentEncoding: 'base64',
+        jobType: 'test1',
+        validLicenses: [],
+      } as unknown as ExportType);
+      const setReportClaimed = jest.fn().mockResolvedValue({ _seq_no: 1, _primary_term: 1 });
+      mockReporting.getStore = () =>
+        Promise.resolve({
+          findReportFromTask: jest.fn().mockImplementation(
+            (report) =>
+              new Report({
+                ...report,
+                _id: 'test',
+                _index: '.reporting-foo-index-234',
+                _seq_no: 1,
+                _primary_term: 1,
+                attempts: 1,
+                status,
+                payload: { objectType: 'dashboard' },
+              })
+          ),
+          setReportClaimed,
+        } as unknown as ReportingStore);
+      const task = new RunSingleReportTask({
+        reporting: mockReporting,
+        config: configType,
+        logger,
+      });
+      await task.init(taskManagerMock.createStart());
+
+      // Kibana stopped after the outcome was saved and before the task was removed
+      const run = task
+        .getTaskDefinition()
+        .createTaskRunner({
+          taskInstance: {
+            id: 'random-task-id',
+            attempts: 2,
+            params: { index: 'cool-reporting-index', id: 'test1', jobtype: 'test1', payload: {} },
+          },
+          fakeRequest: fakeRawRequest,
+        } as unknown as RunContext)
+        .run();
+
+      const error = await run.catch((err: Error) => err);
+
+      expect(error).toMatchInlineSnapshot(`[Error: Job test1 could not be claimed. Exiting...]`);
+      // the task still has attempts left, and another run could only be rejected again
+      expect(isUnrecoverableError(error as Error)).toBe(true);
+      expect(setReportClaimed).not.toHaveBeenCalled();
+      expect(runTaskFn).not.toHaveBeenCalled();
+      expect(logger.error).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining(`it is already ${status}`),
+        }),
+        expect.anything()
+      );
+    }
+  );
+
+  it('retries the task when the report could not be claimed for another reason', async () => {
+    mockReporting.getStore = () =>
+      Promise.resolve({
+        findReportFromTask: jest.fn().mockRejectedValue(new Error('version conflict')),
+      } as unknown as ReportingStore);
+    const task = new RunSingleReportTask({
+      reporting: mockReporting,
+      config: configType,
+      logger,
+    });
+    await task.init(taskManagerMock.createStart());
+
+    const error = await task
+      .getTaskDefinition()
+      .createTaskRunner({
+        taskInstance: {
+          id: 'random-task-id',
+          attempts: 1,
+          params: { index: 'cool-reporting-index', id: 'test1', jobtype: 'test1', payload: {} },
+        },
+        fakeRequest: fakeRawRequest,
+      } as unknown as RunContext)
+      .run()
+      .catch((err: Error) => err);
+
+    expect(error).toMatchInlineSnapshot(`[Error: Job test1 could not be claimed. Exiting...]`);
+    expect(isUnrecoverableError(error as Error)).toBe(false);
+  });
+
   it.each([
     ['does not count the run after queuing for page-render-service', 1, 1, false],
     ['counts a retry after the run that followed queuing failed', 2, 2, true],
@@ -1189,7 +1290,7 @@ describe('Run Single Report Task', () => {
           completed_at: expect.any(String),
           output: expect.objectContaining({
             error_code: 'browser_unexpectedly_closed_error',
-            content: expect.stringContaining('The report was not retried'),
+            content: expect.stringContaining('the browser closed unexpectedly'),
           }),
         })
       );
@@ -1213,7 +1314,7 @@ describe('Run Single Report Task', () => {
         expect.objectContaining({
           output: expect.objectContaining({
             error_code: 'pdf_worker_out_of_memory_error',
-            content: expect.stringContaining('The report was not retried'),
+            content: expect.stringContaining('insufficient memory'),
           }),
         })
       );
@@ -1342,7 +1443,7 @@ describe('Run Single Report Task', () => {
             completed_at: expect.any(String),
             output: expect.objectContaining({
               error_code: 'kibana_stopped_unexpectedly_error',
-              content: expect.stringContaining('The report was not retried'),
+              content: expect.stringContaining('Kibana stopped unexpectedly'),
             }),
           })
         );

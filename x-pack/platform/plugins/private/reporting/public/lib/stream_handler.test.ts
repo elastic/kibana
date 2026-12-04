@@ -181,6 +181,8 @@ describe('stream handler', () => {
             jobtype: 'yas',
             status: 'failed',
             errorCode: 'browser_unexpectedly_closed_error',
+            attempts: 1,
+            maxAttempts: 3,
           } as JobSummary,
         ],
       }).subscribe(() => {

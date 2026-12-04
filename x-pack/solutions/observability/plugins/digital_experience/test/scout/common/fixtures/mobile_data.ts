@@ -34,9 +34,10 @@ export const BOUNDARY_TIMESTAMPS = {
  * still sends `telemetry.sdk.name: android` without the distribution, an Android app with sessions
  * on the edges of the periods, an Android app without numeric releases, one whose releases all
  * showed up at once, an iOS app on two-part releases, an Android app with enough sessions in one
- * minute for the release health's error rates, and two services that must never show up as
- * mobile: a backend Java service, and EDOT Browser on an iPhone, which is the Elastic distribution
- * on `os.name: iOS` too.
+ * minute for the release health's error rates, an Android app whose releases beyond the top five
+ * have enough sessions together for theirs, a React Native app with ANRs and hangs, and two
+ * services that must never show up as mobile: a backend Java service, and EDOT Browser on an
+ * iPhone, which is the Elastic distribution on `os.name: iOS` too.
  */
 export const MOBILE_APPS = {
   reactNative: 'scout-shop-mobile',
@@ -47,6 +48,8 @@ export const MOBILE_APPS = {
   tiedAndroid: 'scout-tied-android',
   shortVersionIos: 'scout-short-version-ios',
   busyAndroid: 'scout-busy-android',
+  tailAndroid: 'scout-tail-android',
+  freezesMobile: 'scout-freezes-mobile',
   backendJava: 'scout-backend-java',
   browserOnIphone: 'scout-browser-on-iphone',
 } as const;
@@ -63,11 +66,22 @@ interface MobileDocument {
   buildId?: string;
   installationId?: string;
   sessionId: string;
+  crash?: boolean;
   exception?: boolean;
   /** The resource `deployment.environment.name`; none unless set. */
   environment?: string;
   /** An `elastic.app.start` event, with its type and duration unless left out. */
   appStart?: { type?: string; durationMs?: number };
+  /** A freeze, an ERROR log with its exception and `elastic.error.kind`, and no event name. */
+  freeze?: 'anr' | 'hang';
+  /** Of an ANR, `elastic.error.user_perceived`; none unless set. */
+  userPerceived?: boolean;
+  /** Of a freeze, `elastic.error.duration`, `.threshold` and `.fatal`; none unless set. */
+  freezeDurationMs?: number;
+  freezeThresholdMs?: number;
+  freezeFatal?: boolean;
+  /** The resource `device.model.identifier`; none unless set. */
+  deviceModel?: string;
   /** A span in the traces index; a log event otherwise. */
   isSpan?: boolean;
   /** `TIMESTAMP` unless set. */
@@ -76,9 +90,45 @@ interface MobileDocument {
 
 const EDOT_MOBILE = { distroName: 'elastic', version: '1.0.0' };
 
-/** The sessions and release of `MOBILE_APPS.busyAndroid`. */
+/** The sessions, crashes and release of `MOBILE_APPS.busyAndroid`. */
 export const BUSY_SESSIONS = 120;
+export const BUSY_CRASHED_SESSIONS = 3;
+export const BUSY_CRASH_RATE = BUSY_CRASHED_SESSIONS / BUSY_SESSIONS;
 export const BUSY_RELEASE = '4.0.0';
+
+/**
+ * The releases of `MOBILE_APPS.tailAndroid`: five named ones with more sessions each than any of
+ * those left for "Other", which are each below the release health's floors and together above
+ * them.
+ */
+export const TAIL_NAMED_RELEASES = ['2.1.0', '2.2.0', '2.3.0', '2.4.0', '2.5.0'] as const;
+export const TAIL_NAMED_RELEASE_SESSIONS = 18;
+/**
+ * Sizes apart, so only the rate of all their sessions together is `TAIL_CRASHED_SESSIONS` over
+ * `TAIL_OTHER_SESSIONS`, not an average of each release's rate.
+ */
+const TAIL_OTHER_RELEASES = [
+  { version: '1.1.0', sessions: 2 },
+  { version: '1.2.0', sessions: 5 },
+  { version: '1.3.0', sessions: 9 },
+  ...['1.4.0', '1.5.0', '1.6.0', '1.7.0', '1.8.0'].map((version) => ({ version, sessions: 17 })),
+];
+export const TAIL_OTHER_SESSIONS = TAIL_OTHER_RELEASES.reduce(
+  (total, { sessions }) => total + sessions,
+  0
+);
+/** Sessions of the "Other" releases with a crash, one each in the three smallest. */
+export const TAIL_CRASHED_SESSIONS = 3;
+
+const TAIL_SESSIONS = [
+  ...TAIL_NAMED_RELEASES.map((version) => ({ version, sessions: TAIL_NAMED_RELEASE_SESSIONS })),
+  ...TAIL_OTHER_RELEASES,
+].flatMap(({ version, sessions }) =>
+  Array.from({ length: sessions }, (_, index) => ({
+    version,
+    sessionId: `tail-${version}-${index}`,
+  }))
+);
 
 /** The environment of the busy app's warm starts; its other documents have none. */
 export const BUSY_WARM_START_ENVIRONMENT = 'production';
@@ -125,6 +175,62 @@ const BOUNDARY_APP_STARTS: Array<{
 /** The cold start averages and counts the routes answer for `BOUNDARY_APP_STARTS`. */
 export const BOUNDARY_COLD_START = { avg: 30_000, count: 2 };
 export const BOUNDARY_PREVIOUS_COLD_START = { avg: 1500, count: 1 };
+
+/** The second ANR of `MOBILE_APPS.freezesMobile`, in the same bucket as `TIMESTAMP`. */
+export const SECOND_ANR_TIMESTAMP = '2021-01-18T12:30:20.000Z';
+
+/** The release and environment of the freezes of `MOBILE_APPS.freezesMobile` at `LATER_TIMESTAMP`. */
+export const FREEZE_LATER_RELEASE = '1.1.0';
+export const FREEZE_ENVIRONMENT = 'staging';
+/** The ANR at `LATER_TIMESTAMP`, the latest freeze of its group, which killed the app. */
+export const LATEST_ANR = { sessionId: 'freeze-a-3', durationMs: 7500, thresholdMs: 5000 };
+
+/**
+ * The freezes of `MOBILE_APPS.freezesMobile`: an ANR on Android and a hang on iOS at `TIMESTAMP`,
+ * a second ANR 20 seconds later in the same bucket, in the background, and `LATEST_ANR`, which the
+ * user saw, at `LATER_TIMESTAMP` on `FREEZE_LATER_RELEASE` in `FREEZE_ENVIRONMENT`. The first ANR
+ * doesn't say whether the user saw it; the hang lasted 1.5 s past a 250 ms threshold. A handled
+ * exception of the same app is no freeze.
+ */
+const FREEZES: Array<{
+  freeze: 'anr' | 'hang';
+  sessionId: string;
+  timestamp?: string;
+  version?: string;
+  environment?: string;
+  userPerceived?: boolean;
+  freezeDurationMs?: number;
+  freezeThresholdMs?: number;
+  freezeFatal?: boolean;
+}> = [
+  { freeze: 'anr', sessionId: 'freeze-a-1' },
+  {
+    freeze: 'anr',
+    sessionId: 'freeze-a-2',
+    timestamp: SECOND_ANR_TIMESTAMP,
+    userPerceived: false,
+  },
+  { freeze: 'hang', sessionId: 'FREEZE-I-1', freezeDurationMs: 1500, freezeThresholdMs: 250 },
+  {
+    freeze: 'anr',
+    sessionId: LATEST_ANR.sessionId,
+    timestamp: LATER_TIMESTAMP,
+    version: FREEZE_LATER_RELEASE,
+    environment: FREEZE_ENVIRONMENT,
+    userPerceived: true,
+    freezeDurationMs: LATEST_ANR.durationMs,
+    freezeThresholdMs: LATEST_ANR.thresholdMs,
+    freezeFatal: true,
+  },
+];
+
+/** The device model of the ANRs of `MOBILE_APPS.freezesMobile`. */
+export const FREEZE_DEVICE_MODEL = 'SM-A145F';
+
+/** The freezes the routes answer for `FREEZES`, in all and in the bucket of each timestamp. */
+export const FREEZE_TOTALS = { anr: 3, hang: 1 };
+export const FREEZES_AT_TIMESTAMP = { anr: 2, hang: 1 };
+export const FREEZES_AT_LATER_TIMESTAMP = { anr: 1, hang: 0 };
 
 const MOBILE_DOCUMENTS: MobileDocument[] = [
   // React Native, Android: `versionName` as the release, `versionCode` as the build.
@@ -284,6 +390,37 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     environment,
     appStart,
   })),
+  ...FREEZES.map(({ freeze, version, ...doc }) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.freezesMobile,
+    sdkLanguage: freeze === 'anr' ? 'java' : 'swift',
+    osName: freeze === 'anr' ? 'Android' : 'iOS',
+    version: version ?? EDOT_MOBILE.version,
+    installationId: `installation-${doc.sessionId}`,
+    freeze,
+    ...(freeze === 'anr' ? { deviceModel: FREEZE_DEVICE_MODEL } : {}),
+    ...doc,
+  })),
+  {
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.freezesMobile,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    installationId: 'installation-freeze-a-1',
+    sessionId: 'freeze-a-1',
+    exception: true,
+  },
+  // The hang's session again, in lowercase, still one session, and an iOS session without a hang.
+  ...[
+    { sessionId: 'freeze-i-1', installationId: 'installation-FREEZE-I-1' },
+    { sessionId: 'FREEZE-I-2', installationId: 'installation-FREEZE-I-2' },
+  ].map((doc) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.freezesMobile,
+    sdkLanguage: 'swift',
+    osName: 'iOS',
+    ...doc,
+  })),
   // A second event of a session without an exception: the error rate still counts it once.
   {
     ...EDOT_MOBILE,
@@ -294,6 +431,38 @@ const MOBILE_DOCUMENTS: MobileDocument[] = [
     installationId: 'installation-busy-1',
     sessionId: 'busy-1',
   },
+  // On-time crashes in three existing sessions, so the busy release and its bucket have a nonzero crash rate.
+  ...Array.from({ length: BUSY_CRASHED_SESSIONS }, (_, index) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.busyAndroid,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    version: BUSY_RELEASE,
+    installationId: `installation-busy-${index}`,
+    sessionId: `busy-${index}`,
+    crash: true,
+  })),
+  // More releases than the release health names, all in the same minute, and on-time crashes in
+  // three sessions of the "Other" releases.
+  ...TAIL_SESSIONS.map(({ version, sessionId }) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.tailAndroid,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    version,
+    installationId: `installation-${sessionId}`,
+    sessionId,
+  })),
+  ...TAIL_OTHER_RELEASES.slice(0, TAIL_CRASHED_SESSIONS).map(({ version }) => ({
+    ...EDOT_MOBILE,
+    serviceName: MOBILE_APPS.tailAndroid,
+    sdkLanguage: 'java',
+    osName: 'Android',
+    version,
+    installationId: `installation-tail-${version}-0`,
+    sessionId: `tail-${version}-0`,
+    crash: true,
+  })),
   {
     serviceName: MOBILE_APPS.backendJava,
     sdkLanguage: 'java',
@@ -322,20 +491,28 @@ const toSpanFields = (index: number) => {
   };
 };
 
-/** Events the EDOT mobile SDKs send: an app start, an exception, or an app lifecycle change. */
-const eventNameOf = ({ appStart, exception }: MobileDocument): string => {
+/** Events the EDOT mobile SDKs send: an app start, a crash, an exception, or an app lifecycle change. */
+const eventNameOf = ({ appStart, crash, exception }: MobileDocument): string => {
   if (appStart) {
     return 'elastic.app.start';
   }
+  if (crash) {
+    return 'app.crash';
+  }
   return exception ? 'exception' : 'device.app.lifecycle';
 };
+
+const FREEZE_EXCEPTION_TYPES = { anr: 'ApplicationNotResponding', hang: 'AppHang' } as const;
+
+const logFieldsOf = (doc: MobileDocument) =>
+  doc.freeze ? { severity_text: 'ERROR', severity_number: 17 } : { event_name: eventNameOf(doc) };
 
 const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
   id: `dx-mobile-${index}`,
   index: doc.isSpan ? TRACES_INDEX : LOGS_INDEX,
   document: {
     '@timestamp': doc.timestamp ?? TIMESTAMP,
-    ...(doc.isSpan ? toSpanFields(index) : { event_name: eventNameOf(doc) }),
+    ...(doc.isSpan ? toSpanFields(index) : logFieldsOf(doc)),
     resource: {
       attributes: {
         'service.name': doc.serviceName,
@@ -347,11 +524,28 @@ const documents = MOBILE_DOCUMENTS.map((doc, index) => ({
         ...(doc.osName ? { 'os.name': doc.osName } : {}),
         ...(doc.installationId ? { 'app.installation.id': doc.installationId } : {}),
         ...(doc.environment ? { 'deployment.environment.name': doc.environment } : {}),
+        ...(doc.deviceModel ? { 'device.model.identifier': doc.deviceModel } : {}),
       },
     },
     attributes: {
       'session.id': doc.sessionId,
       ...(doc.exception ? { 'exception.type': 'java.lang.IllegalStateException' } : {}),
+      ...(doc.freeze
+        ? {
+            'exception.type': FREEZE_EXCEPTION_TYPES[doc.freeze],
+            'elastic.error.kind': doc.freeze,
+            ...(doc.userPerceived !== undefined
+              ? { 'elastic.error.user_perceived': doc.userPerceived }
+              : {}),
+            ...(doc.freezeDurationMs !== undefined
+              ? { 'elastic.error.duration': doc.freezeDurationMs }
+              : {}),
+            ...(doc.freezeThresholdMs !== undefined
+              ? { 'elastic.error.threshold': doc.freezeThresholdMs }
+              : {}),
+            ...(doc.freezeFatal !== undefined ? { 'elastic.error.fatal': doc.freezeFatal } : {}),
+          }
+        : {}),
       ...(doc.appStart
         ? {
             ...(doc.appStart.type ? { 'start.type': doc.appStart.type } : {}),
@@ -372,6 +566,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: BUSY_RELEASE,
     sessions: { count: BUSY_SESSIONS },
     users: { count: BUSY_SESSIONS },
+    crashFreeSessions: { value: 1 - BUSY_CRASH_RATE, previous: null, delta: null },
     errorRate: 0.1,
   },
   {
@@ -381,6 +576,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: '1.0.0',
     sessions: { count: 4 },
     users: { count: 3 },
+    crashFreeSessions: { value: 1, previous: null, delta: null },
     errorRate: 0.25,
   },
   {
@@ -390,6 +586,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: '2.10.0',
     sessions: { count: 3 },
     users: { count: 3 },
+    crashFreeSessions: { value: 1, previous: null, delta: null },
     errorRate: 0,
   },
   {
@@ -399,6 +596,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: '0.9.0',
     sessions: { count: 1 },
     users: { count: 1 },
+    crashFreeSessions: { value: 1, previous: null, delta: null },
     errorRate: 0,
   },
   {
@@ -408,6 +606,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: '1.0.0',
     sessions: { count: 1 },
     users: { count: 1 },
+    crashFreeSessions: { value: 1, previous: 1, delta: 0 },
     errorRate: 0,
   },
   {
@@ -417,6 +616,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: 'build-a',
     sessions: { count: 1 },
     users: { count: 1 },
+    crashFreeSessions: { value: 1, previous: null, delta: null },
     errorRate: 0,
   },
   {
@@ -426,6 +626,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: 'build-z',
     sessions: { count: 1 },
     users: { count: 1 },
+    crashFreeSessions: { value: 1, previous: null, delta: null },
     errorRate: 0,
   },
   {
@@ -435,6 +636,7 @@ export const EXPECTED_MOBILE_ROWS = [
     latestRelease: '1.10',
     sessions: { count: 1 },
     users: { count: 1 },
+    crashFreeSessions: { value: 1, previous: null, delta: null },
     errorRate: 0,
   },
 ] as const;

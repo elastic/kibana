@@ -115,7 +115,7 @@ export class PdfWorkerOutOfMemoryError extends ReportingError {
 
   public humanFriendlyMessage() {
     return i18n.translate('reporting.common.pdfWorkerOutOfMemoryErrorMessage', {
-      defaultMessage: `Can't generate a PDF due to insufficient memory. The report was not retried because it would likely fail again. Try making a smaller PDF.`,
+      defaultMessage: `Can't generate a PDF due to insufficient memory. Try making a smaller PDF and retrying this report.`,
     });
   }
 }
@@ -141,7 +141,7 @@ export class BrowserUnexpectedlyClosedError extends ReportingError {
 
   public humanFriendlyMessage() {
     return i18n.translate('reporting.common.browserUnexpectedlyClosedErrorMessage', {
-      defaultMessage: `Can't generate this report because the browser closed unexpectedly. The report was not retried because it would likely fail again. Try reducing the amount of data in the report.`,
+      defaultMessage: `Can't generate this report because the browser closed unexpectedly. Try reducing the amount of data in the report.`,
     });
   }
 }
@@ -168,7 +168,7 @@ export class KibanaStoppedUnexpectedlyError extends ReportingError {
 
   public humanFriendlyMessage() {
     return i18n.translate('reporting.common.kibanaStoppedUnexpectedlyErrorMessage', {
-      defaultMessage: `Can't generate this report because Kibana stopped unexpectedly while generating it. The report was not retried because it would likely fail again. Try reducing the amount of data in the report.`,
+      defaultMessage: `Can't generate this report because Kibana stopped unexpectedly while generating it. Try reducing the amount of data in the report.`,
     });
   }
 }
@@ -194,6 +194,14 @@ export class ReportingSavedObjectNotFoundError extends ReportingError {
   static code = 'reporting_saved_object_not_found_error' as const;
   public get code(): string {
     return ReportingSavedObjectNotFoundError.code;
+  }
+}
+
+/** Caused by the user's job params, so it is a user error. */
+export class CsvMissingIndexPatternError extends ReportingError {
+  static code = 'csv_missing_index_pattern_error' as const;
+  public get code(): string {
+    return CsvMissingIndexPatternError.code;
   }
 }
 

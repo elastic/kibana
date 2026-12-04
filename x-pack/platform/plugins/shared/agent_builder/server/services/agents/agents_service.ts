@@ -13,7 +13,6 @@ import type {
   UiSettingsServiceStart,
   SavedObjectsServiceStart,
 } from '@kbn/core/server';
-import { AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID } from '@kbn/management-settings-ids';
 import { isAllowedBuiltinAgent } from '@kbn/agent-builder-server/allow_lists';
 import type {
   AgentAvailabilityConfig,
@@ -22,7 +21,6 @@ import type {
 } from '@kbn/agent-builder-server/agents';
 import { chatAgentTypeId } from '@kbn/agent-builder-common';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
-import { defaultAiIndices } from './default_ai_indices';
 import { createConfigurationResolver } from './resolve_configuration';
 import { getCurrentSpaceId } from '../../utils/spaces';
 import type {
@@ -71,7 +69,6 @@ export class AgentsService {
   private aiIndexResolver?: AiIndexResolver;
 
   private setupDeps?: AgentsServiceSetupDeps;
-  private settingsDeps?: Pick<AgentsServiceStartDeps, 'uiSettings' | 'savedObjects'>;
 
   constructor() {
     this.builtinRegistry = createBuiltinAgentRegistry();
@@ -81,14 +78,7 @@ export class AgentsService {
   setup(setupDeps: AgentsServiceSetupDeps): AgentsServiceSetup {
     this.setupDeps = setupDeps;
 
-    this.typeRegistry.register({
-      id: chatAgentTypeId,
-      baseConfiguration: async ({ request }) => ({
-        ai_indices: (await this.isExperimentalEnabled(request))
-          ? Object.keys(defaultAiIndices)
-          : [],
-      }),
-    });
+    this.typeRegistry.register({ id: chatAgentTypeId, baseConfiguration: {} });
 
     return {
       register: (agent) => {
@@ -108,17 +98,6 @@ export class AgentsService {
         this.aiIndexResolver = resolver;
       },
     };
-  }
-
-  private async isExperimentalEnabled(request: KibanaRequest): Promise<boolean> {
-    if (!this.settingsDeps) {
-      throw new Error('Agent type base configuration resolved before #start');
-    }
-    const { uiSettings, savedObjects } = this.settingsDeps;
-    return uiSettings
-      .asScopedToClient(savedObjects.getScopedClient(request))
-      .get<boolean>(AGENT_BUILDER_EXPERIMENTAL_FEATURES_SETTING_ID)
-      .catch(() => false);
   }
 
   private validateAgentTypes() {
@@ -146,7 +125,6 @@ export class AgentsService {
       savedObjects,
       getPrincipalKey,
     } = startDeps;
-    this.settingsDeps = { uiSettings, savedObjects };
 
     this.validateAgentTypes();
 
