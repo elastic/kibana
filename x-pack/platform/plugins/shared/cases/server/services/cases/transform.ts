@@ -313,7 +313,9 @@ export function transformSavedObjectToExternalModel(
     ? []
     : (caseSavedObjectAttributes.customFields as CaseCustomFields);
   const observables = caseSavedObjectAttributes.observables ?? [];
-  const total_observables = observables.length;
+  // Single and bulk patches reuse this model to build their analytics mirror.
+  // Case responses compute their own live total when they merge the preview.
+  const total_observables = caseSavedObjectAttributes.total_observables ?? observables.length;
   const incremental_id = caseSavedObjectAttributes.incremental_id ?? undefined;
   const settings = {
     syncAlerts: caseSavedObjectAttributes.settings?.syncAlerts ?? false,
