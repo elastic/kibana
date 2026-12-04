@@ -12,7 +12,11 @@ import { HOST_NOT_ENROLLED } from '../../../../../endpoint/services/actions/clie
 import { buildActionNotFoundMessage } from '../../../../../endpoint/services/actions/action_details_by_id';
 import { mapDispatchError, toResponseActionExecutionError } from './errors';
 
-const options = { stepId: 'security.isolateHost', privilege: 'canIsolateHost' };
+const options = {
+  stepId: 'security.isolateHost',
+  privilege: 'canIsolateHost',
+  endpointIds: ['host-a', 'host-b'],
+};
 const apiError = (status: number, body: object = {}, message = 'HTTP error') =>
   new KibanaApiCallError({ status, body, headers: {}, message });
 
@@ -78,6 +82,31 @@ describe('response action errors', () => {
             details: { code: 'INVALID_INPUT', status },
             message: `security.isolateHost request was rejected (HTTP ${status}): ${message}. No action was created.`,
           },
+        });
+      }
+    );
+
+    it("should map Fleet's agent-not-found 404 for a requested host outside the space", () => {
+      expect(
+        mapDispatchError(apiError(404, { message: 'Agent host-b not found' }), options)
+      ).toMatchObject({
+        kind: 'rejected',
+        error: {
+          type: 'ValidationError',
+          retryable: false,
+          details: { code: 'AGENTS_NOT_IN_SPACE' },
+          message:
+            'Endpoint host-b is not an Elastic Defend host in this space. No action was created.',
+        },
+      });
+    });
+
+    it.each(['Agent other-host not found', 'Agent host-b not found.', 'Agent  not found'])(
+      'should keep a 404 that does not name a requested host as invalid input: %s',
+      (message) => {
+        expect(mapDispatchError(apiError(404, { message }), options)).toMatchObject({
+          kind: 'rejected',
+          error: { details: { code: 'INVALID_INPUT', status: 404 } },
         });
       }
     );

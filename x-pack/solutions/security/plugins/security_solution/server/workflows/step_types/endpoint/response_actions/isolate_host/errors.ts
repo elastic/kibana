@@ -41,13 +41,25 @@ const isActionReadBackNotFound = (message: string): boolean =>
   message.startsWith(READ_BACK_PREFIX) &&
   message.endsWith(READ_BACK_SUFFIX);
 
+/**
+ * Fleet's `getAgentById` throws `AgentNotFoundError` with this message (route status 404) when the agent does not
+ * exist or belongs to another space. Matched only for a requested id, so other 404s stay `INVALID_INPUT`.
+ */
+const buildFleetAgentNotFoundMessage = (agentId: string) => `Agent ${agentId} not found`;
+const findAgentNotFoundInSpace = (message: string, endpointIds: readonly string[]) =>
+  endpointIds.find((endpointId) => message === buildFleetAgentNotFoundMessage(endpointId));
+
 export type DispatchFailure =
   | { kind: 'rejected'; error: ExecutionError }
   | { kind: 'unconfirmed'; reason: string };
 
 export const mapDispatchError = (
   error: unknown,
-  { stepId, privilege }: { stepId: string; privilege: string }
+  {
+    stepId,
+    privilege,
+    endpointIds,
+  }: { stepId: string; privilege: string; endpointIds: readonly string[] }
 ): DispatchFailure => {
   if (error instanceof KibanaApiCallError) {
     const { status, body } = error;
@@ -64,6 +76,19 @@ export const mapDispatchError = (
         error: toResponseActionExecutionError(
           'AGENTS_NOT_IN_SPACE',
           'None of the endpoint_ids is an Elastic Defend host in this space. No action was created.'
+        ),
+      };
+    }
+    const agentNotInSpace =
+      status === 404 && typeof bodyMessage === 'string'
+        ? findAgentNotFoundInSpace(bodyMessage, endpointIds)
+        : undefined;
+    if (agentNotInSpace !== undefined) {
+      return {
+        kind: 'rejected',
+        error: toResponseActionExecutionError(
+          'AGENTS_NOT_IN_SPACE',
+          `Endpoint ${agentNotInSpace} is not an Elastic Defend host in this space. No action was created.`
         ),
       };
     }

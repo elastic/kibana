@@ -181,6 +181,8 @@ describe('isolate host step', () => {
     it.each([
       [400, 'The following agent IDs do not support isolate: a', 'INVALID_INPUT'],
       [400, HOST_NOT_ENROLLED, 'AGENTS_NOT_IN_SPACE'],
+      [404, 'Agent b not found', 'AGENTS_NOT_IN_SPACE'],
+      [404, 'Agent c not found', 'INVALID_INPUT'],
       [401, 'denied', 'MISSING_PRIVILEGE'],
       [403, 'denied', 'MISSING_PRIVILEGE'],
       [429, 'busy', 'INVALID_INPUT'],
