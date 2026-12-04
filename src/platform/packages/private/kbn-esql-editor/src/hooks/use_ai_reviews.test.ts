@@ -11,7 +11,7 @@ import { renderHook } from '@testing-library/react';
 import { QuerySource } from '@kbn/esql-types';
 import { useCommentToEsql, useGhostLineHint, useVisorNlToEsql } from '../comment_to_esql';
 import { useSuggestFix } from '../suggest_fix/use_suggest_fix';
-import type { PendingReviewActions } from './use_query_actions';
+import type { PendingReviewActions } from '../comment_to_esql/use_review_host';
 import { useAiReviews } from './use_ai_reviews';
 
 jest.mock('../comment_to_esql', () => ({
@@ -68,9 +68,11 @@ const setup = (overrides: Partial<Parameters<typeof useAiReviews>[0]> = {}) => {
     onUpdateAndSubmitQuery,
     telemetryService: {},
     expandToFitContent: jest.fn(),
-    previewPendingRef: { current: false },
-    publishEditedQuery: jest.fn(),
-    dismissAllReviews: jest.fn(),
+    host: {
+      previewPendingRef: { current: false },
+      publishQuery: jest.fn(),
+      dismissAllReviews: jest.fn(),
+    },
     pendingReviewRef,
     onVisorNlResultReady,
     ...overrides,
@@ -169,13 +171,11 @@ describe('useAiReviews', () => {
       expect(ghostParams.isGeneratingRef).toBe(comment.isGeneratingRef);
     });
 
-    it('gives every review the same preview flag and the same way to dismiss the others', () => {
+    it('gives every review the same host and the same way to grow the editor', () => {
       const { params } = setup();
 
       for (const mock of [mockUseCommentToEsql, mockUseSuggestFix, mockUseVisorNlToEsql]) {
-        expect(mock.mock.calls[0][0].previewPendingRef).toBe(params.previewPendingRef);
-        expect(mock.mock.calls[0][0].dismissAllReviews).toBe(params.dismissAllReviews);
-        expect(mock.mock.calls[0][0].publishQuery).toBe(params.publishEditedQuery);
+        expect(mock.mock.calls[0][0].host).toBe(params.host);
         expect(mock.mock.calls[0][0].onAfterInsert).toBe(params.expandToFitContent);
       }
     });

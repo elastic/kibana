@@ -13,7 +13,7 @@ import { StardustWrapper } from '@kbn/content-management-favorites-public';
 import { useKibana } from '@kbn/kibana-react-plugin/public';
 import { LanguageDocumentationFlyout } from '@kbn/language-documentation';
 import useLocalStorage from 'react-use/lib/useLocalStorage';
-import { useEsqlEditorActions } from '../editor_actions_context';
+import { useEsqlEditorActions } from '../editor_actions/context';
 import type { ESQLEditorDeps } from '../types';
 import { useNlToEsqlCheck } from '../hooks/use_nl_to_esql_check';
 import { searchPlaceholder } from '../editor_visor/visor_i18n';

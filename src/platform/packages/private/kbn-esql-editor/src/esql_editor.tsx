@@ -51,10 +51,13 @@ import { getEditorPlaceholder } from './get_editor_placeholder';
 import { getTrimmedQuery } from './history_local_storage';
 import { useEsqlEditorActions } from './hooks/use_esql_editor_actions';
 import { useNlToEsqlCheck } from './hooks/use_nl_to_esql_check';
-import { esqlEditorStyles } from './esql_editor.styles';
+import {
+  esqlEditorChromeOverrides,
+  esqlEditorStyles,
+  getEditorScopedStyles,
+} from './esql_editor.styles';
 import { ESQLEditorTelemetryService } from './telemetry/telemetry_service';
-import { useEsqlEditorActionsRegistration } from './editor_actions_context';
-import { esqlEditorChromeOverrides, getEditorScopedStyles } from './helpers';
+import { useEsqlEditorActionsRegistration } from './editor_actions/context';
 import { useAiReviews } from './hooks/use_ai_reviews';
 import { useEditorLatencyTracking } from './hooks/use_latency_tracking';
 import { useEditorSizing } from './hooks/use_editor_sizing';
@@ -65,7 +68,7 @@ import type { ESQLEditorDeps, ESQLEditorProps as ESQLEditorPropsInternal } from 
 import {
   EsqlEditorActionsProvider,
   useHasEsqlEditorActionsProvider,
-} from './editor_actions_context';
+} from './editor_actions/context';
 import {
   registerCustomCommands,
   addCommentLineAction,
@@ -74,7 +77,8 @@ import {
 } from './custom_editor_commands';
 import { useEsqlCallbacks } from './hooks/use_esql_callbacks';
 import { useMemoizedCaches } from './hooks/use_memoized_caches';
-import { useQueryActions, type PendingReviewActions } from './hooks/use_query_actions';
+import { useReviewHost } from './comment_to_esql';
+import { useQueryActions } from './hooks/use_query_actions';
 import { useQueryValidation } from './hooks/use_query_validation';
 import { useStarredQueries } from './hooks/use_starred_queries';
 import { useSuggestionTrigger } from './hooks/use_suggestion_trigger';
@@ -82,7 +86,7 @@ import { useSyncEsqlVariables } from './hooks/use_sync_esql_variables';
 import { useEditorConfig } from './hooks/use_editor_config';
 import { useTimePickerPopover } from './hooks/use_time_picker_popover';
 import { TimePickerPopover } from './time_picker_popover';
-import { getNoTimeFieldWarning } from './no_time_field_warning';
+import { getNoTimeFieldWarning } from './editor_messages';
 import { useDataSourceBrowser } from './resource_browser/use_data_source_browser';
 import { useSourcesBadge } from './resource_browser/use_resource_browser_badge';
 import { ResourceBrowserPortals } from './resource_browser/resource_browser_portals';
@@ -137,21 +141,6 @@ const ESQLEditorInternal = function ESQLEditor({
   const editorModel = useRef<monaco.editor.ITextModel>();
   const editorRef = useRef<monaco.editor.IStandaloneCodeEditor>();
 
-  // Forward-declared so the query actions can accept or discard whichever AI review
-  // (comment-to-ES|QL, Fix with AI, visor) is pending; populated below by those hooks.
-  const pendingReviewRef = useRef<PendingReviewActions>({
-    accept: () => false,
-    dismiss: () => {},
-    cancel: () => {},
-  });
-  useImperativeHandle(
-    editorApiRef,
-    () => ({
-      focus: () => editorRef.current?.focus(),
-      acceptPendingReview: () => pendingReviewRef.current.accept(),
-    }),
-    []
-  );
   const editorModelUriRef = useRef<string | undefined>(undefined);
   const containerRef = useRef<HTMLElement>(null);
 
@@ -207,9 +196,6 @@ const ESQLEditorInternal = function ESQLEditor({
     () => fixESQLQueryWithVariables(query.esql, esqlVariables),
     [esqlVariables, query.esql]
   );
-
-  // True while a generated preview is inserted in the model and must not be saved.
-  const previewPendingRef = useRef(false);
 
   const esqlService = kibana.services?.esql;
   const histogramBarTarget = uiSettings?.get('histogram:barTarget') ?? DEFAULT_HISTOGRAM_BAR_TARGET;
@@ -273,23 +259,26 @@ const ESQLEditorInternal = function ESQLEditor({
     [onTextLangQueryChange]
   );
 
-  // The editor reports a query replaced from outside, such as a tab switch, as a model change
-  // too. That text is already the committed query, so it must not be echoed back as an edit.
-  const publishEditedQuery = useCallback(
-    (value: string) => {
-      if (value !== fixedQueryRef.current) onQueryUpdate(value);
-    },
-    [onQueryUpdate]
-  );
+  const { host: reviewHost, pendingReviewRef } = useReviewHost({
+    committedQueryRef: fixedQueryRef,
+    onQueryUpdate,
+  });
 
-  const dismissAllReviews = useCallback(() => pendingReviewRef.current.dismiss(), []);
+  useImperativeHandle(
+    editorApiRef,
+    () => ({
+      focus: () => editorRef.current?.focus(),
+      acceptPendingReview: () => pendingReviewRef.current.accept(),
+    }),
+    [pendingReviewRef]
+  );
 
   const onEditorModelChange = useCallback(
     (value: string) => {
-      if (previewPendingRef.current) return;
+      if (reviewHost.previewPendingRef.current) return;
       onQueryUpdate(value);
     },
-    [onQueryUpdate]
+    [onQueryUpdate, reviewHost]
   );
 
   const {
@@ -354,24 +343,13 @@ const ESQLEditorInternal = function ESQLEditor({
     [editorResizeHandleProps]
   );
 
-  const {
-    esqlFieldsCache,
-    memoizedFieldsFromESQL,
-    dataSourcesCache,
-    memoizedSources,
-    timeseriesIndicesCache,
-    memoizedTimeseriesIndices,
-    historyStarredItemsCache,
-    memoizedHistoryStarredItems,
-    minimalQueryRef,
-    getJoinIndicesCallback,
-    effectiveProjectRouting,
-  } = useMemoizedCaches({
-    code,
-    core,
-    favoritesClient,
-    pickerProjectRouting,
-  });
+  const { caches, minimalQueryRef, getJoinIndicesCallback, effectiveProjectRouting } =
+    useMemoizedCaches({
+      code,
+      core,
+      favoritesClient,
+      pickerProjectRouting,
+    });
 
   const telemetryCallbacks = useMemo<ESQLTelemetryCallbacks>(
     () => ({
@@ -415,14 +393,7 @@ const ESQLEditorInternal = function ESQLEditor({
     histogramBarTarget,
     activeSolutionId,
     minimalQueryRef,
-    dataSourcesCache,
-    memoizedSources,
-    esqlFieldsCache,
-    memoizedFieldsFromESQL,
-    historyStarredItemsCache,
-    memoizedHistoryStarredItems,
-    timeseriesIndicesCache,
-    memoizedTimeseriesIndices,
+    caches,
     favoritesClient,
     getJoinIndicesCallback,
     enableResourceBrowser,
@@ -463,9 +434,7 @@ const ESQLEditorInternal = function ESQLEditor({
     onUpdateAndSubmitQuery,
     telemetryService,
     expandToFitContent,
-    previewPendingRef,
-    publishEditedQuery,
-    dismissAllReviews,
+    host: reviewHost,
     pendingReviewRef,
     onVisorNlResultReady,
   });
@@ -490,8 +459,7 @@ const ESQLEditorInternal = function ESQLEditor({
       dataErrorsControl,
       isLoading,
       isQueryLoading,
-      dataSourcesCache,
-      esqlFieldsCache,
+      caches,
       getJoinIndicesCallback,
       onQueryUpdate,
       pickerProjectRouting,

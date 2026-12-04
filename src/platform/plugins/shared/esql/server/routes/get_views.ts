@@ -11,7 +11,7 @@ import { schema } from '@kbn/config-schema';
 import type { IRouter, PluginInitializerContext } from '@kbn/core/server';
 import { VIEWS_ROUTE } from '@kbn/esql-types';
 import { EsqlService } from '@kbn/esql-server-utils';
-import { esqlRouteRequestCounter, getErrorStatusCode } from '../metrics';
+import { getErrorStatusCode, recordRouteFailure, recordRouteSuccess } from '../metrics';
 
 const getErrorBodyMessage = (error: unknown): string | undefined => {
   if (typeof error !== 'object' || error === null || !('body' in error)) {
@@ -58,11 +58,7 @@ export const registerGetViewsRoute = (router: IRouter, { logger }: PluginInitial
         const service = new EsqlService({ client: core.elasticsearch.client.asCurrentUser });
         const result = await service.getViews();
 
-        esqlRouteRequestCounter.add(1, {
-          route: 'views',
-          outcome: 'success',
-          'http.response.status_code': 200,
-        });
+        recordRouteSuccess('views');
         return response.ok({
           body: result,
         });
@@ -70,11 +66,7 @@ export const registerGetViewsRoute = (router: IRouter, { logger }: PluginInitial
         const statusCode = getErrorStatusCode(error);
         const message = error instanceof Error ? error.message : String(error);
         const managementStatusCode = getManagementResponseStatusCode(error, statusCode, message);
-        esqlRouteRequestCounter.add(1, {
-          route: 'views',
-          outcome: 'failure',
-          'http.response.status_code': request.query.strict ? managementStatusCode : statusCode,
-        });
+        recordRouteFailure('views', request.query.strict ? managementStatusCode : statusCode);
         logger.get().error(`Failed to fetch ES|QL views: ${message}`, {
           tags: ['esql', 'views'],
           error: { stack_trace: error instanceof Error ? error.stack : undefined },

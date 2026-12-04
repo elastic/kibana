@@ -9,9 +9,9 @@
 import React from 'react';
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
-import type { EsqlEditorActions } from './editor_actions_context';
-import { EsqlEditorActionsProvider, useEsqlEditorActions } from './editor_actions_context';
-import { EsqlEditorActionsRegister } from './editor_actions_register';
+import type { EsqlEditorActions } from './context';
+import { EsqlEditorActionsProvider, useEsqlEditorActions } from './context';
+import { EsqlEditorActionsRegister } from './register';
 
 const Consumer = () => {
   const actions = useEsqlEditorActions();

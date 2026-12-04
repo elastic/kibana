@@ -10,7 +10,7 @@
 import type React from 'react';
 import { renderHook, act } from '@testing-library/react';
 import type { monaco } from '@kbn/code-editor';
-import * as helpers from '../helpers';
+import * as resizeHandlers from '../resize_handlers';
 import {
   EDITOR_INITIAL_HEIGHT,
   EDITOR_INITIAL_HEIGHT_INLINE_EDITING,
@@ -147,7 +147,7 @@ describe('useEditorSizing', () => {
     });
 
     it('resizes only the editor from the editor handle', () => {
-      const keyDown = jest.spyOn(helpers, 'onKeyDownResizeHandler');
+      const keyDown = jest.spyOn(resizeHandlers, 'onKeyDownResizeHandler');
       const { result } = renderSizing();
 
       act(() => result.current.editorResizeHandleProps.onKeyDownResizeHandler(arrowDown));
@@ -156,8 +156,8 @@ describe('useEditorSizing', () => {
     });
 
     it('resizes the editor and the panel below it from the container handle', () => {
-      const keyDown = jest.spyOn(helpers, 'onKeyDownResizeHandler');
-      const mouseDown = jest.spyOn(helpers, 'onMouseDownResizeHandler');
+      const keyDown = jest.spyOn(resizeHandlers, 'onKeyDownResizeHandler');
+      const mouseDown = jest.spyOn(resizeHandlers, 'onMouseDownResizeHandler');
       const { result } = renderSizing();
       const mouseDownEvent = { pageY: 100 } as React.MouseEvent<HTMLButtonElement, MouseEvent>;
 

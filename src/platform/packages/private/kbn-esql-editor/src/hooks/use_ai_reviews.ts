@@ -13,12 +13,11 @@ import type { CoreStart } from '@kbn/core/public';
 import { QuerySource } from '@kbn/esql-types';
 import { useStableCallback } from '@kbn/react-hooks';
 import { useCommentToEsql, useGhostLineHint, useVisorNlToEsql } from '../comment_to_esql';
-import type { PreviewPendingRef } from '../comment_to_esql/preview_pending';
 import { useEditorAiStyle } from '../editor_ai.styles';
 import { useSuggestFix } from '../suggest_fix/use_suggest_fix';
 import type { ESQLEditorTelemetryService } from '../telemetry/telemetry_service';
 import type { ESQLEditorProps } from '../types';
-import type { PendingReviewActions } from './use_query_actions';
+import type { PendingReviewActions, ReviewHost } from '../comment_to_esql/use_review_host';
 
 interface UseAiReviewsParams {
   editorRef: MutableRefObject<monaco.editor.IStandaloneCodeEditor | undefined>;
@@ -29,10 +28,7 @@ interface UseAiReviewsParams {
   onUpdateAndSubmitQuery: (query: string, source: QuerySource) => void;
   telemetryService: ESQLEditorTelemetryService;
   expandToFitContent: () => void;
-  /** True while a generated preview is inserted in the model and must not be saved. */
-  previewPendingRef: PreviewPendingRef;
-  publishEditedQuery: (query: string) => void;
-  dismissAllReviews: () => void;
+  host: ReviewHost;
   /** Filled in here with what accepts, dismisses or cancels whichever review is pending. */
   pendingReviewRef: MutableRefObject<PendingReviewActions>;
   onVisorNlResultReady: ESQLEditorProps['onVisorNlResultReady'];
@@ -51,9 +47,7 @@ export const useAiReviews = ({
   onUpdateAndSubmitQuery,
   telemetryService,
   expandToFitContent,
-  previewPendingRef,
-  publishEditedQuery,
-  dismissAllReviews,
+  host,
   pendingReviewRef,
   onVisorNlResultReady,
 }: UseAiReviewsParams) => {
@@ -86,9 +80,7 @@ export const useAiReviews = ({
     clearGhostHintRef,
     telemetryService,
     onAfterInsert: expandToFitContent,
-    previewPendingRef,
-    publishQuery: publishEditedQuery,
-    dismissAllReviews,
+    host,
   });
 
   // A stable function, because the editor's long-lived key binding keeps calling it.
@@ -112,9 +104,7 @@ export const useAiReviews = ({
     onSubmit: runAcceptedQuery,
     telemetryService,
     onAfterInsert: expandToFitContent,
-    previewPendingRef,
-    publishQuery: publishEditedQuery,
-    dismissAllReviews,
+    host,
   });
 
   const visorNlOnSubmit = useCallback(
@@ -132,9 +122,7 @@ export const useAiReviews = ({
     onSubmit: visorNlOnSubmit,
     onAfterInsert: expandToFitContent,
     telemetryService,
-    previewPendingRef,
-    publishQuery: publishEditedQuery,
-    dismissAllReviews,
+    host,
   });
 
   // The first review that reports it was pending wins; accepting submits the query itself.

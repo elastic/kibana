@@ -15,7 +15,7 @@ import {
   EDITOR_MAX_HEIGHT,
   RESIZABLE_CONTAINER_INITIAL_HEIGHT,
 } from '../esql_editor.styles';
-import { onKeyDownResizeHandler, onMouseDownResizeHandler } from '../helpers';
+import { onKeyDownResizeHandler, onMouseDownResizeHandler } from '../resize_handlers';
 import type { ResizableButton } from '../resizable_button';
 import { useRestorableState } from '../restorable_state';
 

@@ -19,7 +19,7 @@ import { Parser, isSubQuery } from '@elastic/esql';
 import { getNamedSubqueries, getReferencedNamedSubqueries } from '@kbn/esql-language';
 import { TIMEFIELD_ROUTE } from '@kbn/esql-types';
 import { EsqlService } from '@kbn/esql-server-utils';
-import { esqlRouteRequestCounter, getErrorStatusCode } from '../metrics';
+import { getErrorStatusCode, recordRouteFailure, recordRouteSuccess } from '../metrics';
 
 const ES_TIMESTAMP_FIELD_NAME = '@timestamp';
 
@@ -263,18 +263,10 @@ export const registerGetTimeFieldRoute = (
 
       try {
         const body = await resolveTimeField(client, query, logger.get(), projectRouting);
-        esqlRouteRequestCounter.add(1, {
-          route: 'timefield',
-          outcome: 'success',
-          'http.response.status_code': 200,
-        });
+        recordRouteSuccess('timefield');
         return response.ok({ body });
       } catch (error) {
-        esqlRouteRequestCounter.add(1, {
-          route: 'timefield',
-          outcome: 'failure',
-          'http.response.status_code': getErrorStatusCode(error),
-        });
+        recordRouteFailure('timefield', getErrorStatusCode(error));
         throw error;
       }
     }

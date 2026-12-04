@@ -9,11 +9,63 @@
 
 import { useCallback, useRef, type MutableRefObject } from 'react';
 import { monaco } from '@kbn/code-editor';
-import {
-  isCodeActionMenuVisible,
-  shouldAutoTriggerSuggestions,
-  trackSuggestionPopupState,
-} from '../helpers';
+
+/**
+ * Keeps suggestions alive when the text before the cursor ends with:
+ * - a token character (`[\w`]`)
+ * - a space
+ * - `::`
+ * - `.`
+ */
+const shouldAutoTriggerSuggestions = (lineContentBeforeCursor: string): boolean => {
+  const lastCharacter = lineContentBeforeCursor.at(-1);
+  const spaceHasBeenTyped = lineContentBeforeCursor.endsWith(' ');
+  const inlineCastHasBeenTyped = lineContentBeforeCursor.endsWith('::');
+  const dotHasBeenTyped = lineContentBeforeCursor.endsWith('.');
+  const currentTokenHasBeenTyped = Boolean(lastCharacter && /[\w`]/.test(lastCharacter));
+
+  return spaceHasBeenTyped || inlineCastHasBeenTyped || dotHasBeenTyped || currentTokenHasBeenTyped;
+};
+
+/**
+ * Tracks the Monaco suggest-widget visibility so the editor can avoid
+ * re-triggering autocomplete while the popup is already open.
+ */
+const trackSuggestionPopupState = (
+  editor: monaco.editor.IStandaloneCodeEditor,
+  isSuggestionPopupOpenRef: React.MutableRefObject<boolean>
+): monaco.IDisposable => {
+  const suggestionController = editor.getContribution('editor.contrib.suggestController');
+  const suggestionWidget = suggestionController?.widget?.value;
+
+  const disposables: monaco.IDisposable[] = [];
+  if (suggestionWidget?.onDidShow && suggestionWidget?.onDidHide) {
+    disposables.push(
+      suggestionWidget.onDidShow(() => {
+        isSuggestionPopupOpenRef.current = true;
+      })
+    );
+    disposables.push(
+      suggestionWidget.onDidHide(() => {
+        isSuggestionPopupOpenRef.current = false;
+      })
+    );
+  }
+  return { dispose: () => disposables.forEach((d) => d.dispose()) };
+};
+
+/**
+ * Checks if the code actions menu is being displayed.
+ * @param editor
+ * @returns
+ */
+const isCodeActionMenuVisible = (editor: monaco.editor.IStandaloneCodeEditor): boolean => {
+  const actionWidgetList = editor.getDomNode()?.querySelector('.action-widget .actionList');
+  if (actionWidgetList) {
+    return Array.from(actionWidgetList.children).length > 0;
+  }
+  return false;
+};
 
 interface UseSuggestionTriggerParams {
   editorRef: MutableRefObject<monaco.editor.IStandaloneCodeEditor | undefined>;

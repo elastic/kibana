@@ -156,6 +156,7 @@ describe('useSuggestionTrigger', () => {
       ['a space', 'FROM '],
       ['a dot', 'FROM logs.'],
       ['an inline cast', 'EVAL x = y::'],
+      ['a backtick', 'FROM `'],
     ])('opens the suggestions after %s was typed', (_, lineContent) => {
       const { editor, result } = setup({ lineContent });
 
@@ -167,8 +168,12 @@ describe('useSuggestionTrigger', () => {
       expect(editor.trigger).toHaveBeenCalledWith(undefined, SUGGEST_ACTION, { auto: true });
     });
 
-    it('does not open the suggestions after other characters', () => {
-      const { editor, result } = setup({ lineContent: 'WHERE (' });
+    it.each([
+      ['an opening parenthesis', 'WHERE ('],
+      ['a comma', 'field1,'],
+      ['nothing', ''],
+    ])('does not open the suggestions after %s', (_, lineContent) => {
+      const { editor, result } = setup({ lineContent });
 
       act(() => {
         result.current.maybeTriggerSuggestions();
