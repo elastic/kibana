@@ -30,20 +30,15 @@ interface TopHitsContext {
  * added. A sort on a hidden field is refused, because the order of the hits would show its values.
  * `docvalue_fields`, `stored_fields`, and `highlight.fields` entries that name one are refused too.
  * Patterns such as `*` stay accepted, as before, and `find` removes the values they return (see
- * `removeAclFromTopHits`). The `_find` rules also refuse `highlight`, which takes its own queries,
- * and when they hide `namespaces`, `explain`, which can print the values a query matched.
+ * `removeHiddenFieldsFromTopHits`). The `_find` rules also refuse `highlight`, which takes its own
+ * queries, and when they hide `namespaces`, `explain`, which can print the values a query matched.
  */
 export const hideFromTopHits = (
   topHits: Record<string, any>,
   { currentPath, scope, rules }: TopHitsContext
 ): Record<string, any> => {
   const path = currentPath.join('.');
-  if (rules && 'highlight' in topHits) {
-    throw new Error(`[${path}] highlight is not supported`);
-  }
-  if (rules?.namespaces && topHits.explain === true) {
-    throw new Error(`[${path}] explain is not supported`);
-  }
+  rejectUnsupportedOptions(topHits, path, rules);
 
   const targets = topHitsTargets(scope, rules);
   const isHidden = reachesTarget(targets);
@@ -75,6 +70,19 @@ export const hideFromTopHits = (
       excludes: targets.flatMap(({ sourceExcludes }) => sourceExcludes),
     },
   };
+};
+
+const rejectUnsupportedOptions = (
+  topHits: Record<string, any>,
+  path: string,
+  rules?: FindAggregationRules
+) => {
+  if (rules && 'highlight' in topHits) {
+    throw new Error(`[${path}] highlight is not supported`);
+  }
+  if (rules?.namespaces && topHits.explain === true) {
+    throw new Error(`[${path}] explain is not supported`);
+  }
 };
 
 /** The strings of a field option: one field, or a list of fields. */

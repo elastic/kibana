@@ -86,7 +86,7 @@ export const childScope = (
   return scope;
 };
 
-/** The sub-aggregations of a container, which can sit under `aggs`, `aggregations`, or both. */
+/** The sub-aggregations of a container, under `aggs` or `aggregations`. Elasticsearch refuses both. */
 export const subAggregations = (
   container: estypes.AggregationsAggregationContainer
 ): Aggregations => ({ ...container.aggregations, ...container.aggs });

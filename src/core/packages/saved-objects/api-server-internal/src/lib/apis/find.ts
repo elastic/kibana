@@ -214,7 +214,7 @@ export const performFind = async <T = unknown, A = unknown>(
 
   if (scopesNamespacesTerms && aggsObject) {
     const authorizedSpaces = await getAuthorizedSpaces(
-      disableExtensions ? undefined : spacesExtension,
+      spacesExtension,
       searchableSpaces ?? { namespaces }
     );
     try {
