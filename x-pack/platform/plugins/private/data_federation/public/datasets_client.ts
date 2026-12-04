@@ -6,15 +6,18 @@
  */
 
 import type { HttpStart } from '@kbn/core/public';
+import { getESQLQueryColumnsRaw } from '@kbn/esql-utils';
 import { i18n } from '@kbn/i18n';
+import type { ISearchGeneric } from '@kbn/search-types';
 
-import type { DataSetWithName, ResourceStateAction } from '../common';
+import type { DataSetWithName, DatasetField, ResourceStateAction } from '../common';
 import {
   DATA_SETS_LIST_ROUTE_PATH,
   getDataSetByIdApiPath,
   getDataSetStateApiPath,
   validateIndexNameRules,
 } from '../common';
+import { getDatasetEsqlQuery } from './get_dataset_esql_query';
 import { buildDatasetRequestBody } from './dataset_request';
 
 interface GetDataSetsResponse {
@@ -26,7 +29,10 @@ interface GetDataSetsResponse {
  * Uses internal routes that proxy to Elasticsearch.
  */
 export class DatasetsClient {
-  constructor(private readonly http: HttpStart) {}
+  constructor(
+    private readonly http: HttpStart,
+    private readonly search: ISearchGeneric
+  ) {}
 
   public async get(): Promise<DataSetWithName[]> {
     const body = await this.http.get<GetDataSetsResponse>(DATA_SETS_LIST_ROUTE_PATH);
@@ -61,6 +67,16 @@ export class DatasetsClient {
   public async delete(names: string | readonly string[]): Promise<void> {
     const list = typeof names === 'string' ? [names] : [...names];
     await Promise.all(list.map((name) => this.http.delete(getDataSetByIdApiPath(name))));
+  }
+
+  /** Lists the data set's fields with the ES|QL query `FROM {name} | LIMIT 0`, run by the data plugin's search. */
+  public async getFields(name: string, signal?: AbortSignal): Promise<DatasetField[]> {
+    const columns = await getESQLQueryColumnsRaw({
+      esqlQuery: getDatasetEsqlQuery(name),
+      search: this.search,
+      signal,
+    });
+    return columns.map(({ name: fieldName, type }) => ({ name: fieldName, type }));
   }
 
   /** Opens (`open`) or closes (`close`) each data set whose `name` matches the given name(s). */

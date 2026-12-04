@@ -29,10 +29,12 @@ const createDataSource = (name: string, type: DataSource['type'] | string): Data
     settings: {},
   }) as unknown as DataSource;
 
+const datasetsClient = { getFields: jest.fn() };
+
 const renderTable = (props: Partial<React.ComponentProps<typeof DataSourcesTable>> = {}) =>
   render(
     <EuiProvider>
-      <KibanaContextProvider services={{ docLinks: docLinksMock }}>
+      <KibanaContextProvider services={{ docLinks: docLinksMock, datasetsClient }}>
         <DataSourcesTable
           dataSources={[createDataSource('ds1', 's3')]}
           selectedDataSources={[]}
@@ -62,7 +64,7 @@ describe('DataSourcesTable', () => {
   });
 
   it('renders the loaded health status in the health column', async () => {
-    jest.mocked(loadHealthStatus).mockResolvedValueOnce('disabled');
+    jest.mocked(loadHealthStatus).mockResolvedValueOnce({ status: 'disabled' });
 
     const { getByRole, findByTestId } = renderTable({
       dataSources: [{ ...createDataSource('ds1', 's3'), state: 'closed' }],
@@ -72,7 +74,8 @@ describe('DataSourcesTable', () => {
     expect(await findByTestId('dataFederationHealth-disabled')).toHaveTextContent('Disabled');
     expect(loadHealthStatus).toHaveBeenLastCalledWith(
       { name: 'ds1', itemType: 'data_source', disabled: true },
-      expect.any(AbortSignal)
+      expect.any(AbortSignal),
+      datasetsClient
     );
   });
 
@@ -81,7 +84,8 @@ describe('DataSourcesTable', () => {
 
     expect(loadHealthStatus).toHaveBeenLastCalledWith(
       { name: 'ds1', itemType: 'data_source', disabled: false },
-      expect.any(AbortSignal)
+      expect.any(AbortSignal),
+      datasetsClient
     );
   });
 

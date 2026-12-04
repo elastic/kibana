@@ -29,6 +29,13 @@ export interface Dataset {
  */
 export type DataSetWithName = Dataset & { name: string };
 
+/** A column of the ES|QL `FROM {dataset} | LIMIT 0` response. */
+export interface DatasetField {
+  name: string;
+  /** ES|QL type, e.g. `keyword`, `long`, `date`, or `unsupported`. */
+  type: string;
+}
+
 export type DatasetSettings = DatasetSettingsFile;
 
 export type DatasetMappingsDynamic = 'true' | 'false';

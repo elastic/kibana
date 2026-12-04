@@ -8,11 +8,13 @@
 import type { FunctionComponent } from 'react';
 import React, { useEffect, useState } from 'react';
 import type { EuiHealthProps } from '@elastic/eui';
-import { EuiHealth, EuiLoadingSpinner } from '@elastic/eui';
+import { EuiHealth, EuiLoadingSpinner, EuiToolTip } from '@elastic/eui';
+import { useKibana } from '@kbn/kibana-react-plugin/public';
 
-import type { HealthStatus, HealthStatusRequest } from './health_status';
+import type { HealthResult, HealthStatus, HealthStatusRequest } from './health_status';
 import { loadHealthStatus } from './health_status';
 import { mainTranslations } from './main_i18n';
+import type { DataFederationKibanaServices } from './types';
 
 const HEALTH_COLORS: Readonly<Record<HealthStatus, EuiHealthProps['color']>> = {
   working: 'success',
@@ -24,15 +26,24 @@ export type HealthCellProps = HealthStatusRequest;
 
 /** Table cell that asynchronously loads and displays the health of a dataset or data source. */
 export const HealthCell: FunctionComponent<HealthCellProps> = ({ name, itemType, disabled }) => {
-  const [status, setStatus] = useState<HealthStatus | null>(null);
+  const {
+    services: { datasetsClient },
+  } = useKibana<DataFederationKibanaServices>();
+  const [result, setResult] = useState<HealthResult | null>(null);
 
   useEffect(() => {
     const abortController = new AbortController();
-    setStatus(null);
+    setResult(null);
 
     const load = async () => {
       try {
-        setStatus(await loadHealthStatus({ name, itemType, disabled }, abortController.signal));
+        setResult(
+          await loadHealthStatus(
+            { name, itemType, disabled },
+            abortController.signal,
+            datasetsClient
+          )
+        );
       } catch {
         // Aborted on unmount or when the props change; nothing to update.
       }
@@ -40,9 +51,9 @@ export const HealthCell: FunctionComponent<HealthCellProps> = ({ name, itemType,
     load();
 
     return () => abortController.abort();
-  }, [name, itemType, disabled]);
+  }, [name, itemType, disabled, datasetsClient]);
 
-  if (status === null) {
+  if (result === null) {
     return (
       <EuiLoadingSpinner
         size="s"
@@ -52,9 +63,20 @@ export const HealthCell: FunctionComponent<HealthCellProps> = ({ name, itemType,
     );
   }
 
-  return (
+  const { status, error } = result;
+  const health = (
     <EuiHealth color={HEALTH_COLORS[status]} data-test-subj={`dataFederationHealth-${status}`}>
       {mainTranslations.columns.health[status]}
     </EuiHealth>
+  );
+
+  if (error === undefined) {
+    return health;
+  }
+
+  return (
+    <EuiToolTip content={error} data-test-subj="dataFederationHealthErrorTooltip">
+      <span tabIndex={0}>{health}</span>
+    </EuiToolTip>
   );
 };

@@ -17,6 +17,7 @@
     ],
     "requiredPlugins": [
       "management",
+      "data",
       "features",
       "licensing",
       "licenseApiGuard"

@@ -5,7 +5,9 @@
  * 2.0.
  */
 
+import { of } from 'rxjs';
 import type { HttpStart } from '@kbn/core/public';
+import type { ISearchGeneric } from '@kbn/search-types';
 
 import type { DataSetWithName } from '../common';
 import {
@@ -26,7 +28,7 @@ describe('DatasetsClient', () => {
   describe('get', () => {
     it('returns the data_sets array from the response body', async () => {
       const http = createHttpMock();
-      const client = new DatasetsClient(http as unknown as HttpStart);
+      const client = new DatasetsClient(http as unknown as HttpStart, jest.fn());
 
       const sets: DataSetWithName[] = [
         { name: 'a', data_source: 'ds', resource: 'r', description: '' },
@@ -41,7 +43,7 @@ describe('DatasetsClient', () => {
   describe('add', () => {
     it('throws when name is empty/whitespace', async () => {
       const http = createHttpMock();
-      const client = new DatasetsClient(http as unknown as HttpStart);
+      const client = new DatasetsClient(http as unknown as HttpStart, jest.fn());
 
       const data: DataSetWithName = {
         name: '   ',
@@ -56,7 +58,7 @@ describe('DatasetsClient', () => {
 
     it('throws when name is not a valid index-like id', async () => {
       const http = createHttpMock();
-      const client = new DatasetsClient(http as unknown as HttpStart);
+      const client = new DatasetsClient(http as unknown as HttpStart, jest.fn());
 
       const data: DataSetWithName = {
         name: 'SomeUpperCaseLetters',
@@ -71,7 +73,7 @@ describe('DatasetsClient', () => {
 
     it('PUTs to the id route and omits empty settings fields', async () => {
       const http = createHttpMock();
-      const client = new DatasetsClient(http as unknown as HttpStart);
+      const client = new DatasetsClient(http as unknown as HttpStart, jest.fn());
 
       const data: DataSetWithName = {
         name: '  set1  ',
@@ -104,7 +106,7 @@ describe('DatasetsClient', () => {
 
     it('omits settings entirely when undefined', async () => {
       const http = createHttpMock();
-      const client = new DatasetsClient(http as unknown as HttpStart);
+      const client = new DatasetsClient(http as unknown as HttpStart, jest.fn());
 
       const data: DataSetWithName = {
         name: 'set2',
@@ -129,7 +131,7 @@ describe('DatasetsClient', () => {
   describe('delete', () => {
     it('deletes a single name', async () => {
       const http = createHttpMock();
-      const client = new DatasetsClient(http as unknown as HttpStart);
+      const client = new DatasetsClient(http as unknown as HttpStart, jest.fn());
 
       (http.delete as jest.Mock).mockResolvedValue(undefined);
 
@@ -139,7 +141,7 @@ describe('DatasetsClient', () => {
 
     it('deletes each name in the list', async () => {
       const http = createHttpMock();
-      const client = new DatasetsClient(http as unknown as HttpStart);
+      const client = new DatasetsClient(http as unknown as HttpStart, jest.fn());
 
       (http.delete as jest.Mock).mockResolvedValue(undefined);
 
@@ -149,12 +151,54 @@ describe('DatasetsClient', () => {
     });
   });
 
+  describe('getFields', () => {
+    it('SHOULD run FROM {name} | LIMIT 0 through the data plugin search and return the columns', async () => {
+      const search = jest.fn(() =>
+        of({
+          rawResponse: {
+            columns: [
+              { name: '@timestamp', type: 'date' },
+              { name: 'message', type: 'text' },
+            ],
+            values: [],
+          },
+        })
+      );
+      const client = new DatasetsClient(
+        createHttpMock() as unknown as HttpStart,
+        search as unknown as ISearchGeneric
+      );
+      const { signal } = new AbortController();
+
+      await expect(client.getFields('logs', signal)).resolves.toEqual([
+        { name: '@timestamp', type: 'date' },
+        { name: 'message', type: 'text' },
+      ]);
+      expect(search).toHaveBeenCalledWith(
+        { params: { query: 'FROM logs | limit 0' } },
+        expect.objectContaining({ abortSignal: signal })
+      );
+    });
+
+    it('SHOULD reject when the query fails', async () => {
+      const search = jest.fn(() => {
+        throw new Error('Unknown index [logs]');
+      });
+      const client = new DatasetsClient(
+        createHttpMock() as unknown as HttpStart,
+        search as unknown as ISearchGeneric
+      );
+
+      await expect(client.getFields('logs')).rejects.toThrow('Unknown index [logs]');
+    });
+  });
+
   describe('setState', () => {
     it.each(['open', 'close'] as const)(
       'POSTs to the %s route for a single name',
       async (action) => {
         const http = createHttpMock();
-        const client = new DatasetsClient(http as unknown as HttpStart);
+        const client = new DatasetsClient(http as unknown as HttpStart, jest.fn());
 
         (http.post as jest.Mock).mockResolvedValue(undefined);
 
@@ -165,7 +209,7 @@ describe('DatasetsClient', () => {
 
     it('POSTs once for each name in the list', async () => {
       const http = createHttpMock();
-      const client = new DatasetsClient(http as unknown as HttpStart);
+      const client = new DatasetsClient(http as unknown as HttpStart, jest.fn());
 
       (http.post as jest.Mock).mockResolvedValue(undefined);
 

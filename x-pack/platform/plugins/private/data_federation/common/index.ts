@@ -202,7 +202,7 @@ export const getConflictingCsvCharacterSettings = (
   });
 };
 
-export type { Dataset, DataSetWithName, DatasetSettings } from './dataset_types';
+export type { Dataset, DataSetWithName, DatasetSettings, DatasetField } from './dataset_types';
 export type { ResourceState, ResourceStateAction } from './resource_state';
 export type {
   DatasetMappings,

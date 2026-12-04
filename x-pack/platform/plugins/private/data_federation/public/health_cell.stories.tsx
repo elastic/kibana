@@ -8,14 +8,38 @@
 import React, { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
 import { EuiButton, EuiFlexGroup, EuiFlexItem, EuiSpacer, EuiText } from '@elastic/eui';
+import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 
 import { HealthCell } from './health_cell';
+import type { DatasetFieldsLoader } from './health_status';
+import { MAX_HEALTH_DELAY_MS } from './health_status';
 
 const ROW_NAMES = ['access_logs', 'billing_events', 'clickstream', 'audit_trail', 'metrics'];
+
+// Stands in for `FROM {name} | LIMIT 0`: resolves or fails at random after a short delay.
+const storyDatasetsClient: DatasetFieldsLoader = {
+  getFields: (name) =>
+    new Promise((resolve, reject) =>
+      setTimeout(
+        () =>
+          Math.random() < 0.5
+            ? resolve([{ name: '@timestamp', type: 'date' }])
+            : reject(new Error(`Unknown index [${name}]`)),
+        Math.random() * MAX_HEALTH_DELAY_MS
+      )
+    ),
+};
 
 const meta: Meta<typeof HealthCell> = {
   component: HealthCell,
   title: 'Data Federation/Health cell',
+  decorators: [
+    (Story) => (
+      <KibanaContextProvider services={{ datasetsClient: storyDatasetsClient }}>
+        <Story />
+      </KibanaContextProvider>
+    ),
+  ],
   args: {
     name: 'access_logs',
     itemType: 'dataset',

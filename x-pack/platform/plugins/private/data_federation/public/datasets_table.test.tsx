@@ -38,6 +38,8 @@ const createDataSetRow = ({
     description: '',
   }) as DataSetWithName;
 
+const datasetsClient = { getFields: jest.fn() };
+
 interface DiscoverLocatorMock {
   navigateSync: jest.Mock;
 }
@@ -62,7 +64,9 @@ describe('DatasetsTable', () => {
     const view = render(
       <EuiProvider>
         <Router history={history}>
-          <KibanaContextProvider services={{ docLinks: docLinksMock, discoverLocator }}>
+          <KibanaContextProvider
+            services={{ docLinks: docLinksMock, discoverLocator, datasetsClient }}
+          >
             <DatasetsTable
               items={[createDataSetRow({ name: 'set1', dataSource: 'ds1' })]}
               selectedItems={[]}
@@ -81,14 +85,15 @@ describe('DatasetsTable', () => {
   };
 
   it('renders the loaded health status in the health column', async () => {
-    jest.mocked(loadHealthStatus).mockResolvedValueOnce('error');
+    jest.mocked(loadHealthStatus).mockResolvedValueOnce({ status: 'error' });
     const { getByRole, findByTestId } = renderTable();
 
     expect(getByRole('columnheader', { name: 'Health' })).toBeInTheDocument();
     expect(await findByTestId('dataFederationHealth-error')).toHaveTextContent('Error');
     expect(loadHealthStatus).toHaveBeenLastCalledWith(
       { name: 'set1', itemType: 'dataset', disabled: false },
-      expect.any(AbortSignal)
+      expect.any(AbortSignal),
+      datasetsClient
     );
   });
 
@@ -105,7 +110,8 @@ describe('DatasetsTable', () => {
 
     expect(loadHealthStatus).toHaveBeenLastCalledWith(
       { name: 'off', itemType: 'dataset', disabled: true },
-      expect.any(AbortSignal)
+      expect.any(AbortSignal),
+      datasetsClient
     );
   });
 
