@@ -16,7 +16,8 @@ const node = (text: string): MarkdownNode => ({ type: 'markdown', text });
 const view = (text: string) => ({ type: 'view' as const, body: [node(text)] });
 const react = (text: string) => renderToStaticMarkup(surfaces.react.renderNode(node(text)));
 // The element structure, without the classes the pack styles each element with.
-const structure = (text: string) => react(text).replace(/ class="componentsMarkdown-[^"]*"/g, '');
+const structure = (text: string) =>
+  react(text).replace(/ class="componentsMarkdown[A-Za-z]*-[^"]*"/g, '');
 const html = (text: string) => surfaces.html.render(view(text)).html;
 
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
@@ -55,23 +56,23 @@ describe('markdown', () => {
     const markup = react('## Title\n\n1. a\n   1. b\n      1. c\n\n```\nx\n```');
 
     expect(markup).toContain(
-      '<h2 class="componentsMarkdown-heading componentsMarkdown-headingSpaced componentsMarkdown-heading2">'
+      '<h2 class="componentsMarkdownHeading-base componentsMarkdownHeading-spaced componentsMarkdownHeading-level2">'
     );
     expect(markup).toContain(
-      '<ol class="componentsMarkdown-list componentsMarkdown-listTopLevel componentsMarkdown-orderedList">'
+      '<ol class="componentsMarkdownList-base componentsMarkdownList-topLevel componentsMarkdownList-ordered">'
     );
     expect(markup).toContain(
-      '<ol class="componentsMarkdown-list componentsMarkdown-listNested componentsMarkdown-orderedListNested">'
+      '<ol class="componentsMarkdownList-base componentsMarkdownList-nested componentsMarkdownList-orderedNested">'
     );
     expect(markup).toContain(
-      '<ol class="componentsMarkdown-list componentsMarkdown-listNested componentsMarkdown-orderedListDeep">'
+      '<ol class="componentsMarkdownList-base componentsMarkdownList-nested componentsMarkdownList-orderedDeep">'
     );
-    expect(markup).toContain('<pre class="componentsMarkdown-codeBlock"><code>x</code></pre>');
+    expect(markup).toContain('<pre class="componentsMarkdownCode-block"><code>x</code></pre>');
     expect(react('Text[^a].\n\n[^a]: Alpha.')).toMatch(
-      /<sup class="componentsMarkdown-footnoteReference"><a [^>]*>1<\/a><\/sup>.*<a [^>]*data-footnote-backref[^>]*class="componentsMarkdown-link"/
+      /<sup class="componentsMarkdownLink-footnoteReference"><a [^>]*>1<\/a><\/sup>.*<a [^>]*data-footnote-backref[^>]*class="componentsMarkdownLink-base"/
     );
     expect(react('# Title')).toContain(
-      '<h1 class="componentsMarkdown-heading componentsMarkdown-heading1">'
+      '<h1 class="componentsMarkdownHeading-base componentsMarkdownHeading-level1">'
     );
   });
 
