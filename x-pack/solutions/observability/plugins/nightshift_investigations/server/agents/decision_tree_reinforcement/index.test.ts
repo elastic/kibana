@@ -17,7 +17,7 @@ import {
   DECISION_TREE_SUBMIT_TOOL_ID,
 } from '../../tools/decision_tree';
 import { SANDBOX_STR_REPLACE_TOOL_ID } from '../../tools/sandbox_bash/str_replace_tool';
-import { SANDBOX_VIEW_FILE_TOOL_ID } from '../../tools/sandbox_bash/view_file_tool';
+
 import { SANDBOX_WRITE_FILE_TOOL_ID } from '../../tools/sandbox_bash/write_file_tool';
 
 const baseFor = async (spaceId = 'default') => {
@@ -61,7 +61,6 @@ describe('Nightshift decision tree reinforcement agent type', () => {
     const toolIds = (await baseFor()).tools?.[0]?.tool_ids ?? [];
     expect([...toolIds].sort()).toEqual(
       [
-        SANDBOX_VIEW_FILE_TOOL_ID,
         SANDBOX_STR_REPLACE_TOOL_ID,
         SANDBOX_WRITE_FILE_TOOL_ID,
         DECISION_TREE_SUBMIT_TOOL_ID,

@@ -22,6 +22,7 @@ import {
 import { MEMORY_WORKSPACE_ROOT } from '../memory/materialize';
 import { isCanonicalMemoryId, slugFromMemoryId, toMemoryKiId } from '../memory/page_store';
 import { SANDBOX_BASH_TOOL_ID } from '../tools/sandbox_bash/tool';
+import { internalTools } from '@kbn/agent-builder-common';
 import { SANDBOX_VIEW_FILE_TOOL_ID } from '../tools/sandbox_bash/view_file_tool';
 import {
   stepsFromRound,
@@ -289,7 +290,8 @@ export const extractWorkspaceReads = (
     const filePath = params.file_path ?? params.path;
     if (FILE_TOOL_IDS.has(toolId) && typeof filePath === 'string') {
       recordResolvedFilePath(filePath, acc, {
-        allowWikiAndMemory: toolId === SANDBOX_VIEW_FILE_TOOL_ID,
+        allowWikiAndMemory:
+          toolId === SANDBOX_VIEW_FILE_TOOL_ID || toolId === internalTools.readFile,
       });
       continue;
     }

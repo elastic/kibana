@@ -17,9 +17,44 @@ const tools = {
 
 export const getFileSystemInstructions = ({
   bashEnabled = false,
+  hasExternalWorkspace = false,
+  hasSkills = true,
 }: {
   bashEnabled?: boolean;
+  hasExternalWorkspace?: boolean;
+  hasSkills?: boolean;
 } = {}): string => {
+  if (hasExternalWorkspace) {
+    const skillsRoot = hasSkills ? '\n  - /skills' : '';
+    const skillsSection = hasSkills
+      ? '\n\n  #### /skills\n\n  Read-only skill files (main file: SKILL.md, plus subfiles).'
+      : '';
+    return cleanPrompt(`
+  ## FILESYSTEM
+
+  You have access to a single unified filesystem with the following root folders:
+  - /workspace
+  - /tool_calls${skillsRoot}
+
+  #### /workspace
+
+  Your sandbox workspace directory.
+
+  #### /tool_calls
+
+  Read-only view of prior tool results in this conversation.
+
+  Each tool call is a folder "/tool_calls/{tool_name}_{tool_call_id}/" containing:
+  - "meta.json" (tool id, params, and a manifest of the result files)
+  - the result file(s): "result.json" for a single result, or "result_1.json" … "result_N.json" when the call returned multiple results.${skillsSection}
+
+  ### File tools
+
+  - ${tools.readFile}: read a file from /workspace, /tool_calls, or /skills (supports optional 1-indexed start_line/end_line ranges).
+  - ${tools.listFiles}: list the entries (files and subdirectories) under a directory.
+`);
+  }
+
   const bashToolSection = bashEnabled
     ? `- ${tools.bash}: run a bash command in a sandboxed shell. Use for composition, piping, and writing files. Refer to the tool description for the full capabilities.`
     : '';

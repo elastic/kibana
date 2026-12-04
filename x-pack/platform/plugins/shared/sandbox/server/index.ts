@@ -54,6 +54,8 @@ export type {
   RunCommandResult,
   SecretEnvKey,
   FileMetadata,
+  ListDirectoryParams,
   ReadFileResult,
+  SandboxFileEntry,
   WriteFileResult,
 } from './grpc_client';
