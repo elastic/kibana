@@ -51,6 +51,15 @@ const getJsonForms = (value: string): string[] => {
   return [json, escapeNonAscii(json), json.replaceAll('/', '\\/')];
 };
 
+/** The value as HTML or XML text, as an error page that repeats a request writes it. */
+const getMarkupForm = (value: string): string =>
+  value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+
 /** The value in the other Unicode normal forms, as systems that normalize text send it back. */
 const getUnicodeForms = (value: string): string[] => [
   value.normalize('NFC'),
@@ -71,6 +80,7 @@ export const getSecretForms = (value: string): string[] => {
     ...getBase64Forms(value),
     Buffer.from(value, 'utf8').toString('hex'),
     ...getJsonForms(value),
+    getMarkupForm(value),
   ];
   return [...new Set(forms.filter((form) => form.length >= SECRET_VALUE_MIN_LENGTH))];
 };

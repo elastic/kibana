@@ -56,6 +56,7 @@ export class WorkflowEventLogger implements IWorkflowEventLogger {
     }
     const { scrubText } = scrubber;
     const scrubOptional = (text?: string) => (text === undefined ? undefined : scrubText(text));
+    const { details } = event.error ?? {};
     try {
       return {
         ...event,
@@ -66,6 +67,7 @@ export class WorkflowEventLogger implements IWorkflowEventLogger {
                 ...event.error,
                 message: scrubOptional(event.error.message),
                 stack_trace: scrubOptional(event.error.stack_trace),
+                ...(details ? { details: scrubber.scrubRecord(details) } : {}),
               },
             }
           : {}),

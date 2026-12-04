@@ -1,0 +1,63 @@
+# Secrets in workflow runs
+
+How a run uses a secret, and where its value can and cannot be seen.
+
+## Rules
+
+- A secret is written `{{ secrets.name }}`, only in the `with` of an `http` step, and only as it is:
+  no filter, comparison, condition or other expression. Anything else fails the run before any step
+  runs. Basic auth built in the template is not possible: store the whole encoded credential as the
+  secret.
+- All the secrets of a workflow are read when each task run starts. A missing or unreadable one
+  fails the run before any step, naming every problem. Workflows shared across all spaces refuse
+  secrets, because each secret belongs to one space.
+- The real value exists in one place: the input of the request, built in memory. Everything the run
+  stores or logs holds the mask `[secrets.name]` instead.
+
+## What is removed
+
+Every value of the run is removed, by value and not by where it came from, from:
+
+| Place | How |
+| --- | --- |
+| Step input, output | `StepExecutionRuntime` |
+| Step error, step `state`, execution error | `WorkflowExecutionState` |
+| Log events (index and console) | `WorkflowEventLogger` |
+
+The forms found are listed in `secret_forms.ts`: raw, other Unicode normal forms, URL, form data,
+base64 (three alignments, URL-safe), hex, JSON, HTML and XML text, and a number written as one.
+Matching ignores case.
+
+A value that cannot be checked (binary data, a class instance, a structure that refers to itself)
+fails the step, and a log event that cannot be checked is dropped.
+
+`secret_leaks.test.ts` runs whole workflows against a service that sends the value back in every
+form, in the output, in a failure and in a thrown error, and looks for the value in everything the
+run stored, logged or published. It also checks that the search can fail: with the scrubber off, it does.
+
+Because masking is by value, a literal in the YAML or a field of a response that equals a secret is
+masked too. When two secrets have the same value, the mask names only the first, so that nobody can
+tell that they are equal.
+
+## Known limits, to discuss with product
+
+Each of these is checked by the last group of `secret_leaks.test.ts`, which fails when the scrubber
+starts to find one.
+
+1. **A service that changes the value.** Not found: a hash, the value reversed, a part of it, split
+   across fields, with a character added, as HTML numeric entities, in hex with separators, encoded
+   twice. A key with several lines is found whole, but not one line of it, or indented.
+   Finding a part or a line needs window matching, which was left out to stay simple.
+2. **Anything that leaves through the request itself.** An editor can send a secret to any URL the
+   server reaches, including a Kibana API that stores it, or to a service that returns it changed
+   (1). Any workflow editor of a space can use every secret of the space. Who may use which secret
+   is open.
+3. **Records made outside the engine.** The Actions plugin stores the errors of a connector in its
+   own event log (#21063), and an error can repeat the URL. APM records the URL of outgoing requests,
+   with its query string. Keep a secret in a header or the body, not in the URL.
+4. **What a value reveals without being shown.** The length of a response, its status, or how long it
+   takes can tell something about a secret that was sent. Nothing hides that.
+5. **`{{ secrets }}` or `{{ secrets["name"] }}`** write no name, so nothing is read, and the
+   expression renders as nothing. It does not fail the run.
+6. **Forms shorter than the minimum length of a secret** are not searched, because they would match
+   unrelated text.
