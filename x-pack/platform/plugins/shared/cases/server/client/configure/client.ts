@@ -60,7 +60,10 @@ import {
   validateTemplatesCustomFieldsInRequest,
 } from './validators';
 import { LICENSING_CASE_ASSIGNMENT_FEATURE } from '../../common/constants';
-import { assertCanStoreExtractObservables } from '../../common/assert_can_store_extract_observables';
+import {
+  assertCanStoreExtractObservables,
+  assertCanStoreObservableTypeSettings,
+} from '../../common/assert_can_store_extract_observables';
 import { OWNER_INFO } from '../../../common/constants/owners';
 import type { Owner } from '../../../common/constants/types';
 import { ensureGlobalFieldDefinitions } from './ensure_field_definitions';
@@ -441,6 +444,11 @@ export async function update(
       stored: configuration.attributes,
     });
 
+    assertCanStoreObservableTypeSettings({
+      owner: configuration.attributes.owner,
+      observableTypeSettings: request.observableTypeSettings,
+    });
+
     let error = null;
     const updateDate = new Date().toISOString();
     let mappings: ConnectorMappings = [];
@@ -617,6 +625,11 @@ export async function create(
     assertConfigurationCanStoreExtractObservables({
       owner: validatedConfigurationRequest.owner,
       request: validatedConfigurationRequest,
+    });
+
+    assertCanStoreObservableTypeSettings({
+      owner: validatedConfigurationRequest.owner,
+      observableTypeSettings: validatedConfigurationRequest.observableTypeSettings,
     });
 
     // Ensure linked field definitions BEFORE deleting any existing configuration and BEFORE

@@ -246,6 +246,44 @@ export default ({ getService }: FtrProviderContext): void => {
 
             expect(updated.extractObservables).to.be(false);
           });
+
+          it('rejects a non-empty observableTypeSettings with a 400 and keeps the stored settings', async () => {
+            const configuration = await createConfiguration(
+              supertest,
+              getConfigurationRequest({ overrides: { owner } })
+            );
+
+            const response = await updateConfiguration(
+              supertest,
+              configuration.id,
+              {
+                observableTypeSettings: [{ key: OBSERVABLE_TYPE_AGENT_ID.key }],
+                version: configuration.version,
+              },
+              400
+            );
+
+            expect(response).to.eql({
+              error: 'Bad Request',
+              message: `Setting observableTypeSettings is not allowed for the "${owner}" owner. Only owners that support automatic observable extraction can set it.`,
+              statusCode: 400,
+            });
+            expect((await getStoredConfiguration(owner)).observableTypeSettings).to.eql([]);
+          });
+
+          it('accepts an empty observableTypeSettings', async () => {
+            const configuration = await createConfiguration(
+              supertest,
+              getConfigurationRequest({ overrides: { owner } })
+            );
+
+            const updated = await updateConfiguration(supertest, configuration.id, {
+              observableTypeSettings: [],
+              version: configuration.version,
+            });
+
+            expect(updated.observableTypeSettings).to.eql([]);
+          });
         });
       }
 
