@@ -32,12 +32,58 @@ export class WorkflowEventLogger implements IWorkflowEventLogger {
     // Merge context, default properties, and provided properties
     merge(event, eventProperties);
 
-    // Log to console if enabled
-    if (this.options.enableConsoleLogging) {
-      this.logToConsole(event);
+    const safeEvent = this.scrubSecrets(event);
+    if (!safeEvent) {
+      return;
     }
 
-    this.eventQueue.push(event);
+    // Log to console if enabled
+    if (this.options.enableConsoleLogging) {
+      this.logToConsole(safeEvent);
+    }
+
+    this.eventQueue.push(safeEvent);
+  }
+
+  /**
+   * The event without the secret values of the run, in every field that holds free text. An
+   * event that cannot be checked is dropped, and logging never throws because of it.
+   */
+  private scrubSecrets(event: WorkflowLogEvent): WorkflowLogEvent | undefined {
+    const scrubber = this.options.secretScrubber;
+    if (!scrubber) {
+      return event;
+    }
+    const { scrubText } = scrubber;
+    const scrubOptional = (text?: string) => (text === undefined ? undefined : scrubText(text));
+    try {
+      return {
+        ...event,
+        message: scrubText(event.message),
+        ...(event.error
+          ? {
+              error: {
+                ...event.error,
+                message: scrubOptional(event.error.message),
+                stack_trace: scrubOptional(event.error.stack_trace),
+              },
+            }
+          : {}),
+        ...(event.labels
+          ? {
+              labels: Object.fromEntries(
+                Object.entries(event.labels).map(([key, value]) => [
+                  scrubText(key),
+                  typeof value === 'string' ? scrubText(value) : value,
+                ])
+              ),
+            }
+          : {}),
+      };
+    } catch {
+      this.logger.warn('A workflow log event was dropped because it could not be checked.');
+      return undefined;
+    }
   }
 
   public logInfo(message: string, additionalData: Partial<WorkflowLogEvent> = {}): void {

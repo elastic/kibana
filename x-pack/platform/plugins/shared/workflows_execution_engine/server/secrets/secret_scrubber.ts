@@ -43,6 +43,8 @@ export interface SecretScrubber {
    * structure, a function, or data that is not plain, such as binary data.
    */
   scrub(value: unknown): unknown;
+  /** Like `scrub` for a record, which keeps its type. */
+  scrubRecord(record: Record<string, unknown>): Record<string, unknown>;
   scrubError(error: ExecutionError): ExecutionError;
 }
 
@@ -173,6 +175,7 @@ export const createSecretScrubber = (): SecretScrubber => {
     add,
     scrubText,
     scrub: (value) => scrubValue(value, []),
+    scrubRecord: (record) => scrubRecord(record, [record]),
     scrubError: ({ type, message, details, retryable }) =>
       new ExecutionError({
         type,

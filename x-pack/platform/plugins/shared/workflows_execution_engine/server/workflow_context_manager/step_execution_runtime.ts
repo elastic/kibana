@@ -22,6 +22,7 @@ import type { WorkflowContextManager } from './workflow_context_manager';
 import type { WorkflowExecutionState } from './workflow_execution_state';
 import type { RuntimeGraphView } from './workflow_runtime_graph';
 import { WorkflowScopeStack } from './workflow_scope_stack';
+import { SecretScrubbingError } from '../secrets/secret_scrubber';
 import { STEP_SIZE_LIMIT_EXCEEDED, toExecutionError } from '../step/errors';
 import { extractConnectorId, extractTokenUsage, parseDuration, renderDuration } from '../utils';
 
@@ -228,7 +229,7 @@ export class StepExecutionRuntime {
       executionId: this.stepExecutionId,
       contextId: this.stepIoContextId(),
       type: 'input',
-      value: input as JsonValue,
+      value: this.scrubSecrets(input) as JsonValue,
     });
     if (this.isInputRecorded) {
       return;
@@ -276,6 +277,8 @@ export class StepExecutionRuntime {
    *   step has no output to size.
    */
   public finishStep(stepOutput?: unknown, sizeBytes?: number): void {
+    // Before anything is saved: an output that cannot be checked fails the step.
+    const output = this.scrubSecrets(stepOutput);
     const startedStepExecution = this.workflowExecutionState.getStepExecution(this.stepExecutionId);
     const finishedAt = new Date().toISOString();
     const executionTimeMs = startedStepExecution?.startedAt
@@ -295,7 +298,7 @@ export class StepExecutionRuntime {
       executionId: this.stepExecutionId,
       contextId: this.stepIoContextId(),
       type: 'output',
-      value: (stepOutput ?? null) as JsonValue | null,
+      value: (output ?? null) as JsonValue | null,
       sizeBytes,
     });
     this.logStepComplete({
@@ -346,6 +349,7 @@ export class StepExecutionRuntime {
       : undefined;
 
     const usage = this.recordTokenUsage(partialOutput);
+    const savedOutput = this.scrubSecretsOrDrop(partialOutput);
     this.workflowExecutionState.upsertStep({
       id: this.stepExecutionId,
       stepId: this.node.stepId,
@@ -361,7 +365,7 @@ export class StepExecutionRuntime {
       executionId: this.stepExecutionId,
       contextId: this.stepIoContextId(),
       type: 'output',
-      value: partialOutput !== undefined ? (partialOutput as JsonValue) : null,
+      value: savedOutput !== undefined ? (savedOutput as JsonValue) : null,
     });
     this.logStepFail(executionError);
   }
@@ -407,6 +411,27 @@ export class StepExecutionRuntime {
       value: null,
     });
     this.logStepFail(executionError);
+  }
+
+  /**
+   * The value without the secret values of this run, which is how everything a step saves must
+   * pass. Throws `SecretScrubbingError` when it cannot be checked.
+   */
+  private scrubSecrets(value: unknown): unknown {
+    const scrubber = this.contextManager.getDependencies().workflowSecrets?.scrubber;
+    return scrubber ? scrubber.scrub(value) : value;
+  }
+
+  /** The same, but a value that cannot be checked is dropped: a failing step must not fail again. */
+  private scrubSecretsOrDrop(value: unknown): unknown {
+    try {
+      return this.scrubSecrets(value);
+    } catch (error) {
+      if (error instanceof SecretScrubbingError) {
+        return undefined;
+      }
+      throw error;
+    }
   }
 
   /**

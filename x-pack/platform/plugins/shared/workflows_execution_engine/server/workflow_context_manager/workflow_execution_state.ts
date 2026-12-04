@@ -10,14 +10,18 @@ import type { JsonValue } from '@kbn/utility-types';
 import type {
   EsWorkflowExecution,
   EsWorkflowStepExecution,
+  SerializedError,
   StackFrame,
   WorkflowStepTokenUsage,
   WorkflowTokenUsage,
 } from '@kbn/workflows';
 import { isTerminalStatus } from '@kbn/workflows';
+import { ExecutionError } from '@kbn/workflows/server';
 import { areParallelBranchesCompatible, getParallelBranchScopes } from './parallel_branch_scope';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
+import type { SecretScrubber } from '../secrets/secret_scrubber';
+import { SecretScrubbingError } from '../secrets/secret_scrubber';
 import { sumTokenUsage } from '../utils';
 
 /** Context for the step that failed during this run; used to build workflow_execution_failed event. */
@@ -84,7 +88,8 @@ export class WorkflowExecutionState {
     initialWorkflowExecution: EsWorkflowExecution,
     private workflowExecutionRepository: WorkflowExecutionRepository,
     private stepExecutionRepository: StepExecutionRepository,
-    private logger?: Logger
+    private logger?: Logger,
+    private secretScrubber?: SecretScrubber
   ) {
     this.workflowExecution = initialWorkflowExecution;
   }
@@ -121,7 +126,10 @@ export class WorkflowExecutionState {
     return this.lastFailedStepContext;
   }
 
-  public updateWorkflowExecution(workflowExecution: Partial<EsWorkflowExecution>): void {
+  public updateWorkflowExecution(update: Partial<EsWorkflowExecution>): void {
+    const workflowExecution = update.error
+      ? { ...update, error: this.scrubError(update.error) }
+      : update;
     this.workflowExecution = {
       ...this.workflowExecution,
       ...workflowExecution,
@@ -130,6 +138,38 @@ export class WorkflowExecutionState {
       ...(this.workflowDocumentChanges || {}),
       ...workflowExecution,
     };
+  }
+
+  /**
+   * A step's `error`, and its `state`, which a step may fill with the error it caught, reach
+   * a stored document without passing through step IO. A `state` that cannot be checked throws
+   * `SecretScrubbingError`, so the step fails and the state is never stored.
+   */
+  private scrubStepUpdate(update: Partial<StepExecutionMetadata>): Partial<StepExecutionMetadata> {
+    const { error, state } = update;
+    return {
+      ...update,
+      ...(error ? { error: this.scrubError(error) } : {}),
+      ...(state && this.secretScrubber ? { state: this.secretScrubber.scrubRecord(state) } : {}),
+    };
+  }
+
+  /**
+   * An error is the one place a secret can reach a stored document without passing through
+   * step IO. When it cannot be checked, only its type is kept.
+   */
+  private scrubError(error: SerializedError): SerializedError {
+    if (!this.secretScrubber) {
+      return error;
+    }
+    try {
+      return this.secretScrubber.scrubError(new ExecutionError(error)).toSerializableObject();
+    } catch (scrubbingError) {
+      if (!(scrubbingError instanceof SecretScrubbingError)) {
+        throw scrubbingError;
+      }
+      return { type: error.type, message: scrubbingError.message };
+    }
   }
 
   /**
@@ -314,7 +354,8 @@ export class WorkflowExecutionState {
    * excludes them; this runtime guard catches stray callers that bypass typing
    * via casts.
    */
-  public upsertStep(step: Partial<StepExecutionMetadata>): void {
+  public upsertStep(update: Partial<StepExecutionMetadata>): void {
+    const step = this.scrubStepUpdate(update);
     if (!step.id) {
       throw new Error('WorkflowExecutionState: Step execution must have an ID to be upserted');
     }

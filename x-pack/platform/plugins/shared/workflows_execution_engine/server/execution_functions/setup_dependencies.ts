@@ -185,7 +185,8 @@ export async function setupDependencies(
   const workflowEventLoggerFactory = new WorkflowEventLoggerFactory(
     logger,
     eventQueue,
-    config.logging.console
+    config.logging.console,
+    workflowSecrets?.scrubber
   );
 
   const workflowLogger = workflowEventLoggerFactory.createLogger({
@@ -199,7 +200,8 @@ export async function setupDependencies(
     workflowExecution as EsWorkflowExecution,
     workflowExecutionRepository,
     stepExecutionRepository,
-    logger
+    logger,
+    workflowSecrets?.scrubber
   );
 
   const stepIoService = new StepIoService({

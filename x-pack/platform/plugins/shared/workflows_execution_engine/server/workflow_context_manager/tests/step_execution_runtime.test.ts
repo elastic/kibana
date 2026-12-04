@@ -117,7 +117,9 @@ describe('StepExecutionRuntime', () => {
 
   beforeEach(() => {
     workflowLogger = createMockWorkflowEventLogger();
-    workflowContextManager = {} as unknown as WorkflowContextManager;
+    workflowContextManager = {
+      getDependencies: jest.fn(() => ({})),
+    } as unknown as WorkflowContextManager;
     mockDateNow = new Date('2025-07-05T20:00:00.000Z');
     workflowExecution = {
       id: 'testWorkflowExecutionid',
