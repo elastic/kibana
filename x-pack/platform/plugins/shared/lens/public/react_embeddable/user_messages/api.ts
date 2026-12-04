@@ -292,13 +292,12 @@ export function buildUserMessagesHelpers(
         blockingMessages instanceof Error
           ? blockingMessages
           : blockingMessages.length
-            ? (blockingMessages.find((message) => message.error)?.error ??
-              new Error(
+            ? new Error(
                 typeof blockingMessages[0].longMessage === 'string' &&
                   blockingMessages[0].longMessage
                   ? blockingMessages[0].longMessage
                   : blockingMessages[0].shortMessage
-              ))
+              )
             : undefined;
 
       if (error) {

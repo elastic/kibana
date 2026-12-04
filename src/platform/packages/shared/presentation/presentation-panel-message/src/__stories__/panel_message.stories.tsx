@@ -20,7 +20,7 @@ import {
 } from '@elastic/eui';
 import { IconChartBar } from '@kbn/chart-icons';
 import { PanelMessage } from '../panel_message';
-import type { PanelMessageAction, PanelMessageProps, PanelMessageSeverity } from '../types';
+import type { PanelMessageAction, PanelMessageProps, PanelMessageSeverity } from '../panel_message';
 
 /** Logs the action in the Actions panel. */
 const logAction = (name: string) => () => action(name)();

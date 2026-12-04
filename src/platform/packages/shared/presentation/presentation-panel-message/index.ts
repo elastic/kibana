@@ -8,12 +8,9 @@
  */
 
 export { PanelMessage } from './src/panel_message';
-export type { PanelMessageAction, PanelMessageProps, PanelMessageSeverity } from './src/types';
-export type { PanelMessageContext } from './src/mappers/types';
-export {
-  PresentationPanelError,
-  isPresentationPanelError,
-} from './src/errors/presentation_panel_error';
-export { MissingDataSourceError } from './src/errors/missing_data_source_error';
-export type { MissingDataSourceKind } from './src/errors/missing_data_source_error';
+export type {
+  PanelMessageAction,
+  PanelMessageProps,
+  PanelMessageSeverity,
+} from './src/panel_message';
 export { resolvePanelMessage } from './src/resolve_panel_message';

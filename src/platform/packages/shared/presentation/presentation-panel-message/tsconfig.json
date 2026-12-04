@@ -24,6 +24,5 @@
     "@kbn/router-utils",
     "@kbn/chart-icons",
     "@kbn/search-errors",
-    "@kbn/core-application-browser",
   ]
 }

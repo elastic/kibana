@@ -62,19 +62,3 @@ pnpm storybook presentation
 
 - **All states**: every panel state from the design, in the same order and numbering.
 - **Playground**: one message inside a panel-sized frame, with a control for every property and for the panel size.
-
-## Showing a message for an error
-
-`PresentationPanel` calls `resolvePanelMessage(error)` and renders the result with `PanelMessage`. It picks a message in this order:
-
-1. **`PresentationPanelError`**: an embeddable-specific message built where the error is thrown. Use it only when the message depends on something the shared mappers cannot know. Pass the original error as `cause`, so the panel can still offer "View details".
-2. **Mappers**: standard messages for data-only errors, such as `MissingDataSourceError`. Throw the data-only error and add a mapper in `src/mappers` for a new standard case; the error then renders the same way in every panel.
-3. Otherwise `resolvePanelMessage` returns `undefined`, and the panel keeps its existing error rendering.
-
-```ts
-// Standard case: only data, no UI
-throw new MissingDataSourceError({ kind: 'dataView', names: [dataViewId] }, { cause: error });
-
-// Embeddable-specific case
-throw new PresentationPanelError({ severity: 'error', title, body }, { cause: error });
-```

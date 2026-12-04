@@ -25,21 +25,21 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import type { EmbeddableApiContext } from '@kbn/presentation-publishing';
 import { useStateFromPublishingSubject } from '@kbn/presentation-publishing';
+import { PanelMessage, resolvePanelMessage } from '@kbn/presentation-panel-message';
 import { useErrorTextStyle } from '@kbn/react-hooks';
-import { EsError, renderSearchError } from '@kbn/search-errors';
+import { renderSearchError } from '@kbn/search-errors';
 import { Markdown } from '@kbn/shared-ux-markdown';
 import type { ActionExecutionMeta } from '@kbn/ui-actions-plugin/public';
-import { PanelMessage, resolvePanelMessage } from '@kbn/presentation-panel-message';
 
 import { ON_OPEN_PANEL_MENU } from '@kbn/ui-actions-plugin/common/trigger_ids';
 import { triggers } from '@kbn/ui-actions-plugin/public';
-import { core, uiActions } from '../../kibana_services';
+import { uiActions } from '../../kibana_services';
 import { ACTION_EDIT_PANEL } from '../../ui_actions/edit_panel_action/constants';
 import { executeEditPanelAction } from '../../ui_actions/edit_panel_action/execute_edit_action';
 import type { DefaultPresentationPanelApi } from './types';
 
 export interface PresentationPanelErrorProps {
-  error: Error;
+  error: ErrorLike;
   api?: DefaultPresentationPanelApi;
 }
 
@@ -144,15 +144,7 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
     };
   }, [api]);
 
-  const panelMessage = useMemo(() => {
-    const resolved = resolvePanelMessage(error, { application: core.application });
-    if (!resolved || resolved.onViewDetails) return resolved;
-    // Offer "View details" when the message was built from an Elasticsearch error.
-    return error.cause instanceof EsError
-      ? { ...resolved, onViewDetails: error.cause.openInInspector }
-      : resolved;
-  }, [error]);
-
+  const panelMessageProps = resolvePanelMessage(error);
   const searchErrorDisplay = renderSearchError(error);
 
   const actions = searchErrorDisplay?.actions ?? [];
@@ -181,8 +173,8 @@ export const PresentationPanelError = ({ api, error }: PresentationPanelErrorPro
     >
       {isNarrow ? (
         <NarrowError error={error} />
-      ) : panelMessage ? (
-        <PanelMessage {...panelMessage} />
+      ) : panelMessageProps ? (
+        <PanelMessage {...panelMessageProps} />
       ) : (
         <EuiFlexGroup direction="column" gutterSize="l" css={styles.innerWrapperStyles}>
           <EuiFlexItem grow={false}>

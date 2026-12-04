@@ -37,7 +37,6 @@ import { type StateComparators } from '@kbn/presentation-publishing';
 import { initializeStateManager } from '@kbn/presentation-publishing/state_manager';
 import type { StateManager, WithAllKeys } from '@kbn/presentation-publishing/state_manager/types';
 
-import { MissingDataSourceError } from '@kbn/presentation-panel-message';
 import { dataService, dataViewsService } from '../../services/kibana_services';
 import { openDataControlEditor } from './open_data_control_editor';
 import type { DataControlApi, DataControlFieldFormatter, ValuesSourceFetchPlan } from './types';
@@ -144,12 +143,7 @@ export const initializeDataControlManager = async <EditorState extends object = 
           dataSource = await dataViewsService.get(currentDataViewId ?? '');
           return { dataSource };
         } catch (error) {
-          return {
-            error: new MissingDataSourceError(
-              { kind: 'dataView', names: [currentDataViewId ?? ''] },
-              { cause: error }
-            ),
-          };
+          return { error };
         }
       })
     )
