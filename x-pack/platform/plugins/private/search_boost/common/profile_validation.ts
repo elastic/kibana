@@ -15,6 +15,8 @@ export interface BoostLimits {
   minBoost: number;
   maxBoost: number;
   maxRatio?: number;
+  /** When true, a boost value taken for the API must be a whole number. */
+  integersOnly?: boolean;
 }
 
 export const MAX_AGE_MAX_DAYS = 3650;
@@ -107,12 +109,15 @@ const validateBoostValue = (boost: number, limits: BoostLimits): BoostError | un
   if (!isWithinLimits(boost, limits)) {
     return { code: 'outOfRange', message: getBoostOutOfRangeMessage(limits) };
   }
-  return Number.isInteger(boost)
-    ? undefined
-    : { code: 'notWholeNumber', message: BOOST_NOT_WHOLE_NUMBER };
+  return limits.integersOnly && !Number.isInteger(boost)
+    ? { code: 'notWholeNumber', message: BOOST_NOT_WHOLE_NUMBER }
+    : undefined;
 };
 
-/** Checks a min boost, `undefined` when it's missing: a whole number within the boost limits. */
+/**
+ * Checks a min boost, `undefined` when it's missing: within the boost limits, and a whole number
+ * when the limits require one.
+ */
 export const validateMinBoost = (
   minBoost: number | undefined,
   limits: BoostLimits
@@ -124,9 +129,9 @@ export const validateMinBoost = (
 };
 
 /**
- * Checks a max boost, `undefined` when it's missing: a whole number within the boost limits, then
- * against the min boost of its period. The comparisons with the min boost wait until the min boost
- * itself is valid.
+ * Checks a max boost, `undefined` when it's missing: within the boost limits, a whole number when
+ * the limits require one, then against the min boost of its period. The comparisons with the min
+ * boost wait until the min boost itself is valid.
  */
 export const validateMaxBoost = (
   maxBoost: number | undefined,
@@ -167,6 +172,23 @@ export const getHighestAcceptableMaxBoost = (
   return maxRatio && profileMinBoost !== undefined && !validateMinBoost(profileMinBoost, limits)
     ? Math.min(maxBoost, profileMinBoost * maxRatio)
     : maxBoost;
+};
+
+/**
+ * Bounds for a boost number input. HTML counts `step` from `min`, so a fractional minimum must be
+ * ceiled or a step of 1 rejects whole numbers.
+ */
+export const getBoostInputBounds = (
+  integersOnly: boolean,
+  min: number,
+  max: number
+): { min: number; max: number; step?: number } => {
+  if (!integersOnly) {
+    return { min, max };
+  }
+  const wholeMin = Math.ceil(min);
+  const wholeMax = Math.floor(max);
+  return wholeMin > wholeMax ? { min, max } : { min: wholeMin, max: wholeMax, step: 1 };
 };
 
 const toHours = ({ value, unit }: MaxAge): number => value * HOURS_PER_UNIT[unit];

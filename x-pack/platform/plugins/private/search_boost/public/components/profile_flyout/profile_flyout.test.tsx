@@ -41,7 +41,7 @@ const PINNED_RECTS: DOMRectList = {
 const nativeGetClientRects = Element.prototype.getClientRects;
 
 const GIB = 1024 ** 3;
-const LIMITS: BoostLimits = { minBoost: 1, maxBoost: 19 };
+const LIMITS: BoostLimits = { minBoost: 1, maxBoost: 19, integersOnly: true };
 
 const indicesProfile: IndicesBoostProfile = {
   name: 'storefront-search',
@@ -140,7 +140,9 @@ describe('ProfileFlyout', () => {
       expect(getField('searchBoostProfileFlyoutName')).toHaveValue('');
       expect(screen.getByRole('radio', { name: /^Indices/ })).toBeChecked();
       expect(getField('searchBoostProfileFlyoutMinBoost-indices')).toHaveValue(1);
+      expect(getField('searchBoostProfileFlyoutMinBoost-indices')).toHaveAttribute('step', '1');
       expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).toHaveValue(19);
+      expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).toHaveAttribute('step', '1');
       expect(
         screen.getByText(/The default minimum is 1\. Enter whole numbers from 1 to 19\.$/)
       ).toBeInTheDocument();
@@ -298,19 +300,68 @@ describe('ProfileFlyout', () => {
       expect(maxBoost).toHaveAttribute('max', '19');
     });
 
+    it('describes whole numbers between the stepper bounds when the limits are fractional', () => {
+      renderFlyout({ limits: { minBoost: 1.5, maxBoost: 19.8, integersOnly: true } });
+
+      expect(
+        screen.getByText(/The default minimum is 2\. Enter whole numbers from 2 to 19\.$/)
+      ).toBeInTheDocument();
+    });
+
+    it('keeps a whole-number max boost on the step grid when the minimum limit is fractional', () => {
+      renderFlyout({ limits: { minBoost: 1.5, maxBoost: 19, integersOnly: true } });
+
+      const minBoost = getField('searchBoostProfileFlyoutMinBoost-indices') as HTMLInputElement;
+      expect(minBoost).toHaveValue(1.5);
+      expect(minBoost).toHaveAttribute('min', '2');
+      expect(minBoost).toHaveAttribute('step', '1');
+
+      const maxBoost = getField('searchBoostProfileFlyoutMaxBoost-indices') as HTMLInputElement;
+      expect(maxBoost).toHaveValue(19);
+      expect(maxBoost).toHaveAttribute('min', '2');
+      expect(maxBoost).toHaveAttribute('max', '19');
+      expect(maxBoost).toHaveAttribute('step', '1');
+      expect(maxBoost.validity.stepMismatch).toBe(false);
+    });
+
+    it('rejects the fractional default min boost when whole numbers are required', async () => {
+      renderFlyout({ limits: { minBoost: 1.5, maxBoost: 19, integersOnly: true } });
+
+      await typeName('storefront-search');
+      await save();
+
+      expect(await screen.findByText('Enter a whole number.')).toBeInTheDocument();
+      expect(onSaveFirst).not.toHaveBeenCalled();
+    });
+
     it('follows the limits on the number fields', () => {
       renderFlyout({ limits: { minBoost: 0, maxBoost: 5000 } });
 
       const minBoost = getField('searchBoostProfileFlyoutMinBoost-indices');
       expect(minBoost).toHaveAttribute('min', '0');
       expect(minBoost).toHaveAttribute('max', '5000');
-      expect(minBoost).toHaveAttribute('step', '1');
-      expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).toHaveAttribute('step', '1');
-      expect(screen.getByText(/Enter whole numbers from 0 to 5,000\.$/)).toBeInTheDocument();
+      expect(minBoost).toHaveAttribute('step', 'any');
+      expect(getField('searchBoostProfileFlyoutMaxBoost-indices')).toHaveAttribute('step', 'any');
+      expect(screen.getByText(/Enter values from 0 to 5,000\.$/)).toBeInTheDocument();
+    });
+
+    it('accepts a fractional boost when the limits do not require a whole number', async () => {
+      renderFlyout({ limits: { minBoost: 0, maxBoost: 19 } });
+
+      await typeName('storefront-search');
+      await fill('searchBoostProfileFlyoutMinBoost-indices', '1.5');
+      await fill('searchBoostProfileFlyoutMaxBoost-indices', '8.5');
+      await save();
+
+      await waitFor(() =>
+        expect(onSaveFirst).toHaveBeenCalledWith(
+          expect.objectContaining({ min_boost: 1.5, max_boost: 8.5 })
+        )
+      );
     });
 
     it('says the min boost a new profile starts with, within the limits', () => {
-      renderFlyout({ limits: { minBoost: 2, maxBoost: 19 } });
+      renderFlyout({ limits: { ...LIMITS, minBoost: 2 } });
 
       expect(getField('searchBoostProfileFlyoutMinBoost-indices')).toHaveValue(2);
       expect(

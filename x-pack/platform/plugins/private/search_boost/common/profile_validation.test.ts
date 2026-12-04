@@ -8,6 +8,7 @@
 import type { BoostLimits } from './profile_validation';
 import {
   formatMaxAge,
+  getBoostInputBounds,
   getHighestAcceptableMaxBoost,
   parseMaxAge,
   validateMaxAge,
@@ -15,7 +16,7 @@ import {
   validateMinBoost,
 } from './profile_validation';
 
-const LIMITS: BoostLimits = { minBoost: 1, maxBoost: 19 };
+const LIMITS: BoostLimits = { minBoost: 1, maxBoost: 19, integersOnly: true };
 const ELASTICSEARCH_LIMITS: BoostLimits = { minBoost: 0, maxBoost: 5000 };
 
 describe('validateMinBoost', () => {
@@ -32,6 +33,10 @@ describe('validateMinBoost', () => {
       code: 'notWholeNumber',
       message: 'Enter a whole number.',
     });
+  });
+
+  it('accepts a fractional boost when the limits do not require a whole number', () => {
+    expect(validateMinBoost(1.5, { ...LIMITS, integersOnly: false })).toBeUndefined();
   });
 
   it('requires a min boost', () => {
@@ -86,6 +91,10 @@ describe('validateMaxBoost', () => {
       code: 'notWholeNumber',
       message: 'Enter a whole number.',
     });
+  });
+
+  it('accepts a fractional max boost when the limits do not require a whole number', () => {
+    expect(validateMaxBoost(8.5, 1.5, { ...LIMITS, integersOnly: false })).toBeUndefined();
   });
 
   it('rejects a max boost of 0, which Elasticsearch never accepts', () => {
@@ -144,6 +153,30 @@ describe('getHighestAcceptableMaxBoost', () => {
 
   it('has no ratio limit when the ratio is 0', () => {
     expect(getHighestAcceptableMaxBoost(1, { ...LIMITS, maxRatio: 0 })).toBe(19);
+  });
+});
+
+describe('getBoostInputBounds', () => {
+  it('steps by 1 between the whole numbers inside integer limits', () => {
+    expect(getBoostInputBounds(true, 1, 19)).toEqual({ min: 1, max: 19, step: 1 });
+  });
+
+  it('ceils the minimum and floors the maximum when the limits are fractional', () => {
+    expect(getBoostInputBounds(true, 1.5, 19.8)).toEqual({ min: 2, max: 19, step: 1 });
+  });
+
+  it.each([false, undefined])(
+    'keeps the raw bounds and no step when integersOnly is %p',
+    (integersOnly) => {
+      expect(getBoostInputBounds(integersOnly ?? false, 1.5, 19.8)).toEqual({
+        min: 1.5,
+        max: 19.8,
+      });
+    }
+  );
+
+  it('falls back to the raw bounds when no whole number fits', () => {
+    expect(getBoostInputBounds(true, 1.2, 1.8)).toEqual({ min: 1.2, max: 1.8 });
   });
 });
 
