@@ -6,6 +6,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { EuiToolTip } from '@elastic/eui';
 import type { EuiToolTipRef } from '@elastic/eui';
 import { getTruncatedPlaceholderTarget, IMAGE_PLACEHOLDER_ATTRIBUTE } from './image_placeholder';
@@ -14,8 +15,8 @@ import type { ImagePlaceholderTooltipTarget } from './image_placeholder';
 const NO_RECT = { left: 0, top: 0, width: 0, height: 0 };
 
 // Events after which a tooltip placed from the chip's old position would be stale: the pointer
-// left, the chip was removed, typing moved it, or the editor scrolled.
-const HIDE_EVENTS = ['mouseleave', 'mousedown', 'input', 'keydown', 'scroll'] as const;
+// left, the chip was removed, or typing moved it.
+const HIDE_EVENTS = ['mouseleave', 'mousedown', 'input', 'keydown'] as const;
 
 export interface ImagePlaceholderTooltipProps {
   /** The editor that holds the image chips. */
@@ -46,9 +47,12 @@ export const ImagePlaceholderTooltip: React.FC<ImagePlaceholderTooltipProps> = (
 
     editor.addEventListener('mouseover', onMouseOver);
     HIDE_EVENTS.forEach((type) => editor.addEventListener(type, hide));
+    // `scroll` does not bubble: capture it to also catch the page or an ancestor scrolling.
+    window.addEventListener('scroll', hide, true);
     return () => {
       editor.removeEventListener('mouseover', onMouseOver);
       HIDE_EVENTS.forEach((type) => editor.removeEventListener(type, hide));
+      window.removeEventListener('scroll', hide, true);
     };
   }, [editorRef]);
 
@@ -60,7 +64,9 @@ export const ImagePlaceholderTooltip: React.FC<ImagePlaceholderTooltipProps> = (
     }
   }, [target]);
 
-  return (
+  // Portaled to the body: `position: fixed` is relative to the viewport only when no ancestor has a
+  // `transform`, `filter` or `contain`, which is the case inside the flyout.
+  return createPortal(
     <EuiToolTip
       ref={tooltipRef}
       content={target?.name}
@@ -70,6 +76,7 @@ export const ImagePlaceholderTooltip: React.FC<ImagePlaceholderTooltipProps> = (
       }}
     >
       <span aria-hidden="true" tabIndex={-1} />
-    </EuiToolTip>
+    </EuiToolTip>,
+    document.body
   );
 };

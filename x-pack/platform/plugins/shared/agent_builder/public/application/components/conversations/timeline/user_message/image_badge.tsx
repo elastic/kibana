@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { EuiIcon, EuiToolTip } from '@elastic/eui';
 import type { UserMessageTextStyles } from './use_user_message_text_styles';
 
@@ -25,6 +25,8 @@ export const ImageBadge: React.FC<ImageBadgeProps> = ({ name, styles, onHoverIma
     const label = labelRef.current;
     if (label) setIsTruncated(label.scrollWidth > label.clientWidth);
   };
+
+  useLayoutEffect(measureTruncation, [name]);
 
   const handleMouseEnter = () => {
     measureTruncation();

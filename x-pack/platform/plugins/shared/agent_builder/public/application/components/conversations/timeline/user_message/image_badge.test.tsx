@@ -8,6 +8,7 @@
 import React from 'react';
 import { css } from '@emotion/react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { EuiProvider } from '@elastic/eui';
 import { ImageBadge } from './image_badge';
 
@@ -40,8 +41,7 @@ describe('ImageBadge', () => {
     mockLabelWidths({ scrollWidth: 200, clientWidth: 100 });
     renderBadge('a-very-long-screenshot-name.png');
 
-    fireEvent.mouseEnter(screen.getByText('a-very-long-screenshot-name.png').parentElement!);
-    fireEvent.mouseOver(screen.getByText('a-very-long-screenshot-name.png').parentElement!);
+    await userEvent.hover(screen.getByText('a-very-long-screenshot-name.png').parentElement!);
 
     expect(await screen.findByRole('tooltip')).toHaveTextContent('a-very-long-screenshot-name.png');
   });

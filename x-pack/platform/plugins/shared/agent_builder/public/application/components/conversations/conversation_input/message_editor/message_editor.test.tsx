@@ -830,6 +830,19 @@ describe('MessageEditor', () => {
       await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
     });
 
+    it('hides the tooltip when the page scrolls, not only the editor', async () => {
+      const chip = renderWithChip('a-very-long-screenshot-name.png', {
+        scrollWidth: 200,
+        clientWidth: 100,
+      });
+      fireEvent.mouseOver(chip);
+      expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+
+      fireEvent.scroll(document.body);
+
+      await waitFor(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
+    });
+
     it('hides the tooltip when a key is pressed, e.g. Enter to send', async () => {
       const chip = renderWithChip('a-very-long-screenshot-name.png', {
         scrollWidth: 200,
