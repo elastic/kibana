@@ -335,6 +335,43 @@ describe('ObservableTypePathsTable', () => {
       ]);
     });
 
+    it('keeps one pill for each value when values differ only in case', async () => {
+      const paths = [
+        { path: 'user.id', enabled: true, excludedValues: ['Employee-42', 'employee-42'] },
+      ];
+      const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
+      const { rerender } = renderWithTestingProviders(
+        <ObservableTypePathsTable {...props} paths={paths} />
+      );
+
+      // React reports two children with the same key when the pills share a key.
+      expect(consoleError).not.toHaveBeenCalledWith(
+        expect.stringContaining('same key'),
+        expect.anything(),
+        expect.anything()
+      );
+      consoleError.mockRestore();
+
+      expect(screen.getByText('Employee-42')).toBeInTheDocument();
+      expect(screen.getByText('employee-42')).toBeInTheDocument();
+
+      await userEvent.click(screen.getByTitle('Remove Employee-42 from selection in this group'));
+
+      expect(props.onChange).toHaveBeenCalledWith('observable-type-ipv4', [
+        { path: 'user.id', enabled: true, excludedValues: ['employee-42'] },
+      ]);
+
+      rerender(
+        <ObservableTypePathsTable
+          {...props}
+          paths={[{ path: 'user.id', enabled: true, excludedValues: ['employee-42'] }]}
+        />
+      );
+
+      expect(screen.queryByText('Employee-42')).not.toBeInTheDocument();
+      expect(screen.getAllByText('employee-42')).toHaveLength(1);
+    });
+
     it('does not add an empty value and shows no message', async () => {
       const paths = [{ path: 'destination.ip', enabled: true, excludedValues: ['127.0.0.1'] }];
       renderWithTestingProviders(<ObservableTypePathsTable {...props} paths={paths} />);
@@ -363,6 +400,9 @@ describe('ObservableTypePathsTable', () => {
       await userEvent.keyboard('{Enter}');
 
       expect(props.onChange).not.toHaveBeenCalled();
+      expect(getCombo('source.ip')).toHaveValue(
+        'a'.repeat(MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH + 1)
+      );
       expect(
         screen.getByText(
           `A value can have at most ${MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH} characters.`
@@ -381,6 +421,7 @@ describe('ObservableTypePathsTable', () => {
       await userEvent.type(getCombo('user.id'), 'one-more{Enter}');
 
       expect(props.onChange).not.toHaveBeenCalled();
+      expect(getCombo('user.id')).toHaveValue('one-more');
       expect(
         screen.getByText(
           `Maximum number of ${MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES} excluded values reached.`
