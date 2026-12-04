@@ -19,6 +19,7 @@ import {
 import { useMemo } from 'react';
 import type { SearchHit } from '../../../../../common/search_strategy';
 
+import { useIsInSecurityApp } from '../../../../common/hooks/is_in_security_app';
 import { PageScope } from '../../../../data_view_manager/constants';
 import { useBrowserFields } from '../../../../data_view_manager/hooks/use_browser_fields';
 import { useDataView } from '../../../../data_view_manager/hooks/use_data_view';
@@ -32,7 +33,8 @@ export interface UseAttackEventDetailsParams {
    */
   attackId: string | undefined;
   /**
-   * Name of the index used in the parent's page
+   * Name of the index used in the parent's page. Only used when the attacks data view can't be:
+   * outside the Security app, or if that data view failed to load (see below).
    */
   indexName: string | undefined;
 }
@@ -76,17 +78,37 @@ export const useAttackDetails = ({
   // TODO following the useCreateEaseAlertsDataView pattern, we should create a specific data view for the attack details
   // https://github.com/elastic/kibana/issues/244205
   const pageScope = PageScope.attacks;
-  const { dataView } = useDataView(pageScope);
+  const { dataView, status: dataViewStatus } = useDataView(pageScope);
   const browserFields = useBrowserFields(dataView);
 
   const runtimeMappings = dataView?.getRuntimeMappings() as RunTimeMappings;
 
-  const [loading, dataFormattedForFieldBrowser, searchHit, , refetch] = useTimelineEventsDetails({
-    indexName: indexName || '',
-    eventId: attackId || '',
-    runtimeMappings,
-    skip: !attackId,
-  });
+  // Read the attack through the attacks data view's index pattern (the attack discovery alerts
+  // aliases) rather than the index the caller passed. Callers can pass the attack's concrete
+  // backing index (e.g. `.internal.alerts-security.attack.discovery.alerts-default-000001`, which
+  // is what "Copy link to attack" puts in the URL), and roles are typically granted the aliases
+  // only, not the `.internal.…` index behind them. The details query runs with
+  // `ignore_unavailable: true`, so an unauthorized index silently returns no hit and the flyout
+  // shows "Unable to fetch attack document". The attack `_id` is unique across those aliases.
+  // Inside the Security app, wait for the data view (like the document flyout does) instead of
+  // searching the caller's index first, which would flash that error before the real result.
+  // Outside the Security app the data view is never initialized, so use the caller's index; also
+  // fall back to it if the data view failed to load.
+  const isInSecurityApp = useIsInSecurityApp();
+  const isWaitingForDataView =
+    isInSecurityApp && (dataViewStatus === 'pristine' || dataViewStatus === 'loading');
+  const dataViewIndexPattern = dataViewStatus === 'ready' ? dataView?.getIndexPattern() : undefined;
+  const resolvedIndexName = dataViewIndexPattern || indexName || '';
+
+  const [isFetching, dataFormattedForFieldBrowser, searchHit, , refetch] = useTimelineEventsDetails(
+    {
+      indexName: resolvedIndexName,
+      eventId: attackId || '',
+      runtimeMappings,
+      skip: !attackId || isWaitingForDataView,
+    }
+  );
+  const loading = (!!attackId && isWaitingForDataView) || isFetching;
 
   // build AttackDiscoveryAlert from raw _source using shared document-API-internal transform
   // returns null when source/attackId missing or transform throws
