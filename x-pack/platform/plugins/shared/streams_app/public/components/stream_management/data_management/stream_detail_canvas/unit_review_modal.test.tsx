@@ -9,7 +9,8 @@ import React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { Unit } from '../../../../services/unit_repository';
-import type { UnitChange } from '../../../../services/unit_changes';
+import type { UnitChange, UnitChangeOp } from '../../../../services/unit_changes';
+import type { ProcessingNodeRef } from '../../../../services/unit_graph';
 import { UnitReviewModal, type UnitReviewModalProps } from './unit_review_modal';
 
 const unit: Unit = {
@@ -73,12 +74,12 @@ const ICON_CASES: ReadonlyArray<[UnitChange, string]> = [
   [{ kind: 'destination', op: 'removed', id: 'es', name: 'logs-default' }, 'database'],
   [{ kind: 'connection', op: 'added', ...line }, 'link'],
   [{ kind: 'connection', op: 'removed', ...line }, 'linkSlash'],
-  [{ kind: 'routing', op: 'added', pipelineId: 'p', label: 'main', newRuleLines: [] }, 'branch'],
-  [{ kind: 'routing', op: 'edited', pipelineId: 'p', label: 'main', newRuleLines: [] }, 'branch'],
-  [{ kind: 'routing', op: 'removed', pipelineId: 'p', label: 'main', newRuleLines: [] }, 'branch'],
-  [{ kind: 'processing', op: 'added', slot: pipelineSlot, label: 'main' }, 'processor'],
-  [{ kind: 'processing', op: 'edited', slot: pipelineSlot, label: 'main' }, 'processor'],
-  [{ kind: 'processing', op: 'removed', slot: pipelineSlot, label: 'main' }, 'processor'],
+  [{ kind: 'routing', op: 'added', pipelineId: 'p', name: 'main', newRuleLines: [] }, 'branch'],
+  [{ kind: 'routing', op: 'edited', pipelineId: 'p', name: 'main', newRuleLines: [] }, 'branch'],
+  [{ kind: 'routing', op: 'removed', pipelineId: 'p', name: 'main', newRuleLines: [] }, 'branch'],
+  [{ kind: 'processing', op: 'added', slot: pipelineSlot, name: 'main' }, 'processor'],
+  [{ kind: 'processing', op: 'edited', slot: pipelineSlot, name: 'main' }, 'processor'],
+  [{ kind: 'processing', op: 'removed', slot: pipelineSlot, name: 'main' }, 'processor'],
   [{ kind: 'other' }, 'dot'],
 ];
 
@@ -140,8 +141,8 @@ describe('UnitReviewModal', () => {
   it('names routing and processing rows by their pipeline in bold', () => {
     renderModal({
       changes: [
-        { kind: 'routing', op: 'edited', pipelineId: 'p', label: 'main', newRuleLines: [] },
-        { kind: 'processing', op: 'added', slot: pipelineSlot, label: 'main' },
+        { kind: 'routing', op: 'edited', pipelineId: 'p', name: 'main', newRuleLines: [] },
+        { kind: 'processing', op: 'added', slot: pipelineSlot, name: 'main' },
       ],
     });
     const rows = rowsOf('streamsCanvasReviewAdded');
@@ -150,6 +151,139 @@ describe('UnitReviewModal', () => {
       'New processing main',
     ]);
     rows.forEach((row) => expect(within(row).getByText('main').tagName).toBe('B'));
+  });
+
+  describe('routing and processing of a pipeline without a name', () => {
+    const wired: Unit = {
+      unit: {
+        sources: [
+          { id: 'src', name: 'US Store', type: 'otlp', supported_telemetry: ['logs'] },
+          { id: 'src2', name: 'EU Store', type: 'otlp', supported_telemetry: ['logs'] },
+        ],
+        destinations: [
+          { id: 'es', name: 'logs-default', type: 'elasticsearch', supported_telemetry: ['logs'] },
+          { id: 'es2', name: 'archive', type: 'elasticsearch', supported_telemetry: ['logs'] },
+        ],
+        pipelines: [
+          {
+            id: 'p-c',
+            supported_telemetry: ['logs'],
+            config: [
+              { name: 'sources', value: ['src'] },
+              { name: 'processors', value: ['tag'] },
+              { name: 'destinations', value: ['es'] },
+            ],
+          },
+          {
+            id: 'p-fan',
+            supported_telemetry: ['logs'],
+            config: [
+              { name: 'sources', value: ['src'] },
+              { name: 'processors', value: ['tag'] },
+              { name: 'destinations', value: ['es', 'es2'] },
+            ],
+          },
+          {
+            id: 'p-eu',
+            supported_telemetry: ['logs'],
+            config: [
+              { name: 'sources', value: ['src2'] },
+              {
+                name: 'routes',
+                value: [{ when: 'a', processors: ['tag'], pipelines: ['p-child'] }],
+              },
+            ],
+          },
+          {
+            id: 'p-child',
+            supported_telemetry: ['logs'],
+            config: [{ name: 'routes', value: [{ destinations: ['es2'] }] }],
+          },
+          {
+            id: 'p-shared',
+            supported_telemetry: ['logs'],
+            config: [
+              { name: 'sources', value: ['src', 'src2'] },
+              { name: 'routes', value: [{ destinations: ['es'] }] },
+            ],
+          },
+          {
+            id: 'p-loose',
+            supported_telemetry: ['logs'],
+            config: [{ name: 'routes', value: [{ destinations: ['es'] }] }],
+          },
+        ],
+      },
+      ui_metadata: {},
+    };
+    const empty: Unit = { unit: { sources: [], destinations: [], pipelines: [] }, ui_metadata: {} };
+    const routing = (pipelineId: string, op: UnitChangeOp = 'edited'): UnitChange => ({
+      kind: 'routing',
+      op,
+      pipelineId,
+      newRuleLines: [],
+    });
+    const processing = (slot: ProcessingNodeRef, op: UnitChangeOp = 'added'): UnitChange => ({
+      kind: 'processing',
+      op,
+      slot,
+    });
+    const rowTexts = (testSubj: string) => rowsOf(testSubj).map(({ textContent }) => textContent);
+
+    it('names the one destination a processing node leads to and the one source that feeds a routing node', () => {
+      renderModal({
+        savedUnit: wired,
+        unsavedUnit: wired,
+        changes: [
+          processing({ kind: 'pipeline', pipelineId: 'p-c' }),
+          processing({ kind: 'route', pipelineId: 'p-eu', routeIndex: 0 }, 'edited'),
+          routing('p-eu', 'added'),
+          routing('p-child'),
+        ],
+      });
+      expect(rowTexts('streamsCanvasReviewAdded')).toEqual([
+        'New processing before logs-default',
+        'Edited processing before archive',
+        'New routing from EU Store',
+        'Edited routing from EU Store',
+      ]);
+      for (const row of rowsOf('streamsCanvasReviewAdded')) {
+        expect(within(row).getByText(/^(processing|routing)$/).tagName).toBe('B');
+        expect(row.textContent).not.toMatch(/p-/);
+      }
+    });
+
+    it('shows the kind alone when there is no single neighbour', () => {
+      renderModal({
+        savedUnit: wired,
+        unsavedUnit: wired,
+        changes: [
+          processing({ kind: 'pipeline', pipelineId: 'p-fan' }),
+          routing('p-shared'),
+          routing('p-loose'),
+        ],
+      });
+      expect(rowTexts('streamsCanvasReviewAdded')).toEqual([
+        'New processing',
+        'Edited routing',
+        'Edited routing',
+      ]);
+    });
+
+    it('finds the neighbours of a removed node on the saved unit', () => {
+      renderModal({
+        savedUnit: wired,
+        unsavedUnit: empty,
+        changes: [
+          processing({ kind: 'pipeline', pipelineId: 'p-c' }, 'removed'),
+          routing('p-eu', 'removed'),
+        ],
+      });
+      expect(rowTexts('streamsCanvasReviewRemoved')).toEqual([
+        'Removed processing before logs-default',
+        'Removed routing from EU Store',
+      ]);
+    });
   });
 
   it('blocks Save while a check fails', () => {

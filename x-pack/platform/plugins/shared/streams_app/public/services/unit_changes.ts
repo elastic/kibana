@@ -44,11 +44,12 @@ export type UnitChange =
       kind: 'routing';
       op: UnitChangeOp;
       pipelineId: string;
-      label: string;
+      /** The pipeline's name. Unset when it has none, since the Map never shows its id. */
+      name?: string;
       /** Lines of rules with no saved counterpart, and lines to targets the counterpart did not have. */
       newRuleLines: ReadonlyArray<{ ruleIndex: number; target: EndpointRef }>;
     }
-  | { kind: 'processing'; op: UnitChangeOp; slot: ProcessingNodeRef; label: string }
+  | { kind: 'processing'; op: UnitChangeOp; slot: ProcessingNodeRef; name?: string }
   | { kind: 'other' };
 
 export interface UnitChangesOptions {
@@ -112,7 +113,10 @@ const byId = <T extends { id: string }>(items: readonly T[] | undefined): Map<st
 
 const nameOf = ({ id, name }: NamedComponent): string => name?.trim() || id;
 
-const pipelineLabel = (pipeline: UnitPipeline): string => pipeline.name?.trim() || pipeline.id;
+const pipelineName = (pipeline: UnitPipeline): { name?: string } => {
+  const name = pipeline.name?.trim();
+  return name ? { name } : {};
+};
 
 const readScopedRoutes = (config: PipelineConfig): ScopedRoute[] =>
   config.flatMap((entry) =>
@@ -341,7 +345,7 @@ export const diffUnits = (
   for (const pipelineId of pipelineIds) {
     const before = savedPipelines.get(pipelineId);
     const after = unsavedPipelines.get(pipelineId);
-    const label = pipelineLabel((after ?? before) as UnitPipeline);
+    const named = pipelineName((after ?? before) as UnitPipeline);
     const savedRoutes = before ? readScopedRoutes(before.config) : [];
     const unsavedRoutes = after ? readScopedRoutes(after.config) : [];
     const usedRoutesBefore = before?.config.some(({ name }) => name === PIPELINE_ENTRY.routes);
@@ -372,7 +376,7 @@ export const diffUnits = (
             .filter((target) => !savedTargets.some((savedTarget) => isEqual(savedTarget, target)))
             .map((target) => ({ ruleIndex, target: toTargetRef(target) }));
         });
-        routingChanges.push({ kind: 'routing', op, pipelineId, label, newRuleLines });
+        routingChanges.push({ kind: 'routing', op, pipelineId, ...named, newRuleLines });
         (op === 'edited' ? foldOutgoing : foldAll).add(pipelineId);
       }
     }
@@ -387,7 +391,7 @@ export const diffUnits = (
         kind: 'processing',
         op: pipelineSlotOp,
         slot: { kind: PROCESSING_SLOT_KIND.pipeline, pipelineId },
-        label,
+        ...named,
       });
       if (pipelineSlotOp !== 'edited') {
         foldAll.add(pipelineId);
@@ -407,7 +411,7 @@ export const diffUnits = (
           kind: 'processing',
           op,
           slot: { kind: PROCESSING_SLOT_KIND.route, pipelineId, routeIndex },
-          label,
+          ...named,
         });
         if (op !== 'edited') {
           foldOutgoing.add(pipelineId);

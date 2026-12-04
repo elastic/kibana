@@ -31,6 +31,11 @@ import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import type { Unit } from '../../../../services/unit_repository';
 import type { EndpointRef, UnitChange } from '../../../../services/unit_changes';
+import {
+  buildUnitGraph,
+  getPipelineSourceIds,
+  getSlotDestinationIds,
+} from '../../../../services/unit_graph';
 import type { UnitProblem } from '../../../../services/unit_problems';
 import { SAVE_BLOCKED_BY_DISCARD_MESSAGE } from './canvas_save_area';
 import type { UnitReviewCheck } from './use_unit_review_check';
@@ -74,9 +79,100 @@ const createEndpointNamer = (units: readonly Unit[]): EndpointNamer => {
       : (names.get(ref.id) ?? ref.id);
 };
 
+type PipelineChange = Extract<UnitChange, { kind: 'routing' | 'processing' }>;
+
+/** The one Map node next to the node of a change, or nothing when there is none or several. */
+type NeighbourNamer = (change: PipelineChange) => string | undefined;
+
+/**
+ * Names the single source that feeds a routing node, or the single destination a processing node
+ * leads to, on the unit the row describes.
+ */
+const createNeighbourNamer = (
+  savedUnit: Unit,
+  unsavedUnit: Unit,
+  nameOf: EndpointNamer
+): NeighbourNamer => {
+  const savedGraph = buildUnitGraph(savedUnit);
+  const unsavedGraph = buildUnitGraph(unsavedUnit);
+  return (change) => {
+    const graph = change.op === 'removed' ? savedGraph : unsavedGraph;
+    if (change.kind === 'routing') {
+      const sourceIds = getPipelineSourceIds(graph, change.pipelineId);
+      return sourceIds.length === 1 ? nameOf({ kind: 'source', id: sourceIds[0] }) : undefined;
+    }
+    const destinationIds = getSlotDestinationIds(graph, change.slot);
+    return destinationIds.length === 1
+      ? nameOf({ kind: 'destination', id: destinationIds[0] })
+      : undefined;
+  };
+};
+
 const bold = (chunks: React.ReactNode) => <b>{chunks}</b>;
 
-const describeChange = (change: UnitChange, nameOf: EndpointNamer): React.ReactNode => {
+const describeRouting = (
+  change: Extract<UnitChange, { kind: 'routing' }>,
+  neighbourOf: NeighbourNamer
+): React.ReactNode => {
+  if (change.name) {
+    return (
+      <FormattedMessage
+        id="xpack.streams.canvas.reviewModal.routing"
+        defaultMessage="{op, select, added {New routing} edited {Edited routing} other {Removed routing}} <b>{label}</b>"
+        values={{ op: change.op, label: change.name, b: bold }}
+      />
+    );
+  }
+  const source = neighbourOf(change);
+  return source ? (
+    <FormattedMessage
+      id="xpack.streams.canvas.reviewModal.routingFromSource"
+      defaultMessage="{op, select, added {New <b>routing</b>} edited {Edited <b>routing</b>} other {Removed <b>routing</b>}} from {source}"
+      values={{ op: change.op, source, b: bold }}
+    />
+  ) : (
+    <FormattedMessage
+      id="xpack.streams.canvas.reviewModal.routingWithoutName"
+      defaultMessage="{op, select, added {New <b>routing</b>} edited {Edited <b>routing</b>} other {Removed <b>routing</b>}}"
+      values={{ op: change.op, b: bold }}
+    />
+  );
+};
+
+const describeProcessing = (
+  change: Extract<UnitChange, { kind: 'processing' }>,
+  neighbourOf: NeighbourNamer
+): React.ReactNode => {
+  if (change.name) {
+    return (
+      <FormattedMessage
+        id="xpack.streams.canvas.reviewModal.processing"
+        defaultMessage="{op, select, added {New processing} edited {Edited processing} other {Removed processing}} <b>{label}</b>"
+        values={{ op: change.op, label: change.name, b: bold }}
+      />
+    );
+  }
+  const destination = neighbourOf(change);
+  return destination ? (
+    <FormattedMessage
+      id="xpack.streams.canvas.reviewModal.processingBeforeDestination"
+      defaultMessage="{op, select, added {New <b>processing</b>} edited {Edited <b>processing</b>} other {Removed <b>processing</b>}} before {destination}"
+      values={{ op: change.op, destination, b: bold }}
+    />
+  ) : (
+    <FormattedMessage
+      id="xpack.streams.canvas.reviewModal.processingWithoutName"
+      defaultMessage="{op, select, added {New <b>processing</b>} edited {Edited <b>processing</b>} other {Removed <b>processing</b>}}"
+      values={{ op: change.op, b: bold }}
+    />
+  );
+};
+
+const describeChange = (
+  change: UnitChange,
+  nameOf: EndpointNamer,
+  neighbourOf: NeighbourNamer
+): React.ReactNode => {
   switch (change.kind) {
     case 'source':
       return change.op === 'added' ? (
@@ -121,21 +217,9 @@ const describeChange = (change: UnitChange, nameOf: EndpointNamer): React.ReactN
         />
       );
     case 'routing':
-      return (
-        <FormattedMessage
-          id="xpack.streams.canvas.reviewModal.routing"
-          defaultMessage="{op, select, added {New routing} edited {Edited routing} other {Removed routing}} <b>{label}</b>"
-          values={{ op: change.op, label: change.label, b: bold }}
-        />
-      );
+      return describeRouting(change, neighbourOf);
     case 'processing':
-      return (
-        <FormattedMessage
-          id="xpack.streams.canvas.reviewModal.processing"
-          defaultMessage="{op, select, added {New processing} edited {Edited processing} other {Removed processing}} <b>{label}</b>"
-          values={{ op: change.op, label: change.label, b: bold }}
-        />
-      );
+      return describeProcessing(change, neighbourOf);
     case 'other':
       return i18n.translate('xpack.streams.canvas.reviewModal.otherChanges', {
         defaultMessage: 'Other changes to the map',
@@ -168,11 +252,13 @@ const ChangeList = ({
   title,
   changes,
   nameOf,
+  neighbourOf,
   testSubj,
 }: {
   title: string;
   changes: readonly UnitChange[];
   nameOf: EndpointNamer;
+  neighbourOf: NeighbourNamer;
   testSubj: string;
 }) =>
   changes.length === 0 ? null : (
@@ -214,7 +300,7 @@ const ChangeList = ({
               />
             </EuiFlexItem>
             <EuiFlexItem>
-              <EuiText size="s">{describeChange(change, nameOf)}</EuiText>
+              <EuiText size="s">{describeChange(change, nameOf, neighbourOf)}</EuiText>
             </EuiFlexItem>
           </EuiFlexGroup>
         ))}
@@ -372,6 +458,10 @@ export function UnitReviewModal({
     () => createEndpointNamer([unsavedUnit, savedUnit]),
     [savedUnit, unsavedUnit]
   );
+  const neighbourOf = useMemo(
+    () => createNeighbourNamer(savedUnit, unsavedUnit, nameOf),
+    [nameOf, savedUnit, unsavedUnit]
+  );
   const added = changes.filter((change) => !isRemoval(change));
   const removed = changes.filter(isRemoval);
 
@@ -423,6 +513,7 @@ export function UnitReviewModal({
           })}
           changes={added}
           nameOf={nameOf}
+          neighbourOf={neighbourOf}
           testSubj="streamsCanvasReviewAdded"
         />
         <ChangeList
@@ -431,6 +522,7 @@ export function UnitReviewModal({
           })}
           changes={removed}
           nameOf={nameOf}
+          neighbourOf={neighbourOf}
           testSubj="streamsCanvasReviewRemoved"
         />
         <EuiTitle size="xxs">

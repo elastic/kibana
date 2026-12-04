@@ -223,7 +223,7 @@ describe('diffUnits', () => {
       [...routesOf(withTwo, pipelineId)].reverse()
     );
     expect(diffUnits(withTwo, reordered, noNewSources)).toEqual<UnitChange[]>([
-      { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
+      { kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] },
     ]);
   });
 
@@ -240,7 +240,6 @@ describe('diffUnits', () => {
         kind: 'routing',
         op: 'edited',
         pipelineId,
-        label: pipelineId,
         newRuleLines: [{ ruleIndex: rules.length, target: { kind: 'destination', id: 'es' } }],
       },
     ]);
@@ -251,18 +250,36 @@ describe('diffUnits', () => {
     const slot: ProcessingNodeRef = { kind: 'pipeline', pipelineId: 'p-src' };
     const processed = withProcessors(saved, 'p-src');
     expect(diffUnits(saved, processed, noNewSources)).toEqual<UnitChange[]>([
-      { kind: 'processing', op: 'added', slot, label: 'p-src' },
+      { kind: 'processing', op: 'added', slot },
     ]);
     expect(diffUnits(processed, withProcessors(processed, 'p-src', 2), noNewSources)).toEqual<
       UnitChange[]
-    >([{ kind: 'processing', op: 'edited', slot, label: 'p-src' }]);
+    >([{ kind: 'processing', op: 'edited', slot }]);
     const cleared = applyProcessingDraft(processed, slot, []);
     if (!cleared.ok) {
       throw new Error('Expected the processors to clear');
     }
     expect(diffUnits(processed, cleared.unit, noNewSources)).toEqual<UnitChange[]>([
-      { kind: 'processing', op: 'removed', slot, label: 'p-src' },
+      { kind: 'processing', op: 'removed', slot },
     ]);
+  });
+
+  it('names a processing row by its pipeline name, and never by its id', () => {
+    const saved = savedUnit();
+    const slot: ProcessingNodeRef = { kind: 'pipeline', pipelineId: 'p-src' };
+    const named: Unit = {
+      ...saved,
+      unit: {
+        ...saved.unit,
+        pipelines: saved.unit.pipelines.map((pipeline) => ({ ...pipeline, name: ' Main ' })),
+      },
+    };
+    expect(diffUnits(named, withProcessors(named, 'p-src'), noNewSources)).toStrictEqual<
+      UnitChange[]
+    >([{ kind: 'processing', op: 'added', slot, name: 'Main' }]);
+    expect(diffUnits(saved, withProcessors(saved, 'p-src'), noNewSources)).toStrictEqual<
+      UnitChange[]
+    >([{ kind: 'processing', op: 'added', slot }]);
   });
 
   it('counts processing that isolated a shared line as one new processing row', () => {
@@ -298,7 +315,7 @@ describe('diffUnits', () => {
       { ...rule, when: 'attributes.a == 1' } as RouteRule,
     ]);
     expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([
-      { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
+      { kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] },
     ]);
   });
 
@@ -317,7 +334,7 @@ describe('diffUnits', () => {
     const [, kept] = routesOf(saved, pipelineId);
     const unsaved = writePipelineRoutes(saved, pipelineId, [kept]);
     expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([
-      { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
+      { kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] },
     ]);
   });
 
@@ -390,9 +407,7 @@ describe('diffUnits', () => {
       const pipelineId = routingPipelineId(saved);
       expect(
         diffUnits(saved, limitToLogs(saved), appliedIn(limitToLogs(saved), pipelineId))
-      ).toEqual<UnitChange[]>([
-        { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
-      ]);
+      ).toEqual<UnitChange[]>([{ kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] }]);
     });
 
     it('lists a routing flyout signal change next to a new line into the same routing node', () => {
@@ -414,7 +429,7 @@ describe('diffUnits', () => {
       expect(
         diffUnits(saved, limitToLogs(connected), appliedIn(limitToLogs(connected), pipelineId))
       ).toEqual<UnitChange[]>([
-        { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
+        { kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] },
         {
           kind: 'connection',
           op: 'added',
@@ -438,7 +453,6 @@ describe('diffUnits', () => {
           kind: 'routing',
           op: 'edited',
           pipelineId: 'constructor',
-          label: 'constructor',
           newRuleLines: [],
         },
       ]);
@@ -559,7 +573,7 @@ describe('diffUnits', () => {
         { ...rules[0], when: 'attributes.a == 2' } as RouteRule,
       ]);
       expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([
-        { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
+        { kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] },
       ]);
     });
 
@@ -570,7 +584,7 @@ describe('diffUnits', () => {
         { ...rules[1], when: rules[0].when } as RouteRule,
       ]);
       expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([
-        { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
+        { kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] },
       ]);
     });
 
@@ -580,7 +594,7 @@ describe('diffUnits', () => {
         { ...rules[1], when: 'attributes.b == 2' } as RouteRule,
       ]);
       expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([
-        { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
+        { kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] },
       ]);
     });
 
@@ -594,7 +608,7 @@ describe('diffUnits', () => {
         { ...rules[1], when: 'attributes.b == 2' } as RouteRule,
       ]);
       expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([
-        { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
+        { kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] },
       ]);
     });
   });
@@ -611,7 +625,6 @@ describe('diffUnits', () => {
         kind: 'routing',
         op: 'edited',
         pipelineId,
-        label: pipelineId,
         newRuleLines: [{ ruleIndex: 0, target: { kind: 'destination', id: 'es2' } }],
       },
     ]);
@@ -629,7 +642,7 @@ describe('diffUnits', () => {
       { ...rule, when: 'attributes.b == 2', destinations: ['es2'] } as RouteRule,
     ]);
     expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([
-      { kind: 'routing', op: 'edited', pipelineId, label: pipelineId, newRuleLines: [] },
+      { kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] },
     ]);
   });
 
@@ -646,7 +659,6 @@ describe('diffUnits', () => {
         kind: 'processing',
         op: 'edited',
         slot: { kind: 'pipeline', pipelineId: 'p-src' },
-        label: 'p-src',
       },
       {
         kind: 'connection',
