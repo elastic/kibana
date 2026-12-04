@@ -233,7 +233,7 @@ export const attributeQueryParts = <TFields extends AttributeFields>(
     seenEvals: Object.entries(groups).map(
       ([group, attributes]) =>
         `${seenColumn(group)} = CASE(${groupFields(attributes)
-          .map((field) => `${field} IS NOT NULL`)
+          .map((field) => `TO_STRING(${field}) IS NOT NULL`)
           .join(' OR ')}, ${rank}, null)`
     ),
     // The fields are cleaned into attributes only once per session, after the last stage:
@@ -361,17 +361,14 @@ const MERGED_STATS: Stat[] = [...SESSION_STATS, ...VITAL_STATS, ...LOAD_TIME_STA
 );
 
 // The branch filters are on the source fields: the COALESCE of `event` and `span` keeps Lucene
-// from applying them.
+// from applying them. Dynamically mapped numeric values are filtered after `TO_DOUBLE(...)` so a
+// `long`/`float` mapping conflict across backing indices does not fail the query.
 const PAGE_VIEW_FILTER = `${OTEL_EVENT_NAME} IN (${texts(PAGE_VIEW_EVENTS)})`;
-const WEB_VITAL_FILTER = `(${OTEL_EVENT_NAME} == ${escapeStringValue(
+const WEB_VITAL_FILTER = `${OTEL_EVENT_NAME} == ${escapeStringValue(
   EVENT_WEB_VITAL
-)} OR ${OTEL_SPAN_NAME} == ${escapeStringValue(
-  EVENT_WEB_VITAL
-)}) AND ${SOURCE_WEB_VITAL_VALUE_FIELD} IS NOT NULL`;
+)} OR ${OTEL_SPAN_NAME} == ${escapeStringValue(EVENT_WEB_VITAL)}`;
 // Page loads without a load event are counted but have no load time, as in the Overview.
-const LOAD_TIME_FILTER = `${OTEL_EVENT_NAME} == ${escapeStringValue(
-  EVENT_NAVIGATION_TIMING
-)} AND ${SOURCE_LOAD_EVENT_END_FIELD} IS NOT NULL`;
+const LOAD_TIME_FILTER = `${OTEL_EVENT_NAME} == ${escapeStringValue(EVENT_NAVIGATION_TIMING)}`;
 
 export const renderStats = (stats: readonly Stat[], indent: string): string =>
   stats.map(([column, aggregation]) => `${column} = ${aggregation}`).join(`,\n${indent}`);
@@ -424,12 +421,14 @@ ${browserSessionEvents('rebuild_from', 'changed_to')}
         | STATS first_view = MIN(@timestamp), last_view = MAX(@timestamp)
             BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD}, page_url = ${SOURCE_URL_FIELD})
        (WHERE ${WEB_VITAL_FILTER}
-        | EVAL vital = TO_LOWER(${SOURCE_WEB_VITAL_NAME_FIELD}), vital_value = ${SOURCE_WEB_VITAL_VALUE_FIELD}
+        | EVAL vital = TO_LOWER(TO_STRING(${SOURCE_WEB_VITAL_NAME_FIELD})), vital_value = TO_DOUBLE(${SOURCE_WEB_VITAL_VALUE_FIELD})
+        | WHERE vital_value IS NOT NULL
         | EVAL ${VITAL_EVALS.join(', ')}
         | STATS ${renderStats(VITAL_STATS, '                ')}
             BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD})
        (WHERE ${LOAD_TIME_FILTER}
         | EVAL load_time = TO_DOUBLE(${SOURCE_LOAD_EVENT_END_FIELD})
+        | WHERE load_time IS NOT NULL
         | STATS ${renderStats(LOAD_TIME_STATS, '                ')}
             BY service = ${SOURCE_SERVICE_NAME_FIELD}, session = ${SOURCE_SESSION_ID_FIELD})
 | STATS ${renderStats(MERGED_STATS, '        ')},
