@@ -44,7 +44,10 @@ describe('useAlertsAggregation', () => {
       setQuery: mockSetGlobalQuery,
     });
     (useKibana as jest.Mock).mockReturnValue({ services: { uiSettings: mockUiSettings } });
-    (useDataView as jest.Mock).mockReturnValue({ dataView: { title: 'attacks', fields: [] } });
+    (useDataView as jest.Mock).mockReturnValue({
+      dataView: { title: 'attacks', fields: [] },
+      status: 'ready',
+    });
     (useQueryAlerts as jest.Mock).mockReturnValue({
       data: undefined,
       loading: false,
@@ -97,6 +100,19 @@ describe('useAlertsAggregation', () => {
     );
   });
 
+  it('skips the query until the attacks data view has loaded', () => {
+    (useDataView as jest.Mock).mockReturnValue({
+      dataView: { title: '', fields: [] },
+      status: 'loading',
+    });
+
+    renderHook(() =>
+      useAlertsAggregation({ aggs: {}, queryName: ALERTS_QUERY_NAMES.COUNT_ATTACKS_IDS })
+    );
+
+    expect(useQueryAlerts).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
+  });
+
   it('wraps a filter on a nested field of the attacks data view in a nested query', () => {
     (useDataView as jest.Mock).mockReturnValue({
       dataView: {
@@ -109,6 +125,7 @@ describe('useAlertsAggregation', () => {
           },
         ],
       },
+      status: 'ready',
     });
     const filters = [
       {

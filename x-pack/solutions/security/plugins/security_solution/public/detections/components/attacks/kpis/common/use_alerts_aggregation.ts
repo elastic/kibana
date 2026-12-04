@@ -49,7 +49,9 @@ export const useAlertsAggregation = <Aggs>({
 }: UseAlertsAggregationProps) => {
   const { from, to, deleteQuery, setQuery } = useGlobalTime();
   const { uiSettings } = useKibana().services;
-  const { dataView } = useDataView(PageScope.attacks);
+  const { dataView, status: dataViewStatus } = useDataView(PageScope.attacks);
+  // The data view starts as an empty placeholder, so a query sent before it loads is aborted and sent again.
+  const skip = dataViewStatus !== 'ready';
 
   const additionalFilters = useMemo(() => {
     try {
@@ -93,7 +95,7 @@ export const useAlertsAggregation = <Aggs>({
   } = useQueryAlerts<{}, Aggs>({
     fetchMethod: fetchQueryUnifiedAlerts,
     query: alertsQuery,
-    skip: false,
+    skip,
     queryName,
   });
 
@@ -103,10 +105,10 @@ export const useAlertsAggregation = <Aggs>({
   }, [alertsQuery, setAlertsQuery]);
 
   const refetch = useCallback(() => {
-    if (refetchQuery) {
+    if (!skip && refetchQuery) {
       refetchQuery();
     }
-  }, [refetchQuery]);
+  }, [skip, refetchQuery]);
 
   useInspectButton({
     deleteQuery,

@@ -150,6 +150,21 @@ describe('GroupedSubLevelComponent', () => {
     });
   });
 
+  it('skips fetching groups until the data view has loaded', async () => {
+    (useDataView as jest.Mock).mockReturnValue({ status: 'pristine', dataView });
+
+    render(
+      <TestProviders>
+        <GroupedSubLevelComponent {...testProps} />
+      </TestProviders>
+    );
+
+    await waitFor(() => {
+      expect(mockUseQueryAlerts).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
+    });
+    expect(mockUseQueryAlerts).not.toHaveBeenCalledWith(expect.objectContaining({ skip: false }));
+  });
+
   it('passes loading state to getGrouping', async () => {
     render(
       <TestProviders>

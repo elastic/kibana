@@ -36,7 +36,9 @@ jest.mock(
   })
 );
 
-const mockUseDataView = jest.fn().mockReturnValue({ dataView: { title: 'alerts', fields: [] } });
+const mockUseDataView = jest
+  .fn()
+  .mockReturnValue({ dataView: { title: 'alerts', fields: [] }, status: 'ready' });
 
 jest.mock('../../../../../../data_view_manager/hooks/use_data_view', () => ({
   useDataView: () => mockUseDataView(),
@@ -80,10 +82,19 @@ describe('useMatchedAlertsCount', () => {
       signalIndexName: '.alerts-security.alerts-default',
     });
     mockSearch.mockReturnValue(of({ rawResponse: { values: [[95]] } }));
-    mockUseDataView.mockReturnValue({ dataView: { title: 'alerts', fields: [] } });
+    mockUseDataView.mockReturnValue({ dataView: { title: 'alerts', fields: [] }, status: 'ready' });
   });
 
   describe('custom query mode (no esqlQuery)', () => {
+    it('skips the count query until the data view has loaded', () => {
+      mockUseDataView.mockReturnValue({ dataView: { title: '', fields: [] }, status: 'pristine' });
+
+      const { result } = renderHook(() => useMatchedAlertsCount({ settings: defaultSettings }));
+
+      expect(mockUseQueryAlerts).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
+      expect(result.current.count).toBeNull();
+    });
+
     it('returns null count when data is not available', () => {
       const { result } = renderHook(() => useMatchedAlertsCount({ settings: defaultSettings }));
 
@@ -241,6 +252,7 @@ describe('useMatchedAlertsCount', () => {
             },
           ],
         },
+        status: 'ready',
       });
       const settings = {
         ...defaultSettings,

@@ -106,7 +106,7 @@ export const useMatchedAlertsCount = ({
 }: UseMatchedAlertsCountParams): UseMatchedAlertsCountResult => {
   const { data } = useKibana().services;
   const { signalIndexName } = useSignalIndex();
-  const { dataView } = useDataView();
+  const { dataView, status: dataViewStatus } = useDataView();
 
   const [debouncedSettings, setDebouncedSettings] = useState(settings);
 
@@ -131,7 +131,8 @@ export const useMatchedAlertsCount = ({
     [dataView, debouncedSettings]
   );
 
-  const shouldSkipDsl = skip || !isDslMode || countQuery == null;
+  // The data view starts as an empty placeholder, so a query sent before it loads is aborted and sent again.
+  const shouldSkipDsl = skip || !isDslMode || countQuery == null || dataViewStatus !== 'ready';
 
   const {
     data: dslData,
