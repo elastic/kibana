@@ -297,7 +297,10 @@ describe('SubjectsService', () => {
       isHolderOpen: jest.fn(),
     });
 
-    await expect(service.findClaimHolder(thread, SPACE_ID)).resolves.toBe('conv-1');
+    await expect(service.findClaimHolder(thread, SPACE_ID)).resolves.toEqual({
+      conversationId: 'conv-1',
+      pending: true,
+    });
     await expect(
       service.findClaimHolder({ type: 'slack_thread', id: 'x'.repeat(10_000) }, SPACE_ID)
     ).resolves.toBeUndefined();

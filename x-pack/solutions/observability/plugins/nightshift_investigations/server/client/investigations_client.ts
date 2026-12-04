@@ -1163,20 +1163,27 @@ export class NightshiftInvestigationsClient {
       }
     }
 
+    const continueHolder = async (
+      id: string,
+      pending: boolean
+    ): Promise<{ id: string; recorded: StoredInvestigationSubject[] } | undefined> => {
+      const [holder] = await findInvestigationConversations(conversations, [id]);
+      if (!holder) {
+        return pending ? { id, recorded: [] } : undefined;
+      }
+      return holder.status === 'open' ? withRoom(id) : undefined;
+    };
+
     if (continueHeldClaim) {
-      // A redelivery of an open whose claim is held continues the holder uncharged, even at a full
-      // quota. A crash between the charge and the claim loses that charge (the retry charges
+      // A redelivery of an open whose claim is held by an open investigation, or by one still pending
+      // its conversation, continues it uncharged, even at a full quota. A crash between the charge and the claim loses that charge (the retry charges
       // again); accepted, since erring toward charging is safer for cost.
       for (const key of keys) {
-        const heldBy = await subjectsClient.findClaimHolder(key);
-        if (!heldBy) {
+        const held = await subjectsClient.findClaimHolder(key);
+        if (!held) {
           continue;
         }
-        const [holder] = await findInvestigationConversations(conversations, [heldBy]);
-        if (!holder) {
-          return { id: heldBy, recorded: [] };
-        }
-        const target = holder.status === 'open' ? await withRoom(heldBy) : undefined;
+        const target = await continueHolder(held.conversationId, held.pending);
         if (target) {
           return target;
         }
@@ -1200,20 +1207,9 @@ export class NightshiftInvestigationsClient {
       return newInvestigation;
     }
 
-    // The holder may not have its conversation yet: a concurrent start claimed the subjects and
-    // its workflow creates the conversation. Continuing it then is right, since that workflow
-    // runs before this one on the investigation's queue.
-    const [holder] = await findInvestigationConversations(conversations, [claim.heldBy]);
-    if (!holder) {
-      return { id: claim.heldBy, recorded: [] };
-    }
-    if (holder.status === 'open') {
-      return (await withRoom(holder.id)) ?? newInvestigation;
-    }
-    this.logger.warn(
-      `Investigation "${claim.heldBy}" holds a subject of this start but is closed; starting a new one`
-    );
-    return newInvestigation;
+    // A lost claim is live, so a holder without a conversation is a concurrent start whose
+    // workflow runs before this one on the investigation's queue.
+    return (await continueHolder(claim.heldBy, true)) ?? newInvestigation;
   }
 
   /**

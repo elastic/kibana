@@ -29,6 +29,7 @@ import { sameInvestigationAttachmentDocument } from '../../investigation_attachm
 import { subjectAttachment } from '../attachments/subject_attachment_type';
 import type { SubjectDocument } from '../storage/subject_storage';
 import type {
+  ClaimHolder,
   ClaimSubjectsParams,
   ClaimSubjectsResult,
   SubjectClaimsService,
@@ -224,13 +225,13 @@ export class SubjectsService {
   }
 
   /**
-   * The investigation holding the subject's claim in the space, open or closed, and unchecked for
-   * access: whoever continues it checks the conversation. A key no claim can hold has no holder.
+   * The holder of the subject's claim in the space, open or closed and unchecked for access:
+   * whoever continues it checks the conversation. A key no claim can hold has no holder.
    */
   async findClaimHolder(
     subject: InvestigationSubjectKey,
     spaceId: string
-  ): Promise<string | undefined> {
+  ): Promise<ClaimHolder | undefined> {
     assertBoundedId(spaceId, 'spaceId');
     const key = investigationSubjectKeySchema.safeParse(subject);
     if (!key.success) {

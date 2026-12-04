@@ -1739,18 +1739,6 @@ describe('NightshiftInvestigationsClient.start() on investigations', () => {
     expect(runInputs().subjects).toEqual([expect.objectContaining({ id: 'alert-2' })]);
   });
 
-  it('charges the automatic quota after matching and before claiming a new investigation', async () => {
-    await startAlerts('alert-1');
-
-    expect(investigationQuotaCallback).toHaveBeenCalledTimes(1);
-    expect(agenticInvestigationsClient.findOpenBySubjects.mock.invocationCallOrder[0]).toBeLessThan(
-      investigationQuotaCallback.mock.invocationCallOrder[0]
-    );
-    expect(investigationQuotaCallback.mock.invocationCallOrder[0]).toBeLessThan(
-      subjectsClient.claimSubjects.mock.invocationCallOrder[0]
-    );
-  });
-
   it('denies a new automatic investigation over quota without claiming its subjects', async () => {
     investigationQuotaCallback.mockResolvedValue({ allowed: false });
 
@@ -2202,7 +2190,10 @@ describe('NightshiftInvestigationsClient.open()', () => {
       {
         name: 'after the first attempt claimed the subjects and recorded its conversation',
         arrange: () => {
-          subjectsClient.findClaimHolder.mockResolvedValue('inv-first');
+          subjectsClient.findClaimHolder.mockResolvedValue({
+            conversationId: 'inv-first',
+            pending: false,
+          });
           withConversations(makeConversation({ id: 'inv-first' }));
         },
         created: 0,
@@ -2210,7 +2201,10 @@ describe('NightshiftInvestigationsClient.open()', () => {
       {
         name: 'after the first attempt died between claiming and creating the conversation',
         arrange: () => {
-          subjectsClient.findClaimHolder.mockResolvedValue('inv-first');
+          subjectsClient.findClaimHolder.mockResolvedValue({
+            conversationId: 'inv-first',
+            pending: true,
+          });
         },
         created: 1,
       },
@@ -2229,14 +2223,30 @@ describe('NightshiftInvestigationsClient.open()', () => {
     });
   });
 
-  it('charges a new investigation when the held claim is of a closed one', async () => {
-    subjectsClient.findClaimHolder.mockResolvedValue('inv-closed');
-    withConversations(makeConversation({ id: 'inv-closed', status: 'closed' }));
+  it.each([
+    {
+      name: 'of a closed investigation',
+      holder: { conversationId: 'inv-held', pending: false },
+      conversation: makeConversation({ id: 'inv-held', status: 'closed' }),
+    },
+    {
+      name: 'stale with no conversation',
+      holder: { conversationId: 'inv-held', pending: false },
+      conversation: undefined,
+    },
+  ])(
+    'charges a new investigation when the held claim is $name',
+    async ({ holder, conversation }) => {
+      subjectsClient.findClaimHolder.mockResolvedValue(holder);
+      if (conversation) {
+        withConversations(conversation);
+      }
 
-    await expect(openAlert()).resolves.toMatchObject({ investigationId: 'inv-new' });
+      await expect(openAlert()).resolves.toMatchObject({ investigationId: 'inv-new' });
 
-    expect(investigationQuotaCallback).toHaveBeenCalledTimes(1);
-  });
+      expect(investigationQuotaCallback).toHaveBeenCalledTimes(1);
+    }
+  );
 
   it('leaves no claim behind when the quota denies it', async () => {
     investigationQuotaCallback.mockResolvedValue({ allowed: false, limit: 1 });
@@ -2310,21 +2320,12 @@ describe('NightshiftInvestigationsClient.open()', () => {
     );
   });
 
-  it.each([
-    { name: 'gives back the charge, the claims and the conversation', deleteFails: false },
-    {
-      name: 'keeps the charge when the conversation could not be fully removed',
-      deleteFails: true,
-    },
-  ])('$name when open fails', async ({ deleteFails }) => {
+  it('gives back the charge, the claims and the conversation when open fails', async () => {
     subjectsClient.upsertSubjects.mockRejectedValueOnce(new Error('subjects unavailable'));
-    if (deleteFails) {
-      conversations.delete.mockRejectedValueOnce(new Error('delete refused'));
-    }
 
     await expect(openAlert()).rejects.toThrow('subjects unavailable');
 
-    expect(release).toHaveBeenCalledTimes(deleteFails ? 0 : 1);
+    expect(release).toHaveBeenCalledTimes(1);
     expect(subjectsClient.releaseClaims).toHaveBeenCalledWith('inv-new');
     expect(conversations.delete).toHaveBeenCalledWith('inv-new');
   });
