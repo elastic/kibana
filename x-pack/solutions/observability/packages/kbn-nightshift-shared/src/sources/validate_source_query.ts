@@ -170,8 +170,9 @@ const targetedIndices = (command: ESQLCommand): TargetedIndex[] =>
   });
 
 /**
- * Validates that an ES|QL query is a valid Nightshift source: `FROM` or `TS` (time-series),
- * optionally narrowed by `WHERE`. `METADATA` on that source command is kept. Anything that
+ * Validates that an ES|QL query is a valid Nightshift source: `FROM`, optionally narrowed by
+ * `WHERE`. A `TS` query also passes here so it can be previewed; `analyzeSourceQuery` refuses it
+ * as a source. `METADATA` on that source command is kept. Anything that
  * reshapes rows belongs to the engines reading the view.
  * A remote cluster prefix (`cluster:index`, `*:index`) is allowed; type checks use the index.
  * Nightshift source views (including `$` wildcards that would match them) are rejected because
@@ -201,7 +202,7 @@ export const validateSourceQuery = (esql: string): string | undefined => {
     (command) => command !== firstCommand && !ALLOWED_PROCESSING_COMMANDS.has(command.name)
   );
   if (disallowedCommand) {
-    return `Command "${disallowedCommand.name.toUpperCase()}" is not allowed in a source query: only WHERE may follow FROM or TS`;
+    return `Command "${disallowedCommand.name.toUpperCase()}" is not allowed in a source query: only WHERE may follow FROM`;
   }
 
   const indices = targetedIndices(firstCommand);
@@ -307,7 +308,7 @@ export const analyzeSourceQuery = ({ esql }: { esql: string }): SourceTypeAnalys
 };
 
 /**
- * The source command alone (`FROM a, b*` or `TS ...`), used to probe whether any index exists
+ * The source command alone (`FROM a, b*`), used to probe whether any index exists
  * behind an already validated query. Only safe to call after `validateSourceQuery` returned
  * `undefined`.
  */
@@ -318,7 +319,7 @@ export const getSourceCommandQuery = (esql: string): string => {
 };
 
 /**
- * True when FROM/TS names more than one index. `Unknown index` then cannot mean the whole
+ * True when FROM names more than one index. `Unknown index` then cannot mean the whole
  * source is empty, because another named index may still have data.
  */
 export const hasMultipleSourceIndices = (esql: string): boolean => {

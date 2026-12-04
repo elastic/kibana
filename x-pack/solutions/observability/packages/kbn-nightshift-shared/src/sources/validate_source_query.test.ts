@@ -68,7 +68,7 @@ describe('validateSourceQuery', () => {
       expectRejected(esql, 'only ::data is supported');
     });
 
-    it('a first command that is not FROM or TS', () => {
+    it('a first command that is not FROM', () => {
       expectRejected('ROW a = 1', 'must start with FROM');
       expectRejected('SHOW INFO', 'must start with FROM');
     });
