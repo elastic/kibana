@@ -131,6 +131,16 @@ describe('findReferenceTargets', () => {
       preferredIndex: 'ai-index-idx-b',
     });
 
+    expect(esClient.search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        query: {
+          bool: expect.objectContaining({
+            should: [{ term: { _index: 'ai-index-idx-b' } }],
+          }),
+        },
+      }),
+      expect.anything()
+    );
     expect(targets).toEqual({
       'ki://fact-1': { index: 'ai-index-idx-b', status: 'active', title: 'In b' },
     });
@@ -326,6 +336,27 @@ describe('findReferenceTargets', () => {
         title: 'Entity B',
       },
     });
+  });
+
+  it('fails when a search of its own fails for a reason other than a missing index', async () => {
+    esClient.search.mockRejectedValue(responseError(400));
+    esClient.msearch.mockResolvedValue({
+      took: 1,
+      responses: [
+        {
+          status: 429,
+          error: { type: 'es_rejected_execution_exception', reason: 'rejected execution' },
+        },
+      ],
+    });
+
+    await expect(
+      findReferenceTargets(esClient, {
+        dest: DATA_STREAM_DEST,
+        spaceId: 'default',
+        references: [{ uri: 'ki://entity-a', relation: 'relates_to' }],
+      })
+    ).rejects.toThrow('Could not look up referenced KIs (429): rejected execution');
   });
 
   it('fails on other errors', async () => {

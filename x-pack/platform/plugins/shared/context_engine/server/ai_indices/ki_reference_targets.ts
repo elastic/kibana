@@ -103,7 +103,17 @@ const searchEach = async (
     { signal: abortSignal }
   );
   return responses.flatMap((response) => {
-    const current = 'error' in response ? undefined : pickCurrentRevision(response.hits.hits);
+    if ('error' in response) {
+      if (response.status === 404) {
+        return [];
+      }
+      throw new Error(
+        `Could not look up referenced KIs (${response.status}): ${
+          response.error.reason ?? response.error.type
+        }`
+      );
+    }
+    const current = pickCurrentRevision(response.hits.hits);
     return current ? [current] : [];
   });
 };
@@ -126,12 +136,13 @@ const searchDataStream = async (
   }
 };
 
-/** Not collapsed: each KI of an index is one document. */
+/** Not collapsed: each KI of an index is one document. Hits in `preferredIndex` rank first. */
 const searchIndex = async (
   esClient: ElasticsearchClient,
   dest: AiIndexDest,
   kiIds: string[],
   spaceId: string,
+  preferredIndex?: string,
   abortSignal?: AbortSignal
 ): Promise<TargetHit[]> => {
   const response = await esClient.search<KiDocument>(
@@ -141,7 +152,12 @@ const searchIndex = async (
       allow_no_indices: true,
       size: kiIds.length * 2,
       _source: TARGET_SOURCE,
-      query: { bool: { filter: [kiIdsQuery(kiIds), buildAiIndexSpaceFilter(spaceId)] } },
+      query: {
+        bool: {
+          filter: [kiIdsQuery(kiIds), buildAiIndexSpaceFilter(spaceId)],
+          ...(preferredIndex !== undefined && { should: [{ term: { _index: preferredIndex } }] }),
+        },
+      },
     },
     { signal: abortSignal }
   );
@@ -181,8 +197,10 @@ export const findReferenceTargets = async (
     return {};
   }
 
-  const search = dest.type === 'data_stream' ? searchDataStream : searchIndex;
-  const hits = await search(esClient, dest, kiIds, spaceId, abortSignal);
+  const hits =
+    dest.type === 'data_stream'
+      ? await searchDataStream(esClient, dest, kiIds, spaceId, abortSignal)
+      : await searchIndex(esClient, dest, kiIds, spaceId, preferredIndex, abortSignal);
   const targets: Record<string, FoundKiReferenceTarget> = {};
   const preferredFirst = [
     ...hits.filter(({ _index }) => _index === preferredIndex),

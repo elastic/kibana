@@ -8,7 +8,7 @@
 import { EuiButtonEmpty, EuiLink, EuiSpacer } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useKibana } from '../../../../hooks/use_kibana';
 import { useSelectedKi } from '../../../../hooks/use_selected_ki';
 import { parseKiUri } from '../../../../../../common/ki_uri';
@@ -55,7 +55,7 @@ type KiReferenceSelectHandler = (ki: { id: string; index: string }) => void;
 
 interface KiReferenceItemContentProps {
   item: KiReferenceView;
-  onSelectKi?: KiReferenceSelectHandler;
+  onSelectKi: KiReferenceSelectHandler;
   conversationHref?: string;
   uriHref?: string;
 }
@@ -78,15 +78,13 @@ const KiReferenceItemContent = ({
     if (!target) {
       return text;
     }
-    const link = onSelectKi ? (
+    const link = (
       <EuiLink
         onClick={() => onSelectKi({ id, index: target.index })}
         data-test-subj="contextViewKiReferenceLink"
       >
         {text}
       </EuiLink>
-    ) : (
-      text
     );
     if (target.status === 'active') {
       return link;
@@ -159,7 +157,7 @@ const COLLAPSED_ITEMS_COUNT = 3;
 
 interface KiReferenceGroupItemsProps {
   group: KiReferenceGroup;
-  onSelectKi?: KiReferenceSelectHandler;
+  onSelectKi: KiReferenceSelectHandler;
   getUrlForApp: KiGetUrlForApp;
 }
 
@@ -217,21 +215,15 @@ export const ViewKiReferencesSection = ({ groups }: ViewKiReferencesSectionProps
   } = useKibana();
   const { getUrlForApp } = application;
 
-  const onSelectKi = useCallback<KiReferenceSelectHandler>((ki) => selectKi(ki), [selectKi]);
-
   const listItems = useMemo(
     () =>
       groups.map((group) => ({
         title: groupTitle(group),
         description: (
-          <KiReferenceGroupItems
-            group={group}
-            onSelectKi={onSelectKi}
-            getUrlForApp={getUrlForApp}
-          />
+          <KiReferenceGroupItems group={group} onSelectKi={selectKi} getUrlForApp={getUrlForApp} />
         ),
       })),
-    [groups, onSelectKi, getUrlForApp]
+    [groups, selectKi, getUrlForApp]
   );
 
   if (listItems.length === 0) {
