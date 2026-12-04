@@ -16,10 +16,10 @@ import { z } from '@kbn/zod/v4';
 import type { PluginStartDependencies } from '.';
 
 /** Records, at run time, the profile ID that background work resolves for its credential. */
-export const PROFILE_TASK_TYPE = 'securityTestEndpoints:profile';
-export const PROFILE_RULE_TYPE = 'test.securityTestEndpoints.profile';
-export const PROFILE_CONNECTOR_TYPE = 'test.security-profile-recorder';
-export const PROFILE_FEATURE_ID = 'securityTestEndpointsProfile';
+const PROFILE_TASK_TYPE = 'securityTestEndpoints:profile';
+const PROFILE_RULE_TYPE = 'test.securityTestEndpoints.profile';
+const PROFILE_CONNECTOR_TYPE = 'test.security-profile-recorder';
+const PROFILE_FEATURE_ID = 'securityTestEndpointsProfile';
 
 const alertingFeatures = [{ ruleTypeId: PROFILE_RULE_TYPE, consumers: [PROFILE_FEATURE_ID] }];
 
@@ -51,6 +51,19 @@ export const initBackgroundProfile = ({
     return (await coreStart.userProfile.getCurrentProfileId({ request })) ?? null;
   };
 
+  // Recurring, so the task and its state are kept after the first run.
+  const scheduleRecorderTask = async (
+    params: { scheduleChild: boolean },
+    options: { request: KibanaRequest; cloneApiKey?: boolean }
+  ): Promise<string> => {
+    const [, { taskManager: taskManagerStart }] = await core.getStartServices();
+    const { id } = await taskManagerStart.schedule(
+      { taskType: PROFILE_TASK_TYPE, params, state: {}, schedule: { interval: '1h' } },
+      options
+    );
+    return id;
+  };
+
   taskManager.registerTaskDefinitions({
     [PROFILE_TASK_TYPE]: {
       title: 'Profile ID recorder',
@@ -67,17 +80,11 @@ export const initBackgroundProfile = ({
           }
 
           // A task scheduled from a task gets the fake request of its parent, as at run time.
-          const [, { taskManager: taskManagerStart }] = await core.getStartServices();
-          const child = await taskManagerStart.schedule(
-            {
-              taskType: PROFILE_TASK_TYPE,
-              params: {},
-              state: {},
-              schedule: { interval: '1h' },
-            },
+          const childTaskId = await scheduleRecorderTask(
+            { scheduleChild: false },
             { request: fakeRequest }
           );
-          return { state: { profileId, childTaskId: child.id } };
+          return { state: { profileId, childTaskId } };
         },
       }),
     },
@@ -99,19 +106,9 @@ export const initBackgroundProfile = ({
       },
     },
     async (_context, request, response) => {
-      const [, { taskManager: taskManagerStart }] = await core.getStartServices();
       const { cloneApiKey, scheduleChild } = request.body;
-      // Recurring, so the task and its state are kept after the first run.
-      const task = await taskManagerStart.schedule(
-        {
-          taskType: PROFILE_TASK_TYPE,
-          params: { scheduleChild },
-          state: {},
-          schedule: { interval: '1h' },
-        },
-        { request, ...(cloneApiKey ? { cloneApiKey: true } : {}) }
-      );
-      return response.ok({ body: { id: task.id } });
+      const id = await scheduleRecorderTask({ scheduleChild }, { request, cloneApiKey });
+      return response.ok({ body: { id } });
     }
   );
 

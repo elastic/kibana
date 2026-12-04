@@ -854,11 +854,10 @@ export class ActionsPlugin implements Plugin<
     /**
      * Resolves profile UID from the `Authorization` API-key header for callers that run under a
      * `FakeRequest` (action executor / background execution), where there is no browser session
-     * and `userProfiles.getCurrent` cannot run. For real `KibanaRequest` traffic, use
-     * `getCurrentUserProfileIdFromRequest` instead.
+     * and `userProfiles.getCurrent` cannot run. Core resolves an Elasticsearch key by looking it up,
+     * and a UIAM key, which Elasticsearch can't look up, from the creator UIAM reports. For real
+     * `KibanaRequest` traffic, use `getCurrentUserProfileIdFromRequest` instead.
      */
-    // Core resolves the key's profile ID: an Elasticsearch key by looking it up, and a UIAM key,
-    // which Elasticsearch can't look up, from the creator UIAM reports.
     async function getCurrentUserProfileIdFromAPIKey(
       request: KibanaRequest
     ): Promise<string | undefined> {
@@ -871,7 +870,7 @@ export class ActionsPlugin implements Plugin<
         return (await core.userProfile.getCurrentProfileId({ request })) ?? undefined;
       } catch (error) {
         logger.debug(
-          `Failed to retrieve API key for user profile retrieval: ${
+          `Failed to resolve the profile ID of the API key: ${
             error instanceof Error ? error.message : String(error)
           }`
         );

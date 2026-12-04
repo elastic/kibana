@@ -62,8 +62,8 @@ export interface RulesClientCreateOptions {
   /**
    * When true, clone the request's API key for each newly created rule.
    * The cloned key is independent and managed by alerting (invalidated on rule
-   * delete/update). It expires when the request's key does, and never if that
-   * key does not expire. Only applies to rule creation, and
+   * delete/update). An Elasticsearch clone never expires; a UIAM copy expires
+   * when the request's key does. Only applies to rule creation, and
    * is a no-op unless the request is API-key authenticated (nothing to clone).
    */
   cloneApiKeysOnCreate?: boolean;

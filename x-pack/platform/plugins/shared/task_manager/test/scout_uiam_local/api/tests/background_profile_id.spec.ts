@@ -29,7 +29,9 @@ import {
 } from '../lib/uiam_keys';
 
 const RUN_TIMEOUT_MS = 30_000;
-// A profile ID Elasticsearch derives for a Cloud user, so the key's creator is a user, not a key.
+// A profile ID Elasticsearch derives for a Cloud user. The seeded external key is re-created by
+// every login with whoever logged in as its creator, so the external-key tests check that a task
+// resolves a user's profile ID, not a specific one.
 const CLOUD_USER_PROFILE_ID = /^u_[A-Za-z0-9_-]+_\d+$/;
 
 /** Schedules a profile recorder task from a request with the given headers. */
@@ -134,8 +136,6 @@ apiTest.describe(
     apiTest(
       'background task scheduled with an external key resolves the profile ID of a user',
       async ({ apiClient, esClient }) => {
-        // The seeded external key is re-created by every login with whoever logged in as its
-        // creator, so the test checks that the task resolves a user's profile, not a key's.
         const taskId = await scheduleProfileTask(apiClient, EXTERNAL_UIAM_KEY_HEADERS);
         taskIds.push(taskId);
 
@@ -146,8 +146,6 @@ apiTest.describe(
     apiTest(
       'background task scheduled with a copy of an external key resolves the profile ID of a user',
       async ({ apiClient, esClient }) => {
-        // The seeded external key is re-created by every login with whoever logged in as its
-        // creator, so the test checks that the task resolves a user's profile, not a key's.
         const taskId = await scheduleProfileTask(apiClient, EXTERNAL_UIAM_KEY_HEADERS, {
           cloneApiKey: true,
         });
