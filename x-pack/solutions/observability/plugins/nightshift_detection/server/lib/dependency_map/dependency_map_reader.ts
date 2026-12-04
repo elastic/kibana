@@ -31,21 +31,18 @@ export interface DependencyMapReaderDeps {
   spaceId: string;
   cache: DependencyMapCache;
   sources: Sources;
-  /** The space's service topology, which the `ki` edges are read from. */
   topology: TopologySnapshotReader;
   activityLog: ActivityLog;
   logger: Logger;
   now?: () => number;
 }
 
-/** What one refresh found: no map when it could read no part of the source. */
 interface RefreshOutcome {
   map?: CachedMap;
-  /** The source is not an enabled source of the space: nothing to read, and not a failure. */
   unlisted?: boolean;
 }
 
-/** Settles with `promise`, or rejects when `signal` fires first, so a call that cannot be aborted stops waiting. */
+/** Rejects when `signal` fires first, so a call that cannot be aborted stops waiting. */
 const withSignal = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> =>
   new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(new Error('the refresh deadline passed'));
@@ -66,7 +63,7 @@ const withSignal = <T>(promise: Promise<T>, signal: AbortSignal): Promise<T> =>
     );
   });
 
-/** Settles when `promise` does or after `ms`, whichever is first; never rejects and never aborts `promise`. */
+/** Settles when `promise` does or after `ms`; never rejects and never aborts `promise`. */
 const waitUpTo = async (promise: Promise<unknown>, ms: number): Promise<void> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<void>((resolve) => {
@@ -79,13 +76,7 @@ const waitUpTo = async (promise: Promise<unknown>, ms: number): Promise<void> =>
   }
 };
 
-/**
- * Serves the service dependency map of a source: a fresh one at once, a stale one at once while it
- * is read again in the background, and a source never read waits a few seconds for its first read
- * (`unavailable` if it is slower; the read goes on). Each read runs
- * under its own deadline, whatever the callers do, and concurrent callers share it. A read that
- * finds nothing or only part is not stamped fresh: it is tried again after `retry_after_minutes`.
- */
+/** Serves a source's map from cache, refreshing in the background; concurrent callers share one refresh. */
 export class DependencyMapReader implements IDependencyMap {
   constructor(private readonly deps: DependencyMapReaderDeps) {}
 
@@ -108,8 +99,7 @@ export class DependencyMapReader implements IDependencyMap {
     depth: number;
   }): Promise<DependencyGraph> {
     const { max_graph_depth: maxDepth, max_graph_edges: maxEdges } = DEPENDENCY_MAP_SETTINGS;
-    // Whatever the caller sends (a model may send anything), the walk and the answer stay bounded.
-    // Infinity means as deep as allowed; NaN is no depth at all.
+    // A model may send any depth: clamp it (Infinity is the maximum, NaN is 0).
     const hops = Number.isNaN(depth) ? 0 : Math.min(Math.max(Math.trunc(depth), 0), maxDepth);
     const { edges, ...rest } = await this.answer({
       service,
@@ -125,7 +115,6 @@ export class DependencyMapReader implements IDependencyMap {
     };
   }
 
-  /** The source's map, narrowed by `select` to the edges the caller asked for. */
   private async answer<E extends DependencyEdge>({
     service,
     sourceId,
@@ -148,8 +137,6 @@ export class DependencyMapReader implements IDependencyMap {
       entry = this.startRefresh(sourceId, entry);
     }
 
-    // A first read, or a retry of one that found nothing, waits for the answer, but not for long:
-    // a slower read settles into the cache on its own.
     if (!entry.map && entry.refreshing) {
       await waitUpTo(entry.refreshing, DEPENDENCY_MAP_SETTINGS.first_read_wait_seconds * 1000);
     }
@@ -171,20 +158,16 @@ export class DependencyMapReader implements IDependencyMap {
     return (this.deps.now ?? Date.now)();
   }
 
-  /** Starts the source's one refresh and returns its entry; the refresh settles into the cache. */
   private startRefresh(sourceId: string, previous: CacheEntry | undefined): CacheEntry {
     const { cache, spaceId, logger } = this.deps;
     const entry: CacheEntry = { ...(previous ?? { freshUntil: 0 }) };
     entry.refreshing = this.refresh(sourceId)
       .then((outcome) => this.settle(sourceId, outcome))
       .catch((error: unknown) => {
-        // `refresh` never throws, so only `settle` can land here. Log it, and free the entry so
-        // the next caller retries instead of waiting on a refresh that is over.
         logger.error(
           `Dependency map of source ${sourceId} could not be stored: ${getErrorMessage(error)}`
         );
-        // Clear only `refreshing` on the entry as it stands, so a stamp `settle` wrote before it
-        // threw (the backoff) is kept.
+        // Clear only `refreshing`, so a backoff stamp `settle` wrote before throwing is kept.
         cache.set(spaceId, sourceId, {
           ...(cache.get(spaceId, sourceId) ?? entry),
           refreshing: undefined,
@@ -194,15 +177,10 @@ export class DependencyMapReader implements IDependencyMap {
     return entry;
   }
 
-  /**
-   * Stamps the cache entry from a refresh: fresh when complete, and when not a retry later, each
-   * one after a longer wait than the last, up to `refresh_minutes`.
-   */
   private settle(sourceId: string, outcome: RefreshOutcome): void {
     const { cache, spaceId } = this.deps;
     const now = this.now();
     if (outcome.unlisted) {
-      // Not a failed read: no map, no backoff step, and a later look after the usual retry wait.
       cache.set(spaceId, sourceId, {
         freshUntil: now + DEPENDENCY_MAP_SETTINGS.retry_after_minutes * MINUTE_MS,
         unlisted: true,
@@ -225,12 +203,7 @@ export class DependencyMapReader implements IDependencyMap {
     });
   }
 
-  /**
-   * The map to serve after a refresh that was not complete. A recent complete map stays, marked
-   * `partial`: a refresh that lost some parts must not drop the edges and corroboration the last
-   * good read had. Once it is older than `max_stale_minutes`, or when there is none, the new
-   * read is served, and when it found nothing a source with nothing recent reads `unavailable`.
-   */
+  /** After a non-complete refresh, keeps a recent complete map as `partial`/`stale` so its edges are not lost. */
   private mapToServe(
     previous: CachedMap | undefined,
     latest: CachedMap | undefined,
@@ -247,7 +220,6 @@ export class DependencyMapReader implements IDependencyMap {
     return previous && isRecent(previous.observedAt) ? previous : undefined;
   }
 
-  /** Reads one source under the refresh's own deadline; never throws on a failed read. */
   private async refresh(sourceId: string): Promise<RefreshOutcome> {
     const { spaceId, sources, topology, cache, logger } = this.deps;
     const deadline = timeoutSignal(DEPENDENCY_MAP_SETTINGS.refresh_deadline_seconds * 1000);
@@ -260,7 +232,6 @@ export class DependencyMapReader implements IDependencyMap {
         now: this.now(),
       });
       if (!listed.some(({ id }) => id === sourceId)) {
-        // Recorded on the first look only: a source that stays disabled is not a fault to repeat.
         if (!cache.get(spaceId, sourceId)?.unlisted) {
           notes.push(`source ${sourceId}: not an enabled source of the space, no map`);
           this.record({ notes });
@@ -277,7 +248,6 @@ export class DependencyMapReader implements IDependencyMap {
         noServiceNodes,
         emptyTopology,
       } = buildKiEdges({ topology: snapshot });
-      // One list drives the note and the reason; the first finding with a reason is the map's.
       const findings: Array<{ found: boolean; reason?: DependencyPartialReason; note: string }> = [
         {
           found: truncated,
@@ -305,8 +275,7 @@ export class DependencyMapReader implements IDependencyMap {
       const observedAt = this.now();
       const serviceSet = new Set(services);
       const edgeless = getEdgelessServices({ services: serviceSet, edges: kiEdges });
-      // The same names as the last read are not repeated at every refresh; a map with no service
-      // node has none to list.
+      // Unchanged edgeless names are not noted again at every refresh.
       const previous = cache.get(spaceId, sourceId)?.map;
       const previousEdgeless = previous
         ? getEdgelessServices({ services: previous.services, edges: previous.edges })
@@ -340,11 +309,7 @@ export class DependencyMapReader implements IDependencyMap {
     }
   }
 
-  /**
-   * Records what a refresh found, then flushes at once. A background refresh ends after the run
-   * that started it wrote its entries, so waiting for that run's flush would lose its record.
-   * `flush` never throws, so it is not awaited.
-   */
+  // Flush at once: a background refresh can end after the run that started it has flushed.
   private record({ notes, map }: { notes: string[]; map?: CachedMap }): void {
     const { activityLog } = this.deps;
     const record: ActivityRecord = {

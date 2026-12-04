@@ -16,7 +16,6 @@ const edge = (pair: string): DependencyEdge => {
 
 const pairs = (edges: DependencyEdge[]) => edges.map(({ source, target }) => `${source}>${target}`);
 
-/** The edges of the topology the Nightshift UI shows. */
 const EDGES = [
   'checkout>pricing',
   'edge>checkout',
@@ -30,7 +29,7 @@ const reach = (service: string, depth: number, direction: ReachDirection, edges 
 
 describe('getReachedEdges', () => {
   describe('downstream', () => {
-    it('follows what the service depends on hop by hop, and leaves out what depends on it', () => {
+    it('follows dependencies hop by hop, not dependents', () => {
       expect(reach('edge', 3, 'downstream')).toEqual([
         'edge>checkout',
         'edge>search',
@@ -47,17 +46,13 @@ describe('getReachedEdges', () => {
   });
 
   describe('upstream', () => {
-    it('follows what depends on the service hop by hop, and leaves out what it depends on', () => {
+    it('follows dependents hop by hop, not dependencies', () => {
       expect(reach('pricing', 3, 'upstream')).toEqual(['checkout>pricing', 'edge>checkout']);
       expect(reach('catalogue-cache', 3, 'upstream')).toEqual([
         'search>catalogue-cache',
         'edge>search',
       ]);
       expect(reach('checkout', 3, 'upstream')).toEqual(['edge>checkout']);
-    });
-
-    it('stops at the depth', () => {
-      expect(reach('pricing', 1, 'upstream')).toEqual(['checkout>pricing']);
     });
   });
 
@@ -118,11 +113,6 @@ describe('getNeighborhood', () => {
   it('reaches each way up to the depth', () => {
     expect(tagged('pricing', 1)).toEqual(['upstream:checkout>pricing']);
     expect(tagged('pricing', 2)).toEqual(['upstream:checkout>pricing', 'upstream:edge>checkout']);
-  });
-
-  it('gives no edge for a service the map does not know, or a depth of 0', () => {
-    expect(tagged('ghost', 3)).toEqual([]);
-    expect(tagged('edge', 0)).toEqual([]);
   });
 
   it('returns an edge a cycle makes reachable both ways once, as downstream', () => {

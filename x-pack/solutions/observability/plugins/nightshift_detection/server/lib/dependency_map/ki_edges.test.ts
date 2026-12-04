@@ -25,7 +25,6 @@ const nodes = [
   node('anon', undefined, 'service'),
 ];
 
-/** An edge of the snapshot, with the node ids its endpoints were matched to (`null` when none). */
 const dependency = (
   sourceNodeId: string | null,
   targetNodeId: string | null,
@@ -52,7 +51,6 @@ describe('buildKiEdges', () => {
   it('builds an edge by service name, in the direction of the dependency, not corroborated', () => {
     expect(buildEdges([dependency('web', 'api')])).toEqual({
       edges: [{ source: 'web-frontend', target: 'checkout-api', kind: 'ki', corroborated: false }],
-      // Every named node of the subtype service, with an edge or not.
       services: ['web-frontend', 'checkout-api'],
       truncated: false,
       skippedDependencies: 0,

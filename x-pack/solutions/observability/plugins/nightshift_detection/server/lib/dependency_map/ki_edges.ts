@@ -12,39 +12,22 @@ import {
 import type { DependencyEdgeDraft } from '../../../common/dependency_map';
 import { joinKey } from './constants';
 
-/** The parts of a topology snapshot the `ki` edges read. */
 export type KiTopology = Pick<TopologySnapshotProperties, 'nodes' | 'edges' | 'truncated'>;
 
-/** The `ki` edges of a source, what was left out, and whether its topology may have been cut. */
 export interface KiEdgesResult {
   edges: DependencyEdgeDraft[];
-  /** The names of the topology's service nodes, with or without an edge. */
+  /** Names of the service nodes, with or without an edge. */
   services: string[];
   truncated: boolean;
-  /** Dependencies skipped because an end is unmatched or is not a service. */
+  /** Dependencies dropped because an end is unmatched or not a service. */
   skippedDependencies: number;
-  /**
-   * The topology has named nodes and dependencies but no node of the subtype `service`. That is
-   * more likely a subtype this code does not know than a source without services, so an empty
-   * result must not read as "no dependencies".
-   */
+  /** Named nodes and dependencies exist but no node has the subtype `service`; likelier an unknown subtype than no services. */
   noServiceNodes: boolean;
-  /**
-   * The topology has no node at all, as before the knowledge indicators of the source were
-   * generated. An empty result then must not read as "no dependencies" either.
-   */
+  /** The topology has no node at all, as before the source's knowledge indicators exist. */
   emptyTopology: boolean;
 }
 
-/**
- * The `ki` edges of a source, from its topology snapshot, directed from the dependency's source to
- * its target. A node is a service when it has a `name` and the subtype `service` (any case), the one the
- * feature extraction prompt gives a logical service; databases, queues, caches and the like carry
- * their own and are skipped. The snapshot has already matched each dependency's endpoints to nodes
- * by slug, name or technology; an endpoint it could not match, or matched to a node that is not a
- * service, drops the edge and is counted. Nothing reads the logs yet, so no edge is
- * `corroborated`. `truncated` is the snapshot's own.
- */
+/** Builds `ki` edges (never corroborated) between the topology's named `service` nodes. */
 export const buildKiEdges = ({ topology }: { topology: KiTopology }): KiEdgesResult => {
   const nameByNodeId = new Map<string, string>();
   let namedNodes = 0;

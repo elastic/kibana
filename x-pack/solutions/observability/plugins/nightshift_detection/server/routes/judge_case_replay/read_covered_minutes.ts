@@ -5,15 +5,13 @@
  * 2.0.
  */
 
-// TEMPORARY: a debugging view of `compareWithNormal` on the replayed cases needs the minutes a
-// strategy evaluated, which the run will hand to the comparison itself (#2080). Until then they are
-// read back from the activity log. Remove this file with compare_replayed_signals.ts.
+// TEMPORARY (#2080): covered minutes are read back from the activity log until the run hands them
+// to the comparison. Remove with compare_replayed_signals.ts.
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { MINUTE_MS } from '../../../common/time';
 import { ACTIVITY_DATA_STREAM } from '../../lib/activity/activity_data_stream';
 
-/** Most runs one read takes: a window is minutes long, so this spans far more than the history. */
 const MAX_WINDOWS = 500;
 
 const toEpoch = (value: unknown): number | undefined => {
@@ -24,11 +22,7 @@ const toEpoch = (value: unknown): number | undefined => {
   return Number.isNaN(parsed) ? undefined : parsed;
 };
 
-/**
- * The minutes of `[from, to)` that a run of `strategy` covered, from the `generate` / `covered`
- * entries of the activity log, oldest first. A minute no run covered is left out: the strategy did
- * not evaluate it, so it is not a zero reading.
- */
+/** Minutes of `[from, to)` a run of `strategy` covered, oldest first; uncovered minutes are not zero readings. */
 export const readCoveredMinutes = async ({
   esClient,
   spaceId,
@@ -58,7 +52,6 @@ export const readCoveredMinutes = async ({
             { term: { step: 'generate' } },
             { term: { action: 'covered' } },
             { term: { strategy } },
-            // A run whose window overlaps `[from, to)`.
             { range: { 'window.to': { gt: from } } },
             { range: { 'window.from': { lt: to } } },
           ],
@@ -68,8 +61,7 @@ export const readCoveredMinutes = async ({
     { signal: abortSignal }
   );
 
-  // A cut list would leave covered minutes out as if the strategy had not evaluated them, so a
-  // read that did not get every window fails and the comparison for that signal shows no result.
+  // A cut list would read covered minutes as unevaluated, so a truncated read fails.
   const { total } = response.hits;
   const totalHits = typeof total === 'number' ? total : total?.value;
   if (totalHits !== undefined && totalHits > response.hits.hits.length) {

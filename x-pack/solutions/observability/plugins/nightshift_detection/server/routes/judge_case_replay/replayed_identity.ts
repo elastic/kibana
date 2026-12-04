@@ -9,11 +9,7 @@ import type { DetectionSignal } from '../../../common/detection_signal';
 import type { IdentityReplay } from '../../../common/judge_case_replay';
 import { resolveIdentity } from '../../lib/triage/identity/resolve_identity';
 
-/**
- * Temporary, for the engine inspector: the signal's series and what `resolveIdentity` returns for
- * it. No events working set exists yet (#2080), so no event holds the series. Deleted with the
- * inspector.
- */
+// TEMPORARY (#2080): no events working set exists yet, so `resolveIdentity` runs with no events.
 export const getReplayedIdentity = (signal: DetectionSignal): IdentityReplay => {
   const { strategy, source_id: sourceId, fingerprint, role, value } = signal.data;
   return {

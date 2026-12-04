@@ -7,18 +7,11 @@
 
 import type { DependencyEdge, DependencyGraphEdge } from '../../../common/dependency_map';
 
-/**
- * Which way to walk an edge `source -> target` (`source` depends on `target`): `downstream` from a
- * service to what it depends on, `upstream` from a service to what depends on it.
- */
 export type ReachDirection = 'downstream' | 'upstream';
 
 /**
- * The edges that leave `service` in `direction`, then the ones that leave the services those
- * reach, up to `depth` hops (1 is the service's own). Breadth first and iterative, over an index of
- * the edges by the end it is walked from, built once, so the cost is the number of edges whatever
- * the depth. A service already reached is not walked again, so a cycle ends; the edge that closes
- * it is still returned, once. In the order the edges come, hop by hop.
+ * Breadth-first edges reached from `service` in `direction`, up to `depth` hops. A reached service
+ * is not walked again, so a cycle ends; the edge that closes it is returned once.
  */
 export const getReachedEdges = ({
   edges,
@@ -66,11 +59,7 @@ export const getReachedEdges = ({
   return found;
 };
 
-/**
- * The edges around `service`: what it depends on, then what depends on it, each up to `depth` hops,
- * tagged with their side. An edge both walks reach (a cycle through the service) is returned once,
- * as `downstream`.
- */
+/** Downstream then upstream edges of `service`; an edge both walks reach is returned once, as `downstream`. */
 export const getNeighborhood = ({
   edges,
   service,

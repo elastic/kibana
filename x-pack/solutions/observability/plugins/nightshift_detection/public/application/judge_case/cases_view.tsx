@@ -36,9 +36,7 @@ const STATUSES = ['found', 'empty', 'error', 'skipped'] as const;
 interface FactItem {
   label: string;
   value: React.ReactNode;
-  /** A long id: shown in the code font. */
   isId?: boolean;
-  /** A second line under the value, subdued. */
   note?: string;
   'data-test-subj'?: string;
 }
@@ -48,7 +46,6 @@ interface FactsProps {
   'data-test-subj'?: string;
 }
 
-/** Label and value rows on two aligned columns; the label is subdued, the value wraps. */
 function Facts({ items, 'data-test-subj': dataTestSubj }: FactsProps) {
   const { euiTheme } = useEuiTheme();
   const grid = css({
@@ -83,7 +80,6 @@ function Facts({ items, 'data-test-subj': dataTestSubj }: FactsProps) {
   );
 }
 
-/** The signal and the series it belongs to, as the case's signal holds them. */
 const getSeriesItems = ({ series }: { series: IdentityReplay['series'] }): FactItem[] => [
   {
     label: 'Signal',
@@ -102,7 +98,6 @@ interface EdgeColumnProps {
   'data-test-subj': string;
 }
 
-/** The edges of one side of the root, one per line as `source → target` with its kind as a badge. */
 function EdgeColumn({ title, empty, edges, 'data-test-subj': dataTestSubj }: EdgeColumnProps) {
   return (
     <EuiPanel hasBorder hasShadow={false} paddingSize="s" data-test-subj={dataTestSubj}>
@@ -130,7 +125,6 @@ function EdgeColumn({ title, empty, edges, 'data-test-subj': dataTestSubj }: Edg
   );
 }
 
-// What the debug view says of a root with no edge, by whether the topology has its node.
 const NO_EDGE_TEXT = {
   inTopology: 'No edge in the KI topology. Unproven, not "no dependencies".',
   notInTopology: 'No service node with this exact name in the KI topology, or another spelling.',
@@ -140,7 +134,6 @@ interface DependenciesViewProps {
   dependencies: DependencyGraph;
 }
 
-/** The root service between what depends on it (left) and what it depends on (right). */
 function DependenciesView({
   dependencies: { root, edges, in_topology: inTopology, omitted_edges: omittedEdges },
 }: DependenciesViewProps) {
@@ -207,16 +200,11 @@ function DependenciesView({
   );
 }
 
-/** One case of the table, keyed by its signal so a row keeps its place when the list is read again. */
 interface CaseItem {
   key: string;
   entry: JudgeCaseReplayEntry;
 }
 
-/**
- * What identity returns for the signal when no event holds its series, which is the real state of
- * every replayed case: the replay has no events yet (#2080).
- */
 const formatIdentityOutcome = (identity: IdentityReplay | undefined): string | undefined => {
   const result = identity?.result;
   if (!result) {
@@ -225,7 +213,6 @@ const formatIdentityOutcome = (identity: IdentityReplay | undefined): string | u
   return result.outcome === 'none' ? `none (${result.reason})` : result.outcome;
 };
 
-/** The evidence statuses that have a count, such as `1 found, 2 empty`. */
 const formatEvidenceStatus = (counts: Record<(typeof STATUSES)[number], number>): string => {
   const parts = STATUSES.filter((status) => counts[status] > 0).map(
     (status) => `${counts[status]} ${status}`
@@ -244,7 +231,6 @@ interface CaseDetailsProps {
   entry: JudgeCaseReplayEntry;
 }
 
-/** What a case row opens to: the numbers behind the row, the dependencies, and the case itself. */
 function CaseDetails({ entry }: CaseDetailsProps) {
   if ('error' in entry) {
     return (
@@ -324,7 +310,6 @@ function CaseDetails({ entry }: CaseDetailsProps) {
   );
 }
 
-/** The replayed cases, one row per signal like the Signals table; a row opens its details. */
 interface CasesViewProps {
   result: JudgeCaseReplayResponse;
 }

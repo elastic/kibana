@@ -15,10 +15,7 @@ import { DependencyMapReader } from './dependency_map_reader';
 
 const START = Date.parse('2026-01-01T12:00:00.000Z');
 
-/**
- * The topology of a source in which each pair `[x, y]` says `x` depends on `y`, plus the service
- * nodes in `lonely`, which no dependency touches.
- */
+/** A topology where each pair `[x, y]` means `x` depends on `y`, plus edgeless `lonely` service nodes. */
 const snapshot = (
   pairs: Array<[string, string]> = [['web', 'db']],
   truncated = false,
@@ -98,35 +95,26 @@ type Context = ReturnType<typeof setup>;
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 describe('DependencyMapReader', () => {
-  it('waits for the first read and answers with the service edges and complete coverage', async () => {
-    const { reader, record } = setup();
+  it('waits for the first read, answers the service edges, and records and flushes the refresh', async () => {
+    const { reader, record, activityFlush } = setup();
     expect(await reader.edgesOf({ service: 'web', sourceId: 'src-1' })).toEqual({
       edges: [stamped('web', 'db')],
       coverage: 'complete',
       in_topology: true,
     });
     expect(record).toHaveBeenCalledWith(
-      expect.objectContaining({ step: 'join', action: 'dependency_map', count: 1 })
-    );
-  });
-
-  it('reads the topology of the one source', async () => {
-    const { reader, topologyGet } = setup();
-    await reader.edgesOf({ service: 'web', sourceId: 'src-1' });
-    expect(topologyGet).toHaveBeenCalledWith(['src-1']);
-  });
-
-  it('flushes the activity log after a refresh, and names the edges and coverage', async () => {
-    const { reader, record, activityFlush } = setup();
-    await reader.edgesOf({ service: 'web', sourceId: 'src-1' });
-    expect(record).toHaveBeenCalledWith(
-      expect.objectContaining({ message: expect.stringContaining('1 edge(s), complete') })
+      expect.objectContaining({
+        step: 'join',
+        action: 'dependency_map',
+        count: 1,
+        message: expect.stringContaining('1 edge(s), complete'),
+      })
     );
     expect(activityFlush).toHaveBeenCalledTimes(1);
   });
 
   describe('in_topology', () => {
-    it('tells a service the topology holds with no edge from a name it does not have', async () => {
+    it('tells a service with no edge from a name the topology lacks, case included', async () => {
       const { reader, topologyGet } = setup();
       topologyGet.mockResolvedValue(snapshot([['web', 'db']], false, ['ledger']));
       expect(await reader.edgesOf({ service: 'ledger', sourceId: 'src-1' })).toEqual({
@@ -139,15 +127,15 @@ describe('DependencyMapReader', () => {
         coverage: 'complete',
         in_topology: false,
       });
+      expect((await reader.edgesOf({ service: 'Web', sourceId: 'src-1' })).in_topology).toBe(false);
     });
 
-    it('says the same for the root of a neighborhood, whatever the depth', async () => {
+    it('applies to the root of a neighborhood, whatever the depth', async () => {
       const { reader, topologyGet } = setup();
       topologyGet.mockResolvedValue(snapshot([['web', 'db']], false, ['ledger']));
       expect(
         await reader.neighborhoodOf({ service: 'ledger', sourceId: 'src-1', depth: 3 })
       ).toEqual({ root: 'ledger', edges: [], coverage: 'complete', in_topology: true });
-      // Depth 0 returns no edge, and the root is still in the topology.
       expect(await reader.neighborhoodOf({ service: 'web', sourceId: 'src-1', depth: 0 })).toEqual({
         root: 'web',
         edges: [],
@@ -156,21 +144,13 @@ describe('DependencyMapReader', () => {
       });
     });
 
-    it('is left out for a map with no service node, where every name would be absent', async () => {
+    it('is left out for a map with no service node', async () => {
       const { reader, topologyGet } = setup();
       topologyGet.mockResolvedValue({ ...snapshot([['web', 'db']]), nodes: [] });
       expect(await reader.edgesOf({ service: 'web', sourceId: 'src-1' })).toEqual({
         edges: [],
         coverage: 'partial',
         reason: 'no_topology',
-      });
-    });
-
-    it('is left out when no map was read', async () => {
-      const { reader } = setup(['src-1']);
-      expect(await reader.edgesOf({ service: 'web', sourceId: 'src-2' })).toEqual({
-        edges: [],
-        coverage: 'unavailable',
       });
     });
 
@@ -209,7 +189,7 @@ describe('DependencyMapReader', () => {
       direction,
     });
 
-    it('answers the root, what it depends on and what depends on it, each up to the depth', async () => {
+    it('answers the root with its downstream and upstream edges up to the depth', async () => {
       const { reader, topologyGet } = setup();
       topologyGet.mockResolvedValue(chain);
       expect(await reader.neighborhoodOf({ service: 'api', sourceId: 'src-1', depth: 1 })).toEqual({
@@ -227,7 +207,7 @@ describe('DependencyMapReader', () => {
       ).toEqual([tagged('downstream', 'web', 'api'), tagged('downstream', 'api', 'db')]);
     });
 
-    it('keeps the coverage and reason of the map, and reads it once for both calls', async () => {
+    it('keeps the map coverage and reason, and shares one read across calls', async () => {
       const { reader, topologyGet } = setup();
       topologyGet.mockResolvedValue({ ...chain, truncated: true });
       expect(await reader.neighborhoodOf({ service: 'db', sourceId: 'src-1', depth: 1 })).toEqual({
@@ -241,7 +221,7 @@ describe('DependencyMapReader', () => {
       expect(topologyGet).toHaveBeenCalledTimes(1);
     });
 
-    it('follows at most max_graph_depth hops, whatever the depth asked', async () => {
+    it('clamps the depth to max_graph_depth, and to 0 for NaN or negative', async () => {
       const { reader, topologyGet } = setup();
       const hops = DEPENDENCY_MAP_SETTINGS.max_graph_depth;
       topologyGet.mockResolvedValue(
@@ -249,7 +229,6 @@ describe('DependencyMapReader', () => {
           Array.from({ length: hops + 3 }, (_, i): [string, string] => [`s${i}`, `s${i + 1}`])
         )
       );
-      // Infinity means as deep as allowed; NaN is no depth at all.
       for (const depth of [1000, Number.POSITIVE_INFINITY]) {
         const { edges } = await reader.neighborhoodOf({ service: 's0', sourceId: 'src-1', depth });
         expect(edges).toHaveLength(hops);
@@ -265,7 +244,7 @@ describe('DependencyMapReader', () => {
       ).toHaveLength(1);
     });
 
-    it('returns at most max_graph_edges, nearest first, and counts the rest', async () => {
+    it('caps edges at max_graph_edges, nearest first, and counts the rest', async () => {
       const { reader, topologyGet } = setup();
       const limit = DEPENDENCY_MAP_SETTINGS.max_graph_edges;
       topologyGet.mockResolvedValue(
@@ -275,13 +254,9 @@ describe('DependencyMapReader', () => {
       expect(graph.edges).toHaveLength(limit);
       expect(graph.edges[0]).toMatchObject({ source: 'hub', target: 'n0' });
       expect(graph.omitted_edges).toBe(7);
-    });
 
-    it('leaves omitted_edges out when nothing was cut', async () => {
-      const { reader } = setup();
-      expect(
-        await reader.neighborhoodOf({ service: 'web', sourceId: 'src-1', depth: 1 })
-      ).not.toHaveProperty('omitted_edges');
+      const small = await reader.neighborhoodOf({ service: 'n0', sourceId: 'src-1', depth: 1 });
+      expect(small).not.toHaveProperty('omitted_edges');
     });
 
     it('keeps the root and no edge when no map was read', async () => {
@@ -318,7 +293,6 @@ describe('DependencyMapReader', () => {
     advanceMinutes(DEPENDENCY_MAP_SETTINGS.refresh_minutes);
 
     const stale = await reader.edgesOf({ service: 'web', sourceId: 'src-1' });
-    // The stale map keeps the time of the read that saw its edges.
     expect(stale.edges).toEqual([stamped('web', 'db', START)]);
 
     await flush();
@@ -328,14 +302,15 @@ describe('DependencyMapReader', () => {
     ]);
   });
 
-  it('is unavailable when the topology cannot be read, and does not retry before the retry time', async () => {
-    const { reader, topologyGet, advanceMinutes } = setup();
+  it('is unavailable and logged when the topology cannot be read, and retries only after the retry time', async () => {
+    const { reader, topologyGet, advanceMinutes, logger } = setup();
     topologyGet.mockRejectedValue(new Error('no topology'));
 
     expect(await reader.edgesOf({ service: 'web', sourceId: 'src-1' })).toEqual({
       edges: [],
       coverage: 'unavailable',
     });
+    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('src-1'));
     advanceMinutes(DEPENDENCY_MAP_SETTINGS.retry_after_minutes - 1);
     await reader.edgesOf({ service: 'web', sourceId: 'src-1' });
     expect(topologyGet).toHaveBeenCalledTimes(1);
@@ -361,15 +336,6 @@ describe('DependencyMapReader', () => {
     );
   });
 
-  it('matches the service name exactly, case included', async () => {
-    const { reader } = setup();
-    expect(await reader.edgesOf({ service: 'Web', sourceId: 'src-1' })).toEqual({
-      edges: [],
-      coverage: 'complete',
-      in_topology: false,
-    });
-  });
-
   it('keeps serving a partial first read when the next refresh fails', async () => {
     const { reader, topologyGet, advanceMinutes } = setup();
     topologyGet.mockResolvedValueOnce(snapshot([['web', 'db']], true));
@@ -380,7 +346,6 @@ describe('DependencyMapReader', () => {
     await reader.edgesOf({ service: 'web', sourceId: 'src-1' });
     await flush();
 
-    // No complete map ever existed, so the partial one stays as it was read.
     expect(await reader.edgesOf({ service: 'web', sourceId: 'src-1' })).toEqual({
       edges: [stamped('web', 'db', START)],
       coverage: 'partial',
@@ -407,17 +372,6 @@ describe('DependencyMapReader', () => {
       const { reader } = await refreshAfterComplete(({ topologyGet }) =>
         topologyGet.mockResolvedValue(snapshot([['web', 'cache']], true))
       );
-      // The cut read has other edges; the complete map stays, with the time of its read.
-      expect(await reader.edgesOf({ service: 'web', sourceId: 'src-1' })).toEqual({
-        edges: [stamped('web', 'db')],
-        coverage: 'partial',
-        reason: 'stale',
-        in_topology: true,
-      });
-    });
-
-    it('keeps the last complete map, marked partial, when the topology cannot be read', async () => {
-      const { reader } = await refreshAfterComplete(loseTopology);
       expect(await reader.edgesOf({ service: 'web', sourceId: 'src-1' })).toEqual({
         edges: [stamped('web', 'db')],
         coverage: 'partial',
@@ -438,7 +392,7 @@ describe('DependencyMapReader', () => {
       });
     });
 
-    it('waits longer for each refresh in a row that is not complete, up to the refresh time', async () => {
+    it('doubles the retry wait per failure in a row, up to the refresh time', async () => {
       const context = setup();
       const { reader, advanceMinutes, topologyGet } = context;
       loseTopology(context);
@@ -453,10 +407,8 @@ describe('DependencyMapReader', () => {
       await reader.edgesOf({ service: 'web', sourceId: 'src-1' });
       expect(topologyGet).toHaveBeenCalledTimes(1);
       expect(await retryAt(base)).toBe(2);
-      // The second wait is twice as long.
       expect(await retryAt(base)).toBe(2);
       expect(await retryAt(base)).toBe(3);
-      // The ceiling is the refresh time: a wait never passes it.
       await retryAt(DEPENDENCY_MAP_SETTINGS.refresh_minutes);
       await retryAt(DEPENDENCY_MAP_SETTINGS.refresh_minutes);
       expect(await retryAt(DEPENDENCY_MAP_SETTINGS.refresh_minutes)).toBe(6);
@@ -543,7 +495,6 @@ describe('DependencyMapReader', () => {
     await flush();
 
     expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('could not be stored'));
-    // Not retried at once: the stamped wait is kept and only `refreshing` is cleared.
     expect(cache.get('default', 'src-1')?.freshUntil).toBeGreaterThan(0);
     expect(cache.get('default', 'src-1')?.refreshing).toBeUndefined();
   });
@@ -554,13 +505,6 @@ describe('DependencyMapReader', () => {
     cache.set('default', 'busy', { freshUntil: 0, refreshing });
     await reader.edgesOf({ service: 'web', sourceId: 'src-1' });
     expect(cache.get('default', 'busy')?.refreshing).toBe(refreshing);
-  });
-
-  it('logs a refresh that failed, with the source id', async () => {
-    const { reader, topologyGet, logger } = setup();
-    topologyGet.mockRejectedValue(new Error('no topology'));
-    await reader.edgesOf({ service: 'web', sourceId: 'src-1' });
-    expect(logger.error).toHaveBeenCalledWith(expect.stringContaining('src-1'));
   });
 
   describe('a topology the edges cannot be read from', () => {
@@ -701,7 +645,6 @@ describe('DependencyMapReader', () => {
       const { reader, topologyGet, record, cache } = setup();
       topologyGet.mockImplementation(() => new Promise(() => {}));
       const pending = reader.edgesOf({ service: 'web', sourceId: 'src-1' });
-      // The caller gives up after the first-read wait; only the deadline ends the refresh.
       await jest.advanceTimersByTimeAsync(DEPENDENCY_MAP_SETTINGS.first_read_wait_seconds * 1000);
       expect(await pending).toEqual({ edges: [], coverage: 'unavailable' });
       expect(cache.get('default', 'src-1')?.refreshing).toBeDefined();

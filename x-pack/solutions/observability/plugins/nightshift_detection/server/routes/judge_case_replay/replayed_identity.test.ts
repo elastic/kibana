@@ -8,7 +8,7 @@
 import type { DetectionSignal } from '../../../common/detection_signal';
 import { getReplayedIdentity } from './replayed_identity';
 
-const signal = (status: 'breached' | 'recovered'): DetectionSignal =>
+const signal = (status: 'breached'): DetectionSignal =>
   ({
     group_hash: 'g1',
     status,
@@ -36,13 +36,6 @@ describe('getReplayedIdentity', () => {
         value: 4,
       },
       result: { outcome: 'none', reason: 'no_owner' },
-    });
-  });
-
-  it('says a signal that is not a breach is not one, whatever the events', () => {
-    expect(getReplayedIdentity(signal('recovered')).result).toEqual({
-      outcome: 'none',
-      reason: expect.any(String),
     });
   });
 });

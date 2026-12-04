@@ -34,11 +34,7 @@ export interface EvidenceStatusCounts {
   skipped: number;
 }
 
-/**
- * The signal's identity fields and what `resolveIdentity` returns for it when no event holds its
- * series, which is the state of every replayed signal until the events working set exists (#2080).
- * Temporary.
- */
+/** TEMPORARY (#2080): the signal's series and its identity outcome with no event holding it. */
 export interface IdentityReplay {
   series: {
     group_hash: string;
@@ -64,11 +60,7 @@ interface JudgeCaseReplaySignalRef {
   age_minutes?: number;
   /** TEMPORARY (debugging view until #2080): the signal compared with its own recent history. */
   baseline?: BaselineComparisonResult;
-  /**
-   * TEMPORARY (debugging view until #2080): the signal's service as the root of its dependency
-   * graph, with what it depends on and what depends on it. Only a signal about a `service` entity
-   * in a source has one.
-   */
+  /** TEMPORARY (debugging view until #2080): the dependency graph of a `service` signal's service. */
   dependencies?: DependencyGraph;
 }
 

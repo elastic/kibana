@@ -32,7 +32,7 @@ const openRow = (index = 0) =>
   fireEvent.click(screen.getAllByTestId('nightshiftDetectionInspectorCaseToggle')[index]);
 
 describe('CasesView', () => {
-  it('shows a row per case with its age, evidence counts and size, and the failed one with its error', () => {
+  it('shows a row per case with age, evidence and size, and a failed case with its error', () => {
     const result: JudgeCaseReplayResponse = {
       reader: READER,
       cases: [
@@ -60,7 +60,6 @@ describe('CasesView', () => {
     expect(screen.getByText('boom')).toBeInTheDocument();
     expect(screen.getByText(/Evidence is read with your own access/)).toBeInTheDocument();
     expect(screen.queryByText(/no_data/)).not.toBeInTheDocument();
-    // The numbers behind the row are in its details.
     expect(screen.queryByText(/omitted 4/)).not.toBeInTheDocument();
     openRow(0);
     expect(screen.getByTestId('nightshiftDetectionInspectorCaseSize')).toHaveTextContent(
@@ -92,7 +91,7 @@ describe('CasesView', () => {
     expect(screen.getByText('unknown')).toBeInTheDocument();
   });
 
-  it('shows the coverage, reason and edge count of the dependency map in the row, and the graph when it opens', () => {
+  it('shows dependency coverage in the row and the graph when it opens', () => {
     render(
       <CasesView
         result={{
@@ -151,7 +150,7 @@ describe('CasesView', () => {
     ).toHaveTextContent('"root": "checkout"');
   });
 
-  it('says so when the service has no edge, and shows a dash for a signal without dependencies', () => {
+  it('explains a service with no edge, and omits edges for a signal without dependencies', () => {
     const entry = {
       bucket_start: 5,
       title: 'Cart errors',
@@ -177,7 +176,6 @@ describe('CasesView', () => {
     );
 
     expect(screen.getByText('complete · 0 edges')).toBeInTheDocument();
-    // Only the case with a dependency graph says anything about edges.
     expect(screen.getAllByText(/ edges$/)).toHaveLength(1);
     openRow(0);
     expect(screen.getByText('No dependency')).toBeInTheDocument();

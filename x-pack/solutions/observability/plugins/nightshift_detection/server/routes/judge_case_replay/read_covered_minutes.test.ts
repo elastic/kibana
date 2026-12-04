@@ -21,34 +21,36 @@ const setup = (windows: Array<{ from: unknown; to: unknown } | undefined>) => {
 };
 
 describe('readCoveredMinutes', () => {
-  it('lists the minutes of the covered windows that fall in the range, oldest first', async () => {
-    const esClient = setup([
-      { from: T0 + 5 * MINUTE_MS, to: T0 + 8 * MINUTE_MS },
-      { from: T0, to: T0 + 3 * MINUTE_MS },
-    ]);
-    const minutes = await readCoveredMinutes({
+  it('asks only for the covered windows of the strategy in the space', async () => {
+    const esClient = setup([]);
+    await readCoveredMinutes({
       esClient,
       spaceId: 'default',
       strategy: 'known_failures',
       from: T0,
-      to: T0 + 10 * MINUTE_MS,
+      to: T0 + MINUTE_MS,
     });
-    expect(minutes).toEqual([0, 1, 2, 5, 6, 7].map((offset) => T0 + offset * MINUTE_MS));
+    const request = JSON.stringify(esClient.search.mock.calls[0][0]);
+    expect(request).toContain(ACTIVITY_DATA_STREAM);
+    expect(request).toContain('"space_id":"default"');
+    expect(request).toContain('"strategy":"known_failures"');
+    expect(request).toContain('"action":"covered"');
   });
 
-  it('cuts a window to the range, leaves a gap between runs out, and counts a minute once', async () => {
+  it('lists covered minutes oldest first, cut to the range, with gaps left out and overlaps counted once', async () => {
     const esClient = setup([
+      { from: T0 + 4 * MINUTE_MS, to: T0 + 9 * MINUTE_MS },
       { from: T0 - 2 * MINUTE_MS, to: T0 + 2 * MINUTE_MS },
-      { from: T0 + MINUTE_MS, to: T0 + 4 * MINUTE_MS },
+      { from: T0 + MINUTE_MS, to: T0 + 3 * MINUTE_MS },
     ]);
     const minutes = await readCoveredMinutes({
       esClient,
       spaceId: 'default',
       strategy: 'known_failures',
       from: T0,
-      to: T0 + 3 * MINUTE_MS,
+      to: T0 + 6 * MINUTE_MS,
     });
-    expect(minutes).toEqual([0, 1, 2].map((offset) => T0 + offset * MINUTE_MS));
+    expect(minutes).toEqual([0, 1, 2, 4, 5].map((offset) => T0 + offset * MINUTE_MS));
   });
 
   it('reads window bounds written as dates, and skips an entry with no window', async () => {
@@ -67,7 +69,7 @@ describe('readCoveredMinutes', () => {
     expect(minutes).toEqual([T0, T0 + MINUTE_MS]);
   });
 
-  it('fails when more windows overlap the range than were read, instead of leaving minutes out', async () => {
+  it('fails when more windows overlap the range than were read', async () => {
     const esClient = setup([{ from: T0, to: T0 + MINUTE_MS }]);
     esClient.search.mockResolvedValue({
       hits: {
@@ -84,20 +86,5 @@ describe('readCoveredMinutes', () => {
         to: T0 + 10 * MINUTE_MS,
       })
     ).rejects.toThrow('501 covered windows');
-  });
-
-  it('asks the activity stream for the covered windows of the strategy in the space', async () => {
-    const esClient = setup([]);
-    await readCoveredMinutes({
-      esClient,
-      spaceId: 'default',
-      strategy: 'known_failures',
-      from: T0,
-      to: T0 + MINUTE_MS,
-    });
-    const [request] = esClient.search.mock.calls[0];
-    expect(request).toMatchObject({ index: ACTIVITY_DATA_STREAM });
-    expect(JSON.stringify(request)).toEqual(expect.stringContaining('"strategy":"known_failures"'));
-    expect(JSON.stringify(request)).toEqual(expect.stringContaining('"action":"covered"'));
   });
 });

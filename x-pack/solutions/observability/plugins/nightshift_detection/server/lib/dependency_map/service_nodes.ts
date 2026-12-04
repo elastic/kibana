@@ -23,10 +23,7 @@ export const getEdgelessServices = ({
   return [...services].filter((service) => !touched.has(service)).sort();
 };
 
-/**
- * Whether a service node has this exact name (case included). Undefined for a map with no service
- * node, where every name would be absent and the answer would say nothing.
- */
+/** Whether a service node has this exact name; undefined when there is no service node at all. */
 export const isInTopology = ({
   service,
   services,
