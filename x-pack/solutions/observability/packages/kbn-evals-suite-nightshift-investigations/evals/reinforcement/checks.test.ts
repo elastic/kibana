@@ -160,6 +160,29 @@ describe('checkCausalPathDeclared', () => {
     expect(graded.score).toBe(1);
   });
 
+  it('follows a chain of merges from the expected end node', () => {
+    const graded = checkCausalPathDeclared(
+      context({
+        submitted: PRIOR.replace('D2 -->|yes| X1((Upstream pod loss))', 'D2 -->|yes| X3'),
+        submission: submit(['S1', 'E1', 'D1', 'E2', 'D2', 'X3'], {
+          symptom_trees: [
+            {
+              tree_id: TREE_ID,
+              merged_nodes: [
+                { from: ['X1'], into: 'X4' },
+                { from: ['X4'], into: 'X3' },
+              ],
+            },
+          ],
+        }),
+        causalConfirmed: true,
+        causalEndNodeIds: ['X1'],
+      })
+    );
+
+    expect(graded.score).toBe(1);
+  });
+
   it('ignores a merge of the expected end node that the submitted tree does not reflect', () => {
     const graded = checkCausalPathDeclared(
       context({

@@ -217,8 +217,8 @@ export const checkWellFormedTrees = ({ output, seededTreeId }: CheckContext): Ch
 
 /** A confirmed round declares a walk from a symptom to an end node along the tree's edges. */
 /**
- * The expected end nodes, plus any node one of them was merged into. A merge counts only when the
- * submitted tree reflects it: the merged node is gone and its target is there.
+ * The expected end nodes, plus any node one of them was merged into, following chains of merges. A
+ * merge counts only when the submitted tree no longer has the merged node.
  */
 const expectedEnds = (
   causalEndNodeIds: readonly string[],
@@ -237,7 +237,7 @@ const expectedEnds = (
     added = false;
     for (const { from = [], into } of merges) {
       const merged = from.filter((nodeId) => ends.has(nodeId) && !inTree.has(nodeId));
-      if (into && inTree.has(into) && !ends.has(into) && merged.length > 0) {
+      if (into && !ends.has(into) && merged.length > 0) {
         ends.add(into);
         added = true;
       }
