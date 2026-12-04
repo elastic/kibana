@@ -413,7 +413,18 @@ export const configSchema = schema.object({
       url: schema.conditional(
         schema.contextRef('dev'),
         true,
-        schema.maybe(schema.uri({ scheme: ['https', 'http'] })),
+        schema.maybe(
+          schema.uri({
+            scheme: ['https', 'http'],
+            validate: (value) => {
+              try {
+                new URL(value);
+              } catch {
+                return 'must be a valid URL';
+              }
+            },
+          })
+        ),
         schema.never()
       ),
       responseTimeout: schema.duration({
