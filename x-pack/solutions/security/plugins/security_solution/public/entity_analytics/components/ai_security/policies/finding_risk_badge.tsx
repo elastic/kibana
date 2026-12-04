@@ -13,15 +13,14 @@ import * as i18n from './translations';
 
 /**
  * The entity IDs a finding names, which a risk score is saved under: the vendor account as the store holds it
- * (`user:<email>@<tool>`) and the machine (`host:<id>`). The person the account resolves to is added by the
+ * (`user:<email>@<tool>`, the email spelt as the source spelt it, since the store never changes its case) and the
+ * machine (`host:<id>`). The person the account resolves to is added by the
  * caller that knows it.
  */
 export const getFindingEntityIds = (
   finding: Partial<Pick<PolicyFinding, 'account' | 'tool' | 'hostId'>>
 ): string[] => [
-  ...(finding.account
-    ? [`user:${finding.account.toLowerCase()}@${finding.tool ?? 'claude_code'}`]
-    : []),
+  ...(finding.account ? [`user:${finding.account}@${finding.tool ?? 'claude_code'}`] : []),
   ...(finding.hostId ? [`host:${finding.hostId}`] : []),
 ];
 

@@ -8,7 +8,8 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { getFindingContribution, getFindingRiskState } from '../hooks/use_ai_tools';
-import { FindingRiskBadge } from './finding_risk_badge';
+import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
+import { FindingRiskBadge, getFindingEntityIds } from './finding_risk_badge';
 
 jest.mock('../hooks/use_ai_tools', () => ({
   ...jest.requireActual('../hooks/use_ai_tools'),
@@ -47,6 +48,30 @@ describe('where a finding stands in a risk score', () => {
   it('counts a finding in any entity it names: a full list on one is not a room on the other', () => {
     expect(getFindingRiskState(finding, [saved(3), saved(10)])).toBe('outside_saved_inputs');
     expect(getFindingRiskState(finding, [saved(10), saved(2, true)])).toBe('in_score');
+  });
+});
+
+describe('the entity IDs a finding names', () => {
+  // The store's own rule for the ID of a vendor account, run on the event the vendor sent.
+  const storeId = (tool: string, email: string) =>
+    euid.getEuidFromObjectForSearch(getBuiltInEntityDefinition('user'), {
+      event: { kind: 'event', module: tool },
+      data_stream: { dataset: tool === 'cursor' ? 'cursor.audit' : 'claude_code.events.otel' },
+      user: { email },
+    });
+
+  it.each([
+    ['claude_code', 'Chad.Rau@Example.ORG'],
+    ['claude_code', 'avery.quinn@example.org'],
+    ['cursor', 'Damaris.Parisian@Example.org'],
+  ])("is the store's ID for %s and %s, in the source's spelling", (tool, email) => {
+    const [id] = getFindingEntityIds({ account: email, tool });
+    expect(id).toBe(storeId(tool, email));
+    expect(id).toBe(`user:${email}@${tool}`);
+  });
+
+  it('names the machine as the store does, and no account for a finding with none', () => {
+    expect(getFindingEntityIds({ hostId: 'h-1' })).toEqual(['host:h-1']);
   });
 });
 
