@@ -20,7 +20,7 @@
 import type { SpecChange } from '../detect_drift';
 import { resolveLocalRef } from '../../spec/json_pointer';
 import { isRecord } from '../../common/values';
-import { pathItemOf } from '../../spec/openapi_paths';
+import { isSuccessStatus, pathItemOf } from '../../spec/openapi_paths';
 import { quoted, requestParameterOf } from '../oasdiff_text';
 
 type Json = Record<string, unknown>;
@@ -202,9 +202,7 @@ const responseOf = (responses: unknown, text: string): unknown => {
   if (named !== undefined) {
     return responses[named];
   }
-  const success = Object.keys(responses)
-    .filter((status) => /^2/.test(status))
-    .sort()[0];
+  const success = Object.keys(responses).filter(isSuccessStatus).sort()[0];
   return success === undefined ? undefined : responses[success];
 };
 

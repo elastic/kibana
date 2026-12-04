@@ -14,20 +14,22 @@ import type { OpenApiDocument, OverlayDocument } from '@kbn/connector-emulate';
 import type { ConnectorSpec } from '../../../connector_spec';
 import type { SpecLoaders } from '../spec/spec_loaders';
 import { createSpecLoadersOnce } from '../spec/spec_loaders';
+import type { VendorApiLog } from '../common/vendor_api_files';
 import {
   MANIFEST,
-  OVERLAY,
-  SILENT_LOG,
+  offlineFetch,
+  readManifest,
   readOptional,
+  SILENT_LOG,
   snapshotFile,
-} from '../spec/load_vendor_specs';
+} from '../common/vendor_api_files';
 import { compareFields } from './compare_fields';
 import type { DriftCoverage } from './drift_coverage';
 import { driftCoverageOf } from './drift_coverage';
 import { fieldTypesOf } from './refresh_issue/field_type';
 import type { SnapshotDocuments } from './refresh_issue/field_type';
 import { within } from './field_path';
-import { graphQLRootFieldOf } from '../contract/matched_operation';
+import { graphQLRootFieldOf, operationLabel } from '../contract/matched_operation';
 import type { GraphQLFieldUse, GraphQLRootField } from './graphql_drift';
 import {
   compareGraphQLFields,
@@ -54,15 +56,10 @@ import type {
   ProtocolFormat,
   VendorApiManifest,
 } from '../common/manifest';
-import {
-  isNamedCall,
-  isProtocolFormat,
-  parseManifest,
-  serializeManifest,
-} from '../common/manifest';
+import { isNamedCall, isProtocolFormat, serializeManifest } from '../common/manifest';
 import type { DriftProblem } from './drift_problem';
 import { otherProblem } from './drift_problem';
-import { parseSpecText } from '../spec/parse_spec_text';
+import { readOverlay } from '../spec/load_vendor_specs';
 import { diffProtocolSnapshots } from '../spec/protocol_sources';
 import type { DiffSpecs, OasdiffEntry } from './run_oasdiff';
 import { createOasdiff } from './run_oasdiff';
@@ -70,7 +67,7 @@ import type { NewerVersion } from './newer_version';
 import { findNewerVersion, newerUrlOf } from './newer_version';
 import { recordedActionsOf } from '../contract/recorded_actions';
 import { toStableJson } from '../common/stable_json';
-import type { UpdateVendorApiResult, VendorApiLog } from '../record/update_vendor_api';
+import type { UpdateVendorApiResult } from '../record/update_vendor_api';
 import { updateVendorApi } from '../record/update_vendor_api';
 import { checkRecordedConnector } from '../response_checks/check_recorded_connector';
 import {
@@ -264,8 +261,6 @@ export interface ConnectorDrift {
    */
   readonly latestProblems?: readonly string[];
   readonly verdict: DriftVerdict;
-  /** Overlay actions that no longer apply to the latest specs. */
-  readonly overlayFindings: readonly string[];
   readonly outcome: DriftOutcome;
   // The fields below describe the findings for the drift issue. Reports written before they
   // existed lack them, which is why they are optional; `actions` tells the two apart. Only
@@ -533,7 +528,7 @@ const outcomeOf = (drift: Omit<ConnectorDrift, 'outcome'>): DriftOutcome => {
   const review = reviewOfChange(drift);
   const needsIssue =
     drift.verdict !== 'healthy' ||
-    drift.overlayFindings.length > 0 ||
+    (drift.staleCorrections ?? []).length > 0 ||
     (drift.actions ?? []).some(({ fieldChanges = [] }) => fieldChanges.length > 0) ||
     Object.entries(drift.sources).some(
       ([source, { status, changes }]) =>
@@ -619,7 +614,6 @@ interface LatestComparison {
   readonly problems: readonly string[];
   /** The response handling problems by action, beyond those against the snapshots. */
   readonly responseProblems: ResponseProblems['byAction'];
-  readonly overlayFindings: readonly string[];
   /** Undefined when recording against the latest specs failed outright. */
   readonly result?: UpdateVendorApiResult;
   /** The problems of such a failure, which has no result to take them from. */
@@ -681,7 +675,6 @@ const compareWithLatest = async ({
     if (moved) {
       await fs.writeFile(path.join(copy, MANIFEST), serializeManifest(moved));
     }
-    const overlayFindings: string[] = [];
     let result: UpdateVendorApiResult | undefined;
     let failure: DriftProblem[] | undefined;
     const recorded = await updateVendorApi({
@@ -692,14 +685,7 @@ const compareWithLatest = async ({
       fetchText,
       loaders,
       now,
-      log: {
-        info: () => {},
-        warning: (warning) => {
-          if (warning.startsWith(OVERLAY)) {
-            overlayFindings.push(warning);
-          }
-        },
-      },
+      log: SILENT_LOG,
     }).then(
       (updated) => {
         result = updated;
@@ -715,7 +701,7 @@ const compareWithLatest = async ({
       ? await responseProblemsOf(connector, copy, knownResponseProblems)
       : { all: [], byAction: {} };
     const problems = [...recorded, ...responses.all];
-    const refreshed = await readOptional(path.join(copy, MANIFEST));
+    const refreshed = await readManifest(copy);
     const sources: Record<string, SourceDrift> = {};
     for (const [name, { format, captured }] of Object.entries(manifest.sources)) {
       if (captured) {
@@ -758,11 +744,9 @@ const compareWithLatest = async ({
     kept = keep;
     return {
       sources,
-      operationsChanged:
-        refreshed !== undefined && callsOf(parseManifest(refreshed)) !== callsOf(manifest),
+      operationsChanged: refreshed !== undefined && callsOf(refreshed) !== callsOf(manifest),
       problems,
       responseProblems: responses.byAction,
-      overlayFindings,
       result,
       ...(failure ? { failure } : {}),
       ...(keep ? { copy } : {}),
@@ -772,10 +756,6 @@ const compareWithLatest = async ({
       await fs.rm(copy, { recursive: true, force: true });
     }
   }
-};
-
-const offline = async (url: string): Promise<string> => {
-  throw new Error(`Drift detection records the snapshots offline, but tried to fetch ${url}`);
 };
 
 /** The committed artifacts re-recorded offline, and how the handlers handle responses there. */
@@ -798,7 +778,7 @@ const checkSnapshot = async (
     directory,
     check: true,
     trackFields: true,
-    fetchText: offline,
+    fetchText: offlineFetch('drift detection records the snapshots offline'),
     now,
     log: SILENT_LOG,
   }).then(
@@ -929,11 +909,10 @@ export const detectDrift = async ({
   diff = createOasdiff(),
   folder,
 }: DetectDriftOptions): Promise<ConnectorDrift> => {
-  const manifestText = await readOptional(path.join(directory, MANIFEST));
-  if (manifestText === undefined) {
+  const manifest = await readManifest(directory);
+  if (manifest === undefined) {
     throw new Error(`${connector.metadata.id} has no ${MANIFEST}`);
   }
-  const manifest = parseManifest(manifestText);
   const checkedAt = now().toISOString();
 
   const snapshot = await checkSnapshot(connector, directory, now);
@@ -992,8 +971,7 @@ export const detectDrift = async ({
   // reported as not compared rather than left out.
   const checked = checkedSourcesOf(manifest, latest?.sources ?? sourceChecks.sources, sourceChecks);
 
-  const overlayText = await readOptional(path.join(directory, OVERLAY));
-  const overlay = overlayText ? (parseSpecText(overlayText) as OverlayDocument) : undefined;
+  const overlay = await readOverlay(directory);
   const serversCorrection = overlay?.actions.findIndex(({ target }) =>
     /^\$\.servers\b/.test(target.trim())
   );
@@ -1025,7 +1003,6 @@ export const detectDrift = async ({
       snapshotProblems: snapshot.problems,
       ...(comparison ? { latestProblems: comparison.problems } : {}),
       verdict: verdictOf(snapshot.problems, comparison?.problems),
-      overlayFindings: comparison?.overlayFindings ?? [],
       displayName: connector.metadata.displayName,
       ...(folder === undefined ? {} : { folder }),
       checkedAt,
@@ -1085,11 +1062,11 @@ export const detectDrift = async ({
     }
     // Whatever goes wrong here is about the newer versions, not the connector's latest specs.
     try {
-      const baselineText = await readOptional(path.join(baseline, MANIFEST));
+      const baselineManifest = await readManifest(baseline);
       const comparison = await compareWithLatest({
         connector,
         directory: baseline,
-        manifest: baselineText ? parseManifest(baselineText) : manifest,
+        manifest: baselineManifest ?? manifest,
         moved,
         loaders,
         fetchText: fetchOnce,
@@ -1193,7 +1170,7 @@ const describeAction = ({
         source,
         method,
         path: opPath,
-        operation: `${method.toUpperCase()} ${opPath}`,
+        operation: operationLabel({ method, path: opPath }),
         ...(latest ? { latest } : {}),
       },
     ];
@@ -1206,7 +1183,8 @@ const describeAction = ({
     recorded.length > 0 && recorded.every((result) => !result.untracked?.includes(action));
   // Where the operation still is in the latest spec, the fields it reads are compared.
   const fieldChanges = operations.flatMap(({ source, method, path: opPath, operation, latest }) => {
-    const fields = fieldUse[`${source} ${operation}`]?.read ?? [];
+    const key = operationLabel({ source, method, path: opPath });
+    const fields = fieldUse[key]?.read ?? [];
     if (isGraphQL(source)) {
       const [committed, current] = [sdlOf(snapshotResult, source), sdlOf(latestResult, source)];
       return committed && current && fields.length > 0
@@ -1215,7 +1193,7 @@ const describeAction = ({
             current,
             { method, path: opPath },
             fields,
-            fieldUse[`${source} ${operation}`]?.aliased
+            fieldUse[key]?.aliased
           ).map(({ field, changes }) => ({ operation, field, changes }))
         : [];
     }
@@ -1234,8 +1212,8 @@ const describeAction = ({
   });
   // GraphQL changes name a type's field, so the field use is resolved to those too.
   const graphqlUse = Object.fromEntries(
-    operations.flatMap(({ source, method, path: opPath, operation }) => {
-      const key = `${source} ${operation}`;
+    operations.flatMap(({ source, method, path: opPath }) => {
+      const key = operationLabel({ source, method, path: opPath });
       const schema = sdlOf(snapshotResult, source) ?? sdlOf(latestResult, source);
       const resolved =
         isGraphQL(source) && schema && fieldUse[key]
@@ -1253,7 +1231,7 @@ const describeAction = ({
     })),
     unmatched: (manifest.unmatched?.[action] ?? []).map(
       ({ method, path: requestPath, reason }) => ({
-        operation: `${method.toUpperCase()} ${requestPath}`,
+        operation: operationLabel({ method, path: requestPath }),
         reason,
       })
     ),

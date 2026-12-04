@@ -149,7 +149,7 @@ export const requestParameterOf = (
 const COMPOSITION = /(?:allOf|anyOf|oneOf)\[[^\]]*\]\/?/g;
 
 /** A property path oasdiff names, as field use paths are: without the subschemas it is in. */
-export const toFieldPath = (oasdiffPath: string): string =>
+const toFieldPath = (oasdiffPath: string): string =>
   oasdiffPath.replace(COMPOSITION, '').replace(/\/$/, '');
 
 const DEPRECATED_PROPERTY = /^(request|response)-property-deprecated$/;

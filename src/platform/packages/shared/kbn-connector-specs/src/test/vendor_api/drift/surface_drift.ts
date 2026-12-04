@@ -19,7 +19,7 @@ import { renderCoverageAnnotation, summarizeDriftCoverage } from './drift_covera
 import { connectorOf, DRIFT_ISSUE_LABEL, markerOf, reportsNewerVersion } from './issue_marker';
 import { findingsOf, renderDriftIssue, renderNewerVersionIssue } from './drift_issue';
 import { renderRefreshPr } from './refresh_issue/refresh_pr';
-import type { VendorApiLog } from '../record/update_vendor_api';
+import type { VendorApiLog } from '../common/vendor_api_files';
 import { errorMessage } from '../common/values';
 
 export interface DriftIssue {

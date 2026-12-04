@@ -42,7 +42,6 @@ const driftWith = (changes: SpecChange[], actions: ActionDrift[]): ConnectorDrif
   snapshotProblems: [],
   latestProblems: [],
   verdict: 'healthy',
-  overlayFindings: [],
   outcome: 'refresh',
   actions,
 });

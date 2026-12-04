@@ -7,15 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import fs from 'fs/promises';
-import os from 'os';
-import path from 'path';
 import { REPO_ROOT } from '@kbn/repo-info';
-import { vendorApiExemptionsSchema } from './exemptions';
+import { readExemptions } from './exemptions';
 import { listConnectors } from '../common/find_connector';
-import { collectCoverage, readManifest, serializeCoverage } from './collect_coverage';
-
-const EXEMPTIONS_FILE = path.resolve(__dirname, '../vendor_api_exemptions.json');
+import { collectCoverage, serializeCoverage } from './collect_coverage';
 
 describe('collectCoverage', () => {
   it('describes every connector in all_specs.ts once', async () => {
@@ -74,9 +69,7 @@ describe('collectCoverage', () => {
     const byId = new Map(documents.map((document) => [document.connector_id, document]));
     // Driven by the committed list, not by the documents: filtering on `exemption_reason`
     // would drop a connector whose exemption the collector lost, and pass on the rest.
-    const exemptions = vendorApiExemptionsSchema.parse(
-      JSON.parse(await fs.readFile(EXEMPTIONS_FILE, 'utf8'))
-    );
+    const exemptions = readExemptions();
 
     expect(Object.keys(exemptions).length).toBeGreaterThan(0);
     for (const [id, exemption] of Object.entries(exemptions)) {
@@ -105,36 +98,5 @@ describe('collectCoverage', () => {
     for (const { emulated, drift_protection: driftProtection } of documents) {
       expect(driftProtection).toBe(emulated ? 'full' : 'none');
     }
-  });
-});
-
-describe('readManifest', () => {
-  let directory: string;
-
-  beforeEach(async () => {
-    directory = await fs.mkdtemp(path.join(os.tmpdir(), 'connector-coverage-'));
-  });
-
-  afterEach(async () => {
-    await fs.rm(directory, { recursive: true, force: true });
-  });
-
-  it('reports no manifest when the connector has none', async () => {
-    await expect(readManifest(directory)).resolves.toBeUndefined();
-  });
-
-  it('fails on a malformed manifest rather than reporting the connector as unrecorded', async () => {
-    await fs.writeFile(path.join(directory, 'manifest.json'), '{ "sources": ');
-
-    await expect(readManifest(directory)).rejects.toThrow(path.join(directory, 'manifest.json'));
-  });
-
-  it('fails on a manifest the schema rejects, naming the file', async () => {
-    await fs.writeFile(
-      path.join(directory, 'manifest.json'),
-      JSON.stringify({ sources: 'not an object', operations: {} })
-    );
-
-    await expect(readManifest(directory)).rejects.toThrow(path.join(directory, 'manifest.json'));
   });
 });

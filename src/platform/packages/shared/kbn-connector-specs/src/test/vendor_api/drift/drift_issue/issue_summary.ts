@@ -13,7 +13,7 @@
  */
 
 import type { ConnectorDrift } from '../detect_drift';
-import { OVERLAY } from '../../spec/load_vendor_specs';
+import { OVERLAY } from '../../common/vendor_api_files';
 import type { FailureReason } from './action_status';
 import type { Attention, DriftConclusions } from './drift_conclusions';
 import { code, fails, listed, plural } from './issue_markdown';

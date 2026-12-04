@@ -147,7 +147,6 @@ describe('detectDrift', () => {
       snapshotProblems: [],
       latestProblems: [],
       verdict: 'healthy',
-      overlayFindings: [],
       outcome: 'none',
       displayName: 'Example',
       folder: 'src/specs/example',
@@ -1037,8 +1036,8 @@ actions:
     );
     documents[SPEC_URL] = specYaml({ itemsPath: '/v2/items' });
 
-    expect((await detect()).overlayFindings).toEqual([
-      expect.stringContaining('overlay.yaml action 0 matches nothing in any source'),
+    expect((await detect()).staleCorrections).toEqual([
+      expect.objectContaining({ index: 0, target: "$.paths['/items'].get" }),
     ]);
   });
 
@@ -1091,7 +1090,6 @@ describe('reviewOfChange', () => {
     snapshotProblems: [],
     latestProblems: ['scrape: POST /scrape breaks the spec'],
     verdict: 'vendor-drift',
-    overlayFindings: [],
     actions: [
       action('scrape', 'POST /scrape', { latestProblems: ['POST /scrape breaks the spec'] }),
       action('crawl', 'POST /crawl'),

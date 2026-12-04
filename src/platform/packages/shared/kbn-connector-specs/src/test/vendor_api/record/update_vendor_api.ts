@@ -9,12 +9,7 @@
 
 import fs from 'fs/promises';
 import path from 'path';
-import type {
-  GraphQLSpec,
-  McpSpec,
-  OpenApiDocument,
-  OverlayDocument,
-} from '@kbn/connector-emulate';
+import type { GraphQLSpec, McpSpec, OpenApiDocument } from '@kbn/connector-emulate';
 import type { ConnectorSpec } from '../../../connector_spec';
 import { forEachRef } from '../spec/json_pointer';
 import { readFixtures } from './fixtures';
@@ -27,7 +22,6 @@ import type {
   MarkdownSourceFormat,
   ProtocolFormat,
   UnmatchedRequest,
-  VendorApiManifest,
 } from '../common/manifest';
 import {
   isHtmlFormat,
@@ -36,19 +30,18 @@ import {
   preferredOperationsOf,
   isProtocolFormat,
   matchesPathTemplate,
-  parseManifest,
   serializeManifest,
 } from '../common/manifest';
-import type { VendorApiLog } from '../spec/load_vendor_specs';
+import type { VendorApiLog } from '../common/vendor_api_files';
 import {
-  applyOverlayWithFindings,
   FIXTURES,
   MANIFEST,
   OVERLAY,
+  readManifest,
   readOptional,
   snapshotFile,
-} from '../spec/load_vendor_specs';
-import { parseSpecText } from '../spec/parse_spec_text';
+} from '../common/vendor_api_files';
+import { applyOverlayWithFindings, readOverlay } from '../spec/load_vendor_specs';
 import type { ProtocolSpec } from '../spec/protocol_sources';
 import { parseProtocolSnapshot, projectProtocolSpec } from '../spec/protocol_sources';
 import { projectSpec } from '../spec/project_spec';
@@ -60,8 +53,7 @@ import { recordActions } from './record_actions';
 import type { SpecLoaders } from '../spec/spec_loaders';
 import { defaultSpecLoaders } from '../spec/spec_loaders';
 import { toStableJson } from '../common/stable_json';
-
-export type { VendorApiLog } from '../spec/load_vendor_specs';
+import { operationLabel } from '../contract/matched_operation';
 
 export interface UpdateVendorApiOptions {
   readonly connector: ConnectorSpec;
@@ -200,16 +192,21 @@ const problemText = (finding: RecordingFinding): string => {
   return action === undefined ? described : `${action}: ${described}`;
 };
 
-const isProblem = ({ kind }: RecordingFinding): boolean =>
-  kind === 'no-auth-type' ||
-  kind === 'auth-type-error' ||
-  kind === 'request-violation' ||
-  kind === 'insufficient-scope' ||
-  kind === 'read-scope' ||
-  kind === 'unused-query' ||
-  kind === 'rejected-response' ||
-  kind === 'loose-input' ||
-  kind === 'unused-loose-input';
+const PROBLEM_KINDS: Readonly<Record<RecordingFinding['kind'], boolean>> = {
+  'no-input': false,
+  'handler-error': false,
+  'no-auth-type': true,
+  'auth-type-error': true,
+  'request-violation': true,
+  'insufficient-scope': true,
+  'read-scope': true,
+  'unused-query': true,
+  'rejected-response': true,
+  'loose-input': true,
+  'unused-loose-input': true,
+};
+
+const isProblem = ({ kind }: RecordingFinding): boolean => PROBLEM_KINDS[kind];
 
 /**
  * Regenerates a connector's `vendor_api` artifacts: records its actions against the vendor
@@ -236,13 +233,9 @@ export const updateVendorApi = async ({
   log,
 }: UpdateVendorApiOptions): Promise<UpdateVendorApiResult> => {
   const read = (file: string) => readOptional(path.join(directory, file));
-  const manifestText = await read(MANIFEST);
-  const previous: VendorApiManifest | undefined = manifestText
-    ? parseManifest(manifestText)
-    : undefined;
+  const previous = await readManifest(directory);
   const fixtures = await readFixtures(directory);
-  const overlayText = await read(OVERLAY);
-  const overlay = overlayText ? (parseSpecText(overlayText) as OverlayDocument) : undefined;
+  const overlay = await readOverlay(directory);
 
   const urls: Record<string, string> = {
     ...Object.fromEntries(
@@ -477,9 +470,9 @@ export const updateVendorApi = async ({
   for (const finding of recording.findings) {
     if (finding.kind === 'request-violation' && finding.operation !== undefined) {
       const { source, method, path: operationPath } = finding.operation;
-      const operation = `${method.toUpperCase()} ${operationPath}`;
+      const operation = operationLabel({ method, path: operationPath });
       const own = violated.get(finding.action) ?? new Map();
-      own.set(`${source} ${operation}`, { source, operation });
+      own.set(operationLabel({ source, method, path: operationPath }), { source, operation });
       violated.set(finding.action, own);
     }
     if (isProblem(finding)) {
@@ -489,8 +482,6 @@ export const updateVendorApi = async ({
     }
   }
 
-  const operationKey = ({ source, method, path: operationPath }: ManifestOperation) =>
-    `${method.toUpperCase()} ${operationPath} (${source})`;
   // Assessed operations too, so each is proposed or reported once across actions.
   const declared = new Map<string, ManifestPagination | undefined>(
     Object.values(previous?.operations ?? {})
@@ -500,11 +491,11 @@ export const updateVendorApi = async ({
           return [];
         }
         const { pagination, ...entry } = call;
-        return [[operationKey(entry), pagination] as const];
+        return [[operationLabel(entry), pagination] as const];
       })
   );
   const paginationOf = (operation: ManifestOperation): ManifestPagination | undefined => {
-    const key = operationKey(operation);
+    const key = operationLabel(operation);
     if (declared.has(key)) {
       return declared.get(key);
     }
@@ -518,7 +509,7 @@ export const updateVendorApi = async ({
       const { source, method, path: operationPath } = operation;
       addOtherProblem({
         kind: 'undeclared-pagination',
-        operation: `${method.toUpperCase()} ${operationPath}`,
+        operation: operationLabel({ method, path: operationPath }),
         source,
         reason: assessment.reason,
       });
@@ -575,7 +566,7 @@ export const updateVendorApi = async ({
       } else {
         const refreshHint = fetchAll ? '' : '; if it is new to the connector, rerun with --refresh';
         addProblem(
-          `${method.toUpperCase()} ${requestPath} matches no operation of any source; correct the spec in ${OVERLAY}, or add it to "unmatched" in ${MANIFEST} with a reason${refreshHint}`,
+          `${operationLabel({ method, path: requestPath })} matches no operation of any source; correct the spec in ${OVERLAY}, or add it to "unmatched" in ${MANIFEST} with a reason${refreshHint}`,
           action
         );
       }

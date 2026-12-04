@@ -32,7 +32,7 @@ import type { ManifestCall, ManifestOperation } from '../common/manifest';
 import { matchesPathTemplate } from '../common/manifest';
 import { matchedOperationOf, operationLabel } from '../contract/matched_operation';
 import { recordedActionsOf } from '../contract/recorded_actions';
-import { errorMessage } from '../common/values';
+import { byText, errorMessage } from '../common/values';
 
 const SAFE_METHODS = new Set(['get', 'head', 'options']);
 
@@ -100,7 +100,7 @@ export const toRecordedFieldUse = (use: FieldUse): RecordedFieldUse => {
   return { read: [], copied: [], returned: [], ...recorded };
 };
 
-export interface RequestedPath {
+interface RequestedPath {
   /** Lowercase. */
   readonly method: string;
   readonly path: string;
@@ -180,17 +180,6 @@ export interface ActionsRecording {
   readonly untracked?: string[];
 }
 
-/** How field use is keyed: `source METHOD /path`. */
-export const fieldUseKey = ({
-  source,
-  method,
-  path,
-}: {
-  readonly source?: string;
-  readonly method: string;
-  readonly path: string;
-}): string => `${source ?? ''} ${method.toUpperCase()} ${path}`;
-
 const toRequestedPath = ({ request }: ContractCall): RequestedPath => {
   const [method, url] = request.split(' ');
   return { method: method.toLowerCase(), path: new URL(url).pathname };
@@ -198,7 +187,7 @@ const toRequestedPath = ({ request }: ContractCall): RequestedPath => {
 
 const uniqueSorted = <T>(items: readonly T[], keyOf: (item: T) => string): T[] =>
   [...new Map(items.map((item) => [keyOf(item), item])).entries()]
-    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .sort(([a], [b]) => byText(a, b))
     .map(([, item]) => item);
 
 const isOperation = (
@@ -317,7 +306,7 @@ export const recordActions = async ({
   ): FieldUse => {
     const byOperation = fieldUse.get(action) ?? new Map<string, FieldUse>();
     fieldUse.set(action, byOperation);
-    const key = fieldUseKey(operation);
+    const key = operationLabel(operation);
     const use = byOperation.get(key) ?? createFieldUse();
     byOperation.set(key, use);
     return use;

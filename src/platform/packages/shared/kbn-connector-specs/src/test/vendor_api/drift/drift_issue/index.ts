@@ -14,7 +14,7 @@
 
 import type { ConnectorDrift } from '../detect_drift';
 import { markerOf } from '../issue_marker';
-import { OVERLAY } from '../../spec/load_vendor_specs';
+import { OVERLAY } from '../../common/vendor_api_files';
 import type { DriftConclusions } from './drift_conclusions';
 import { conclusionsOf } from './drift_conclusions';
 import {

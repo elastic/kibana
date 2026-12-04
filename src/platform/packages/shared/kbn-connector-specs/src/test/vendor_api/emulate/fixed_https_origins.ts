@@ -9,29 +9,30 @@
 
 import type { GraphQLSpec, McpSpec, OpenApiDocument } from '@kbn/connector-emulate';
 import { isGraphQLSpec, isMcpSpec, loadContractOperations } from '@kbn/connector-emulate';
-import { isJsonObject } from './json_pointer';
+import { isRecord } from '../common/values';
 
 const rootServerUrlsOf = ({ servers }: OpenApiDocument): unknown[] =>
   (Array.isArray(servers) ? servers : []).map((server) =>
-    isJsonObject(server) ? server.url : undefined
+    isRecord(server) ? server.url : undefined
   );
 
 const operationServerUrlsOf = (spec: OpenApiDocument): string[] =>
   loadContractOperations(spec).flatMap(({ servers }) => servers.map(({ url }) => url));
 
 const tokenUrlsOf = ({ components }: OpenApiDocument): unknown[] => {
-  const { securitySchemes } = isJsonObject(components) ? components : { securitySchemes: {} };
-  return Object.values(isJsonObject(securitySchemes) ? securitySchemes : {})
-    .flatMap((scheme) => (isJsonObject(scheme) && isJsonObject(scheme.flows) ? [scheme.flows] : []))
+  const { securitySchemes } = isRecord(components) ? components : { securitySchemes: {} };
+  return Object.values(isRecord(securitySchemes) ? securitySchemes : {})
+    .flatMap((scheme) => (isRecord(scheme) && isRecord(scheme.flows) ? [scheme.flows] : []))
     .flatMap((flows) => Object.values(flows))
-    .flatMap((flow) => (isJsonObject(flow) ? [flow.tokenUrl, flow.refreshUrl] : []));
+    .flatMap((flow) => (isRecord(flow) ? [flow.tokenUrl, flow.refreshUrl] : []));
 };
 
 // Variables in the path, such as `https://api.example.com/{version}`, leave the origin fixed.
 const FIXED_HTTPS_ORIGIN = /^https:\/\/[^/?#{}]+(?:[/?#]|$)/;
 
-const isFixedHttpsUrl = (url: unknown): url is string =>
-  typeof url === 'string' && FIXED_HTTPS_ORIGIN.test(url);
+/** The origin of an absolute HTTPS URL whose origin has no variables, or `undefined`. */
+export const fixedHttpsOrigin = (url: unknown): string | undefined =>
+  typeof url === 'string' && FIXED_HTTPS_ORIGIN.test(url) ? new URL(url).origin : undefined;
 
 /**
  * The HTTPS origins the contract mock serves whatever the connector's config says: those of the
@@ -47,6 +48,6 @@ export const fixedHttpsOrigins = (
       ? [...spec.endpoints]
       : [...rootServerUrlsOf(spec), ...operationServerUrlsOf(spec), ...tokenUrlsOf(spec)]
   );
-  const origins = urls.flatMap((url) => (isFixedHttpsUrl(url) ? [new URL(url).origin] : []));
+  const origins = urls.flatMap((url) => fixedHttpsOrigin(url) ?? []);
   return [...new Set(origins)].sort();
 };

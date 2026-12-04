@@ -17,7 +17,6 @@ export const healthy: ConnectorDrift = {
   snapshotProblems: [],
   latestProblems: [],
   verdict: 'healthy',
-  overlayFindings: [],
   outcome: 'none',
 };
 

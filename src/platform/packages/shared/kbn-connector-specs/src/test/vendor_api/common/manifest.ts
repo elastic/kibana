@@ -8,7 +8,6 @@
  */
 
 import { z } from '@kbn/zod/v4';
-import type { PaginationDescriptor } from '@kbn/connector-emulate';
 import { toStableJson } from './stable_json';
 
 /** Markdown API references with an `llms.txt` index, by the template their pages follow. */
@@ -319,7 +318,7 @@ export const vendorApiManifestSchema = z
 
 export type VendorApiManifest = z.infer<typeof vendorApiManifestSchema>;
 export type ManifestOperation = z.infer<typeof operationSchema>;
-export type ManifestNamedOperation = z.infer<typeof namedOperationSchema>;
+type ManifestNamedOperation = z.infer<typeof namedOperationSchema>;
 export type ManifestCall = ManifestOperation | ManifestNamedOperation;
 export type ManifestSource = z.infer<typeof sourceSchema>;
 export type MarkdownSourceFormat = z.infer<typeof markdownSourceFormatSchema>;
@@ -338,11 +337,6 @@ export const preferredOperationsOf = (manifest?: VendorApiManifest): ManifestOpe
   Object.values(manifest?.operations ?? {})
     .flat()
     .filter((call): call is ManifestOperation => !isNamedCall(call));
-
-/** A manifest descriptor, as the contract mock takes it; fails to compile if the two diverge. */
-export const toPaginationDescriptor = (
-  pagination: Exclude<ManifestPagination, 'none'>
-): PaginationDescriptor => pagination;
 
 /** Whether a request path fits a path template, where a `{name}` segment matches any segment. */
 export const matchesPathTemplate = (template: string, requestPath: string): boolean => {

@@ -7,10 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export type JsonObject = Record<string, unknown>;
+import { isRecord } from '../common/values';
 
-export const isJsonObject = (value: unknown): value is JsonObject =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+export type JsonObject = Record<string, unknown>;
 
 /** Splits a JSON pointer (RFC 6901) such as `/components/schemas/Pet` into its tokens. */
 export const toTokens = (pointer: string): string[] =>
@@ -47,7 +46,7 @@ export const getAtTokens = (document: unknown, tokens: readonly string[]): unkno
     (node, token) =>
       Array.isArray(node)
         ? node[Number(token)]
-        : isJsonObject(node)
+        : isRecord(node)
           ? ownValue(node, token)
           : undefined,
     document
@@ -60,7 +59,7 @@ export const getAtTokens = (document: unknown, tokens: readonly string[]): unkno
 export const resolveLocalRef = (document: unknown, value: unknown): unknown => {
   const seen = new Set<string>();
   let node = value;
-  while (isJsonObject(node) && typeof node.$ref === 'string' && !seen.has(node.$ref)) {
+  while (isRecord(node) && typeof node.$ref === 'string' && !seen.has(node.$ref)) {
     const pointer = localRefToPointer(node.$ref);
     if (pointer === undefined) {
       return node;
@@ -74,7 +73,7 @@ export const resolveLocalRef = (document: unknown, value: unknown): unknown => {
 /** {@link resolveLocalRef}, or an empty object when the value doesn't resolve to one. */
 export const resolveLocalObject = (document: unknown, value: unknown): JsonObject => {
   const resolved = resolveLocalRef(document, value);
-  return isJsonObject(resolved) ? resolved : {};
+  return isRecord(resolved) ? resolved : {};
 };
 
 /** Follows a Path Item's `$ref`s to the item they reference, whose fields the referrer's own override. */
@@ -83,14 +82,14 @@ export const resolvePathItem = (
   item: unknown,
   seen: readonly string[] = []
 ): unknown => {
-  if (!isJsonObject(item) || typeof item.$ref !== 'string' || seen.includes(item.$ref)) {
+  if (!isRecord(item) || typeof item.$ref !== 'string' || seen.includes(item.$ref)) {
     return item;
   }
   const { $ref: ref, ...own } = item;
   const pointer = localRefToPointer(ref);
   const referenced = pointer === undefined ? undefined : getAtTokens(document, toTokens(pointer));
   const resolved = resolvePathItem(document, referenced, [...seen, ref]);
-  return isJsonObject(resolved) ? { ...resolved, ...own } : item;
+  return isRecord(resolved) ? { ...resolved, ...own } : item;
 };
 
 /** Sets a value in an object tree, creating intermediate objects. */
@@ -98,7 +97,7 @@ export const setAtTokens = (document: JsonObject, tokens: readonly string[], val
   let node = document;
   for (const token of tokens.slice(0, -1)) {
     const next = ownValue(node, token);
-    const child: JsonObject = isJsonObject(next) ? next : {};
+    const child: JsonObject = isRecord(next) ? next : {};
     setOwnValue(node, token, child);
     node = child;
   }
@@ -109,7 +108,7 @@ export const setAtTokens = (document: JsonObject, tokens: readonly string[], val
 export const forEachRef = (value: unknown, visit: (ref: string) => void): void => {
   if (Array.isArray(value)) {
     value.forEach((item) => forEachRef(item, visit));
-  } else if (isJsonObject(value)) {
+  } else if (isRecord(value)) {
     for (const [key, child] of Object.entries(value)) {
       if (key === '$ref' && typeof child === 'string') {
         visit(child);

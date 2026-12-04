@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { existsSync } from 'fs';
 import fs from 'fs/promises';
 import path from 'path';
 import { run } from '@kbn/dev-cli-runner';
@@ -43,6 +42,7 @@ import { createSpecCache } from '../src/test/vendor_api/spec/spec_cache';
 import { surfaceDrift } from '../src/test/vendor_api/drift/surface_drift';
 import { updateVendorApi } from '../src/test/vendor_api/record/update_vendor_api';
 import { errorMessage } from '../src/test/vendor_api/common/values';
+import { hasManifest, MANIFEST } from '../src/test/vendor_api/common/vendor_api_files';
 
 const SPEC_CACHE = path.join(REPO_ROOT, 'data', 'connector_vendor_api');
 const DRIFT_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift.json');
@@ -226,7 +226,7 @@ run(
         },
         knownConnectors: new Set(
           connectors
-            .filter(({ directory }) => existsSync(path.join(directory, 'manifest.json')))
+            .filter(({ directory }) => hasManifest(directory))
             .map(({ connector }) => connector.metadata.id)
         ),
         buildUrl: process.env.BUILDKITE_BUILD_URL,
@@ -271,9 +271,7 @@ run(
       const driftedId = flagsReader.string('connector');
       const connectors = driftedId
         ? [await findConnector(driftedId)]
-        : (await listConnectors()).filter(({ directory }) =>
-            existsSync(path.join(directory, 'manifest.json'))
-          );
+        : (await listConnectors()).filter(({ directory }) => hasManifest(directory));
       const report: DriftReportEntry[] = [];
       for (const { connector, directory } of connectors) {
         try {
@@ -291,7 +289,7 @@ run(
           log.info(`${drift.connector}: ${drift.outcome} (${drift.verdict})`);
           report.push(drift);
         } catch (error) {
-          const reason = error instanceof Error ? error.message : String(error);
+          const reason = errorMessage(error);
           log.error(`${connector.metadata.id}: ${reason}`);
           report.push({ connector: connector.metadata.id, error: reason });
         }
@@ -329,7 +327,7 @@ run(
       log.write(output);
       if (directory && manifestUpdated) {
         log.info(
-          `Added the sources to ${path.relative(REPO_ROOT, path.join(directory, 'manifest.json'))}`
+          `Added the sources to ${path.relative(REPO_ROOT, path.join(directory, MANIFEST))}`
         );
       }
       if (problems.length > 0) {
@@ -348,15 +346,13 @@ run(
           try {
             return [name, await fs.readFile(path.resolve(file), 'utf8')] as const;
           } catch (error) {
-            throw createFlagError(
-              `--capture ${name}=${file}: ${error instanceof Error ? error.message : String(error)}`
-            );
+            throw createFlagError(`--capture ${name}=${file}: ${errorMessage(error)}`);
           }
         })
       )
     );
     const { connector, directory } = await findConnector(id);
-    if (Object.keys(sources).length === 0 && !existsSync(path.join(directory, 'manifest.json'))) {
+    if (Object.keys(sources).length === 0 && !hasManifest(directory)) {
       throw createFlagError(
         `${id} has no vendor_api/manifest.json yet; pass its specs with --source`
       );

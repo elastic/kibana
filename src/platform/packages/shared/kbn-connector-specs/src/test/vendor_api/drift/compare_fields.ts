@@ -9,7 +9,7 @@
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
 import { resolveLocalRef } from '../spec/json_pointer';
-import { operationAt } from '../spec/openapi_paths';
+import { isSuccessStatus, operationAt } from '../spec/openapi_paths';
 import { isRecord } from '../common/values';
 
 /** How a response field changed between two specs, e.g. `type string → boolean`. */
@@ -46,7 +46,7 @@ const responseSchemas = (document: OpenApiDocument, method: string, path: string
   if (!isRecord(responses)) {
     return [];
   }
-  const success = Object.keys(responses).filter((status) => /^2(\d\d|XX)$/i.test(status));
+  const success = Object.keys(responses).filter(isSuccessStatus);
   return (success.length > 0 ? success : ['default']).flatMap((status) => {
     const content = resolve(document, responses[status])?.content;
     return isRecord(content)

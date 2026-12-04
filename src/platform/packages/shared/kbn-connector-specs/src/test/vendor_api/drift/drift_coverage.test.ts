@@ -118,7 +118,6 @@ const legacy = (connector: string, sources: ConnectorDrift['sources']): Connecto
   operationsChanged: false,
   snapshotProblems: [],
   verdict: 'healthy',
-  overlayFindings: [],
   outcome: 'none',
 });
 

@@ -39,7 +39,6 @@ const moved: ConnectorDrift = {
   snapshotProblems: [],
   latestProblems: ['getIssue: GET /api/0/issues/string/ matches no operation of any source'],
   verdict: 'vendor-drift',
-  overlayFindings: ['overlay.yaml action 1 matches nothing in any source'],
   outcome: 'issue',
   actions: [
     {

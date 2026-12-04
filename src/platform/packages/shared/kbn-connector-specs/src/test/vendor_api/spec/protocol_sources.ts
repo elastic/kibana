@@ -41,11 +41,11 @@ import {
 import { differenceWith, isEqual } from 'lodash';
 import type { GraphQLSpec, McpSpec, McpTool } from '@kbn/connector-emulate';
 import type { SpecChange } from '../drift/detect_drift';
-import { isJsonObject } from './json_pointer';
 import type { ProtocolFormat } from '../common/manifest';
 import { isMcpToolDefinition, loadMcpTools } from './load_mcp_tools';
 import { parseSpecText } from './parse_spec_text';
 import { toStableJson } from '../common/stable_json';
+import { isRecord } from '../common/values';
 
 export type ProtocolSpec = GraphQLSpec | McpSpec;
 
@@ -65,8 +65,8 @@ const normalizeSdl = (sdl: string): string =>
 
 const introspectionToSdl = (text: string): string => {
   const parsed: unknown = JSON.parse(text);
-  const data = isJsonObject(parsed) && isJsonObject(parsed.data) ? parsed.data : parsed;
-  if (!isJsonObject(data) || !isJsonObject(data.__schema)) {
+  const data = isRecord(parsed) && isRecord(parsed.data) ? parsed.data : parsed;
+  if (!isRecord(data) || !isRecord(data.__schema)) {
     throw new Error('The GraphQL source is JSON, but not an introspection result');
   }
   return printSchema(buildClientSchema(data as unknown as IntrospectionQuery));
@@ -74,8 +74,8 @@ const introspectionToSdl = (text: string): string => {
 
 const readTools = (text: string): McpTool[] => {
   const parsed = parseSpecText(text);
-  const holder = isJsonObject(parsed) && isJsonObject(parsed.result) ? parsed.result : parsed;
-  const tools = isJsonObject(holder) ? holder.tools : undefined;
+  const holder = isRecord(parsed) && isRecord(parsed.result) ? parsed.result : parsed;
+  const tools = isRecord(holder) ? holder.tools : undefined;
   if (!Array.isArray(tools) || !tools.every(isMcpToolDefinition)) {
     throw new Error(
       'The MCP source is not a tools/list result: { tools: [{ name, inputSchema }] }'
@@ -348,7 +348,7 @@ const contractOfSchema = (schema: unknown): unknown => {
   if (Array.isArray(schema)) {
     return schema.map(contractOfSchema);
   }
-  if (!isJsonObject(schema)) {
+  if (!isRecord(schema)) {
     return schema;
   }
   return Object.fromEntries(
@@ -359,7 +359,7 @@ const contractOfSchema = (schema: unknown): unknown => {
       if (LITERAL_SCHEMA_KEYWORDS.has(keyword)) {
         return [[keyword, value]];
       }
-      if (SCHEMA_NAME_MAPS.has(keyword) && isJsonObject(value)) {
+      if (SCHEMA_NAME_MAPS.has(keyword) && isRecord(value)) {
         return [
           [
             keyword,
@@ -509,7 +509,7 @@ const diffSchema = (
   at: string,
   report: (kind: SpecChange['kind'], id: string, text: string) => void
 ): void => {
-  if (!isJsonObject(base) || !isJsonObject(current)) {
+  if (!isRecord(base) || !isRecord(current)) {
     if (!isEqual(base, current)) {
       report('breaking', `mcp-${direction}-schema-changed`, `${at} changed`);
     }
@@ -586,7 +586,7 @@ const diffSchema = (
   );
 
   const [propertiesBefore, propertiesAfter] = [base.properties, current.properties].map((value) =>
-    isJsonObject(value) ? value : {}
+    isRecord(value) ? value : {}
   );
   for (const [name, property] of Object.entries(propertiesBefore)) {
     if (name in propertiesAfter) {

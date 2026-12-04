@@ -14,13 +14,13 @@ import { PATH_MAPS } from './openapi_paths';
 import {
   forEachRef,
   getAtTokens,
-  isJsonObject,
   localRefToPointer,
   resolvePathItem,
   setAtTokens,
   toPointer,
   toTokens,
 } from './json_pointer';
+import { isRecord } from '../common/values';
 
 /** An operation to keep: its lowercase method and path template. */
 export interface ProjectedOperation {
@@ -86,11 +86,11 @@ const PATH_ITEM_KEYS = new Set(['parameters', 'servers', '$ref']);
  * Removes documentation and `x-` extensions other than pagination ones from spec objects,
  * keeping names and literal values.
  */
-export const normalizeSpecNode = (value: unknown, isNameMap = false): unknown => {
+const normalizeSpecNode = (value: unknown, isNameMap = false): unknown => {
   if (Array.isArray(value)) {
     return value.map((item) => normalizeSpecNode(item));
   }
-  if (!isJsonObject(value)) {
+  if (!isRecord(value)) {
     return value;
   }
   const result: JsonObject = {};
@@ -103,7 +103,7 @@ export const normalizeSpecNode = (value: unknown, isNameMap = false): unknown =>
       // Requirements are keyed by scheme names, which may start with `x-`.
       result[key] = child.map((requirement) => normalizeSpecNode(requirement, true));
     } else if (!STRIPPED_KEYWORDS.has(key) && !key.startsWith('x-')) {
-      result[key] = normalizeSpecNode(child, NAME_MAPS.has(key) && isJsonObject(child));
+      result[key] = normalizeSpecNode(child, NAME_MAPS.has(key) && isRecord(child));
     }
   }
   return result;
@@ -117,9 +117,9 @@ const pickPaths = (
   const paths = document[pathMap];
   const picked: JsonObject = {};
   for (const { method, path } of operations) {
-    const item = resolvePathItem(document, isJsonObject(paths) ? paths[path] : undefined);
-    if (isJsonObject(item) && isJsonObject(item[method])) {
-      const kept = isJsonObject(picked[path])
+    const item = resolvePathItem(document, isRecord(paths) ? paths[path] : undefined);
+    if (isRecord(item) && isRecord(item[method])) {
+      const kept = isRecord(picked[path])
         ? (picked[path] as JsonObject)
         : Object.fromEntries(Object.entries(item).filter(([key]) => PATH_ITEM_KEYS.has(key)));
       picked[path] = { ...kept, [method]: item[method] };
@@ -130,7 +130,7 @@ const pickPaths = (
 
 const securitySchemeNames = (requirements: unknown): string[] =>
   Array.isArray(requirements)
-    ? requirements.flatMap((r) => (isJsonObject(r) ? Object.keys(r) : []))
+    ? requirements.flatMap((r) => (isRecord(r) ? Object.keys(r) : []))
     : [];
 
 // Refs into components keep the whole component, so refs into its parts keep resolving.
@@ -160,7 +160,7 @@ const pruneDiscriminatorMappings = (projected: JsonObject): void => {
       value.forEach((item) => visit(item));
       return;
     }
-    if (!isJsonObject(value)) {
+    if (!isRecord(value)) {
       return;
     }
     if (isNameMap) {
@@ -169,7 +169,7 @@ const pruneDiscriminatorMappings = (projected: JsonObject): void => {
       return;
     }
     const { discriminator } = value;
-    if (isJsonObject(discriminator) && isJsonObject(discriminator.mapping)) {
+    if (isRecord(discriminator) && isRecord(discriminator.mapping)) {
       const { mapping } = discriminator;
       for (const [name, target] of Object.entries(mapping)) {
         const tokens = typeof target === 'string' ? mappingTargetTokens(target) : undefined;
@@ -209,7 +209,7 @@ export const projectSpec = (
   const projected = normalizeSpecNode({
     openapi,
     ...(jsonSchemaDialect === undefined ? {} : { jsonSchemaDialect }),
-    info: { title: isJsonObject(info) ? info.title : undefined },
+    info: { title: isRecord(info) ? info.title : undefined },
     ...(servers === undefined ? {} : { servers }),
     ...(security === undefined ? {} : { security }),
     paths: pickPaths(document, operations, 'paths'),
@@ -242,11 +242,11 @@ export const projectSpec = (
   const schemeNames = new Set(securitySchemeNames(security));
   const pathItems = PATH_MAPS.flatMap((pathMap) => {
     const items = projected[pathMap];
-    return isJsonObject(items) ? Object.values(items) : [];
+    return isRecord(items) ? Object.values(items) : [];
   });
   for (const item of pathItems) {
     for (const operation of Object.values(item as JsonObject)) {
-      if (isJsonObject(operation)) {
+      if (isRecord(operation)) {
         securitySchemeNames(operation.security).forEach((name) => schemeNames.add(name));
       }
     }

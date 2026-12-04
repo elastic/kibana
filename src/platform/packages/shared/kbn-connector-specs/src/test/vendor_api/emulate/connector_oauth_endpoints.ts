@@ -9,6 +9,7 @@
 
 import type { OAuthEndpoints, TokenGrant, TokenUrl } from '@kbn/connector-emulate';
 import { findAuthTypeSpec } from '../common/auth_type_specs';
+import { fixedHttpsOrigin } from './fixed_https_origins';
 import type { AuthTypeDef, AuthTypeTokenRequests, ConnectorSpec } from '../../../connector_spec';
 
 /** The token requests an auth type declares, given the connector's defaults for it. */
@@ -70,9 +71,8 @@ export const oauthOrigins = ({
 }: OAuthEndpoints): string[] =>
   [
     ...new Set(
-      [...tokenUrls.map(({ url }) => url), ...authorizationUrls].flatMap((url) => {
-        const origin = /^(https:\/\/[^/?#{}]+)(?:[/?#]|$)/.exec(url)?.[1];
-        return origin === undefined ? [] : [origin];
-      })
+      [...tokenUrls.map(({ url }) => url), ...authorizationUrls].flatMap(
+        (url) => fixedHttpsOrigin(url) ?? []
+      )
     ),
   ].sort();

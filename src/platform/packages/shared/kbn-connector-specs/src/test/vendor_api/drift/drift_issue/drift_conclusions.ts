@@ -17,7 +17,7 @@ import type { ActionDrift, ConnectorDrift, SpecChange, StaleCorrection } from '.
 import { reviewOfChange } from '../detect_drift';
 import type { DriftProblem } from '../drift_problem';
 import { otherProblem, problemTextOf } from '../drift_problem';
-import { OVERLAY } from '../../spec/load_vendor_specs';
+import { OVERLAY } from '../../common/vendor_api_files';
 import { changeCategoryOf } from '../oasdiff_text';
 import type { ActionStatus, FailureReason } from './action_status';
 import { isChecked, statusOf } from './action_status';
@@ -37,7 +37,7 @@ export interface OtherProblemRow {
  * parts, so nothing is read back out of a sentence here; the invalid schemas of one operation are
  * the same problem under every auth type that hit them, so they share a row.
  */
-export const otherProblemRows = (problems: readonly DriftProblem[]): OtherProblemRow[] => {
+const otherProblemRows = (problems: readonly DriftProblem[]): OtherProblemRow[] => {
   const schemas = new Map<string, { operation: string; details: string; authTypes: string[] }>();
   const rows: OtherProblemRow[] = [];
   for (const problem of problems) {

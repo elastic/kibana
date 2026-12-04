@@ -17,11 +17,11 @@ import {
   isSmithyModel,
 } from '@kbn/connector-emulate';
 import { bundleSpec } from './bundle_spec';
-import { isJsonObject } from './json_pointer';
 import { loadMarkdownReference } from './load_markdown_reference';
 import type { ManifestSource } from '../common/manifest';
 import { isHtmlFormat, isMarkdownFormat } from '../common/manifest';
 import { parseSpecText } from './parse_spec_text';
+import { isRecord } from '../common/values';
 
 export interface LoadedVendorSpec {
   /** The format the vendor publishes. */
@@ -39,7 +39,7 @@ export interface VendorSpecSource {
 }
 
 const apiVersionOf = ({ info }: OpenApiDocument): { apiVersion?: string } => {
-  const version = isJsonObject(info) ? info.version : undefined;
+  const version = isRecord(info) ? info.version : undefined;
   return typeof version === 'string' ? { apiVersion: version } : {};
 };
 

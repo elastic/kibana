@@ -18,9 +18,7 @@ import type {
 import { Kind, parse } from 'graphql';
 import type { FieldUse } from './field_use';
 import { recordSentFields, trackFieldUse } from './field_use';
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+import { isRecord } from '../common/values';
 
 const parseQuery = (query: string): DocumentNode | undefined => {
   try {

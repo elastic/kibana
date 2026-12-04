@@ -8,8 +8,6 @@
  */
 
 import { webcrypto } from 'crypto';
-import { existsSync, readFileSync } from 'fs';
-import path from 'path';
 import axios from 'axios';
 import { get } from 'lodash';
 import type { CombinedEmulator, Emulator } from '@kbn/connector-emulate';
@@ -33,18 +31,17 @@ import {
   oauthOrigins,
 } from './connector_oauth_endpoints';
 import { allAuthTypeSpecs } from '../common/auth_type_specs';
-import { vendorApiExemptionsSchema } from '../connector_coverage/exemptions';
+import { readExemptions } from '../connector_coverage/exemptions';
 import { sampleAuthSecrets } from '../contract/create_contract_context';
 import type { FoundConnector } from '../common/find_connector';
 import { listConnectors } from '../common/find_connector';
-import { loadVendorSpecs, SILENT_LOG } from '../spec/load_vendor_specs';
+import { hasManifest, offlineFetch, SILENT_LOG } from '../common/vendor_api_files';
+import { loadVendorSpecs } from '../spec/load_vendor_specs';
 
 // The jsdom environment has no Web Crypto, which the GCP auth types sign with.
 if (!globalThis.crypto?.subtle) {
   Object.defineProperty(globalThis, 'crypto', { value: webcrypto, configurable: true });
 }
-
-const EXEMPTIONS = path.resolve(__dirname, '../vendor_api_exemptions.json');
 
 // Stands in for a token or authorization URL the user enters.
 const ENTERED_TOKEN_URL = 'https://login.example.com/oauth2/token';
@@ -252,14 +249,12 @@ describe("the emulator answers every connector's OAuth requests as Kibana sends 
     );
     const emulators: Record<string, Emulator> = {};
     for (const found of oauthConnectors) {
-      if (!existsSync(path.join(found.directory, 'manifest.json'))) {
+      if (!hasManifest(found.directory)) {
         continue;
       }
       const { specs, pagination } = await loadVendorSpecs({
         directory: found.directory,
-        fetchText: async (url) => {
-          throw new Error(`${url} was fetched; the test uses the committed snapshots`);
-        },
+        fetchText: offlineFetch('the test uses the committed snapshots'),
         log: SILENT_LOG,
       });
       emulators[nameOf(found)] = createEmulatorFetch({
@@ -272,11 +267,9 @@ describe("the emulator answers every connector's OAuth requests as Kibana sends 
   }, 600_000);
 
   it('serves every OAuth connector that is not exempt from recording', () => {
-    const exemptions = vendorApiExemptionsSchema.parse(
-      JSON.parse(readFileSync(EXEMPTIONS, 'utf8'))
-    );
+    const exemptions = readExemptions();
     const unserved = oauthConnectors
-      .filter(({ directory }) => !existsSync(path.join(directory, 'manifest.json')))
+      .filter(({ directory }) => !hasManifest(directory))
       .map(({ connector }) => connector.metadata.id)
       .filter((id) => !(id in exemptions));
     expect(unserved).toEqual([]);

@@ -15,7 +15,7 @@
 const REPO_BLOB_URL = 'https://github.com/elastic/kibana/blob/main';
 
 /** How many names a list shows before it counts the rest. */
-export const MAX_LISTED = 3;
+const MAX_LISTED = 3;
 
 /** Where the connector skills an issue points to live. */
 export const SKILLS = 'src/platform/packages/shared/kbn-connector-specs/.claude/skills';
