@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { spaceTest, tags, CUSTOM_QUERY_RULE } from '@kbn/scout-security';
+import { spaceTest, tags, CUSTOM_QUERY_RULE, PREVALENCE_HOST_NAME } from '@kbn/scout-security';
 import { expect } from '@kbn/scout-security/ui';
 
 spaceTest.describe(
@@ -22,7 +22,7 @@ spaceTest.describe(
         ...CUSTOM_QUERY_RULE,
         name: ruleName,
         index: [sourceIndex],
-        investigation_fields: { field_names: ['source.ip'] },
+        investigation_fields: { field_names: ['source.ip', 'host.name'] },
       });
       await browserAuth.loginAsPlatformEngineer();
     });
@@ -51,6 +51,30 @@ spaceTest.describe(
         await pageObjects.prevalenceTool.toolsFlyoutTitle.click();
         await pageObjects.documentFlyout.waitForChildDocumentFlyout();
         await expect(pageObjects.documentFlyout.childDocumentAlertTitle).toContainText(ruleName);
+      }
+    );
+
+    spaceTest(
+      'the table lists the highlighted fields with their alert counts, and a host value opens the host flyout',
+      async ({ pageObjects }) => {
+        const { documentFlyout, hostFlyout, prevalenceTool } = pageObjects;
+        await documentFlyout.openForRule(ruleName);
+
+        await documentFlyout.expandInsightsSection();
+        await prevalenceTool.titleLink.click();
+
+        const hostNameRow = prevalenceTool.row('host.name');
+        await expect(hostNameRow).toContainText(PREVALENCE_HOST_NAME);
+        await expect(
+          hostNameRow.locator(
+            '[data-test-subj="securitySolutionFlyoutPrevalenceDetailsTableAlertCountCell"]'
+          )
+        ).toContainText('1');
+        await expect(prevalenceTool.row('source.ip')).toBeVisible();
+
+        await prevalenceTool.valueLink('host.name').click();
+        await hostFlyout.waitForHostFlyout();
+        await expect(hostFlyout.title).toContainText(PREVALENCE_HOST_NAME);
       }
     );
   }

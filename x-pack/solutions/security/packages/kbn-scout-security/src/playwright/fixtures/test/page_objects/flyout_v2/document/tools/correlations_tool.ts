@@ -34,6 +34,8 @@ export class CorrelationsTool {
   /** Expand button on the first alert row in the session table. */
   public readonly sessionAlertsSectionFirstPreviewButton: Locator;
 
+  /** Table of the cases the alert is attached to ("Related cases" section). */
+  public readonly casesSectionTable: Locator;
   /** Table of the attacks the alert belongs to ("Related attacks" section). */
   public readonly relatedAttacksSectionTable: Locator;
   /** Preview buttons of the related attack rows; each opens the attack as a child flyout. */
@@ -56,6 +58,9 @@ export class CorrelationsTool {
     );
     this.sessionAlertsSectionFirstPreviewButton = page.testSubj.locator(
       'securitySolutionFlyoutCorrelationsDetailsAlertsBySessionSectionAlertPreviewButton'
+    );
+    this.casesSectionTable = page.testSubj.locator(
+      'securitySolutionFlyoutCorrelationsDetailsCasesSectionTable'
     );
     this.relatedAttacksSectionTable = page.testSubj.locator(
       'securitySolutionFlyoutCorrelationsDetailsRelatedAttacksSectionTable'

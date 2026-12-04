@@ -6,6 +6,7 @@
  */
 
 import type { ScoutPage, Locator } from '@kbn/scout';
+import { euiSelectors } from '@kbn/scout';
 import { AlertsTablePage } from '../../../alerts_table';
 
 /**
@@ -51,6 +52,55 @@ export class DocumentFlyout {
   /** "Apply" button inside the assignees popover. */
   public readonly assigneesApplyButton: Locator;
 
+  // --- Header summary ---
+  /** Severity badge. Its test subject is generic, so it is scoped to the flyout. */
+  public readonly severity: Locator;
+  public readonly riskScoreValue: Locator;
+  /** "Add note" button, shown while the alert has no notes. */
+  public readonly notesAddButton: Locator;
+  /** Note count, shown once the alert has notes. */
+  public readonly notesCount: Locator;
+
+  // --- Notes tool ---
+  public readonly notesTool: Locator;
+  public readonly notesTextarea: Locator;
+  public readonly notesSubmitButton: Locator;
+  public readonly notesComments: Locator;
+
+  // --- Overview: About ---
+  public readonly ruleDescription: Locator;
+  public readonly ruleSummaryButton: Locator;
+  public readonly mitreAttackDetails: Locator;
+  /** "Alert status updated by …", shown once the workflow status has been changed. */
+  public readonly workflowStatusDetails: Locator;
+
+  // --- Overview: Investigation ---
+  public readonly investigationGuideButton: Locator;
+  /** Investigation guide tool body, where the rule's markdown note renders. */
+  public readonly investigationGuideView: Locator;
+
+  // --- Overview: Insights ---
+  public readonly insightsEntitiesHostLink: Locator;
+  public readonly insightsEntitiesUserLink: Locator;
+  public readonly insightsCorrelationsPanel: Locator;
+  public readonly insightsPrevalencePanel: Locator;
+  public readonly insightsThreatIntelligencePanel: Locator;
+
+  // --- Tabs ---
+  public readonly overviewTab: Locator;
+  public readonly tableTab: Locator;
+  public readonly jsonTab: Locator;
+  public readonly documentTable: Locator;
+  public readonly documentTableSearchInput: Locator;
+  public readonly jsonView: Locator;
+  /** The whole child document flyout (the child test subject is on its header only). */
+  public readonly childDocumentFlyoutRoot: Locator;
+
+  // --- Add to case ---
+  public readonly allCasesModal: Locator;
+  public readonly createCaseFlyout: Locator;
+  public readonly caseAttachedToast: Locator;
+
   private readonly page: ScoutPage;
 
   constructor(page: ScoutPage) {
@@ -85,6 +135,111 @@ export class DocumentFlyout {
     this.closingReasonSubmitButton = page.testSubj.locator('alert-closing-reason-submit-button');
     this.assigneesApplyPanel = page.testSubj.locator('securitySolutionAssigneesApplyPanel');
     this.assigneesApplyButton = page.testSubj.locator('securitySolutionAssigneesApplyButton');
+
+    const flyoutRoot = page.locator(euiSelectors.flyout.ROOT_SELECTOR, { has: this.title });
+    this.severity = flyoutRoot.locator(page.testSubj.locator('severity'));
+    this.riskScoreValue = page.testSubj.locator('securitySolutionFlyoutHeaderRiskScoreValue');
+    this.notesAddButton = page.testSubj.locator('securitySolutionFlyoutHeaderNotesAddNoteButton');
+    this.notesCount = page.testSubj.locator('securitySolutionFlyoutHeaderNotesCount');
+
+    this.notesTool = page.testSubj.locator('securitySolutionFlyoutNotesTabContent');
+    this.notesTextarea = this.notesTool.locator(
+      '[data-test-subj="securitySolutionNotesAddNotesMarkdown"] textarea'
+    );
+    this.notesSubmitButton = this.notesTool.locator(
+      '[data-test-subj="securitySolutionNotesAddNotesButton"]'
+    );
+    this.notesComments = this.notesTool.locator(
+      '[data-test-subj^="securitySolutionNotesNotesComment-"]'
+    );
+
+    this.ruleDescription = page.testSubj.locator('securitySolutionFlyoutAlertDescriptionDetails');
+    this.ruleSummaryButton = page.testSubj.locator('securitySolutionFlyoutRuleSummaryButton');
+    this.mitreAttackDetails = page.testSubj.locator('securitySolutionFlyoutMitreAttackDetails');
+    this.workflowStatusDetails = page.testSubj.locator(
+      'securitySolutionFlyoutWorkflowStatusDetails'
+    );
+
+    this.investigationGuideButton = page.testSubj.locator(
+      'securitySolutionFlyoutInvestigationGuideButton'
+    );
+    this.investigationGuideView = page.testSubj.locator('investigation-guide-full-view');
+
+    this.insightsEntitiesHostLink = page.testSubj.locator(
+      'securitySolutionFlyoutInsightsEntitiesHostOverviewLink'
+    );
+    this.insightsEntitiesUserLink = page.testSubj.locator(
+      'securitySolutionFlyoutInsightsEntitiesUserOverviewLink'
+    );
+    this.insightsCorrelationsPanel = page.testSubj.locator(
+      'securitySolutionFlyoutCorrelationsPanel'
+    );
+    this.insightsPrevalencePanel = page.testSubj.locator(
+      'securitySolutionFlyoutInsightsPrevalencePanel'
+    );
+    this.insightsThreatIntelligencePanel = page.testSubj.locator(
+      'securitySolutionFlyoutInsightsThreatIntelligencePanel'
+    );
+
+    this.overviewTab = flyoutRoot.locator(
+      page.testSubj.locator('securitySolutionDocumentDetailsFlyoutOverviewTab')
+    );
+    this.tableTab = flyoutRoot.locator(
+      page.testSubj.locator('securitySolutionDocumentDetailsFlyoutTableTab')
+    );
+    this.jsonTab = flyoutRoot.locator(
+      page.testSubj.locator('securitySolutionDocumentDetailsFlyoutJsonTab')
+    );
+    this.documentTable = flyoutRoot.locator(
+      page.testSubj.locator('securitySolutionFlyoutDocumentTable')
+    );
+    this.documentTableSearchInput = flyoutRoot.locator(
+      page.testSubj.locator('securitySolutionFlyoutDocumentTableSearchInput')
+    );
+    this.jsonView = flyoutRoot.locator(page.testSubj.locator('securitySolutionFlyoutjsonView'));
+    this.childDocumentFlyoutRoot = page.locator(euiSelectors.flyout.ROOT_SELECTOR, {
+      has: this.childDocumentFlyout,
+    });
+
+    this.allCasesModal = page.testSubj.locator('all-cases-modal');
+    this.createCaseFlyout = page.testSubj.locator('create-case-flyout');
+    this.caseAttachedToast = page.testSubj.locator('cases-toast-success-attach');
+  }
+
+  /** Add a note from the header "Add note" button, through the notes tool it opens. */
+  async addNote(text: string) {
+    await this.notesAddButton.click();
+    await this.notesTextarea.fill(text);
+    await this.notesSubmitButton.click();
+  }
+
+  /** Take action > Add to case, then create a new case from the select-case modal. */
+  async addToNewCase(title: string) {
+    await this.openTakeActionMenu();
+    await this.clickTakeActionItem('add-to-case-action');
+    await this.allCasesModal.locator('[data-test-subj="cases-table-add-case-filter-bar"]').click();
+    await this.createCaseFlyout.locator('[data-test-subj="caseTitle"] input').fill(title);
+    await this.createCaseFlyout
+      .locator('[data-test-subj="caseDescription"] textarea')
+      .fill(`Created by the Scout document flyout specs.`);
+    await this.createCaseFlyout.locator('[data-test-subj="create-case-submit"]').click();
+  }
+
+  /** Take action > Add to case, then pick an existing case by id in the select-case modal. */
+  async addToExistingCase(caseId: string) {
+    await this.openTakeActionMenu();
+    await this.clickTakeActionItem('add-to-case-action');
+    await this.allCasesModal.locator(`[data-test-subj="cases-table-row-select-${caseId}"]`).click();
+  }
+
+  /** Return the Take action menu item with the given test subject. */
+  takeActionItem(testSubj: string): Locator {
+    return this.takeActionMenu.locator(`[data-test-subj="${testSubj}"]`);
+  }
+
+  /** Return the Take action menu item with the given test subject, only if it is enabled. */
+  enabledTakeActionItem(testSubj: string): Locator {
+    return this.takeActionItem(testSubj).and(this.page.locator(':enabled'));
   }
 
   /** Wait for the flyout to be visible and fully loaded. */
