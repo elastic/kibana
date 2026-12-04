@@ -31,6 +31,8 @@ import {
   TYPE_FILTER_LABEL,
 } from '../translations';
 
+const NO_SELECTION: string[] = [];
+
 interface EntityInventoryFilterControlsProps {
   typeDefinitions: InventoryType[];
   isLoading?: boolean;
@@ -191,7 +193,7 @@ export function EntityInventoryFilterControls({
                 types={typeIds}
                 filters={omit(selection.attributes, name)}
                 timeRange={timeRange}
-                selected={selection.attributes[name] ?? []}
+                selected={selection.attributes[name] ?? NO_SELECTION}
                 onChange={(values) => updateAttribute(name, values)}
               />
             </EuiFlexItem>

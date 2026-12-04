@@ -419,4 +419,168 @@ describe('useAttributeValues', () => {
       retry: false,
     });
   });
+
+  describe('with a search', () => {
+    const complete = () =>
+      mockGetFilterValues.mockResolvedValue(response(['linux', 'windows']));
+
+    const cut = () =>
+      mockGetFilterValues.mockImplementation(async (body: { search?: string }) =>
+        body.search ? response(['linux']) : response(['linux', 'windows'], { truncated: true })
+      );
+
+    it('does not ask the server for a search when the list is complete', async () => {
+      complete();
+
+      const { result } = render({ ...params, search: 'lin' });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      await act(async () => {});
+
+      expect(mockGetFilterValues).toHaveBeenCalledTimes(1);
+      expect(lastBody()).not.toHaveProperty('search');
+      expect(result.current.values).toEqual(['linux', 'windows']);
+      expect(result.current.canSearchOnServer).toBe(false);
+    });
+
+    it('still reports the invalid selections when the browser handles the search', async () => {
+      complete();
+
+      const { result } = render({ ...params, search: 'lin', selected: ['linux', 'gone'] });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.invalidSelections).toEqual(['gone']);
+    });
+
+    it('asks the server for the search when the list was cut', async () => {
+      cut();
+
+      const { result } = render({ ...params, search: 'lin' });
+
+      await waitFor(() => expect(result.current.values).toEqual(['linux']));
+      expect(mockGetFilterValues).toHaveBeenCalledTimes(2);
+      expect(lastBody().search).toBe('lin');
+      expect(result.current.canSearchOnServer).toBe(true);
+    });
+
+    it('does not report a selection as invalid while the results of the server are shown', async () => {
+      cut();
+
+      const { result } = render({ ...params, search: 'lin', selected: ['windows'] });
+      await waitFor(() => expect(result.current.values).toEqual(['linux']));
+
+      expect(result.current.invalidSelections).toEqual([]);
+    });
+
+    it('shows the list without the search while the results of the search load', async () => {
+      mockGetFilterValues
+        .mockResolvedValueOnce(response(['linux', 'windows'], { truncated: true }))
+        .mockImplementationOnce(() => new Promise(() => {}));
+
+      const { result } = render({ ...params, search: 'lin' });
+
+      await waitFor(() => expect(mockGetFilterValues).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(result.current.isLoading).toBe(true));
+      expect(result.current.values).toEqual(['linux', 'windows']);
+    });
+
+    it('sends the text trimmed and in lowercase', async () => {
+      cut();
+
+      const { result } = render({ ...params, search: '  Lin ' });
+      await waitFor(() => expect(result.current.values).toEqual(['linux']));
+
+      expect(lastBody().search).toBe('lin');
+    });
+
+    it.each([undefined, '', '   '])('sends no search for %p', async (search) => {
+      cut();
+
+      const { result } = render({ ...params, search });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+      await act(async () => {});
+
+      expect(mockGetFilterValues).toHaveBeenCalledTimes(1);
+      expect(lastBody()).not.toHaveProperty('search');
+    });
+
+    it('loads the values again for a new text, and not for the same text in another case', async () => {
+      cut();
+      const { result, rerender } = render({ ...params, search: 'lin' });
+      await waitFor(() => expect(result.current.values).toEqual(['linux']));
+      expect(mockGetFilterValues).toHaveBeenCalledTimes(2);
+
+      rerender({ ...params, search: ' LIN ' });
+      await act(async () => {});
+      expect(mockGetFilterValues).toHaveBeenCalledTimes(2);
+
+      rerender({ ...params, search: 'win' });
+      await waitFor(() => expect(mockGetFilterValues).toHaveBeenCalledTimes(3));
+    });
+
+    it('uses the cached values when the search goes back to a text it already has', async () => {
+      cut();
+      const { result, rerender } = render();
+      await waitFor(() => expect(result.current.values).toEqual(['linux', 'windows']));
+
+      rerender({ ...params, search: 'lin' });
+      await waitFor(() => expect(result.current.values).toEqual(['linux']));
+
+      rerender({ ...params, search: '' });
+
+      await waitFor(() => expect(result.current.values).toEqual(['linux', 'windows']));
+      expect(mockGetFilterValues).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns the error when the search request fails, and no values', async () => {
+      mockGetFilterValues.mockImplementation(async (body: { search?: string }) => {
+        if (body.search) {
+          throw new Error('search failed');
+        }
+        return response(['linux', 'windows'], { truncated: true });
+      });
+
+      const { result } = render({ ...params, search: 'lin' });
+
+      await waitFor(() => expect(result.current.error).toEqual(new Error('search failed')));
+      expect(result.current.values).toEqual([]);
+    });
+
+    it('gives the size of the complete list, also while the results of a search are shown', async () => {
+      mockGetFilterValues.mockResolvedValue(response(['linux', 'windows']));
+
+      const { result } = render({ ...params, search: 'lin' });
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.totalValues).toBe(2);
+      expect(result.current.isTotalExact).toBe(true);
+    });
+
+    it('gives the size of the list it has, and says it is not exact, when the list is cut', async () => {
+      cut();
+
+      const { result } = render({ ...params, search: 'lin' });
+      await waitFor(() => expect(result.current.values).toEqual(['linux']));
+
+      expect(result.current.totalValues).toBe(2);
+      expect(result.current.isTotalExact).toBe(false);
+    });
+
+    it('says when the list is cut', async () => {
+      cut();
+
+      const { result } = render();
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.isTruncated).toBe(true);
+    });
+
+    it('says when the list is not cut', async () => {
+      complete();
+
+      const { result } = render();
+      await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+      expect(result.current.isTruncated).toBe(false);
+    });
+  });
 });

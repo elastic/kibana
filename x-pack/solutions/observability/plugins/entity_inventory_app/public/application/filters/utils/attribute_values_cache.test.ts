@@ -77,6 +77,47 @@ describe('refetchExpiredAttributeValues', () => {
     expect(queryFn).toHaveBeenCalledTimes(1);
   });
 
+  it('loads again the list and its search when both are shown and old', async () => {
+    const listQueryFn = jest.fn().mockResolvedValue(['linux', 'windows']);
+    const searchQueryFn = jest.fn().mockResolvedValue(['linux']);
+    const list = new QueryObserver(queryClient, {
+      queryKey: [...ATTRIBUTE_VALUES_QUERY_KEY, { attribute: 'os.type', search: '' }],
+      queryFn: listQueryFn,
+    });
+    const search = new QueryObserver(queryClient, {
+      queryKey: [...ATTRIBUTE_VALUES_QUERY_KEY, { attribute: 'os.type', search: 'lin' }],
+      queryFn: searchQueryFn,
+    });
+    unsubscribes.push(list.subscribe(() => {}), search.subscribe(() => {}));
+    await waitFor(() => expect(list.getCurrentResult().isSuccess).toBe(true));
+    await waitFor(() => expect(search.getCurrentResult().isSuccess).toBe(true));
+
+    afterTheBuffer();
+    await refetchExpiredAttributeValues(queryClient);
+
+    expect(listQueryFn).toHaveBeenCalledTimes(2);
+    expect(searchQueryFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not load again a search that is not shown, as its observer is disabled', async () => {
+    const searchQueryFn = jest.fn().mockResolvedValue(['linux']);
+    const search = new QueryObserver(queryClient, {
+      queryKey: [...ATTRIBUTE_VALUES_QUERY_KEY, { attribute: 'os.type', search: 'lin' }],
+      queryFn: searchQueryFn,
+      enabled: false,
+    });
+    unsubscribes.push(search.subscribe(() => {}));
+    await queryClient.prefetchQuery({
+      queryKey: [...ATTRIBUTE_VALUES_QUERY_KEY, { attribute: 'os.type', search: 'lin' }],
+      queryFn: searchQueryFn,
+    });
+
+    afterTheBuffer();
+    await refetchExpiredAttributeValues(queryClient);
+
+    expect(searchQueryFn).toHaveBeenCalledTimes(1);
+  });
+
   it('does not touch queries that are not attribute values', async () => {
     const otherQueryFn = jest.fn().mockResolvedValue('other');
     const other = new QueryObserver(queryClient, {

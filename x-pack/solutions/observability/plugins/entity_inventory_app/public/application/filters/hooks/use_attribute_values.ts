@@ -7,6 +7,7 @@
 
 import { useMemo } from 'react';
 import type { TimeRange } from '@kbn/es-query';
+import type { QueryFunctionContext } from '@kbn/react-query';
 import { useQuery } from '@kbn/react-query';
 import { useKibana } from '../../../hooks/use_kibana';
 import { toAbsoluteTimeRange } from '../../utils/to_absolute_time_range';
@@ -21,6 +22,7 @@ export interface AttributeValuesParams {
   filters: Record<string, string[]>;
   selected: string[];
   timeRange: TimeRange;
+  search?: string;
 }
 
 const NO_VALUES: string[] = [];
@@ -29,18 +31,28 @@ const sorted = (values: string[]) => [...values].sort();
 
 const toError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)));
 
+const CACHE_OPTIONS = {
+  staleTime: ATTRIBUTE_VALUES_STALE_TIME_MS,
+  cacheTime: ATTRIBUTE_VALUES_STALE_TIME_MS,
+  retry: false,
+  keepPreviousData: true,
+};
+
 export const useAttributeValues = ({
   attribute,
   types,
   filters,
   selected,
   timeRange,
+  search = '',
 }: AttributeValuesParams) => {
   const {
     services: { inventoryApi },
   } = useKibana();
 
-  const { data, error, isError, isFetching, isLoading, isPreviousData } = useQuery({
+  const searchText = search.trim().toLowerCase();
+
+  const valuesQuery = (text: string) => ({
     queryKey: [
       ...ATTRIBUTE_VALUES_QUERY_KEY,
       {
@@ -50,26 +62,41 @@ export const useAttributeValues = ({
           Object.entries(filters).map(([name, values]) => [name, sorted(values)])
         ),
         timeRange,
+        search: text,
       },
     ],
-    queryFn: ({ signal }) => {
+    queryFn: ({ signal }: QueryFunctionContext) => {
       const range = toAbsoluteTimeRange(timeRange);
       if (!range) {
         throw new Error(`Invalid time range: ${timeRange.from} to ${timeRange.to}`);
       }
       return inventoryApi.getFilterValues(
-        { attribute, types, filters, selected: [], ...range },
+        {
+          attribute,
+          types,
+          filters,
+          selected: [],
+          ...(text ? { search: text } : {}),
+          ...range,
+        },
         { signal }
       );
     },
-    staleTime: ATTRIBUTE_VALUES_STALE_TIME_MS,
-    cacheTime: ATTRIBUTE_VALUES_STALE_TIME_MS,
-    retry: false,
-    keepPreviousData: true,
+    ...CACHE_OPTIONS,
   });
+
+  const base = useQuery(valuesQuery(''));
+
+  const canSearchOnServer = base.data?.truncated === true;
+  const isSearchingOnServer = canSearchOnServer && searchText !== '';
+  const searched = useQuery({ ...valuesQuery(searchText), enabled: isSearchingOnServer });
+
+  const active = isSearchingOnServer ? searched : base;
+  const data = isSearchingOnServer ? searched.data ?? base.data : base.data;
 
   const invalidSelections = useMemo(() => {
     if (
+      isSearchingOnServer ||
       data === undefined ||
       data.truncated ||
       !data.errors.every(({ kind }) => kind === 'noReadableIndex')
@@ -78,12 +105,16 @@ export const useAttributeValues = ({
     }
     const offered = new Set(data.values);
     return selected.filter((value) => !offered.has(value));
-  }, [data, selected]);
+  }, [data, selected, isSearchingOnServer]);
 
   return {
-    values: isError || data === undefined ? NO_VALUES : data.values,
+    values: active.isError || data === undefined ? NO_VALUES : data.values,
     invalidSelections,
-    isLoading: isFetching && (isLoading || isPreviousData),
-    error: isError ? toError(error) : undefined,
+    isLoading: active.isFetching && (active.isLoading || active.isPreviousData),
+    error: active.isError ? toError(active.error) : undefined,
+    canSearchOnServer,
+    isTruncated: data?.truncated === true,
+    totalValues: base.data?.values.length,
+    isTotalExact: base.data !== undefined && !base.data.truncated,
   };
 };
