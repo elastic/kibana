@@ -6,9 +6,9 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { HOME_PATHS } from '../../common/constants';
-import { API_KEY_PLACEHOLDER } from './constants';
-import type { WizardDocumentationEntry, WizardHomeCard } from './types';
+import { HOME_PATHS } from '../../../common/constants';
+import { API_KEY_PLACEHOLDER } from '../constants';
+import type { WizardDocumentationEntry, WizardHomeCard } from '../types';
 
 export const SAMPLE_APP_HOME_CARD: WizardHomeCard = {
   key: 'sampleApp',
