@@ -22,6 +22,7 @@ export const Disclaimer: React.FC = () => {
     <>
       <EuiSpacer size="m" />
       <EuiCallOut
+        announceOnMount
         color="warning"
         size="s"
         title={i18n.translate('xpack.synthetics.monitorConfig.locations.billingWarningTitle', {
@@ -34,6 +35,7 @@ export const Disclaimer: React.FC = () => {
               'Lightweight monitors have region-based charges. Adding a monitor in an additional region can increase your bill. Browser monitors are charged per test run.',
           })}{' '}
           <EuiLink
+            data-test-subj="syntheticsDisclaimerViewSyntheticsBillingDetailsLink"
             href="https://www.elastic.co/docs/deploy-manage/cloud-organization/billing/elastic-observability-billing-dimensions#synthetics"
             target="_blank"
           >

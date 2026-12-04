@@ -31,9 +31,7 @@ describe('<Disclaimer />', () => {
   it('shows the billing warning and data transfer disclaimer for a service-managed location', () => {
     const { getByText } = render(<Disclaimer />);
 
-    expect(
-      getByText(/Elastic-managed locations may incur additional charges/)
-    ).toBeInTheDocument();
+    expect(getByText(/Elastic-managed locations may incur additional charges/)).toBeInTheDocument();
     expect(getByText(/You consent/)).toBeInTheDocument();
   });
 
