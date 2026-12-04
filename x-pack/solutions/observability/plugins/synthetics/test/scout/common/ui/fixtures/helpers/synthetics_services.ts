@@ -71,7 +71,12 @@ export interface SyntheticsServicesFixture {
   deleteSyntheticsPackagePolicies: () => Promise<void>;
   deleteSyntheticsPackagePolicyByName: (name: string) => Promise<void>;
   deleteSettingsAndConnectors: () => Promise<void>;
-  createFleetAgentPolicy: (name: string) => Promise<void>;
+  createFleetAgentPolicy: (name: string) => Promise<string>;
+  createPrivateLocation: (params: {
+    label: string;
+    agentPolicyId: string;
+    tags?: string[];
+  }) => Promise<void>;
   enable: () => Promise<void>;
   ensurePrivateLocationExists: () => Promise<PrivateLocation>;
   getDefaultLocation: () => Promise<PrivateLocation>;
@@ -533,7 +538,7 @@ function createSyntheticsServices(
     });
   };
 
-  const createFleetAgentPolicy = async (name: string): Promise<void> => {
+  const createFleetAgentPolicy = async (name: string): Promise<string> => {
     // Recreate Fleet settings if a peer Scout config wiped them, so the agent-policy SO type stays
     // space-aware before lookup and creation (issues #289546, #306113).
     await kbnClient.request({
@@ -547,16 +552,34 @@ function createSyntheticsServices(
       query: { kuery: `ingest-agent-policies.name:"${name}"`, perPage: 1 },
       headers: PUBLIC_API_HEADERS,
     });
-    const exists = ((data as any)?.items ?? []).length > 0;
-    if (exists) {
-      return;
+    const [existing] = (data as { items?: Array<{ id: string }> })?.items ?? [];
+    if (existing) {
+      return existing.id;
     }
     // Skip system + elastic_agent install — these tests only need an empty agent policy.
-    await kbnClient.request({
+    const response = await kbnClient.request({
       path: '/api/fleet/agent_policies',
       method: 'POST',
       query: { sys_monitoring: false },
       body: { name, namespace: 'default', monitoring_enabled: [] },
+      headers: PUBLIC_API_HEADERS,
+    });
+    return (response.data as { item: { id: string } }).item.id;
+  };
+
+  const createPrivateLocation = async ({
+    label,
+    agentPolicyId,
+    tags,
+  }: {
+    label: string;
+    agentPolicyId: string;
+    tags?: string[];
+  }): Promise<void> => {
+    await kbnClient.request({
+      path: SYNTHETICS_API_URLS.PRIVATE_LOCATIONS,
+      method: 'POST',
+      body: { label, agentPolicyId, tags, geo: { lat: 0, lon: 0 } },
       headers: PUBLIC_API_HEADERS,
     });
   };
@@ -666,6 +689,7 @@ function createSyntheticsServices(
     deleteSyntheticsPackagePolicies,
     deleteSyntheticsPackagePolicyByName,
     createFleetAgentPolicy,
+    createPrivateLocation,
     deleteSettingsAndConnectors,
     enable,
     ensurePrivateLocationExists,

@@ -1,12 +1,82 @@
 {
-  "sha1": "0f8654977d06391dda7e0451553223c1f113770d",
+  "sha1": "78e73ac6d4f0e5f94acbd444d259f9f6e34b9128",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
     {
-      "id": "14e974fce970238-76560b416d87b10",
-      "title": "PrivateLocationsSettings manages private locations lifecycle",
+      "id": "d9939782a29e05b-2be9197271d9ed3",
+      "title": "PrivateLocationsSettings - assigned monitor edits the location label and propagates it to the Fleet integration policy",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/ui/tests/private_locations_assigned_monitor.spec.ts",
+        "line": 40,
+        "column": 11
+      }
+    },
+    {
+      "id": "d9939782a29e05b-b613ec4dc3d28ad",
+      "title": "PrivateLocationsSettings - assigned monitor Fleet integration policy is managed by Synthetics and links to its edit page",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/ui/tests/private_locations_assigned_monitor.spec.ts",
+        "line": 53,
+        "column": 11
+      }
+    },
+    {
+      "id": "d9939782a29e05b-c8ec0f820fa044b",
+      "title": "PrivateLocationsSettings - assigned monitor location cannot be deleted while a monitor is assigned",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/ui/tests/private_locations_assigned_monitor.spec.ts",
+        "line": 67,
+        "column": 14
+      }
+    },
+    {
+      "id": "c08dccffb2f5e0c-bbbc7293392a3d0",
+      "title": "PrivateLocationsSettings - delete deletes a location without assigned monitors",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/ui/tests/private_locations_delete.spec.ts",
+        "line": 21,
+        "column": 93
+      }
+    },
+    {
+      "id": "b02585db746e941-154395142436fdd",
+      "title": "PrivateLocationsSettings - viewer viewer cannot create locations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/ui/tests/private_locations_viewer.spec.ts",
+        "line": 12,
+        "column": 14
+      }
+    },
+    {
+      "id": "14e974fce970238-b3f0da33f3a1c80",
+      "title": "PrivateLocationsSettings creates a private location",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",
@@ -14,8 +84,8 @@
       ],
       "location": {
         "file": "x-pack/solutions/observability/plugins/synthetics/test/scout/private_locations/ui/tests/private_locations.spec.ts",
-        "line": 23,
-        "column": 8
+        "line": 21,
+        "column": 5
       }
     }
   ]
