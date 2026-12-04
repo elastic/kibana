@@ -719,6 +719,82 @@ describe('When rendering the StorageProvidersLayout', () => {
       expect(mockedContext.coreStart.notifications.toasts.addDanger).not.toHaveBeenCalled();
     });
 
+    it('should load the latest policy after a version conflict, so saving again works', async () => {
+      const existing = createProvider('azure-1');
+      await render([existing]);
+      // The policy is saved elsewhere meanwhile: the server has a newer version
+      const addedElsewhere = createProvider('azure-2');
+      serverPolicies.set(
+        policy.id,
+        createPolicy(policy.id, [existing, addedElsewhere], 'WzIsMV0=')
+      );
+      apiMocks.responseProvider.updateEndpointPolicy.mockImplementationOnce(() => {
+        throw createConflictError();
+      });
+
+      const added = createProvider('azure-3');
+      await fillAddFlyout(added);
+      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+
+      expect(await renderResult.findByTestId('storageProviderFlyout-saveError')).toHaveTextContent(
+        POLICY_CONFLICT_MESSAGE
+      );
+      // The latest policy is now in the store, under the open flyout
+      expect(renderResult.getByTestId('storageProvidersTableRow-azure-2')).toBeInTheDocument();
+      expect(mockedContext.coreStart.notifications.toasts.addDanger).not.toHaveBeenCalled();
+
+      await userEvent.click(renderResult.getByTestId('storageProviderFlyout-saveButton'));
+      await waitFor(() => {
+        expect(apiMocks.responseProvider.updateEndpointPolicy).toHaveBeenCalledTimes(2);
+      });
+
+      const [[conflicting], [retry]] = apiMocks.responseProvider.updateEndpointPolicy.mock.calls;
+      expect(JSON.parse(conflicting.body as string).version).toBe('WzEsMV0=');
+      const retryBody = JSON.parse(retry.body as string);
+      expect(retryBody.version).toBe('WzIsMV0=');
+      expect(
+        retryBody.inputs[0].config.policy.value.windows.response_actions.export_providers
+      ).toEqual([existing, addedElsewhere, added]);
+      await waitFor(() => {
+        expect(renderResult.queryByTestId('storageProviderFlyout')).not.toBeInTheDocument();
+      });
+    });
+
+    it('should load the latest policy after a version conflict on delete, so deleting again works', async () => {
+      const [first, second, addedElsewhere] = ['azure-1', 'azure-2', 'azure-3'].map((id) =>
+        createProvider(id)
+      );
+      await render([first, second]);
+      serverPolicies.set(
+        policy.id,
+        createPolicy(policy.id, [first, second, addedElsewhere], 'WzIsMV0=')
+      );
+      apiMocks.responseProvider.updateEndpointPolicy.mockImplementationOnce(() => {
+        throw createConflictError();
+      });
+
+      await clickRowAction('azure-1', 'storageProvidersDeleteAction');
+      await userEvent.click(renderResult.getByTestId('confirmModalConfirmButton'));
+
+      expect(await renderResult.findByTestId('deleteStorageProviderModal-error')).toHaveTextContent(
+        POLICY_CONFLICT_MESSAGE
+      );
+      expect(renderResult.getByTestId('storageProvidersTableRow-azure-3')).toBeInTheDocument();
+
+      await userEvent.click(renderResult.getByTestId('confirmModalConfirmButton'));
+      await waitFor(() => {
+        expect(apiMocks.responseProvider.updateEndpointPolicy).toHaveBeenCalledTimes(2);
+      });
+
+      const retryBody = JSON.parse(
+        apiMocks.responseProvider.updateEndpointPolicy.mock.calls[1][0].body as string
+      );
+      expect(retryBody.version).toBe('WzIsMV0=');
+      expect(
+        retryBody.inputs[0].config.policy.value.windows.response_actions.export_providers
+      ).toEqual([second, addedElsewhere]);
+    });
+
     it.each([
       [
         'a save',
