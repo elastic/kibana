@@ -151,6 +151,7 @@ const fillerCard = (firstId: number, index: number): SnapshotNode => ({
   ],
 });
 const FILLER_CARD_NODES = 5;
+const FILLER_CONTAINER_STYLE = 'padding: 16px 24px; box-sizing: border-box; width: 100%;';
 
 const snapshotCache = new Map<string, PageSnapshot>();
 
@@ -195,15 +196,27 @@ const getPageSnapshot = (page: ReplayPageName, targetBytes: number): PageSnapsho
   const cardBytes = JSON.stringify(fillerCard(maxId + 1, 0)).length + 40;
   const cardCount = Math.max(0, Math.ceil((targetBytes - snapshotJson.length) / cardBytes));
   const [body] = bodies;
-  if (body?.childNodes) {
-    for (let i = 0; i < cardCount; i++) {
-      body.childNodes.push(fillerCard(maxId + 1 + i * FILLER_CARD_NODES, i));
-    }
+  let paddedMaxId = maxId;
+  const padded = Boolean(body?.childNodes && cardCount > 0);
+  if (padded && body?.childNodes) {
+    // Non-shopList snapshots zero body margins with no `.card` rule, so wrap filler cards in a
+    // padded container to keep text off the viewport edges.
+    const containerId = maxId + 1;
+    body.childNodes.push({
+      type: 2,
+      id: containerId,
+      tagName: 'section',
+      attributes: { style: FILLER_CONTAINER_STYLE },
+      childNodes: Array.from({ length: cardCount }, (_, i) =>
+        fillerCard(containerId + 1 + i * FILLER_CARD_NODES, i)
+      ),
+    });
+    paddedMaxId = containerId + cardCount * FILLER_CARD_NODES;
   }
 
   const snapshot: PageSnapshot = {
-    dataJson: cardCount > 0 ? JSON.stringify(data) : snapshotJson,
-    maxId: maxId + cardCount * FILLER_CARD_NODES,
+    dataJson: padded ? JSON.stringify(data) : snapshotJson,
+    maxId: paddedMaxId,
     targetIds,
     containerIds,
     inputIds,
