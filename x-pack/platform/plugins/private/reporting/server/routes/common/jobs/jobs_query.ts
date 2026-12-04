@@ -80,6 +80,7 @@ export function jobsQueryFactory(
       user,
       request: req,
       esClient: await reportingCore.getEsClient(),
+      resolveApiKeyOwner: false,
     });
     return buildReportOwnedByQuery(user, identity);
   }

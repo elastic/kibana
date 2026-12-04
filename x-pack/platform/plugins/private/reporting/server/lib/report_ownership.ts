@@ -37,7 +37,8 @@ export const getReportOwnership = ({
   const createdById = [...new Set(ids.map(toReportOwnerId))];
   return {
     ...(createdById.length > 0 ? { created_by_id: createdById } : {}),
-    ...(apiKeyId ? { created_by_api_key_id: toReportOwnerId(apiKeyId) } : {}),
+    // API key IDs are short, fixed-length identifiers, so they are stored as is.
+    ...(apiKeyId ? { created_by_api_key_id: apiKeyId } : {}),
   };
 };
 
@@ -67,7 +68,7 @@ export const buildReportOwnedByQuery = (
   const { ids, apiKeyId, username } = identity;
   const should: estypes.QueryDslQueryContainer[] =
     apiKeyId !== undefined
-      ? termsOnEitherMapping(CREATED_BY_API_KEY_ID_FIELD, [toReportOwnerId(apiKeyId)])
+      ? termsOnEitherMapping(CREATED_BY_API_KEY_ID_FIELD, [apiKeyId])
       : ids.length > 0
         ? termsOnEitherMapping(CREATED_BY_ID_FIELD, ids.map(toReportOwnerId))
         : [];

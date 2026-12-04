@@ -46,10 +46,11 @@ const ownedBySomebody = {
 describe('jobsQuery', () => {
   let client: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
   let jobsQuery: ReturnType<typeof jobsQueryFactory>;
+  let core: Awaited<ReturnType<typeof createMockReportingCore>>;
 
   beforeEach(async () => {
     const schema = createMockConfigSchema();
-    const core = await createMockReportingCore(schema);
+    core = await createMockReportingCore(schema);
 
     client = (await core.getEsClient()).asInternalUser as typeof client;
     jobsQuery = jobsQueryFactory(core, { isInternal: false });
@@ -212,6 +213,39 @@ describe('jobsQuery', () => {
           ),
         })
       );
+    });
+
+    it('should match an API key on its own ID without looking up its owner', async () => {
+      const apiKeyUser = {
+        username: 'somebody',
+        authentication_type: 'api_key',
+        api_key: { id: 'key1', managed_by: 'elasticsearch' },
+      } as ReportingUser;
+
+      await jobsQuery.get(fakeRawRequest, apiKeyUser, 'id1');
+
+      expect(client.search).toHaveBeenCalledWith(
+        expect.objectContaining({
+          query: set(
+            {},
+            'constant_score.filter.bool.must',
+            expect.arrayContaining([
+              {
+                bool: {
+                  should: [
+                    { terms: { created_by_api_key_id: ['key1'] } },
+                    { terms: { 'created_by_api_key_id.keyword': ['key1'] } },
+                    ownedBySomebody.bool.should[0],
+                  ],
+                  minimum_should_match: 1,
+                },
+              },
+            ])
+          ),
+        })
+      );
+      const { asScoped } = await core.getEsClient();
+      expect(asScoped(fakeRawRequest).asCurrentUser.security.getApiKey).not.toHaveBeenCalled();
     });
 
     it('should return the report', async () => {
