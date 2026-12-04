@@ -19,8 +19,8 @@ import { INVALID_JSON_ERROR_MESSAGE } from '../../common/file_errors';
 import { routeErrorMessage } from '../../common/tool_results';
 import { withMigrationId } from './read_missing_resources';
 
-// Server-side copy of the UI's CREATE_MIGRATION_BODY_BATCH_SIZE (rule_migrations_service.ts:41),
-// which is public-only; keep in sync.
+// Same batch size as the UI's CREATE_MIGRATION_BODY_BATCH_SIZE, which lives in public code; keep
+// the two in sync.
 const RESOURCES_BATCH_SIZE = 50;
 
 export interface ResourceFileInput {
@@ -81,14 +81,17 @@ export const addRuleMigrationResources = async ({
   // 1. Convert (pre-route failures are per file, like the UI's per-file parse errors).
   for (const [index, { kind, fileName, content }] of files.entries()) {
     if (kind !== 'mitre_mappings') {
-      const fallbackName = fileName.replace(/\.[^/.]+$/, '').trim(); // lookups_file_upload/index.tsx:92
+      // Like the UI upload, fall back to the file name without its extension.
+      const fallbackName = fileName.replace(/\.[^/.]+$/, '').trim();
       try {
         const resource =
           kind === 'watchlist'
             ? convertSentinelWatchlistToResource({ fileContent: content, fallbackName })
             : convertQradarReferenceSetToLookup({ fileContent: content, fallbackName });
         if (seenNames.has(resource.name)) {
-          // The route would keep only the first (lookups.ts:24); say so instead of reporting "added".
+          // A migration stores one resource per type and name (lookups keep the first upload,
+          // watchlists the last), so a second file with this name would be lost. Report it as
+          // failed instead of "added".
           results[index] = {
             status: 'failed',
             kind,

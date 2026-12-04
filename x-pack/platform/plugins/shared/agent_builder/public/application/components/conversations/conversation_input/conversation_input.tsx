@@ -17,7 +17,6 @@ import {
 import { css } from '@emotion/react';
 import { CHAT_MESSAGE_MAX_LENGTH, STEER_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
 import { AttachmentType } from '@kbn/agent-builder-common/attachments';
-import type { ConversationAttachment } from '@kbn/agent-builder-common/attachments';
 import { i18n } from '@kbn/i18n';
 import type { PropsWithChildren } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -427,22 +426,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     return undefined;
   }, [addErrorToast]);
 
-  const {
-    uploadingFileNames,
-    handleTextFile,
-    handleRemoveAttachment: handleRemoveTextFileAttachment,
-  } = useTextFileUpload({ addErrorToast });
-
-  const handleRemoveAnyAttachment = useCallback(
-    (attachment: ConversationAttachment) => {
-      if (!('items' in attachment) && attachment.type === AttachmentType.textFile) {
-        handleRemoveTextFileAttachment(attachment);
-        return;
-      }
-      handleRemoveAttachment?.(attachment);
-    },
-    [handleRemoveTextFileAttachment, handleRemoveAttachment]
-  );
+  const { uploadingFileNames, handleTextFile } = useTextFileUpload({ addErrorToast });
 
   const validateAgentId = useValidateAgentId();
   const isAgentIdValid = validateAgentId(agentId);
@@ -467,10 +451,10 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     isCreatingConversation ||
     isSendingUserMessage;
 
-  // Paste dispatch: images keep the inline-chip flow; everything else goes to the file flow,
-  // which toasts and stages nothing for unsupported types. A steer carries text only, so no
-  // file of any kind is staged while the agent runs.
-  const handlePasteFileDispatch = useCallback(
+  // Routes a pasted or dropped file: images keep the inline-chip flow; everything else goes to
+  // the file flow, which toasts and stages nothing for unsupported types. A steer carries text
+  // only, so no file of any kind is staged while the agent runs.
+  const routeComposerFile = useCallback(
     (file: File): string | undefined => {
       if (file.type.startsWith('image/')) {
         return willSteer ? refuseImagePaste() : handlePasteFile?.(file);
@@ -489,36 +473,14 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       for (const file of files) {
         if (fileQuestionDropTarget) {
           fileQuestionDropTarget(file);
-          continue;
+        } else if (!isInputDisabled) {
+          // Same routing as paste; only an image returns a label, and a drop has to place its chip.
+          const label = routeComposerFile(file);
+          if (label) messageEditorController.insertImagePlaceholder(label);
         }
-        if (isInputDisabled) continue;
-        if (file.type.startsWith('image/')) {
-          if (willSteer) {
-            refuseImagePaste();
-            continue;
-          }
-          const label = handlePasteFile?.(file);
-          if (label) {
-            messageEditorController.insertImagePlaceholder(label);
-          }
-          continue;
-        }
-        if (willSteer) {
-          refuseFilePaste();
-          continue;
-        }
-        handleTextFile(file);
       }
     },
-    [
-      isInputDisabled,
-      willSteer,
-      refuseImagePaste,
-      refuseFilePaste,
-      handlePasteFile,
-      handleTextFile,
-      messageEditorController,
-    ]
+    [isInputDisabled, routeComposerFile, messageEditorController]
   );
 
   const { isDragging, dropHandlers } = useFileDrop({ onFilesDropped: handleDroppedFiles });
@@ -777,7 +739,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
             uploadingNames={uploadingNames}
             uploadingFileNames={uploadingFileNames}
             removable
-            onRemoveAttachment={handleRemoveAnyAttachment}
+            onRemoveAttachment={handleRemoveAttachment}
             hoveredImageName={hoveredImageName}
           />
         </EuiFlexItem>
@@ -801,7 +763,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
           placeholder={placeholder}
           ariaLabel={messageEditorAriaLabel}
           data-test-subj="agentBuilderConversationInputEditor"
-          onPasteFile={upsertAttachments ? handlePasteFileDispatch : undefined}
+          onPasteFile={upsertAttachments ? routeComposerFile : undefined}
           onAfterInput={handleAfterInput}
           onHoveredPlaceholderChange={setHoveredImageName}
           uploadingNames={uploadingNames}

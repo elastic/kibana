@@ -106,7 +106,7 @@ See the ${RULE_MIGRATION_SKILLS.CREATE.id} skill for the full workflow.`,
           `Failed to get rule migration stats for "${migrationId}"`
         );
       }
-      // 204 No Content → the migration has no rule items (rules/api/stats.ts:47-49).
+      // The stats route answers 204 No Content when the migration has no rules.
       if (!statsResponse.body) {
         return createToolError('This migration has no rules.');
       }
@@ -119,7 +119,8 @@ See the ${RULE_MIGRATION_SKILLS.CREATE.id} skill for the full workflow.`,
       const mismatchedFile = files.find((file) => RESOURCE_KIND_VENDOR[file.kind] !== vendor);
       if (mismatchedFile) {
         return createToolError(
-          `\`${mismatchedFile.kind}\` files belong to ${VENDOR_LABEL[RESOURCE_KIND_VENDOR[mismatchedFile.kind]]
+          `\`${mismatchedFile.kind}\` files belong to ${
+            VENDOR_LABEL[RESOURCE_KIND_VENDOR[mismatchedFile.kind]]
           } migrations; this migration is ${VENDOR_LABEL[vendor]}.`
         );
       }

@@ -19,7 +19,6 @@ jest.mock('../../../hooks/use_agent_builder_service', () => ({
 }));
 
 const mockUpsertAttachments = jest.fn();
-const mockRemoveAttachment = jest.fn();
 let mockStagedAttachments: ConversationAttachment[] = [];
 let mockConversationId = 'conv-1';
 jest.mock('../../../context/conversation/conversation_context', () => ({
@@ -27,7 +26,6 @@ jest.mock('../../../context/conversation/conversation_context', () => ({
     attachments: mockStagedAttachments,
     conversationId: mockConversationId,
     upsertAttachments: mockUpsertAttachments,
-    removeAttachment: mockRemoveAttachment,
   }),
 }));
 
@@ -97,17 +95,6 @@ describe('useTextFileUpload', () => {
 
     await act(async () => uploadGate.resolve());
     expect(result.current.uploadingFileNames).toEqual(new Set());
-  });
-
-  it('should unstage the file when its pill is removed', async () => {
-    const { result } = setup();
-
-    act(() => result.current.handleTextFile(jsonFile()));
-    await waitFor(() => expect(mockStagedAttachments).toHaveLength(1));
-
-    act(() => result.current.handleRemoveAttachment(mockStagedAttachments[0]));
-
-    expect(mockRemoveAttachment).toHaveBeenCalledWith(0);
   });
 
   it('should abort in-flight uploads when the conversation changes', async () => {

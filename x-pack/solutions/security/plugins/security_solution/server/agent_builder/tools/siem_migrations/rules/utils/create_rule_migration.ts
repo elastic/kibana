@@ -76,7 +76,7 @@ export const createRuleMigration = async ({
   name: string;
   rules: RuleMigrationRules;
 }): Promise<CreateRuleMigrationResult> => {
-  // The client's empty checks (rule_migrations_service.ts:150-152,165-167)
+  // Refuse an empty export before creating anything, as the UI does.
   const isEmpty = rules.vendor === 'qradar' ? !rules.body.xml : !rules.body.resources.length;
   if (isEmpty) {
     throw new Error(EMPTY_RULES_ERROR_MESSAGE);

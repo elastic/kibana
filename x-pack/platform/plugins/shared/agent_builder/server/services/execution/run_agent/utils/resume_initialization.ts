@@ -230,9 +230,9 @@ const validateAnswer = ({
     );
   }
 
-  // A `file` question is answered with the uploaded attachment's id in `custom`. Surfaces without
-  // a picker may still send free text (D7), so only a `custom` that names a known attachment is
-  // checked — every other `custom` passes through as text.
+  // A `file` question is answered with the uploaded attachment's id in `custom`. Clients without
+  // a file picker (e.g. API callers) may answer with free text instead, so `custom` is checked only
+  // when it names an attachment in this conversation; any other value passes through as text.
   if (question.response_type === 'file') {
     if (hasChoice) {
       throw new Error(
