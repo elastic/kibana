@@ -550,4 +550,11 @@ export const ConnectorIconsMap: Map<
     '.onelogin',
     lazy(() => import(/* webpackChunkName: "connectorIconOnelogin" */ './specs/onelogin/icon')),
   ],
+  [
+    '.palo_alto_ngfw',
+    lazy(
+      () =>
+        import(/* webpackChunkName: "connectorIconPaloAltoNgfw" */ './specs/palo_alto_ngfw/icon')
+    ),
+  ],
 ]);
