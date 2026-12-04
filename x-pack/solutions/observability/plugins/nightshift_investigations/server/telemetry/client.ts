@@ -44,6 +44,7 @@ import {
   NIGHTSHIFT_DECISION_TREE_CAUSAL_CHECK_EVENT,
   type DecisionTreeCausalCheckEvent,
 } from './decision_tree_causal_check_event';
+import { NIGHTSHIFT_ALERT_OUTCOME_EVENT, type AlertOutcomeEvent } from './alert_outcome_events';
 
 export class NightshiftTelemetryClient {
   constructor(
@@ -89,6 +90,10 @@ export class NightshiftTelemetryClient {
 
   reportDecisionTreeCausalCheck(event: DecisionTreeCausalCheckEvent): void {
     this.report(NIGHTSHIFT_DECISION_TREE_CAUSAL_CHECK_EVENT, event);
+  }
+
+  reportAlertOutcome(event: AlertOutcomeEvent): void {
+    this.report(NIGHTSHIFT_ALERT_OUTCOME_EVENT, event);
   }
 
   private report(eventType: string, event: object): void {
