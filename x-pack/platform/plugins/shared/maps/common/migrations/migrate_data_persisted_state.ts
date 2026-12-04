@@ -6,7 +6,7 @@
  */
 
 import type { Filter } from '@kbn/es-query';
-import type { MigrateFunction } from '@kbn/kibana-utils-plugin/common';
+import type { MigrateFunction } from '@kbn/kibana-utils-common';
 import type { StoredMapAttributes } from '../../server';
 
 export function migrateDataPersistedState(

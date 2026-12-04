@@ -12,6 +12,7 @@ import {
   ACTIONS_INDEX,
   ACTION_RESPONSES_DATA_STREAM_INDEX,
   API_VERSIONS,
+  MAX_FILTER_PARAM_LENGTH,
 } from '../../../common/constants';
 import type { OsqueryAppContext } from '../../lib/osquery_app_context_services';
 import { hasConnectedRemoteClusters, prefixIndexPatternsWithCcs } from '../../utils/ccs_utils';
@@ -85,19 +86,62 @@ describe('getUnifiedHistoryRoute', () => {
     return routeVersion.config;
   };
 
-  describe('sourceFilters validation', () => {
-    const validateSourceFilters = (sourceFilters: string) => {
-      const { validate } = setupRoute();
-      if (
-        !validate ||
-        typeof validate === 'function' ||
-        !(validate.request?.query instanceof ObjectType)
-      ) {
-        throw new Error('Expected a query validation schema');
-      }
+  const getQueryValidator = () => {
+    const { validate } = setupRoute();
+    if (
+      !validate ||
+      typeof validate === 'function' ||
+      !(validate.request?.query instanceof ObjectType)
+    ) {
+      throw new Error('Expected a query validation schema');
+    }
 
-      return validate.request.query.validate({ sourceFilters });
-    };
+    return validate.request.query;
+  };
+
+  describe('request validation', () => {
+    const LENGTH_LIMITS = [
+      { field: 'nextPage', limit: 4096 },
+      { field: 'kuery', limit: MAX_FILTER_PARAM_LENGTH },
+      { field: 'userIds', limit: MAX_FILTER_PARAM_LENGTH },
+      { field: 'tags', limit: MAX_FILTER_PARAM_LENGTH },
+      { field: 'startDate', limit: 64 },
+      { field: 'endDate', limit: 64 },
+    ] as const;
+
+    it.each(LENGTH_LIMITS)('accepts $field at the maximum length of $limit', ({ field, limit }) => {
+      expect(() => getQueryValidator().validate({ [field]: 'a'.repeat(limit) })).not.toThrow();
+    });
+
+    it.each(LENGTH_LIMITS)(
+      'rejects $field longer than the maximum length of $limit',
+      ({ field, limit }) => {
+        expect(() => getQueryValidator().validate({ [field]: 'a'.repeat(limit + 1) })).toThrow(
+          new RegExp(`maximum length of \\[${limit}\\]`)
+        );
+      }
+    );
+
+    it('accepts sourceFilters at the maximum length of 64 (valid tokens only)', () => {
+      const sourceFilters = `${'live,'.repeat(12)}live`;
+      expect(sourceFilters).toHaveLength(64);
+
+      expect(() => getQueryValidator().validate({ sourceFilters })).not.toThrow();
+    });
+
+    it('rejects sourceFilters longer than the maximum length of 64 (valid tokens only)', () => {
+      const sourceFilters = 'live,'.repeat(13);
+      expect(sourceFilters).toHaveLength(65);
+
+      expect(() => getQueryValidator().validate({ sourceFilters })).toThrow(
+        /maximum length of \[64\]/
+      );
+    });
+  });
+
+  describe('sourceFilters validation', () => {
+    const validateSourceFilters = (sourceFilters: string) =>
+      getQueryValidator().validate({ sourceFilters });
 
     it.each(['workflow', 'live,rule,scheduled,workflow'])(
       'accepts sourceFilters=%s',

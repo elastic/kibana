@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { KiJsonValue } from '@kbn/context-engine-common';
 import type { KiStatus } from '../ki_lifecycle_status';
 import type { KiTypeCount } from './ai_indices';
 import type { KiReferenceRelation } from '../step_types/ki';
@@ -59,8 +60,12 @@ export interface KiHistogramResponse {
   buckets: KiHistogramBucket[];
 }
 
-export type KiJsonPrimitive = string | number | boolean | null;
-export type KiJsonValue = KiJsonPrimitive | KiJsonValue[] | { [key: string]: KiJsonValue };
+export interface ListKiTypeCountsResponse {
+  /** Matching types, `count` descending, then `type` ascending. */
+  types: KiTypeCount[];
+  /** More types exist than `MAX_KI_TYPE_COUNTS`. */
+  truncated: boolean;
+}
 
 export interface KiDocumentProvenanceWriter {
   uri?: string;
