@@ -1326,7 +1326,7 @@ describe('client', () => {
                 customFields: [],
                 templates: [],
                 closure_type: 'close-by-user',
-                owner: 'cases',
+                owner: 'securitySolution',
                 extractObservables: true,
                 observableTypes: [{ key: 'employee-id', label: 'Employee ID' }],
                 observableTypeSettings: storedSettings,
@@ -1374,7 +1374,7 @@ describe('client', () => {
             await expect(result).rejects.not.toThrow('does not exist');
             expect(clientArgs.authorization.ensureAuthorized).toHaveBeenCalledWith({
               operation: Operations.updateConfiguration,
-              entities: [{ owner: 'cases', id: 'test-id' }],
+              entities: [{ owner: 'securitySolution', id: 'test-id' }],
             });
             expect(clientArgs.services.caseConfigureService.patch).not.toHaveBeenCalled();
           });
@@ -1984,6 +1984,63 @@ describe('client', () => {
         mockStoredConfiguration({ owner: 'cases', extractObservables: true });
 
         await update('test-id', { version: 'test-version' }, clientArgs, casesClientInternal);
+
+        expect(clientArgs.services.caseConfigureService.patch).toHaveBeenCalled();
+      });
+
+      it.each(blockedOwners)(
+        'rejects a non-empty observableTypeSettings with a 400 for the %s owner',
+        async (owner) => {
+          mockStoredConfiguration({ owner, extractObservables: false });
+
+          const error = await getRejection(
+            update(
+              'test-id',
+              {
+                version: 'test-version',
+                observableTypeSettings: [{ key: OBSERVABLE_TYPE_IPV4.key }],
+              },
+              clientArgs,
+              casesClientInternal
+            )
+          );
+
+          expect(error.message).toContain(
+            `Setting observableTypeSettings is not allowed for the "${owner}" owner`
+          );
+          expect(error.boomify().output.statusCode).toBe(400);
+          expect(clientArgs.services.caseConfigureService.patch).not.toHaveBeenCalled();
+        }
+      );
+
+      it.each(blockedOwners)(
+        'accepts an empty observableTypeSettings for the %s owner',
+        async (owner) => {
+          mockStoredConfiguration({ owner, extractObservables: false });
+
+          await update(
+            'test-id',
+            { version: 'test-version', observableTypeSettings: [] },
+            clientArgs,
+            casesClientInternal
+          );
+
+          expect(clientArgs.services.caseConfigureService.patch).toHaveBeenCalled();
+        }
+      );
+
+      it('accepts a non-empty observableTypeSettings for the securitySolution owner', async () => {
+        mockStoredConfiguration({ owner: 'securitySolution', extractObservables: false });
+
+        await update(
+          'test-id',
+          {
+            version: 'test-version',
+            observableTypeSettings: [{ key: OBSERVABLE_TYPE_IPV4.key }],
+          },
+          clientArgs,
+          casesClientInternal
+        );
 
         expect(clientArgs.services.caseConfigureService.patch).toHaveBeenCalled();
       });
@@ -2770,6 +2827,43 @@ describe('client', () => {
           );
 
           expect(error.boomify().output.statusCode).toBe(400);
+        }
+      );
+
+      it.each(blockedOwners)(
+        'rejects a non-empty observableTypeSettings with a 400 for the %s owner',
+        async (owner) => {
+          const error = await getRejection(
+            create(
+              {
+                ...baseRequest,
+                owner,
+                observableTypeSettings: [{ key: OBSERVABLE_TYPE_IPV4.key }],
+              },
+              clientArgs,
+              casesClientInternal
+            )
+          );
+
+          expect(error.message).toContain(
+            `Setting observableTypeSettings is not allowed for the "${owner}" owner`
+          );
+          expect(error.boomify().output.statusCode).toBe(400);
+          expect(clientArgs.services.caseConfigureService.delete).not.toHaveBeenCalled();
+          expect(clientArgs.services.caseConfigureService.post).not.toHaveBeenCalled();
+        }
+      );
+
+      it.each(blockedOwners)(
+        'accepts an empty observableTypeSettings for the %s owner',
+        async (owner) => {
+          await create(
+            { ...baseRequest, owner, observableTypeSettings: [] },
+            clientArgs,
+            casesClientInternal
+          );
+
+          expect(clientArgs.services.caseConfigureService.post).toHaveBeenCalledTimes(1);
         }
       );
 

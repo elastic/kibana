@@ -4340,7 +4340,7 @@ components:
     observable_type_settings_request:
       type: array
       description: |
-        The auto-extract settings for preset and custom observable types, one entry per type key. If you send this array, it replaces all existing settings, and any type you leave out reverts to its default settings.
+        The auto-extract settings for preset and custom observable types, one entry per type key. If you send this array, it replaces all existing settings, and any type you leave out reverts to its default settings. Only owners that support automatic observable extraction can set it.
       minItems: 0
       maxItems: 19
       items:
@@ -6518,7 +6518,7 @@ components:
           - key: observable-type-agent-id
             paths:
               - path: agent.id
-                enabled: false
+                enabled: true
                 excludedValues:
                   - static-integration-id
           - key: employee-id

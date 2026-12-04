@@ -10,7 +10,7 @@ value:
     - key: observable-type-agent-id
       paths:
         - path: agent.id
-          enabled: false
+          enabled: true
           excludedValues:
             - static-integration-id
     - key: employee-id
