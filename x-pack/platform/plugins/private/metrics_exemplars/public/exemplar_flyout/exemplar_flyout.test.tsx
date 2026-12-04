@@ -23,10 +23,10 @@ import {
   TABLE_TAB_ID,
   TIMESTAMP_COLUMN,
   TRACE_OVERVIEW_TAB_ID,
-} from './constants';
+} from '../constants';
 import { openExemplarFlyout } from './exemplar_flyout';
 import { getExemplarRecord } from './exemplar_utils';
-import type { Exemplar } from './types';
+import type { Exemplar } from '../types';
 
 jest.mock('@kbn/unified-doc-viewer-plugin/public', () => {
   const ReactActual = jest.requireActual('react');

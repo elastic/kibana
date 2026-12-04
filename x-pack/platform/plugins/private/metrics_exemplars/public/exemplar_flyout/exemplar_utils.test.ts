@@ -6,7 +6,7 @@
  */
 
 import { getExemplarRecord, getSpanReference } from './exemplar_utils';
-import type { Exemplar } from './types';
+import type { Exemplar } from '../types';
 
 const getExemplar = (fields: Exemplar['fields']): Exemplar => ({
   timestamp: '2026-11-06T11:24:40.964Z',
