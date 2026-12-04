@@ -283,11 +283,7 @@ export class SLOPlugin implements Plugin<
             ),
             scopedClusterClient,
             logger,
-            {
-              transformType: 'rollup',
-              retryOptions: REQUEST_RETRY_OPTIONS,
-              scheduleNowOnStart: true,
-            }
+            { transformType: 'rollup', retryOptions: REQUEST_RETRY_OPTIONS }
           );
           const summaryTransformManager = new DefaultTransformManager(
             new DefaultSummaryTransformGenerator(this.isServerless, isCpsAvailable),

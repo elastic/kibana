@@ -25,7 +25,6 @@ export interface TransformParamsGenerator {
 export interface TransformManagerOptions {
   transformType: TransformType;
   retryOptions?: RetryOptions;
-  scheduleNowOnStart?: boolean;
 }
 
 export interface TransformCallOptions {
@@ -61,15 +60,9 @@ export class DefaultTransformManager implements TransformManager {
         { logger: this.logger, retryOptions: this.options.retryOptions, signal }
       );
     } catch (err) {
-      this.logger.warn('Cannot install SLO transform.', {
-        service: { name: 'transform_manager' },
-        labels: {
-          slo_id: slo.id,
-          indicator_type: slo.indicator.type,
-          transform_type: this.options.transformType,
-          error_type: 'transform_install_failed',
-        },
-        error: err,
+      this.logFailure('Cannot install SLO transform.', 'transform_install_failed', err, {
+        slo_id: slo.id,
+        indicator_type: slo.indicator.type,
       });
       if (err.meta?.body?.error?.type === 'security_exception') {
         throw new SecurityException(err.meta.body.error.reason);
@@ -82,7 +75,7 @@ export class DefaultTransformManager implements TransformManager {
   }
 
   async inspect(slo: SLODefinition): Promise<TransformPutTransformRequest> {
-    return await this.generator.generate(slo);
+    return this.generator.generate(slo);
   }
 
   async start(transformId: TransformId, { signal }: TransformCallOptions): Promise<void> {
@@ -95,18 +88,12 @@ export class DefaultTransformManager implements TransformManager {
           ),
         { logger: this.logger, retryOptions: this.options.retryOptions, signal }
       );
-      if (this.options.scheduleNowOnStart) {
-        await this.scheduleNowTransform(transformId, signal);
+      if (this.options.transformType === 'rollup') {
+        this.scheduleNowTransform(transformId, signal);
       }
     } catch (err) {
-      this.logger.warn('Cannot start SLO transform.', {
-        service: { name: 'transform_manager' },
-        labels: {
-          transform_id: transformId,
-          transform_type: this.options.transformType,
-          error_type: 'transform_start_failed',
-        },
-        error: err,
+      this.logFailure('Cannot start SLO transform.', 'transform_start_failed', err, {
+        transform_id: transformId,
       });
       throw err;
     }
@@ -128,14 +115,8 @@ export class DefaultTransformManager implements TransformManager {
         { logger: this.logger, retryOptions: this.options.retryOptions, signal }
       );
     } catch (err) {
-      this.logger.warn('Cannot stop SLO transform.', {
-        service: { name: 'transform_manager' },
-        labels: {
-          transform_id: transformId,
-          transform_type: this.options.transformType,
-          error_type: 'transform_stop_failed',
-        },
-        error: err,
+      this.logFailure('Cannot stop SLO transform.', 'transform_stop_failed', err, {
+        transform_id: transformId,
       });
       throw err;
     }
@@ -152,14 +133,8 @@ export class DefaultTransformManager implements TransformManager {
         { logger: this.logger, retryOptions: this.options.retryOptions, signal }
       );
     } catch (err) {
-      this.logger.warn('Cannot uninstall SLO transform.', {
-        service: { name: 'transform_manager' },
-        labels: {
-          transform_id: transformId,
-          transform_type: this.options.transformType,
-          error_type: 'transform_uninstall_failed',
-        },
-        error: err,
+      this.logFailure('Cannot uninstall SLO transform.', 'transform_uninstall_failed', err, {
+        transform_id: transformId,
       });
       throw err;
     }
@@ -189,35 +164,41 @@ export class DefaultTransformManager implements TransformManager {
         return undefined;
       }
 
-      this.logger.warn('Cannot retrieve SLO transform version.', {
-        service: { name: 'transform_manager' },
-        labels: {
+      this.logFailure(
+        'Cannot retrieve SLO transform version.',
+        'transform_get_version_failed',
+        err,
+        {
           transform_id: transformId,
-          transform_type: this.options.transformType,
-          error_type: 'transform_get_version_failed',
-        },
-        error: err,
-      });
+        }
+      );
       throw err;
     }
   }
 
-  private async scheduleNowTransform(transformId: TransformId, signal: AbortSignal) {
+  private scheduleNowTransform(transformId: TransformId, signal: AbortSignal): void {
     this.scopedClusterClient.asSecondaryAuthUser.transform
       .scheduleNowTransform({ transform_id: transformId }, { signal })
       .then(() => {
         this.logger.debug(`SLO transform [${transformId}] scheduled now successfully`);
       })
       .catch((e) => {
-        this.logger.warn('Cannot schedule now SLO transform.', {
-          service: { name: 'transform_manager' },
-          labels: {
-            transform_id: transformId,
-            transform_type: this.options.transformType,
-            error_type: 'transform_schedule_failed',
-          },
-          error: e,
+        this.logFailure('Cannot schedule now SLO transform.', 'transform_schedule_failed', e, {
+          transform_id: transformId,
         });
       });
+  }
+
+  private logFailure(
+    message: string,
+    errorType: string,
+    error: Error,
+    labels: Record<string, string>
+  ): void {
+    this.logger.warn(message, {
+      service: { name: 'transform_manager' },
+      labels: { ...labels, transform_type: this.options.transformType, error_type: errorType },
+      error,
+    });
   }
 }

@@ -8,19 +8,22 @@
 import { type CoreSetup, type Logger, type LoggerFactory } from '@kbn/core/server';
 import type { BulkDeleteParams, BulkDeleteStatusResponse } from '@kbn/slo-schema';
 import type { RunContext, TaskManagerSetupContract } from '@kbn/task-manager-plugin/server';
-import type { IndicatorTypes } from '../../../domain/models';
 import type { EventOrigin, SloTelemetryService } from '../../../lib/telemetry';
 import { toEventOrigin } from '../../../lib/telemetry';
 import type { SLOPluginStartDependencies } from '../../../types';
 import { DeleteSLO } from '../../delete_slo';
 import { DefaultSLODefinitionRepository } from '../../slo_definition_repository';
-import { DefaultSummaryTransformGenerator } from '../../summary_transform_generator/summary_transform_generator';
-import type { TransformGenerator } from '../../transform_generators';
-import { RollupTransformGenerator } from '../../transform_generators';
+import type { TransformParamsGenerator } from '../../transform_manager';
 import { DefaultTransformManager } from '../../transform_manager';
 import { runBulkDelete } from './run_bulk_delete';
 
 export const TYPE = 'slo:bulk-delete-task';
+
+const uninstallOnlyGenerator: TransformParamsGenerator = {
+  generate: () => {
+    throw new Error('Transform generation is not supported by the bulk delete task');
+  },
+};
 
 export interface BulkDeleteTaskParams extends BulkDeleteParams {
   origin?: EventOrigin;
@@ -74,13 +77,13 @@ export class BulkDeleteTask {
 
               const repository = new DefaultSLODefinitionRepository(scopedSoClient, this.logger);
               const transformManager = new DefaultTransformManager(
-                new RollupTransformGenerator({} as Record<IndicatorTypes, TransformGenerator>),
+                uninstallOnlyGenerator,
                 scopedClusterClient,
                 this.logger,
-                { transformType: 'rollup', scheduleNowOnStart: true }
+                { transformType: 'rollup' }
               );
               const summaryTransformManager = new DefaultTransformManager(
-                new DefaultSummaryTransformGenerator(false),
+                uninstallOnlyGenerator,
                 scopedClusterClient,
                 this.logger,
                 { transformType: 'summary' }
