@@ -57,7 +57,7 @@ import {
   NO_LAST_SEEN_REASON,
   NO_PERSON_REASON,
   NO_PERSON_WHY,
-  OPEN_SESSIONS_OF_GROUP,
+  OPEN_ASSET,
   SESSION_KIND_COUNT,
 } from '../translations';
 
@@ -118,10 +118,10 @@ export const AiAgentsTable = memo(
           name: '',
           width: '40px',
           render: (row: AgentGroupRow) => (
-            <EuiToolTip content={OPEN_SESSIONS_OF_GROUP} disableScreenReaderOutput>
+            <EuiToolTip content={OPEN_ASSET} disableScreenReaderOutput>
               <EuiButtonIcon
                 iconType="maximize"
-                aria-label={OPEN_SESSIONS_OF_GROUP}
+                aria-label={OPEN_ASSET}
                 onClick={(event: React.MouseEvent) => {
                   event.stopPropagation();
                   onOpenGroup(row);

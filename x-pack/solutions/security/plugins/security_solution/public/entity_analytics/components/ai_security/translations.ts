@@ -675,9 +675,9 @@ export const SESSION_KIND_COUNT = (
   }
 };
 
-export const OPEN_SESSIONS_OF_GROUP = i18n.translate(
-  'xpack.securitySolution.entityAnalytics.aiSecurity.openSessionsOfGroup',
-  { defaultMessage: 'Show the sessions' }
+export const OPEN_ASSET = i18n.translate(
+  'xpack.securitySolution.entityAnalytics.aiSecurity.openAsset',
+  { defaultMessage: 'Open asset' }
 );
 
 export const SHOWING_SESSIONS_OF = (name: string): string =>

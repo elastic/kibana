@@ -28,7 +28,7 @@ import {
 } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { useFindingEvidence } from '../hooks/use_policies';
-import { requestPolicyFocus } from '../policies/policy_focus';
+import { useOpenPolicy } from '../policies/policy_focus';
 import { FindingRiskBadge } from '../policies/finding_risk_badge';
 import { useRequesterPeople, getRequesterKey } from '../hooks/use_requester_people';
 import { esqlRecords } from '../hooks/esql';
@@ -84,6 +84,7 @@ const PolicyFindingRow = ({
   /** More entities whose latest risk score says whether the finding counted, such as the person. */
   entityNames: ReadonlyArray<string | undefined>;
 }) => {
+  const openPolicy = useOpenPolicy();
   const { revision } = useFindingEvidence(finding);
   const snapshot = revision.data?.snapshot;
   const policy = getPolicy(finding.policyId);
@@ -122,7 +123,7 @@ const PolicyFindingRow = ({
       <EuiFlexGroup gutterSize="m" responsive={false} wrap css={{ paddingTop: 2 }}>
         <EuiFlexItem grow={false}>
           <EuiLink
-            onClick={() => requestPolicyFocus(finding.policyId, finding.revision)}
+            onClick={() => openPolicy({ policyId: finding.policyId, revision: finding.revision })}
             data-test-subj={`aiActionFindingRevision-${finding.policyId}`}
           >
             <EuiText size="xs">{t.REVISION(finding.revision)}</EuiText>
@@ -130,7 +131,7 @@ const PolicyFindingRow = ({
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiLink
-            onClick={() => requestPolicyFocus(finding.policyId)}
+            onClick={() => openPolicy({ policyId: finding.policyId })}
             data-test-subj={`aiActionFindingEditPolicy-${finding.policyId}`}
           >
             <EuiText size="xs">{t.EDIT_CURRENT_POLICY}</EuiText>

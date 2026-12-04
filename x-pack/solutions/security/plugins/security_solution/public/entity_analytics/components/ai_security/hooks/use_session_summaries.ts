@@ -66,18 +66,23 @@ export const useSessionsStored = (): boolean => {
  * The page's only read of sessions. The route returns the sessions of a window that match a filter, from
  * the sources or from stored summaries, and nothing in the browser queries the summaries index.
  */
-export const useSessionsRead = (filter?: SessionsFilter, enabled = true) => {
+export const useSessionsRead = (filter?: SessionsFilter, enabled = true, mode?: SessionsMode) => {
   const { http } = useKibana().services;
   const spaceId = useSpaceId();
   const stored = useSessionsStored();
   return useQuery({
-    queryKey: [AI_AGENTS_QUERY_KEYS.sessionList, spaceId, stored, filter ?? null],
+    queryKey: [
+      AI_AGENTS_QUERY_KEYS.sessionList,
+      spaceId,
+      mode ?? (stored ? 'stored' : 'direct'),
+      filter ?? null,
+    ],
     enabled: enabled && !!spaceId,
     queryFn: async ({ signal }): Promise<SessionRead<SessionRecord[]>> => {
       const { from } = getSessionsWindow(Date.now());
       const response = await http.post<SessionsListResponse>(AI_AGENT_SESSIONS_LIST_URL, {
         version: API_VERSIONS.internal.v1,
-        body: JSON.stringify({ from, ...(filter && { filter }) }),
+        body: JSON.stringify({ from, mode, ...(filter && { filter }) }),
         signal,
       });
       return {

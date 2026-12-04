@@ -41,7 +41,11 @@ export interface ActionItem {
   /** The vendor's record of the call. */
   readonly sourceRecord?: RecordRef;
   /** The Defend process event: the action itself for a command, or the process the call ran (inferred). */
-  readonly processEvent?: RecordRef & { readonly entityId: string; readonly inferred: boolean };
+  readonly processEvent?: RecordRef & {
+    readonly entityId: string;
+    readonly name?: string;
+    readonly inferred: boolean;
+  };
   readonly policyFindings: readonly PolicyFinding[];
   readonly alerts: readonly RunAlertRecord[];
   readonly isMock: boolean;
@@ -85,6 +89,7 @@ const processRef = (step: ProcessStep) =>
         index: step.process.index,
         id: step.process.documentId,
         entityId: step.process.entityId,
+        name: step.process.name,
         inferred: false,
       }
     : undefined;

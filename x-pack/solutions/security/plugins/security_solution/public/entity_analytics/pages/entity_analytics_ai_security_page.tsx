@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   EuiButtonEmpty,
   EuiEmptyPrompt,
@@ -19,11 +19,11 @@ import {
   EuiText,
 } from '@elastic/eui';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
+import { INVENTORY_PARTIAL } from '../components/ai_security/hooks/inventory_translations';
 import { useInventoryData } from '../components/ai_security/hooks/use_inventory_data';
 import { InventoryHeader } from '../components/ai_security/components/inventory_header';
 import type { Lead } from '../components/ai_security/inventory/where_to_investigate';
 import type { SessionListRow } from '../components/ai_security/sessions/build_session_list';
-import { findSessionOfFinding } from '../components/ai_security/sessions/policy_finding_counts';
 import { SecurityPageName } from '../../app/types';
 import { SecuritySolutionPageWrapper } from '../../common/components/page_wrapper';
 import { HeaderPage } from '../../common/components/header_page';
@@ -39,10 +39,6 @@ import { TAB_SOURCES } from '../components/ai_security/sources/tab_label';
 import { AiAgentsTable, getGroupLabel } from '../components/ai_security/components/ai_agents_table';
 import { IntegrationCards } from '../components/ai_security/components/integration_cards';
 import { HuntAiAgentsButton } from '../components/ai_security/components/hunt_ai_agents_button';
-import {
-  usePolicyFocusRequests,
-  type PolicyFocus,
-} from '../components/ai_security/policies/policy_focus';
 import { SessionsTable } from '../components/ai_security/sessions/sessions_table';
 import type { SessionKind } from '../../../common/entity_analytics/ai_security/sessions/session_summary';
 import { AI_SECURITY_SCOPE_ID } from '../components/ai_security/constants';
@@ -88,7 +84,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
   const [tab, setTab] = useState<PageTab>('agents');
   const [openFinding, setOpenFinding] = useState<PolicyFinding | undefined>();
   const [sessionGroup, setSessionGroup] = useState<AgentGroupRow | null>(null);
-  const { openAiAgentSessionFlyout } = useFlyoutApi();
+  const { openAiAgentSessionFlyout, openAiAssetFlyout } = useFlyoutApi();
   const {
     inventory,
     approved,
@@ -108,7 +104,10 @@ export const EntityAnalyticsAiSecurityPage = () => {
     sourcesMissingData,
     statsState,
     groupsByKey,
-    sessionRecords,
+    sessionAlerts,
+    policyFindings,
+    sessionForFinding,
+    partial,
     listState,
     allSessionRows,
     accountRows,
@@ -123,7 +122,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
     isLoading,
     isError,
     storeInstalled,
-  } = useInventoryData();
+  } = useInventoryData(tab === 'sessions');
 
   const sessionRows = useMemo(
     () =>
@@ -133,27 +132,27 @@ export const EntityAnalyticsAiSecurityPage = () => {
     [allSessionRows, sessionGroup]
   );
 
-  // A grouping opens its own evidence: its sessions, in the Sessions tab.
-  const onOpenGroup = useCallback((row: AgentGroupRow) => {
-    setSessionGroup(row);
-    setTab('sessions');
-  }, []);
-
-  // The session flyout open from this page, closed when its policy link takes the person to the Policies tab.
-  const sessionFlyout = useRef<{ close: () => void } | undefined>();
-  const [policyFocus, setPolicyFocus] = useState<PolicyFocus | undefined>();
-  usePolicyFocusRequests(
-    useCallback((focus: PolicyFocus) => {
-      sessionFlyout.current?.close();
-      setPolicyFocus(focus);
-      setTab('policies');
-    }, [])
+  const onOpenGroup = useCallback(
+    (row: AgentGroupRow) => {
+      const asset = openAiAssetFlyout({
+        row,
+        title: [getAgentDisplayName(row.toolName), getGroupLabel(row)].filter(Boolean).join(' · '),
+        alerts: sessionAlerts.data ?? [],
+        findings: policyFindings.data?.findings ?? [],
+        onViewActivity: () => {
+          asset.close();
+          setSessionGroup(row);
+          setTab('sessions');
+        },
+      });
+    },
+    [openAiAssetFlyout, sessionAlerts.data, policyFindings.data]
   );
 
   // A session opens on its own. Nothing about it needs a grouping, an agent or the store.
   const onOpenSession = useCallback(
     ({ session, detection }: SessionListRow) => {
-      sessionFlyout.current = openAiAgentSessionFlyout({
+      openAiAgentSessionFlyout({
         sessionId: session.id,
         entityName: getAgentDisplayName(session.agentName),
         scopeId: AI_SECURITY_SCOPE_ID,
@@ -168,11 +167,11 @@ export const EntityAnalyticsAiSecurityPage = () => {
   // conversation to open, so it opens as endpoint activity with the finding's own view.
   const onOpenFinding = useCallback(
     (finding: PolicyFinding) => {
-      const record = findSessionOfFinding(finding, sessionRecords.data?.data ?? []);
+      const record = sessionForFinding(finding);
       if (record) {
-        sessionFlyout.current = openAiAgentSessionFlyout({
-          sessionId: record.id,
-          entityName: getAgentDisplayName(record.agentName),
+        openAiAgentSessionFlyout({
+          sessionId: record.sessionId,
+          entityName: getAgentDisplayName(record.toolName),
           scopeId: AI_SECURITY_SCOPE_ID,
           actionKey: finding.actionKey,
         });
@@ -180,7 +179,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
         setOpenFinding(finding);
       }
     },
-    [sessionRecords.data, openAiAgentSessionFlyout]
+    [sessionForFinding, openAiAgentSessionFlyout]
   );
 
   const onOpenLead = useCallback(
@@ -233,10 +232,21 @@ export const EntityAnalyticsAiSecurityPage = () => {
         </EuiTab>
       </EuiTabs>
       <EuiSpacer size="m" />
+      {tab === 'agents' && partial && (
+        <>
+          <KbnWarningCallout
+            announceOnMount
+            size="s"
+            title={INVENTORY_PARTIAL}
+            data-test-subj="aiSecurityInventoryPartial"
+          />
+          <EuiSpacer size="s" />
+        </>
+      )}
       {tab === 'sources' ? (
         <SourcesTab />
       ) : tab === 'policies' ? (
-        <PoliciesTab onOpenFinding={onOpenFinding} focus={policyFocus} />
+        <PoliciesTab />
       ) : tab === 'sessions' ? (
         isError || listState === 'error' ? (
           <KbnDangerCallout announceOnMount title={SESSIONS_LOAD_ERROR}>

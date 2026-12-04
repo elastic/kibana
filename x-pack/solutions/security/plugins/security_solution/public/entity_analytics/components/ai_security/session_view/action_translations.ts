@@ -71,7 +71,7 @@ export const STEPS = t('steps', 'Actions');
 export const NO_ACTIONS = (source: string) =>
   i18n.translate(`${ID}.noActions`, {
     defaultMessage:
-      'Actions are read from Claude Code telemetry and Elastic Defend. {source} supplies neither here, so only the tools it used are shown above.',
+      'Actions are read from Claude Code telemetry and Elastic Defend. {source} supplies neither here. The session summary lists the tools it used.',
     values: { source },
   });
 export const SELECT_ACTION = t('selectAction', 'Select an action');

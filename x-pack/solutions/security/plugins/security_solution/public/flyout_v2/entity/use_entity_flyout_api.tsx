@@ -448,21 +448,22 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
     },
     [open, mainProperties, readRootDescriptor, writeOnOpen, buildOnClose]
   );
+  // A main flyout with the same history key gives asset, policy and session links a Back button.
   const openAiSecurityFlyout = useCallback(
     (content: ReactNode, title: string): EntityFlyoutHandle => {
       const ref = open(
         content,
-        mainProperties(sessionMode, title),
+        mainProperties(FLYOUT_SESSION_KIND.START, title),
         {
           surface: FLYOUT_SURFACE.FLYOUT,
           flyoutType: FLYOUT_TYPE.GENERIC,
-          session: sessionMode,
+          session: FLYOUT_SESSION_KIND.START,
         },
         FLYOUT_SESSION_KIND.INHERIT
       );
       return { close: () => ref.close(), onClose: ref.onClose };
     },
-    [open, mainProperties, sessionMode]
+    [open, mainProperties]
   );
   const openAiAssetFlyout = useCallback(
     ({ title, ...props }: OpenAiAssetFlyoutParams) =>
@@ -480,22 +481,23 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
         <AiAgentSession {...props} />,
         {
           ...mainProperties(
-            undefined,
+            FLYOUT_SESSION_KIND.START,
             title ?? formatFlyoutTitle(AI_AGENT_SESSION_TITLE, props.entityName)
           ),
-          // Wide enough for the actions as navigation beside the selected action.
-          size: 'l' as const,
+          // Keep enough room for the inspector and allow the small source-document panel alongside it.
+          size: 'm',
         },
         {
           surface: FLYOUT_SURFACE.FLYOUT,
           flyoutType: FLYOUT_TYPE.GENERIC,
-          session: sessionMode,
+          session: FLYOUT_SESSION_KIND.START,
           origin,
-        }
+        },
+        FLYOUT_SESSION_KIND.INHERIT
       );
       return { close: () => ref.close(), onClose: ref.onClose };
     },
-    [open, mainProperties, sessionMode]
+    [open, mainProperties]
   );
 
   const openGenericEntityFlyout = useCallback(

@@ -26,6 +26,7 @@ const filterSchema = lazySchema(() =>
     asset: z
       .object({
         agentName: z.string(),
+        groupKey: z.string().min(1).max(1400).optional(),
         agentId: z.string().optional(),
         requesterEmail: z.string().optional(),
         hostId: z.string().optional(),

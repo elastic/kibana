@@ -80,17 +80,17 @@ export const matchesSessionsFilter = (
   }
   const { asset } = filter;
   if (!asset) return true;
-  if (asset.groupKey !== undefined) {
-    return (
-      getAgentGroup({
-        toolName: agentName,
-        agentId: summary.gen_ai.agent.id,
-        requesterEmail: summary.ai_agent_session.requester_email,
-        hostId: summary.host?.id,
-        userName: summary.user?.name,
-      })?.key === asset.groupKey && agentName === asset.agentName
-    );
-  }
+  if (
+    asset.groupKey !== undefined &&
+    getAgentGroup({
+      toolName: agentName,
+      agentId: summary.gen_ai.agent.id,
+      requesterEmail: summary.ai_agent_session.requester_email,
+      hostId: summary.host?.id,
+      userName: summary.user?.name,
+    })?.key !== asset.groupKey
+  )
+    return false;
   return (
     agentName === asset.agentName &&
     (asset.agentId === undefined || summary.gen_ai.agent.id === asset.agentId) &&
