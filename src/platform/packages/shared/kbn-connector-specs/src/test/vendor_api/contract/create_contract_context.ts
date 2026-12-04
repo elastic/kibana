@@ -30,7 +30,7 @@ import { findAuthTypeSpec } from '../common/auth_type_specs';
 import type { FieldUse } from './field_use';
 import { markReturned, recordSentFields, trackFieldUse } from './field_use';
 import { trackGraphQLFieldUse } from './graphql_field_use';
-import { isGraphQLOperation, matchedOperationOf } from './matched_operation';
+import { isGraphQLOperation, matchedOperationOf } from '../common/matched_operation';
 import { recordedActionsOf } from './recorded_actions';
 
 export interface ContractContextOptions extends EmulatorOptions {

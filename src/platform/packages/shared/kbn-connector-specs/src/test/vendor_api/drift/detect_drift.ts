@@ -26,10 +26,10 @@ import {
 import { compareFields } from './compare_fields';
 import type { DriftCoverage } from './drift_coverage';
 import { driftCoverageOf } from './drift_coverage';
-import { fieldTypesOf } from './refresh_issue/field_type';
-import type { SnapshotDocuments } from './refresh_issue/field_type';
+import { fieldTypesOf } from './field_type';
+import type { SnapshotDocuments } from './field_type';
 import { within } from './field_path';
-import { graphQLRootFieldOf, operationLabel } from '../contract/matched_operation';
+import { graphQLRootFieldOf, operationLabel } from '../common/matched_operation';
 import type { GraphQLFieldUse, GraphQLRootField } from './graphql_drift';
 import {
   compareGraphQLFields,
@@ -57,10 +57,10 @@ import type {
   VendorApiManifest,
 } from '../common/manifest';
 import { isNamedCall, isProtocolFormat, serializeManifest } from '../common/manifest';
-import type { DriftProblem } from './drift_problem';
-import { otherProblem } from './drift_problem';
+import type { DriftProblem } from '../common/drift_problem';
+import { otherProblem } from '../common/drift_problem';
 import { readOverlay } from '../spec/load_vendor_specs';
-import { diffProtocolSnapshots } from '../spec/protocol_sources';
+import { diffProtocolSnapshots } from './protocol_diff';
 import type { DiffSpecs, OasdiffEntry } from './run_oasdiff';
 import { createOasdiff } from './run_oasdiff';
 import type { NewerVersion } from './newer_version';

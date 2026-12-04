@@ -12,7 +12,7 @@ import path from 'path';
 import type { GraphQLSpec, McpSpec, OpenApiDocument } from '@kbn/connector-emulate';
 import type { ConnectorSpec } from '../../../connector_spec';
 import { forEachRef } from '../spec/json_pointer';
-import { readFixtures } from './fixtures';
+import { readFixtures } from '../common/fixtures';
 import type {
   ManifestCall,
   ManifestOperation,
@@ -46,14 +46,14 @@ import type { ProtocolSpec } from '../spec/protocol_sources';
 import { parseProtocolSnapshot, projectProtocolSpec } from '../spec/protocol_sources';
 import { projectSpec } from '../spec/project_spec';
 import { assessPagination } from './propose_pagination';
-import type { DriftProblem } from '../drift/drift_problem';
-import { otherProblem, problemTextOf } from '../drift/drift_problem';
+import type { DriftProblem } from '../common/drift_problem';
+import { otherProblem, problemTextOf } from '../common/drift_problem';
 import type { ActionsRecording, RecordingFinding } from './record_actions';
 import { recordActions } from './record_actions';
 import type { SpecLoaders } from '../spec/spec_loaders';
 import { defaultSpecLoaders } from '../spec/spec_loaders';
 import { toStableJson } from '../common/stable_json';
-import { operationLabel } from '../contract/matched_operation';
+import { operationLabel } from '../common/matched_operation';
 
 export interface UpdateVendorApiOptions {
   readonly connector: ConnectorSpec;

@@ -24,13 +24,13 @@ import type { FieldUse } from '../contract/field_use';
 import { createFieldUse, FIELD_USE_KINDS } from '../contract/field_use';
 import type { ActionRun, LooseInput } from './check_input_strictness';
 import { checkInputStrictness } from './check_input_strictness';
-import type { ActionFixture, QueryOperation, VendorApiFixtures } from './fixtures';
-import { toResponseFixtures } from './fixtures';
+import type { ActionFixture, QueryOperation, VendorApiFixtures } from '../common/fixtures';
+import { toResponseFixtures } from '../common/fixtures';
 import type { GeneratedInputs, RejectedInput } from './generate_action_inputs';
 import { generateActionInputs, toInputJsonSchema } from './generate_action_inputs';
 import type { ManifestCall, ManifestOperation } from '../common/manifest';
 import { matchesPathTemplate } from '../common/manifest';
-import { matchedOperationOf, operationLabel } from '../contract/matched_operation';
+import { matchedOperationOf, operationLabel } from '../common/matched_operation';
 import { recordedActionsOf } from '../contract/recorded_actions';
 import { byText, errorMessage } from '../common/values';
 

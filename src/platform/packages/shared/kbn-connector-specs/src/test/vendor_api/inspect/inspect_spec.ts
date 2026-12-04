@@ -19,7 +19,7 @@ import {
 import { HTTP_METHODS, pathItemEntries, pathItemOf } from '../spec/openapi_paths';
 import { assessPagination } from '../record/propose_pagination';
 import { isRecord } from '../common/values';
-import { operationLabel } from '../contract/matched_operation';
+import { operationLabel } from '../common/matched_operation';
 
 const DESCRIPTION_LENGTH = 200;
 

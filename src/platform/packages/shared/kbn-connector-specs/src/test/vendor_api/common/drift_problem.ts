@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { MANIFEST } from '../common/vendor_api_files';
+import { MANIFEST } from './vendor_api_files';
 
 /**
  * A problem the check found that concerns no single action. The ones an issue says something

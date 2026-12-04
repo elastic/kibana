@@ -18,7 +18,7 @@ import type { DriftCoverageSummary } from './drift_coverage';
 import { renderCoverageAnnotation, summarizeDriftCoverage } from './drift_coverage';
 import { connectorOf, DRIFT_ISSUE_LABEL, markerOf, reportsNewerVersion } from './issue_marker';
 import { findingsOf, renderDriftIssue, renderNewerVersionIssue } from './drift_issue';
-import { renderRefreshPr } from './refresh_issue/refresh_pr';
+import { renderRefreshPr } from './refresh_pr/refresh_pr';
 import type { VendorApiLog } from '../common/vendor_api_files';
 import { errorMessage } from '../common/values';
 

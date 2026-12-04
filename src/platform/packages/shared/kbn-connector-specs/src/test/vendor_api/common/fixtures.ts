@@ -10,7 +10,7 @@
 import { join } from 'path';
 import type { ResponseFixture } from '@kbn/connector-emulate';
 import { z } from '@kbn/zod/v4';
-import { FIXTURES, readOptional } from '../common/vendor_api_files';
+import { FIXTURES, readOptional } from './vendor_api_files';
 
 const requestMatcherSchema = z
   .object({

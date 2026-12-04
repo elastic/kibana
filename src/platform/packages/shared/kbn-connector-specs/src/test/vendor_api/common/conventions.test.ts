@@ -48,7 +48,7 @@ const CONVENTIONS: readonly Convention[] = [
   {
     rule: 'use operationLabel',
     pattern: /\.toUpperCase\(\)\} \$\{/,
-    definedIn: 'contract/matched_operation.ts',
+    definedIn: 'common/matched_operation.ts',
   },
   {
     rule: 'use MANIFEST, FIXTURES or OVERLAY',

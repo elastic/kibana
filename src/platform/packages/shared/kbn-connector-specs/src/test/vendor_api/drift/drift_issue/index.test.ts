@@ -8,7 +8,7 @@
  */
 
 import type { ConnectorDrift, NewerVersionCheck, SpecChange } from '../detect_drift';
-import type { DriftProblem } from '../drift_problem';
+import type { DriftProblem } from '../../common/drift_problem';
 import { drifted, healthy } from '../drift_fixtures';
 import { renderDriftIssue, renderNewerVersionIssue } from '.';
 

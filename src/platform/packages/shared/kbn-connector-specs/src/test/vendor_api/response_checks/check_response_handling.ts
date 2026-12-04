@@ -21,16 +21,16 @@ import type {
 import type { ConnectorSpec } from '../../../connector_spec';
 import type { ContractContext } from '../contract/create_contract_context';
 import { createContractContext } from '../contract/create_contract_context';
-import type { ActionFixture, VendorApiFixtures } from '../record/fixtures';
-import { toResponseFixtures } from '../record/fixtures';
+import type { ActionFixture, VendorApiFixtures } from '../common/fixtures';
+import { toResponseFixtures } from '../common/fixtures';
 import { authTypeIdsOf, generateFixtureInputs, sampleConfig } from '../record/record_actions';
-import type { MatchedOperation } from '../contract/matched_operation';
+import type { MatchedOperation } from '../common/matched_operation';
 import {
   isGraphQLOperation,
   matchedOperationOf,
   operationLabel,
   sameOperation,
-} from '../contract/matched_operation';
+} from '../common/matched_operation';
 import { recordedActionsOf } from '../contract/recorded_actions';
 import { toStableJson } from '../common/stable_json';
 import { errorMessage } from '../common/values';

@@ -13,7 +13,7 @@
  */
 
 import type { ConnectorDrift, OperationLocation, StaleCorrection } from '../detect_drift';
-import { operationLabel } from '../../contract/matched_operation';
+import { operationLabel } from '../../common/matched_operation';
 import { OVERLAY } from '../../common/vendor_api_files';
 import type { Addition } from '../new_in_vendor_api';
 import { newInVendorApi } from '../new_in_vendor_api';

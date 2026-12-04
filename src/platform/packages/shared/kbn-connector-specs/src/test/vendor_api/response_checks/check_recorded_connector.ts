@@ -9,7 +9,7 @@
 
 import type { ConnectorSpec } from '../../../connector_spec';
 import { preferredOperationsOf } from '../common/manifest';
-import { readFixtures } from '../record/fixtures';
+import { readFixtures } from '../common/fixtures';
 import { offlineFetch, SILENT_LOG } from '../common/vendor_api_files';
 import { loadVendorSpecs } from '../spec/load_vendor_specs';
 import type { ResponseHandlingFinding } from './check_response_handling';
