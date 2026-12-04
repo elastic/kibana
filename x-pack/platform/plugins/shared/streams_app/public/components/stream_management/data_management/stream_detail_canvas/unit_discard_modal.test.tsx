@@ -15,7 +15,7 @@ const renderModal = (props: Partial<UnitDiscardModalProps> = {}) => {
   render(
     <UnitDiscardModal
       changeCount={3}
-      newSourceNames={[]}
+      newSourceCount={0}
       isDiscarding={false}
       onCancel={onCancel}
       onDiscard={onDiscard}
@@ -39,7 +39,7 @@ describe('UnitDiscardModal', () => {
   });
 
   it('says it deletes the new sources without naming them', () => {
-    renderModal({ changeCount: 1, newSourceNames: ['US Store'] });
+    renderModal({ changeCount: 1, newSourceCount: 1 });
     expect(screen.getByText('Discard 1 unsaved change?')).toBeInTheDocument();
     expect(screen.getByTestId('streamsCanvasDiscardNewSources')).toHaveTextContent(
       'This also deletes the source you added since then, and its API key stops working.'
@@ -47,7 +47,7 @@ describe('UnitDiscardModal', () => {
   });
 
   it('uses the plural for several new sources', () => {
-    renderModal({ newSourceNames: ['US Store', 'EU Store'] });
+    renderModal({ newSourceCount: 2 });
     expect(screen.getByTestId('streamsCanvasDiscardNewSources')).toHaveTextContent(
       'This also deletes the sources you added since then, and their API keys stop working.'
     );

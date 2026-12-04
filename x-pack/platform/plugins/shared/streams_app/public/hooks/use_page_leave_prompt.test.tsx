@@ -86,7 +86,7 @@ const renderPrompt = ({
   const initialProps: PromptProps = {
     hasUnsavedChanges: true,
     changeCount: 2,
-    newSourceNames: [],
+    newSourceCount: 0,
     isSaveBlocked: false,
     reviewAndSave: jest.fn(async () => true),
     discard: jest.fn(async () => undefined),
@@ -148,10 +148,10 @@ describe('usePageLeavePrompt', () => {
   });
 
   it('shows the current count and sources while the modal is open', () => {
-    const { history, rerender, props } = renderPrompt({ changeCount: 1, newSourceNames: [] });
+    const { history, rerender, props } = renderPrompt({ changeCount: 1, newSourceCount: 0 });
 
     history.push(SOURCES_PATH);
-    act(() => rerender({ ...props, changeCount: 2, newSourceNames: ['Intake'] }));
+    act(() => rerender({ ...props, changeCount: 2, newSourceCount: 1 }));
 
     expect(screen.getByText('You have 2 unsaved changes')).toBeInTheDocument();
     expect(screen.getByTestId('streamsCanvasLeaveNewSources')).toHaveTextContent(

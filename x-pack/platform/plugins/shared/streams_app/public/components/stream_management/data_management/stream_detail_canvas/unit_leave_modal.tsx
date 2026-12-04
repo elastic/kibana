@@ -28,7 +28,7 @@ export const UNIT_LEAVE_MODAL_TITLE_ID = 'streamsCanvasLeaveModalTitle';
 
 export interface UnitLeaveModalProps {
   changeCount: number;
-  newSourceNames: readonly string[];
+  newSourceCount: number;
   isSaveBlocked: boolean;
   onStay: () => void;
   onSave: () => void;
@@ -40,7 +40,7 @@ export interface UnitLeaveModalProps {
 /** Core's `openModal` provides the frame. */
 export function UnitLeaveModal({
   changeCount,
-  newSourceNames,
+  newSourceCount,
   isSaveBlocked,
   onStay,
   onSave,
@@ -82,9 +82,9 @@ export function UnitLeaveModal({
               values: { count: changeCount },
             })}
           </p>
-          {newSourceNames.length > 0 ? (
+          {newSourceCount > 0 ? (
             <p data-test-subj="streamsCanvasLeaveNewSources">
-              {getNewSourcesDeletionText(newSourceNames.length)}
+              {getNewSourcesDeletionText(newSourceCount)}
             </p>
           ) : null}
         </EuiText>

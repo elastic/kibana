@@ -13,7 +13,7 @@ const renderModal = (props: Partial<UnitLeaveModalProps> = {}) =>
   render(
     <UnitLeaveModal
       changeCount={3}
-      newSourceNames={[]}
+      newSourceCount={0}
       isSaveBlocked={false}
       onStay={jest.fn()}
       onSave={jest.fn()}

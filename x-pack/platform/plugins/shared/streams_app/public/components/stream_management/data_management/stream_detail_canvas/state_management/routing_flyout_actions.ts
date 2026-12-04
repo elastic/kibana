@@ -6,7 +6,6 @@
  */
 
 import { i18n } from '@kbn/i18n';
-import { isEqual } from 'lodash';
 import type { AnyActorRef } from 'xstate';
 import {
   type RoutingFlyoutInput,
@@ -24,10 +23,7 @@ import {
   writePipelineRoutes,
 } from '../../../../../services/unit_connections';
 import type { Unit } from '../../../../../services/unit_repository';
-import {
-  getPublishedPipelineSignals,
-  type RoutingSignalEdits,
-} from '../../../../../services/unit_changes';
+import { recordRoutingSignalEdit } from '../../../../../services/unit_changes';
 import type { RoutingDiagnostic } from '../../../../../services/unit_diagnostics';
 import type { CanvasState, CanvasUrlEvent } from './types';
 
@@ -110,18 +106,6 @@ const getRoutingDraft = (context: CanvasState, event: RoutingSaveRequest): Unit 
 export const canApplyRoutingDraft = ({ context, event }: CanvasActionArgs): boolean =>
   event.type === 'routing.save' && getRoutingDraft(context, event) !== context.nextUnit;
 
-/** Keeps what the node publishes after an Apply that changed it, so Review can list the edit. */
-const recordSignalEdit = (
-  { nextUnit: before, routingSignalEdits }: CanvasState,
-  pipelineId: string,
-  after: Unit
-): RoutingSignalEdits | undefined => {
-  const published = getPublishedPipelineSignals(after, pipelineId);
-  return isEqual(published, getPublishedPipelineSignals(before, pipelineId))
-    ? routingSignalEdits
-    : { ...routingSignalEdits, [pipelineId]: published };
-};
-
 /**
  * Stages the drafted unit; it is persisted with the rest of the canvas on save. The
  * routing node's diagnostics from the last failed save no longer apply to its new rules.
@@ -140,7 +124,12 @@ export const getRoutingStageUpdate = ({
     error: undefined,
     routingSignalEdits:
       target.kind === 'pipeline'
-        ? recordSignalEdit(context, target.pipelineId, nextUnit)
+        ? recordRoutingSignalEdit(
+            context.routingSignalEdits,
+            target.pipelineId,
+            context.nextUnit,
+            nextUnit
+          )
         : context.routingSignalEdits,
     routingDiagnostics:
       target.kind === 'pipeline'

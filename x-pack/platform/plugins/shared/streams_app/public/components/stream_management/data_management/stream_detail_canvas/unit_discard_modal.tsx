@@ -30,7 +30,7 @@ export const getNewSourcesDeletionText = (count: number): string =>
 
 export interface UnitDiscardModalProps {
   changeCount: number;
-  newSourceNames: readonly string[];
+  newSourceCount: number;
   isDiscarding: boolean;
   error?: Error;
   onCancel: () => void;
@@ -39,7 +39,7 @@ export interface UnitDiscardModalProps {
 
 export function UnitDiscardModal({
   changeCount,
-  newSourceNames,
+  newSourceCount,
   isDiscarding,
   error,
   onCancel,
@@ -68,9 +68,9 @@ export function UnitDiscardModal({
               defaultMessage: 'The map goes back to how it was last saved.',
             })}
           </p>
-          {newSourceNames.length > 0 ? (
+          {newSourceCount > 0 ? (
             <p data-test-subj="streamsCanvasDiscardNewSources">
-              {getNewSourcesDeletionText(newSourceNames.length)}
+              {getNewSourcesDeletionText(newSourceCount)}
             </p>
           ) : null}
         </EuiText>

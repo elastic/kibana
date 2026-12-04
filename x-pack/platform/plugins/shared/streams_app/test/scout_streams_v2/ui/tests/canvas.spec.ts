@@ -278,6 +278,16 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
       writes.push(route.request().postDataJSON());
       await route.fulfill({ json: { acknowledged: true } });
     });
+    // Registered after the shared mock, so only a review that ran the check shows this warning.
+    const checkWarning = 'Checked by the review in the leave-and-save test';
+    await page.route('**/internal/streams/unit/*/_validate', async (route) => {
+      await route.fulfill({
+        json: {
+          valid: true,
+          diagnostics: [{ severity: 'warning', code: 'W000', message: checkWarning }],
+        },
+      });
+    });
 
     await streams.clickCanvasNode(streams.getCanvasSourceNode(SOURCE_NAME), {
       modifiers: ['Shift'],
@@ -289,6 +299,7 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     await streams.canvasLeaveSave.click();
     await expect(streams.canvasLeaveModal).toHaveCount(0);
     await expect(streams.canvasReviewModal).toBeVisible();
+    await expect(streams.canvasReviewCheckWarnings).toContainText(checkWarning);
     await expect(streams.canvasReviewSave).toBeEnabled();
     expect(writes).toHaveLength(0);
 

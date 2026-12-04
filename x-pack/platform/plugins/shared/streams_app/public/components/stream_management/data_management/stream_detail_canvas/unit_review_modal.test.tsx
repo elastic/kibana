@@ -9,7 +9,8 @@ import React from 'react';
 import { render, screen, within } from '@testing-library/react';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { Unit } from '../../../../services/unit_repository';
-import type { UnitChange, UnitChangeOp } from '../../../../services/unit_changes';
+import { diffUnits, type UnitChange, type UnitChangeOp } from '../../../../services/unit_changes';
+import type { RouteRule } from '../../../../services/unit_pipeline';
 import type { ProcessingNodeRef } from '../../../../services/unit_graph';
 import { UnitReviewModal, type UnitReviewModalProps } from './unit_review_modal';
 import type { UnitReviewCheck } from './use_unit_review_check';
@@ -279,6 +280,138 @@ describe('UnitReviewModal', () => {
         'Removed routing from EU Store',
       ]);
     });
+
+    it('names an unnamed pipeline at the end of a new line by its node', () => {
+      renderModal({
+        savedUnit: empty,
+        unsavedUnit: wired,
+        changes: [
+          {
+            kind: 'connection',
+            op: 'added',
+            from: line.from,
+            to: { kind: 'pipeline', pipelineId: 'p-c' },
+          },
+          {
+            kind: 'connection',
+            op: 'added',
+            from: { kind: 'source', id: 'src2' },
+            to: { kind: 'pipeline', pipelineId: 'p-eu' },
+          },
+          {
+            kind: 'connection',
+            op: 'added',
+            from: { kind: 'pipeline', pipelineId: 'p-c' },
+            to: { kind: 'destination', id: 'es' },
+          },
+        ],
+      });
+      expect(rowTexts('streamsCanvasReviewAdded')).toEqual([
+        'Connected US Store to processing before logs-default',
+        'Connected EU Store to routing',
+        'Connected processing to logs-default',
+      ]);
+    });
+
+    it('names an unnamed pipeline at the start of a removed line on the saved unit', () => {
+      renderModal({
+        savedUnit: wired,
+        unsavedUnit: empty,
+        changes: [
+          {
+            kind: 'connection',
+            op: 'removed',
+            from: { kind: 'pipeline', pipelineId: 'p-c' },
+            to: { kind: 'destination', id: 'es' },
+          },
+          {
+            kind: 'connection',
+            op: 'removed',
+            from: { kind: 'pipeline', pipelineId: 'p-fan' },
+            to: { kind: 'destination', id: 'es2' },
+          },
+        ],
+      });
+      expect(rowTexts('streamsCanvasReviewRemoved')).toEqual([
+        'Disconnected processing from logs-default',
+        'Disconnected processing from archive',
+      ]);
+    });
+
+    it('keeps the name of a named pipeline at the end of a line', () => {
+      const named: Unit = {
+        ...wired,
+        unit: {
+          ...wired.unit,
+          pipelines: wired.unit.pipelines.map((pipeline) =>
+            pipeline.id === 'p-c' ? { ...pipeline, name: 'Intake' } : pipeline
+          ),
+        },
+      };
+      renderModal({
+        savedUnit: empty,
+        unsavedUnit: named,
+        changes: [
+          {
+            kind: 'connection',
+            op: 'added',
+            from: line.from,
+            to: { kind: 'pipeline', pipelineId: 'p-c' },
+          },
+        ],
+      });
+      expect(rowTexts('streamsCanvasReviewAdded')).toEqual(['Connected US Store to Intake']);
+    });
+  });
+
+  describe('removed processing of a rule after the rules moved', () => {
+    const hotRule = {
+      when: 'attributes.tier == "hot"',
+      processors: ['hot-tag'],
+      destinations: ['hot'],
+    };
+    const archiveRule = {
+      when: 'attributes.tier == "cold"',
+      processors: ['archive-tag'],
+      destinations: ['archive'],
+    };
+    const archiveWithoutProcessors = { when: archiveRule.when, destinations: ['archive'] };
+    const routedUnit = (routes: RouteRule[]): Unit => ({
+      unit: {
+        sources: [{ id: 'src', name: 'Retail', type: 'otlp', supported_telemetry: ['logs'] }],
+        destinations: [
+          { id: 'hot', name: 'Hot', type: 'elasticsearch', supported_telemetry: ['logs'] },
+          { id: 'archive', name: 'Archive', type: 'elasticsearch', supported_telemetry: ['logs'] },
+        ],
+        pipelines: [
+          {
+            id: 'p-r',
+            supported_telemetry: ['logs'],
+            config: [
+              { name: 'sources', value: ['src'] },
+              { name: 'routes', value: routes },
+            ],
+          },
+        ],
+      },
+      ui_metadata: {},
+    });
+
+    it.each([
+      { moved: 'swapped', routes: [archiveWithoutProcessors, hotRule] },
+      { moved: 'moved up by a removed earlier rule', routes: [archiveWithoutProcessors] },
+    ])('names the destination the rule fed when the rules were $moved', ({ routes }) => {
+      const saved = routedUnit([hotRule, archiveRule]);
+      const unsaved = routedUnit(routes);
+      renderModal({
+        savedUnit: saved,
+        unsavedUnit: unsaved,
+        changes: diffUnits(saved, unsaved, { newSourceIds: [] }),
+      });
+      expect(rowsOf('streamsCanvasReviewRemoved').map(({ textContent }) => textContent)).toEqual([
+        'Removed processors before Archive',
+      ]);
+    });
   });
 
   it('blocks Save while a check fails', () => {
@@ -298,6 +431,21 @@ describe('UnitReviewModal', () => {
     const callout = within(screen.getByTestId('streamsCanvasReviewSaveError'));
     expect(callout.getByText('Rejected')).toBeInTheDocument();
     expect(callout.getByText('Bad rule')).toBeInTheDocument();
+  });
+
+  it('lists only the diagnostics the Save error does not already say', () => {
+    renderModal({
+      error: new Error('bad condition; invalid fields'),
+      diagnostics: ['bad condition', 'Connect the routing node'],
+    });
+    const callout = screen.getByTestId('streamsCanvasReviewSaveError');
+    expect(within(callout).getByText('bad condition; invalid fields')).toBeInTheDocument();
+    expect(within(callout).queryByText('bad condition')).not.toBeInTheDocument();
+    expect(
+      within(callout)
+        .getAllByRole('listitem')
+        .map(({ textContent }) => textContent)
+    ).toEqual(['Connect the routing node']);
   });
 
   describe('server check', () => {

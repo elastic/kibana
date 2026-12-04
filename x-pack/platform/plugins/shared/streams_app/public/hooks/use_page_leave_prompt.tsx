@@ -35,7 +35,7 @@ const allowSamePageNavigation = (history: ScopedHistory): ScopedHistory =>
 
 export interface PageLeaveChoices {
   changeCount: number;
-  newSourceNames: readonly string[];
+  newSourceCount: number;
   isSaveBlocked: boolean;
   /** Opens the review modal and resolves whether the Map saved. */
   reviewAndSave: () => Promise<boolean>;
@@ -43,7 +43,7 @@ export interface PageLeaveChoices {
   discard: () => Promise<Error | undefined>;
 }
 
-type LeaveModalChoices = Pick<PageLeaveChoices, 'changeCount' | 'newSourceNames' | 'isSaveBlocked'>;
+type LeaveModalChoices = Pick<PageLeaveChoices, 'changeCount' | 'newSourceCount' | 'isSaveBlocked'>;
 
 interface ChoicesStore {
   subscribe: (listener: () => void) => () => void;
@@ -89,13 +89,13 @@ export const usePageLeavePrompt = ({
   // A swapped block survives the modal's unblock() and stops the navigation.
   const choicesRef = useRef(choices);
   choicesRef.current = choices;
-  const { changeCount, newSourceNames, isSaveBlocked } = choices;
+  const { changeCount, newSourceCount, isSaveBlocked } = choices;
   const [store] = useState(() =>
-    createChoicesStore({ changeCount, newSourceNames, isSaveBlocked })
+    createChoicesStore({ changeCount, newSourceCount, isSaveBlocked })
   );
   useEffect(() => {
-    store.setChoices({ changeCount, newSourceNames, isSaveBlocked });
-  }, [changeCount, newSourceNames, isSaveBlocked, store]);
+    store.setChoices({ changeCount, newSourceCount, isSaveBlocked });
+  }, [changeCount, newSourceCount, isSaveBlocked, store]);
 
   useEffect(() => {
     if (!hasUnsavedChanges) {

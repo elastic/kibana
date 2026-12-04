@@ -49,17 +49,30 @@ export type UnitChange =
       /** Lines of rules with no saved counterpart, and lines to targets the counterpart did not have. */
       newRuleLines: ReadonlyArray<{ ruleIndex: number; target: EndpointRef }>;
     }
-  | { kind: 'processing'; op: UnitChangeOp; slot: ProcessingNodeRef; name?: string }
+  | {
+      kind: 'processing';
+      op: UnitChangeOp;
+      slot: ProcessingNodeRef;
+      name?: string;
+      /** The saved index of a rule whose processing was removed, since `slot` has the unsaved one. */
+      savedRouteIndex?: number;
+    }
   | { kind: 'other' };
 
 export interface UnitChangesOptions {
   /** Sources created on the Map since the last load or save. Stored, so only this list tells them apart. */
   newSourceIds: readonly string[];
-  /** What each routing node published after a flyout Apply changed its signals. */
+  /** The signals routing flyout Applies took from or gave each routing node. */
   routingSignalEdits?: RoutingSignalEdits;
 }
 
-export type RoutingSignalEdits = Readonly<Record<string, readonly UnitSignal[]>>;
+/** Published signals the routing flyout took from a node and gave it, net over its Applies. */
+export interface RoutingSignalEdit {
+  removed: readonly UnitSignal[];
+  added: readonly UnitSignal[];
+}
+
+export type RoutingSignalEdits = Readonly<Record<string, RoutingSignalEdit>>;
 
 interface NamedComponent {
   id: string;
@@ -244,6 +257,59 @@ const publishedSignalsOf = (published: Unit, pipelineId: string): UnitSignal[] =
 export const getPublishedPipelineSignals = (unit: Unit, pipelineId: string): UnitSignal[] =>
   publishedSignalsOf(withPublishedTelemetry(unit), pipelineId);
 
+const without = (signals: readonly UnitSignal[], taken: readonly UnitSignal[]): UnitSignal[] =>
+  signals.filter((signal) => !taken.includes(signal));
+
+const getSignalEdit = (
+  edits: RoutingSignalEdits | undefined,
+  pipelineId: string
+): RoutingSignalEdit | undefined =>
+  edits && Object.hasOwn(edits, pipelineId) ? edits[pipelineId] : undefined;
+
+/** Adds what a flyout Apply changed in the node's published signals. A signal given back cancels out. */
+export const recordRoutingSignalEdit = (
+  edits: RoutingSignalEdits | undefined,
+  pipelineId: string,
+  before: Unit,
+  after: Unit
+): RoutingSignalEdits | undefined => {
+  const publishedBefore = getPublishedPipelineSignals(before, pipelineId);
+  const publishedAfter = getPublishedPipelineSignals(after, pipelineId);
+  const dropped = without(publishedBefore, publishedAfter);
+  const gained = without(publishedAfter, publishedBefore);
+  if (dropped.length === 0 && gained.length === 0) {
+    return edits;
+  }
+  const { removed, added } = getSignalEdit(edits, pipelineId) ?? { removed: [], added: [] };
+  const edit = {
+    removed: [...without(removed, gained), ...without(dropped, added)].sort(),
+    added: [...without(added, dropped), ...without(gained, removed)].sort(),
+  };
+  const others = Object.entries(edits ?? {}).filter(([id]) => id !== pipelineId);
+  const next: Array<[string, RoutingSignalEdit]> =
+    edit.removed.length > 0 || edit.added.length > 0 ? [...others, [pipelineId, edit]] : others;
+  return next.length > 0 ? Object.fromEntries(next) : undefined;
+};
+
+/** The unit as if the flyout had not changed the node's signals: removed ones back, added ones out. */
+const withoutSignalEdit = (unit: Unit, pipelineId: string, edit: RoutingSignalEdit): Unit => ({
+  ...unit,
+  unit: {
+    ...unit.unit,
+    pipelines: unit.unit.pipelines.map((pipeline) =>
+      pipeline.id === pipelineId
+        ? {
+            ...pipeline,
+            supported_telemetry: without(
+              [...new Set([...pipeline.supported_telemetry, ...edit.removed])],
+              edit.added
+            ),
+          }
+        : pipeline
+    ),
+  },
+});
+
 const slotOp = (
   savedIds: readonly string[],
   unsavedIds: readonly string[],
@@ -275,19 +341,16 @@ export const diffUnits = (
   let published: [Unit, Unit] | undefined;
   const getPublished = (): [Unit, Unit] =>
     (published ??= [withPublishedTelemetry(saved), withPublishedTelemetry(unsaved)]);
-  /** A flyout signal edit counts while the node still publishes it (Undo or a line can change that). */
+  /** A flyout signal edit counts while it changes what the node publishes under the current lines. */
   const hasActiveSignalEdit = (pipelineId: string): boolean => {
-    const applied = Object.hasOwn(routingSignalEdits, pipelineId)
-      ? routingSignalEdits[pipelineId]
-      : undefined;
-    if (!applied) {
+    const edit = getSignalEdit(routingSignalEdits, pipelineId);
+    if (!edit) {
       return false;
     }
-    const [publishedSaved, publishedUnsaved] = getPublished();
-    const current = publishedSignalsOf(publishedUnsaved, pipelineId);
-    return (
-      isEqual(current, [...applied].sort()) &&
-      !isEqual(current, publishedSignalsOf(publishedSaved, pipelineId))
+    const [, publishedUnsaved] = getPublished();
+    return !isEqual(
+      getPublishedPipelineSignals(withoutSignalEdit(unsaved, pipelineId, edit), pipelineId),
+      publishedSignalsOf(publishedUnsaved, pipelineId)
     );
   };
   const removedNodes = new Set<string>();
@@ -411,6 +474,7 @@ export const diffUnits = (
           op,
           slot: { kind: PROCESSING_SLOT_KIND.route, pipelineId, routeIndex },
           ...named,
+          ...(op === 'removed' && match !== undefined ? { savedRouteIndex: match } : {}),
         });
         if (op !== 'edited') {
           foldOutgoing.add(pipelineId);

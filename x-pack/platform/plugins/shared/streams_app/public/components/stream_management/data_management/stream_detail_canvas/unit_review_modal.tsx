@@ -29,11 +29,19 @@ import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import type { Unit } from '../../../../services/unit_repository';
-import type { EndpointRef, UnitChange } from '../../../../services/unit_changes';
 import {
+  endpointRefKey,
+  toEndpointRef,
+  type EndpointRef,
+  type UnitChange,
+  type UnitChangeOp,
+} from '../../../../services/unit_changes';
+import {
+  GRAPH_ENDPOINT_KIND,
   buildUnitGraph,
   getPipelineSourceIds,
   getSlotDestinationIds,
+  type UnitGraph,
 } from '../../../../services/unit_graph';
 import type { UnitProblem } from '../../../../services/unit_problems';
 import { SAVE_BLOCKED_BY_DISCARD_MESSAGE } from './canvas_save_area';
@@ -62,21 +70,84 @@ const PROBLEMS_TITLE = i18n.translate('xpack.streams.canvas.reviewModal.problems
 
 type EndpointNamer = (ref: EndpointRef) => string;
 
-const createEndpointNamer = (units: readonly Unit[]): EndpointNamer => {
+interface ReviewGraphs {
+  saved: UnitGraph;
+  unsaved: UnitGraph;
+}
+
+const graphOf = (graphs: ReviewGraphs, op: UnitChangeOp): UnitGraph =>
+  op === 'removed' ? graphs.saved : graphs.unsaved;
+
+const PROCESSING_END = i18n.translate('xpack.streams.canvas.reviewModal.processingEnd', {
+  defaultMessage: 'processing',
+});
+
+const ROUTING_END = i18n.translate('xpack.streams.canvas.reviewModal.routingEnd', {
+  defaultMessage: 'routing',
+});
+
+const getProcessingBeforeEnd = (destination: string): string =>
+  i18n.translate('xpack.streams.canvas.reviewModal.processingBeforeDestinationEnd', {
+    defaultMessage: 'processing before {destination}',
+    values: { destination },
+  });
+
+type ConnectionChange = Extract<UnitChange, { kind: 'connection' }>;
+
+/** A pipeline without a name reads as the node the line ends at, since the Map never shows its id. */
+const createEndpointNamer = (units: readonly Unit[], graphs: ReviewGraphs) => {
   const names = new Map<string, string>();
   for (const { unit } of units) {
     for (const { id, name } of [...(unit.sources ?? []), ...(unit.destinations ?? [])]) {
       names.set(id, name?.trim() || id);
     }
     for (const { id, name } of unit.pipelines) {
-      names.set(`pipeline:${id}`, name?.trim() || id);
+      const trimmed = name?.trim();
+      if (trimmed) {
+        names.set(`pipeline:${id}`, trimmed);
+      }
     }
   }
-  return (ref) =>
+  const nameOf: EndpointNamer = (ref) =>
     ref.kind === 'pipeline'
-      ? (names.get(`pipeline:${ref.pipelineId}`) ?? ref.pipelineId)
+      ? (names.get(`pipeline:${ref.pipelineId}`) ?? PROCESSING_END)
       : (names.get(ref.id) ?? ref.id);
+
+  const nameEnd = (change: ConnectionChange, end: 'from' | 'to'): string => {
+    const ref = change[end];
+    if (ref.kind !== 'pipeline' || names.has(`pipeline:${ref.pipelineId}`)) {
+      return nameOf(ref);
+    }
+    const graph = graphOf(graphs, change.op);
+    const [fromKey, toKey] = [endpointRefKey(change.from), endpointRefKey(change.to)];
+    const edge = graph.edges.find(
+      ({ source, target }) =>
+        endpointRefKey(toEndpointRef(source)) === fromKey &&
+        endpointRefKey(toEndpointRef(target)) === toKey
+    );
+    const endpoint = edge && (end === 'from' ? edge.source : edge.target);
+    if (
+      endpoint?.kind === GRAPH_ENDPOINT_KIND.rule ||
+      endpoint?.kind === GRAPH_ENDPOINT_KIND.routing
+    ) {
+      return ROUTING_END;
+    }
+    const destinationIds =
+      endpoint?.kind === GRAPH_ENDPOINT_KIND.processing
+        ? getSlotDestinationIds(graph, endpoint.ref)
+        : [];
+    const [destinationId] = destinationIds;
+    // The row already names the destination a line from the node ends at.
+    const isRowDestination =
+      end === 'from' && change.to.kind === 'destination' && change.to.id === destinationId;
+    return destinationIds.length === 1 && !isRowDestination
+      ? getProcessingBeforeEnd(nameOf({ kind: 'destination', id: destinationId }))
+      : PROCESSING_END;
+  };
+  return { nameOf, nameEnd };
 };
+
+type ConnectionEndNamer = ReturnType<typeof createEndpointNamer>['nameEnd'];
 
 type PipelineChange = Extract<UnitChange, { kind: 'routing' | 'processing' }>;
 
@@ -86,25 +157,25 @@ type NeighbourNamer = (change: PipelineChange) => string | undefined;
  * Names the single source that feeds a routing node, or the single destination a processing node
  * leads to, on the unit the row describes.
  */
-const createNeighbourNamer = (
-  savedUnit: Unit,
-  unsavedUnit: Unit,
-  nameOf: EndpointNamer
-): NeighbourNamer => {
-  const savedGraph = buildUnitGraph(savedUnit);
-  const unsavedGraph = buildUnitGraph(unsavedUnit);
-  return (change) => {
-    const graph = change.op === 'removed' ? savedGraph : unsavedGraph;
+const createNeighbourNamer =
+  (graphs: ReviewGraphs, nameOf: EndpointNamer): NeighbourNamer =>
+  (change) => {
+    const graph = graphOf(graphs, change.op);
     if (change.kind === 'routing') {
       const sourceIds = getPipelineSourceIds(graph, change.pipelineId);
       return sourceIds.length === 1 ? nameOf({ kind: 'source', id: sourceIds[0] }) : undefined;
     }
-    const destinationIds = getSlotDestinationIds(graph, change.slot);
+    const { slot, savedRouteIndex } = change;
+    const destinationIds = getSlotDestinationIds(
+      graph,
+      slot.kind === 'route' && savedRouteIndex !== undefined
+        ? { ...slot, routeIndex: savedRouteIndex }
+        : slot
+    );
     return destinationIds.length === 1
       ? nameOf({ kind: 'destination', id: destinationIds[0] })
       : undefined;
   };
-};
 
 const bold = (chunks: React.ReactNode) => <b>{chunks}</b>;
 
@@ -168,7 +239,7 @@ const describeProcessing = (
 
 const describeChange = (
   change: UnitChange,
-  nameOf: EndpointNamer,
+  nameEnd: ConnectionEndNamer,
   neighbourOf: NeighbourNamer
 ): React.ReactNode => {
   switch (change.kind) {
@@ -205,13 +276,13 @@ const describeChange = (
         <FormattedMessage
           id="xpack.streams.canvas.reviewModal.connected"
           defaultMessage="Connected <b>{from}</b> to <b>{to}</b>"
-          values={{ from: nameOf(change.from), to: nameOf(change.to), b: bold }}
+          values={{ from: nameEnd(change, 'from'), to: nameEnd(change, 'to'), b: bold }}
         />
       ) : (
         <FormattedMessage
           id="xpack.streams.canvas.reviewModal.disconnected"
           defaultMessage="Disconnected <b>{from}</b> from <b>{to}</b>"
-          values={{ from: nameOf(change.from), to: nameOf(change.to), b: bold }}
+          values={{ from: nameEnd(change, 'from'), to: nameEnd(change, 'to'), b: bold }}
         />
       );
     case 'routing':
@@ -248,13 +319,13 @@ const isRemoval = (change: UnitChange): boolean =>
 const ChangeList = ({
   title,
   changes,
-  nameOf,
+  nameEnd,
   neighbourOf,
   testSubj,
 }: {
   title: string;
   changes: readonly UnitChange[];
-  nameOf: EndpointNamer;
+  nameEnd: ConnectionEndNamer;
   neighbourOf: NeighbourNamer;
   testSubj: string;
 }) =>
@@ -297,7 +368,7 @@ const ChangeList = ({
               />
             </EuiFlexItem>
             <EuiFlexItem>
-              <EuiText size="s">{describeChange(change, nameOf, neighbourOf)}</EuiText>
+              <EuiText size="s">{describeChange(change, nameEnd, neighbourOf)}</EuiText>
             </EuiFlexItem>
           </EuiFlexGroup>
         ))}
@@ -412,17 +483,17 @@ export function UnitReviewModal({
   onSave,
 }: UnitReviewModalProps) {
   const titleId = useGeneratedHtmlId({ prefix: 'streamsCanvasReviewTitle' });
-  const nameOf = useMemo(
-    () => createEndpointNamer([unsavedUnit, savedUnit]),
-    [savedUnit, unsavedUnit]
-  );
-  const neighbourOf = useMemo(
-    () => createNeighbourNamer(savedUnit, unsavedUnit, nameOf),
-    [nameOf, savedUnit, unsavedUnit]
-  );
+  const { nameEnd, neighbourOf } = useMemo(() => {
+    const graphs = { saved: buildUnitGraph(savedUnit), unsaved: buildUnitGraph(unsavedUnit) };
+    const namer = createEndpointNamer([unsavedUnit, savedUnit], graphs);
+    return { nameEnd: namer.nameEnd, neighbourOf: createNeighbourNamer(graphs, namer.nameOf) };
+  }, [savedUnit, unsavedUnit]);
   const added = changes.filter((change) => !isRemoval(change));
   const removed = changes.filter(isRemoval);
   const checkCallouts = getCheckCallouts(problems, check);
+  // A rejected Save's message already joins its diagnostics with "; ".
+  const errorMessages = error?.message.split('; ') ?? [];
+  const unlistedDiagnostics = diagnostics.filter((message) => !errorMessages.includes(message));
 
   return (
     <EuiModal
@@ -455,9 +526,9 @@ export function UnitReviewModal({
               data-test-subj="streamsCanvasReviewSaveError"
               text={error.message}
             >
-              {diagnostics.length > 0 ? (
+              {unlistedDiagnostics.length > 0 ? (
                 <ul>
-                  {diagnostics.map((message, index) => (
+                  {unlistedDiagnostics.map((message, index) => (
                     <li key={index}>{message}</li>
                   ))}
                 </ul>
@@ -477,7 +548,7 @@ export function UnitReviewModal({
             defaultMessage: 'Added or edited',
           })}
           changes={added}
-          nameOf={nameOf}
+          nameEnd={nameEnd}
           neighbourOf={neighbourOf}
           testSubj="streamsCanvasReviewAdded"
         />
@@ -486,7 +557,7 @@ export function UnitReviewModal({
             defaultMessage: 'Removed',
           })}
           changes={removed}
-          nameOf={nameOf}
+          nameEnd={nameEnd}
           neighbourOf={neighbourOf}
           testSubj="streamsCanvasReviewRemoved"
         />

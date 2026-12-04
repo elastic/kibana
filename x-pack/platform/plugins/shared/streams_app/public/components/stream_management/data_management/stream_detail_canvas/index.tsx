@@ -402,17 +402,15 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
 
   // Stats describe the deployed unit, so the saved unit decides which destinations are requested.
   const savedUnit = useCanvasPersistedUnit();
-  const newSourceNames = useMemo(() => {
+  const newSourceCount = useMemo(() => {
     const ids = new Set(newSourceIds);
     // The saved unit still has a new source that the user removed on the Map.
-    return (savedUnit.unit.sources ?? [])
-      .filter(({ id }) => ids.has(id))
-      .map(({ id, name }) => name?.trim() || id);
+    return (savedUnit.unit.sources ?? []).filter(({ id }) => ids.has(id)).length;
   }, [newSourceIds, savedUnit]);
   usePageLeavePrompt({
     hasUnsavedChanges: hasUnsavedChanges && !readOnly,
     changeCount: unitChanges.length,
-    newSourceNames,
+    newSourceCount,
     isSaveBlocked: isDiscardUnconfirmed,
     reviewAndSave: reviewBeforeLeaving,
     discard: discardBeforeLeaving,
@@ -967,7 +965,7 @@ function StreamsCanvasInner({ validateUnit }: { validateUnit: UnitRepository['va
       {isDiscardOpen && (
         <UnitDiscardModal
           changeCount={unitChanges.length}
-          newSourceNames={newSourceNames}
+          newSourceCount={newSourceCount}
           isDiscarding={isDiscarding}
           error={discardStarted ? discardError : undefined}
           onCancel={closeDiscard}

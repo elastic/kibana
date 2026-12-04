@@ -6,7 +6,7 @@
  */
 
 import type { Unit } from '../../../../services/unit_repository';
-import type { RouteRule } from '../../../../services/unit_pipeline';
+import type { RouteRule, UnitSignal } from '../../../../services/unit_pipeline';
 import { buildUnitGraph } from '../../../../services/unit_graph';
 import {
   connectLine,
@@ -15,7 +15,12 @@ import {
   routeLine,
   writePipelineRoutes,
 } from '../../../../services/unit_connections';
-import { diffUnits } from '../../../../services/unit_changes';
+import {
+  diffUnits,
+  getPublishedPipelineSignals,
+  recordRoutingSignalEdit,
+  type UnitChange,
+} from '../../../../services/unit_changes';
 import { applyProcessingDraft } from '../../../../services/unit_processing';
 import { getUnsavedMarks } from './unsaved_marks';
 
@@ -244,5 +249,96 @@ describe('getUnsavedMarks', () => {
     const marks = getUnsavedMarks([], buildUnitGraph(unit), ['new']);
     expect(sorted(marks.nodeIds)).toEqual(['configured-source-new']);
     expect(marks.edgeIds.size).toBe(0);
+  });
+
+  describe('a routing flyout signal edit next to a lines change', () => {
+    const routingUnit = (
+      sourceSignals: Record<string, UnitSignal[]>,
+      sourceIds: string[],
+      nodeSignals: UnitSignal[]
+    ): Unit => ({
+      unit: {
+        sources: Object.entries(sourceSignals).map(([id, signals]) => ({
+          id,
+          type: 'otlp',
+          supported_telemetry: signals,
+        })),
+        destinations: [
+          {
+            id: 'es',
+            type: 'elasticsearch',
+            supported_telemetry: ['logs', 'metrics', 'traces'],
+          },
+        ],
+        pipelines: [
+          {
+            id: 'p-route',
+            supported_telemetry: nodeSignals,
+            config: [
+              { name: 'sources', value: sourceIds },
+              { name: 'routes', value: [{ destinations: ['es'] }] },
+            ],
+          },
+        ],
+      },
+      ui_metadata: {},
+    });
+    const applySignals = (unit: Unit, signals: UnitSignal[]) =>
+      writePipelineRoutes(unit, 'p-route', rulesOf(unit, 'p-route'), signals);
+    const node = { kind: 'pipeline', id: 'p-route' } as const;
+    const routingRow: UnitChange = {
+      kind: 'routing',
+      op: 'edited',
+      pipelineId: 'p-route',
+      newRuleLines: [],
+    };
+
+    it('keeps listing a dropped signal after a line that fed the node is removed', () => {
+      const saved = routingUnit(
+        { src: ['logs', 'traces'], src2: ['metrics'] },
+        ['src', 'src2'],
+        ['logs', 'metrics', 'traces']
+      );
+      const applied = applySignals(saved, ['logs', 'metrics']);
+      const routingSignalEdits = recordRoutingSignalEdit(undefined, 'p-route', saved, applied);
+      const unsaved = disconnectLine(applied, { kind: 'source', id: 'src2' }, node);
+
+      const changes = diffUnits(saved, unsaved, { newSourceIds: [], routingSignalEdits });
+      expect(changes).toEqual<UnitChange[]>([
+        routingRow,
+        {
+          kind: 'connection',
+          op: 'removed',
+          from: { kind: 'source', id: 'src2' },
+          to: { kind: 'pipeline', pipelineId: 'p-route' },
+        },
+      ]);
+      expect(sorted(getUnsavedMarks(changes, buildUnitGraph(unsaved)).nodeIds)).toEqual([
+        'configured-routing-p-route',
+      ]);
+    });
+
+    it('lists a signal limit that brings the node back to what it published when saved', () => {
+      const saved = routingUnit({ src: ['logs'], src2: ['metrics'] }, ['src'], ['logs', 'metrics']);
+      expect(getPublishedPipelineSignals(saved, 'p-route')).toEqual(['logs']);
+      const connected = connectLine(saved, { kind: 'source', id: 'src2' }, node);
+      expect(getPublishedPipelineSignals(connected, 'p-route')).toEqual(['logs', 'metrics']);
+      const unsaved = applySignals(connected, ['logs']);
+      const routingSignalEdits = recordRoutingSignalEdit(undefined, 'p-route', connected, unsaved);
+
+      const changes = diffUnits(saved, unsaved, { newSourceIds: [], routingSignalEdits });
+      expect(changes).toEqual<UnitChange[]>([
+        routingRow,
+        {
+          kind: 'connection',
+          op: 'added',
+          from: { kind: 'source', id: 'src2' },
+          to: { kind: 'pipeline', pipelineId: 'p-route' },
+        },
+      ]);
+      expect(sorted(getUnsavedMarks(changes, buildUnitGraph(unsaved)).nodeIds)).toEqual([
+        'configured-routing-p-route',
+      ]);
+    });
   });
 });

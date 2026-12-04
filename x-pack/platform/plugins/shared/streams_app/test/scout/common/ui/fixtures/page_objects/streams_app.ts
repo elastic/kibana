@@ -66,6 +66,7 @@ export class StreamsApp {
   public readonly canvasDiscardConfirm;
   public readonly canvasReviewModal;
   public readonly canvasReviewSave;
+  public readonly canvasReviewCheckWarnings;
   public readonly canvasReviewCancel;
   public readonly canvasLeaveModal;
   public readonly canvasLeaveStay;
@@ -144,6 +145,7 @@ export class StreamsApp {
     this.canvasDiscardConfirm = this.page.testSubj.locator('streamsCanvasDiscardConfirm');
     this.canvasReviewModal = this.page.testSubj.locator('streamsCanvasReviewModal');
     this.canvasReviewSave = this.page.testSubj.locator('streamsCanvasReviewSave');
+    this.canvasReviewCheckWarnings = this.page.testSubj.locator('streamsCanvasReviewCheckWarnings');
     this.canvasReviewCancel = this.page.testSubj.locator('streamsCanvasReviewCancel');
     this.canvasLeaveModal = this.page.testSubj.locator('streamsCanvasLeaveModal');
     this.canvasLeaveStay = this.page.testSubj.locator('streamsCanvasLeaveStay');

@@ -18,7 +18,13 @@ import {
   writePipelineRoutes,
 } from './unit_connections';
 import { applyProcessingDraft } from './unit_processing';
-import { diffUnits, getPublishedPipelineSignals, type UnitChange } from './unit_changes';
+import {
+  diffUnits,
+  getPublishedPipelineSignals,
+  recordRoutingSignalEdit,
+  type RoutingSignalEdits,
+  type UnitChange,
+} from './unit_changes';
 
 const savedUnit = (): Unit => ({
   unit: {
@@ -371,10 +377,16 @@ describe('diffUnits', () => {
       return writePipelineRoutes(unit, pipelineId, routesOf(unit, pipelineId), ['logs']);
     };
 
-    /** What the canvas records after a flyout Apply that left `unit`. */
-    const appliedIn = (unit: Unit, pipelineId: string) => ({
+    /** What the canvas records for a flyout Apply from `before` to `after`. */
+    const applied = (
+      before: Unit,
+      after: Unit,
+      pipelineId: string,
+      edits?: RoutingSignalEdits
+    ): RoutingSignalEdits | undefined => recordRoutingSignalEdit(edits, pipelineId, before, after);
+    const withEdits = (routingSignalEdits: RoutingSignalEdits | undefined) => ({
       newSourceIds: [],
-      routingSignalEdits: { [pipelineId]: getPublishedPipelineSignals(unit, pipelineId) },
+      routingSignalEdits,
     });
 
     it('still lists a signal change made in the routing flyout next to another change', () => {
@@ -411,8 +423,9 @@ describe('diffUnits', () => {
           to: { kind: 'pipeline', pipelineId },
         },
       ]);
+      const narrowed = limitToLogs(connected);
       expect(
-        diffUnits(saved, limitToLogs(connected), appliedIn(limitToLogs(connected), pipelineId))
+        diffUnits(saved, narrowed, withEdits(applied(connected, narrowed, pipelineId)))
       ).toEqual<UnitChange[]>([
         { kind: 'routing', op: 'edited', pipelineId, newRuleLines: [] },
         {
@@ -433,7 +446,9 @@ describe('diffUnits', () => {
       const unsaved = limitToLogs(saved);
 
       expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([{ kind: 'other' }]);
-      expect(diffUnits(saved, unsaved, appliedIn(unsaved, 'constructor'))).toEqual<UnitChange[]>([
+      expect(diffUnits(saved, unsaved, withEdits(applied(saved, unsaved, 'constructor')))).toEqual<
+        UnitChange[]
+      >([
         {
           kind: 'routing',
           op: 'edited',
@@ -455,7 +470,9 @@ describe('diffUnits', () => {
       expect(getPublishedPipelineSignals(narrowed, pipelineId)).not.toEqual(
         getPublishedPipelineSignals(connected, pipelineId)
       );
-      expect(diffUnits(saved, connected, appliedIn(narrowed, pipelineId))).toEqual<UnitChange[]>([
+      expect(
+        diffUnits(saved, connected, withEdits(applied(connected, narrowed, pipelineId)))
+      ).toEqual<UnitChange[]>([
         {
           kind: 'connection',
           op: 'added',
@@ -480,17 +497,72 @@ describe('diffUnits', () => {
         },
       };
       expect(toPublishedUnit(unsaved)).toEqual(toPublishedUnit(saved));
-      expect(diffUnits(saved, unsaved, appliedIn(unsaved, pipelineId))).toEqual<UnitChange[]>([]);
+      expect(applied(saved, unsaved, pipelineId)).toBeUndefined();
+      expect(diffUnits(saved, unsaved, noNewSources)).toEqual<UnitChange[]>([]);
     });
 
-    it('lists no routing row once the routing flyout signals are back to the saved ones', () => {
+    it('lists no routing row once a second Apply gives the dropped signal back', () => {
       const saved = routedAllSignals();
       const pipelineId = routingPipelineId(saved);
-      const unsaved = writePipelineRoutes(saved, pipelineId, routesOf(saved, pipelineId), [
+      const narrowed = limitToLogs(saved);
+      const first = applied(saved, narrowed, pipelineId);
+      expect(first).toEqual({ [pipelineId]: { removed: ['metrics'], added: [] } });
+      const restored = writePipelineRoutes(narrowed, pipelineId, routesOf(narrowed, pipelineId), [
         'logs',
         'metrics',
       ]);
-      expect(diffUnits(saved, unsaved, appliedIn(unsaved, pipelineId))).toEqual<UnitChange[]>([]);
+      const second = applied(narrowed, restored, pipelineId, first);
+      expect(second).toBeUndefined();
+      expect(diffUnits(saved, restored, withEdits(second))).toEqual<UnitChange[]>([]);
+    });
+
+    it('lists no routing row once the only source sending a dropped signal is disconnected', () => {
+      const routed = routedAllSignals();
+      const pipelineId = routingPipelineId(routed);
+      const node = { kind: 'pipeline', id: pipelineId } as const;
+      const saved = connectLine(routed, { kind: 'source', id: 'src2' }, node);
+      const narrowed = limitToLogs(saved);
+      const unsaved = disconnectLine(narrowed, { kind: 'source', id: 'src' }, node);
+      expect(diffUnits(saved, unsaved, withEdits(applied(saved, narrowed, pipelineId)))).toEqual<
+        UnitChange[]
+      >([
+        {
+          kind: 'connection',
+          op: 'removed',
+          from: { kind: 'source', id: 'src' },
+          to: { kind: 'pipeline', pipelineId },
+        },
+      ]);
+    });
+
+    it('lists no routing row for a new line alone into a node saved with fewer signals', () => {
+      const routed = routedAllSignals();
+      const pipelineId = routingPipelineId(routed);
+      const saved = toPublishedUnit(limitToLogs(routed));
+      const withMetricsSource: Unit = {
+        ...saved,
+        unit: {
+          ...saved.unit,
+          sources: saved.unit.sources.map((source) =>
+            source.id === 'src2' ? { ...source, supported_telemetry: ['logs', 'metrics'] } : source
+          ),
+        },
+      };
+      const unsaved = connectLine(
+        withMetricsSource,
+        { kind: 'source', id: 'src2' },
+        { kind: 'pipeline', id: pipelineId }
+      );
+      expect(getPublishedPipelineSignals(saved, pipelineId)).toEqual(['logs']);
+      expect(getPublishedPipelineSignals(unsaved, pipelineId)).toEqual(['logs', 'metrics']);
+      expect(diffUnits(withMetricsSource, unsaved, noNewSources)).toEqual<UnitChange[]>([
+        {
+          kind: 'connection',
+          op: 'added',
+          from: { kind: 'source', id: 'src2' },
+          to: { kind: 'pipeline', pipelineId },
+        },
+      ]);
     });
 
     it('adds no row for signals that change with a listed line into the routing node', () => {

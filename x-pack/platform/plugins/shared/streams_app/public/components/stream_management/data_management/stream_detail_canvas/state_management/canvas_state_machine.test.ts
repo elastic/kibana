@@ -871,10 +871,10 @@ describe('canvas save', () => {
     const olderStep = update({
       unit: saved,
       nodePositions: {},
-      routingSignalEdits: { p: ['logs'] },
+      routingSignalEdits: { p: { removed: ['metrics'], added: [] } },
     });
     expect(sourceIds(olderStep.unit)).toContain('new-intake');
-    expect(olderStep.routingSignalEdits).toEqual({ p: ['logs'] });
+    expect(olderStep.routingSignalEdits).toEqual({ p: { removed: ['metrics'], added: [] } });
 
     // Undo restores the step from before the staged edit.
     canvas.send({ type: 'unit.stage', unitDefinition: olderStep.unit });
@@ -2879,7 +2879,7 @@ describe('canvas save diagnostics', () => {
     canvas.stop();
   });
 
-  it('remembers the signal edits applied in the routing flyout until the next save', async () => {
+  it('remembers the signal edits applied in the routing flyout until a load, Discard or save', async () => {
     const persist = jest.fn(async (unit: Unit) => unit);
     const unit = routedUnit();
     unit.unit.sources[0].supported_telemetry = ['logs', 'metrics'];
@@ -2893,11 +2893,24 @@ describe('canvas save diagnostics', () => {
       keys.forEach((key) => ref?.send({ type: 'rule.update', key, changes }));
       ref?.send({ type: 'flyout.save' });
     };
+    const dropMetrics = () => applyInFlyout({ telemetry: ['logs'] }, ['rule-0', 'rule-1']);
+    const edits = () => canvas.getSnapshot().context.routingSignalEdits;
     applyInFlyout({ when: 'attributes["a"] == "b"' });
-    expect(canvas.getSnapshot().context.routingSignalEdits).toBeUndefined();
-    applyInFlyout({ telemetry: ['logs'] }, ['rule-0', 'rule-1']);
-    expect(canvas.getSnapshot().context.routingSignalEdits).toEqual({ 'p-src': ['logs'] });
+    expect(edits()).toBeUndefined();
+    dropMetrics();
+    expect(edits()).toEqual({ 'p-src': { removed: ['metrics'], added: [] } });
 
+    canvas.send({ type: 'unit.reload' });
+    await waitForUnitReady(canvas);
+    expect(edits()).toBeUndefined();
+
+    dropMetrics();
+    canvas.send({ type: 'unit.discard' });
+    await waitForUnitReady(canvas);
+    expect(edits()).toBeUndefined();
+
+    dropMetrics();
+    expect(edits()).toBeDefined();
     canvas.send({ type: 'unit.save' });
     await waitFor(
       canvas,
@@ -2962,13 +2975,15 @@ describe('canvas save diagnostics', () => {
     expect(count()).toBe(1);
     applyTelemetry(['logs']);
     expect(count()).toBe(2);
-    applyTelemetry(['logs', 'metrics']);
-    expect(count()).toBe(1);
-
     restore(past, future);
-    expect(context().routingSignalEdits).toEqual({ 'p-src': ['logs'] });
-    expect(count()).toBe(2);
+    expect(context().routingSignalEdits).toBeUndefined();
+    expect(count()).toBe(1);
     restore(future, past);
+    expect(context().routingSignalEdits).toEqual({ 'p-src': { removed: ['metrics'], added: [] } });
+    expect(count()).toBe(2);
+
+    applyTelemetry(['logs', 'metrics']);
+    expect(context().routingSignalEdits).toBeUndefined();
     expect(count()).toBe(1);
     restore(past, future);
     expect(count()).toBe(2);
