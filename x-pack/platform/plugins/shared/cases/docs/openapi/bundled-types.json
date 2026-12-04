@@ -6334,7 +6334,7 @@
       },
       "observable_type_settings_request": {
         "type": "array",
-        "description": "The auto-extract settings for preset and custom observable types, one entry per type key. If you send this array, it replaces all existing settings, and any type you leave out reverts to its default settings. Only owners that support automatic observable extraction can set it.\n",
+        "description": "The auto-extract settings for preset and custom observable types, one entry per type key. If you send this array, it replaces all existing settings, and any type you leave out reverts to its default settings. A create request without this array removes all existing settings. Only owners that support automatic observable extraction can set it.\n",
         "minItems": 0,
         "maxItems": 19,
         "items": {
