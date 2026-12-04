@@ -91,7 +91,7 @@ describe('buildRulePayload', () => {
     const reason = { template: 'CPU on {{ data.host.name }} was {{ data.cpu_pct }}%' };
 
     it('passes through the reason of an alert rule', () => {
-      const result = buildRulePayload({ ...minimalAlertData, kind: 'alert',reason });
+      const result = buildRulePayload({ ...minimalAlertData, kind: 'alert', reason });
 
       expect(result).toHaveProperty('reason', reason);
     });
@@ -102,10 +102,10 @@ describe('buildRulePayload', () => {
       expect(result).not.toHaveProperty('reason');
     });
 
-    it('drops the reason from a signal rule, which the API rejects', () => {
+    it('passes through the reason of a signal rule, so validation rejects it like the API does', () => {
       const result = buildRulePayload({ ...minimalData, kind: 'signal', reason });
 
-      expect(result).not.toHaveProperty('reason');
+      expect(result).toHaveProperty('reason', reason);
     });
   });
 
