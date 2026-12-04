@@ -54,7 +54,7 @@ describe('transformLayersOut', () => {
   });
 
   describe('sourceDescriptor', () => {
-    test('should convert maps owned sources to snake_case and skip query contents', () => {
+    test('should convert maps owned sources to snake_case and drop keys not in schema', () => {
       expect(
         transformLayersOut([
           {
@@ -62,7 +62,7 @@ describe('transformLayersOut', () => {
               type: SOURCE_TYPES.ES_SEARCH,
               indexPatternId: 'abc',
               scalingType: 'LIMIT',
-              query: { bool: { minimumShouldMatch: 1 } },
+              legacyKey: { bool: { minimumShouldMatch: 1 } },
             } as any,
           } as any,
         ])
@@ -72,7 +72,6 @@ describe('transformLayersOut', () => {
             type: SOURCE_TYPES.ES_SEARCH,
             index_pattern_id: 'abc',
             scaling_type: 'LIMIT',
-            query: { bool: { minimumShouldMatch: 1 } },
           },
         },
       ]);
