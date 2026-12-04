@@ -338,6 +338,17 @@ describe('UiamService', () => {
   });
 
   describe('#getClientAuthentication', () => {
+    it('resolves client authentication from stored headers without a full request', () => {
+      expect(
+        uiamService.getClientAuthentication({
+          headers: {
+            authorization: 'Bearer essu_renewed-token',
+            [ES_CLIENT_AUTHENTICATION_HEADER]: 'renewed-token-secret',
+          },
+        })
+      ).toEqual({ scheme: 'SharedSecret', value: 'renewed-token-secret' });
+    });
+
     it('includes shared secret in client authentication', () => {
       expect(uiamService.getClientAuthentication()).toEqual({
         scheme: 'SharedSecret',
@@ -738,6 +749,103 @@ describe('UiamService', () => {
         body: JSON.stringify({ refresh_token: 'old-refresh' }),
         dispatcher: AGENT_MOCK,
       });
+    });
+
+    describe('for requests that present the same refresh token', () => {
+      const newTokens = { accessToken: 'new-token', refreshToken: 'new-refresh' };
+      const respondWithNewTokens = () =>
+        fetchSpy.mockResolvedValue({
+          ok: true,
+          json: async () => ({ access_token: 'new-token', refresh_token: 'new-refresh' }),
+        });
+
+      it('shares one refresh between concurrent requests', async () => {
+        respondWithNewTokens();
+
+        await expect(
+          Promise.all([
+            uiamService.refreshSessionTokens('old-refresh'),
+            uiamService.refreshSessionTokens('old-refresh'),
+            uiamService.refreshSessionTokens('old-refresh'),
+          ])
+        ).resolves.toEqual(Array(3).fill(newTokens));
+
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it('gives a request that arrives after the refresh completed the same tokens', async () => {
+        respondWithNewTokens();
+
+        await expect(uiamService.refreshSessionTokens('old-refresh')).resolves.toEqual(newTokens);
+        await expect(uiamService.refreshSessionTokens('old-refresh')).resolves.toEqual(newTokens);
+
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it('refreshes again once the tokens have been kept for 10 seconds', async () => {
+        // The cache reads the time from `performance`, and re-reads it at most once a millisecond.
+        jest.useFakeTimers({ doNotFake: ['performance'] });
+        const nowSpy = jest.spyOn(performance, 'now').mockReturnValue(1_000);
+        const letTheCacheReadTheTimeAgain = () => jest.advanceTimersByTime(1);
+        try {
+          respondWithNewTokens();
+          await uiamService.refreshSessionTokens('old-refresh');
+
+          letTheCacheReadTheTimeAgain();
+          nowSpy.mockReturnValue(1_000 + 10_000);
+          await uiamService.refreshSessionTokens('old-refresh');
+          expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+          letTheCacheReadTheTimeAgain();
+          nowSpy.mockReturnValue(1_000 + 10_001);
+          await uiamService.refreshSessionTokens('old-refresh');
+          expect(fetchSpy).toHaveBeenCalledTimes(2);
+        } finally {
+          nowSpy.mockRestore();
+          jest.useRealTimers();
+        }
+      });
+
+      it('fails every waiting request when the refresh fails, and refreshes again for the next one', async () => {
+        fetchSpy.mockResolvedValueOnce({
+          ok: false,
+          status: 503,
+          headers: new Headers(),
+          json: async () => ({ error: { message: 'Service unavailable' } }),
+        });
+
+        const [first, second] = await Promise.allSettled([
+          uiamService.refreshSessionTokens('old-refresh'),
+          uiamService.refreshSessionTokens('old-refresh'),
+        ]);
+        expect(first).toEqual(
+          expect.objectContaining({ status: 'rejected', reason: expect.any(Error) })
+        );
+        expect(second).toEqual(first);
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+        respondWithNewTokens();
+        await expect(uiamService.refreshSessionTokens('old-refresh')).resolves.toEqual(newTokens);
+        expect(fetchSpy).toHaveBeenCalledTimes(2);
+      });
+    });
+
+    it('refreshes each refresh token separately', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({ access_token: 'new-token', refresh_token: 'new-refresh' }),
+      });
+
+      await Promise.all([
+        uiamService.refreshSessionTokens('old-refresh'),
+        uiamService.refreshSessionTokens('another-old-refresh'),
+      ]);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      expect(fetchSpy.mock.calls.map(([, init]) => init.body)).toEqual([
+        JSON.stringify({ refresh_token: 'old-refresh' }),
+        JSON.stringify({ refresh_token: 'another-old-refresh' }),
+      ]);
     });
   });
 
@@ -1380,6 +1488,71 @@ describe('UiamService', () => {
           name: 'test-key',
         })
       ).rejects.toThrow('Internal Server Error');
+    });
+  });
+
+  describe('#cloneApiKey', () => {
+    const source = 'essu_source_key';
+
+    it('asks UIAM to clone the key, authenticated by the client certificate alone', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'clone-id',
+          key: 'essu_clone_key',
+          description: 'my-clone',
+          organization_id: 'org-id',
+          internal: true,
+          role_assignments: {},
+          creation_date: '2026-11-13T00:00:00Z',
+        }),
+      });
+
+      await expect(uiamService.cloneApiKey(source, 'my-clone')).resolves.toEqual({
+        id: 'clone-id',
+        key: 'essu_clone_key',
+        description: 'my-clone',
+      });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledWith('https://uiam.service/uiam/api/v1/api-keys/_clone', {
+        method: 'POST',
+        // Neither the key's `Authorization` nor Kibana's shared secret is sent.
+        headers: { 'Content-Type': 'application/json', 'User-Agent': 'Kibana/9.0.0' },
+        // The limit is what lets UIAM clone an external key.
+        body: JSON.stringify({
+          api_key: 'essu_source_key',
+          description: 'my-clone',
+          role_assignments: { limit: { access: ['application'], resource: ['project'] } },
+        }),
+        dispatcher: AGENT_MOCK,
+      });
+    });
+
+    it.each([
+      ['no key', {}],
+      ['an empty key', { id: 'clone-id', key: '', description: 'my-clone' }],
+      ['an empty body', undefined],
+      ['a key that is not a string', { id: 'clone-id', key: 1, description: 'my-clone' }],
+    ])('rejects a response with %s', async (_, body) => {
+      fetchSpy.mockResolvedValue({ ok: true, status: 200, json: async () => body });
+
+      await expect(uiamService.cloneApiKey(source, 'my-clone')).rejects.toThrow(
+        'UIAM returned an unexpected response when cloning an API key'
+      );
+    });
+
+    it('does not log the key it clones or the key it gets', async () => {
+      fetchSpy.mockResolvedValue({
+        ok: true,
+        json: async () => ({ id: 'clone-id', key: 'essu_clone_key', description: 'my-clone' }),
+      });
+
+      await uiamService.cloneApiKey(source, 'my-clone');
+
+      const logged = JSON.stringify(uiamServiceLogger.debug.mock.calls);
+      expect(logged).not.toContain('essu_source_key');
+      expect(logged).not.toContain('essu_clone_key');
     });
   });
 

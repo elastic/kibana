@@ -36,7 +36,7 @@ const makeContext = (
     config,
     log: { info: jest.fn(), debug: jest.fn(), error: jest.fn() },
     getClient: jest.fn().mockResolvedValue(pool),
-  } as unknown as ActionContext);
+  }) as unknown as ActionContext;
 
 // Convenience wrapper when pool behaviour needs to be inspected in the test.
 const makeContextWithPool = (
@@ -74,9 +74,9 @@ describe('MysqlConnector', () => {
       expect(MysqlConnector.metadata.isTechnicalPreview).toBe(true);
     });
 
-    it('supports agentBuilder feature (workflows added in a follow-up)', () => {
+    it('supports the agentBuilder and workflows features', () => {
       expect(MysqlConnector.metadata.supportedFeatureIds).toContain('agentBuilder');
-      expect(MysqlConnector.metadata.supportedFeatureIds).not.toContain('workflows');
+      expect(MysqlConnector.metadata.supportedFeatureIds).toContain('workflows');
     });
   });
 

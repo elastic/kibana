@@ -6,25 +6,35 @@
  */
 
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { I18nProvider } from '@kbn/i18n-react';
-import { createDefaultUnit } from '../../../services/unit_repository';
+import { createDefaultUnit, type Unit } from '../../../services/unit_repository';
 import { CreateSourceModal } from './create_source_modal';
 import { selectableSignalsForSourceType } from './source_models';
 import type { SourceType } from './types';
 
 const NAME_REQUIRED = 'Enter a source name.';
+const NAME_DUPLICATE = 'A source with this name already exists.';
+const NAME_REMOVED_UNSAVED = 'A removed source still uses this name. Save the map to free it.';
 const SIGNALS_REQUIRED = 'Select at least one signal.';
+const DEFAULT_UNIT_SOURCE_NAME = 'Nop';
 
-const renderModal = (availableSourceTypes: SourceType[] = ['otlp']) => {
+const renderModal = (
+  availableSourceTypes: SourceType[] = ['otlp'],
+  {
+    unitDefinition = createDefaultUnit(),
+    reservedUnitDefinition = unitDefinition,
+  }: { unitDefinition?: Unit; reservedUnitDefinition?: Unit } = {}
+) => {
   const createSource = jest.fn();
   render(
     <I18nProvider>
       <CreateSourceModal
         sources={{
           createSource,
-          unitDefinition: createDefaultUnit(),
+          unitDefinition,
+          reservedUnitDefinition,
           availableSourceTypes,
           isUnitSaving: false,
           isGeneratingApiKey: false,
@@ -94,5 +104,37 @@ describe('CreateSourceModal', () => {
         expect.anything()
       )
     );
+  });
+
+  it('shows a duplicate name error while the name is still being typed', () => {
+    renderModal();
+    const setSourceName = (value: string) =>
+      fireEvent.change(screen.getByTestId('streamsSourceNameInput'), { target: { value } });
+
+    setSourceName(DEFAULT_UNIT_SOURCE_NAME);
+
+    expect(screen.getByText(NAME_DUPLICATE)).toBeInTheDocument();
+    expect(screen.getByTestId('streamsCreateSourceContinueButton')).toBeDisabled();
+
+    setSourceName('Edge');
+
+    expect(screen.queryByText(NAME_DUPLICATE)).not.toBeInTheDocument();
+    expect(screen.getByTestId('streamsCreateSourceContinueButton')).toBeEnabled();
+  });
+
+  it('names a source removed on the Map but not saved as the one holding the name', () => {
+    const savedUnit = createDefaultUnit();
+    renderModal(['otlp'], {
+      reservedUnitDefinition: savedUnit,
+      unitDefinition: { ...savedUnit, unit: { ...savedUnit.unit, sources: [] } },
+    });
+
+    fireEvent.change(screen.getByTestId('streamsSourceNameInput'), {
+      target: { value: DEFAULT_UNIT_SOURCE_NAME },
+    });
+
+    expect(screen.getByText(NAME_REMOVED_UNSAVED)).toBeInTheDocument();
+    expect(screen.queryByText(NAME_DUPLICATE)).not.toBeInTheDocument();
+    expect(screen.getByTestId('streamsCreateSourceContinueButton')).toBeDisabled();
   });
 });

@@ -54,10 +54,10 @@ export type ExportJSONActionApi = SupportsJsonExport &
 export const apiCanExportJson = (api: unknown | null): api is ExportJSONActionApi =>
   Boolean(
     apiSupportsJsonExport(api) &&
-      apiHasUniqueId(api) &&
-      apiHasType(api) &&
-      apiPublishesTitle(api) &&
-      apiHasSerializableState(api)
+    apiHasUniqueId(api) &&
+    apiHasType(api) &&
+    apiPublishesTitle(api) &&
+    apiHasSerializableState(api)
   );
 
 const apiCanGetDashboardPanel = (

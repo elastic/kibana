@@ -6,13 +6,12 @@
  */
 
 import type { AttachmentPanel } from '@kbn/agent-builder-dashboards-common';
+import { isAddedDataQuery } from '@kbn/custom-content-common';
 import type { PanelContent } from '../resolve_panel';
 import {
   buildConfigPanelContent,
-  findConfigPanelType,
   findPanelKind,
-  findPanelRenderer,
-  getEditableEmbeddableTypes,
+  isConfigPanelContent,
   type PanelRequestContent,
   type PanelResolutionRequest,
   type UpsertPanelContent,
@@ -36,21 +35,16 @@ const getPanelEditError = (
       kind.uneditableDescription ?? `${kind.label} panel`
     }, so it cannot be edited. ${confirmReplaceHint}`;
   }
-  const renderer = findPanelRenderer(type);
-  const configPanelType = findConfigPanelType(type);
-  if (!renderer && !configPanelType) {
+  if (!kind) {
     return `Panel "${id}" with type "${type}" cannot be edited. ${confirmReplaceHint}`;
   }
-  if (content.source === 'attachment') {
+  if (content.type === 'attachment') {
     return `Panel "${id}" already exists, and attachments only add new panels. To replace it with the attachment, remove "${id}" and add the attachment with a new id in the same call.`;
   }
-  if (getEditableEmbeddableTypes(content).includes(type)) {
+  if (content.type === kind.type) {
     return undefined;
   }
-  if (configPanelType) {
-    return `Panel "${id}" is a ${configPanelType.label} panel. Edit it with source: "config", type: "${configPanelType.type}". ${replaceHint}`;
-  }
-  return `Panel "${id}" is a ${renderer} panel. Edit it with source: "request", renderer: "${renderer}". ${replaceHint}`;
+  return `Panel "${id}" is a ${kind.label} panel. Edit it with type: "${kind.type}". ${replaceHint}`;
 };
 
 type ResolutionRequestResult = { request: PanelResolutionRequest } | { error: string };
@@ -61,13 +55,13 @@ const removeAllExcludesDataQueriesError = (id: string): string =>
 const getStoredQueries = (panel: AttachmentPanel): string[] =>
   (panel.config as { esql_query?: string[] }).esql_query ?? [];
 
-/** Maps request content for a new panel onto the resolution request for its renderer. */
+/** Maps request content for a new panel onto the resolution request of its kind. */
 const toCreationResolutionRequest = (
   content: PanelRequestContent,
   id: string
 ): ResolutionRequestResult => {
-  if (content.renderer === 'custom_content') {
-    const { renderer, query, dataQueries, removeAllQueries } = content;
+  if (content.type === 'custom_content') {
+    const { type, query, dataQueries, removeAllQueries } = content;
     if (query === undefined || (!dataQueries && !removeAllQueries)) {
       const missing = [
         ...(query === undefined ? ['`query`'] : []),
@@ -82,6 +76,12 @@ const toCreationResolutionRequest = (
     if (dataQueries && removeAllQueries) {
       return { error: removeAllExcludesDataQueriesError(id) };
     }
+    const removal = dataQueries?.findIndex((dataQuery) => dataQuery.remove);
+    if (removal !== undefined && removal !== -1) {
+      return {
+        error: `Data query ${removal + 1} of the new panel "${id}" removes a query, but a new panel has none to remove.`,
+      };
+    }
     const empty = dataQueries?.findIndex(
       (dataQuery) => !dataQuery.description?.trim() && !dataQuery.esql?.trim()
     );
@@ -92,32 +92,27 @@ const toCreationResolutionRequest = (
         } of the new panel "${id}" needs a \`description\` or an \`esql\` query.`,
       };
     }
-    return { request: { renderer, nlQuery: query, dataQueries, removeAllQueries } };
+    return { request: { type, nlQuery: query, dataQueries, removeAllQueries } };
   }
 
-  const { renderer, query, index, esql, chartType } = content;
-  if (renderer !== 'vega' && chartType === undefined) {
+  const { type, query, index, esql, chartType } = content;
+  if (type === 'vis' && chartType === undefined) {
     return {
       error: `Panel "${id}" is new. Provide \`chartType\` to create a Lens panel.`,
     };
   }
-  return { request: { renderer, nlQuery: query, index, esql, chartType } };
+  return { request: { type, nlQuery: query, index, esql, chartType } };
 };
 
-/**
- * Builds the resolution request for request content that edits a panel of the same kind (see
- * `getPanelEditError`). Lens and Vega edits may omit the renderer, which the existing panel then
- * decides. This is the only place an edit's renderer is decided; the resolvers trust the one on
- * the request.
- */
+/** Builds the resolution request for request content that edits a panel of the same kind (see `getPanelEditError`). */
 const toEditResolutionRequest = (
   content: PanelRequestContent,
   existingPanel: AttachmentPanel
 ): ResolutionRequestResult => {
   const base = { existingPanel };
 
-  if (content.renderer === 'custom_content') {
-    const { renderer, query, dataQueries, removeAllQueries } = content;
+  if (content.type === 'custom_content') {
+    const { type, query, dataQueries, removeAllQueries } = content;
     if (dataQueries && removeAllQueries) {
       return { error: removeAllExcludesDataQueriesError(existingPanel.id) };
     }
@@ -128,35 +123,29 @@ const toEditResolutionRequest = (
     }
     const existingCount = getStoredQueries(existingPanel).length;
     const changesWhatIsShown = dataQueries?.some(
-      (dataQuery, position) => Boolean(dataQuery.description?.trim()) || position >= existingCount
+      (dataQuery, position) =>
+        Boolean(dataQuery.description?.trim()) ||
+        isAddedDataQuery(dataQuery, position, existingCount)
     );
     if (query === undefined && changesWhatIsShown) {
       return {
         error: `Panel "${existingPanel.id}" edit needs \`query\` when a data query has a \`description\` or adds a query: say how the panel should now use the data.`,
       };
     }
-    return { request: { ...base, renderer, nlQuery: query, dataQueries, removeAllQueries } };
+    return { request: { ...base, type, nlQuery: query, dataQueries, removeAllQueries } };
   }
 
-  const renderer = findPanelRenderer(existingPanel.type);
-  if (renderer !== 'lens' && renderer !== 'vega') {
-    return {
-      error: `Panel "${existingPanel.id}" cannot be edited with a Lens or Vega request.`,
-    };
-  }
-  const { query, index, esql, chartType, preserveESQL } = content;
+  const { type, query, index, esql, chartType, preserveESQL } = content;
   return {
     request: {
       ...base,
-      renderer,
+      type,
       nlQuery: query,
       index,
       esql,
       chartType,
       preserveESQL,
-      // Chart rules are Lens-only, so a Vega panel edited with `renderer` omitted ignores them.
-      applyChartRules:
-        renderer === 'vega' || content.renderer === 'vega' ? undefined : content.applyChartRules,
+      applyChartRules: content.type === 'vis' ? content.applyChartRules : undefined,
     },
   };
 };
@@ -185,7 +174,7 @@ export const planPanelContent = ({
     return { error: editError };
   }
 
-  if (content.source === 'config') {
+  if (isConfigPanelContent(content)) {
     const { type, config } = content;
     const panelContent = buildConfigPanelContent(type, config);
     return 'error' in panelContent
@@ -193,7 +182,7 @@ export const planPanelContent = ({
       : { source: 'config', panelContent };
   }
 
-  if (content.source === 'attachment') {
+  if (content.type === 'attachment') {
     return { source: 'attachment', attachmentId: content.attachment_id };
   }
 

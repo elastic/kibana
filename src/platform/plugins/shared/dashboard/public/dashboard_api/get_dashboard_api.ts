@@ -245,13 +245,13 @@ export function getDashboardApi({
     },
     getState: getHistoryState,
     dataLoading$: combineLatest([
-      layoutManager.internalApi.childrenStateLoading$,
-      layoutManager.internalApi.childrenLoading$,
+      layoutManager.internalApi.applyingChildState$,
+      layoutManager.internalApi.childApisPending$,
       layoutManager.internalApi.panelsSettling$,
       dataLoadingManager.api.dataLoading$,
     ]).pipe(
-      map(([childStateLoading, childrenLoading, panelsSettling, dataLoading]) =>
-        Boolean(childStateLoading || childrenLoading || panelsSettling || dataLoading)
+      map(([isApplyingChildState, hasPendingChildApis, arePanelsSettling, isDataLoading]) =>
+        Boolean(isApplyingChildState || hasPendingChildApis || arePanelsSettling || isDataLoading)
       )
     ),
     initialState$,

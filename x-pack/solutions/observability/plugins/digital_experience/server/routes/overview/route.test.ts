@@ -6,14 +6,20 @@
  */
 
 import { NEVER } from 'rxjs';
-import { loggingSystemMock } from '@kbn/core/server/mocks';
+import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
 import { encode } from '@kbn/rison';
 import { encodeOverviewFilters } from '../../../common/overview_filters_param';
 import type { ApplicationOverviewResponse } from '../../../common/types/overview';
 import { getOtelOverview } from './otel/get_otel_overview';
-import { APPLICATION_OVERVIEW_ENDPOINT, overviewRouteRepository } from './route';
+import { getOtelOverviewKpis } from './otel/get_otel_overview_kpis';
+import {
+  APPLICATION_OVERVIEW_ENDPOINT,
+  APPLICATION_OVERVIEW_KPIS_ENDPOINT,
+  overviewRouteRepository,
+} from './route';
 
 jest.mock('./otel/get_otel_overview');
+jest.mock('./otel/get_otel_overview_kpis');
 
 const mockedOtel = jest.mocked(getOtelOverview);
 
@@ -56,6 +62,7 @@ const runHandler = ({
     isServerless: false,
     isUxEnabled: true,
     logger: loggingSystemMock.createLogger(),
+    getSessionsServices: async () => ({ taskManager: undefined }),
   });
 };
 
@@ -93,6 +100,12 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview',
     expect(mockedOtel).toHaveBeenCalledWith(
       expect.objectContaining({ serviceName: 'shop', esClient })
     );
+  });
+
+  it('reads the events alone when Task Manager is not there to tell how far the summaries reach', async () => {
+    await runHandler();
+
+    expect(mockedOtel).toHaveBeenCalledWith(expect.objectContaining({ summaries: null }));
   });
 
   it('converts the ISO range to epoch milliseconds and passes an abort signal', async () => {
@@ -323,5 +336,89 @@ describe('GET /internal/digital_experience/applications/{serviceName}/overview',
     expect(schema.safeParse({ serviceName: 'x'.repeat(1025) }).success).toBe(false);
     expect(schema.safeParse({ serviceName: '' }).success).toBe(false);
     expect(schema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('GET /internal/digital_experience/applications/{serviceName}/overview/kpis', () => {
+  const route = overviewRouteRepository[APPLICATION_OVERVIEW_KPIS_ENDPOINT];
+  const kpisQuerySchema = () =>
+    (
+      route.params as unknown as {
+        shape: {
+          query: {
+            safeParse: (query: unknown) => { success: boolean; data?: { percentile?: number } };
+          };
+        };
+      }
+    ).shape.query;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(getOtelOverviewKpis).mockResolvedValue({} as never);
+  });
+
+  it('searches with the filters, the KQL and the percentile of the Overview', async () => {
+    const handler = route.handler as unknown as (resources: unknown) => Promise<unknown>;
+    const filters = encodeOverviewFilters({ browser: include('Chrome'), pageUrl: exclude('/a') });
+
+    await handler({
+      params: {
+        path: { serviceName: 'shop' },
+        query: {
+          start: START,
+          end: END,
+          environment: 'production',
+          filters,
+          kuery: 'user.id : "u-1"',
+          percentile: 95,
+        },
+      },
+      context: {
+        core: Promise.resolve({
+          elasticsearch: { client: { asCurrentUser: esClient } },
+          featureFlags: { getBooleanValue: jest.fn().mockResolvedValue(true) },
+        }),
+      },
+      request: { events: { aborted$: NEVER } },
+      logger: loggingSystemMock.createLogger(),
+      getSessionsServices: async () => ({ taskManager: undefined }),
+    });
+
+    expect(getOtelOverviewKpis).toHaveBeenCalledWith(
+      expect.objectContaining({
+        serviceName: 'shop',
+        start: Date.parse(START),
+        end: Date.parse(END),
+        environment: 'production',
+        filters: { browser: include('Chrome'), pageUrl: exclude('/a') },
+        kuery: expect.objectContaining({ bool: expect.anything() }),
+        percentile: 95,
+        // Without Task Manager there are no summaries.
+        summaries: null,
+      })
+    );
+  });
+
+  it('takes the percentiles the Overview offers, and the page filters', () => {
+    const schema = kpisQuerySchema();
+
+    expect(schema.safeParse({ start: START, end: END, percentile: '95' }).data?.percentile).toBe(
+      95
+    );
+    expect(schema.safeParse({ start: START, end: END, percentile: '42' }).success).toBe(false);
+    expect(
+      schema.safeParse({
+        start: START,
+        end: END,
+        filters: encodeOverviewFilters({ pageContains: include('/checkout') }),
+      }).success
+    ).toBe(true);
+    expect(schema.safeParse({ start: END, end: START }).success).toBe(false);
+  });
+
+  it('requires the Digital Experience and APM privileges, like the Overview', () => {
+    expect(route.security).toEqual({
+      authz: { requiredPrivileges: ['read_digital_experience', 'apm'] },
+    });
   });
 });

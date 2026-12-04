@@ -30,8 +30,8 @@ import {
   HostPanelKey,
   ServicePanelKey,
   UserPanelKey,
-} from '../../flyout/entity_details/shared/constants';
-import type { EntityDetailsPath } from '../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+} from '../../flyout_v2/entity/shared/constants';
+import type { EntityDetailsPath } from '../../flyout_v2/shared/components/left_panel_header';
 import type { EntityAttachmentIdentifier } from './entity_attachment/types';
 import { isFlyoutCapableIdentifierType } from './entity_attachment/types';
 
@@ -242,13 +242,13 @@ export const getAgentBuilderLastAgentIdForSecurityOpenChat =
 /**
  * Scope shared by the Agent Builder entity surfaces (inline card, canvas flyout
  * overview, canvas action button, entity tables). Kept in sync so the Security
- * expandable flyout provider resolves the same `contextID` / `scopeId`
+ * entity flyout resolves the same `contextID` / `scopeId`
  * regardless of which surface opened it.
  */
 export const AGENT_BUILDER_ENTITY_CARD_SCOPE = 'agent-builder-entity-card';
 
 /**
- * Minimal expandable-flyout `right` panel shape accepted by the Entity Analytics
+ * Minimal legacy flyout `right` panel shape accepted by the Entity Analytics
  * home page. Kept intentionally narrow so consumers can't accidentally forward
  * unrelated panel payloads.
  */
