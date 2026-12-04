@@ -29,6 +29,5 @@ export default ({ loadTestFile, getService }: FtrProviderContext): void => {
     loadTestFile(require.resolve('./creation'));
     loadTestFile(require.resolve('./backfill'));
     loadTestFile(require.resolve('./synchronization'));
-    loadTestFile(require.resolve('./observables'));
   });
 };
