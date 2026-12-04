@@ -2123,11 +2123,23 @@ describe('routeLine from a routing rule', () => {
     ).toEqual(['logs']);
   });
 
-  it('leaves rules with several targets as they are', () => {
+  it('can update rules to route to several targets', () => {
     const unit = routedUnit();
     const line = ruleLine(1, 'es-logs');
-    expect(canRouteLine(unit, line)).toBe(false);
-    expect(routeLine(unit, line, [{ destinations: ['es-logs'] }])).toBe(unit);
+    expect(canRouteLine(unit, line)).toBe(true);
+    expect(getRoutableLineSignals(unit, line)).toEqual({
+      available: ['logs', 'traces'],
+      current: ['logs', 'traces'],
+    });
+
+    const next = routeLine(unit, line, [{ destinations: ['es-logs', 'es-metrics', 'es-traces'] }]);
+    const mainRoutes = next.unit.pipelines
+      .find(({ id }) => id === 'main-routing')
+      ?.config.find((config) => config.name === 'routes');
+
+    expect(mainRoutes?.value[0]).toEqual({
+      destinations: ['es-logs', 'es-metrics', 'es-traces'],
+    });
   });
 });
 

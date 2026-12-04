@@ -68,7 +68,7 @@ export function ProcessingNode({ data, selected, dragging }: NodeProps<Processin
           position={Position.Right}
           isConnectable={true}
           // A route's processing keeps the lines of its rule, which can be moved but not added to.
-          isConnectableStart={data.output === 'connect'}
+          isConnectableStart
           connectAriaLabel={i18n.translate('xpack.streams.canvas.processingNode.connectAriaLabel', {
             defaultMessage: 'Drag to send processed data to a destination',
           })}
