@@ -41,6 +41,7 @@ import type {
   SecretReference,
   SecretPath,
 } from '../../types';
+import { PackagePolicyRequestError } from '../../errors';
 import { appContextService } from '../app_context';
 import { packagePolicyService } from '../package_policy';
 
