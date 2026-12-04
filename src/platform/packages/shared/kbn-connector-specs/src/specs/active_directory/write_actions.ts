@@ -13,28 +13,16 @@ import { escapeFilterValue } from '../../lib/clients/ldap/ldap_utils';
 import {
   ACCOUNTDISABLE,
   actionError,
-  canonicalDn,
   DONT_EXPIRE_PASSWORD,
   firstValue,
   getLdap,
   hasFlag,
   intValue,
   ldapCall,
-  NEW_COMPUTER_ACCOUNT_CONTROL,
-  NEW_USER_ACCOUNT_CONTROL,
-  parseExcludedDns,
-  readProtectedTarget,
+  readTarget,
   withFlag,
 } from './ad_utils';
-import type {
-  AccountInput,
-  AddEntryInput,
-  DeleteEntryInput,
-  GroupMemberInput,
-  ModifyEntryInput,
-  MoveEntryInput,
-  ResetPasswordInput,
-} from './types';
+import type { AccountInput, GroupMemberInput, ResetPasswordInput } from './types';
 
 const resultCode = (err: unknown): unknown => (err as { code?: unknown } | null)?.code;
 
@@ -46,9 +34,7 @@ const setAccountDisabled = async (
 ) => {
   const disable = action === 'disableUser';
   const ldap = await getLdap(ctx);
-  const target = await readProtectedTarget(ctx, ldap, action, input.dn, 'dn', [
-    'userAccountControl',
-  ]);
+  const target = await readTarget(ldap, action, input.dn, 'dn', ['userAccountControl']);
   const previous = intValue(target, 'userAccountControl');
   if (previous === undefined) {
     throw new Error(
@@ -81,7 +67,7 @@ export const enableUser = (ctx: ActionContext, input: AccountInput) =>
 export const resetPassword = async (ctx: ActionContext, input: ResetPasswordInput) => {
   const action = 'resetPassword';
   const ldap = await getLdap(ctx);
-  const target = await readProtectedTarget(ctx, ldap, action, input.dn, 'dn');
+  const target = await readTarget(ldap, action, input.dn, 'dn');
   // AD takes the new password as the UTF-16LE encoding of the password in double quotes.
   const value = Buffer.from(`"${input.newPassword}"`, 'utf16le');
   await ldapCall(action, () =>
@@ -93,7 +79,7 @@ export const resetPassword = async (ctx: ActionContext, input: ResetPasswordInpu
 export const unlockAccount = async (ctx: ActionContext, input: AccountInput) => {
   const action = 'unlockAccount';
   const ldap = await getLdap(ctx);
-  const target = await readProtectedTarget(ctx, ldap, action, input.dn, 'dn', ['lockoutTime']);
+  const target = await readTarget(ldap, action, input.dn, 'dn', ['lockoutTime']);
   const lockoutTime = firstValue(target, 'lockoutTime');
   if (lockoutTime === undefined || lockoutTime === '0') return { dn: target.dn, changed: false };
   await ldapCall(action, () =>
@@ -105,7 +91,7 @@ export const unlockAccount = async (ctx: ActionContext, input: AccountInput) => 
 export const forcePasswordChange = async (ctx: ActionContext, input: AccountInput) => {
   const action = 'forcePasswordChange';
   const ldap = await getLdap(ctx);
-  const target = await readProtectedTarget(ctx, ldap, action, input.dn, 'dn', [
+  const target = await readTarget(ldap, action, input.dn, 'dn', [
     'pwdLastSet',
     'userAccountControl',
   ]);
@@ -158,12 +144,8 @@ const changeMembership = async (
   input: GroupMemberInput
 ) => {
   const ldap = await getLdap(ctx);
-  const group = await readProtectedTarget(ctx, ldap, action, input.groupDn, 'groupDn', [
-    'primaryGroupToken',
-  ]);
-  const member = await readProtectedTarget(ctx, ldap, action, input.memberDn, 'memberDn', [
-    'primaryGroupID',
-  ]);
+  const group = await readTarget(ldap, action, input.groupDn, 'groupDn', ['primaryGroupToken']);
+  const member = await readTarget(ldap, action, input.memberDn, 'memberDn', ['primaryGroupID']);
   const add = action === 'addToGroup';
   try {
     await ldap.modify(group.dn, [
@@ -185,77 +167,3 @@ export const addToGroup = (ctx: ActionContext, input: GroupMemberInput) =>
 
 export const removeFromGroup = (ctx: ActionContext, input: GroupMemberInput) =>
   changeMembership(ctx, 'removeFromGroup', input);
-
-export const modifyEntry = async (ctx: ActionContext, input: ModifyEntryInput) => {
-  const action = 'modifyEntry';
-  const ldap = await getLdap(ctx);
-  const target = await readProtectedTarget(ctx, ldap, action, input.dn, 'dn');
-  await ldapCall(action, () =>
-    ldap.modify(
-      target.dn,
-      input.changes.map(({ operation, attribute, values }) => ({ operation, attribute, values }))
-    )
-  );
-  return {
-    dn: target.dn,
-    changed: true,
-    attributes: [...new Set(input.changes.map(({ attribute }) => attribute))],
-  };
-};
-
-/** The first RDN of a DN: everything before the first comma that is not escaped. */
-const firstRdn = (dn: string): string => {
-  const match = /^((?:[^,\\]|\\.)*)/.exec(dn);
-  return match ? match[1] : dn;
-};
-
-export const moveEntry = async (ctx: ActionContext, input: MoveEntryInput) => {
-  const action = 'moveEntry';
-  const newParent = canonicalDn(input.newParentDn);
-  if (newParent === null) throw new Error(`${action}: newParentDn is not a valid DN`);
-  if (parseExcludedDns(action, ctx.config?.excludedDns).has(newParent)) {
-    throw new Error(`${action}: newParentDn is on the connector's exclusion list`);
-  }
-  const ldap = await getLdap(ctx);
-  const target = await readProtectedTarget(ctx, ldap, action, input.dn, 'dn');
-  const rdn = firstRdn(target.dn);
-  const newDn = `${rdn},${input.newParentDn}`;
-  // Already under the new parent: nothing to move.
-  if (canonicalDn(target.dn.slice(rdn.length + 1)) === newParent) {
-    return { dn: target.dn, newDn: target.dn, changed: false };
-  }
-  await ldapCall(action, () => ldap.modifyDN(target.dn, newDn));
-  return { dn: target.dn, newDn, changed: true };
-};
-
-export const addEntry = async (ctx: ActionContext, input: AddEntryInput) => {
-  const action = 'addEntry';
-  const ldap = await getLdap(ctx);
-  const attributes: Record<string, string[]> = { objectClass: input.objectClass };
-  for (const [name, value] of Object.entries(input.attributes)) {
-    attributes[name] = Array.isArray(value) ? value : [value];
-  }
-  // A domain controller adds PASSWD_NOTREQD to a new user (546) or computer (4128), and enableUser keeps it.
-  // So a new user or computer gets a safe initial userAccountControl unless the caller gave one.
-  const classes = input.objectClass.map((name) => name.toLowerCase());
-  const hasAccountControl = Object.keys(attributes).some(
-    (name) => name.trim().toLowerCase() === 'useraccountcontrol'
-  );
-  if (!hasAccountControl) {
-    if (classes.includes('computer')) {
-      attributes.userAccountControl = [String(NEW_COMPUTER_ACCOUNT_CONTROL)];
-    } else if (classes.includes('user') || classes.includes('inetorgperson')) {
-      attributes.userAccountControl = [String(NEW_USER_ACCOUNT_CONTROL)];
-    }
-  }
-  await ldapCall(action, () => ldap.add(input.dn, attributes));
-  return { dn: input.dn, changed: true };
-};
-
-export const deleteEntry = async (ctx: ActionContext, input: DeleteEntryInput) => {
-  const action = 'deleteEntry';
-  const ldap = await getLdap(ctx);
-  const target = await readProtectedTarget(ctx, ldap, action, input.dn, 'dn');
-  await ldapCall(action, () => ldap.del(target.dn));
-  return { dn: target.dn, changed: true };
-};

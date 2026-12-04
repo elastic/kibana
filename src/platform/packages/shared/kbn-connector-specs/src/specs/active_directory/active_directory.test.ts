@@ -46,24 +46,30 @@ describe('ActiveDirectoryConnector', () => {
           .filter((name) => !actions[name].isTool)
           .sort()
       ).toEqual([
-        'addEntry',
-        'deleteEntry',
+        'addToGroup',
+        'disableUser',
+        'enableUser',
         'forcePasswordChange',
-        'modifyEntry',
-        'moveEntry',
+        'removeFromGroup',
         'resetPassword',
         'unlockAccount',
       ]);
     });
 
-    it('accepts ldaps and ldap URLs and defaults adminCount protection to on', () => {
+    it('accepts ldaps and ldap URLs and drops settings the connector no longer has', () => {
       const result = configSchema.parse(
         config({
           domainControllerUrls: 'ldaps://dc1.example.com, ldap://dc2.example.com:389',
           globalCatalogUrls: '',
+          excludedDns: 'CN=Admin,DC=example,DC=com',
+          protectAdminCountAccounts: 'on',
         })
-      ) as Record<string, unknown>;
-      expect(result.protectAdminCountAccounts).toBe('on');
+      );
+      expect(result).toEqual({
+        domainControllerUrls: 'ldaps://dc1.example.com, ldap://dc2.example.com:389',
+        baseDn: BASE_DN,
+        globalCatalogUrls: '',
+      });
     });
 
     it.each([
@@ -72,7 +78,6 @@ describe('ActiveDirectoryConnector', () => {
       ['a URL with a path', { domainControllerUrls: 'ldaps://dc1.example.com/DC=example' }],
       ['an invalid Global Catalog URL', { globalCatalogUrls: 'ftp://gc.example.com' }],
       ['a blank base DN', { baseDn: '  ' }],
-      ['a protection value other than off and on', { protectAdminCountAccounts: 'true' }],
     ])('rejects %s', (_name, overrides) => {
       expect(configSchema.safeParse(config(overrides)).success).toBe(false);
     });
@@ -146,105 +151,47 @@ describe('ActiveDirectoryConnector', () => {
   });
 
   describe('input schemas', () => {
-    const DN = 'CN=a,DC=example,DC=com';
-
     it.each([
-      ['unicodePwd;binary', 'use resetPassword'],
-      ['MEMBER', 'use addToGroup or removeFromGroup'],
-      ['pwdLastSet', 'use forcePasswordChange'],
-      ['lockoutTime', 'use unlockAccount'],
-      ['adminCount', 'the connector does not change it'],
-      ['primaryGroupID', 'the connector does not change it'],
-      ['UserPassword', 'use resetPassword'],
-      [' 2.5.4.31;binary', ''],
-      ['oid.2.5.4.31', ''],
-    ])('refuses %s in modifyEntry and addEntry', (attribute, hint) => {
-      const messages = [
-        input('modifyEntry').safeParse({ dn: DN, changes: [{ operation: 'delete', attribute }] }),
-        input('addEntry').safeParse({
-          dn: DN,
-          objectClass: ['top'],
-          attributes: { [attribute]: '' },
-        }),
-      ].map((result) => result.error?.issues[0].message);
-      const name = attribute.trim();
-      expect(messages).toEqual(
-        ['changed with modifyEntry', 'set with addEntry'].map((verb) =>
-          hint
-            ? `${name} cannot be ${verb}; ${hint}`
-            : `${verb.split(' ')[2]}: name attributes by their LDAP display name, not by an OID (${name})`
-        )
-      );
-    });
-
-    it.each([
-      [
-        'objectClass in addEntry attributes',
-        'addEntry',
-        { dn: DN, objectClass: ['top'], attributes: { objectClass: 'x' } },
-        'Set objectClass with the objectClass input',
-      ],
-      [
-        'userAccountControl in modifyEntry',
-        'modifyEntry',
-        { dn: DN, changes: [{ operation: 'replace', attribute: 'userAccountControl' }] },
-        'use disableUser or enableUser',
-      ],
-      [
-        'an add change without a value',
-        'modifyEntry',
-        { dn: DN, changes: [{ operation: 'add', attribute: 'description' }] },
-        'operation add needs at least one value',
-      ],
-    ])('refuses %s', (_name, action, value, message) => {
-      const result = input(action).safeParse(value);
-      expect(result.success).toBe(false);
-      expect(JSON.stringify(result.error)).toContain(message);
-    });
-
-    const addEntry = (attributes: Record<string, unknown>) =>
-      input('addEntry').safeParse({ dn: DN, objectClass: ['top'], attributes });
-    const x = (n: number) => Array.from({ length: n }, () => 'x');
-
-    it.each([
-      [
-        'modifyEntry values',
-        (n: number) =>
-          input('modifyEntry').safeParse({
-            dn: DN,
-            changes: [{ operation: 'replace', attribute: 'description', values: x(n) }],
-          }),
-        100,
-        { code: 'too_big', maximum: 100, path: ['changes', 0, 'values'] },
-      ],
-      [
-        'addEntry attributes',
-        (n: number) =>
-          addEntry(Object.fromEntries(x(n).map((v, i) => [`extensionAttribute${i}`, v]))),
-        100,
-        { code: 'custom', message: 'At most 100 attributes', path: ['attributes'] },
-      ],
-      [
-        'an addEntry value in a list',
-        (n: number) => addEntry({ description: ['x'.repeat(n)] }),
-        4096,
-        { code: 'too_big', maximum: 4096, path: ['attributes', 'description', 0] },
-      ],
-      [
-        'an addEntry value as a string',
-        (n: number) => addEntry({ description: 'x'.repeat(n) }),
-        4096,
-        { code: 'too_big', maximum: 4096, path: ['attributes', 'description'] },
-      ],
       [
         'a CA certificate',
         (n: number) => configSchema.safeParse(config({ caCertificate: 'x'.repeat(n) })),
         65536,
         { code: 'too_big', maximum: 65536, path: ['caCertificate'] },
       ],
+      [
+        'a domain controller URL list',
+        (n: number) =>
+          configSchema.safeParse(
+            config({ domainControllerUrls: `ldaps://${'a'.repeat(n - 'ldaps://'.length)}` })
+          ),
+        2048,
+        { code: 'too_big', maximum: 2048, path: ['domainControllerUrls'] },
+      ],
+      [
+        'a DN',
+        (n: number) => input('getEntry').safeParse({ dn: `CN=${'a'.repeat(n - 3)}` }),
+        2048,
+        { code: 'too_big', maximum: 2048, path: ['dn'] },
+      ],
+      [
+        'a cursor',
+        (n: number) =>
+          input('searchEntries').safeParse({ filter: '(cn=a)', cursor: 'a'.repeat(n) }),
+        2048,
+        { code: 'too_big', maximum: 2048, path: ['cursor'] },
+      ],
     ])('accepts %s at the limit and refuses one more', (_name, parse, limit, issue) => {
       expect(parse(limit).success).toBe(true);
       expect(parse(limit + 1).error?.issues).toEqual([expect.objectContaining(issue)]);
+    });
+
+    it.each([
+      ['a DN', { dn: ' ' }, ['dn']],
+      ['an attribute name', { dn: USER_DN, attributes: [''] }, ['attributes', 0]],
+    ])('refuses %s that is empty', (_name, value, path) => {
+      expect(input('getEntry').safeParse(value).error?.issues).toEqual([
+        expect.objectContaining({ code: 'too_small', minimum: 1, path }),
+      ]);
     });
 
     it('applies search defaults and bounds the page size and size limit', () => {

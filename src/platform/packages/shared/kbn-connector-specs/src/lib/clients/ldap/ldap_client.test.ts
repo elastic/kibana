@@ -46,9 +46,6 @@ const fakeClient = (pageSizes: number[] = []) => {
       })()
     ),
     modify: jest.fn().mockResolvedValue(undefined),
-    add: jest.fn().mockResolvedValue(undefined),
-    del: jest.fn().mockResolvedValue(undefined),
-    modifyDN: jest.fn().mockResolvedValue(undefined),
   };
 };
 
@@ -134,10 +131,10 @@ describe('LdapClient', () => {
     it('passes an LDAP result error through unchanged', async () => {
       const pooled = fakeClient();
       const ldapError = Object.assign(new Error('Insufficient access'), { code: 50 });
-      pooled.del.mockRejectedValue(ldapError);
+      pooled.modify.mockRejectedValue(ldapError);
       const { ldap } = makeLdap([pooled]);
 
-      await expect(ldap.del('CN=a,DC=example,DC=com')).rejects.toBe(ldapError);
+      await expect(ldap.modify('CN=a,DC=example,DC=com', [])).rejects.toBe(ldapError);
     });
   });
 
@@ -330,15 +327,12 @@ describe('LdapClient', () => {
   });
 
   describe('writes', () => {
-    it('sends a modify with one change per attribute and passes add, delete and modifyDN on', async () => {
+    it('sends a modify with one change per attribute', async () => {
       const pooled = fakeClient();
       const { ldap } = makeLdap([pooled]);
       const dn = 'CN=a,DC=example,DC=com';
 
       await ldap.modify(dn, [{ operation: 'replace', attribute: 'description', values: ['x'] }]);
-      await ldap.add(dn, { objectClass: ['top'] });
-      await ldap.del(dn);
-      await ldap.modifyDN('CN=a,OU=A,DC=example,DC=com', 'CN=a,OU=B,DC=example,DC=com');
 
       const [modifiedDn, changes] = pooled.modify.mock.calls[0];
       expect(modifiedDn).toBe(dn);
@@ -346,12 +340,6 @@ describe('LdapClient', () => {
       expect(changes[0].operation).toBe('replace');
       expect(changes[0].modification.type).toBe('description');
       expect(changes[0].modification.values).toEqual(['x']);
-      expect(pooled.add).toHaveBeenCalledWith(dn, { objectClass: ['top'] });
-      expect(pooled.del).toHaveBeenCalledWith(dn);
-      expect(pooled.modifyDN).toHaveBeenCalledWith(
-        'CN=a,OU=A,DC=example,DC=com',
-        'CN=a,OU=B,DC=example,DC=com'
-      );
     });
   });
 });

@@ -46,9 +46,6 @@ export const makeLdap = (
   searchPage: jest.fn().mockResolvedValue(page()),
   filterAttributes: jest.fn().mockResolvedValue([]),
   modify: done(),
-  modifyDN: done(),
-  add: done(),
-  del: done(),
   ...overrides,
 });
 

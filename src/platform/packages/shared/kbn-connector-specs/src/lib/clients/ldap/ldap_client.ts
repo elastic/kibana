@@ -257,19 +257,6 @@ export class LdapClient {
     );
   }
 
-  public async add(dn: string, attributes: Record<string, string[]>): Promise<void> {
-    await this.run((client) => client.add(dn, attributes));
-  }
-
-  public async del(dn: string): Promise<void> {
-    await this.run((client) => client.del(dn));
-  }
-
-  /** Renames or moves an entry; newDn is the full new DN (new RDN and new parent). */
-  public async modifyDN(dn: string, newDn: string): Promise<void> {
-    await this.run((client) => client.modifyDN(dn, newDn));
-  }
-
   /** The pooled connection, opened again when it dropped; concurrent callers share one reconnect. */
   private async live(): Promise<LdapConnection> {
     const current = this.connection;

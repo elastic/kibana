@@ -14,7 +14,7 @@ The Active Directory connector connects to your on-premises Active Directory Dom
 You can use this connector in **Agent Builder** and **Workflows**.
 
 ::::{note}
-`resetPassword`, `unlockAccount`, `forcePasswordChange`, `modifyEntry`, `moveEntry`, `addEntry` and `deleteEntry` aren't available to agents. You can run them from **Workflows** or through the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
+`disableUser`, `enableUser`, `resetPassword`, `unlockAccount`, `forcePasswordChange`, `addToGroup` and `removeFromGroup` aren't available to agents. You can run them from **Workflows** or through the [Run a connector](https://www.elastic.co/docs/api/kibana/operation/operation-post-actions-connector-id-execute) API.
 ::::
 
 ## Requirements [active-directory-requirements]
@@ -55,12 +55,6 @@ CA certificate
 Global Catalog URLs
 :   (Optional) Global Catalog servers for forest-wide searches, for example `ldaps://gc1.example.com:3269`. They are used only by `searchEntries` when **useGlobalCatalog** is set.
 
-Excluded DNs
-:   (Optional) DNs of accounts and groups that no change may target, such as break-glass and service accounts, separated by semicolons. The comparison ignores case, the spaces around separators, and the form of escaping (`\,` and `\2c` match). If an entry isn't a valid DN, for example a quoted value, every change is refused until you correct the setting.
-
-Protect adminCount accounts
-:   When **on**, changes are refused for accounts and groups with `adminCount=1` (protected by AdminSDHolder), whether an agent or a workflow asks. For group actions, the group and the member are both checked. The default is **on**. Switch it **off** only when the connector must manage protected accounts.
-
 Username
 :   The service account, as a DN (`CN=svc-elastic,OU=Service,DC=example,DC=com`) or as a user principal name (`svc-elastic@example.com`). Use one of these two forms. The value can't contain a colon (`:`), so use the user principal name for an account whose DN contains one.
 
@@ -95,7 +89,7 @@ If the test fails because the service account can't read the base DN, check that
 
 ## Active Directory connector actions [active-directory-connector-actions]
 
-The Active Directory connector has the following actions. Every action takes distinguished names (DNs). For the rules that apply to every action, such as protected accounts, secret attributes and size limits, see [Usage notes](#active-directory-usage-notes).
+The Active Directory connector has the following actions. Every action takes distinguished names (DNs). For the rules that apply to every action, such as secret attributes and size limits, see [Usage notes](#active-directory-usage-notes).
 
 `searchEntries`
 :   Search with an LDAP filter and return one page of entries with their attributes. For paging, see [Usage notes](#active-directory-usage-notes).
@@ -150,45 +144,34 @@ The Active Directory connector has the following actions. Every action takes dis
     - **groupDn** (required): The DN of the group.
     - **memberDn** (required): The DN of the user or computer.
 
-`modifyEntry`
-:   Change attributes of an entry with up to 50 changes, applied in order. These attributes are refused, each pointing to its own action: `unicodePwd` and `userPassword` (`resetPassword`), `userAccountControl` (`disableUser`, `enableUser`), `member` (`addToGroup`, `removeFromGroup`), `pwdLastSet` (`forcePasswordChange`) and `lockoutTime` (`unlockAccount`). `adminCount` and `primaryGroupID` can't be changed by the connector.
-    - **dn** (required): The DN of the entry.
-    - **changes** (required): A list of changes, each with **operation** (`add`, `replace`, or `delete`), **attribute**, and **values** (up to 100). A `replace` with no values removes the attribute.
-
-`moveEntry`
-:   Move an entry under a new parent in the same domain, keeping its name. Returns the new DN, and `changed: false` when the entry is already under that parent. A new parent in **Excluded DNs** is refused.
-    - **dn** (required): The DN of the entry.
-    - **newParentDn** (required): The DN of the new parent container or OU.
-
-`addEntry`
-:   Create an entry. A new user or computer is created disabled, and it requires a password. To activate it, set the password with `resetPassword`, then run `enableUser`. To add members to a new group, use `addToGroup`. Most attributes that `modifyEntry` refuses are refused here too: `unicodePwd`, `userPassword`, `member`, `pwdLastSet`, `lockoutTime`, `adminCount` and `primaryGroupID`. You can set an initial `userAccountControl` only if it keeps the account disabled and requires a password.
-    - **dn** (required): The DN of the new entry. The connector doesn't create its parent, so the parent container or OU must already exist.
-    - **objectClass** (required): Up to 10 object classes, for example `top`, `person`, `organizationalPerson`, `user`.
-    - **attributes** (optional): Up to 100 attribute names, each with a value or a list of up to 100 values.
-
-`deleteEntry`
-:   Delete an entry that has no child entries.
-    - **dn** (required): The DN of the entry.
-
 ## Usage notes [active-directory-usage-notes]
 
 * **Paging.** `searchEntries` and `getUserGroups` return one page per call. To get the next page, send the **cursor** from the result with the same inputs.
 * **Shifting pages.** Entries added or removed between calls can shift the pages.
 * **Paging limit.** Paging stops after the first 10,000 entries. Narrow the filter or the base DN to reach the rest.
 * **Referrals.** The connector doesn't follow referrals to other domains. Search those domains through their own domain controllers or the Global Catalog.
-* **Protected targets.** Changes are refused before anything is written when a target DN is in **Excluded DNs**, or when **Protect adminCount accounts** is on (the default) and the target has `adminCount=1`.
 * **Secret attributes.** Attributes that hold passwords or other secrets are never requested or returned, even when the service account can read them: `ms-Mcs-AdmPwd`, `msLAPS-Password`, `msLAPS-EncryptedPassword`, `msLAPS-EncryptedPasswordHistory`, `msFVE-RecoveryPassword`, `msFVE-KeyPackage`, `unicodePwd`, `dBCSPwd`, `lmPwdHistory`, `ntPwdHistory`, `supplementalCredentials`, `userPassword`, `userPKCS12` and `msDS-ManagedPassword`. `searchEntries` and `getEntry` list the ones they left out in `redactedAttributes`.
 * **Attribute names.** Name attributes by their LDAP display name. An OID is refused. A misspelled attribute name isn't an error. It returns no value, and in a filter it matches nothing.
 * **Response size.** A result larger than the {{kib}} response limit (`xpack.actions.maxResponseContentLength`, 1 MB by default) fails with a message to request fewer attributes or a smaller page. A search also stops at the first page it reads that is larger than the limit, including the pages it reads to reach the cursor.
 
 ## Service account permissions [active-directory-security]
 
-Use a dedicated service account that has only the access your actions need:
+The connector can only read and change what the service account is allowed to. It has no exclusion list of its own, so the permissions of the service account are the control. Use a dedicated service account that has only the access your actions need. It doesn't need to be a Domain Admin.
 
-- The connection test, `searchEntries`, `getEntry` and `getUserGroups` need read access only. The test reads the base DN. Reading users, computers and groups needs no extra rights for most attributes, but confidential attributes need explicit read rights.
-- `disableUser` and `enableUser` need write access to `userAccountControl` on the target accounts.
+- The connection test, `searchEntries`, `getEntry` and `getUserGroups` need read access to the entries they search or read. The test reads the base DN. Reading users, computers and groups needs no extra rights for most attributes, but confidential attributes need explicit read rights.
+- `disableUser` and `enableUser` need permission to write the `userAccountControl` attribute of the target accounts.
 - `resetPassword` needs the **Reset Password** extended right on the target accounts.
-- `unlockAccount` needs write access to `lockoutTime`, and `forcePasswordChange` needs write access to `pwdLastSet`.
-- `addToGroup` and `removeFromGroup` need the **Modify the membership of a group** delegation on the groups.
-- `modifyEntry`, `moveEntry`, `addEntry` and `deleteEntry` need the matching rights on the entries and OUs they change.
-- Every action that changes an entry reads the target first, so the account also needs read access to `distinguishedName` and `adminCount` on every target. For `addToGroup` and `removeFromGroup`, that means the group and the member.
+- `unlockAccount` needs permission to write `lockoutTime`, and `forcePasswordChange` needs permission to write `pwdLastSet`, on the target accounts.
+- `addToGroup` and `removeFromGroup` need permission to write the `member` attribute of the target groups.
+- Every action that changes an entry reads the target first, so the account also needs read access to the targets. For `addToGroup` and `removeFromGroup`, that means the group and the member.
+
+### Limit the service account to specific OUs [active-directory-scope-permissions]
+
+Grant the write permissions only on the organizational units (OUs) that hold the accounts and groups the connector may change, not on the whole domain:
+
+1. Put the accounts and groups that the connector may change in one or more OUs.
+2. Grant the permissions on each of those OUs to the service account, or to a group that it belongs to, for the user, computer or group objects below the OU. In Active Directory Users and Computers, turn on **View** → **Advanced Features**, then open the OU's **Properties** → **Security** → **Advanced**. The `dsacls` command does the same from the command line. For example, `dsacls "OU=Staff,DC=example,DC=com" /I:S /G "EXAMPLE\svc-elastic:WP;lockoutTime;user"` lets the account write `lockoutTime` on the user accounts below that OU.
+
+An action on an account or group that the service account has no permission on fails with an error from the domain controller, and nothing is changed.
+
+Active Directory protects privileged accounts and groups, such as the members of Domain Admins, with the AdminSDHolder object. These accounts and groups have `adminCount=1`. They don't inherit permissions from their OU, and Active Directory regularly resets their permissions to those of AdminSDHolder. So a service account that is delegated permissions on an OU can't change them, unless it has permissions on AdminSDHolder itself.
