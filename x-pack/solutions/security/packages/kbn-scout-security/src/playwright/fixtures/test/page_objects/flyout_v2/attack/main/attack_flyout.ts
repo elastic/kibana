@@ -31,9 +31,22 @@ export class AttackFlyout {
   public readonly assigneesApplyButton: Locator;
   /** Modal asking whether to update the attack only or the attack and its alerts. */
   public readonly updateAttacksModal: Locator;
+  /**
+   * The status badge as a button. The badge only becomes one when the user can change the status,
+   * so read-only users see the badge but not this button.
+   */
+  public readonly statusChangeButton: Locator;
+  /** Placeholder the assignees block shows when the user cannot assign the attack. */
+  public readonly assigneesEmpty: Locator;
 
   // --- Footer ---
   public readonly takeActionButton: Locator;
+  /** Take action popover. EUI portals it, so it is found by its dialog name. */
+  public readonly takeActionMenu: Locator;
+
+  // --- Add to case ---
+  public readonly allCasesModal: Locator;
+  public readonly caseAttachedToast: Locator;
 
   // --- Overview tab, Insights section ---
   public readonly insightsSectionHeader: Locator;
@@ -82,7 +95,14 @@ export class AttackFlyout {
     this.assigneesApplyPanel = page.testSubj.locator('securitySolutionAssigneesApplyPanel');
     this.assigneesApplyButton = page.testSubj.locator('securitySolutionAssigneesApplyButton');
     this.updateAttacksModal = page.testSubj.locator('update-attacks-modal');
+    this.statusChangeButton = page
+      .locator(euiSelectors.flyout.ROOT_SELECTOR, { has: this.title })
+      .getByRole('button', { name: 'Click to change alert status' });
+    this.assigneesEmpty = page.testSubj.locator('attack-flyout-v2-header-assignees-empty');
     this.takeActionButton = page.testSubj.locator('attack-flyout-v2-footer-take-action-button');
+    this.takeActionMenu = page.getByRole('dialog', { name: 'Take action' });
+    this.allCasesModal = page.testSubj.locator('all-cases-modal');
+    this.caseAttachedToast = page.testSubj.locator('cases-toast-success-attach');
 
     this.insightsSectionHeader = page.testSubj.locator(
       'attack-flyout-v2-overview-insights-sectionHeader'
@@ -184,5 +204,22 @@ export class AttackFlyout {
   async clickTakeActionItem(testSubj: string) {
     await this.takeActionButton.click();
     await this.page.testSubj.locator(testSubj).click();
+  }
+
+  /** Open the footer Take action menu. */
+  async openTakeActionMenu() {
+    await this.takeActionButton.click();
+    await this.takeActionMenu.waitFor({ state: 'visible' });
+  }
+
+  /** Return the item with the given test subject in the open Take action menu. */
+  takeActionItem(testSubj: string): Locator {
+    return this.takeActionMenu.locator(`[data-test-subj="${testSubj}"]`);
+  }
+
+  /** Take action > Add to case, then pick an existing case by id in the select-case modal. */
+  async addToExistingCase(caseId: string) {
+    await this.clickTakeActionItem('attack-add-to-case');
+    await this.allCasesModal.locator(`[data-test-subj="cases-table-row-select-${caseId}"]`).click();
   }
 }

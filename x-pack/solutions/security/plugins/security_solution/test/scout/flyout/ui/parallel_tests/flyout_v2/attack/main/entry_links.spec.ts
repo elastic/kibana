@@ -155,5 +155,21 @@ spaceTest.describe(
         await expect(attackFlyout.title).toHaveText(title, { timeout: FLYOUT_OPEN_TIMEOUT_MS });
       }
     );
+
+    spaceTest(
+      'the attack name in the attacks KPI list opens the attack flyout',
+      async ({ pageObjects }) => {
+        const { attackFlyout, detectionsAttackDiscoveryPage } = pageObjects;
+        await detectionsAttackDiscoveryPage.navigateToAttacksPage();
+
+        await detectionsAttackDiscoveryPage.attacksListTable
+          .getByRole('button', { name: attack.title, exact: true })
+          .click();
+
+        await expect(attackFlyout.title).toHaveText(attack.title, {
+          timeout: FLYOUT_OPEN_TIMEOUT_MS,
+        });
+      }
+    );
   }
 );

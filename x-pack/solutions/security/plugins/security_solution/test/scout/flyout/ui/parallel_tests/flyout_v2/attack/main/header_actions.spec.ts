@@ -24,6 +24,8 @@ import {
 // Opening an attack loads the whole attacks page, then fetches the attack.
 const FLYOUT_OPEN_TIMEOUT_MS = 30_000;
 const INVESTIGATE_ATTACK_IN_TIMELINE_TEST_SUBJ = 'attack-investigate-in-timeline-action-item';
+const NOTE_SAVED_OBJECT_TYPE = 'siem-ui-timeline-note';
+const NOTES_PAGE_OPEN_FLYOUT_TEST_SUBJ = 'securitySolutionNotesOpenFlyoutButton';
 
 /**
  * Header and footer actions of the attack flyout, over an attack built from a real alert so that
@@ -63,8 +65,13 @@ spaceTest.describe(
       }
     );
 
-    spaceTest.afterEach(async ({ apiServices, esClient, scoutSpace }) => {
+    spaceTest.afterEach(async ({ apiServices, esClient, kbnClient, scoutSpace }) => {
       try {
+        await apiServices.cases.cleanup.deleteAllCases(scoutSpace.id);
+        await kbnClient.savedObjects.clean({
+          types: [NOTE_SAVED_OBJECT_TYPE],
+          space: scoutSpace.id,
+        });
         await deleteAttacksForAlerts(esClient, scoutSpace.id, attack?.alertIds ?? []);
         await apiServices.detectionRule.deleteAll();
         await apiServices.detectionAlerts.deleteAll();
@@ -137,5 +144,57 @@ spaceTest.describe(
 
       await expect(timelinePage.panel).toBeVisible();
     });
+
+    spaceTest(
+      'notes: a note added from the header is listed, and the notes page opens the attack from it',
+      async ({ page, pageObjects }) => {
+        // The notes header block and the notes tool are shared with the document flyout.
+        const { attackFlyout, documentFlyout } = pageObjects;
+        await expect(attackFlyout.title).toHaveText(attack.title, {
+          timeout: FLYOUT_OPEN_TIMEOUT_MS,
+        });
+        const note = `Scout attack note ${Date.now()}`;
+
+        await documentFlyout.addNote(note);
+
+        await expect(documentFlyout.notesComments).toHaveCount(1);
+        await expect(documentFlyout.notesComments).toContainText(note);
+        await expect(documentFlyout.notesCount).toHaveText('1');
+
+        // The notes page only knows the note's document id; its "open flyout" button looks the id up
+        // and opens the attack flyout rather than the document flyout.
+        await page.gotoApp('security/administration/notes');
+        await page.testSubj.locator(NOTES_PAGE_OPEN_FLYOUT_TEST_SUBJ).click();
+        await expect(attackFlyout.title).toHaveText(attack.title, {
+          timeout: FLYOUT_OPEN_TIMEOUT_MS,
+        });
+      }
+    );
+
+    spaceTest(
+      'take action: add to case attaches the attack to an existing case',
+      async ({ apiServices, pageObjects, scoutSpace }) => {
+        const { attackFlyout } = pageObjects;
+        const caseTitle = `Scout attack case ${Date.now()}`;
+        const { data: existingCase } = await apiServices.cases.create(
+          {
+            title: caseTitle,
+            description: 'Created by the Scout attack flyout specs.',
+            tags: [],
+            connector: { id: 'none', name: 'none', type: '.none', fields: null },
+            settings: { syncAlerts: false },
+            owner: 'securitySolution',
+          },
+          scoutSpace.id
+        );
+        await expect(attackFlyout.title).toHaveText(attack.title, {
+          timeout: FLYOUT_OPEN_TIMEOUT_MS,
+        });
+
+        await attackFlyout.addToExistingCase(existingCase.id);
+
+        await expect(attackFlyout.caseAttachedToast).toContainText(caseTitle);
+      }
+    );
   }
 );
