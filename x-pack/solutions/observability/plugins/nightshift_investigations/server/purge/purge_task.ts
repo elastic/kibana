@@ -44,9 +44,6 @@ export const KNOWLEDGE_PURGE_TASK_TYPE = 'nightshiftInvestigations:knowledgePurg
 const TASK_TIMEOUT = `${KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES}m`;
 /** How long a finished purge keeps its result readable before the task deletes itself. */
 export const RESULT_RETENTION_MS = 60 * 60 * 1000;
-/** A task that never finished (timed out or lost) is treated like a finished one after this. */
-const ORPHAN_EXPIRY_MS = KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES * 60 * 1000 + RESULT_RETENTION_MS;
-
 /**
  * Task Manager declares `paramsSchema` but never validates against it, so `start` validates the
  * params itself before it schedules.
@@ -195,14 +192,9 @@ const toStatus = ({
   const parsed = parseState(state);
   if (parsed && parsed.status !== 'running') return parsed;
   if (LIVE_TASK_STATUSES.includes(status) && parsed) return parsed;
-  // Timed out, lost or malformed; the deletes it ran before stopping are not rolled back.
+  // Malformed state; the deletes it ran before stopping are not rolled back. A timed-out or lost
+  // task is deleted by Task Manager, so the browser sees a 404 instead of this.
   return { status: 'failed', error: getPurgeStoppedMessage() };
-};
-
-/** Not live and never wrote a final state: timed out or lost, so nothing will ever delete it. */
-const isOrphaned = ({ status, state }: Pick<ConcreteTaskInstance, 'status' | 'state'>): boolean => {
-  const parsed = parseState(state);
-  return !LIVE_TASK_STATUSES.includes(status) && (!parsed || parsed.status === 'running');
 };
 
 export const createKnowledgePurgeTasks = (
@@ -295,17 +287,7 @@ export const createKnowledgePurgeTasks = (
     async getStatus(spaceId) {
       const { current } = await getCurrent(spaceId);
       if (!current) return undefined;
-      const { task } = current;
-      // A timed-out task never reaches its own retention delete, so expire it here.
-      if (isOrphaned(task) && Date.now() - task.scheduledAt.getTime() > ORPHAN_EXPIRY_MS) {
-        try {
-          await getTaskManager().removeIfExists(task.id);
-        } catch (error) {
-          logger.warn(`Could not remove the expired knowledge purge task: ${error}`);
-        }
-        return undefined;
-      }
-      return toStatus(task);
+      return toStatus(current.task);
     },
   };
 };

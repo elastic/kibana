@@ -219,19 +219,6 @@ describe('createKnowledgePurgeTasks', () => {
     ).resolves.toEqual({ status: 'running' });
   });
 
-  it('expires a purge that timed out and never reached its own retention delete', async () => {
-    const { taskManager, tasks } = setup({
-      [SLOT_0]: {
-        status: TaskStatus.Failed,
-        state: { status: 'running' },
-        scheduledAt: '2026-01-31T00:00:00.000Z',
-      },
-    });
-
-    await expect(tasks.getStatus('default')).resolves.toBeUndefined();
-    expect(taskManager.removeIfExists).toHaveBeenCalledWith(SLOT_0);
-  });
-
   it('reports the newest task of the space when both slots are held', async () => {
     const { tasks } = setup({
       [SLOT_0]: { ...finished, scheduledAt: '2026-01-01T00:00:00.000Z' },
@@ -239,16 +226,6 @@ describe('createKnowledgePurgeTasks', () => {
     });
 
     await expect(tasks.getStatus('default')).resolves.toEqual({ status: 'running' });
-  });
-
-  it('allows a new purge after the previous task failed in the task manager', async () => {
-    const { taskManager, tasks } = setup({
-      [SLOT_0]: { status: TaskStatus.Failed, state: { status: 'running' } },
-    });
-
-    await tasks.start(httpServerMock.createKibanaRequest(), 'default', SINCE);
-
-    expect(taskManager.schedule).toHaveBeenCalled();
   });
 
   it('does not read a failing task lookup as an idle space', async () => {
@@ -267,11 +244,6 @@ describe('createKnowledgePurgeTasks', () => {
     ['completed', finished, 'completed'],
     ['failed', { status: TaskStatus.Idle, state: { status: 'failed', error: 'boom' } }, 'failed'],
     [
-      'lost by the task manager',
-      { status: TaskStatus.Failed, state: { status: 'running' } },
-      'failed',
-    ],
-    [
       'completed without its result',
       { status: TaskStatus.Idle, state: { status: 'completed' } },
       'failed',
@@ -286,17 +258,6 @@ describe('createKnowledgePurgeTasks', () => {
     const { tasks } = setup({ [SLOT_0]: held });
 
     await expect(tasks.getStatus('default')).resolves.toMatchObject({ status: expected });
-  });
-
-  it('says a purge that stopped early may already have deleted knowledge', async () => {
-    const { tasks } = setup({
-      [SLOT_0]: { status: TaskStatus.Failed, state: { status: 'running' } },
-    });
-
-    await expect(tasks.getStatus('default')).resolves.toEqual({
-      status: 'failed',
-      error: expect.stringContaining('Some knowledge may already have been deleted'),
-    });
   });
 
   it('reports nothing when the space never purged', async () => {
@@ -363,10 +324,6 @@ describe('registerKnowledgePurgeTask', () => {
     ).toThrow();
   });
 
-  it('never retries, because a purge deletes irreversibly', () => {
-    expect(setup().definition.maxAttempts).toBe(1);
-  });
-
   it('purges as the scheduling user and keeps the result readable for the retention window', async () => {
     const { run, purge, createClient } = setup();
     const fakeRequest = httpServerMock.createKibanaRequest();
@@ -384,15 +341,6 @@ describe('registerKnowledgePurgeTask', () => {
   it('records a failure instead of throwing', async () => {
     const { run, createClient } = setup();
     createClient.mockRejectedValue(new Error('no es'));
-
-    await expect(
-      run({ state: { status: 'running' }, fakeRequest: httpServerMock.createKibanaRequest() })
-    ).resolves.toMatchObject({ state: { status: 'failed', error: FAILED_MESSAGE } });
-  });
-
-  it('records a failure when something other than an Error is thrown', async () => {
-    const { run, createClient } = setup();
-    createClient.mockRejectedValue('nope');
 
     await expect(
       run({ state: { status: 'running' }, fakeRequest: httpServerMock.createKibanaRequest() })

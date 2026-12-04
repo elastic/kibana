@@ -49,8 +49,11 @@ const PURGE_POLL_INTERVAL_MS = 2000;
 /** A proxy blip on one poll must not report a purge that is still running as failed. */
 const MAX_CONSECUTIVE_POLL_FAILURES = 5;
 
-/** A little past the server's task timeout, after which the purge cannot still be running. */
-const PURGE_FOLLOW_TIMEOUT_MS = (KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES + 5) * 60 * 1000;
+/**
+ * The server's task timeout plus headroom for the time the task may wait in the queue before it
+ * starts, since the timeout only starts counting then.
+ */
+const PURGE_FOLLOW_TIMEOUT_MS = (KNOWLEDGE_PURGE_TASK_TIMEOUT_MINUTES + 15) * 60 * 1000;
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -94,8 +97,11 @@ export const followKnowledgePurge = async ({
     }
     try {
       status = await getStatus();
+      // Aborted while the poll was in flight: a newer follower reports the result instead.
+      signal?.throwIfAborted();
       failedPolls = 0;
     } catch (error) {
+      if (isAbortError(error)) throw error;
       // The purge was running a moment ago, so a missing status means its task was dropped (it
       // timed out or was lost) and the server kept no record of how far it got.
       if (isHttpNotFoundError(error)) {
