@@ -12,6 +12,7 @@ import { expect } from '@kbn/scout/ui';
 import { AWS_IDENTITY_FEDERATION_ENABLED_FLAG } from '../../../../common';
 import { ENABLE_IAC_PROVISIONER_FLAG } from '../../../../common/constants';
 import { mockPackagePoliciesEmpty } from '../../../scout/ui/fixtures/mocks';
+import { AWS_PACKAGE_READY_TIMEOUT_MS, waitForAwsPackage } from '../fixtures/aws_package';
 
 const policyId = 'agentless-policy-1';
 const editPath = `integrations/edit-integration/${policyId}?isAgentless=true`;
@@ -316,11 +317,8 @@ test.describe(
     let packageVersion: string;
 
     test.beforeAll(async ({ kbnClient }) => {
-      const { data } = await kbnClient.request<{ item: { version: string } }>({
-        method: 'GET',
-        path: '/api/fleet/epm/packages/aws',
-      });
-      packageVersion = data.item.version;
+      test.setTimeout(AWS_PACKAGE_READY_TIMEOUT_MS);
+      packageVersion = await waitForAwsPackage(kbnClient);
     });
 
     test.beforeEach(async ({ browserAuth, page }) => {

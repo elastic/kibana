@@ -15,6 +15,7 @@ import {
   mockCloudConnectorsEmpty,
   mockPackagePoliciesEmpty,
 } from '../../../scout/ui/fixtures/mocks';
+import { AWS_PACKAGE_READY_TIMEOUT_MS, waitForAwsPackage } from '../fixtures/aws_package';
 
 const credentialSelector = 'varGroupSelector-credential_type';
 const launchButton = 'awsIdentityFederationSetup-launchCloudFormation';
@@ -342,6 +343,13 @@ test.describe(
   'AWS Identity Federation on the create package policy page',
   { tag: getPlaywrightTagsFor('stateful', 'classic', 'local') },
   () => {
+    // kibana#309100: the page renders without the package's Setup Access selector while the
+    // preconfigured install is still in flight.
+    test.beforeAll(async ({ kbnClient }) => {
+      test.setTimeout(AWS_PACKAGE_READY_TIMEOUT_MS);
+      await waitForAwsPackage(kbnClient);
+    });
+
     test.beforeEach(async ({ browserAuth, page }) => {
       await browserAuth.loginAsAdmin();
       await mockPackagePoliciesEmpty(page);
