@@ -17,6 +17,7 @@ import {
 } from '../../common/constants';
 import { discoverSessionInternalDataSchema } from '../api/internal_schema';
 import { DISCOVER_SESSION_HISTORY_OBJECT_TYPE } from './constants';
+import { getActor } from './get_actor';
 import { CHANGE_HISTORY_ROUTE_CONFIG, getChangeHistoryContext } from './route_context';
 import { changeParamsSchema } from './schemas';
 
@@ -75,7 +76,7 @@ export const registerDetailsRoute = (
             body: {
               id: changeId,
               timestamp: item['@timestamp'],
-              actor: { name: item.user.name, id: item.user.id },
+              actor: getActor(item.user),
               action: item.event.action,
               snapshot: item.object.snapshot as z.output<typeof discoverSessionInternalDataSchema>,
               isCurrent: currentSequence !== undefined && item.object.sequence === currentSequence,

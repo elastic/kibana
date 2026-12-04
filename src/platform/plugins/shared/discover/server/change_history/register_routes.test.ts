@@ -61,7 +61,7 @@ const snapshot = {
 const historyItem = {
   '@timestamp': '2026-12-01T10:00:00.000Z',
   event: { id: 'change-1', action: 'discover_session_update' },
-  user: { id: 'uid-1', name: 'elastic' },
+  user: { id: 'uid-1', name: 'elastic', full_name: 'Elastic User' },
   object: { sequence: 2, snapshot },
   metadata: { changeCount: 3, restoredFrom: 1 },
 };
@@ -70,7 +70,6 @@ describe('registerChangeHistoryRoutes', () => {
   let router: ReturnType<typeof httpServiceMock.createRouter>;
   let core: ReturnType<typeof coreMock.createRequestHandlerContext>;
   let context: RequestHandlerContext;
-  const bulkGet = jest.fn();
   const trackUserAction = jest.fn();
 
   beforeEach(() => {
@@ -78,7 +77,6 @@ describe('registerChangeHistoryRoutes', () => {
     router = httpServiceMock.createRouter();
     registerChangeHistoryRoutes(
       router.versioned,
-      (async () => [{ userProfile: { bulkGet } }]) as never,
       { trackUserAction },
       loggingSystemMock.createLogger()
     );
@@ -93,7 +91,6 @@ describe('registerChangeHistoryRoutes', () => {
       resolve: jest.fn().mockResolvedValue({ core }),
     } as unknown as RequestHandlerContext;
     mockGetHistory.mockResolvedValue({ total: 1, items: [historyItem] });
-    bulkGet.mockResolvedValue([{ uid: 'uid-1', user: { full_name: 'Elastic User' } }]);
   });
 
   const call = async (
@@ -204,7 +201,12 @@ describe('registerChangeHistoryRoutes', () => {
         })
       );
       expect(response.ok).toHaveBeenCalledWith({
-        body: expect.objectContaining({ id: 'change-1', snapshot, isCurrent: true }),
+        body: expect.objectContaining({
+          id: 'change-1',
+          snapshot,
+          isCurrent: true,
+          actor: { name: 'Elastic User', id: 'uid-1' },
+        }),
       });
     });
 

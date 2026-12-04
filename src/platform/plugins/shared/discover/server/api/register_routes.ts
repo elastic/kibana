@@ -20,7 +20,6 @@ import { registerChangeHistoryRoutes } from '../change_history/register_routes';
 
 export const registerRoutes = (
   http: HttpServiceSetup,
-  getStartServices: CoreSetup['getStartServices'],
   userActivity: CoreSetup['userActivity'],
   logger: Logger,
   usageCounter: UsageCounter | undefined
@@ -34,5 +33,5 @@ export const registerRoutes = (
   registerDeleteRoute(versioned, userActivity, logger, usageCounter);
   registerSanitizeRoute(versioned, logger);
   registerInternalRoutes(versioned, userActivity, logger);
-  registerChangeHistoryRoutes(versioned, getStartServices, userActivity, logger);
+  registerChangeHistoryRoutes(versioned, userActivity, logger);
 };

@@ -16,11 +16,10 @@ import { registerRestoreRoute } from './register_restore_route';
 /** Registers the list, details and restore routes of a Discover session's change history. */
 export const registerChangeHistoryRoutes = (
   router: VersionedRouter<RequestHandlerContext>,
-  getStartServices: CoreSetup['getStartServices'],
   userActivity: CoreSetup['userActivity'],
   logger: Logger
 ) => {
-  registerListRoute(router, getStartServices, logger);
+  registerListRoute(router, logger);
   registerDetailsRoute(router, logger);
   registerRestoreRoute(router, userActivity, logger);
 };

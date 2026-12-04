@@ -9,7 +9,7 @@
 
 import { lazySchema, z } from '@kbn/zod';
 import type { VersionedRouter } from '@kbn/core-http-server';
-import type { CoreSetup, Logger, RequestHandlerContext } from '@kbn/core/server';
+import type { Logger, RequestHandlerContext } from '@kbn/core/server';
 import { i18n } from '@kbn/i18n';
 import { writeErrorHandler } from '@kbn/as-code-utils';
 import {
@@ -18,6 +18,7 @@ import {
 } from '../../common/constants';
 import { discoverSessionInternalParamsSchema } from '../api/internal_schema';
 import { DISCOVER_SESSION_HISTORY_OBJECT_TYPE } from './constants';
+import { getActor } from './get_actor';
 import { CHANGE_HISTORY_ROUTE_CONFIG, getChangeHistoryContext } from './route_context';
 
 const MAX_PER_PAGE = 100;
@@ -62,7 +63,6 @@ export const listResponseSchema = lazySchema(() =>
 /** Registers the route listing the versions of a Discover session. */
 export const registerListRoute = (
   router: VersionedRouter<RequestHandlerContext>,
-  getStartServices: CoreSetup['getStartServices'],
   logger: Logger
 ) => {
   router
@@ -107,17 +107,11 @@ export const registerListRoute = (
             }
           );
 
-          const uids = new Set(items.flatMap(({ user }) => (user?.id ? [user.id] : [])));
-          const profiles =
-            uids.size > 0 ? await (await getStartServices())[0].userProfile.bulkGet({ uids }) : [];
-          const profileByUid = new Map(profiles.map((profile) => [profile.uid, profile]));
-
           return response.ok({
             body: {
               total,
               items: items.map((item) => {
                 const { user, metadata } = item;
-                const profile = user.id ? profileByUid.get(user.id) : undefined;
                 const changeCount = metadata?.changeCount;
                 const restoredFrom = metadata?.restoredFrom;
 
@@ -127,7 +121,7 @@ export const registerListRoute = (
                   isCurrent:
                     currentSequence !== undefined && item.object.sequence === currentSequence,
                   timestamp: item['@timestamp'],
-                  actor: { name: profile?.user.full_name || user.name, id: user.id },
+                  actor: getActor(user),
                   ...(typeof changeCount === 'number' && { changes: { count: changeCount } }),
                   ...(typeof restoredFrom === 'number' && {
                     comment: i18n.translate('discover.changeHistory.restoredFromComment', {
