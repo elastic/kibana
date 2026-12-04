@@ -26,13 +26,11 @@ const createClient = () => ({
 describe('endpoint workflow install', () => {
   it.each([true, false])('synchronizes global workflows with the flag %s', async (enabled) => {
     const client = createClient();
-    await expect(
-      syncEndpointWorkflows({
-        managedWorkflowsClient: client as never,
-        experimentalFeatures: { automaticTroubleshootingUniversalSkill: enabled },
-        logger: loggingSystemMock.createLogger(),
-      })
-    ).resolves.toBe(true);
+    await syncEndpointWorkflows({
+      managedWorkflowsClient: client as never,
+      experimentalFeatures: { automaticTroubleshootingUniversalSkill: enabled },
+      logger: loggingSystemMock.createLogger(),
+    });
     const action = enabled ? 'install' : 'uninstall';
     const otherAction = enabled ? 'uninstall' : 'install';
     expect(client[action]).toHaveBeenCalledTimes(workflowIds.length);
@@ -45,7 +43,7 @@ describe('endpoint workflow install', () => {
   });
 
   it.each([true, false])(
-    'warns per failure, continues, and resolves false with the flag %s',
+    'warns per failure and continues without rejecting with the flag %s',
     async (enabled) => {
       const error = new Error('unavailable');
       const client = createClient();
@@ -59,7 +57,7 @@ describe('endpoint workflow install', () => {
           experimentalFeatures: { automaticTroubleshootingUniversalSkill: enabled },
           logger,
         })
-      ).resolves.toBe(false);
+      ).resolves.toBeUndefined();
 
       expect(client[action]).toHaveBeenCalledTimes(workflowIds.length);
       expect(logger.warn).toHaveBeenCalledTimes(workflowIds.length);

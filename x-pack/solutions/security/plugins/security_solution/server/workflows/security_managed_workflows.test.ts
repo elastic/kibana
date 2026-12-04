@@ -200,7 +200,7 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
     );
   });
 
-  it('skips ready when alert analysis install fails', async () => {
+  it('still calls ready when alert analysis install fails', async () => {
     const managed = createManagedClient();
     (alertAnalysisInstall.installSecurityAlertAnalysisWorkflow as jest.Mock).mockRejectedValue(
       new Error('boom')
@@ -217,29 +217,7 @@ describe('installSecurityManagedWorkflowsAndMarkReady', () => {
       core: coreMock.createStart(),
     });
 
-    expect(managed.ready).not.toHaveBeenCalled();
-  });
-
-  it('skips ready when an endpoint workflow install fails', async () => {
-    const managed = createManagedClient();
-    managed.install.mockImplementation(async (workflowId) => {
-      if (workflowId === ENDPOINT_KNOWLEDGE_SEARCH_WORKFLOW_ID) {
-        throw new Error('boom');
-      }
-    });
-    const workflowsExtensions = workflowsExtensionsMock.createStart();
-    workflowsExtensions.initManagedWorkflowsClient.mockResolvedValue(managed);
-
-    await installSecurityManagedWorkflowsAndMarkReady({
-      workflowsExtensions,
-      logger: loggerMock.create(),
-      threatIntelSupplyEnabled: false,
-      experimentalFeatures: { automaticTroubleshootingUniversalSkill: true },
-      bootstrapReady: Promise.resolve(),
-      core: coreMock.createStart(),
-    });
-
-    expect(managed.ready).not.toHaveBeenCalled();
+    expect(managed.ready).toHaveBeenCalledTimes(1);
   });
 
   it('awaits bootstrap before installing threat intel workflows', async () => {

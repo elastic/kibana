@@ -59,19 +59,13 @@ export const installSecurityManagedWorkflowsAndMarkReady = async ({
     return;
   }
 
-  // ready() deletes stored static workflows that were not installed this boot, so any failed step
-  // (e.g. TI bootstrap on cold shards) makes it delete live workflows as orphans. Skip it, as
-  // alertzero does. All securitySolution workflows are static, so this delays no upgrades; the
-  // next boot reconciles.
-  let canReconcile = true;
-
   try {
     await installSecurityAlertAnalysisWorkflow({ managedWorkflowsClient });
   } catch (error) {
-    canReconcile = false;
     logger.warn('Failed to install the alert analysis workflow', { error });
   }
 
+  let threatIntelStepFailed = false;
   try {
     if (threatIntelSupplyEnabled) {
       await bootstrapReady;
@@ -89,24 +83,30 @@ export const installSecurityManagedWorkflowsAndMarkReady = async ({
       });
     }
   } catch (error) {
-    canReconcile = false;
+    threatIntelStepFailed = true;
     logger.warn('Failed to install or uninstall threat intelligence managed workflows', {
       error,
     });
   }
 
   try {
-    if (!(await syncEndpointWorkflows({ managedWorkflowsClient, experimentalFeatures, logger }))) {
-      canReconcile = false;
-    }
+    await syncEndpointWorkflows({
+      managedWorkflowsClient,
+      experimentalFeatures,
+      logger,
+    });
   } catch (error) {
-    canReconcile = false;
     logger.warn('Failed to install or uninstall the endpoint managed workflows', { error });
   }
 
-  if (!canReconcile) {
+  // ready() deletes stored static workflows that were not installed this boot. A failed TI step
+  // (e.g. bootstrap on cold shards) fails before install() runs, so ready() would delete the live TI
+  // workflows as orphans. Alert analysis and endpoint failures happen inside install(), which tracks
+  // the workflow before any Elasticsearch call, so they can't create orphans. All securitySolution
+  // workflows are static, so skipping ready() delays no upgrades; the next boot reconciles.
+  if (threatIntelStepFailed) {
     logger.warn(
-      'Skipping securitySolution managed workflows ready() because a managed workflow step failed; orphan cleanup runs on the next boot'
+      'Skipping securitySolution managed workflows ready() because the threat intelligence step failed; orphan cleanup runs on the next boot'
     );
     return;
   }
