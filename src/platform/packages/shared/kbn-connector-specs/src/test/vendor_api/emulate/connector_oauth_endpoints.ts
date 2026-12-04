@@ -8,8 +8,8 @@
  */
 
 import type { OAuthEndpoints, TokenGrant, TokenUrl } from '@kbn/connector-emulate';
-import { authTypeSpecs } from '../../../server';
-import type { AuthTypeDef, AuthTypeTokenRequests, ConnectorSpec } from '../../connector_spec';
+import { authTypeSpecs } from '../../../../server';
+import type { AuthTypeDef, AuthTypeTokenRequests, ConnectorSpec } from '../../../connector_spec';
 
 /** The token requests an auth type declares, given the connector's defaults for it. */
 export const authTypeTokenRequests = ({

@@ -8,7 +8,7 @@
  */
 
 import type { McpTool } from '@kbn/connector-emulate';
-import { isJsonObject } from '../json_pointer';
+import { isJsonObject } from './json_pointer';
 import { mapConcurrently } from './map_concurrently';
 import { parseSpecText } from './parse_spec_text';
 

@@ -20,23 +20,23 @@ import {
   JWT_BEARER,
 } from '@kbn/connector-emulate';
 import { loggerMock } from '@kbn/logging-mocks';
-import { authTypeSpecs } from '../../../server';
+import { authTypeSpecs } from '../../../../server';
 import type {
   AuthContext,
   AuthTypeDef,
   AuthTypeTokenGrant,
   AuthTypeTokenRequests,
   NormalizedAuthType,
-} from '../../connector_spec';
+} from '../../../connector_spec';
 import {
   authTypeTokenRequests,
   connectorOAuthEndpoints,
   oauthOrigins,
 } from './connector_oauth_endpoints';
-import { sampleAuthSecrets } from './create_contract_context';
-import type { FoundConnector } from './find_connector';
-import { listConnectors } from './find_connector';
-import { loadVendorSpecs, SILENT_LOG } from './spec/load_vendor_specs';
+import { sampleAuthSecrets } from '../contract/create_contract_context';
+import type { FoundConnector } from '../common/find_connector';
+import { listConnectors } from '../common/find_connector';
+import { loadVendorSpecs, SILENT_LOG } from '../spec/load_vendor_specs';
 
 // The jsdom environment has no Web Crypto, which the GCP auth types sign with.
 if (!globalThis.crypto?.subtle) {

@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { ManifestSource } from '../manifest';
+import type { ManifestSource } from '../common/manifest';
 
 export interface NewerVersion {
   /** The version the source's URL names. */

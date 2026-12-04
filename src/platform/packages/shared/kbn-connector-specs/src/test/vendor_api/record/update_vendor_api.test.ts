@@ -12,7 +12,7 @@ import os from 'os';
 import path from 'path';
 import { z } from '@kbn/zod/v4';
 import type { ConnectorSpec } from '../../../connector_spec';
-import { parseManifest, serializeManifest } from '../manifest';
+import { parseManifest, serializeManifest } from '../common/manifest';
 import type { UpdateVendorApiOptions } from './update_vendor_api';
 import { updateVendorApi } from './update_vendor_api';
 

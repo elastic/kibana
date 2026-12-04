@@ -9,8 +9,8 @@
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
 import { AWS_JSON_EXTENSION, convertSwagger2 } from '@kbn/connector-emulate';
-import type { JsonObject } from '../json_pointer';
-import { PATH_MAPS } from '../openapi_paths';
+import type { JsonObject } from './json_pointer';
+import { PATH_MAPS } from './openapi_paths';
 import {
   forEachRef,
   getAtTokens,
@@ -20,7 +20,7 @@ import {
   setAtTokens,
   toPointer,
   toTokens,
-} from '../json_pointer';
+} from './json_pointer';
 
 /** An operation to keep: its lowercase method and path template. */
 export interface ProjectedOperation {

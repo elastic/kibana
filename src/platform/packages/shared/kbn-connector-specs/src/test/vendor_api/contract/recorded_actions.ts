@@ -8,8 +8,8 @@
  */
 
 import { z } from '@kbn/zod/v4';
-import type { ActionDefinition, ConnectorSpec } from '../../connector_spec';
-import { TEST_CONNECTOR_SUB_ACTION } from '../../connector_spec';
+import type { ActionDefinition, ConnectorSpec } from '../../../connector_spec';
+import { TEST_CONNECTOR_SUB_ACTION } from '../../../connector_spec';
 
 /**
  * The connector's actions plus, when its test is enabled, the test as the `_test` action the

@@ -11,11 +11,11 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { TokenUrlServer } from '@kbn/connector-emulate';
 import { resolveTokenUrlAgainstServers } from '@kbn/connector-emulate';
-import { vendorApiExemptionsSchema } from '../exemptions';
-import { listConnectors } from '../find_connector';
-import { parseManifest } from '../manifest';
+import { vendorApiExemptionsSchema } from './exemptions';
+import { listConnectors } from '../common/find_connector';
+import { parseManifest } from '../common/manifest';
 import { readOptional } from '../spec/load_vendor_specs';
-import { isRecord } from '../values';
+import { isRecord } from '../common/values';
 import type { ConnectorCoverageDocument } from './connector_coverage';
 import { buildCoverageDocument, getAuthTypeFacts } from './connector_coverage';
 

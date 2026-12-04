@@ -27,7 +27,7 @@ import { driftCoverageOf } from './drift_coverage';
 import { fieldTypesOf } from './refresh_issue/field_type';
 import type { SnapshotDocuments } from './refresh_issue/field_type';
 import { within } from './field_path';
-import { graphQLRootFieldOf } from '../matched_operation';
+import { graphQLRootFieldOf } from '../contract/matched_operation';
 import type { GraphQLFieldUse, GraphQLRootField } from './graphql_drift';
 import {
   compareGraphQLFields,
@@ -44,22 +44,32 @@ import {
   isVerifiedByRunning,
   namedComponentOf,
 } from './oasdiff_text';
-import type { FieldUse } from '../field_use';
-import { createFieldUse, FIELD_USE_KINDS } from '../field_use';
+import type { FieldUse } from '../contract/field_use';
+import { createFieldUse, FIELD_USE_KINDS } from '../contract/field_use';
 import type { RecordedFieldUse } from '../record/record_actions';
 import { NoUsableAuthTypeError, toRecordedFieldUse } from '../record/record_actions';
-import type { ManifestCall, ManifestSource, ProtocolFormat, VendorApiManifest } from '../manifest';
-import { isNamedCall, isProtocolFormat, parseManifest, serializeManifest } from '../manifest';
-import type { DriftProblem } from '../drift_problem';
-import { otherProblem } from '../drift_problem';
+import type {
+  ManifestCall,
+  ManifestSource,
+  ProtocolFormat,
+  VendorApiManifest,
+} from '../common/manifest';
+import {
+  isNamedCall,
+  isProtocolFormat,
+  parseManifest,
+  serializeManifest,
+} from '../common/manifest';
+import type { DriftProblem } from './drift_problem';
+import { otherProblem } from './drift_problem';
 import { parseSpecText } from '../spec/parse_spec_text';
 import { diffProtocolSnapshots } from '../spec/protocol_sources';
 import type { DiffSpecs, OasdiffEntry } from './run_oasdiff';
 import { createOasdiff } from './run_oasdiff';
 import type { NewerVersion } from './newer_version';
 import { findNewerVersion, newerUrlOf } from './newer_version';
-import { recordedActionsOf } from '../recorded_actions';
-import { toStableJson } from '../stable_json';
+import { recordedActionsOf } from '../contract/recorded_actions';
+import { toStableJson } from '../common/stable_json';
 import type { UpdateVendorApiResult, VendorApiLog } from '../record/update_vendor_api';
 import { updateVendorApi } from '../record/update_vendor_api';
 import { checkRecordedConnector } from '../response_checks/check_recorded_connector';
@@ -68,7 +78,7 @@ import {
   isResponseProblem,
   responseFindingKey,
 } from '../response_checks/check_response_handling';
-import { errorMessage, isRecord } from '../values';
+import { errorMessage, isRecord } from '../common/values';
 
 export type { OperationLocation } from './locate_operation';
 

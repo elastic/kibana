@@ -21,7 +21,7 @@ import {
   findConnector,
   findVendorApiDirectory,
   listConnectors,
-} from '../src/test/vendor_api/find_connector';
+} from '../src/test/vendor_api/common/find_connector';
 import {
   collectCoverage,
   serializeCoverage,
@@ -32,17 +32,17 @@ import type {
   HtmlSourceFormat,
   MarkdownSourceFormat,
   ProtocolFormat,
-} from '../src/test/vendor_api/manifest';
+} from '../src/test/vendor_api/common/manifest';
 import {
   htmlSourceFormatSchema,
   markdownSourceFormatSchema,
   protocolSourceFormatSchema,
   SOURCE_NAME_PATTERN,
-} from '../src/test/vendor_api/manifest';
+} from '../src/test/vendor_api/common/manifest';
 import { createSpecCache } from '../src/test/vendor_api/spec/spec_cache';
 import { surfaceDrift } from '../src/test/vendor_api/drift/surface_drift';
 import { updateVendorApi } from '../src/test/vendor_api/record/update_vendor_api';
-import { errorMessage } from '../src/test/vendor_api/values';
+import { errorMessage } from '../src/test/vendor_api/common/values';
 
 const SPEC_CACHE = path.join(REPO_ROOT, 'data', 'connector_vendor_api');
 const DRIFT_REPORT = path.join(REPO_ROOT, 'target', 'connector_vendor_api', 'drift.json');

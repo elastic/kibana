@@ -15,7 +15,7 @@
 
 import type { ConnectorDrift, SpecChange } from '../detect_drift';
 import type { NewerVersion } from '../newer_version';
-import { byText } from '../../values';
+import { byText } from '../../common/values';
 import { code, listed, plural } from '../drift_issue/issue_markdown';
 import type { ChangeArea, ChangePart, ListPart } from './refresh_changes';
 import {

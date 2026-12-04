@@ -11,10 +11,10 @@ import { execFileSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import { REPO_ROOT } from '@kbn/repo-info';
-import type { CoverageAtBase, VendorApiExemptions } from './exemptions';
-import { findLostCoverage, vendorApiExemptionsSchema } from './exemptions';
-import type { FoundConnector } from './find_connector';
-import { listConnectors } from './find_connector';
+import type { CoverageAtBase, VendorApiExemptions } from './connector_coverage/exemptions';
+import { findLostCoverage, vendorApiExemptionsSchema } from './connector_coverage/exemptions';
+import type { FoundConnector } from './common/find_connector';
+import { listConnectors } from './common/find_connector';
 import { updateVendorApi } from './record/update_vendor_api';
 import { checkRecordedConnector } from './response_checks/check_recorded_connector';
 import {

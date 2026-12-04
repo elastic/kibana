@@ -9,7 +9,7 @@
 
 import type { MarkdownReferencePage, OpenApiDocument } from '@kbn/connector-emulate';
 import { convertMarkdownReference, readLlmsIndex } from '@kbn/connector-emulate';
-import type { MarkdownSourceFormat } from '../manifest';
+import type { MarkdownSourceFormat } from '../common/manifest';
 import { mapConcurrently } from './map_concurrently';
 
 // Reference pages are small; a few at a time keeps a large API group quick without hammering the docs host.

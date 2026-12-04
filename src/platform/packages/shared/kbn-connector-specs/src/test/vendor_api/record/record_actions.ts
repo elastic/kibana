@@ -18,21 +18,21 @@ import type {
 } from '@kbn/connector-emulate';
 import { InvalidSchemaError, isGraphQLSpec, isMcpSpec } from '@kbn/connector-emulate';
 import type { ActionDefinition, ConnectorSpec } from '../../../connector_spec';
-import type { ContractContext, ContractContextOptions } from '../create_contract_context';
-import { createContractContext } from '../create_contract_context';
-import type { FieldUse } from '../field_use';
-import { createFieldUse, FIELD_USE_KINDS } from '../field_use';
+import type { ContractContext, ContractContextOptions } from '../contract/create_contract_context';
+import { createContractContext } from '../contract/create_contract_context';
+import type { FieldUse } from '../contract/field_use';
+import { createFieldUse, FIELD_USE_KINDS } from '../contract/field_use';
 import type { ActionRun, LooseInput } from './check_input_strictness';
 import { checkInputStrictness } from './check_input_strictness';
 import type { ActionFixture, QueryOperation, VendorApiFixtures } from './fixtures';
 import { toResponseFixtures } from './fixtures';
 import type { GeneratedInputs, RejectedInput } from './generate_action_inputs';
 import { generateActionInputs, toInputJsonSchema } from './generate_action_inputs';
-import type { ManifestCall, ManifestOperation } from '../manifest';
-import { matchesPathTemplate } from '../manifest';
-import { matchedOperationOf, operationLabel } from '../matched_operation';
-import { recordedActionsOf } from '../recorded_actions';
-import { errorMessage } from '../values';
+import type { ManifestCall, ManifestOperation } from '../common/manifest';
+import { matchesPathTemplate } from '../common/manifest';
+import { matchedOperationOf, operationLabel } from '../contract/matched_operation';
+import { recordedActionsOf } from '../contract/recorded_actions';
+import { errorMessage } from '../common/values';
 
 const SAFE_METHODS = new Set(['get', 'head', 'options']);
 

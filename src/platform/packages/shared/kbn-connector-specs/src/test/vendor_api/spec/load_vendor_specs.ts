@@ -18,8 +18,8 @@ import type {
 } from '@kbn/connector-emulate';
 import { applyOverlay } from '@kbn/connector-emulate';
 import { loadVendorSpec } from './load_vendor_spec';
-import type { ManifestSource, VendorApiManifest } from '../manifest';
-import { isNamedCall, isProtocolFormat, parseManifest } from '../manifest';
+import type { ManifestSource, VendorApiManifest } from '../common/manifest';
+import { isNamedCall, isProtocolFormat, parseManifest } from '../common/manifest';
 import { parseSpecText } from './parse_spec_text';
 import { loadProtocolSpec, parseProtocolSnapshot } from './protocol_sources';
 

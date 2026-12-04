@@ -14,8 +14,8 @@
  * value happens to be valid.
  */
 
-import type { JsonObject } from '../json_pointer';
-import { isJsonObject } from '../json_pointer';
+import type { JsonObject } from '../spec/json_pointer';
+import { isJsonObject } from '../spec/json_pointer';
 
 export interface StrictnessGap {
   /**

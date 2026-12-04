@@ -18,9 +18,9 @@
  */
 
 import type { SpecChange } from '../detect_drift';
-import { resolveLocalRef } from '../../json_pointer';
-import { isRecord } from '../../values';
-import { pathItemOf } from '../../openapi_paths';
+import { resolveLocalRef } from '../../spec/json_pointer';
+import { isRecord } from '../../common/values';
+import { pathItemOf } from '../../spec/openapi_paths';
 import { quoted, requestParameterOf } from '../oasdiff_text';
 
 type Json = Record<string, unknown>;

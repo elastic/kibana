@@ -16,7 +16,7 @@ import type {
   OverlayDocument,
 } from '@kbn/connector-emulate';
 import type { ConnectorSpec } from '../../../connector_spec';
-import { forEachRef } from '../json_pointer';
+import { forEachRef } from '../spec/json_pointer';
 import { readFixtures } from './fixtures';
 import type {
   ManifestCall,
@@ -28,7 +28,7 @@ import type {
   ProtocolFormat,
   UnmatchedRequest,
   VendorApiManifest,
-} from '../manifest';
+} from '../common/manifest';
 import {
   isHtmlFormat,
   isMarkdownFormat,
@@ -38,7 +38,7 @@ import {
   matchesPathTemplate,
   parseManifest,
   serializeManifest,
-} from '../manifest';
+} from '../common/manifest';
 import type { VendorApiLog } from '../spec/load_vendor_specs';
 import {
   applyOverlayWithFindings,
@@ -53,13 +53,13 @@ import type { ProtocolSpec } from '../spec/protocol_sources';
 import { parseProtocolSnapshot, projectProtocolSpec } from '../spec/protocol_sources';
 import { projectSpec } from '../spec/project_spec';
 import { assessPagination } from './propose_pagination';
-import type { DriftProblem } from '../drift_problem';
-import { otherProblem, problemTextOf } from '../drift_problem';
+import type { DriftProblem } from '../drift/drift_problem';
+import { otherProblem, problemTextOf } from '../drift/drift_problem';
 import type { ActionsRecording, RecordingFinding } from './record_actions';
 import { recordActions } from './record_actions';
 import type { SpecLoaders } from '../spec/spec_loaders';
 import { defaultSpecLoaders } from '../spec/spec_loaders';
-import { toStableJson } from '../stable_json';
+import { toStableJson } from '../common/stable_json';
 
 export type { VendorApiLog } from '../spec/load_vendor_specs';
 

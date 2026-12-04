@@ -8,8 +8,8 @@
  */
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
-import type { JsonObject } from '../json_pointer';
-import { getAtTokens, isJsonObject, setAtTokens, toPointer, toTokens } from '../json_pointer';
+import type { JsonObject } from './json_pointer';
+import { getAtTokens, isJsonObject, setAtTokens, toPointer, toTokens } from './json_pointer';
 
 /** Loads and parses the document at a URL (without fragment). */
 export type LoadDocument = (url: string) => Promise<unknown>;

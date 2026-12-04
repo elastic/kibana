@@ -15,8 +15,8 @@
 
 import type { ActionDrift, ConnectorDrift, SpecChange, StaleCorrection } from '../detect_drift';
 import { reviewOfChange } from '../detect_drift';
-import type { DriftProblem } from '../../drift_problem';
-import { otherProblem, problemTextOf } from '../../drift_problem';
+import type { DriftProblem } from '../drift_problem';
+import { otherProblem, problemTextOf } from '../drift_problem';
 import { OVERLAY } from '../../spec/load_vendor_specs';
 import { changeCategoryOf } from '../oasdiff_text';
 import type { ActionStatus, FailureReason } from './action_status';

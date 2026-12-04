@@ -15,7 +15,7 @@ describe('findConnector', () => {
     const { connector, directory } = await findConnector('datadog');
 
     expect(connector.metadata.id).toBe('.datadog');
-    expect(directory).toBe(path.resolve(__dirname, '../../specs/datadog/vendor_api'));
+    expect(directory).toBe(path.resolve(__dirname, '../../../specs/datadog/vendor_api'));
   });
 
   it('finds connectors that all_specs.ts re-exports by name', async () => {
@@ -30,7 +30,7 @@ describe('findConnector', () => {
 });
 
 describe('findVendorApiDirectory', () => {
-  const specs = path.resolve(__dirname, '../../specs');
+  const specs = path.resolve(__dirname, '../../../specs');
 
   it('finds the folder of a connector that exists', async () => {
     expect(await findVendorApiDirectory('.datadog')).toBe(path.join(specs, 'datadog/vendor_api'));

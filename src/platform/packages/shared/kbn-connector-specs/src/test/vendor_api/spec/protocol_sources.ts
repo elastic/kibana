@@ -41,11 +41,11 @@ import {
 import { differenceWith, isEqual } from 'lodash';
 import type { GraphQLSpec, McpSpec, McpTool } from '@kbn/connector-emulate';
 import type { SpecChange } from '../drift/detect_drift';
-import { isJsonObject } from '../json_pointer';
-import type { ProtocolFormat } from '../manifest';
+import { isJsonObject } from './json_pointer';
+import type { ProtocolFormat } from '../common/manifest';
 import { isMcpToolDefinition, loadMcpTools } from './load_mcp_tools';
 import { parseSpecText } from './parse_spec_text';
-import { toStableJson } from '../stable_json';
+import { toStableJson } from '../common/stable_json';
 
 export type ProtocolSpec = GraphQLSpec | McpSpec;
 

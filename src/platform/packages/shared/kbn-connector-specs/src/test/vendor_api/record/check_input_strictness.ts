@@ -10,10 +10,10 @@
 import type { ContractCall, OpenApiDocument } from '@kbn/connector-emulate';
 import type { StrictnessGap } from './compare_input_strictness';
 import { compareInputStrictness } from './compare_input_strictness';
-import type { JsonObject } from '../json_pointer';
-import { isJsonObject, resolveLocalRef } from '../json_pointer';
-import { isHttpMethod, pathItemOf } from '../openapi_paths';
-import { operationLabel } from '../matched_operation';
+import type { JsonObject } from '../spec/json_pointer';
+import { isJsonObject, resolveLocalRef } from '../spec/json_pointer';
+import { isHttpMethod, pathItemOf } from '../spec/openapi_paths';
+import { operationLabel } from '../contract/matched_operation';
 
 /** An action input that accepts values the vendor rejects. */
 export interface LooseInput {

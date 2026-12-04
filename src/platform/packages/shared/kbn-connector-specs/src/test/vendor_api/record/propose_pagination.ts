@@ -7,10 +7,10 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { JsonObject } from '../json_pointer';
-import { isJsonObject, resolveLocalObject } from '../json_pointer';
-import { pathItemOf } from '../openapi_paths';
-import type { ManifestPagination } from '../manifest';
+import type { JsonObject } from '../spec/json_pointer';
+import { isJsonObject, resolveLocalObject } from '../spec/json_pointer';
+import { pathItemOf } from '../spec/openapi_paths';
+import type { ManifestPagination } from '../common/manifest';
 
 export interface PaginationProposal {
   readonly pagination: ManifestPagination;

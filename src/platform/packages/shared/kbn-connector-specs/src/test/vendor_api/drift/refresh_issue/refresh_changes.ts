@@ -21,7 +21,7 @@
  */
 
 import type { SpecChange } from '../detect_drift';
-import { byText } from '../../values';
+import { byText } from '../../common/values';
 import { ownerOfPart } from './field_type';
 import type { SecurityGrant } from '../oasdiff_text';
 import { quoted, requestParameterOf, scopeName, securityGrantsOf } from '../oasdiff_text';

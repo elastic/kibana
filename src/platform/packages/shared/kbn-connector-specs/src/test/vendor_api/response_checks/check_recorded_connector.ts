@@ -8,7 +8,7 @@
  */
 
 import type { ConnectorSpec } from '../../../connector_spec';
-import { preferredOperationsOf } from '../manifest';
+import { preferredOperationsOf } from '../common/manifest';
 import { readFixtures } from '../record/fixtures';
 import { SILENT_LOG, loadVendorSpecs } from '../spec/load_vendor_specs';
 import type { ResponseHandlingFinding } from './check_response_handling';

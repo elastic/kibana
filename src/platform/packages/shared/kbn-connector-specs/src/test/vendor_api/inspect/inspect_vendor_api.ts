@@ -12,7 +12,7 @@ import path from 'path';
 import { stringify } from 'yaml';
 import type { OpenApiDocument, OverlayDocument } from '@kbn/connector-emulate';
 import { describeOperation, findOperation, listOperations } from './inspect_spec';
-import { isJsonObject } from '../json_pointer';
+import { isJsonObject } from '../spec/json_pointer';
 import { loadVendorSpec } from '../spec/load_vendor_spec';
 import type {
   HtmlSourceFormat,
@@ -20,8 +20,13 @@ import type {
   MarkdownSourceFormat,
   ProtocolFormat,
   VendorApiManifest,
-} from '../manifest';
-import { isMarkdownFormat, isProtocolFormat, parseManifest, serializeManifest } from '../manifest';
+} from '../common/manifest';
+import {
+  isMarkdownFormat,
+  isProtocolFormat,
+  parseManifest,
+  serializeManifest,
+} from '../common/manifest';
 import { parseSpecText } from '../spec/parse_spec_text';
 import type { VendorApiLog } from '../spec/load_vendor_specs';
 import { applyOverlayToSources, readOptional, SILENT_LOG } from '../spec/load_vendor_specs';

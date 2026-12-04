@@ -27,9 +27,9 @@ import type { ToolingLog } from '@kbn/tooling-log';
 import {
   connectorOAuthEndpoints,
   oauthOrigins,
-} from '../src/test/vendor_api/connector_oauth_endpoints';
-import type { FoundConnector } from '../src/test/vendor_api/find_connector';
-import { listConnectors } from '../src/test/vendor_api/find_connector';
+} from '../src/test/vendor_api/emulate/connector_oauth_endpoints';
+import type { FoundConnector } from '../src/test/vendor_api/common/find_connector';
+import { listConnectors } from '../src/test/vendor_api/common/find_connector';
 import { fixedHttpsOrigins } from '../src/test/vendor_api/spec/fixed_https_origins';
 import {
   readRecordings,

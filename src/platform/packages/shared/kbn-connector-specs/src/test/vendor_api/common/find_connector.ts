@@ -9,14 +9,14 @@
 
 import fs from 'fs/promises';
 import path from 'path';
-import type { ConnectorSpec } from '../../connector_spec';
+import type { ConnectorSpec } from '../../../connector_spec';
 
 export interface FoundConnector {
   readonly connector: ConnectorSpec;
   readonly directory: string;
 }
 
-const SRC = path.resolve(__dirname, '../..');
+const SRC = path.resolve(__dirname, '../../..');
 // `export * from './specs/…'` and named re-exports such as `export { ThreatQ } from './specs/…'`.
 const SPEC_EXPORT = /^export (?:\*|\{[^}]*\}) from '\.\/(specs\/[^']+)';$/gm;
 const UNWRITTEN_CONNECTOR_ID = /^\.[a-z0-9]+(?:[-_][a-z0-9]+)*$/;

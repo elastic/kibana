@@ -17,10 +17,10 @@ import {
   isSmithyModel,
 } from '@kbn/connector-emulate';
 import { bundleSpec } from './bundle_spec';
-import { isJsonObject } from '../json_pointer';
+import { isJsonObject } from './json_pointer';
 import { loadMarkdownReference } from './load_markdown_reference';
-import type { ManifestSource } from '../manifest';
-import { isHtmlFormat, isMarkdownFormat } from '../manifest';
+import type { ManifestSource } from '../common/manifest';
+import { isHtmlFormat, isMarkdownFormat } from '../common/manifest';
 import { parseSpecText } from './parse_spec_text';
 
 export interface LoadedVendorSpec {

@@ -20,7 +20,7 @@ import { connectorOf, DRIFT_ISSUE_LABEL, markerOf, reportsNewerVersion } from '.
 import { findingsOf, renderDriftIssue, renderNewerVersionIssue } from './drift_issue';
 import { renderRefreshPr } from './refresh_issue/refresh_pr';
 import type { VendorApiLog } from '../record/update_vendor_api';
-import { errorMessage } from '../values';
+import { errorMessage } from '../common/values';
 
 export interface DriftIssue {
   readonly number: number;

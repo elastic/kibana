@@ -9,10 +9,10 @@
 
 import type { ConnectorSpec } from '../../../connector_spec';
 import { connectorSpecHasEvents } from '../../../connector_spec_has_events';
-import type { ExemptApiType, VendorApiExemption } from '../exemptions';
-import type { ManifestSource, VendorApiManifest } from '../manifest';
-import { isHtmlFormat, isMarkdownFormat } from '../manifest';
-import { isTestAction } from '../recorded_actions';
+import type { ExemptApiType, VendorApiExemption } from './exemptions';
+import type { ManifestSource, VendorApiManifest } from '../common/manifest';
+import { isHtmlFormat, isMarkdownFormat } from '../common/manifest';
+import { isTestAction } from '../contract/recorded_actions';
 
 export type CoverageDirection = 'outbound' | 'inbound' | 'both';
 

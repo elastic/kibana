@@ -16,7 +16,7 @@ import type { McpTool } from '@kbn/connector-emulate';
 import type { ConnectorSpec } from '../../../connector_spec';
 import { callToolJson } from '../../../lib/mcp/call_tool_helpers';
 import { detectDrift } from '../drift/detect_drift';
-import { parseManifest } from '../manifest';
+import { parseManifest } from '../common/manifest';
 import {
   diffProtocolSnapshots,
   loadProtocolSpec,

@@ -8,7 +8,7 @@
  */
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
-import type { JsonObject } from '../json_pointer';
+import type { JsonObject } from '../spec/json_pointer';
 import {
   getAtTokens,
   isJsonObject,
@@ -16,8 +16,8 @@ import {
   resolveLocalObject,
   resolvePathItem,
   toTokens,
-} from '../json_pointer';
-import { HTTP_METHODS, pathItemEntries, pathItemOf } from '../openapi_paths';
+} from '../spec/json_pointer';
+import { HTTP_METHODS, pathItemEntries, pathItemOf } from '../spec/openapi_paths';
 import { assessPagination } from '../record/propose_pagination';
 
 const DESCRIPTION_LENGTH = 200;

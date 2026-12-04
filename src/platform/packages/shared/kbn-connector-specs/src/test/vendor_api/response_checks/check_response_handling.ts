@@ -19,21 +19,21 @@ import type {
   Responder,
 } from '@kbn/connector-emulate';
 import type { ConnectorSpec } from '../../../connector_spec';
-import type { ContractContext } from '../create_contract_context';
-import { createContractContext } from '../create_contract_context';
+import type { ContractContext } from '../contract/create_contract_context';
+import { createContractContext } from '../contract/create_contract_context';
 import type { ActionFixture, VendorApiFixtures } from '../record/fixtures';
 import { toResponseFixtures } from '../record/fixtures';
 import { authTypeIdsOf, generateFixtureInputs, sampleConfig } from '../record/record_actions';
-import type { MatchedOperation } from '../matched_operation';
+import type { MatchedOperation } from '../contract/matched_operation';
 import {
   isGraphQLOperation,
   matchedOperationOf,
   operationLabel,
   sameOperation,
-} from '../matched_operation';
-import { recordedActionsOf } from '../recorded_actions';
-import { toStableJson } from '../stable_json';
-import { errorMessage } from '../values';
+} from '../contract/matched_operation';
+import { recordedActionsOf } from '../contract/recorded_actions';
+import { toStableJson } from '../common/stable_json';
+import { errorMessage } from '../common/values';
 
 /** The response-side checks, each with its own opt-out in an action's `responseChecks`. */
 export type ResponseCheckMode = 'boundary' | 'pagination' | 'errors';

@@ -19,7 +19,7 @@ import {
   getOauthEmulation,
   getRecordedApiTypeActions,
 } from './connector_coverage';
-import type { VendorApiManifest } from '../manifest';
+import type { VendorApiManifest } from '../common/manifest';
 
 const spec = (id: string, actions: string[], events: string[] = []): ConnectorSpec =>
   ({

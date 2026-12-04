@@ -11,8 +11,8 @@ import fs from 'fs/promises';
 import os from 'os';
 import path from 'path';
 import { REPO_ROOT } from '@kbn/repo-info';
-import { vendorApiExemptionsSchema } from '../exemptions';
-import { listConnectors } from '../find_connector';
+import { vendorApiExemptionsSchema } from './exemptions';
+import { listConnectors } from '../common/find_connector';
 import {
   collectCoverage,
   readManifest,

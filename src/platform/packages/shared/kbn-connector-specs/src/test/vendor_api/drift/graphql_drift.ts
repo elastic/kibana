@@ -27,8 +27,8 @@ import {
   isUnionType,
 } from 'graphql';
 import type { ChangeKind, SpecChange } from './detect_drift';
-import type { MatchedOperation } from '../matched_operation';
-import { operationLabel } from '../matched_operation';
+import type { MatchedOperation } from '../contract/matched_operation';
+import { operationLabel } from '../contract/matched_operation';
 import { buildSnapshotSchema } from '../spec/protocol_sources';
 
 /** A GraphQL root field an action calls, as the manifest's named operation records it. */
