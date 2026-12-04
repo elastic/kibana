@@ -650,17 +650,21 @@ const replayTreesAfterRun = async (
   example: ReinforcementExample,
   submissions: readonly SubmitArguments[],
   snapshots: ReadonlyMap<string, readonly IndexedTreeDoc[]>,
-  conversationId: string
+  conversationId: string,
+  startedAtMs: number
 ): Promise<NonNullable<ReinforcementTaskOutput['trees']>> => {
   if (!example.input.prior_tree) {
     return unseededTreesAfterRun(esClient, submissions, snapshots, conversationId);
   }
   const { tree_id: seededId, markdown: seededMarkdown } = example.input.prior_tree;
+  const runWrites = async (treeId: string) =>
+    writesByRun(await readTreeDoc(esClient, headId(treeId)), conversationId, startedAtMs);
   const trees: NonNullable<ReinforcementTaskOutput['trees']> = [
     {
       tree_id: seededId,
       prior_mermaid: seededMarkdown,
       submitted_mermaid: (await readSubmittedMarkdown(esClient, seededId)) ?? seededMarkdown,
+      ...(await runWrites(seededId)),
     },
   ];
   const seededSlug = symptomSlugFromTreeId(seededId);
@@ -679,6 +683,7 @@ const replayTreesAfterRun = async (
       tree_id: treeId,
       prior_mermaid: headContent(treeId, snapshots.get(treeId)),
       submitted_mermaid: await readSubmittedMarkdown(esClient, treeId),
+      ...(await runWrites(treeId)),
     });
   }
   return trees;
@@ -727,6 +732,7 @@ export const runReinforcementExample = async ({
     snapshots = await snapshotDecisionTrees(esClient, seededIds);
     learnings = await snapshotLearnings(esClient);
     await seedPriorTree(esClient, example);
+    const startedAtMs = Date.now();
     const started = (await fetch(
       `/api/workflows/workflow/${encodeURIComponent(NIGHTSHIFT_AGENT_OPTIMIZE_WORKFLOW_ID)}/run`,
       {
@@ -774,7 +780,8 @@ export const runReinforcementExample = async ({
       example,
       submissions,
       snapshots,
-      conversationId
+      conversationId,
+      startedAtMs
     );
     const finished = sawTerminal;
     const reinforced = reinforce?.status === ExecutionStatus.COMPLETED && output?.skipped !== true;
@@ -889,12 +896,40 @@ interface StoredTree {
     conversation_id?: string;
     counts_conversation_id?: string;
   };
+  counts?: { edges?: Array<{ last_reinforced_at?: string }> };
 }
 
 /** True when `conversationId` committed the tree or wrote its counts. */
 const writtenByRun = (head: StoredTree | undefined, conversationId: string): boolean =>
   head?.attributes?.conversation_id === conversationId ||
   head?.attributes?.counts_conversation_id === conversationId;
+
+/**
+ * True when the run's writes reinforced an edge of the tree: the head is the run's, and an edge was
+ * reinforced at or after `sinceMs`. A rejected submit writes no counts, and a later submit without
+ * a causal path leaves the earlier reinforcement in place. This relies on the specs running one
+ * example at a time, so no other conversation reinforces the tree during the run.
+ */
+export const reinforcedByRun = (
+  head: StoredTree | undefined,
+  conversationId: string,
+  sinceMs: number
+): boolean =>
+  writtenByRun(head, conversationId) &&
+  (head?.counts?.edges ?? []).some(
+    ({ last_reinforced_at: reinforcedAt }) =>
+      reinforcedAt !== undefined && Date.parse(reinforcedAt) >= sinceMs
+  );
+
+/** What the run's writes left on the tree's head, for the grader. */
+const writesByRun = (
+  head: StoredTree | undefined,
+  conversationId: string,
+  sinceMs: number
+): { written: boolean; reinforced: boolean } => ({
+  written: writtenByRun(head, conversationId),
+  reinforced: reinforcedByRun(head, conversationId, sinceMs),
+});
 
 /** Undefined only when the document is missing; any other failure throws, so no tree is skipped on a transient error. */
 const readTreeDoc = async (esClient: Client, id: string): Promise<StoredTree | undefined> => {
@@ -932,7 +967,8 @@ const versionBeforeRun = async (
 export const treesAfterRun = async (
   esClient: Client,
   submissions: readonly SubmitArguments[],
-  conversationId: string
+  conversationId: string,
+  startedAtMs: number
 ): Promise<NonNullable<ReinforcementTaskOutput['trees']>> => {
   const lastSubmitted = new Set(submittedTreeIds(submissions.slice(-1)));
   const trees: NonNullable<ReinforcementTaskOutput['trees']> = [];
@@ -949,6 +985,7 @@ export const treesAfterRun = async (
       tree_id: treeId,
       prior_mermaid: committed ? previous?.content : head?.content,
       submitted_mermaid: head?.content,
+      ...writesByRun(head, conversationId, startedAtMs),
     });
   }
   return trees;
@@ -1127,7 +1164,7 @@ export const runCustomer0Reinforcement = async ({
   const output = reinforce?.output as ReinforceOutput | undefined;
   const submissions = parseSubmissions(output?.submissions_json);
   const turnKind = preparedTurnKind(execution);
-  const trees = await treesAfterRun(esClient, submissions, conversationId);
+  const trees = await treesAfterRun(esClient, submissions, conversationId, startedAtMs);
   const reinforced = reinforce?.status === ExecutionStatus.COMPLETED && output?.skipped !== true;
   const submitRejected = output?.submit_rejected === true;
   const failed = execution.status !== ExecutionStatus.COMPLETED || !reinforced || submitRejected;

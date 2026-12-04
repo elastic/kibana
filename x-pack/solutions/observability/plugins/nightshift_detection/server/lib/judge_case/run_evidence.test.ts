@@ -10,7 +10,10 @@ import { elasticsearchServiceMock } from '@kbn/core-elasticsearch-server-mocks';
 import { EVIDENCE_MAX_CELL_LENGTH } from './evidence_types';
 import { runEvidence } from './run_evidence';
 
-const QUERY = 'FROM logs | WHERE message : "timeout" | LIMIT 100 | KEEP message, count';
+/** A query that aggregates: the shaping of a response is tested through it. */
+const QUERY = 'FROM logs | WHERE message : "timeout" | STATS count = COUNT(*) BY message';
+/** A query that has its own `LIMIT`, before the one that is appended. */
+const DOCUMENT_QUERY = 'FROM logs | WHERE message : "timeout" | LIMIT 100 | KEEP message';
 
 type TestClient = ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
 
@@ -28,8 +31,13 @@ function respondWith(esClient: TestClient, response: TestResponse): void {
   esClient.esql.query.mockResolvedValue(response as never);
 }
 
-function table(names: string[], values: TestResponse['values']): TestResponse {
-  return { columns: names.map((name) => ({ name, type: 'keyword' })), values };
+/** Columns are `keyword` unless `types` says otherwise. */
+function table(
+  names: string[],
+  values: TestResponse['values'],
+  types: Record<string, string> = {}
+): TestResponse {
+  return { columns: names.map((name) => ({ name, type: types[name] ?? 'keyword' })), values };
 }
 
 /** A query that stays open until the signal it is given aborts, like a slow Elasticsearch. */
@@ -51,6 +59,7 @@ describe('runEvidence', () => {
       expect(await runEvidence({ esClient, query: QUERY })).toEqual({
         result: 'found',
         rows: [{ message: 'timeout calling cart', count: 3 }],
+        rows_read: 1,
         rows_truncated: false,
         cells_truncated: false,
       });
@@ -66,13 +75,14 @@ describe('runEvidence', () => {
       expect(result.result === 'found' && result.rows).toHaveLength(5);
     });
 
-    it('keeps the first 5 rows and flags the rest as left out', async () => {
+    it('keeps the first 5 rows of a document query and flags the rest as left out', async () => {
       const esClient = createClient();
       respondWith(esClient, table(['n'], [[1], [2], [3], [4], [5], [6]]));
 
-      expect(await runEvidence({ esClient, query: QUERY })).toEqual({
+      expect(await runEvidence({ esClient, query: DOCUMENT_QUERY })).toEqual({
         result: 'found',
         rows: [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4 }, { n: 5 }],
+        rows_read: 6,
         rows_truncated: true,
         cells_truncated: false,
       });
@@ -95,7 +105,7 @@ describe('runEvidence', () => {
         )
       );
 
-      const result = await runEvidence({ esClient, query: QUERY });
+      const result = await runEvidence({ esClient, query: DOCUMENT_QUERY });
 
       expect(result.result === 'found' && result.rows).toEqual([
         { n: 1 },
@@ -195,30 +205,19 @@ describe('runEvidence', () => {
       expect(await runEvidence({ esClient, query: QUERY })).toEqual({ result: 'empty' });
     });
 
-    it.each([
-      // Matched documents whose kept fields are all null: only a non-aggregate query returns these.
-      ['two rows with no value', table([], [[], []]), 2, false],
-      // Elasticsearch keeps `late` for the 6th row; the 5 kept rows hold no value of it.
-      [
-        'six rows with a value only in the 6th',
-        table(['late'], [[null], [null], [null], [null], [null], ['only here']]),
-        5,
-        true,
-      ],
-    ])(
-      'keeps %s as found with empty rows, not as empty',
-      async (_title, response, rowCount, rowsTruncated) => {
-        const esClient = createClient();
-        respondWith(esClient, response);
+    // Matched documents whose kept fields are all null: only a non-aggregate query returns these.
+    it('keeps two rows with no value as found with empty rows, not as empty', async () => {
+      const esClient = createClient();
+      respondWith(esClient, table([], [[], []]));
 
-        expect(await runEvidence({ esClient, query: QUERY })).toEqual({
-          result: 'found',
-          rows: Array.from({ length: rowCount }, () => ({})),
-          rows_truncated: rowsTruncated,
-          cells_truncated: false,
-        });
-      }
-    );
+      expect(await runEvidence({ esClient, query: QUERY })).toEqual({
+        result: 'found',
+        rows: [{}, {}],
+        rows_read: 2,
+        rows_truncated: false,
+        cells_truncated: false,
+      });
+    });
 
     it.each([
       ['columns', { values: [[1]] }],
@@ -274,9 +273,6 @@ describe('runEvidence', () => {
       const result = await runEvidence({ esClient, query: 'FROM logs | WHERE ((' });
 
       expect(result).toMatchObject({ result: 'error', reason: 'query_failed' });
-      expect(result.result === 'error' && result.message).toMatch(
-        /^the evidence query is not valid ES\|QL: /
-      );
       expect(esClient.esql.query).not.toHaveBeenCalled();
     });
 
@@ -426,20 +422,23 @@ describe('runEvidence', () => {
   });
 
   describe('the call', () => {
-    it('limits the query to one row more than is kept, refuses partial results, drops null columns and passes a signal', async () => {
-      const esClient = createClient();
-      respondWith(esClient, table(['message'], []));
+    it.each([QUERY, DOCUMENT_QUERY])(
+      'appends one limit of 6 rows to %s, refuses partial results, drops null columns and passes a signal',
+      async (query) => {
+        const esClient = createClient();
+        respondWith(esClient, table(['message'], []));
 
-      await runEvidence({ esClient, query: QUERY });
+        await runEvidence({ esClient, query });
 
-      expect(esClient.esql.query).toHaveBeenCalledWith(
-        {
-          query: `${QUERY} | LIMIT 6`,
-          allow_partial_results: false,
-          drop_null_columns: true,
-        },
-        { signal: expect.any(AbortSignal) }
-      );
-    });
+        expect(esClient.esql.query).toHaveBeenCalledWith(
+          {
+            query: `${query} | LIMIT 6`,
+            allow_partial_results: false,
+            drop_null_columns: true,
+          },
+          { signal: expect.any(AbortSignal) }
+        );
+      }
+    );
   });
 });

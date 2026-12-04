@@ -75,6 +75,8 @@ export interface UsageSearchOptions {
    * Overview shows: they cost a terms aggregation with percentiles per breakdown.
    */
   withSegments?: boolean;
+  /** Read the breakdowns and their segments, which the session summaries can give instead. */
+  withBreakdowns?: boolean;
 }
 
 /**
@@ -90,6 +92,7 @@ export const usageSearch = ({
   environment,
   filters = {},
   withSegments = false,
+  withBreakdowns = true,
   ...application
 }: ApplicationSearchParams & UsageSearchOptions) => {
   return {
@@ -126,10 +129,14 @@ export const usageSearch = ({
               terms: { field: filterFieldOf('pageUrl'), size: PAGE_LIST_ROWS },
               aggs: { loadTime: p75Of(NAVIGATION_TIMING_LOAD_EVENT_END) },
             },
-            browsers: { terms: { field: filterFieldOf('browser'), size: TOP_ROWS } },
-            operatingSystems: { terms: { field: filterFieldOf('os'), size: TOP_ROWS } },
-            devices: { terms: { field: filterFieldOf('device'), size: TOP_ROWS } },
-            ...(withSegments
+            ...(withBreakdowns
+              ? {
+                  browsers: { terms: { field: filterFieldOf('browser'), size: TOP_ROWS } },
+                  operatingSystems: { terms: { field: filterFieldOf('os'), size: TOP_ROWS } },
+                  devices: { terms: { field: filterFieldOf('device'), size: TOP_ROWS } },
+                }
+              : {}),
+            ...(withSegments && withBreakdowns
               ? { countries: { terms: { field: filterFieldOf('country'), size: PAGE_LIST_ROWS } } }
               : {}),
           },
@@ -159,7 +166,7 @@ export const usageSearch = ({
         // The web vitals and JS errors of each browser, system, device and country, joined to the
         // rows of the breakdowns by name: the events carry the resource attributes of their page
         // load, and no URL, so the URL text filter doesn't apply.
-        ...(withSegments
+        ...(withSegments && withBreakdowns
           ? {
               segmentSignals: {
                 filter: {

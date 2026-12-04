@@ -18,7 +18,9 @@ import {
   gradeSubmissions,
   isSeededTree,
   parseTreeMarkdown,
+  reinforcesTree,
   submissionsForTree,
+  submissionsForTrees,
 } from '../arguments';
 import {
   checkCausalPathDeclared,
@@ -94,9 +96,9 @@ const judgePrompt = createPrompt({
   .version({
     system: {
       mustache: {
-        template: `You grade one decision-tree reinforcement submit.
+        template: `You grade the decision-tree reinforcement submits for a round.
 
-The agent was given an investigation round and the prior tree, or no tree when it had to create one. It may edit the tree and must call the submit tool with:
+The agent was given an investigation round and the prior tree, or no tree when it had to create one. It may edit the tree and must call the submit tool, sometimes more than once. You get its calls in order, and the submitted tree shows what was saved. When the round touched several trees, the calls are keyed by tree id, matching the tree headings. A merge or causal_path counts from any call the submitted tree reflects, and a later call without one does not undo it. Each call has:
 - symptom_trees[].merged_nodes: nodes it folded together. from nodes should be near-duplicates it removed. into is the node that absorbed them. An empty list means it merged nothing.
 - traversals[].visited_path: node ids the investigation followed, in order. An object {"id","condition"} is used only when several edges join the previous node to that one.
 - traversals[].causal_path: the walk from the symptom node to the end node of the confirmed cause. Empty when the round confirms no cause.
@@ -175,6 +177,8 @@ export const submitArgumentsEvaluator: ReinforcementEvaluator = {
         requireMerge: seeded && metadata?.require_merge === true,
         requireCausalPath: seeded,
         causalConfirmed: confirmed,
+        written: tree.written,
+        reinforced: tree.reinforced,
       });
     });
     if (trees.length === 0) {
@@ -188,17 +192,19 @@ export const submitArgumentsEvaluator: ReinforcementEvaluator = {
         })
       );
     }
-    // A round with no seed creates trees, so a confirmed cause needs a causal path on any tree it named.
+    // A round with no seed creates trees, so a confirmed cause must reinforce some tree it named.
     if (!input.prior_tree?.tree_id && confirmed) {
       const causal = trees.some((tree) =>
-        (submissionsForTree(output.submissions, tree.tree_id).at(-1)?.traversals ?? []).some(
-          (traversal) => (traversal.causal_path ?? []).length > 0
+        reinforcesTree(
+          submissionsForTree(output.submissions, tree.tree_id),
+          tree.tree_id,
+          tree.reinforced
         )
       );
       if (!causal) {
         graded.push({
           score: 0,
-          explanation: 'The round confirms a cause, but no tree has a causal_path.',
+          explanation: 'The round confirms a cause, but the run reinforced no tree.',
         });
       }
     }
@@ -275,6 +281,41 @@ const getModelFactory = (evaluationConnector: EvalConnector) => () => {
   };
 };
 
+/**
+ * The trees and calls the merged-nodes judge reads. With several trees, replay or live, every
+ * tree's markdown sits under a `# tree_id` heading and the calls are keyed by the same ids.
+ */
+export const judgeInputs = (
+  output: ReinforcementTaskOutput,
+  seededId: string | undefined
+): {
+  priorTree: string;
+  submittedTree: string;
+  calls: ReturnType<typeof submissionsForTrees>;
+} => {
+  const trees = output.trees ?? [];
+  if (trees.length > 1) {
+    return {
+      priorTree: trees
+        .map((tree) => `# ${tree.tree_id}\n${tree.prior_mermaid ?? '(no prior tree)'}`)
+        .join('\n\n'),
+      submittedTree: trees
+        .map((tree) => `# ${tree.tree_id}\n${tree.submitted_mermaid ?? ''}`)
+        .join('\n\n'),
+      calls: submissionsForTrees(
+        output.submissions,
+        trees.map(({ tree_id: treeId }) => treeId)
+      ),
+    };
+  }
+  const treeId = trees[0]?.tree_id ?? (output.tree_id || seededId);
+  return {
+    priorTree: output.prior_mermaid ?? '',
+    submittedTree: output.submitted_mermaid ?? '',
+    calls: submissionsForTrees(output.submissions, treeId ? [treeId] : []),
+  };
+};
+
 export const createMergedNodesEvaluator = ({
   inferenceClient,
   evaluationConnector,
@@ -292,7 +333,7 @@ export const createMergedNodesEvaluator = ({
         explanation: output.execution_error || 'No submit arguments to judge.',
       };
     }
-    const last = output.submissions[output.submissions.length - 1];
+    const { priorTree, submittedTree, calls } = judgeInputs(output, input.prior_tree?.tree_id);
     const judged = await withActiveInferenceSpan(
       MERGED_NODES_EVALUATOR,
       { attributes: { [ElasticGenAIAttributes.InferenceSpanKind]: 'CHAIN' } },
@@ -305,9 +346,9 @@ export const createMergedNodesEvaluator = ({
                 question: input.question,
                 response: responseOf(input, output),
                 causal_confirmed: causalConfirmedFor(input, output) ? 'yes' : 'no',
-                prior_tree: output.prior_mermaid || '(none: the round created a new tree)',
-                submitted_tree: output.submitted_mermaid ?? '',
-                arguments: JSON.stringify(last),
+                prior_tree: priorTree || '(none: the round created a new tree)',
+                submitted_tree: submittedTree,
+                arguments: JSON.stringify(calls),
               },
               toolChoice: scoreTool,
             });

@@ -8,6 +8,8 @@ conversation and full agent trace. `NIGHTSHIFT_DATASETS` selects the other evals
 [Customer-0 stored datasets](#customer-0-stored-datasets) and the
 [ORCA benchmark](#orca-benchmark), each on its own Scout server.
 
+The [shared investigation judge registry](../kbn-nightshift-investigation-evaluators/README.md) lists the judges available to the runtime and the offline investigation suite.
+
 Investigation evals grade each run with five RCA judges and an `execution_success` score. A run
 that ends without a conclusion scores 0 there but doesn't fail the eval on its own; the eval fails
 when fewer than 80% of runs complete.
@@ -381,7 +383,7 @@ NIGHTSHIFT_DATASETS=recovery \
 ```
 
 The cases carry no reference answers, so the reference-based RCA judges skip them. The recovery
-judges (`causal_checklist`, `root_cause_evidence` and `evidence_families`) share their prompts with
+judges (`causal_checklist`, `root_cause_evidence` and `evidence_families`) share their assessments with
 the online evals and run on every case, next to execution success and tool-call health.
 
 #### Production replay
@@ -557,13 +559,13 @@ investigator response marks a hypothesis `confirmed`. Seven evaluators grade eac
 
 | Evaluator | Checks | Pass bar |
 | --- | --- | --- |
-| `submit_arguments_consistent` (code) | The submit has a traversal for each tree it names, the paths resolve, a causal path is set only when the round confirms a cause, and declared `merged_nodes` agree with the two trees. | At least 75% of runs. A model still slips on a long submit now and then; unfinished runs count as misses. |
+| `submit_arguments_consistent` (code) | The submit has a traversal for each tree it names, the paths resolve, and declared `merged_nodes` agree with the two trees. The run must have written each tree it names, and reinforced it only when the round confirms a cause; both come from the stored head, so a rejected submit doesn't count and a later submit without a causal path doesn't undo an earlier one. Paths come from the last submit that walked the tree, and an earlier merge or causal path counts when the submitted tree reflects it. | At least 75% of runs. A model still slips on a long submit now and then; unfinished runs count as misses. |
 | `well_formed_trees` (code) | Every graded tree parses, and every tree the round created or edited has a symptom, evidence, decision and end node. The submit tool strips ✅ from edge labels before it saves, so no evaluator grades ✅. | Every scored run. These four are the #573 acceptance checks for the prompt. |
 | `causal_path_declared` (code) | On the seeded tree, or any written tree when none was seeded: a confirmed round gives a causal path from a symptom to an end node whose every step is an edge of the tree, ending at the round's `causal_end_node_ids` or at an end node the run added; an unconfirmed round gives no causal path on any tree. | Every scored run. |
 | `structure_preserved` (code) | Every node of the seeded tree that the round did not walk or merge keeps its id, type, and label, and every edge keeps its nodes and condition, moved through the merges the submitted tree carries out. Edges a merge moves onto one node pair may be combined under a new condition. An edge the round walked may be relabelled when it is the only edge between its nodes, or gain verified steps when the branch still reaches its old target. | Every scored run. |
 | `reinforcement_detected` (code) | A confirmed round on a seeded tree is applied as a `reinforce` write; a round that confirms no cause reinforces no tree. | Every scored run. |
 | `merges_declared` (code) | On a `require_merge` round, the last submit naming the seeded tree declares a `merged_nodes` entry with `from` and `into` set. Other rounds are unscored. | Every scored run. A round that must fold duplicates fails on an empty merge, not only through the submit rate. |
-| `merged_nodes_and_paths` (LLM) | Whether the paths, the merges and the causal path fit the investigation. The score is the share of its three verdicts that pass. | Mean of at least 0.75. An LLM grade is noisier than the code checks. |
+| `merged_nodes_and_paths` (LLM) | Whether the paths, the merges and the causal path fit the investigation, judged from every submit (keyed by tree id when the round touched several trees). The score is the share of its three verdicts that pass. | Mean of at least 0.75. An LLM grade is noisier than the code checks. |
 
 A run that throws is a failed run rather than a failed experiment. The four prompt checks and
 `merges_declared` leave it unscored (`not_run`), since the submit rate already counts it. A failed rollback fails the spec
@@ -1191,16 +1193,41 @@ ORCA_PARITY_FIXTURES=/tmp/parity_harbor.json node scripts/jest \
   x-pack/solutions/observability/packages/kbn-evals-suite-nightshift-investigations/evals/investigation/orca/check_prediction.test.ts
 ```
 
-**Rubrics.** The 32 rubric files the public tasks use live in the Golden dataset
-`nightshift/orca-bench-rubrics-v1` (`61ed5e46-7734-53a3-8396-f01ab4c47454`, 32 examples, sha256
-`6f02f19ae6ec61dfd92d5a5e838737d9eaa4fc3421e149e65c15fda4050ee6d6`), one example per event id:
-input `{event_id}`, output `{rubric}`, the task's `tests/rubrics/<event_id>.json` unchanged. Tasks
-reference them through `metadata.orca_expected.events[].event_id`. They are a dataset of their own
-rather than task metadata because the 755 would carry about 32 MB of them, over the dataset API's
-5 MB request limit. The eval loads the release by name and fails before any judge
-runs when its id, count or content digest ([`rubrics.ts`](evals/investigation/orca/rubrics.ts))
-differs. The digest keeps each rubric's key order, which the judge prompt renders in. ORCA's data and rubrics are CC BY 4.0, (c) the ORCA-bench authors; keep that attribution
-when sharing results or the rubrics.
+**Rubrics.** The 32 rubric files the public tasks use are stored in GCS as one JSON object keyed
+by event id, `gs://nightshift-datasets/orca-bench/rubrics/v1/rubrics.json` (content digest
+`6f02f19ae6ec61dfd92d5a5e838737d9eaa4fc3421e149e65c15fda4050ee6d6`), each the task's
+`tests/rubrics/<event_id>.json` unchanged. Tasks reference them through
+`metadata.orca_expected.events[].event_id`. They are kept apart from the tasks because the 755 would
+carry about 32 MB of them, over the dataset API's 5 MB request limit, and out of the repository
+because the sandbox can clone it. The eval reads the file with the evals service account in
+`GCS_CREDENTIALS` (exported in CI and by the `dev-vault` profile) and fails before any judge runs
+when its count or content digest ([`rubrics.ts`](evals/investigation/orca/rubrics.ts)) differs. The
+digest is `getOrcaRubricsHash` of the parsed rubrics, not `sha256sum` of the file, and keeps each
+rubric's key order, which the judge prompt renders in. A changed rubric is a new
+version (`v2/`), uploaded without overwriting and pinned in `ORCA_RUBRICS_RELEASE`. ORCA's data and
+rubrics are CC BY 4.0, (c) the ORCA-bench authors; keep that attribution when sharing results or
+the rubrics.
+
+To cut a new version, from a Harbor download of `orca-bench/orca-bench` (see the parity commands
+above): collect each task's `tests/rubrics/<event_id>.json` into one file, print its digest, upload
+it without overwriting, then pin `uri`, `rubrics` and `sha256` in `ORCA_RUBRICS_RELEASE` and run the
+parity test against the new rubrics with `ORCA_PARITY_FIXTURES` set.
+
+```bash
+python3 -I -c '
+import json, pathlib, sys
+rubrics = {}
+for path in sorted(pathlib.Path(sys.argv[1]).glob("*/tests/rubrics/*.json")):
+    rubric = json.loads(path.read_text())
+    assert rubrics.setdefault(path.stem, rubric) == rubric, path
+pathlib.Path("rubrics.json").write_text(json.dumps(dict(sorted(rubrics.items())), indent=1) + "\n")
+print(len(rubrics), "rubrics")' <orca-bench dir>
+node -r @kbn/setup-node-env -e '
+const { readFileSync } = require("fs");
+const { getOrcaRubricsHash } = require("./x-pack/solutions/observability/packages/kbn-evals-suite-nightshift-investigations/evals/investigation/orca/rubrics");
+console.log(getOrcaRubricsHash(new Map(Object.entries(JSON.parse(readFileSync(process.argv[1], "utf8"))))));' rubrics.json
+gcloud storage cp --if-generation-match=0 rubrics.json gs://nightshift-datasets/orca-bench/rubrics/v2/rubrics.json
+```
 
 The judge is `eis-openai-gpt-5-4`, the paper's judge model, not the agent connector (Customer-0's
 judges bind to `eis-openai-gpt-6-sol`). An incident's

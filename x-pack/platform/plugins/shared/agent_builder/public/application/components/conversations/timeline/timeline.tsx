@@ -15,6 +15,7 @@ import { AttachmentEvent } from './items/attachment_event';
 import { CustomEvent } from './items/custom_event';
 import { AgentTurn } from './agent_turn';
 import { ConversationDateDivider } from './conversation_date_divider';
+import { ThreadStartedDivider } from './thread_started_divider';
 import type { TimelineItem } from './types';
 
 interface TimelineProps {
@@ -53,6 +54,13 @@ export const Timeline: React.FC<TimelineProps> = ({
     <>
       <EuiFlexGroup direction="column" gutterSize="l">
         {items.map((item, index) => {
+          if (item.kind === 'threadStarted') {
+            return (
+              <EuiFlexItem key={item.key} grow={false} data-timeline-item-key={item.key}>
+                <ThreadStartedDivider event={item.event} />
+              </EuiFlexItem>
+            );
+          }
           const showDivider = startsNewDateGroup(index);
           let content: React.ReactNode;
           switch (item.kind) {

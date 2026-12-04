@@ -18,8 +18,8 @@ import type {
   MigrateFunctionsObject,
   PersistableStateService,
   VersionedState,
-} from '@kbn/kibana-utils-plugin/common';
-import { migrateToLatest } from '@kbn/kibana-utils-plugin/common';
+} from '@kbn/kibana-utils-common';
+import { migrateToLatest } from '@kbn/kibana-utils-common';
 import type { ExecutorState, ExecutorContainer } from './container';
 import { createExecutorContainer } from './container';
 import type { AnyExpressionFunctionDefinition } from '../expression_functions';
