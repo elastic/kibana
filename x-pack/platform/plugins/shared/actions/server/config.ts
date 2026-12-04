@@ -410,13 +410,11 @@ export const configSchema = schema.object({
         schema.boolean({ defaultValue: false }),
         schema.oneOf([schema.literal(false)], { defaultValue: false })
       ),
-      url: schema.maybe(
-        schema.conditional(
-          schema.contextRef('dev'),
-          true,
-          schema.uri({ scheme: ['https', 'http'] }),
-          schema.uri({ scheme: ['https'] })
-        )
+      url: schema.conditional(
+        schema.contextRef('dev'),
+        true,
+        schema.maybe(schema.uri({ scheme: ['https', 'http'] })),
+        schema.never()
       ),
       responseTimeout: schema.duration({
         defaultValue: defaultCatalogLimitConfigs.responseTimeout,
