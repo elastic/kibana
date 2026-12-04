@@ -8,12 +8,17 @@
 import { test } from '@kbn/scout';
 import { expect } from '@kbn/scout/ui';
 
-// Admins are treated as billing admins until Kibana can check billing access.
 test.describe(
   'Subscription status badge for billing admins',
   { tag: ['@local-serverless-search'] },
   () => {
     test.beforeEach(async ({ browserAuth, page }) => {
+      // Stub the UIAM answer so billing links show regardless of how the test user was provisioned.
+      await page.route('**/internal/cloud/organization_access', (route) =>
+        route.fulfill({
+          json: { access: { canViewBillingDetails: true, canInviteOrganizationMembers: true } },
+        })
+      );
       await browserAuth.loginAsAdmin();
       await page.gotoApp('management');
     });

@@ -93,7 +93,13 @@ describe('Cloud Plugin URLs Service', () => {
     const { urls } = setupServiceWithRolesAndCapabilities(
       ['admin'],
       { users: { save: true } },
-      { ...serverlessConfig, deployment_url: '/projects/vectordb/abc123', organization_id: 'org1' }
+      {
+        ...serverlessConfig,
+        id: 'cloud-id',
+        deployment_url: '/projects/vectordb/abc123',
+        organization_id: 'org1',
+      },
+      { canViewBillingDetails: true, canInviteOrganizationMembers: true }
     );
 
     expect(urls.getUrls()).toEqual({
@@ -124,17 +130,13 @@ describe('Cloud Plugin URLs Service', () => {
     });
   });
 
-  it.each([
-    ['superuser', 'https://cloud.elastic.co/billing/'],
-    ['admin', 'https://cloud.elastic.co/billing/'],
-    ['developer', undefined],
-  ])(
+  it.each(['superuser', 'admin', 'developer'])(
     'exposes privileged Search Power URL in Serverless when user has the %s role',
-    async (role, billingUrl) => {
+    async (role) => {
       const { urls } = setupServiceWithRolesAndCapabilities([role], {}, serverlessConfig);
 
       await expect(urls.getPrivilegedUrls()).resolves.toEqual({
-        billingUrl,
+        billingUrl: undefined,
         usersAndRolesUrl: undefined,
         searchPowerUrl:
           'https://cloud.elastic.co/projects/vectordb/abc123?tab=settings&edit=search_power',
@@ -173,20 +175,8 @@ describe('Cloud Plugin URLs Service', () => {
     );
   });
 
-  it.each(['superuser', 'admin'])(
-    'exposes privileged billing URL when user has the %s role',
-    async (role) => {
-      const { urls } = setupServiceWithRolesAndCapabilities([role, 'other_role']);
-
-      await expect(urls.getPrivilegedUrls()).resolves.toEqual({
-        billingUrl: 'https://cloud.elastic.co/billing/',
-        usersAndRolesUrl: undefined,
-      });
-    }
-  );
-
-  it('does not expose privileged billing URL if user does not have an admin role', async () => {
-    const { urls } = setupServiceWithRolesAndCapabilities(['other_role']);
+  it('does not expose privileged billing URL without UIAM', async () => {
+    const { urls } = setupServiceWithRolesAndCapabilities(['superuser']);
 
     await expect(urls.getPrivilegedUrls()).resolves.toEqual({
       billingUrl: undefined,
@@ -209,17 +199,6 @@ describe('Cloud Plugin URLs Service', () => {
     await expect(urls.getPrivilegedUrls()).resolves.toEqual({
       billingUrl: undefined,
       usersAndRolesUrl: undefined,
-    });
-  });
-
-  it('exposes both privileged URLs when user has both privileges', async () => {
-    const { urls } = setupServiceWithRolesAndCapabilities(['admin'], {
-      users: { save: true },
-    });
-
-    await expect(urls.getPrivilegedUrls()).resolves.toEqual({
-      billingUrl: 'https://cloud.elastic.co/billing/',
-      usersAndRolesUrl: 'https://cloud.elastic.co/users_and_roles/',
     });
   });
 

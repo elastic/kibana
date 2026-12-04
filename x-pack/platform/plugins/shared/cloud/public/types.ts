@@ -92,7 +92,8 @@ export interface CloudBasicUrls {
  */
 export interface CloudPrivilegedUrls {
   /**
-   * The full URL to the billing page on Elastic Cloud.
+   * The full URL to the billing page on Elastic Cloud. Undefined unless UIAM grants the user access to
+   * the organization's billing details.
    */
   billingUrl?: string;
   /**

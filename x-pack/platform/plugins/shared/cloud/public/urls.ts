@@ -8,7 +8,6 @@
 import type { CoreSetup } from '@kbn/core/public';
 import type { CloudConfigType } from '.';
 import {
-  CLOUD_BILLING_ROLES,
   CLOUD_PROJECT_SEARCH_POWER_QUERY,
   CLOUD_SNAPSHOTS_PATH,
   ORGANIZATION_ACCESS_ROUTE,
@@ -96,12 +95,7 @@ export class CloudUrlsService {
     const { base_url: baseUrl, organization_id: organizationId } = this.config;
     const hasManageSecurity = Boolean(coreStart.application.capabilities.users?.save);
 
-    // Without UIAM, fall back to role names: the `_ec_billing_admin` role doesn't reach Kibana, so
-    // admins are treated as billing admins. On ECH a custom role named `admin` also gets billing links.
-    const showBillingUrl = organizationAccess
-      ? organizationAccess.canViewBillingDetails
-      : userRoles.some((role) => CLOUD_BILLING_ROLES.includes(role));
-    const conditionalFullCloudBillingUrl = showBillingUrl
+    const conditionalFullCloudBillingUrl = organizationAccess?.canViewBillingDetails
       ? withTargetOrganization(getFullCloudUrl(baseUrl, this.config.billing_url), organizationId)
       : undefined;
 
@@ -161,7 +155,7 @@ export class CloudUrlsService {
   }
 
   /**
-   * Needed for determining access to privileged URLs, such as billing.
+   * Needed for determining access to privileged URLs, such as Search Power.
    */
   private async getCurrentUserRoles(
     coreStart: Awaited<ReturnType<CoreSetup['getStartServices']>>[0]

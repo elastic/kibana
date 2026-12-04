@@ -17,11 +17,6 @@ export const ELASTICSEARCH_CONFIG_ROUTE = '/api/internal/cloud/elasticsearch_con
 export const ORGANIZATION_ACCESS_ROUTE = '/internal/cloud/organization_access';
 
 /**
- * Without UIAM, users with any of these roles are shown Cloud billing links.
- */
-export const CLOUD_BILLING_ROLES: readonly string[] = ['superuser', 'admin'];
-
-/**
  * Serverless project roles whose members are allowed to edit Search Power on Cloud.
  */
 export const SEARCH_POWER_EDITOR_ROLES: readonly string[] = ['superuser', 'admin', 'developer'];
