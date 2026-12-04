@@ -17,6 +17,7 @@ const USER_ROW_COLUMNS = [
   'entity.id',
   'entity.name',
   'entity.namespace',
+  'user.id',
   'user.email',
   'user.full_name',
   'entity.relationships.resolution.resolved_to',

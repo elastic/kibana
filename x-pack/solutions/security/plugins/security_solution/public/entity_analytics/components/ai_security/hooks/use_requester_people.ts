@@ -35,6 +35,9 @@ const toPerson = (row: EsqlRecord): InventoryPerson | undefined => {
   const emails = toStringArray(row['user.email']);
   return {
     entityId,
+    provider: firstString(row['entity.namespace']),
+    providerUserId:
+      toStringArray(row['user.id']).length === 1 ? firstString(row['user.id']) : undefined,
     name:
       firstString(row['user.full_name']) ??
       firstString(row['entity.name']) ??

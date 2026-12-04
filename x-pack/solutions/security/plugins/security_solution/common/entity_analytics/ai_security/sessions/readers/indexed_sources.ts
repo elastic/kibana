@@ -86,6 +86,13 @@ export const normaliseGoogleAdkRun = (
   const tools = observedTools(docs);
   const tenantId = str(first, 'google_adk.project_id');
   const runtimeAccount = str(first, 'google_adk.runtime.email');
+  const deployment = sessionDoc(docs) ?? first;
+  const service = str(deployment, 'google_adk.service_name');
+  const hostedService =
+    service &&
+    str(deployment, 'google_adk.runtime.provenance') === 'cloud_run_metadata_service_identity'
+      ? service
+      : undefined;
   const model = str(first, 'model');
   return {
     source: 'google_adk',
@@ -103,6 +110,7 @@ export const normaliseGoogleAdkRun = (
           requesterAuthenticated: true,
         }),
       ...(runtimeAccount && { runtimeAccount }),
+      ...(hostedService && { hostedService }),
       ...(tenantId && { tenantId }),
       ...(str(first, 'agent.id') && { agentId: str(first, 'agent.id') }),
       ...(prompts && {

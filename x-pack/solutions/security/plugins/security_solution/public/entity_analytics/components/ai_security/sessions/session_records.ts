@@ -36,6 +36,7 @@ export interface SessionRecord {
   readonly isMock?: boolean;
   readonly requesterAuthenticated?: boolean;
   readonly runtimeAccount?: string;
+  readonly hostedService?: string;
   readonly creator?: string;
   /** Tools the session used, as the source observed them. */
   readonly toolNames?: readonly string[];

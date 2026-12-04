@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import React, { useMemo } from 'react';
+import React, { useId, useMemo } from 'react';
 import {
+  EuiAccordion,
   EuiBadge,
   EuiFlexGroup,
   EuiFlexItem,
@@ -16,13 +17,14 @@ import {
   EuiSkeletonText,
   EuiSpacer,
   EuiText,
+  EuiTextColor,
   EuiTitle,
   useEuiTheme,
 } from '@elastic/eui';
 import { KbnDangerCallout, KbnWarningCallout } from '@kbn/ui-callout';
 import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
-import { FormattedRelativePreferenceDate } from '../../../../common/components/formatted_date';
+import { PreferenceFormattedDateFromPrimitive } from '../../../../common/components/formatted_date';
 import {
   MockBadge,
   PolicyFindingBadge,
@@ -30,7 +32,12 @@ import {
 import { getRecordedAccount } from '../../../../entity_analytics/components/ai_security/components/ai_agents_table';
 import { DetectionSeverityBadge } from '../../../../entity_analytics/components/ai_security/components/detection_badge';
 import { AgentSources } from '../../../../entity_analytics/components/ai_security/components/seen_by_cell';
+import {
+  getSourceKey,
+  SOURCE_CONFIG,
+} from '../../../../entity_analytics/components/ai_security/components/source_badge_config';
 import { AI_SECURITY_SCOPE_ID } from '../../../../entity_analytics/components/ai_security/constants';
+import { useAssetEntityContext } from '../../../../entity_analytics/components/ai_security/hooks/use_asset_entity_context';
 import { useAssetSessions } from '../../../../entity_analytics/components/ai_security/hooks/use_asset_sessions';
 import { getSessionKindTitle } from '../../../../entity_analytics/components/ai_security/session_view/session_kind_labels';
 import {
@@ -44,6 +51,8 @@ import { getAgentDisplayName } from '../../../../entity_analytics/components/ai_
 import { RiskScoreCell } from '../../../../entity_analytics/components/home/entities_table/risk_score_cell';
 import { useFlyoutApi } from '../../../use_flyout_api';
 import { getSessionEvidence } from './asset_evidence';
+import { ExecutionLocations, SessionLocation } from './execution_locations';
+import { getAuthenticationLabel, getSessionTitle } from './session_preview';
 import * as i18n from './translations';
 
 export interface AiAssetFlyoutProps {
@@ -51,24 +60,200 @@ export interface AiAssetFlyoutProps {
   alerts: readonly ReviewAlert[];
   findings: readonly PolicyFinding[];
   onViewActivity: () => void;
+  alertsUnavailable?: boolean;
+  storeInstalled?: boolean;
 }
 
 const NO_SESSIONS: readonly SessionRecord[] = [];
+
+const SessionTitle = ({ session }: { session: SessionRecord }) => {
+  const title = getSessionTitle(session);
+  return title ? (
+    <>{title}</>
+  ) : (
+    <>
+      {getSessionKindTitle(session.kind)}
+      {' · '}
+      <PreferenceFormattedDateFromPrimitive value={session.start} />
+    </>
+  );
+};
+
+const AssetHeader = ({
+  row,
+  sessions,
+  profile,
+  hosts,
+  partial,
+  isLoading,
+  isError,
+  onViewActivity,
+}: Pick<AiAssetFlyoutProps, 'row' | 'onViewActivity'> &
+  Pick<ReturnType<typeof useAssetEntityContext>, 'profile' | 'hosts'> & {
+    sessions: readonly SessionRecord[];
+    partial: boolean;
+    isLoading: boolean;
+    isError: boolean;
+  }) => {
+  const { openUserFlyoutAsChild } = useFlyoutApi();
+  const { person, personRisk, accountEntityId } = row;
+  const recordedAccount = row.kind === 'install' ? row.userName : getRecordedAccount(row);
+  const accountLabel = {
+    account: i18n.RECORDED_ACCOUNT,
+    hosted: i18n.AGENT_ID,
+    install: i18n.LOCAL_ACCOUNT,
+  }[row.kind];
+  const provider =
+    profile?.provider ?? (person?.provider === 'okta' ? i18n.OKTA : person?.provider);
+  const personDetails = [profile?.jobTitle, profile?.department, provider]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <EuiFlyoutHeader hasBorder data-test-subj="aiAssetFlyout">
+      <EuiFlexGroup
+        gutterSize="s"
+        responsive={false}
+        wrap
+        alignItems="center"
+        justifyContent="spaceBetween"
+      >
+        <EuiFlexItem grow={false}>
+          <EuiTitle size="s">
+            <h2>{getAgentDisplayName(row.toolName)}</h2>
+          </EuiTitle>
+        </EuiFlexItem>
+        <EuiFlexItem grow={false}>
+          <EuiLink onClick={onViewActivity} data-test-subj="aiAssetViewActivity">
+            {i18n.VIEW_ACTIVITY}
+          </EuiLink>
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      {recordedAccount && (
+        <>
+          <EuiSpacer size="m" />
+          <EuiText size="xs" color="subdued">
+            {accountLabel}
+          </EuiText>
+          <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
+            {accountEntityId && row.accountEmail ? (
+              <EuiLink
+                onClick={() =>
+                  openUserFlyoutAsChild(
+                    {
+                      userName: recordedAccount,
+                      entityId: accountEntityId,
+                      scopeId: AI_SECURITY_SCOPE_ID,
+                    },
+                    { useMainHistory: true }
+                  )
+                }
+                data-test-subj="aiAssetRecordedAccount"
+              >
+                {recordedAccount}
+              </EuiLink>
+            ) : (
+              recordedAccount
+            )}
+            {row.accountEmail && sessions.length > 0 && (
+              <EuiTextColor color="subdued">
+                {' · '}
+                {getAuthenticationLabel(sessions, row.accountEmail, partial)}
+              </EuiTextColor>
+            )}
+          </EuiText>
+        </>
+      )}
+      <EuiSpacer size="m" />
+      <EuiFlexGroup responsive={false} wrap gutterSize="m">
+        {person && (
+          <EuiFlexItem css={{ flexBasis: '12rem', minWidth: 0 }}>
+            <EuiText size="xs" color="subdued">
+              {i18n.RESOLVED_PERSON}
+            </EuiText>
+            <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
+              <EuiLink
+                onClick={() =>
+                  openUserFlyoutAsChild(
+                    {
+                      userName: person.name,
+                      entityId: person.entityId,
+                      mode: 'resolved',
+                      scopeId: AI_SECURITY_SCOPE_ID,
+                    },
+                    { useMainHistory: true }
+                  )
+                }
+                data-test-subj="aiAssetPerson"
+              >
+                <strong>{person.name}</strong>
+              </EuiLink>
+            </EuiText>
+            {personDetails && (
+              <EuiText size="xs" color="subdued" css={{ overflowWrap: 'anywhere' }}>
+                {personDetails}
+              </EuiText>
+            )}
+            {personRisk && (
+              <EuiFlexGroup
+                gutterSize="xs"
+                responsive={false}
+                wrap
+                alignItems="center"
+                aria-label={COLUMN_PERSON_RISK}
+              >
+                <EuiText size="xs">{COLUMN_PERSON_RISK}</EuiText>
+                <RiskScoreCell riskScore={personRisk.score} />
+              </EuiFlexGroup>
+            )}
+          </EuiFlexItem>
+        )}
+        <EuiFlexItem css={{ flexBasis: '12rem', minWidth: 0 }}>
+          <EuiText size="xs" color="subdued">
+            {i18n.WHERE_IT_RAN}
+          </EuiText>
+          <ExecutionLocations
+            sessions={sessions}
+            hosts={hosts}
+            partial={partial}
+            isLoading={isLoading}
+            isError={isError}
+          />
+        </EuiFlexItem>
+      </EuiFlexGroup>
+      <EuiSpacer size="s" />
+      <EuiFlexGroup responsive={false} wrap alignItems="center" gutterSize="s">
+        <EuiFlexItem grow={false}>
+          <AgentSources dataSources={row.sources} />
+        </EuiFlexItem>
+        {row.mockOnly && (
+          <EuiFlexItem grow={false}>
+            <MockBadge />
+          </EuiFlexItem>
+        )}
+      </EuiFlexGroup>
+    </EuiFlyoutHeader>
+  );
+};
 
 export const AiAssetFlyout = ({
   row,
   alerts,
   findings,
   onViewActivity,
+  alertsUnavailable,
+  storeInstalled,
 }: AiAssetFlyoutProps): React.JSX.Element => {
-  const { openAiAgentSessionFlyout, openUserFlyout } = useFlyoutApi();
+  const { openAiAgentSessionFlyoutAsChild } = useFlyoutApi();
+  const attentionAccordionId = useId();
   const { data, isLoading, isError } = useAssetSessions(row);
   const { euiTheme } = useEuiTheme();
   const records = data?.records ?? NO_SESSIONS;
   const sessions = useMemo(
-    () => [...records].sort((a, b) => b.start.localeCompare(a.start)),
+    () => [...records].sort((a, b) => Date.parse(b.start) - Date.parse(a.start)),
     [records]
   );
+  const { profile, hosts } = useAssetEntityContext(row, sessions, storeInstalled === true);
   const evidenceBySession = useMemo(
     () => getSessionEvidence(row.key, sessions, alerts, findings),
     [row.key, sessions, alerts, findings]
@@ -85,8 +270,8 @@ export const AiAssetFlyout = ({
             severity: alert.severity,
             type: 'alert' as const,
             session,
-            alertId: alert.id,
-            actionKey: undefined,
+            alert,
+            finding: undefined,
           })),
         ...(evidence?.findings ?? [])
           .filter((finding) => finding.stillMatches)
@@ -98,136 +283,121 @@ export const AiAssetFlyout = ({
               severity: policy?.severity,
               type: 'finding' as const,
               session,
-              actionKey: finding.actionKey,
-              alertId: undefined,
+              finding,
+              alert: undefined,
             };
           }),
       ];
     })
     .sort((a, b) => severityRank(b.severity) - severityRank(a.severity));
-  const openSession = (session: SessionRecord, focus?: { actionKey?: string; alertId?: string }) =>
-    openAiAgentSessionFlyout({
+  const openSession = (session: SessionRecord, alert?: ReviewAlert, finding?: PolicyFinding) =>
+    openAiAgentSessionFlyoutAsChild({
       sessionId: session.id,
       entityName: getAgentDisplayName(session.agentName),
       scopeId: AI_SECURITY_SCOPE_ID,
-      ...focus,
+      ...(alert && { alertId: alert.id, initialAlert: alert }),
+      ...(finding && { actionKey: finding.actionKey, initialFinding: finding }),
     });
-  const { person, personRisk } = row;
-  const recordedAccount = getRecordedAccount(row);
-  const listStyles = {
-    display: 'grid',
-    gap: euiTheme.size.m,
-    listStyle: 'none',
-    margin: 0,
-  };
+  const partial = data?.partial === true || isError;
+  const conversationsOnly =
+    sessions.length > 0 && sessions.every(({ kind }) => kind === 'conversation');
+  const heading = conversationsOnly ? i18n.CONVERSATIONS : i18n.SESSIONS;
+  const [primaryAttention, ...otherAttention] = attention;
+  const listStyles = { listStyle: 'none', margin: 0, padding: 0 };
+  const renderAttention = ({
+    key,
+    label,
+    severity,
+    type,
+    session,
+    alert,
+    finding,
+  }: (typeof attention)[number]) => (
+    <li key={key} css={{ paddingBlock: euiTheme.size.s }}>
+      <EuiText size="s" css={{ overflowWrap: 'anywhere' }}>
+        <EuiLink
+          onClick={() => openSession(session, alert, finding)}
+          data-test-subj={type === 'finding' ? 'aiAssetFinding' : 'aiAssetAlert'}
+        >
+          <strong>{label}</strong>
+        </EuiLink>{' '}
+        {severity && <DetectionSeverityBadge severity={severity} />}
+      </EuiText>
+      <EuiText size="xs" color="subdued" css={{ overflowWrap: 'anywhere' }}>
+        {type === 'finding' ? i18n.FINDING : i18n.ALERT}
+        {' · '}
+        <SessionTitle session={session} />
+      </EuiText>
+    </li>
+  );
 
   return (
     <>
-      <EuiFlyoutHeader hasBorder data-test-subj="aiAssetFlyout">
-        <EuiFlexGroup gutterSize="s" responsive={false} wrap alignItems="center">
-          <EuiFlexItem grow={false}>
-            <EuiTitle size="s">
-              <h2>{getAgentDisplayName(row.toolName)}</h2>
-            </EuiTitle>
-          </EuiFlexItem>
-          {row.mockOnly && (
-            <EuiFlexItem grow={false}>
-              <MockBadge />
-            </EuiFlexItem>
-          )}
-        </EuiFlexGroup>
-        {recordedAccount && <EuiText size="s">{recordedAccount}</EuiText>}
-        <EuiSpacer size="s" />
-        <AgentSources dataSources={row.sources} />
-        {person && (
-          <>
-            <EuiSpacer size="s" />
-            <EuiFlexGroup gutterSize="s" responsive={false} wrap alignItems="center">
-              <EuiFlexItem grow={false}>
-                <EuiLink
-                  onClick={() =>
-                    openUserFlyout({
-                      userName: person.name,
-                      entityId: person.entityId,
-                      mode: 'resolved',
-                      scopeId: AI_SECURITY_SCOPE_ID,
-                    })
-                  }
-                  data-test-subj="aiAssetPerson"
-                >
-                  {person.name}
-                </EuiLink>
-              </EuiFlexItem>
-              {personRisk && (
-                <EuiFlexItem grow={false}>
-                  <EuiFlexGroup
-                    gutterSize="xs"
-                    responsive={false}
-                    alignItems="center"
-                    aria-label={COLUMN_PERSON_RISK}
-                  >
-                    <EuiText size="xs">{COLUMN_PERSON_RISK}</EuiText>
-                    <RiskScoreCell riskScore={personRisk.score} />
-                  </EuiFlexGroup>
-                </EuiFlexItem>
-              )}
-            </EuiFlexGroup>
-          </>
-        )}
-        <EuiSpacer size="s" />
-        <EuiLink onClick={onViewActivity} data-test-subj="aiAssetViewActivity">
-          {i18n.VIEW_ACTIVITY}
-        </EuiLink>
-      </EuiFlyoutHeader>
+      <AssetHeader
+        row={row}
+        sessions={sessions}
+        profile={profile}
+        hosts={hosts}
+        partial={partial}
+        isLoading={isLoading}
+        isError={isError}
+        onViewActivity={onViewActivity}
+      />
       <EuiFlyoutBody>
         {isError && <KbnDangerCallout announceOnMount size="s" title={i18n.ERROR} />}
         {data?.partial && <KbnWarningCallout announceOnMount size="s" title={i18n.PARTIAL} />}
-        {(isError || data?.partial) && <EuiSpacer size="m" />}
-        {attention.length > 0 && (
+        {alertsUnavailable && (
+          <KbnWarningCallout announceOnMount size="s" title={i18n.ALERTS_UNAVAILABLE} />
+        )}
+        {(isError || data?.partial || alertsUnavailable) && <EuiSpacer size="m" />}
+        {primaryAttention && (
           <>
             <EuiTitle size="xs">
               <h3>{i18n.ATTENTION}</h3>
             </EuiTitle>
-            <EuiSpacer size="s" />
-            <ul css={listStyles}>
-              {attention.map(({ key, label, severity, type, session, actionKey, alertId }) => (
-                <li key={key}>
-                  <EuiLink
-                    onClick={() => openSession(session, { actionKey, alertId })}
-                    data-test-subj={type === 'finding' ? 'aiAssetFinding' : 'aiAssetAlert'}
-                    css={{ overflowWrap: 'anywhere' }}
-                  >
-                    <strong>{label}</strong>
-                  </EuiLink>
-                  <EuiFlexGroup gutterSize="s" responsive={false} wrap alignItems="center">
-                    <EuiText size="xs" color="subdued">
-                      {type === 'finding' ? i18n.FINDING : i18n.ALERT}
-                    </EuiText>
-                    {severity && <DetectionSeverityBadge severity={severity} />}
-                  </EuiFlexGroup>
-                </li>
-              ))}
-            </ul>
+            <ul css={listStyles}>{renderAttention(primaryAttention)}</ul>
+            {otherAttention.length > 0 && (
+              <EuiAccordion
+                id={attentionAccordionId}
+                buttonContent={i18n.OTHER_ISSUES(otherAttention.length)}
+              >
+                <ul css={listStyles}>{otherAttention.map(renderAttention)}</ul>
+              </EuiAccordion>
+            )}
             <EuiSpacer size="l" />
           </>
         )}
         <EuiTitle size="xs">
-          <h3>{i18n.SESSIONS}</h3>
+          <h3>
+            {heading}
+            {!partial && sessions.length > 0 && <> ({sessions.length})</>}
+          </h3>
         </EuiTitle>
         <EuiSpacer size="s" />
         {isLoading && <EuiSkeletonText lines={4} contentAriaLabel={i18n.SESSIONS} />}
-        {data && sessions.length === 0 && <EuiText size="s">{i18n.EMPTY}</EuiText>}
+        {data && !partial && sessions.length === 0 && <EuiText size="s">{i18n.EMPTY}</EuiText>}
         {sessions.length > 0 && (
           <ul css={listStyles}>
             {sessions.map((session) => {
               const evidence = evidenceBySession.get(session);
               const alertCount = evidence?.alerts.length ?? 0;
               const findingCount = evidence?.findings.length ?? 0;
+              const title = getSessionTitle(session);
+              const sources = session.sources.map((source) => {
+                const key = getSourceKey(source);
+                return key ? SOURCE_CONFIG[key].name : source;
+              });
               return (
-                <li key={session.id}>
+                <li key={session.id} css={{ paddingBlock: euiTheme.size.s }}>
                   <EuiFlexGroup gutterSize="s" responsive={false} wrap alignItems="center">
-                    <EuiLink onClick={() => openSession(session)} data-test-subj="aiAssetSession">
-                      <strong>{getSessionKindTitle(session.kind)}</strong>
+                    <EuiLink
+                      onClick={() => openSession(session)}
+                      data-test-subj="aiAssetSession"
+                      css={{ minWidth: 0, overflowWrap: 'anywhere' }}
+                    >
+                      <strong>
+                        <SessionTitle session={session} />
+                      </strong>
                     </EuiLink>
                     {alertCount > 0 && (
                       <EuiBadge color="hollow">{i18n.ALERT_COUNT(alertCount)}</EuiBadge>
@@ -236,12 +406,19 @@ export const AiAssetFlyout = ({
                     {!row.mockOnly && session.isMock && <MockBadge />}
                   </EuiFlexGroup>
                   <EuiText size="xs" color="subdued" css={{ overflowWrap: 'anywhere' }}>
-                    <FormattedRelativePreferenceDate
-                      value={session.start}
-                      relativeThresholdInHrs={24 * 7}
-                    />
-                    {' · '}
-                    {session.hostName ?? session.hostId ?? i18n.NO_MACHINE}
+                    {title && (
+                      <>
+                        <PreferenceFormattedDateFromPrimitive value={session.start} />
+                        {' · '}
+                      </>
+                    )}
+                    <SessionLocation session={session} hosts={hosts} />
+                    {sources.length > 0 && (
+                      <>
+                        {' · '}
+                        {[...new Set(sources)].join(' · ')}
+                      </>
+                    )}
                   </EuiText>
                 </li>
               );

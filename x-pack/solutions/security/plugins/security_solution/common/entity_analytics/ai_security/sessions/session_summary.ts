@@ -43,15 +43,15 @@ export interface AiAgentSessionGetResponse extends ScopedSessionsRead {
 /** The part of a session summary an AI tools section reads. */
 export type AiToolsSessionSummary = Pick<AiAgentSessionSummary, 'user' | 'host' | 'tags'> & {
   readonly event: Pick<AiAgentSessionSummary['event'], 'start'>;
-  readonly gen_ai: Pick<AiAgentSessionSummary['gen_ai'], 'agent'>;
+  readonly gen_ai: AiAgentSessionSummary['gen_ai'];
   readonly process?: Pick<
     NonNullable<AiAgentSessionSummary['process']>,
     'entity_id' | 'entry_leader' | 'interactive'
   >;
-  readonly ai_agent_session: Pick<
-    AiAgentSessionSummary['ai_agent_session'],
-    'id' | 'kind' | 'requester_email' | 'sources'
-  >;
+  readonly ai_agent_session: AiAgentSessionSummary['ai_agent_session'] & {
+    /** A service which the provider record identifies as the runtime of this group. */
+    readonly hosted_service?: string;
+  };
 };
 
 export interface AiAgentSessionsForEntityResponse extends ScopedSessionsRead {

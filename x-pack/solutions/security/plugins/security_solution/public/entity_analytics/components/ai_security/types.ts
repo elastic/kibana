@@ -22,6 +22,8 @@ export interface AgentIdentity {
 
 /** A person in the store, read through the requester's user row. */
 export interface InventoryPerson {
+  readonly provider?: string;
+  readonly providerUserId?: string;
   readonly entityId: string;
   /** `user.full_name`, else `entity.name`. */
   readonly name: string;

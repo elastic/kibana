@@ -320,7 +320,7 @@ const candidates = async (
     summaries.sort((a, b) => compare(cursorFor(a), cursorFor(b)));
   }
 
-  const hydrate = async (page: readonly AiAgentSessionSummary[]) => {
+  const hydrate = async (page: readonly AiAgentSessionSummary[], includeProcessDetails = true) => {
     const endpointByProcess = new Map<string, AiAgentSessionSummary>();
     const selectedInstalls = new Set<AgentIdentity>();
     for (const summary of page) {
@@ -355,6 +355,12 @@ const candidates = async (
     const byHost = new Map<string, ReturnType<typeof readDescendantStarts>>();
     await Promise.all(
       [...selectedInstalls].map(async (install) => {
+        if (!includeProcessDetails) {
+          for (const summary of launch(install, groups)) {
+            if (summary.process) endpointByProcess.set(processKey(summary), summary);
+          }
+          return;
+        }
         const key = JSON.stringify([install.agentName, install.hostId]);
         const descendants =
           byHost.get(key) ??
@@ -382,7 +388,14 @@ const candidates = async (
     });
   };
 
-  return { summaries, hydrate };
+  const hostedServices = new Map(
+    nativeGroups.flatMap(({ source, nativeId, facts }) =>
+      facts.hostedService
+        ? [[JSON.stringify([source, nativeId]), facts.hostedService] as const]
+        : []
+    )
+  );
+  return { summaries, hydrate, hostedServices };
 };
 
 const MAX_INVENTORY_GROUPS = 10_000;
@@ -556,29 +569,52 @@ export const readAiToolsSessions = async (
     return { data: [], partial: false, queries: 0 };
   }
   const { context, status, isPartial, queryCount } = coverage(input);
-  const { summaries } = await candidates(context, { filter }, now, status);
-  const data = summaries.map((summary): AiToolsSessionSummary => {
-    const { id, kind, requester_email: requesterEmail } = summary.ai_agent_session;
-    const { process } = summary;
-    return {
-      event: { start: summary.event.start },
-      gen_ai: { agent: summary.gen_ai.agent },
-      host: summary.host,
-      tags: summary.tags,
-      user: summary.user,
-      process: process && {
-        entity_id: process.entity_id,
-        interactive: process.interactive,
-        entry_leader: process.entry_leader,
-      },
-      ai_agent_session: {
-        id,
-        kind,
-        requester_email: requesterEmail,
-        sources: summary.ai_agent_session.sources,
-      },
-    };
-  });
+  const { summaries, hydrate, hostedServices } = await candidates(context, { filter }, now, status);
+  // Preserve every session identity, and bound the additional vendor evidence read for the asset.
+  const detailLimit = 100;
+  const detailed = filter.asset ? await hydrate(summaries.slice(0, detailLimit), false) : [];
+  if (filter.asset && summaries.length > detailLimit) status.partial = true;
+  const data = [...detailed, ...summaries.slice(detailed.length)].map(
+    (summary): AiToolsSessionSummary => {
+      const { id, kind, requester_email: requesterEmail } = summary.ai_agent_session;
+      const { process } = summary;
+      if (filter.asset) {
+        const hostedService = hostedServices.get(
+          JSON.stringify([summary.ai_agent_session.sources[0], id])
+        );
+        return {
+          event: summary.event,
+          gen_ai: summary.gen_ai,
+          host: summary.host,
+          tags: summary.tags,
+          user: summary.user,
+          process,
+          ai_agent_session: {
+            ...summary.ai_agent_session,
+            ...(hostedService && { hosted_service: hostedService }),
+          },
+        };
+      }
+      return {
+        event: { start: summary.event.start },
+        gen_ai: { agent: summary.gen_ai.agent },
+        host: summary.host,
+        tags: summary.tags,
+        user: summary.user,
+        process: process && {
+          entity_id: process.entity_id,
+          interactive: process.interactive,
+          entry_leader: process.entry_leader,
+        },
+        ai_agent_session: {
+          id,
+          kind,
+          requester_email: requesterEmail,
+          sources: summary.ai_agent_session.sources,
+        },
+      };
+    }
+  );
   return { data, partial: isPartial(), queries: queryCount() };
 };
 

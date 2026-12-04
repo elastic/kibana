@@ -21,6 +21,8 @@ export interface GroupFacts {
   readonly requesterAuthenticated?: boolean;
   /** The service account a hosted runtime executed as. */
   readonly runtimeAccount?: string;
+  /** Deployment name carried by the runtime record. */
+  readonly hostedService?: string;
   /** Who created the agent's definition. */
   readonly creator?: string;
   /** The OS account the tool ran as, where the source recorded one. */

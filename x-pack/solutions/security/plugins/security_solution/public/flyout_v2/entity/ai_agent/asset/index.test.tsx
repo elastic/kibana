@@ -8,23 +8,30 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
+import { useAssetEntityContext } from '../../../../entity_analytics/components/ai_security/hooks/use_asset_entity_context';
 import { useAssetSessions } from '../../../../entity_analytics/components/ai_security/hooks/use_asset_sessions';
 import type { ReviewAlert } from '../../../../entity_analytics/components/ai_security/sessions/build_session_list';
 import type { SessionRecord } from '../../../../entity_analytics/components/ai_security/sessions/session_records';
 import type { AgentGroupRow } from '../../../../entity_analytics/components/ai_security/types';
 import { AiAssetFlyout } from '.';
 
-const openAiAgentSessionFlyout = jest.fn();
-const openUserFlyout = jest.fn();
+const openAiAgentSessionFlyoutAsChild = jest.fn();
+const openUserFlyoutAsChild = jest.fn();
+const openHostFlyoutAsChild = jest.fn();
 jest.mock('../../../use_flyout_api', () => ({
-  useFlyoutApi: () => ({ openAiAgentSessionFlyout, openUserFlyout }),
+  useFlyoutApi: () => ({
+    openAiAgentSessionFlyoutAsChild,
+    openUserFlyoutAsChild,
+    openHostFlyoutAsChild,
+  }),
 }));
 jest.mock('../../../../entity_analytics/components/ai_security/hooks/use_asset_sessions');
+jest.mock('../../../../entity_analytics/components/ai_security/hooks/use_asset_entity_context');
 jest.mock('../../../../entity_analytics/components/ai_security/hooks/use_source_packages', () => ({
   useSourcePackages: () => new Map(),
 }));
 jest.mock('../../../../common/components/formatted_date', () => ({
-  FormattedRelativePreferenceDate: ({ value }: { value: string }) => <time>{value}</time>,
+  PreferenceFormattedDateFromPrimitive: ({ value }: { value: string }) => <time>{value}</time>,
 }));
 
 const row: AgentGroupRow = {
@@ -91,6 +98,7 @@ const renderAsset = (overrides: Partial<React.ComponentProps<typeof AiAssetFlyou
 beforeEach(() => {
   jest.clearAllMocks();
   setRead({ data: { records: [], partial: false, took: 1 } });
+  jest.mocked(useAssetEntityContext).mockReturnValue({ hosts: new Map(), partial: false });
 });
 
 it('shows the recorded account and source, and calls View in Activity', () => {
@@ -108,15 +116,26 @@ it('links the resolved person and shows their risk alongside the recorded accoun
   renderAsset({
     row: {
       ...row,
-      person: { entityId: 'user:avery', name: 'Avery Example', emails: ['avery@example.org'] },
+      person: {
+        entityId: 'user:avery',
+        name: 'Avery Example',
+        emails: ['avery@example.org'],
+      },
       personRisk: { score: 57.05 },
+      accountEntityId: 'user:claude_code:avery@example.org',
     },
   });
   expect(screen.getByText('avery@example.org')).toBeInTheDocument();
   expect(screen.getByText('57.05')).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('aiAssetRecordedAccount'));
+  expect(openUserFlyoutAsChild).toHaveBeenCalledWith(
+    expect.objectContaining({ entityId: 'user:claude_code:avery@example.org' }),
+    { useMainHistory: true }
+  );
   fireEvent.click(screen.getByTestId('aiAssetPerson'));
-  expect(openUserFlyout).toHaveBeenCalledWith(
-    expect.objectContaining({ entityId: 'user:avery', mode: 'resolved' })
+  expect(openUserFlyoutAsChild).toHaveBeenCalledWith(
+    expect.objectContaining({ entityId: 'user:avery', mode: 'resolved' }),
+    { useMainHistory: true }
   );
 });
 
@@ -150,27 +169,47 @@ it('shows an error when no result could be loaded', () => {
 });
 
 it('orders sessions by start, shows their machine and evidence, and opens a session', () => {
-  setRead({ data: { records: [conversation, launch], partial: false, took: 1 } });
+  setRead({
+    data: { records: [conversation, launch], partial: false, took: 1 },
+  });
   renderAsset({ alerts: [alert], findings: [finding] });
   const [newest, oldest] = screen.getAllByTestId('aiAssetSession');
   expect(newest).toHaveTextContent('Endpoint activity');
   expect(oldest).toHaveTextContent('Conversation');
-  expect(screen.getByText(/workstation/)).toBeInTheDocument();
+  const [hostLink] = screen.getAllByTestId('aiAssetHost');
+  expect(hostLink).toHaveTextContent('workstation');
+  fireEvent.click(hostLink);
+  expect(openHostFlyoutAsChild).toHaveBeenCalledWith(
+    expect.objectContaining({ entityId: 'host:machine-id' }),
+    { useMainHistory: true }
+  );
   expect(screen.getByText('1 alert')).toBeInTheDocument();
   expect(screen.getByText('Policy finding · 1')).toBeInTheDocument();
   fireEvent.click(newest);
-  expect(openAiAgentSessionFlyout).toHaveBeenCalledWith(
+  expect(openAiAgentSessionFlyoutAsChild).toHaveBeenCalledWith(
     expect.objectContaining({ sessionId: launch.id })
   );
 });
 
 it('shows current evidence in severity order and keeps the alert ID and action key when opening', () => {
-  setRead({ data: { records: [conversation, launch], partial: false, took: 1 } });
+  setRead({
+    data: { records: [conversation, launch], partial: false, took: 1 },
+  });
   renderAsset({
     alerts: [
       alert,
-      { ...alert, id: 'closed', workflowStatus: 'closed', ruleName: 'Closed rule' },
-      { ...alert, id: 'outside', ancestry: ['outside'], ruleName: 'Another asset' },
+      {
+        ...alert,
+        id: 'closed',
+        workflowStatus: 'closed',
+        ruleName: 'Closed rule',
+      },
+      {
+        ...alert,
+        id: 'outside',
+        ancestry: ['outside'],
+        ruleName: 'Another asset',
+      },
     ],
     findings: [
       finding,
@@ -179,18 +218,104 @@ it('shows current evidence in severity order and keeps the alert ID and action k
     ],
   });
   const openAlert = screen.getByTestId('aiAssetAlert');
+  const moreEvidence = screen.getByRole('button', { name: '1 more item' });
+  expect(moreEvidence).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(moreEvidence);
   const openFinding = screen.getByTestId('aiAssetFinding');
-  expect(
-    openAlert.compareDocumentPosition(openFinding) & Node.DOCUMENT_POSITION_FOLLOWING
-  ).toBeTruthy();
   expect(screen.queryByText('Closed rule')).not.toBeInTheDocument();
   expect(screen.queryByText('Another asset')).not.toBeInTheDocument();
   fireEvent.click(openAlert);
-  expect(openAiAgentSessionFlyout).toHaveBeenLastCalledWith(
-    expect.objectContaining({ sessionId: launch.id, alertId: alert.id })
+  expect(openAiAgentSessionFlyoutAsChild).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      sessionId: launch.id,
+      alertId: alert.id,
+      initialAlert: alert,
+    })
   );
   fireEvent.click(openFinding);
-  expect(openAiAgentSessionFlyout).toHaveBeenLastCalledWith(
-    expect.objectContaining({ sessionId: conversation.id, actionKey: finding.actionKey })
+  expect(openAiAgentSessionFlyoutAsChild).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      sessionId: conversation.id,
+      actionKey: finding.actionKey,
+      initialFinding: finding,
+    })
   );
+});
+
+it('uses a prompt and observed model requests for titles and keeps location coverage qualified', () => {
+  setRead({
+    data: {
+      records: [
+        {
+          ...conversation,
+          firstPrompt: 'What stopped the release?\nCheck the overnight job.',
+          hostId: 'machine-id',
+          hostName: 'build-worker',
+          processEntityId: 'launch-2',
+          sources: ['claude_code', 'endpoint'],
+          requesterEmail: 'avery@example.org',
+          launchType: 'ssh',
+          interactive: true,
+          userName: 'avery',
+        },
+        {
+          ...conversation,
+          id: 'conversation-2',
+          start: '2026-12-01T10:10:00.000Z',
+          hostId: 'client-id',
+          hostName: 'client-telemetry',
+          models: ['claude-sonnet-5-5'],
+          requests: 2,
+        },
+      ],
+      partial: true,
+      took: 1,
+    },
+  });
+  renderAsset();
+  expect(screen.getAllByTestId('aiAssetSession').map(({ textContent }) => textContent)).toEqual([
+    '2 requests to claude-sonnet-5-5',
+    '“What stopped the release? Check the overnight job.”',
+  ]);
+  expect(screen.getByText(/Authentication unverified/)).toBeInTheDocument();
+  expect(screen.getByText('1 with location unreported')).toBeInTheDocument();
+  expect(screen.getByText('Execution location coverage is incomplete.')).toBeInTheDocument();
+  expect(screen.getByText(/Interactive SSH · avery on/)).toBeInTheDocument();
+  expect(screen.queryByText('client-telemetry')).not.toBeInTheDocument();
+});
+
+it('shows explicit hosted execution and host metadata while keeping other locations expandable', () => {
+  jest.mocked(useAssetEntityContext).mockReturnValue({
+    hosts: new Map([
+      [
+        'machine-id',
+        {
+          os: 'Amazon Linux 2023',
+          cloudProvider: 'aws',
+          riskLevel: 'Moderate',
+        },
+      ],
+    ]),
+    partial: false,
+  });
+  setRead({
+    data: {
+      records: [
+        launch,
+        {
+          ...conversation,
+          kind: 'agent_run',
+          hostedService: 'release-agent',
+          agentId: 'deployment-id',
+        },
+      ],
+      partial: false,
+      took: 1,
+    },
+  });
+  renderAsset({ storeInstalled: true });
+  const header = screen.getByTestId('aiAssetFlyout');
+  expect(header).toHaveTextContent('Amazon Linux 2023 · aws · Moderate host risk');
+  fireEvent.click(screen.getByRole('button', { name: '1 more location' }));
+  expect(header).toHaveTextContent('Hosted service · release-agent');
 });

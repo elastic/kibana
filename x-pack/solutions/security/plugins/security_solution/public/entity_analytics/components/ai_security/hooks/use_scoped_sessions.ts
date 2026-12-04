@@ -34,7 +34,16 @@ export const hasUsableKeys = (filter: SessionsFilter | undefined): boolean =>
 
 const toRecord = (
   summary: Partial<AiAgentSessionSummary> | AiToolsSessionSummary
-): SessionRecord | undefined => toSessionRecord(summaryToRow(summary as AiAgentSessionSummary));
+): SessionRecord | undefined => {
+  const record = toSessionRecord(summaryToRow(summary as AiAgentSessionSummary));
+  const session = summary.ai_agent_session;
+  return record &&
+    session &&
+    'hosted_service' in session &&
+    typeof session.hosted_service === 'string'
+    ? { ...record, hostedService: session.hosted_service }
+    : record;
+};
 
 /** One session by its ID, read from the sources with no list built. A session no source's records give is `undefined`. */
 export const useSessionById = (sessionId: string) => {

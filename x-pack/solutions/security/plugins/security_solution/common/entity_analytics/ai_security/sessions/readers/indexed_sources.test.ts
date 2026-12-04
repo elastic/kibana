@@ -43,6 +43,25 @@ describe('normaliseGoogleAdkRun', () => {
       tool: { name: 'read_case', call: { id } },
     });
 
+  it('uses the deployment name only with Cloud Run runtime evidence', () => {
+    const source = { ...session.source, google_adk: { service_name: 'support-agent' } };
+    expect(normaliseGoogleAdkRun([{ ...session, source }])?.facts.hostedService).toBeUndefined();
+    expect(
+      normaliseGoogleAdkRun([
+        {
+          ...session,
+          source: {
+            ...source,
+            google_adk: {
+              ...source.google_adk,
+              runtime: { provenance: 'cloud_run_metadata_service_identity' },
+            },
+          },
+        },
+      ])?.facts.hostedService
+    ).toBe('support-agent');
+  });
+
   it('keeps the requester, the runtime account and the project apart, and counts a tool call once', () => {
     const group = normaliseGoogleAdkRun([session, call('c1'), call('c1')]);
     expect(group).toMatchObject({ source: 'google_adk', kind: 'agent_run', nativeId: 'run-1' });
