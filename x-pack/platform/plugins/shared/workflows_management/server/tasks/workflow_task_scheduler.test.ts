@@ -12,8 +12,9 @@ import type {
   ConcreteTaskInstance,
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
+import { TaskStatus } from '@kbn/task-manager-plugin/server';
 import type { EsWorkflow } from '@kbn/workflows';
-import { computeDefinitionHash } from '@kbn/workflows/server';
+import { computeDefinitionBinding } from '@kbn/workflows/server';
 import { ConcurrentScheduleUpdateError } from './concurrent_schedule_update_error';
 import { WorkflowTaskScheduler } from './workflow_task_scheduler';
 
@@ -66,7 +67,6 @@ const makeMockTaskManager = (
     fetch: jest.fn().mockResolvedValue(makeFetchResult([])),
     bulkRemove: jest.fn().mockResolvedValue({ statuses: [] }),
     removeIfExists: jest.fn().mockResolvedValue(undefined),
-    bulkUpdateParams: jest.fn().mockResolvedValue({ updated: [], errors: [] }),
     bulkUpdateSchedules: jest.fn().mockResolvedValue({ tasks: [], errors: [] }),
     ...overrides,
   }) as any;
@@ -117,7 +117,7 @@ describe('WorkflowTaskScheduler', () => {
             workflowId: 'test-workflow',
             spaceId: 'default',
             triggerType: 'scheduled',
-            definitionHash: computeDefinitionHash('name: Test Workflow'),
+            definitionHash: computeDefinitionBinding({ yaml: 'name: Test Workflow' }),
           },
         }),
         { request: mockRequest }
@@ -239,10 +239,48 @@ describe('WorkflowTaskScheduler', () => {
 
       expect(mockTm.schedule).toHaveBeenCalledWith(
         expect.objectContaining({
-          params: expect.objectContaining({ definitionHash: computeDefinitionHash('name: Saved') }),
+          params: expect.objectContaining({
+            definitionHash: computeDefinitionBinding({ yaml: 'name: Saved' }),
+          }),
         }),
         { request: mockRequest }
       );
+    });
+
+    describe('for a managed workflow', () => {
+      const managed = {
+        managed: true,
+        originManagedWorkflowId: 'origin',
+        managedTemplateValues: { recipient: 'World' },
+      };
+      const scheduleWith = async (overrides: Partial<EsWorkflow>) => {
+        const mockTm = makeMockTaskManager();
+        await new WorkflowTaskScheduler(mockLogger, mockTm).scheduleWorkflowTasks(
+          makeWorkflow(overrides),
+          'default',
+          mockRequest
+        );
+        return mockTm.schedule.mock.calls[0][0].params?.definitionHash;
+      };
+
+      it('binds the task to the template values, not to the yaml', async () => {
+        expect(await scheduleWith({ ...managed, yaml: 'name: v1' })).toBe(
+          computeDefinitionBinding({ ...managed, yaml: 'name: v1' })
+        );
+        expect(await scheduleWith({ ...managed, yaml: 'name: v1' })).toBe(
+          await scheduleWith({ ...managed, yaml: 'name: v2, upgraded by registered code' })
+        );
+      });
+
+      it('binds a different task when the template values differ', async () => {
+        expect(await scheduleWith({ ...managed, yaml: 'name: v1' })).not.toBe(
+          await scheduleWith({
+            ...managed,
+            managedTemplateValues: { recipient: 'Someone else' },
+            yaml: 'name: v1',
+          })
+        );
+      });
     });
 
     it('recreates an existing task instead of updating it in place, keeping its cadence', async () => {
@@ -306,7 +344,7 @@ describe('WorkflowTaskScheduler', () => {
         const mockTm = makeMockTaskManager();
         mockTm.get.mockRejectedValueOnce(notFound()).mockResolvedValueOnce(
           makeTaskInstance(taskId, {
-            params: { definitionHash: computeDefinitionHash('name: Test Workflow') },
+            params: { definitionHash: computeDefinitionBinding({ yaml: 'name: Test Workflow' }) },
           })
         );
         mockTm.schedule.mockRejectedValueOnce(conflict());
@@ -356,10 +394,15 @@ describe('WorkflowTaskScheduler', () => {
       const scheduledAt = new Date('2030-01-01T00:00:00.000Z');
       const runAt = new Date('2030-01-01T00:20:00.000Z');
 
-      it('is kept when the schedule did not change, as for a save that only edits metadata', async () => {
+      it('is kept for an idle task when the schedule did not change, as for a save that only edits metadata', async () => {
         const mockTm = makeMockTaskManager();
         mockTm.get.mockResolvedValueOnce(
-          makeTaskInstance(taskId, { scheduledAt, runAt, schedule: { interval: '30s' } })
+          makeTaskInstance(taskId, {
+            scheduledAt,
+            runAt,
+            schedule: { interval: '30s' },
+            status: TaskStatus.Idle,
+          })
         );
         const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
 
@@ -370,6 +413,30 @@ describe('WorkflowTaskScheduler', () => {
           { request: mockRequest }
         );
       });
+
+      it.each([TaskStatus.Running, TaskStatus.Claiming])(
+        'is the next occurrence, not the one being run, for a %s task with an unchanged schedule',
+        async (status) => {
+          const mockTm = makeMockTaskManager();
+          mockTm.get.mockResolvedValueOnce(
+            makeTaskInstance(taskId, {
+              scheduledAt,
+              // The occurrence being run: already past, so keeping it would make the task due at once.
+              runAt: scheduledAt,
+              schedule: { interval: '30s' },
+              status,
+            })
+          );
+          const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
+
+          await scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest);
+
+          expect(mockTm.schedule).toHaveBeenCalledWith(
+            expect.objectContaining({ scheduledAt, runAt: new Date('2030-01-01T00:00:30.000Z') }),
+            { request: mockRequest }
+          );
+        }
+      );
 
       it('counts from when the task was last due when the schedule changed', async () => {
         const mockTm = makeMockTaskManager();
@@ -423,65 +490,6 @@ describe('WorkflowTaskScheduler', () => {
       await expect(
         scheduler.scheduleWorkflowTasks(makeWorkflow(), 'default', mockRequest)
       ).rejects.toThrow('Server error');
-    });
-  });
-
-  describe('rebindWorkflowTask', () => {
-    const taskId = 'workflow:test-workflow:scheduled';
-    const previousHash = computeDefinitionHash('name: Previous');
-    const nextHash = computeDefinitionHash('name: Next');
-
-    const rebind = async (
-      result = { updated: [], errors: [] as Array<unknown> },
-      options?: { adoptUnbound?: boolean }
-    ) => {
-      const mockTm = makeMockTaskManager();
-      mockTm.bulkUpdateParams.mockResolvedValueOnce(result as any);
-      const scheduler = new WorkflowTaskScheduler(mockLogger, mockTm);
-      await scheduler.rebindWorkflowTask('test-workflow', 'name: Previous', 'name: Next', options);
-      const [ids, paramsMapFn] = mockTm.bulkUpdateParams.mock.calls[0];
-      return { ids, paramsMapFn };
-    };
-
-    it('moves a task with the hash of the previous yaml over to the next one', async () => {
-      const { ids, paramsMapFn } = await rebind();
-
-      expect(ids).toEqual([taskId]);
-      expect(
-        paramsMapFn({ workflowId: 'test-workflow', definitionHash: previousHash }, taskId)
-      ).toEqual({ workflowId: 'test-workflow', definitionHash: nextHash });
-    });
-
-    it('leaves a task with the hash of another yaml, or with none, as it is', async () => {
-      const { paramsMapFn } = await rebind();
-
-      expect(paramsMapFn({ definitionHash: computeDefinitionHash('name: Other') }, taskId)).toBe(
-        undefined
-      );
-      expect(paramsMapFn({ workflowId: 'test-workflow' }, taskId)).toBe(undefined);
-    });
-
-    it('also moves a task without a hash when asked to adopt unbound tasks', async () => {
-      const { paramsMapFn } = await rebind(undefined, { adoptUnbound: true });
-
-      expect(paramsMapFn({ workflowId: 'test-workflow' }, taskId)).toEqual({
-        workflowId: 'test-workflow',
-        definitionHash: nextHash,
-      });
-      expect(paramsMapFn({ definitionHash: computeDefinitionHash('name: Other') }, taskId)).toBe(
-        undefined
-      );
-    });
-
-    it('ignores a task that no longer exists and warns about other failures', async () => {
-      await rebind({
-        updated: [],
-        errors: [{ id: taskId, statusCode: 404, message: 'not found' }],
-      });
-      expect(mockLogger.warn).not.toHaveBeenCalled();
-
-      await rebind({ updated: [], errors: [{ id: taskId, statusCode: 500, message: 'boom' }] });
-      expect(mockLogger.warn).toHaveBeenCalledWith(expect.stringContaining('boom'));
     });
   });
 

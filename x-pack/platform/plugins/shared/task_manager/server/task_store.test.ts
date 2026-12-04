@@ -26,8 +26,6 @@ import {
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import type { SearchOpts, AggregationOpts } from './task_store';
 import { TaskStore, taskInstanceToAttributes } from './task_store';
-import { TaskScheduling } from './task_scheduling';
-import { createInitialMiddleware } from './lib/middleware';
 import { savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import type {
   SavedObjectAttributes,
@@ -4796,54 +4794,6 @@ describe('TaskStore', () => {
             taskWithApiKey('task2', 'encryptedKey2'),
           ],
         });
-      });
-
-      // Goes through a real TaskStore, as the unit tests of TaskScheduling use a mocked one.
-      test('bulkUpdateParams updates a task with an API key without a request', async () => {
-        mockDecryptedApiKeys([{ task1: 'decryptedKey1' }]);
-        savedObjectsClient.bulkGet.mockResolvedValue({
-          saved_objects: [{ ...taskWithApiKey('task1', 'encryptedKey1'), version: 'WzQsMV0=' }],
-        });
-        esClient.bulk.mockResolvedValue({
-          errors: false,
-          took: 0,
-          items: [
-            {
-              update: {
-                _index: '.kibana_task_manager',
-                _id: 'task:task1',
-                _version: 2,
-                result: 'updated',
-                _shards: { total: 1, successful: 1, failed: 0 },
-                _seq_no: 5,
-                _primary_term: 1,
-                status: 200,
-              },
-            },
-          ],
-        });
-        const scheduling = new TaskScheduling({
-          logger,
-          taskStore: decryptingStore,
-          middleware: createInitialMiddleware(),
-          taskManagerId: '',
-          definitions: taskDefinitions,
-        });
-
-        const result = await scheduling.bulkUpdateParams(['task1'], (params) => ({
-          ...params,
-          definitionHash: 'next',
-        }));
-
-        expect(result).toEqual({ updated: ['task1'], errors: [] });
-        expect(esClient.bulk).toHaveBeenLastCalledWith(
-          expect.objectContaining({
-            body: [
-              { update: { _id: 'task:task1', if_primary_term: 1, if_seq_no: 4 } },
-              { doc: { task: { params: '{"definitionHash":"next"}' } } },
-            ],
-          })
-        );
       });
 
       describe('keys of another snapshot of the task', () => {

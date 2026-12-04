@@ -37,7 +37,11 @@ import {
   type WorkflowYaml,
 } from '@kbn/workflows';
 import type { ManagedFilter } from '@kbn/workflows/server';
-import { buildWorkflowFilters, GLOBAL_WORKFLOW_SPACE_ID } from '@kbn/workflows/server';
+import {
+  buildWorkflowFilters,
+  computeDefinitionBinding,
+  GLOBAL_WORKFLOW_SPACE_ID,
+} from '@kbn/workflows/server';
 import type { WorkflowPartialDetailDto } from '@kbn/workflows/types/v1';
 
 import { InvalidYamlSchemaError, WorkflowConflictError } from '@kbn/workflows-yaml';
@@ -975,7 +979,7 @@ export class WorkflowCrudService {
     await scheduleWorkflowTriggers({
       workflowId: id,
       definition,
-      yaml: workflowData.yaml,
+      definitionHash: computeDefinitionBinding(workflowData),
       enabled: workflowData.enabled,
       valid: workflowData.valid,
       spaceId,
@@ -1188,7 +1192,7 @@ export class WorkflowCrudService {
           scheduleWorkflowTriggers({
             workflowId: vw.id,
             definition: vw.definition,
-            yaml: vw.workflowData.yaml,
+            definitionHash: computeDefinitionBinding(vw.workflowData),
             enabled: vw.workflowData.enabled,
             valid: vw.workflowData.valid,
             spaceId,
@@ -1989,6 +1993,9 @@ export class WorkflowCrudService {
       tags: source.tags,
       yaml: source.yaml,
       definition: source.definition ?? undefined,
+      managed: source.managed,
+      originManagedWorkflowId: source.originManagedWorkflowId,
+      managedTemplateValues: source.managedTemplateValues,
       createdBy: source.createdBy,
       lastUpdatedBy: source.lastUpdatedBy,
       valid: source.valid,

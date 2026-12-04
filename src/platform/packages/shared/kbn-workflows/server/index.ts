@@ -44,4 +44,5 @@ export type {
   ManagedWorkflowStatusReport,
 } from './types';
 
-export { computeDefinitionHash } from './lib/definition_hash';
+export { computeDefinitionBinding } from './lib/definition_binding';
+export type { DefinitionBindingInput } from './lib/definition_binding';

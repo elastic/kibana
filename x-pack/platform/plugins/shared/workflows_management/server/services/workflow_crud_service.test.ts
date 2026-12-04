@@ -17,6 +17,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import type { EsWorkflow } from '@kbn/workflows';
+import { computeDefinitionBinding } from '@kbn/workflows/server';
 import type {
   StepExecutionsDataClient,
   WorkflowExecutionsDataClient,
@@ -1056,7 +1057,7 @@ describe('WorkflowCrudService', () => {
         'default',
         expect.objectContaining({ type: 'scheduled' }),
         request,
-        document.yaml
+        computeDefinitionBinding(document)
       );
     });
 
@@ -2469,7 +2470,7 @@ describe('WorkflowCrudService', () => {
         'default',
         expect.objectContaining({ type: 'scheduled' }),
         request,
-        create.document.yaml
+        computeDefinitionBinding(create.document)
       );
     });
 

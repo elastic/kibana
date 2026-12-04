@@ -11,9 +11,10 @@ import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import {
   calculateNextRunAtFromSchedule,
   type TaskManagerStartContract,
+  TaskStatus,
 } from '@kbn/task-manager-plugin/server';
 import type { EsWorkflow } from '@kbn/workflows';
-import { computeDefinitionHash } from '@kbn/workflows/server';
+import { computeDefinitionBinding } from '@kbn/workflows/server';
 import { ConcurrentScheduleUpdateError } from './concurrent_schedule_update_error';
 import { getReadableFrequency, getReadableInterval } from '../lib/rrule_logging_utils';
 import type { WorkflowTrigger } from '../lib/schedule_utils';
@@ -38,7 +39,7 @@ export class WorkflowTaskScheduler {
 
   /**
    * Schedules tasks for all scheduled triggers in a workflow.
-   * A task that already exists is replaced by one for the stored yaml.
+   * A task that already exists is replaced by one for the stored definition.
    */
   async scheduleWorkflowTasks(
     workflow: EsWorkflow,
@@ -47,6 +48,7 @@ export class WorkflowTaskScheduler {
   ): Promise<string[]> {
     const scheduledTriggers = getScheduledTriggers(workflow.definition?.triggers ?? []);
     const scheduledTaskIds: string[] = [];
+    const definitionHash = computeDefinitionBinding(workflow);
 
     for (const trigger of scheduledTriggers) {
       try {
@@ -55,7 +57,7 @@ export class WorkflowTaskScheduler {
           spaceId,
           trigger,
           request,
-          workflow.yaml
+          definitionHash
         );
         scheduledTaskIds.push(taskId);
         this.logger.debug(
@@ -75,17 +77,18 @@ export class WorkflowTaskScheduler {
   }
 
   /**
-   * Schedules a single workflow task for a specific trigger, for `yaml`.
-   * The task is recreated on every call: Task Manager writes the params, which carry the hash of
-   * `yaml`, and the API key granted from `request` in one create, so the two always belong
-   * together.
+   * Schedules a single workflow task for a specific trigger, bound to `definitionHash`
+   * (see `computeDefinitionBinding`).
+   * The task is recreated on every call: Task Manager writes the params, which carry
+   * `definitionHash`, and the API key granted from `request` in one create, so the two always
+   * belong together.
    */
   async scheduleWorkflowTask(
     workflowId: string,
     spaceId: string,
     trigger: WorkflowTrigger,
     request: KibanaRequest,
-    yaml: string
+    definitionHash: string
   ): Promise<string> {
     const taskId = `workflow:${workflowId}:${trigger.type}`;
     const schedule = await this.convertScheduleOrRemoveTask(trigger, taskId);
@@ -110,7 +113,7 @@ export class WorkflowTaskScheduler {
         workflowId,
         spaceId,
         triggerType: trigger.type,
-        definitionHash: computeDefinitionHash(yaml),
+        definitionHash,
       },
       state: {
         lastRunAt: null,
@@ -119,16 +122,21 @@ export class WorkflowTaskScheduler {
       },
       scope: ['workflows'],
       enabled: true,
-      // Keep the cadence of the task being replaced instead of restarting it from now. An unchanged
-      // schedule keeps its next run, and a changed one counts from the last time the task was due.
+      // Keep the cadence of the task being replaced instead of restarting it from now. An idle task
+      // with an unchanged schedule keeps its next run. For any other task `runAt` is the occurrence
+      // being run, so the next one counts from the last time the task was due.
       ...(existingTask
         ? {
             scheduledAt: existingTask.scheduledAt,
-            runAt: isEqual(existingTask.schedule, schedule)
-              ? existingTask.runAt
-              : new Date(
-                  calculateNextRunAtFromSchedule({ schedule, startDate: existingTask.scheduledAt })
-                ),
+            runAt:
+              existingTask.status === TaskStatus.Idle && isEqual(existingTask.schedule, schedule)
+                ? existingTask.runAt
+                : new Date(
+                    calculateNextRunAtFromSchedule({
+                      schedule,
+                      startDate: existingTask.scheduledAt,
+                    })
+                  ),
           }
         : {}),
     };
@@ -144,11 +152,11 @@ export class WorkflowTaskScheduler {
         SavedObjectsErrorHelpers.isConflictError(err) ||
         (err as { statusCode?: number }).statusCode === VERSION_CONFLICT_STATUS
       ) {
-        // A concurrent save created the task first. It can stay when it is for the same yaml. A
-        // task for another yaml would be skipped by every run until the next save, so the caller
-        // decides whether this save is still the latest and replaces it.
+        // A concurrent save created the task first. It can stay when it is bound to the same
+        // definition. A task bound to another one would be skipped by every run until the next
+        // save, so the caller decides whether this save is still the latest and replaces it.
         const winner = await this.getTaskIfExists(taskId);
-        if (winner?.params?.definitionHash === computeDefinitionHash(yaml)) {
+        if (winner?.params?.definitionHash === definitionHash) {
           this.logger.debug(
             `Scheduled task for workflow ${workflowId} was created by a concurrent save`
           );
@@ -183,36 +191,6 @@ export class WorkflowTaskScheduler {
       }
       throw error;
     });
-  }
-
-  /**
-   * Moves a task from the hash of `previousYaml` to that of `nextYaml`, keeping its API key. For a
-   * definition written by registered code, which has no request to refresh the task from. A task
-   * whose hash is not that of `previousYaml` stays as it is. With `adoptUnbound` a task without a
-   * hash is moved over too, which is only meant for definitions registered code writes entirely.
-   */
-  async rebindWorkflowTask(
-    workflowId: string,
-    previousYaml: string,
-    nextYaml: string,
-    { adoptUnbound = false }: { adoptUnbound?: boolean } = {}
-  ): Promise<void> {
-    const previousHash = computeDefinitionHash(previousYaml);
-    const definitionHash = computeDefinitionHash(nextYaml);
-    const { errors } = await this.taskManager.bulkUpdateParams(
-      [getScheduledWorkflowTaskId(workflowId)],
-      (params) =>
-        params.definitionHash === previousHash ||
-        (adoptUnbound && params.definitionHash === undefined)
-          ? { ...params, definitionHash }
-          : undefined
-    );
-    const failure = errors.find(({ statusCode }) => statusCode !== NOT_FOUND_STATUS);
-    if (failure) {
-      this.logger.warn(
-        `Failed to rebind scheduled task for workflow ${workflowId}: ${failure.message}`
-      );
-    }
   }
 
   /** Unschedules the scheduled workflow task by deterministic task id. */

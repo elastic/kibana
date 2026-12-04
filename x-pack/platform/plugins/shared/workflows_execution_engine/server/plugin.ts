@@ -38,7 +38,7 @@ import type {
   WorkflowSettings,
 } from '@kbn/workflows';
 import { WorkflowDisabledError } from '@kbn/workflows/common/errors';
-import { computeDefinitionHash } from '@kbn/workflows/server';
+import { computeDefinitionBinding } from '@kbn/workflows/server';
 import {
   getConcurrencyGroupLock,
   setConcurrencyGroupLock,
@@ -1153,13 +1153,13 @@ export class WorkflowsExecutionEnginePlugin implements Plugin<
                     state: taskInstance.state,
                   };
                 }
-                // A task that carries a hash runs only when it matches the yaml stored now. A
-                // mismatch means the workflow was saved again after the task was created or
+                // A task that carries a hash runs only when it matches what the workflow is bound to
+                // now. A mismatch means the workflow was saved again after the task was created or
                 // refreshed, so the run is skipped until the schedule is refreshed. A task without
                 // a hash was created before this check and runs as it always did.
                 if (
                   definitionHash !== undefined &&
-                  definitionHash !== computeDefinitionHash(workflow.yaml)
+                  definitionHash !== computeDefinitionBinding(workflow)
                 ) {
                   logger.warn(
                     `Skipping scheduled workflow ${workflowId}: its schedule does not match the saved definition. Save the workflow again to refresh it.`

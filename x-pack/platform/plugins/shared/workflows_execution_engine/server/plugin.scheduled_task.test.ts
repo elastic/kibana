@@ -12,7 +12,7 @@ import { TaskStatus } from '@kbn/task-manager-plugin/server';
 import type { ConcreteTaskInstance, TaskRegisterDefinition } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { ExecutionStatus } from '@kbn/workflows';
-import { computeDefinitionHash } from '@kbn/workflows/server';
+import { computeDefinitionBinding } from '@kbn/workflows/server';
 
 jest.mock('./repositories/data_access_layer', () => {
   const actual = jest.requireActual('./repositories/data_access_layer');
@@ -125,7 +125,9 @@ describe('workflow:scheduled task runner', () => {
   const boundYaml = 'name: test';
 
   const createTaskInstance = (
-    params: Record<string, unknown> = { definitionHash: computeDefinitionHash(boundYaml) }
+    params: Record<string, unknown> = {
+      definitionHash: computeDefinitionBinding({ yaml: boundYaml }),
+    }
   ): ConcreteTaskInstance =>
     ({
       id: `workflow:${workflowId}:scheduled`,
@@ -422,12 +424,17 @@ describe('workflow:scheduled task runner', () => {
   });
 
   describe('task hash and the saved definition', () => {
-    const runWith = async (taskParams: Record<string, unknown>, storedYaml: string = boundYaml) => {
+    const runWith = async (
+      taskParams: Record<string, unknown>,
+      storedYaml: string = boundYaml,
+      workflowFields: Record<string, unknown> = {}
+    ) => {
       setupPlugin();
       mockGetWorkflow.mockResolvedValue({
         id: workflowId,
         enabled: true,
         yaml: storedYaml,
+        ...workflowFields,
         definition: { name: 'test', enabled: true, triggers: [{ type: 'scheduled' }], steps: [] },
       });
       const logger = initializerContext.logger.get();
@@ -466,7 +473,7 @@ describe('workflow:scheduled task runner', () => {
     it('skips the run when the stored yaml changed after the task was created', async () => {
       expectSkipped(
         await runWith(
-          { definitionHash: computeDefinitionHash(boundYaml) },
+          { definitionHash: computeDefinitionBinding({ yaml: boundYaml }) },
           'name: test\n# changed after the task was created'
         )
       );
@@ -496,7 +503,42 @@ describe('workflow:scheduled task runner', () => {
     });
 
     it('skips the run when the task hash is for some other yaml', async () => {
-      expectSkipped(await runWith({ definitionHash: computeDefinitionHash('name: other') }));
+      expectSkipped(
+        await runWith({ definitionHash: computeDefinitionBinding({ yaml: 'name: other' }) })
+      );
+    });
+
+    describe('for a managed workflow', () => {
+      const managed = {
+        managed: true,
+        originManagedWorkflowId: 'origin',
+        managedTemplateValues: { recipient: 'World' },
+      };
+      const boundToManaged = {
+        definitionHash: computeDefinitionBinding({ ...managed, yaml: boundYaml }),
+      };
+
+      it('goes on with the run after registered code upgraded the yaml', async () => {
+        const { warnSpy } = await runWith(
+          boundToManaged,
+          'name: test\n# upgraded by registered code',
+          managed
+        );
+
+        expect(mockCheckAndSkipIfExistingScheduledExecution).toHaveBeenCalled();
+        expect(warnSpy).not.toHaveBeenCalledWith(
+          expect.stringContaining('does not match the saved definition')
+        );
+      });
+
+      it('skips the run when the template values changed after the task was created', async () => {
+        expectSkipped(
+          await runWith(boundToManaged, boundYaml, {
+            ...managed,
+            managedTemplateValues: { recipient: 'Someone else' },
+          })
+        );
+      });
     });
   });
 
