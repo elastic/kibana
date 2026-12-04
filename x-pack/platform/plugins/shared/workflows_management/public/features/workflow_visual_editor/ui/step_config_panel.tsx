@@ -775,6 +775,15 @@ export function StepConfigPanel({
                                   stepTimeout
                                 )
                               : null}
+                            {schema?.maxStepSize
+                              ? renderStepSetting(
+                                  'workflowStepConfigMaxStepSizeSection',
+                                  i18n.translate('workflows.stepConfigPanel.maxStepSizeTitle', {
+                                    defaultMessage: 'Maximum step size',
+                                  }),
+                                  schema.maxStepSize
+                                )
+                              : null}
                             {showSettings ? (
                               <div data-test-subj="workflowStepConfigErrorHandlingSection">
                                 <EuiTitle size="xxs" css={{ marginBlockEnd: euiTheme.size.s }}>
