@@ -14,6 +14,7 @@ import {
   MAX_SESSION_MEMORY_SEARCH_SIZE,
   SESSION_MEMORY_OCCURRED_AT_ATTRIBUTE,
 } from '../../common/constants';
+import { toIsoDate } from '../../common/validation';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import type {
   ForgetResult,
@@ -40,12 +41,12 @@ const assertScope = ({ space, userId }: SessionMemoryScope): void => {
 // Every read and delete goes through this filter, so a memory in another space or of another user
 // behaves exactly like one that does not exist.
 /** Normalizes an ISO 8601 date and time to UTC, so every stored `occurred_at` has the same form. */
-const toIsoDate = (value: string): string => {
-  const time = Date.parse(value);
-  if (Number.isNaN(time)) {
+const toStoredOccurredAt = (value: string): string => {
+  const date = toIsoDate(value);
+  if (date === undefined) {
     throw new Error('occurred_at must be an ISO 8601 date and time');
   }
-  return new Date(time).toISOString();
+  return date;
 };
 
 const scopeFilter = ({ space, userId }: SessionMemoryScope): QueryDslQueryContainer[] => [
@@ -147,7 +148,10 @@ export const createSessionMemoryService = (
         attributes:
           occurredAt === undefined
             ? attributes
-            : { ...attributes, [SESSION_MEMORY_OCCURRED_AT_ATTRIBUTE]: toIsoDate(occurredAt) },
+            : {
+                ...attributes,
+                [SESSION_MEMORY_OCCURRED_AT_ATTRIBUTE]: toStoredOccurredAt(occurredAt),
+              },
       },
     });
     return { id };

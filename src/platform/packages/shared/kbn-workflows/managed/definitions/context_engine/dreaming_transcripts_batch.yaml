@@ -129,7 +129,7 @@ steps:
 
         {{ consts.instructions }}
 
-        ROUNDS (one per line; each session's turns are together and in order, with its id in attributes["session.id"]; occurred_at is when the turn happened; updated_at is when it was saved, which for a turn that was imported later is not when it happened):
+        ROUNDS (one per line; each session's turns are together and in order, with its id in attributes["session.id"]; occurred_at is when the turn happened; updated_at is when it was saved):
         {%- for round in steps.load.output.memories %}
         {{ round | json }}
         {%- endfor %}

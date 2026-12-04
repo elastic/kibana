@@ -240,7 +240,7 @@ steps:
 
             {{ consts.instructions }}
 
-            MEMORIES (one per line; occurred_at, when a memory has one, is when it happened, and updated_at is when it was saved, which for a memory imported later is not when it happened):
+            MEMORIES (one per line; occurred_at, when a memory has one, is when it happened, and updated_at is when it was saved):
             {%- for memory in steps.load.output.memories %}
             {{ memory | json }}
             {%- endfor %}

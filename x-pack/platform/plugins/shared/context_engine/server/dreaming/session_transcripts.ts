@@ -6,6 +6,7 @@
  */
 
 import type { DreamingMemory } from '../../common/step_types/dreaming_memory';
+import { toIsoDate } from '../../common/validation';
 import type {
   SessionEventPosition,
   SessionEventsService,
@@ -85,10 +86,12 @@ export const buildTurnTranscript = (events: readonly StoredSessionEvent[]): stri
  * When the last event of a turn happened, as the caller that saved it reported (`event_at`), which
  * for a turn imported later is not when it was saved.
  */
-const latestEventAt = (events: readonly StoredSessionEvent[]): string | undefined => {
-  const times = events.map(({ event_at: eventAt }) => Date.parse(eventAt)).filter(Number.isFinite);
-  return times.length > 0 ? new Date(Math.max(...times)).toISOString() : undefined;
-};
+const latestEventAt = (events: readonly StoredSessionEvent[]): string | undefined =>
+  events.reduce<string | undefined>((latest, { event_at: eventAt }) => {
+    // Every date is in the same UTC form, so the later one is the greater string.
+    const date = toIsoDate(eventAt);
+    return date !== undefined && (latest === undefined || date > latest) ? date : latest;
+  }, undefined);
 
 export const toMemory = (
   { sessionId, turnId, endedAt, events }: SessionTurn,

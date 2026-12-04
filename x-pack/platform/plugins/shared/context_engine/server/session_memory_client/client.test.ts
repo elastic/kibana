@@ -520,6 +520,21 @@ describe('session memory client', () => {
       expect(sessionMemory.remember).not.toHaveBeenCalled();
     });
 
+    it('rejects the reserved occurred_at attribute without writing the memory', async () => {
+      await expect(
+        remember({ attributes: { occurred_at: '2023-01-08T09:00:00.000Z' } })
+      ).rejects.toThrow("The attribute 'occurred_at' is reserved");
+      expect(sessionMemory.remember).not.toHaveBeenCalled();
+    });
+
+    it('passes when the memory happened to the session memory service', async () => {
+      await remember({ occurredAt: '2023-01-08T10:00:00+01:00' });
+
+      expect(remembered()[1]).toEqual(
+        expect.objectContaining({ occurredAt: '2023-01-08T10:00:00+01:00' })
+      );
+    });
+
     it('remembers in the background under a generated id with deduplicated AI indices', async () => {
       const { id } = await remember({ aiIndexIds: ['ops-memory', 'ops-memory'] });
 

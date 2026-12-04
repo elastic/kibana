@@ -14,6 +14,7 @@ import {
   MemoryDisabledError,
   MemoryForbiddenError,
   RememberCapacityError,
+  ReservedAttributeError,
   SessionMemoryNotFoundError,
 } from '../session_memory_client/errors';
 
@@ -47,6 +48,9 @@ export const toMemoryErrorResponse = (
   }
   if (error instanceof MemoryForbiddenError || error instanceof AiIndexWriteForbiddenError) {
     return response.forbidden({ body: { message: error.message } });
+  }
+  if (error instanceof ReservedAttributeError) {
+    return response.badRequest({ body: { message: error.message } });
   }
   if (error instanceof RememberCapacityError) {
     return response.customError({

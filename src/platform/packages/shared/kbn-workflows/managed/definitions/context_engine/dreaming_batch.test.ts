@@ -189,7 +189,7 @@ describe('CONTEXT_ENGINE_DREAMING_BATCH_WORKFLOW', () => {
       );
       expect(rendered).toContain(`INSTRUCTIONS:\n\n${values.instructions}\n`);
       expect(rendered).toContain(
-        `MEMORIES (one per line; occurred_at, when a memory has one, is when it happened, and updated_at is when it was saved, which for a memory imported later is not when it happened):\n${JSON.stringify(memory)}\n`
+        `MEMORIES (one per line; occurred_at, when a memory has one, is when it happened, and updated_at is when it was saved):\n${JSON.stringify(memory)}\n`
       );
       expect(rendered).toContain(JSON.stringify(existing));
       expect(rendered).not.toContain('"Gone"');

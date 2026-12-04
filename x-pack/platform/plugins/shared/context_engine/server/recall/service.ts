@@ -14,6 +14,8 @@ import {
   type SessionEventRecallResult,
   type SessionMemoryRecallResult,
 } from '@kbn/context-engine-common';
+import { SESSION_MEMORY_OCCURRED_AT_ATTRIBUTE } from '../../common/constants';
+import { toIsoDate } from '../../common/validation';
 import type {
   AiIndexDataReadServiceApi,
   AiIndexSearchResult,
@@ -105,14 +107,18 @@ const toSessionMemoryRecallResult = ({
   revisedAt,
   content,
   attributes,
-}: SessionMemory): SessionMemoryRecallResult => ({
-  id,
-  session_id: sessionId,
-  source: 'session_memory',
-  date: revisedAt,
-  content,
-  ...(Object.keys(attributes).length > 0 ? { attributes: { ...attributes } } : {}),
-});
+}: SessionMemory): SessionMemoryRecallResult => {
+  const { [SESSION_MEMORY_OCCURRED_AT_ATTRIBUTE]: occurredAt, ...otherAttributes } = attributes;
+  return {
+    id,
+    session_id: sessionId,
+    source: 'session_memory',
+    // When the memory happened, if it was saved with that, else when it was saved.
+    date: (occurredAt !== undefined ? toIsoDate(occurredAt) : undefined) ?? revisedAt,
+    content,
+    ...(Object.keys(otherAttributes).length > 0 ? { attributes: otherAttributes } : {}),
+  };
+};
 
 const toSessionEventRecallResult = ({
   id,

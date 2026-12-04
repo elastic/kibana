@@ -138,6 +138,21 @@ describe('createSessionMemoryService', () => {
       );
     });
 
+    it('does not carry the date over to a revision that omits it', async () => {
+      await service.remember(scope, {
+        id: 'memory-1',
+        sessionId: 'session-1',
+        content: 'I visited MoMA on the tour',
+        attributes: { incident: 'INC-4211' },
+      });
+
+      expect(esClient.index).toHaveBeenCalledWith(
+        expect.objectContaining({
+          document: expect.objectContaining({ attributes: { incident: 'INC-4211' } }),
+        })
+      );
+    });
+
     it('rejects an occurredAt that is not a date, without writing', async () => {
       await expect(
         service.remember(scope, {

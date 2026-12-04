@@ -219,6 +219,36 @@ describe('readSessionTranscripts', () => {
     });
   });
 
+  it('falls back to when the turn was saved when no event has a usable event_at', async () => {
+    given(
+      [position('turn-1', 'turn-1-u')],
+      [
+        {
+          ...turnOf('turn-1', 'I visited MoMA yesterday.'),
+          events: [
+            event({
+              type: 'user',
+              id: 'turn-1-u',
+              content: 'I visited MoMA yesterday.',
+              turn_id: 'turn-1',
+              event_at: 'not a date',
+            }),
+          ],
+        },
+      ]
+    );
+
+    const { memories } = await readSessionTranscripts(params);
+
+    expect(memories[0]).toEqual(
+      expect.objectContaining({
+        title: 'Agent conversation, turn ending 2026-11-16T09:00:00.000Z',
+        updated_at: '2026-11-16T09:00:00.000Z',
+      })
+    );
+    expect(memories[0]).not.toHaveProperty('occurred_at');
+  });
+
   it('tells when a turn happened by its latest event_at, apart from when it was saved', async () => {
     given(
       [position('turn-1', 'turn-1-u')],

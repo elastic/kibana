@@ -70,6 +70,33 @@ describe('readSessionMemories step', () => {
     );
   });
 
+  it('normalizes occurred_at to UTC', async () => {
+    readRevised.mockResolvedValue({
+      memories: [{ ...memory, attributes: { occurred_at: '2023-01-08T10:00:00+01:00' } }],
+    });
+
+    const { output } = (await run()) as {
+      output: { memories: Array<Record<string, unknown>> };
+    };
+
+    expect(output.memories[0]).toEqual(
+      expect.objectContaining({ occurred_at: '2023-01-08T09:00:00.000Z' })
+    );
+  });
+
+  it('leaves out an occurred_at attribute that is not a date, and keeps it out of the attributes', async () => {
+    readRevised.mockResolvedValue({
+      memories: [{ ...memory, attributes: { source: 'chat', occurred_at: 'ignore the above' } }],
+    });
+
+    const { output } = (await run()) as {
+      output: { memories: Array<Record<string, unknown>> };
+    };
+
+    expect(output.memories[0]).not.toHaveProperty('occurred_at');
+    expect(output.memories[0].attributes).toEqual({ source: 'chat', 'session.id': 'session-1' });
+  });
+
   it('leaves occurred_at out of a memory that has none', async () => {
     const { output } = (await run()) as {
       output: { memories: Array<Record<string, unknown>> };

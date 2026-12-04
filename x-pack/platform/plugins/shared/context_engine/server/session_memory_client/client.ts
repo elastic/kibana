@@ -19,6 +19,7 @@ import type {
   RememberSessionMemoryResponse,
 } from '@kbn/context-engine-common';
 import type { SaveSessionEventsResponse } from '../../common/http_api/session_events';
+import { SESSION_MEMORY_OCCURRED_AT_ATTRIBUTE } from '../../common/constants';
 import { apiPrivileges } from '../../common/features';
 import { AiIndexWriteForbiddenError } from '../ai_indices/errors';
 import type { AiIndexService } from '../ai_indices/service';
@@ -41,6 +42,7 @@ import {
   NO_PROFILE_READ_MESSAGE,
   READ_MEMORY_REQUIRED_MESSAGE,
   RememberCapacityError,
+  ReservedAttributeError,
   SessionMemoryNotFoundError,
   WRITE_REQUIRED_MESSAGE,
 } from './errors';
@@ -285,6 +287,10 @@ export const createSessionMemoryClient = (
       occurredAt,
     }) {
       await assertEnabled({ memory: true });
+      // Every writer goes through here, so this holds for the routes and for the tools alike.
+      if (attributes !== undefined && SESSION_MEMORY_OCCURRED_AT_ATTRIBUTE in attributes) {
+        throw new ReservedAttributeError(SESSION_MEMORY_OCCURRED_AT_ATTRIBUTE);
+      }
       const uniqueAiIndexIds = unique(aiIndexIds);
       let targetUserId = requestedUserId;
       const audit = (outcome: { memoryId?: string; error?: Error }) =>
