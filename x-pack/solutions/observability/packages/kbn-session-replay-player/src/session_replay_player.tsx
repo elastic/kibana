@@ -446,7 +446,11 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
             <PlayerStage
               viewport={viewport}
               onRootChange={setRoot}
-              onClick={session && togglePlaybackOnClick ? toggleFromStage : undefined}
+              onClick={
+                session && togglePlaybackOnClick && phase.kind === 'ready' && phase.playback !== 'buffering'
+                  ? toggleFromStage
+                  : undefined
+              }
             >
               {feedback && (
                 <PlaybackFeedback key={feedback.id} kind={feedback.kind} onDone={clearFeedback} />
