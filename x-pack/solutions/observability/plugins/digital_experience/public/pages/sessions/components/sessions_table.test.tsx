@@ -35,6 +35,7 @@ const SESSION: SessionSummary = {
   failedRequestCount: 1,
   frustration: emptyFrustration(),
   bounced: false,
+  hasReplay: null,
   entryPage: '/',
   exitPage: '/cart',
   journey: ['/', '/products', '/cart'],
