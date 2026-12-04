@@ -51,7 +51,7 @@ const getPublicAppHeaderViewProps = ({
 }: AppHeaderViewProps): AppHeaderViewProps => {
   const secondaryContent = description
     ? { description }
-    : metadata
+    : metadata?.length
       ? { metadata }
       : statusSummary
         ? { statusSummary }

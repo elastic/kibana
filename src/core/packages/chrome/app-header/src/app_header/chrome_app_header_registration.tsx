@@ -74,7 +74,7 @@ export const ChromeAppHeaderRegistration = React.memo<ChromeAppHeaderConfig>((pr
       experimentalDashboardAiAction,
       ...(description
         ? { description }
-        : metadata
+        : metadata?.length
           ? { metadata }
           : statusSummary
             ? { statusSummary }

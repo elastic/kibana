@@ -216,7 +216,7 @@ export const ChromeAppHeaderRenderer = React.memo(() => {
       : RESERVED_STANDARD_MIN_HEIGHT_PX;
   const secondaryContent = config?.description
     ? { description: config.description }
-    : config?.metadata
+    : config?.metadata?.length
       ? { metadata: config.metadata }
       : { statusSummary: config?.statusSummary };
 

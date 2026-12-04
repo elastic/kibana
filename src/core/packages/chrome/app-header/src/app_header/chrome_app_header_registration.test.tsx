@@ -150,4 +150,36 @@ describe('useChromeAppHeaderRegistration', () => {
       spacing: undefined,
     });
   });
+
+  it('registers statusSummary when metadata is empty', () => {
+    const chrome = chromeServiceMock.createStartContract();
+    chrome.getChromeStyle.mockReturnValue('project');
+    chrome.appHeader.set.mockReturnValue(jest.fn());
+    const statusSummary: AppHeaderStatusSummary = {
+      total: 220,
+      popoverTitle: 'Agent status',
+      statuses: [{ label: 'Healthy', count: 200, color: 'success' }],
+    };
+    // Invalid by type on purpose: an empty metadata array must not hide the status summary.
+    const props = { metadata: [], statusSummary } as unknown as ChromeAppHeaderConfig;
+
+    render(
+      <ChromeServiceProvider value={{ chrome }}>
+        <ChromeAppHeaderRegistration {...props} />
+      </ChromeServiceProvider>
+    );
+
+    expect(chrome.appHeader.set).toHaveBeenLastCalledWith({
+      title: undefined,
+      back: undefined,
+      tabs: undefined,
+      badges: undefined,
+      menu: undefined,
+      favorite: undefined,
+      share: undefined,
+      experimentalDashboardAiAction: undefined,
+      statusSummary,
+      spacing: undefined,
+    });
+  });
 });
