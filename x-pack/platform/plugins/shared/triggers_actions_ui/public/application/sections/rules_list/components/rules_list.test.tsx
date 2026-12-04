@@ -11,7 +11,7 @@ import { fetchActiveMaintenanceWindows } from '@kbn/alerts-ui-shared/src/mainten
 import { RUNNING_MAINTENANCE_WINDOW_1 } from '@kbn/alerts-ui-shared/src/maintenance_window_callout/mock';
 import { licensingMock } from '@kbn/licensing-plugin/public/mocks';
 import type { IToasts } from '@kbn/core/public';
-import { usePerformanceContext } from '@kbn/ebt-tools';
+import { usePerformanceContext } from '@kbn/ebt-tools/react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import {
   cleanup,
@@ -129,8 +129,8 @@ jest.mock('../../../../common/get_experimental_features', () => ({
   getIsExperimentalFeatureEnabled: jest.fn(),
 }));
 
-jest.mock('@kbn/kibana-utils-plugin/public', () => {
-  const originalModule = jest.requireActual('@kbn/kibana-utils-plugin/public');
+jest.mock('@kbn/kibana-utils-browser', () => {
+  const originalModule = jest.requireActual('@kbn/kibana-utils-browser');
   return {
     ...originalModule,
     createKbnUrlStateStorage: jest.fn(() => ({
@@ -141,7 +141,7 @@ jest.mock('@kbn/kibana-utils-plugin/public', () => {
 });
 
 jest.mock('react-use/lib/useLocalStorage', () => jest.fn(() => [null, () => null]));
-jest.mock('@kbn/ebt-tools');
+jest.mock('@kbn/ebt-tools/react');
 jest.mock('@kbn/cps-utils', () => ({
   ...jest.requireActual('@kbn/cps-utils'),
   useRouteBasedCpsPickerAccess: jest.fn(),

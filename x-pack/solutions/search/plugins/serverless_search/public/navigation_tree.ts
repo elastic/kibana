@@ -59,11 +59,9 @@ const PROJECT_PERFORMANCE_TITLE = i18n.translate(
 
 export function createNavigationTree({
   core,
-  showAiAssistant = true,
   showPerformanceLink = false,
 }: ApplicationStart & {
   core: CoreStart;
-  showAiAssistant?: boolean;
   showPerformanceLink?: boolean;
 }): NavigationTreeDefinition {
   return {
@@ -181,6 +179,7 @@ export function createNavigationTree({
             children: [
               { link: 'management:ingest_pipelines', breadcrumbStatus: 'hidden' },
               { link: 'management:pipelines', breadcrumbStatus: 'hidden' },
+              { link: 'management:content_connectors', breadcrumbStatus: 'hidden' },
             ],
             title: i18n.translate('xpack.serverlessSearch.nav.ingest.pipelines.title', {
               defaultMessage: 'Ingest',
@@ -321,14 +320,6 @@ export function createNavigationTree({
               { link: 'management:genAiSettings', breadcrumbStatus: 'hidden' },
               { link: 'management:aiAnonymizationSettings', breadcrumbStatus: 'hidden' },
               { link: 'management:evals', breadcrumbStatus: 'hidden' },
-              ...(showAiAssistant
-                ? [
-                    {
-                      link: 'management:observabilityAiAssistantManagement' as const,
-                      breadcrumbStatus: 'hidden' as const,
-                    },
-                  ]
-                : []),
             ],
           },
           {

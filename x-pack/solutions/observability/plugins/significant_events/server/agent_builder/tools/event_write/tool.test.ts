@@ -65,9 +65,15 @@ const input: Partial<SignificantEvent> & { slugs: string[] } = {
 const getFeatures = jest.fn().mockResolvedValue({ hits: [] });
 
 const createTool = (
-  telemetry: { trackAgentToolEventsWrite: jest.Mock },
+  telemetry: { trackAgentToolEventsWrite: jest.Mock; trackAgentToolFailed?: jest.Mock },
   logger = loggingSystemMock.createLogger(),
-  storedDetections: Array<SignalEntry['metadata'] & { workflow_execution_id?: string }> = []
+  storedDetections: Array<
+    SignalEntry['metadata'] & {
+      workflow_execution_id?: string;
+      '@timestamp'?: string;
+      change_point_at?: string;
+    }
+  > = []
 ) => {
   const getScopedClients = jest.fn().mockResolvedValue({
     getEventSearchClient: jest.fn().mockReturnValue({}),
@@ -753,8 +759,87 @@ describe('events_write tool', () => {
     );
 
     expect(eventsWriteBulkHandler).not.toHaveBeenCalled();
+    expect(result).toEqual(
+      expect.objectContaining({
+        results: [
+          expect.objectContaining({
+            type: 'other',
+            data: {
+              results: [
+                expect.objectContaining({
+                  index: 0,
+                  written: false,
+                  reason: 'rejected_item',
+                  error: expect.objectContaining({ type: 'unresolved_feature_reference' }),
+                }),
+              ],
+            },
+          }),
+        ],
+      })
+    );
     expect(JSON.stringify(result)).toContain('feature:checkout-api');
     expect(JSON.stringify(result)).toContain('not a Knowledge Indicator id');
+  });
+
+  it('writes the other items when one item names an unresolved feature_id', async () => {
+    getFeatures.mockImplementation((_sourceIds, options) => {
+      const known = {
+        id: 'checkout-api',
+        uuid: 'uuid-checkout',
+        source_id: 'logs.test',
+        type: 'entity',
+        subtype: 'service',
+      };
+      const lookedUp = Boolean(options && ('featureIds' in options || 'id' in options));
+      return Promise.resolve({ hits: lookedUp ? [] : [known] });
+    });
+    (eventsWriteBulkHandler as jest.Mock).mockResolvedValue([
+      { index: 0, event_id: 'event-2', status: 'active', written: true, severity: 'medium' },
+    ]);
+    const goodSignal: SignalEntry = {
+      ...confirmingSignal,
+      metadata: {
+        ...confirmingSignal.metadata,
+        rule_uuid: 'rule-good',
+        detection_id: 'detection-good',
+      },
+    };
+
+    const result = await invokeHandler(
+      createTool({ trackAgentToolEventsWrite: jest.fn() }) as never,
+      {
+        items: [
+          {
+            ...input,
+            causal_features: [
+              { feature_id: 'feature:checkout-api', name: 'Checkout API', source_id: 'logs.test' },
+            ],
+          },
+          { ...input, event_id: 'event-2', signals: [goodSignal] },
+        ],
+      },
+      createMockToolContext()
+    );
+
+    expect(eventsWriteBulkHandler).toHaveBeenCalledTimes(1);
+    const [{ inputs }] = (eventsWriteBulkHandler as jest.Mock).mock.calls[0];
+    expect(inputs).toEqual([expect.objectContaining({ event_id: 'event-2' })]);
+    expect(result).toEqual(
+      expect.objectContaining({
+        results: [
+          expect.objectContaining({
+            type: 'other',
+            data: {
+              results: [
+                expect.objectContaining({ index: 0, written: false, reason: 'rejected_item' }),
+                expect.objectContaining({ index: 1, written: true, event_id: 'event-2' }),
+              ],
+            },
+          }),
+        ],
+      })
+    );
   });
 
   it('returns aligned results and tracks each item', async () => {
@@ -789,7 +874,8 @@ describe('events_write tool', () => {
     );
     expect(telemetry.trackAgentToolEventsWrite).toHaveBeenCalledTimes(2);
     expect(telemetry.trackAgentToolEventsWrite).toHaveBeenLastCalledWith(
-      expect.objectContaining({ success: false, written: false, error_message: 'busy' })
+      expect.objectContaining({ success: false, written: false, error_message: 'busy' }),
+      expect.anything()
     );
   });
 
@@ -809,7 +895,8 @@ describe('events_write tool', () => {
       })
     );
     expect(telemetry.trackAgentToolEventsWrite).toHaveBeenCalledWith(
-      expect.objectContaining({ workflow_execution_id: 'discovery-run' })
+      expect.objectContaining({ workflow_execution_id: 'discovery-run' }),
+      expect.anything()
     );
   });
 
@@ -845,8 +932,44 @@ describe('events_write tool', () => {
     );
 
     expect(telemetry.trackAgentToolEventsWrite).toHaveBeenCalledWith(
-      expect.objectContaining({ detection_workflow_execution_ids: ['run-1', 'run-2'] })
+      expect.objectContaining({ detection_workflow_execution_ids: ['run-1', 'run-2'] }),
+      expect.anything()
     );
+  });
+
+  describe('onset telemetry', () => {
+    const storedDetection = {
+      ...confirmingSignal.metadata,
+      '@timestamp': '2026-11-26T10:07:00.000Z',
+      change_point_at: '2026-11-26T10:02:00.000Z',
+    };
+    const write = async (result: Record<string, unknown>) => {
+      (eventsWriteBulkHandler as jest.Mock).mockResolvedValue([
+        { index: 0, event_id: 'event-1', status: 'active', written: true, ...result },
+      ]);
+      const telemetry = { trackAgentToolEventsWrite: jest.fn() };
+      await invokeHandler(
+        createTool(telemetry, undefined, [storedDetection]) as never,
+        { items: [input] },
+        createMockToolContext()
+      );
+      return telemetry.trackAgentToolEventsWrite.mock.calls[0][0];
+    };
+
+    it('reports the onset on the write that creates an event', async () => {
+      expect(await write({ created: true, group_hash: 'hash-1' })).toEqual(
+        expect.objectContaining({
+          onset_at: '2026-11-26T10:02:00.000Z',
+          onset_source: 'change_point',
+          onset_change_point_type: 'spike',
+          detected_at: '2026-11-26T10:07:00.000Z',
+        })
+      );
+    });
+
+    it('reports no onset on a continuation', async () => {
+      expect(await write({ created: false })).not.toHaveProperty('onset_at');
+    });
   });
 
   it('sends no status to the writer, which takes it from the lifecycle', async () => {
@@ -967,6 +1090,65 @@ describe('events_write tool', () => {
         ],
       })
     );
+  });
+});
+
+describe('events_write tool failure reporting', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    (assertSignificantEventsAccess as jest.Mock).mockResolvedValue(undefined);
+    (assertCanManageSignificantEvents as jest.Mock).mockResolvedValue(undefined);
+  });
+
+  it('reports an unresolved feature_id on that item and keeps the id out of the log and telemetry', async () => {
+    getFeatures.mockImplementation((_sourceIds, options) =>
+      Promise.resolve({
+        hits:
+          options && ('featureIds' in options || 'id' in options)
+            ? []
+            : [
+                {
+                  id: 'checkout-api',
+                  uuid: 'uuid-checkout',
+                  source_id: 'logs.test',
+                  type: 'entity',
+                  subtype: 'service',
+                },
+              ],
+      })
+    );
+    const telemetry = { trackAgentToolEventsWrite: jest.fn(), trackAgentToolFailed: jest.fn() };
+    const logger = loggingSystemMock.createLogger();
+    const item = {
+      ...input,
+      blast_radius: [{ feature_id: 'topolvm-lvmvg-storage', name: 'TopoLVM' }],
+    };
+
+    const result = await invokeHandler(
+      createTool(telemetry, logger) as never,
+      { items: [item, { ...item, event_id: 'event-2' }] },
+      createMockToolContext()
+    );
+
+    expect(JSON.stringify(result)).toContain('topolvm-lvmvg-storage');
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.debug).toHaveBeenCalledWith(
+      'events_write refused an item: unresolved_feature_reference'
+    );
+    expect(telemetry.trackAgentToolFailed).not.toHaveBeenCalled();
+    expect(telemetry.trackAgentToolEventsWrite).toHaveBeenCalledTimes(2);
+    expect(telemetry.trackAgentToolEventsWrite).toHaveBeenCalledWith(
+      expect.objectContaining({
+        success: false,
+        written: false,
+        error_message: 'unresolved_feature_reference',
+      }),
+      expect.anything()
+    );
+    expect(JSON.stringify(telemetry.trackAgentToolEventsWrite.mock.calls)).not.toContain(
+      'topolvm-lvmvg-storage'
+    );
+    expect(JSON.stringify(logger.debug.mock.calls)).not.toContain('topolvm-lvmvg-storage');
   });
 });
 

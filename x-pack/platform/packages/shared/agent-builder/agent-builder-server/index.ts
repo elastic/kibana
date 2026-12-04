@@ -26,6 +26,7 @@ export type {
   LLmDescriptionHandlerParams,
   LlmDescriptionHandler,
   ModelProvider,
+  ModelSource,
   ScopedModel,
   ScopedRunner,
   ScopedRunToolFn,
@@ -45,6 +46,8 @@ export type {
   WritableToolResultStore,
   ToolPromptManager,
   ToolStateManager,
+  ToolScope,
+  ToolScopeExecuteParams,
 } from './runner';
 export { getAgentFromRunContext } from './runner';
 export type {
@@ -235,8 +238,13 @@ export type {
   CallbackConversationResolverContext,
   CallbackTransportDefinition,
 } from './callbacks';
-export { CallbackDeliveryError, isCallbackDeliveryError, throwIfNotDelivered } from './callbacks';
-export { describeZodSchema, formatSchemaForLlm } from './tools';
+export {
+  CallbackDeliveryError,
+  isCallbackDeliveryError,
+  parseRetryAfterMs,
+  throwIfNotDelivered,
+} from './callbacks';
+export { describeSchema, formatSchemaForLlm } from './tools';
 export type {
   AvailabilityContext,
   AvailabilityResult,
@@ -248,6 +256,19 @@ export type {
   ConnectorSubActionDetail,
   ConnectorDetail,
 } from './agent_connectors';
+export type {
+  ConnectorSpecDetailInfo,
+  ConnectorSpecInfo,
+  ConnectorSpecProvider,
+  ConnectorSpecSummaryProvider,
+  SpecActionsClient,
+  SpecActionsStart,
+} from './connector_spec_provider';
+export {
+  createConnectorSpecProvider,
+  createPackageConnectorSpecProvider,
+  filterSpecActionsBySelection,
+} from './connector_spec_provider';
 export {
   listAgentConnectors,
   getAgentConnectorDetail,

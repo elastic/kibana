@@ -39,14 +39,11 @@ dependsOn:
   - '@kbn/esql-types'
   - '@kbn/esql-server-utils'
   - '@kbn/licensing-plugin'
+  - '@kbn/cloud-plugin'
   - '@kbn/projects-solutions-groups'
   - '@kbn/esql-language'
   - '@kbn/presentation-util'
   - '@kbn/content-management-plugin'
-  - '@kbn/index-editor'
-  - '@kbn/share-plugin'
-  - '@kbn/field-formats-plugin'
-  - '@kbn/file-upload-plugin'
   - '@kbn/discover-utils'
   - '@kbn/controls-schemas'
   - '@kbn/kql'
@@ -64,6 +61,7 @@ dependsOn:
   - '@kbn/code-editor'
   - '@kbn/es-errors'
   - '@kbn/es-types'
+  - '@kbn/zod'
 tags:
   - plugin
   - prod

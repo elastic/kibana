@@ -31,13 +31,7 @@ export {
 } from './saved_objects';
 
 export type { RruleSchedule } from './task';
-export {
-  TaskStatus,
-  TaskPriority,
-  TaskCost,
-  InstanceTaskCost,
-  getTaskCostFromInstance,
-} from './task';
+export { TaskStatus, TaskPriority, TaskCost } from './task';
 
 export type { TaskRegisterDefinition, TaskDefinitionRegistry } from './task_type_dictionary';
 
@@ -93,6 +87,10 @@ export const config: PluginConfigDescriptor<TaskManagerConfig> = {
       deprecate('request_timeouts', 'a future version', {
         level: 'warning',
         message: `Configuring "xpack.task_manager.request_timeouts" is deprecated and will be removed in a future version. This setting should be removed.`,
+      }),
+      deprecate('unsafe.authenticate_background_task_utilization', '10.0.0', {
+        level: 'critical',
+        message: `Configuring "xpack.task_manager.unsafe.authenticate_background_task_utilization" is deprecated and will be removed in 10.0.0. Remove this setting; the background task utilization API will always require authentication.`,
       }),
       (settings, fromPath, addDeprecation) => {
         const taskManager = get(settings, fromPath);
