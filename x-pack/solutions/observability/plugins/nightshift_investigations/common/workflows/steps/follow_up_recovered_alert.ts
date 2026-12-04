@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import { lazySchema, z } from '@kbn/zod/v4';
 import { StepCategory } from '@kbn/workflows';
 import type { CommonStepDefinition } from '@kbn/workflows-extensions/common';
@@ -57,10 +58,17 @@ export const followUpRecoveredAlertStepCommonDefinition: CommonStepDefinition<
   typeof followUpRecoveredAlertStepOutputSchema
 > = {
   id: 'nightshift.followUpRecoveredAlert',
-  label: 'Follow Up on a Recovered Alert',
+  label: i18n.translate('xpack.nightshiftInvestigations.steps.followUpRecoveredAlert.label', {
+    defaultMessage: 'Follow Up on a Recovered Alert',
+  }),
   category: StepCategory.Ai,
-  description:
-    'When an open investigation holds the recovered alert, runs a round on it that checks whether the recovery confirms or refutes its root cause. Never starts an investigation. Returns investigation_id and the execution_id of the round, or skip_reason when no open investigation holds the alert.',
+  description: i18n.translate(
+    'xpack.nightshiftInvestigations.steps.followUpRecoveredAlert.description',
+    {
+      defaultMessage:
+        'When an open investigation holds the recovered alert, runs a round on it that checks whether the recovery confirms or refutes its root cause. Never starts an investigation. Returns investigation_id and the execution_id of the round, or skip_reason when no open investigation holds the alert.',
+    }
+  ),
   inputSchema: followUpRecoveredAlertStepInputSchema,
   outputSchema: followUpRecoveredAlertStepOutputSchema,
 };

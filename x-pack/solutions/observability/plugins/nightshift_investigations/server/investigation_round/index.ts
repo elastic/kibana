@@ -53,9 +53,4 @@ export {
 
 export type { AppliedWriteRecord, WriteProvenance } from './provenance';
 
-export {
-  appliedWriteSchema,
-  investigationRoundInputsSchema,
-} from '../../common/workflows/steps/investigation_round';
-
 export { APPLIED_WRITE_STORES, type AppliedWriteStore } from '@kbn/nightshift-shared';

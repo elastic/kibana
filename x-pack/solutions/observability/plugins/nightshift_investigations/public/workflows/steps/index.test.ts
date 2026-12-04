@@ -48,10 +48,9 @@ describe('registerInvestigationsWorkflowSteps', () => {
   it('registers every step the server registers with one loader', async () => {
     const definitions = await loadDefinitions();
 
-    expect(definitions.map(({ id }) => id)).toEqual([
-      ...OPEN_STEP_IDS,
-      ...MANAGED_WORKFLOW_STEP_IDS,
-    ]);
+    expect(definitions.map(({ id }) => id).sort()).toEqual(
+      [...OPEN_STEP_IDS, ...MANAGED_WORKFLOW_STEP_IDS].sort()
+    );
   });
 
   it('marks the steps only managed workflows use as internal', async () => {
