@@ -16,9 +16,13 @@ import {
 import { ENTITY_METADATA, getEntitiesAlias } from '../../../common/domain/entity_index';
 import { runWithSpan } from '../../telemetry/traces';
 import { searchRelationshipMetadata } from '../../infra/elasticsearch/relationships';
+import { edgesIndex } from '../../infra/elasticsearch/edges';
+import { relationshipArraysIndex } from '../../infra/elasticsearch/relationship_arrays';
+import { openRelationshipsReader } from '../../infra/elasticsearch/relationships_reader';
 import { clearRelationshipIdsByEntitySource } from '../../infra/elasticsearch';
 import { resolveLatestEntitiesIndexName } from '../asset_manager/resolve_entity_store_indices';
 import { EntityStoreNotInstalledError } from '../errors';
+import type { RelationshipsReader, RelationshipsReaderOptions } from './types';
 
 // Poll cadence for the background update-by-query behind `clearRelationshipIds`,
 // matching the history-snapshot client's settings for the same helper.
@@ -218,6 +222,35 @@ export class RelationshipsClient {
     }
 
     return result;
+  }
+
+  /**
+   * Runs `run` with a reader over the space's relationships, holding one point in time until
+   * `run` settles, so every read sees the same relationships.
+   */
+  public async withReader<T>(
+    options: RelationshipsReaderOptions,
+    run: (reader: RelationshipsReader) => Promise<T>
+  ): Promise<T> {
+    const { format, kinds } = options;
+    const relationshipsIndex =
+      format === 'arrays'
+        ? await relationshipArraysIndex(
+            this.esClient,
+            await resolveLatestEntitiesIndexName(this.esClient, this.namespace),
+            kinds
+          )
+        : edgesIndex(this.namespace, kinds);
+    const { reader, close } = await openRelationshipsReader(
+      this.esClient,
+      relationshipsIndex,
+      options
+    );
+    try {
+      return await run(reader);
+    } finally {
+      await close();
+    }
   }
 
   /**

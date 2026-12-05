@@ -6,3 +6,10 @@
  */
 
 export { RelationshipsClient } from './relationships_client';
+export type {
+  Relationship,
+  RelationshipsFormat,
+  RelationshipsReader,
+  RelationshipsReaderOptions,
+  RelationshipsSearch,
+} from './types';

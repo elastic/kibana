@@ -15,7 +15,7 @@ export const ENTITY_BASE_PREFIX = 'entities';
 export const ENTITY_SCHEMA_VERSION_V2 = 'v2';
 
 // Bump this integer whenever entity index mappings change.
-export const MAPPING_VERSION = 1;
+export const MAPPING_VERSION = 2;
 
 // Bump this integer whenever the properties of the latest index mappings change (any definition field
 // with a mapping). Stored in the latest index `_meta`; existing indices are updated in place on startup.
