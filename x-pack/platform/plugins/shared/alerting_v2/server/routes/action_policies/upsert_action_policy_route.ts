@@ -22,6 +22,7 @@ import { ALERTING_V2_API_PRIVILEGES } from '../../lib/security/privileges';
 import { AlertingRouteContext } from '../alerting_route_context';
 import { ActionPolicyClient } from '../../lib/action_policy_client';
 import {
+  ACTION_POLICY_API_KEY_DESCRIPTION,
   ACTION_POLICY_LICENSE_FORBIDDEN_DESCRIPTION,
   ACTION_POLICY_UPSERT_CONFLICT_DESCRIPTION,
 } from './action_policy_route_descriptions';
@@ -45,7 +46,7 @@ export class UpsertActionPolicyRoute extends BaseAlertingRoute {
     availability: { stability: 'stable', since: '9.6.0' },
     summary: 'Create or replace an action policy',
     description:
-      'Creates an action policy with the given identifier, or replaces its definition if one already exists.',
+      `Creates an action policy with the given identifier, or replaces its definition if one already exists. ${ACTION_POLICY_API_KEY_DESCRIPTION}`,
     oasOperationObject: upsertActionPolicyOasExamples,
   } as const;
 
