@@ -21,6 +21,7 @@ dependsOn:
   - '@kbn/i18n-react'
   - '@kbn/shared-ux-utility'
   - '@kbn/chart-icons'
+  - '@kbn/search-errors'
 tags:
   - shared-browser
   - package
