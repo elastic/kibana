@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import type { JsonObject } from '@kbn/utility-types';
 import type { CoreWebVital } from './core_web_vitals';
 import type { FrustrationCounts } from './frustration';
 import { OTEL_LOGS_INDEX, OTEL_TRACES_INDEX } from './otel_data';
@@ -50,12 +51,17 @@ export const MOBILE_SESSIONS_TASK_ID = 'digital_experience:mobile-sessions-summa
 export const MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES = 60;
 /** Events that arrive later than this after their time are not summarized. */
 export const MOBILE_SESSIONS_RECONCILE_HOURS = 24;
+/** How late a crash may be sent after it happened, as the next launch sends it. */
+export const MOBILE_MAX_CRASH_DELAY_HOURS = 24;
 
 /** How often the summaries task runs by default. */
 export const SESSIONS_DEFAULT_FREQUENCY = '1m';
+/** The longest frequency, in seconds, and the longest time value it is written as. */
+export const SESSIONS_MAX_FREQUENCY_SECONDS = 3600;
+export const SESSIONS_FREQUENCY_MAX_LENGTH = 8;
 /**
- * Summary queries the task runs at once by default, and at most: each holds about 50 MB of Kibana
- * memory, and four is the most Task Manager's largest task cost budgets for.
+ * Summary queries the task runs at once by default, and at most: each holds up to about 20 MB of
+ * Kibana memory, so two keep the task an ordinary Task Manager task, and four a large one.
  */
 export const SESSIONS_DEFAULT_CONCURRENCY = 2;
 export const SESSIONS_MAX_CONCURRENCY = 4;
@@ -63,6 +69,18 @@ export const SESSIONS_MAX_CONCURRENCY = 4;
 export const SESSIONS_SYNC_DELAY_SECONDS = 60;
 /** Sessions are built from, and kept for, this many days of events. */
 export const SESSIONS_LOOKBACK_DAYS = 30;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+// A range as long as the retention, e.g. `now-30d`, is resolved a moment before `now` is read.
+const RETENTION_SLACK_MS = 60 * 1000;
+
+/** Whether a time range starting at `rangeStart` is within the sessions kept. */
+export const isWithinSessionsRetention = (
+  rangeStart: number,
+  retentionDays: number,
+  now: number = Date.now()
+): boolean => rangeStart >= now - retentionDays * DAY_MS - RETENTION_SLACK_MS;
+
 /**
  * Longest `session.id` that is summarized. The detail route takes ids up to this, so a longer one
  * would be listed and then fail to open; it also bounds what a summary query inlines.
@@ -73,6 +91,7 @@ export const SESSIONS_MAX_ID_LENGTH = 256;
  * changed session is rebuilt from this far back.
  */
 export const SESSIONS_MAX_SESSION_HOURS = 24;
+export const SESSIONS_MAX_SESSION_MS = SESSIONS_MAX_SESSION_HOURS * 60 * 60 * 1000;
 /** Max page views kept, in order, for the session journey. */
 export const SESSIONS_JOURNEY_SIZE = 10;
 /**
@@ -84,6 +103,19 @@ export const SESSIONS_JOURNEY_URL_CANDIDATES = 3 * SESSIONS_JOURNEY_SIZE;
 export const SESSIONS_FRUSTRATION_VALUES = 20;
 /** Frustrated URLs collected per session, as URLs that differ in their query or hash share a page. */
 export const SESSIONS_FRUSTRATION_URL_CANDIDATES = 3 * SESSIONS_FRUSTRATION_VALUES;
+/**
+ * Load times and web vital samples kept per session for its histograms, the latest ones. A session
+ * with more keeps its latest, scaled up to all its samples so it weighs as much as it should
+ * across sessions. ES|QL `TOP` reserves memory for this many values per session and metric: with 50 a
+ * summary query of 5,000 sessions peaks at about 55 MB instead of 28 MB, with 1,000 one of 2,500
+ * sessions at about 195 MB.
+ */
+export const SESSIONS_HISTOGRAM_MAX_SAMPLES = 50;
+/**
+ * The ratio between two buckets of a session's histograms: a sample is stored as the bucket it
+ * falls in, at most 1% off, so a long session stays a few dozen buckets.
+ */
+export const SESSIONS_HISTOGRAM_BUCKET_RATIO = 1.02;
 /** The longest value the summaries index as a keyword (`ignore_above`). */
 export const SESSIONS_MAX_KEYWORD_LENGTH = 1024;
 
@@ -120,9 +152,20 @@ export type SessionWebVitals = Record<CoreWebVital, number | null>;
 
 export type SessionsHealth = 'missing' | 'disabled' | 'healthy' | 'lagging' | 'degraded';
 
+/** The settings the summaries task runs with. */
 export interface SessionsSettings {
   /** How often the summaries task runs, as a time value such as `1m`. */
   frequency: string;
+  /** How many summary queries of up to 5,000 sessions a run sends at once. */
+  concurrency: number;
+}
+
+/** The summaries task's settings, as the settings routes answer them. */
+export interface SessionsSettingsResponse {
+  /** What the task runs with: the settings saved in the app, and kibana.yml's for the rest. */
+  settings: SessionsSettings;
+  /** The `xpack.digital_experience.sessions` settings of kibana.yml. */
+  defaults: SessionsSettings;
 }
 
 export interface SessionsRunError {
@@ -206,6 +249,21 @@ export const timeValueSeconds = (value: string | null | undefined): number | nul
   return match ? Number(match[1]) * SECONDS_PER_UNIT[match[2]] : null;
 };
 
+/** Why a summaries task frequency is invalid, or `undefined`: it runs every second to hour. */
+export const validateSessionsFrequency = (value: string): string | undefined => {
+  const seconds = timeValueSeconds(value);
+  if (seconds == null) {
+    return 'must be a time value such as 30s, 1m or 5m';
+  }
+  return seconds <= SESSIONS_MAX_FREQUENCY_SECONDS ? undefined : 'must be between 1s and 1h';
+};
+
+/** Why a summary query concurrency is invalid, or `undefined`: a whole number of queries. */
+export const validateSessionsConcurrency = (value: number): string | undefined =>
+  Number.isInteger(value) && value >= 1 && value <= SESSIONS_MAX_CONCURRENCY
+    ? undefined
+    : `must be a whole number between 1 and ${SESSIONS_MAX_CONCURRENCY}`;
+
 /**
  * Lag after which the summaries count as lagging: three missed runs plus the sync delay, and never
  * less than five minutes.
@@ -242,6 +300,8 @@ export interface SessionSummary {
   failedRequestCount: number;
   frustration: FrustrationCounts;
   bounced: boolean;
+  /** Whether the session has a recorded replay; null when the summary doesn't say i.e. not determined */
+  hasReplay: boolean | null;
   entryPage: string | null;
   exitPage: string | null;
   journey: string[];
@@ -272,6 +332,7 @@ export interface SessionListKpis {
   sessionsWithJsErrors: number;
   sessionsWithFailedRequests: number;
   sessionsWithFrustration: number;
+  sessionsWithReplay: number;
   webVitals: SessionWebVitals;
 }
 
@@ -286,19 +347,27 @@ export interface SessionListResponse {
   kpis: SessionListKpis;
 }
 
-/** The events the journey lists; the API leaves out all others, which Discover shows. */
+/** The kinds of events a mobile session's timeline lists. */
+export type MobileSessionEventKind = 'screen' | 'tap' | 'request' | 'error' | 'log';
+
+/**
+ * The events the journey lists; the API leaves out all others, which Discover shows. Mobile
+ * sessions list screens, taps, requests and logs too.
+ */
 export type SessionTimelineEventKind =
   | 'page_view'
   | 'click'
   | 'error'
   | 'web_vital'
-  | 'frustration';
+  | 'frustration'
+  | MobileSessionEventKind;
 
 export interface SessionTimelineEvent {
   kind: SessionTimelineEventKind;
   name: string;
   timestamp: string;
   offsetMs: number;
+  /** The page, or a mobile app's screen, the event happened on. */
   page: string | null;
   detail: string | null;
   /** The clicks a rage click summarizes; `null` for every other event. */
@@ -309,6 +378,10 @@ export interface SessionTimelineEvent {
   spanId: string | null;
   /** The uncaught exception behind an error click; unset for every other event. */
   exception?: SessionTimelineException;
+  /** A mobile request's response status; the browser's requests are listed apart. */
+  statusCode?: number | null;
+  /** A mobile request's duration. */
+  durationMs?: number | null;
 }
 
 /** The uncaught exception a frustration signal names, as an error click does. */
@@ -385,16 +458,75 @@ export interface SessionPageVisit {
   webVitals: SessionWebVitals;
   /** Set on a visit that loaded the page document, rather than an in-app navigation. */
   load: SessionPageLoad | null;
+  /**
+   * The requests, the failed ones and the bytes over the network the visit made, counted by when
+   * they were reported, so before its details load: those place a request by when it started.
+   */
+  requestCount: number;
+  failedRequestCount: number;
+  transferSize: number;
 }
 
+/** The kinds of activity the journey of a session lists and filters by. */
+export const SESSION_ACTIVITY_KINDS = [
+  'request',
+  'click',
+  'error',
+  'frustration',
+  'web_vital',
+] as const;
+export type SessionActivityKind = (typeof SESSION_ACTIVITY_KINDS)[number];
+
+/** How many of each kind of activity the whole session has. */
+export type SessionActivityCounts = Record<SessionActivityKind, number>;
+
+/**
+ * A session without the activity of its visits: every page visit with its counts, and the errors
+ * and frustration signals for the markers of the waterfall. What a visit did is loaded when it is
+ * opened (`SessionVisitsResponse`), so a long session is shown whole, however many events it has.
+ */
 export interface SessionDetailResponse {
   session: SessionSummary;
-  timeline: SessionTimelineEvent[];
-  timelineTruncated: boolean;
   pageVisits: SessionPageVisit[];
+  /** The page views are cut off at the size the page loads them to: the visits end early. */
+  pageVisitsTruncated: boolean;
+  /** The errors and frustration signals of the session, in time order. */
+  markers: SessionTimelineEvent[];
+  markersTruncated: boolean;
+  counts: SessionActivityCounts;
+}
+
+/** What happened in one page visit: its journey events and its requests. */
+export interface SessionVisitDetail {
+  /** The visit's `startTime`, which names it. */
+  startTime: string;
+  events: SessionTimelineEvent[];
+  eventsTruncated: boolean;
   requests: SessionRequest[];
   requestsTruncated: boolean;
 }
+
+/**
+ * One page of the recording of a session, as the rrweb events it is made of, in recording order.
+ * The events are the parsed JSON of what the browser recorded.
+ */
+export interface SessionReplayEventsResponse {
+  events: JsonObject[];
+  /** Passed back to read the page after this one; absent after the last page. */
+  nextCursor?: string;
+}
+
+export interface SessionVisitsResponse {
+  visits: SessionVisitDetail[];
+}
+
+/** The page visits of a session that hold activity matching a search, named by their `startTime`. */
+export interface SessionVisitMatchesResponse {
+  startTimes: string[];
+}
+
+/** The most page visits one request loads the details of. */
+export const SESSION_VISITS_MAX_PER_REQUEST = 25;
 
 export const emptyWebVitals = (): SessionWebVitals => ({
   lcp: null,

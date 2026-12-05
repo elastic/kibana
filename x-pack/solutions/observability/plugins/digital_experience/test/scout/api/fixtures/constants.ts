@@ -23,12 +23,15 @@ export const APPLICATIONS_PATH = 'internal/digital_experience/applications';
 export const applicationTabPath = (
   serviceName: string,
   tabPath: 'usage' | 'errors' | 'network',
-  environment?: string
+  environment?: string,
+  /** Params of the route besides the range and the environment, e.g. the usage's `withSegments`. */
+  extraQuery: Record<string, string> = {}
 ): string => {
   const query = new URLSearchParams({
     start: TIME_RANGE.rangeFrom,
     end: TIME_RANGE.rangeTo,
     ...(environment ? { environment } : {}),
+    ...extraQuery,
   });
   return `${APPLICATIONS_PATH}/${encodeURIComponent(serviceName)}/${tabPath}?${query}`;
 };
@@ -57,6 +60,41 @@ export const mobileReleasesPath = (
   serviceName: string,
   query: Record<string, string> = {}
 ): string => mobileRoutePath(serviceName, 'releases', query);
+
+/** The crash groups route of a mobile application in `TIME_RANGE`, or one group's with `fingerprint`. */
+export const mobileCrashGroupsPath = (
+  serviceName: string,
+  { fingerprint, ...query }: Record<string, string> = {}
+): string =>
+  mobileRoutePath(
+    serviceName,
+    fingerprint ? `crash_groups/${encodeURIComponent(fingerprint)}` : 'crash_groups',
+    query
+  );
+
+/** The crash rate over time route of a mobile application in `TIME_RANGE`. */
+export const mobileCrashRatePath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'crash_rate', query);
+
+/** The app starts route of a mobile application in `TIME_RANGE`. */
+export const mobileAppStartsPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'app_starts', query);
+
+/** The freezes route of a mobile application in `TIME_RANGE`. */
+export const mobileFreezesPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'freezes', query);
+
+/** The freeze rates route of a mobile application in `TIME_RANGE`. */
+export const mobileFreezeRatesPath = (
+  serviceName: string,
+  query: Record<string, string> = {}
+): string => mobileRoutePath(serviceName, 'freeze_rates', query);
 
 export const APPLICATIONS_IN_TIME_RANGE_PATH = `${APPLICATIONS_PATH}?start=${TIME_RANGE.rangeFrom}&end=${TIME_RANGE.rangeTo}`;
 
@@ -89,3 +127,5 @@ export const withQuery = (
 
 /** The Overview route of `OTEL_APPS.shop`. */
 export const OVERVIEW_PATH = `${APPLICATIONS_PATH}/otel-shop/overview`;
+
+export const SESSIONS_SETTINGS_PATH = 'internal/digital_experience/sessions/settings';

@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { EuiThemeProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
@@ -90,7 +90,7 @@ describe('FeatureSection — ignoreGlobalDefault per-child suppression', () => {
           features={[makeFeatureItem(regularFeature)]}
           onEndpointsChange={jest.fn()}
           onEffortsChange={jest.fn()}
-          invalidEndpointIds={new Set()}
+          invalidEndpointIdsByTaskType={new Map()}
           deprecatedEndpointsMap={new Map()}
           globalDefaultId="default-id"
         />
@@ -109,7 +109,7 @@ describe('FeatureSection — ignoreGlobalDefault per-child suppression', () => {
           features={[makeFeatureItem(optOutFeature)]}
           onEndpointsChange={jest.fn()}
           onEffortsChange={jest.fn()}
-          invalidEndpointIds={new Set()}
+          invalidEndpointIdsByTaskType={new Map()}
           deprecatedEndpointsMap={new Map()}
           globalDefaultId="default-id"
         />
@@ -128,7 +128,7 @@ describe('FeatureSection — ignoreGlobalDefault per-child suppression', () => {
           features={[makeFeatureItem(regularFeature), makeFeatureItem(optOutFeature)]}
           onEndpointsChange={jest.fn()}
           onEffortsChange={jest.fn()}
-          invalidEndpointIds={new Set()}
+          invalidEndpointIdsByTaskType={new Map()}
           deprecatedEndpointsMap={new Map()}
           globalDefaultId="default-id"
         />
@@ -137,5 +137,99 @@ describe('FeatureSection — ignoreGlobalDefault per-child suppression', () => {
 
     expect(screen.getByTestId('global-default-row-regular_feature')).toBeInTheDocument();
     expect(screen.queryByTestId('global-default-row-opt_out_feature')).not.toBeInTheDocument();
+  });
+});
+
+describe('FeatureSection — collapsible', () => {
+  const renderSection = (parentName: string) => (
+    <FeatureSection
+      parentName={parentName}
+      parentDescription={`${parentName} description`}
+      features={[makeFeatureItem(regularFeature)]}
+      onEndpointsChange={jest.fn()}
+      onEffortsChange={jest.fn()}
+      invalidEndpointIdsByTaskType={new Map()}
+      deprecatedEndpointsMap={new Map()}
+      globalDefaultId="default-id"
+    />
+  );
+
+  it('starts expanded and collapses when the toggle is clicked', () => {
+    render(<Wrapper>{renderSection('Parent')}</Wrapper>);
+
+    const toggle = screen.getByTestId('featureSectionToggle-Parent');
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('expands again when the toggle is clicked a second time', () => {
+    render(<Wrapper>{renderSection('Parent')}</Wrapper>);
+
+    const toggle = screen.getByTestId('featureSectionToggle-Parent');
+    fireEvent.click(toggle);
+    fireEvent.click(toggle);
+
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('collapses when the header area is clicked', () => {
+    render(<Wrapper>{renderSection('Parent')}</Wrapper>);
+
+    fireEvent.click(screen.getByTestId('featureSectionHeader-Parent'));
+
+    expect(screen.getByTestId('featureSectionToggle-Parent')).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
+  });
+
+  it('renders the feature name as a level-three heading', () => {
+    render(<Wrapper>{renderSection('Parent')}</Wrapper>);
+
+    expect(screen.getByTestId('featureSectionHeader-Parent').querySelector('h3')).toHaveTextContent(
+      'Parent'
+    );
+  });
+
+  it('shows only the title in the header and the description in the collapsible body', () => {
+    render(<Wrapper>{renderSection('Parent')}</Wrapper>);
+
+    const header = screen.getByTestId('featureSectionHeader-Parent');
+    expect(header).toHaveTextContent('Parent');
+    expect(header).not.toHaveTextContent('Parent description');
+    expect(screen.getByTestId('featureSectionDescription-Parent')).toHaveTextContent(
+      'Parent description'
+    );
+  });
+
+  it('keeps sub-feature cards in the DOM when collapsed', () => {
+    render(<Wrapper>{renderSection('Parent')}</Wrapper>);
+
+    fireEvent.click(screen.getByTestId('featureSectionToggle-Parent'));
+
+    expect(screen.getByTestId('subFeatureCard-regular_feature')).toBeInTheDocument();
+  });
+
+  it('collapses one section without changing the others', () => {
+    render(
+      <Wrapper>
+        {renderSection('First')}
+        {renderSection('Second')}
+      </Wrapper>
+    );
+
+    fireEvent.click(screen.getByTestId('featureSectionToggle-First'));
+
+    expect(screen.getByTestId('featureSectionToggle-First')).toHaveAttribute(
+      'aria-expanded',
+      'false'
+    );
+    expect(screen.getByTestId('featureSectionToggle-Second')).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
   });
 });

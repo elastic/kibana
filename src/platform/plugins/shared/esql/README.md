@@ -1,79 +1,60 @@
 # @kbn/esql
 
-## Component properties
-The editor accepts the following properties:
-- query: This is the **AggregateQuery** query. i.e. (`{esql: from index1 | limit 10}`)
-- onTextLangQueryChange: callback that is called every time the query is updated
-- errors: array of `Error`.
-- warning: A string for visualizing warnings
-- onTextLangQuerySubmit: callback that is called when the user submits the query
-- isLoading: As the editor is not responsible for the data fetching request, the consumer could update this property when the data are being fetched. If this property is defined, the query history component will be rendered
-```
+Plugin id `esql`. It wires the ES|QL editor into Kibana and serves the backend the editor needs.
 
-To use it on your application, you need to add the textBasedLanguages to your requiredBundles and the @kbn/esql to your tsconfig.json and use the component like that:
+- **Browser** (`public/`): the lazily loaded `ESQLLangEditor`, editor UI exports, the ES|QL controls and update-query triggers, and the enricher services.
+- **Server** (`server/`): internal routes for autocomplete, views, lookup indices and the AI features, plus the extensions registry. See [server/README.md](server/README.md).
+
+The editor itself lives in [`@kbn/esql-editor`](../../../packages/private/kbn-esql-editor/README.md). Parsing, validation and autocomplete live in [`@kbn/esql-language`](../../../packages/shared/esql/kbn-esql-language/README.md).
+
+## Using the editor
+
+Add `esql` to your plugin dependencies and `requiredBundles` in `kibana.jsonc`, and `@kbn/esql` to your `tsconfig.json`.
+
+```tsx
 import { ESQLLangEditor } from '@kbn/esql/public';
 
- <ESQLLangEditor
-  query={query}
-  onTextLangQueryChange={onTextLangQueryChange}
-  errors={props.textBasedLanguageModeErrors}
-  isDisabled={false}
-  onTextLangQuerySubmit={onTextLangQuerySubmit}
- />
+<ESQLLangEditor
+  query={query} // AggregateQuery, e.g. { esql: 'FROM logs-* | LIMIT 10' }
+  onTextLangQueryChange={setQuery}
+  onTextLangQuerySubmit={onSubmit}
+/>;
 ```
 
-## Usage so far
-The ESQLEditor is currently part of the unified search component. 
-If your application uses the dataview picker then it can be enabled by adding
+All props are documented on `ESQLEditorProps` in [`@kbn/esql-editor`](../../../packages/private/kbn-esql-editor/src/types.ts).
 
-```
-textBasedLanguages: ['ESQL'],
-```
+## Public exports
 
-om the dataViewPickerProps property.
+`public/index.ts` exports `ESQLLangEditor`, `QuickSearchVisor`, `ESQLMenu`, `EsqlEditorActionsProvider`, `EsqlEditorActionsRegister`, `useESQLQueryStats`, and the editor prop and API types. The editor components are lazy wrappers, so importing them does not load the editor bundle.
 
-It is also part of the:
-- Lens inline editing component
-- Maps new ES|QL layer
-- ML data visualizer
-- Alerts
+## Setup contract
 
-## Plugin setup contract
+`EsqlPluginSetup` lets plugins enrich autocomplete results. Enrichers from several plugins are chained in registration order.
 
-The `esql` plugin exposes a setup contract (`EsqlPluginSetup`) that other plugins can use during their own setup lifecycle.
+- `registerSourceEnricher(enricher)` enriches source suggestions (`ESQLSourceResult[]`).
+- `registerViewEnricher(enricher)` enriches view suggestions (`EsqlView[]`).
 
-### `registerSourceEnricher(enricher)`
+A source result can be augmented with:
 
-Register a function to enrich the list of ES|QL source autocomplete suggestions. Multiple plugins may register enrichers; they are chained in registration order.
-
-**Signature:**
-
-```ts
-registerSourceEnricher(
-  enricher: (sources: ESQLSourceResult[]) => Promise<ESQLSourceResult[]>
-): void;
-```
-
-The enricher receives the current list of `ESQLSourceResult` objects and must return a (potentially modified) list. Each result can be augmented with:
-- `title` – display label (overrides `name` in the suggestion list)
-- `description` – markdown text shown in the autocomplete detail popup
-- `links` – array of `{ label, url }` shown as links in the detail popup
-- `type` – one of `SOURCES_TYPES.*` (e.g. `WIRED_STREAM`, `CLASSIC_STREAM`) for visual differentiation
-
-**Example (plugin setup):**
+- `title`: display label, overrides `name` in the suggestion list.
+- `description`: markdown shown in the autocomplete detail popup.
+- `links`: array of `{ label, url }` shown in the detail popup.
+- `type`: one of `SOURCES_TYPES.*` (for example `WIRED_STREAM`, `CLASSIC_STREAM`).
 
 ```ts
 setup(core, { esql }) {
-  esql?.registerSourceEnricher(async (sources) => {
-    return sources.map((source) => ({
-      ...source,
-      description: 'Custom description for ' + source.name,
-    }));
-  });
+  esql?.registerSourceEnricher(async (sources) =>
+    sources.map((source) => ({ ...source, description: `Custom description for ${source.name}` }))
+  );
 }
 ```
 
-Add `esql` to your plugin's `optionalPlugins` list in `kibana.jsonc` and declare `esql?: EsqlPluginSetup` in your setup dependencies type.
+Add `esql` to `optionalPlugins` in your `kibana.jsonc` and declare `esql?: EsqlPluginSetup` in your setup dependencies.
 
-## Want to add support for a new command?
-Follow this [guide](ADD_COMMAND_GUIDE.md).
+## Start contract
+
+`EsqlPluginStart` exposes `variablesService`, `isServerless`, `isInferenceAvailable`, `enrichSources`, `enrichViews` and `getTelemetryService`.
+
+## Adding a new ES|QL command
+
+Follow the [guide](ADD_COMMAND_GUIDE.md).

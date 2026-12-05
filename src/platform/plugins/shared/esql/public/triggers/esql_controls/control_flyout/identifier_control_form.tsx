@@ -33,7 +33,6 @@ interface IdentifierControlFormProps {
   setControlState: (state: OptionsListESQLControlState) => void;
   cursorPosition?: monaco.Position;
   initialState?: OptionsListESQLControlState;
-  currentApp?: string;
 }
 
 export function IdentifierControlForm({
@@ -43,7 +42,6 @@ export function IdentifierControlForm({
   queryString,
   cursorPosition,
   esqlVariables,
-  currentApp,
   setControlState,
   search,
 }: IdentifierControlFormProps) {

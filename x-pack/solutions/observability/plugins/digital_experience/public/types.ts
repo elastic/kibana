@@ -5,8 +5,12 @@
  * 2.0.
  */
 
+import type { ActionsPublicPluginSetup } from '@kbn/actions-plugin/public';
 import type { CoreStart } from '@kbn/core/public';
+import type { DashboardStart } from '@kbn/dashboard-plugin/public';
 import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
+import type { LensPublicStart } from '@kbn/lens-plugin/public';
+import type { LicensingPluginStart } from '@kbn/licensing-plugin/public';
 import type {
   ObservabilitySharedPluginSetup,
   ObservabilitySharedPluginStart,
@@ -14,10 +18,16 @@ import type {
 import type { SharePluginSetup, SharePluginStart } from '@kbn/share-plugin/public';
 import type { UnifiedSearchPublicPluginStart } from '@kbn/unified-search-plugin/public';
 import type { UxPluginStart } from '@kbn/ux-plugin/public';
+import type { WorkflowsExtensionsPublicPluginSetup } from '@kbn/workflows-extensions/public';
+import type { WorkflowsPublicPluginStart } from '@kbn/workflows-management-plugin/public';
 
 export interface DigitalExperienceSetupDeps {
   observabilityShared: ObservabilitySharedPluginSetup;
   share: SharePluginSetup;
+  /** Optional: validates scheduled report recipients against the email domain allowlist. */
+  actions?: ActionsPublicPluginSetup;
+  /** Optional: the scorecard step is only registered where Workflows is. */
+  workflowsExtensions?: WorkflowsExtensionsPublicPluginSetup;
 }
 
 export interface DigitalExperienceStartDeps {
@@ -27,6 +37,19 @@ export interface DigitalExperienceStartDeps {
   unifiedSearch: UnifiedSearchPublicPluginStart;
   /** Undefined on serverless, which disables the ux plugin and so has no Classic RUM data. */
   ux?: UxPluginStart;
+  /**
+   * The frustration dashboard needs both of these, and the Overview's vitals trend needs Lens;
+   * without them the page shows a prompt and the Overview leaves the trend out.
+   */
+  dashboard?: DashboardStart;
+  lens?: LensPublicStart;
+  /** Optional: checks Workflows license availability without listing connectors on page load. */
+  licensing?: LicensingPluginStart;
+  /** Optional: present when Workflows is enabled in Kibana. */
+  workflowsManagement?: WorkflowsPublicPluginStart;
 }
 
-export type DigitalExperienceServices = CoreStart & DigitalExperienceStartDeps;
+export type DigitalExperienceServices = CoreStart &
+  DigitalExperienceStartDeps & {
+    validateEmailAddresses?: ActionsPublicPluginSetup['validateEmailAddresses'];
+  };

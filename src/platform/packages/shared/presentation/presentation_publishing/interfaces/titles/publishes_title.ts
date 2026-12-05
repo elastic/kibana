@@ -27,19 +27,7 @@ export type PublishesWritableTitle = PublishesTitle & {
 export const apiPublishesTitle = (unknownApi: null | unknown): unknownApi is PublishesTitle => {
   return Boolean(
     unknownApi &&
-      (unknownApi as PublishesTitle)?.title$ !== undefined &&
-      (unknownApi as PublishesTitle)?.hideTitle$ !== undefined
-  );
-};
-
-export const apiPublishesWritableTitle = (
-  unknownApi: null | unknown
-): unknownApi is PublishesWritableTitle => {
-  return (
-    apiPublishesTitle(unknownApi) &&
-    (unknownApi as PublishesWritableTitle).setTitle !== undefined &&
-    (typeof (unknownApi as PublishesWritableTitle).setTitle === 'function' &&
-      (unknownApi as PublishesWritableTitle).setHideTitle) !== undefined &&
-    typeof (unknownApi as PublishesWritableTitle).setHideTitle === 'function'
+    (unknownApi as PublishesTitle)?.title$ !== undefined &&
+    (unknownApi as PublishesTitle)?.hideTitle$ !== undefined
   );
 };
