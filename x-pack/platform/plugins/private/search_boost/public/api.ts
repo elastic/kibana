@@ -7,7 +7,7 @@
 
 import type { HttpStart, IHttpFetchError } from '@kbn/core/public';
 import { useQuery } from '@kbn/react-query';
-import { PROFILES_API_PATH, RULES_API_PATH } from '../common/constants';
+import { PROFILES_API_PATH, RULES_API_PATH, SIMULATE_API_PATH } from '../common/constants';
 import {
   getProfileApiPath,
   getProfileDeletedRulesApiPath,
@@ -22,6 +22,8 @@ import type {
   GetBoostRulesResponse,
   GetProfileDeletedRulesResponse,
   GetRuleFallbacksResponse,
+  SimulateBoostRequest,
+  SimulateBoostResponse,
 } from '../common/types';
 
 type BoostFetchError = IHttpFetchError<{ message: string }>;
@@ -31,10 +33,14 @@ export interface BoostLists {
   rules: BoostRuleListItem[];
 }
 
+const SIMULATIONS_KEY = ['searchBoost', 'simulation'] as const;
+
 export const BOOST_QUERY_KEYS = {
   lists: ['searchBoost', 'lists'],
   ruleFallbacks: (ruleName: string) => ['searchBoost', 'ruleFallbacks', ruleName],
   profileDeletedRules: (profileName: string) => ['searchBoost', 'profileDeletedRules', profileName],
+  simulations: SIMULATIONS_KEY,
+  simulation: (request?: SimulateBoostRequest) => [...SIMULATIONS_KEY, request],
 } as const;
 
 const fetchBoostLists = async (http: HttpStart, signal?: AbortSignal): Promise<BoostLists> => {
@@ -90,3 +96,16 @@ export const deleteProfile = async (
   const body: DeleteProfileRequestBody = { ruleNames };
   await http.delete(getProfileApiPath(name), { body: JSON.stringify(body) });
 };
+
+export const useBoostSimulation = (http: HttpStart, request: SimulateBoostRequest | undefined) =>
+  useQuery<SimulateBoostResponse, BoostFetchError>({
+    queryKey: BOOST_QUERY_KEYS.simulation(request),
+    queryFn: ({ signal }) =>
+      http.post<SimulateBoostResponse>(SIMULATE_API_PATH, {
+        body: JSON.stringify(request),
+        signal,
+      }),
+    enabled: request !== undefined,
+    retry: false,
+    refetchOnWindowFocus: false,
+  });

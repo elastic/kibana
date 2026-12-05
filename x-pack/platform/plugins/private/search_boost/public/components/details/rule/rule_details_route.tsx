@@ -12,6 +12,9 @@ import { reactRouterNavigate } from '@kbn/kibana-react-plugin/public';
 import { getRouterLinkProps } from '@kbn/router-utils';
 import { isDefaultRule } from '../../../../common/rules';
 import type { BoostLists } from '../../../api';
+import { useBoostSimulation } from '../../../api';
+import { useSearchBoostServices } from '../../../services_context';
+import { withStorageSizes } from '../../usage';
 import { RULES_PATH, getProfilePath, getRulePath } from '../../../links';
 import type { IndexManagementServices, LinkProps } from '../../../types';
 import { DEFAULT_RULE_BADGE, RULES_TAB_LABEL } from '../../../translations';
@@ -50,7 +53,27 @@ export const RuleDetailsRoute = ({
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>();
   const goToRules = useLeaveAfterAction(RULES_PATH);
 
-  const rule = lists?.rules.find(({ name }) => name === ruleName);
+  const { http } = useSearchBoostServices();
+  const listedRule = lists?.rules.find(({ name }) => name === ruleName);
+  const { data: simulation, refetch: refetchSimulation } = useBoostSimulation(
+    http,
+    listedRule && {
+      rule: {
+        name: listedRule.name,
+        index_pattern: listedRule.index_pattern,
+        boost_profile: listedRule.boost_profile,
+        priority: listedRule.priority,
+      },
+    }
+  );
+  const rule = useMemo(
+    () =>
+      listedRule && {
+        ...listedRule,
+        matches: withStorageSizes(listedRule.matches, simulation?.storageSizes),
+      },
+    [listedRule, simulation]
+  );
   const headerActions = useMemo(
     () =>
       canEdit && rule && !isDefaultRule(rule)
@@ -94,6 +117,7 @@ export const RuleDetailsRoute = ({
         <RuleDetailsPage
           rule={rule}
           profile={profile}
+          periodSizes={simulation?.periodSizes}
           isLoading={!lists}
           backLinkProps={reactRouterNavigate(history, RULES_PATH)}
           getProfileLinkProps={(name) => reactRouterNavigate(history, getProfilePath(name))}
@@ -109,6 +133,7 @@ export const RuleDetailsRoute = ({
             setFlyoutDataStreamName(undefined);
             if (shouldReload) {
               onReload();
+              refetchSimulation();
             }
           }}
         />

@@ -12,6 +12,7 @@ import {
   EuiIconTip,
   EuiLink,
   EuiProgress,
+  EuiTextColor,
   useEuiTheme,
 } from '@elastic/eui';
 import type { DataRetention } from '../../../common/types';
@@ -92,6 +93,8 @@ export const StorageSize = ({ bytes, largestBytes, showsBar, isOutranked }: Stor
         />
       </EuiFlexItem>
     </EuiFlexGroup>
+  ) : bytes === undefined && isOutranked ? (
+    <EuiTextColor color={euiTheme.colors.textDisabled}>{formatStorageSize(bytes)}</EuiTextColor>
   ) : (
     <>{formatStorageSize(bytes)}</>
   );

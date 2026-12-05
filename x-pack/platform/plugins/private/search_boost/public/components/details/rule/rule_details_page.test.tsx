@@ -167,4 +167,50 @@ describe('RuleDetailsPage', () => {
       expect(backLinkProps.onClick).toHaveBeenCalled();
     });
   });
+
+  describe('data volume per period', () => {
+    const SIZES = { recent: 2_147_483_648, standard: 524_288_000, background: 0 };
+
+    it('shows the data in each period of the timeline', () => {
+      renderPage({
+        rule: getMockRule('web-logs'),
+        profile: getMockProfile('logs-recent-week'),
+        periodSizes: SIZES,
+      });
+
+      expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent(
+        '2 GB'
+      );
+      expect(screen.getByTestId('searchBoostTimeline-period-standard-size')).toHaveTextContent(
+        '500 MB'
+      );
+      expect(screen.getByTestId('searchBoostTimeline-period-background-size')).toHaveTextContent(
+        '0 B'
+      );
+      expect(screen.queryByTestId('searchBoostPeriodSizesCaption')).not.toBeInTheDocument();
+    });
+
+    it('shows dashes while the sizes load or when they are unavailable', () => {
+      renderPage({ rule: getMockRule('web-logs'), profile: getMockProfile('logs-recent-week') });
+
+      expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent('—');
+      expect(screen.queryByTestId('searchBoostPeriodSizesCaption')).not.toBeInTheDocument();
+    });
+
+    it('shows dashes and a caption before the rule applies to any data stream', () => {
+      renderPage({
+        rule: { ...getMockRule('web-logs'), matches: [] },
+        profile: getMockProfile('logs-recent-week'),
+        periodSizes: SIZES,
+      });
+
+      expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).toHaveTextContent('—');
+      expect(screen.getByTestId('searchBoostTimeline-period-recent-size')).not.toHaveTextContent(
+        'GB'
+      );
+      expect(screen.getByTestId('searchBoostPeriodSizesCaption')).toHaveTextContent(
+        'How much data is in each phase appears once this rule applies to a data stream.'
+      );
+    });
+  });
 });

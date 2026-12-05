@@ -135,6 +135,21 @@ test.describe('Search boost details pages', { tag: ['@local-serverless-vectordb'
     await expect(searchBoost.matchLink(testData.dataStream)).toBeVisible();
   });
 
+  test('shows the data in each period of a data streams rule', async ({ page, pageObjects }) => {
+    const { searchBoost } = pageObjects;
+    await searchBoost.gotoDetails('rules', testData.dataStreamsRule);
+
+    await expect(page.testSubj.locator('searchBoostTimeline-period-recent-size')).toHaveText(
+      /^\d+(\.\d)? (B|KB)$/
+    );
+    await expect(page.testSubj.locator('searchBoostTimeline-period-standard-size')).toHaveText(
+      '0 B'
+    );
+    await expect(page.testSubj.locator('searchBoostTimeline-period-background-size')).toHaveText(
+      '0 B'
+    );
+  });
+
   test("opens a rule's profile and lists the rules using it", async ({ page, pageObjects }) => {
     const { searchBoost } = pageObjects;
     await searchBoost.gotoDetails('rules', testData.patternRule);
