@@ -69,6 +69,7 @@ import { InFlightProposalBadge } from './in_flight_proposal_badge';
 import { useQueueSections } from './queue/use_queue_sections';
 import { useDropDecidedProposal } from './queue/use_drop_decided_proposal';
 import { QueueSection } from './queue/queue_section';
+import { TrailFlyout } from '../trails/trail_flyout';
 import { AgentBuilderPrivilegeCallout } from '../../components/agent_builder_privilege_callout/agent_builder_privilege_callout';
 import { ScanFailureCallout } from '../../components/scan_failure_callout/scan_failure_callout';
 import {
@@ -182,6 +183,17 @@ const ConversationsPageContent: React.FC = () => {
     selectedProposalId,
     selectConversation,
     clearSelectedConversation,
+    trailAlertId,
+    trailBatchId,
+    trailProposalId,
+    trailView,
+    trailPinnedAlertId,
+    trailOnlyPath,
+    openTrail,
+    pinTrailAlert,
+    setTrailOnlyPath,
+    setTrailView,
+    closeTrail,
   } = useConversationsUrlParams();
   const currentProposalId =
     selectedProposalId &&
@@ -409,6 +421,21 @@ const ConversationsPageContent: React.FC = () => {
         `,
       }}
     >
+      {trailAlertId || trailBatchId ? (
+        <TrailFlyout
+          batchExecutionId={trailBatchId}
+          alertId={trailAlertId}
+          openedFromProposalId={trailProposalId}
+          view={trailView}
+          onViewChange={setTrailView}
+          pinnedAlertId={trailPinnedAlertId}
+          onPinChange={pinTrailAlert}
+          onlyPath={trailOnlyPath}
+          onOnlyPathChange={setTrailOnlyPath}
+          onClose={closeTrail}
+        />
+      ) : null}
+
       <InvestigationActionModals
         action={modalState.type}
         investigation={actionInvestigation}
@@ -493,6 +520,7 @@ const ConversationsPageContent: React.FC = () => {
                 selectedProposalId={currentProposalId}
                 onClickAction={onClickAction}
                 onClickCard={onClickCard}
+                onViewTrail={openTrail}
                 onOpenChat={openChatForProposal}
                 canOpenInvestigationDetails={canAccessAgentBuilder}
                 getChatHref={getChatHrefForProposal}

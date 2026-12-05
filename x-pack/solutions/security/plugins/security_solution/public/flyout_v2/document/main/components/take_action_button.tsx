@@ -21,6 +21,7 @@ import { useAlertsActions } from '../../../../detections/components/alerts_table
 import { useAlertAssigneesActions } from '../../../../detections/components/alerts_table/timeline_actions/use_alert_assignees_actions';
 import { useAlertTagsActions } from '../../../../detections/components/alerts_table/timeline_actions/use_alert_tags_actions';
 import { useAlertExceptionActions } from '../../../../detections/components/alerts_table/timeline_actions/use_add_exception_actions';
+import { useViewTrailAction } from '../../../../detections/components/alerts_table/timeline_actions/use_view_trail_action';
 import { useInvestigateInTimeline } from '../../../../detections/components/alerts_table/timeline_actions/use_investigate_in_timeline';
 import { useIsInSecurityApp } from '../../../../common/hooks/is_in_security_app';
 import { useRunAlertWorkflowPanel } from '../../../../detections/components/alerts_table/timeline_actions/use_run_alert_workflow_panel';
@@ -273,6 +274,12 @@ export const TakeActionButton = memo(
       onAddExceptionTypeClick: handleOpenAddRuleException,
     });
 
+    const { viewTrailActionItems } = useViewTrailAction({
+      alertId: documentId,
+      tags: ecsData.kibana?.alert?.workflow_tags,
+      onMenuItemClick: closePopoverHandler,
+    });
+
     const osqueryAvailableFlag = Boolean(osqueryAvailable);
     const hasItems = useMemo(
       () =>
@@ -294,6 +301,7 @@ export const TakeActionButton = memo(
           osqueryItems: osqueryItemsArray,
           runAlertWorkflowItems: runWorkflowMenuItem,
           statusItems: statusActionItems,
+          viewTrailItems: viewTrailActionItems,
         }).some((group) => group.length > 0),
       [
         addToCaseActionItems,
@@ -313,6 +321,7 @@ export const TakeActionButton = memo(
         osqueryItemsArray,
         runWorkflowMenuItem,
         statusActionItems,
+        viewTrailActionItems,
       ]
     );
 
@@ -381,6 +390,7 @@ export const TakeActionButton = memo(
             runDocumentWorkflowPanels={runDocumentWorkflowPanel}
             statusItems={statusActionItems}
             statusPanels={statusActionPanels}
+            viewTrailItems={viewTrailActionItems}
           />
         </EuiPopover>
         {isExceptionFlyoutOpen && (

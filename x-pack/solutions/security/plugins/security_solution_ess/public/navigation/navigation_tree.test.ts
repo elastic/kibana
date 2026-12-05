@@ -44,6 +44,34 @@ describe('createNavigationTree', () => {
     expect(watchesIndex).toBeGreaterThan(escalationsIndex);
   });
 
+  it('places Trails right after Watches without gating it like Escalations', () => {
+    const { body } = createNavigationTree(
+      createServices(),
+      AIChatExperience.Agent,
+      true
+    ) as NavigationTreeDefinition;
+
+    const links = body.map((item) => item.link);
+    const watchesIndex = links.indexOf(alertZeroLink(SecurityPageName.alertZeroWatches));
+    const trailsNode = body[watchesIndex + 1];
+
+    expect(trailsNode.link).toBe(alertZeroLink(SecurityPageName.alertZeroTrails));
+    expect(trailsNode.icon).toBe('timeline');
+    expect(trailsNode.children).toBeUndefined();
+  });
+
+  it('omits Trails when AlertZero is disabled', () => {
+    const { body } = createNavigationTree(
+      createServices(),
+      AIChatExperience.Agent,
+      false
+    ) as NavigationTreeDefinition;
+
+    expect(body.map((item) => item.link)).not.toContain(
+      alertZeroLink(SecurityPageName.alertZeroTrails)
+    );
+  });
+
   it('keeps context engine after Workflows when AlertZero is on in classic chat experience, with no agent builder link', () => {
     const { body } = createNavigationTree(
       createServices(),

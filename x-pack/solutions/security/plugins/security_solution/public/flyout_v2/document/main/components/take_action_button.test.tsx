@@ -6,9 +6,11 @@
  */
 
 import React from 'react';
+import { of } from 'rxjs';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import type { EcsSecurityExtension as Ecs } from '@kbn/securitysolution-ecs';
+import type { AlertZeroPublicStart } from '@kbn/alertzero-plugin/public';
 import { useAddToCaseActions } from '../../../../detections/components/alerts_table/timeline_actions/use_add_to_case_actions';
 import { useAlertsActions } from '../../../../detections/components/alerts_table/timeline_actions/use_alerts_actions';
 import { useAlertAssigneesActions } from '../../../../detections/components/alerts_table/timeline_actions/use_alert_assignees_actions';
@@ -16,7 +18,10 @@ import { useAlertTagsActions } from '../../../../detections/components/alerts_ta
 import { useAlertExceptionActions } from '../../../../detections/components/alerts_table/timeline_actions/use_add_exception_actions';
 import { useInvestigateInTimeline } from '../../../../detections/components/alerts_table/timeline_actions/use_investigate_in_timeline';
 import { useIsInSecurityApp } from '../../../../common/hooks/is_in_security_app';
-import { ALERT_ASSIGNEE_ACTION_IDS } from '../../../../common/constants/action_ids';
+import {
+  ALERT_ASSIGNEE_ACTION_IDS,
+  VIEW_TRAIL_ACTION_ID,
+} from '../../../../common/constants/action_ids';
 import { useHostIsolationAction } from '../../../../common/components/endpoint/host_isolation/from_alerts/use_host_isolation_action';
 import { useFlyoutTelemetry } from '../../../shared/hooks/use_flyout_telemetry';
 import { FLYOUT_ACTION, FLYOUT_TYPE } from '../../../../common/lib/telemetry';
@@ -122,9 +127,11 @@ jest.mock(
 );
 
 const mockIsOsqueryAvailable = jest.fn().mockReturnValue(false);
+let mockAlertZero: Partial<AlertZeroPublicStart> | undefined;
 jest.mock('../../../../common/lib/kibana', () => ({
   useKibana: () => ({
     services: {
+      alertzero: mockAlertZero,
       osquery: {
         isOsqueryAvailable: mockIsOsqueryAvailable,
       },
@@ -1018,6 +1025,121 @@ describe('<TakeActionButton />', () => {
       fireEvent.click(screen.getByTestId('hostIsolationMock-isolateHost'));
 
       expect(screen.queryByTestId('hostIsolationMock-isolateHost')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('View trail action', () => {
+    const mockOpenTrailFlyout = jest.fn();
+    const triagedEcsData: Ecs = {
+      _id: 'test-id',
+      _index: 'test-index',
+      kibana: { alert: { workflow_tags: ['az:false_positive'] } },
+    };
+    const alertHit = createMockHit({ 'event.kind': 'signal' });
+
+    beforeEach(() => {
+      mockOpenTrailFlyout.mockClear();
+      mockAlertZero = { trailAvailable$: of(true), openTrailFlyout: mockOpenTrailFlyout };
+    });
+
+    afterEach(() => {
+      mockAlertZero = undefined;
+    });
+
+    const openMenu = (props: Partial<typeof defaultProps> = {}) => {
+      const result = renderTakeActionButton({
+        ...defaultProps,
+        hit: alertHit,
+        ecsData: triagedEcsData,
+        ...props,
+      });
+      fireEvent.click(result.getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID));
+      return result;
+    };
+
+    it('shows "View trail" for an alert triaged by AlertZero', () => {
+      const { getByTestId } = openMenu();
+
+      expect(getByTestId(VIEW_TRAIL_ACTION_ID)).toHaveTextContent('View trail');
+    });
+
+    it('keeps the Take action button enabled when "View trail" is the only item', () => {
+      const { getByTestId } = renderTakeActionButton({
+        ...defaultProps,
+        hit: alertHit,
+        ecsData: triagedEcsData,
+      });
+
+      expect(getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID)).toBeEnabled();
+    });
+
+    it('opens the trail of the document and closes the menu when clicked', async () => {
+      const { getByTestId, queryByTestId } = openMenu();
+
+      fireEvent.click(getByTestId(VIEW_TRAIL_ACTION_ID));
+
+      expect(mockOpenTrailFlyout).toHaveBeenCalledTimes(1);
+      expect(mockOpenTrailFlyout).toHaveBeenCalledWith({ alertId: 'test-id' });
+      await waitFor(() => expect(queryByTestId('takeActionPanelMenu')).not.toBeInTheDocument());
+    });
+
+    it('is shown before "Investigate in timeline" in the same group', () => {
+      mockUseInvestigateInTimeline.mockReturnValue({
+        investigateInTimelineActionItems: [
+          { key: 'investigate-in-timeline-action', name: 'Investigate in timeline' },
+        ],
+      });
+      openMenu();
+
+      const names = screen.getAllByRole('menuitem').map(({ textContent }) => textContent);
+
+      expect(names).toEqual(['View trail', 'Investigate in timeline']);
+      expect(screen.queryAllByTestId('securityActionMenuGroupSeparator')).toHaveLength(0);
+    });
+
+    it('does not show "View trail" for an alert without an az: tag', () => {
+      const { queryByTestId } = openMenu({
+        ecsData: { ...triagedEcsData, kibana: { alert: { workflow_tags: ['triaged'] } } },
+      });
+
+      expect(queryByTestId(VIEW_TRAIL_ACTION_ID)).not.toBeInTheDocument();
+    });
+
+    it('does not show "View trail" for an alert without tags', () => {
+      const { queryByTestId } = openMenu({ ecsData: mockEcsData });
+
+      expect(queryByTestId(VIEW_TRAIL_ACTION_ID)).not.toBeInTheDocument();
+    });
+
+    it('does not show "View trail" while the trail is not available', () => {
+      mockAlertZero = { trailAvailable$: of(false), openTrailFlyout: mockOpenTrailFlyout };
+      const { queryByTestId } = openMenu();
+
+      expect(queryByTestId(VIEW_TRAIL_ACTION_ID)).not.toBeInTheDocument();
+    });
+
+    it('does not show "View trail" when AlertZero is not installed', () => {
+      mockAlertZero = undefined;
+      const { queryByTestId } = openMenu();
+
+      expect(queryByTestId(VIEW_TRAIL_ACTION_ID)).not.toBeInTheDocument();
+    });
+
+    it('does not show "View trail" for a raw event, even with an az: tag', () => {
+      const { queryByTestId } = openMenu({ hit: createMockHit({ 'event.kind': 'event' }) });
+
+      expect(queryByTestId(VIEW_TRAIL_ACTION_ID)).not.toBeInTheDocument();
+    });
+
+    it('does not show "View trail" for a remote alert', () => {
+      const { getByTestId } = renderTakeActionButton({
+        ...defaultProps,
+        hit: remoteAlertHit,
+        ecsData: triagedEcsData,
+      });
+
+      expect(getByTestId(FLYOUT_FOOTER_DROPDOWN_BUTTON_TEST_ID)).toBeDisabled();
+      expect(screen.queryByTestId(VIEW_TRAIL_ACTION_ID)).not.toBeInTheDocument();
     });
   });
 

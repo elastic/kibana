@@ -54,6 +54,7 @@ import { REMOVE_FROM_CASE_ACTION_ID } from '../../../../common/constants/action_
 import { useAlertTagsActions } from './use_alert_tags_actions';
 import { useAlertAssigneesActions } from './use_alert_assignees_actions';
 import { useAddToChatAction } from './use_add_to_chat_action';
+import { useViewTrailAction } from './use_view_trail_action';
 import { timelineDefaults } from '../../../../timelines/store/defaults';
 import { AlertRowActionMenu, getAlertRowActionGroups } from './action_menu/alert_row_action_menu';
 
@@ -259,6 +260,12 @@ const AlertContextMenuComponent: React.FC<AlertContextMenuProps> = ({
     alertId: ecsRowData._id,
   });
 
+  const { viewTrailActionItems } = useViewTrailAction({
+    alertId: ecsRowData._id,
+    tags: ecsRowData.kibana?.alert?.workflow_tags,
+    onMenuItemClick,
+  });
+
   const removeFromCaseItems = useMemo(
     () =>
       onRemoveFromCase
@@ -296,6 +303,7 @@ const AlertContextMenuComponent: React.FC<AlertContextMenuProps> = ({
         runAlertWorkflowItems: runWorkflowMenuItem,
         runDocumentWorkflowItems: runDocumentWorkflowMenuItem,
         statusItems: statusActionItems,
+        viewTrailItems: viewTrailActionItems,
       }).some((group) => group.length > 0),
     [
       addToCaseActionItems,
@@ -312,6 +320,7 @@ const AlertContextMenuComponent: React.FC<AlertContextMenuProps> = ({
       runWorkflowMenuItem,
       runDocumentWorkflowMenuItem,
       statusActionItems,
+      viewTrailActionItems,
     ]
   );
 
@@ -396,6 +405,7 @@ const AlertContextMenuComponent: React.FC<AlertContextMenuProps> = ({
               runAlertWorkflowItems={runWorkflowMenuItem}
               runDocumentWorkflowItems={runDocumentWorkflowMenuItem}
               statusItems={statusActionItems}
+              viewTrailItems={viewTrailActionItems}
             />
           </EuiPopover>
         </EventsTdContent>

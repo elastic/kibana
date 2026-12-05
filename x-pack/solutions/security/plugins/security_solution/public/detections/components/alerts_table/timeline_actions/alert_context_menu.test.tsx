@@ -9,16 +9,19 @@ import { fireEvent, render, waitFor } from '@testing-library/react';
 import { AddExceptionFlyoutWrapper, AlertContextMenu } from './alert_context_menu';
 import { TestProviders } from '../../../../common/mock';
 import React from 'react';
+import { of } from 'rxjs';
 import type { EcsSecurityExtension as Ecs } from '@kbn/securitysolution-ecs';
 import type { DataTableRecord } from '@kbn/discover-utils';
 import { mockTimelines } from '../../../../common/mock/mock_timelines_plugin';
 import { mockCasesContract } from '@kbn/cases-plugin/public/mocks';
 import { initialUserPrivilegesState as mockInitialUserPrivilegesState } from '../../../../common/components/user_privileges/user_privileges_context';
 import { useUserPrivileges } from '../../../../common/components/user_privileges';
+import { useAlertsPrivileges } from '../../../containers/detection_engine/alerts/use_alerts_privileges';
 import { TableId } from '@kbn/securitysolution-data-table';
 import { TimelineId } from '../../../../../common/types/timeline';
 import { ALERTS_FEATURE_ID, SECURITY_FEATURE_ID } from '../../../../../common/constants';
 import type { ExceptionListTypeEnum } from '@kbn/securitysolution-io-ts-list-types';
+import type { AlertZeroPublicStart } from '@kbn/alertzero-plugin/public';
 
 jest.mock('../../../../common/components/user_privileges');
 
@@ -63,6 +66,7 @@ const props = {
 
 const mockUseKibanaReturnValue = {
   services: {
+    alertzero: undefined as Partial<AlertZeroPublicStart> | undefined,
     timelines: { ...mockTimelines },
     application: {
       capabilities: { [ALERTS_FEATURE_ID]: { edit: true, read: true }, [SECURITY_FEATURE_ID]: {} },
@@ -630,6 +634,144 @@ describe('Alert table context menu', () => {
 
     afterEach(() => {
       mockUseAddToChatAction.mockReturnValue({ addToChatActionItems: [] });
+    });
+  });
+
+  describe('View trail action', () => {
+    const viewTrailButton = 'view-trail-action';
+    const mockOpenTrailFlyout = jest.fn();
+    const triagedEcsRowData: Ecs = {
+      ...ecsRowData,
+      kibana: {
+        alert: {
+          ...ecsRowData.kibana?.alert,
+          workflow_tags: ['az:false_positive'],
+        },
+      },
+    };
+
+    const openMenu = (ecsData: Ecs) => {
+      const wrapper = render(
+        <TestProviders>
+          <AlertContextMenu {...props} ecsRowData={ecsData} scopeId={TimelineId.active} />
+        </TestProviders>
+      );
+      fireEvent.click(wrapper.getByTestId(actionMenuButton));
+      return wrapper;
+    };
+
+    beforeEach(() => {
+      mockOpenTrailFlyout.mockClear();
+      mockUseKibanaReturnValue.services.alertzero = {
+        trailAvailable$: of(true),
+        openTrailFlyout: mockOpenTrailFlyout,
+      };
+    });
+
+    const originalCanUseCases = mockUseKibanaReturnValue.services.cases.helpers.canUseCases;
+
+    afterEach(() => {
+      mockUseKibanaReturnValue.services.alertzero = undefined;
+      mockUseKibanaReturnValue.services.cases.helpers.canUseCases = originalCanUseCases;
+      (useAlertsPrivileges as jest.Mock).mockReturnValue({ hasAlertsUpdate: true });
+    });
+
+    test('it renders the action for an alert triaged by AlertZero', async () => {
+      const wrapper = openMenu(triagedEcsRowData);
+
+      await waitFor(() => {
+        expect(wrapper.getByTestId(viewTrailButton)).toHaveTextContent('View trail');
+      });
+    });
+
+    test('it opens the trail of the alert and closes the menu when clicked', async () => {
+      const wrapper = openMenu(triagedEcsRowData);
+
+      fireEvent.click(await wrapper.findByTestId(viewTrailButton));
+
+      expect(mockOpenTrailFlyout).toHaveBeenCalledTimes(1);
+      expect(mockOpenTrailFlyout).toHaveBeenCalledWith({ alertId: '1' });
+      await waitFor(() => {
+        expect(wrapper.queryByTestId(viewTrailButton)).not.toBeInTheDocument();
+      });
+    });
+
+    test('it keeps the more actions button enabled when the action is the only one left', async () => {
+      mockUseKibanaReturnValue.services.cases.helpers.canUseCases = jest.fn().mockReturnValue({
+        all: false,
+        create: false,
+        read: false,
+        update: false,
+        delete: false,
+        push: false,
+        createComment: false,
+      });
+      (useAlertsPrivileges as jest.Mock).mockReturnValue({ hasAlertsUpdate: false });
+      mockUseRuleWithFallback.mockReturnValue({});
+      const wrapper = render(
+        <TestProviders>
+          <AlertContextMenu {...props} ecsRowData={triagedEcsRowData} scopeId={TimelineId.active} />
+        </TestProviders>
+      );
+
+      expect(wrapper.getByTestId(actionMenuButton)).toBeEnabled();
+    });
+
+    test('it does not render the action for an alert without an az: tag', async () => {
+      const wrapper = openMenu({
+        ...ecsRowData,
+        kibana: { alert: { ...ecsRowData.kibana?.alert, workflow_tags: ['triaged'] } },
+      });
+
+      await waitFor(() => {
+        expect(wrapper.getByTestId(markAsAcknowledgedButton)).toBeInTheDocument();
+      });
+      expect(wrapper.queryByTestId(viewTrailButton)).not.toBeInTheDocument();
+    });
+
+    test('it does not render the action for an alert without tags', async () => {
+      const wrapper = openMenu(ecsRowData);
+
+      await waitFor(() => {
+        expect(wrapper.getByTestId(markAsAcknowledgedButton)).toBeInTheDocument();
+      });
+      expect(wrapper.queryByTestId(viewTrailButton)).not.toBeInTheDocument();
+    });
+
+    test('it does not render the action while the trail is not available', async () => {
+      mockUseKibanaReturnValue.services.alertzero = {
+        trailAvailable$: of(false),
+        openTrailFlyout: mockOpenTrailFlyout,
+      };
+      const wrapper = openMenu(triagedEcsRowData);
+
+      await waitFor(() => {
+        expect(wrapper.getByTestId(markAsAcknowledgedButton)).toBeInTheDocument();
+      });
+      expect(wrapper.queryByTestId(viewTrailButton)).not.toBeInTheDocument();
+    });
+
+    test('it does not render the action when AlertZero is not installed', async () => {
+      mockUseKibanaReturnValue.services.alertzero = undefined;
+      const wrapper = openMenu(triagedEcsRowData);
+
+      await waitFor(() => {
+        expect(wrapper.getByTestId(markAsAcknowledgedButton)).toBeInTheDocument();
+      });
+      expect(wrapper.queryByTestId(viewTrailButton)).not.toBeInTheDocument();
+    });
+
+    test('it does not render the action for an event, even with an az: tag', async () => {
+      const wrapper = openMenu({
+        _id: '1',
+        event: { kind: ['event'] },
+        kibana: { alert: { workflow_tags: ['az:false_positive'] } },
+      });
+
+      await waitFor(() => {
+        expect(wrapper.getByTestId(addToCaseButton)).toBeInTheDocument();
+      });
+      expect(wrapper.queryByTestId(viewTrailButton)).not.toBeInTheDocument();
     });
   });
 
