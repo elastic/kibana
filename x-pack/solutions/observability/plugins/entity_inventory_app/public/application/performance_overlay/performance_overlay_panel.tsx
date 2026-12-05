@@ -26,7 +26,7 @@ export const PerformanceOverlayPanel = ({ recorder }: PerformanceOverlayPanelPro
   const calls = useObservable(recorder.calls$, recorder.getCalls());
   const [isFlyoutOpen, setIsFlyoutOpen] = useState(false);
   // The recorder keeps the newest call first.
-  const [latest] = calls;
+  const latest = calls.find(({ list }) => list !== null) ?? calls[0];
 
   const badgeCss = css`
     position: fixed;

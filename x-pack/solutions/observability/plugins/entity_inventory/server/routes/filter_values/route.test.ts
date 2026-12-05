@@ -99,6 +99,32 @@ describe(ENDPOINT, () => {
     });
   });
 
+  describe('search', () => {
+    it('accepts a search text', () => {
+      expect(parseRequest({ ...VALID, search: 'prod-eu' })).toMatchObject({
+        success: true,
+        data: { body: { search: 'prod-eu' } },
+      });
+    });
+
+    it('accepts the longest value and rejects one more', () => {
+      expect(parseRequest({ ...VALID, search: 'a'.repeat(256) })?.success).toBe(true);
+      expect(parseRequest({ ...VALID, search: 'a'.repeat(257) })?.success).toBe(false);
+    });
+
+    it('does not require a search', () => {
+      expect(parseRequest(VALID)?.success).toBe(true);
+    });
+
+    it('accepts an empty search, which means no search', () => {
+      expect(parseRequest({ ...VALID, search: '' })?.success).toBe(true);
+    });
+
+    it('rejects a search that is not text', () => {
+      expect(parseRequest({ ...VALID, search: 5 })?.success).toBe(false);
+    });
+  });
+
   describe('limit and window', () => {
     it.each([1, 9999])('accepts limit %i', (limit) => {
       expect(parseRequest({ ...VALID, limit })?.success).toBe(true);

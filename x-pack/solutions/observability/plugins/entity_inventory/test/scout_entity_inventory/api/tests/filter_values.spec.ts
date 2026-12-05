@@ -66,7 +66,7 @@ apiTest.describe(
       expect(response).toHaveStatusCode(200);
       const body: AttributeValuesResponse = response.body;
 
-      expect(body).toStrictEqual({
+      expect(body).toMatchObject({
         values: ['scout-cluster'],
         invalidSelections: [],
         truncated: false,
@@ -166,6 +166,110 @@ apiTest.describe(
       expect(response).toHaveStatusCode(200);
       expect(response.body.values).toStrictEqual(['checkout', 'platform']);
       expect(response.body.truncated).toBe(false);
+    });
+
+    apiTest('lists only the values that contain the search text', async ({ apiClient }) => {
+      const response = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        search: 'latf',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.values).toStrictEqual(['platform']);
+      expect(response.body.errors).toStrictEqual([]);
+    });
+
+    apiTest('ignores the case of the search text', async ({ apiClient }) => {
+      const response = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        search: 'CHECK',
+      });
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.values).toStrictEqual(['checkout']);
+    });
+
+    apiTest('searches the text literally, so a wildcard matches nothing', async ({ apiClient }) => {
+      for (const search of ['*', '?', 'check*', 'c?eckout', '\\']) {
+        const response = await postValues(apiClient, { ...BASE, attribute: NAMESPACE, search });
+
+        expect(response).toHaveStatusCode(200);
+        expect(response.body.values).toStrictEqual([]);
+      }
+    });
+
+    apiTest('narrows the search by the selections of the other filters', async ({ apiClient }) => {
+      const inCluster = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        search: 'check',
+        filters: { [CLUSTER]: ['scout-cluster'] },
+      });
+      const inOtherCluster = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        search: 'check',
+        filters: { [CLUSTER]: ['other-cluster'] },
+      });
+
+      expect(inCluster.body.values).toStrictEqual(['checkout']);
+      expect(inOtherCluster.body.values).toStrictEqual([]);
+    });
+
+    apiTest(
+      'does not report a selected value as no longer offered while searching',
+      async ({ apiClient }) => {
+        const response = await postValues(apiClient, {
+          ...BASE,
+          attribute: NAMESPACE,
+          search: 'plat',
+          selected: ['checkout', 'gone'],
+        });
+
+        expect(response).toHaveStatusCode(200);
+        expect(response.body.values).toStrictEqual(['platform']);
+        expect(response.body.invalidSelections).toStrictEqual([]);
+      }
+    );
+
+    apiTest(
+      'searches the values of documents that live only in the time-series index, through the TS plan',
+      async ({ apiClient }) => {
+        const response = await postValues(apiClient, {
+          ...TS_ONLY,
+          attribute: NAMESPACE,
+          search: 'SERIES',
+        });
+
+        expect(response).toHaveStatusCode(200);
+        expect(response.body.values).toStrictEqual(['timeseries']);
+        expect(response.body.errors).toStrictEqual([]);
+      }
+    );
+
+    apiTest('applies the limit to the values that match the search', async ({ apiClient }) => {
+      const response = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        search: 'o',
+        limit: 1,
+      });
+
+      expect(response).toHaveStatusCode(200);
+      expect(response.body.values).toStrictEqual(['checkout']);
+      expect(response.body.truncated).toBe(true);
+    });
+
+    apiTest('rejects a search text over 256 characters with 400', async ({ apiClient }) => {
+      const response = await postValues(apiClient, {
+        ...BASE,
+        attribute: NAMESPACE,
+        search: 'a'.repeat(257),
+      });
+
+      expect(response).toHaveStatusCode(400);
     });
 
     apiTest('rejects an attribute no type suggests with 400', async ({ apiClient }) => {

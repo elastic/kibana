@@ -34,6 +34,8 @@ export interface RecordedCall {
   /** The server's own total, when the response reports one. */
   serverMs: number | null;
   errorMessage: string | null;
+  /** On a filter values call: the sources whose values may be missing. */
+  errorCount?: number | null;
   /** Present on a successful `_list` call. */
   list: ListCallDiagnostics | null;
 }

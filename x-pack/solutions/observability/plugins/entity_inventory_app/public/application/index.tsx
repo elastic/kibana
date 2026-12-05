@@ -15,6 +15,7 @@ import { useLocation } from 'react-router-dom';
 import { AppHeader } from '@kbn/app-header';
 import type { AppHeaderBadge } from '@kbn/app-header';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
+import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import type { ObservabilitySharedPluginStart } from '@kbn/observability-shared-plugin/public';
 import type { StartServices } from '../hooks/use_kibana';
 import { ENTITY_INVENTORY_PAGES, ENTITY_INVENTORY_TITLE } from '../pages';
@@ -93,6 +94,10 @@ export function renderApp(
       isRecording = enabled;
     });
 
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { refetchOnWindowFocus: false } },
+  });
+
   const services: StartServices = {
     ...core,
     ...plugins,
@@ -107,16 +112,19 @@ export function renderApp(
   ReactDOM.render(
     core.rendering.addContext(
       <KibanaContextProvider services={services}>
-        <RouterProvider history={history} router={entityInventoryRouter}>
-          <EntityInventoryShell PageTemplate={PageTemplate} />
-        </RouterProvider>
-        <PerformanceOverlay recorder={recorder} />
+        <QueryClientProvider client={queryClient}>
+          <RouterProvider history={history} router={entityInventoryRouter}>
+            <EntityInventoryShell PageTemplate={PageTemplate} />
+          </RouterProvider>
+          <PerformanceOverlay recorder={recorder} />
+        </QueryClientProvider>
       </KibanaContextProvider>
     ),
     element
   );
   return () => {
     flagSubscription.unsubscribe();
+    queryClient.clear();
     ReactDOM.unmountComponentAtNode(element);
   };
 }
