@@ -18,6 +18,7 @@ import {
   EuiToolTip,
 } from '@elastic/eui';
 import type { EuiFlyoutProps } from '@elastic/eui';
+import type { RuleTemplateResponse } from '@kbn/alerting-v2-schemas';
 import {
   STACKED_FLYOUT_MIN_WIDTH,
   STACKED_FLYOUT_SIZE,
@@ -47,6 +48,7 @@ export interface RuleCreateOptionsFlyoutProps {
   onCreateWithAgent: () => void;
   onCreateThresholdRule?: () => void;
   onBuildSequence?: () => void;
+  onSelectTemplate?: (template: RuleTemplateResponse) => void;
   legacyRuleTypes?: LegacyRuleTypeItem[];
   /**
    * Shared EUI flyout history key. When set, this flyout is the first entry of a stacked
@@ -72,6 +74,7 @@ export const RuleCreateOptionsFlyout = ({
   onCreateWithAgent,
   onCreateThresholdRule,
   onBuildSequence,
+  onSelectTemplate,
   legacyRuleTypes,
   historyKey,
   retainOnCascade = false,
@@ -164,6 +167,7 @@ export const RuleCreateOptionsFlyout = ({
             onCreateEsqlRule={onCreateEsqlRule}
             onCreateThresholdRule={onCreateThresholdRule}
             onBuildSequence={onBuildSequence}
+            onSelectTemplate={onSelectTemplate}
           />
         ) : null}
         <RuleCreateOptionsPanel
