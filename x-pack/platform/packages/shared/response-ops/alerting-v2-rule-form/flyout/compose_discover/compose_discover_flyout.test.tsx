@@ -24,6 +24,7 @@ import type { RuleFormServices } from '../../form/contexts/rule_form_context';
 import type { FormValues, RuleQuery, RuleRecovery } from '../../form/types';
 import { createTestQueryClient } from '../../test_utils';
 import { ComposeDiscoverFlyout } from './compose_discover_flyout';
+import { RuleBuilderRegistry } from './rule_builder';
 import type { ComposeDiscoverFlyoutProps } from './compose_discover_flyout';
 import type { ComposeDiscoverForm } from './compose_discover_form';
 import type { QueryTab } from './types';
@@ -121,6 +122,11 @@ jest.mock('./compose_discover_form', () => {
     );
   };
 
+  const MockBuilderStateProbe = () => {
+    const { state } = useBuilderState<unknown>();
+    return <div data-test-subj="mockBuilderState">{JSON.stringify(state) ?? 'undefined'}</div>;
+  };
+
   const MockInitBuilderButton = () => {
     const { state, setState, initStateOnMount } = useBuilderState<
       Record<string, unknown> | undefined
@@ -170,6 +176,7 @@ jest.mock('./compose_discover_form', () => {
           </button>
           <MockMakeBuilderDirtyButton />
           <MockInitBuilderButton />
+          <MockBuilderStateProbe />
           <button
             data-test-subj="mockSetFormTimeField"
             onClick={() => setValue('timeField', 'event.ingested', { shouldDirty: true })}
@@ -354,6 +361,7 @@ const defaultProps: ComposeDiscoverFlyoutProps = {
   onHistoryBack: jest.fn(),
   services: createMockServices(),
   onCreateRule: jest.fn(),
+  ruleBuilderRegistry: new RuleBuilderRegistry(),
 };
 
 const renderFlyout = (overrides: Partial<ComposeDiscoverFlyoutProps> = {}) =>
@@ -1320,6 +1328,28 @@ describe('ComposeDiscoverFlyout', () => {
       renderFlyout({
         builderType: 'threshold',
         initialQuery: 'FROM logs-* | WERE status >= 500',
+      });
+
+      const committed = readCommittedQuery?.();
+      expect(committed?.base).toBe('');
+      expect(committed?.breach.segment).toBe('');
+    });
+
+    it('does not seed a non-threshold builder from a Discover query the threshold parser accepts', () => {
+      const ruleBuilderRegistry = new RuleBuilderRegistry();
+      ruleBuilderRegistry.register({
+        type: 'custom-builder',
+        stepTitle: 'Custom',
+        createDefaultState: () => ({ marker: 'custom-default' }),
+        renderStep: () => null,
+        renderRecoveryStep: () => null,
+        parseState: () => null,
+      });
+
+      renderFlyout({
+        ruleBuilderRegistry,
+        builderType: 'custom-builder',
+        initialQuery: 'FROM logs-*',
       });
 
       const committed = readCommittedQuery?.();
@@ -2425,6 +2455,26 @@ describe('ComposeDiscoverFlyout', () => {
 
       expect(readRecovery?.()).toEqual({ strategy: 'no_breach' });
     });
+
+    it.each([
+      ['an array', [{ fn: 'count' }], '[{"fn":"count"}]'],
+      ['an object holding its own recovery', { recovery: 'mine' }, '{"recovery":"mine"}'],
+    ])(
+      'leaves %s builder state untouched when a non-threshold builder clears recovery',
+      (_, initialBuilderState, serialized) => {
+        renderFlyout({
+          mode: 'create',
+          builderType: 'custom-builder',
+          initialBuilderState,
+        });
+
+        act(() => {
+          getLatestFormProps().onRecoveryTypeChange('manual');
+        });
+
+        expect(screen.getByTestId('mockBuilderState')).toHaveTextContent(serialized);
+      }
+    );
 
     it('sets the recovery strategy to condition when Custom is selected, and keeps the recovery tab visible', async () => {
       renderFlyout({ mode: 'edit', rule: ruleWithRecovery as any });
