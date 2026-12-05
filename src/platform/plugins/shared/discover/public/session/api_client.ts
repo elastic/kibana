@@ -61,7 +61,8 @@ export const createDiscoverSessionClient = (http: HttpStart): DiscoverSessionCli
       body: JSON.stringify(data),
     }),
 
-  get: (id) =>
+  // Panels that link the same session load it at the same time
+  get: shareConcurrentRequests((id) =>
     requestWithReadableError(
       async () => {
         const { body, response } = await http.get<DiscoverSessionInternalGetResponse>(
@@ -82,7 +83,8 @@ export const createDiscoverSessionClient = (http: HttpStart): DiscoverSessionCli
         } as DiscoverSessionClientGetResult;
       },
       () => new SavedObjectNotFound({ type: SavedSearchType, id })
-    ),
+    )
+  ),
 
   upsert: (id, data) =>
     http.put<DiscoverSessionInternalResponse>(buildDiscoverSessionPath(id), {
@@ -97,6 +99,22 @@ export const createDiscoverSessionClient = (http: HttpStart): DiscoverSessionCli
       });
     }),
 });
+
+/** Shares a request in flight with the callers that ask for the same ID before it settles. */
+const shareConcurrentRequests = <T>(request: (id: string) => Promise<T>) => {
+  const pendingRequests = new Map<string, Promise<T>>();
+
+  return (id: string): Promise<T> => {
+    const pendingRequest = pendingRequests.get(id);
+    if (pendingRequest) {
+      return pendingRequest;
+    }
+
+    const newRequest = request(id).finally(() => pendingRequests.delete(id));
+    pendingRequests.set(id, newRequest);
+    return newRequest;
+  };
+};
 
 /** Builds the path for one Discover session. */
 const buildDiscoverSessionPath = (id: string) =>
