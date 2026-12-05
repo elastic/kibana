@@ -63,6 +63,7 @@ import {
 } from '../../common/constants';
 import { aiIndicesIndexName } from '../ai_indices/storage';
 import { kiIdQuery } from '../ai_indices/ki_get';
+import { buildAiIndexSpaceFilter } from '../../common/space_filter';
 import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
 import { apiPrivileges } from '../../common/features';
 import type {
@@ -172,6 +173,7 @@ describe('ai indices routes', () => {
   let actions: ReturnType<typeof actionsMock.createStart>;
   let auditLogger: { log: jest.Mock };
   let esSearch: jest.Mock;
+  let esMsearch: jest.Mock;
   let esEsqlQuery: jest.Mock;
   let esGet: jest.Mock;
   let esDeleteDataStream: jest.Mock;
@@ -205,6 +207,7 @@ describe('ai indices routes', () => {
           client: {
             asCurrentUser: {
               search: esSearch,
+              msearch: esMsearch,
               get: esGet,
               esql: { query: esEsqlQuery },
               indices: {
@@ -257,6 +260,7 @@ describe('ai indices routes', () => {
     actionsClient.listTypes.mockResolvedValue(SUPPORTED_TYPE_IDS.map(buildConnectorType));
     auditLogger = { log: jest.fn() };
     esSearch = jest.fn();
+    esMsearch = jest.fn();
     esGet = jest.fn();
     esEsqlQuery = jest.fn();
     esDeleteDataStream = jest.fn().mockResolvedValue({ acknowledged: true });
@@ -1934,6 +1938,7 @@ describe('ai indices routes', () => {
             type: 'playbook',
             governance: { lifecycle: { status: 'deleted' } },
           },
+          references: [],
         },
       });
     });
@@ -1980,7 +1985,151 @@ describe('ai indices routes', () => {
             title: 'Refund playbook',
             content: 'Verify the order first.',
           },
+          references: [],
         },
+      });
+    });
+
+    it('returns its references labelled from the KIs they point at, as seen in the space', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esSearch
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              {
+                _id: 'generated-es-id',
+                _index: kiBackingIndex,
+                _source: {
+                  id: 'relationship-1',
+                  type: 'memory.relationship',
+                  references: [
+                    { uri: 'ki://entity-a', relation: 'relates_to', description: 'from' },
+                    { uri: 'session://conversation-1/turn-1', relation: 'derived_from' },
+                  ],
+                },
+              },
+            ],
+          },
+        })
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              {
+                _id: 'collapsed',
+                _index: 'other-backing-index',
+                inner_hits: {
+                  revisions: {
+                    hits: {
+                      hits: [
+                        {
+                          _id: 'revision-1',
+                          _index: 'other-backing-index',
+                          sort: [1],
+                          _source: { id: 'entity-a', title: 'Team Search' },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        });
+
+      await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
+        params: { aiIndexId: 'customer_support', kiId: 'relationship-1' },
+        query: { index: kiBackingIndex },
+      });
+
+      expect(esSearch).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          query: {
+            bool: {
+              filter: [{ terms: { id: ['entity-a'] } }, buildAiIndexSpaceFilter(defaultSpaceId)],
+            },
+          },
+        }),
+        { signal: undefined }
+      );
+      expect(response.ok).toHaveBeenCalledWith({
+        body: expect.objectContaining({
+          references: [
+            {
+              uri: 'ki://entity-a',
+              relation: 'relates_to',
+              kind: 'ki',
+              id: 'entity-a',
+              label: 'Team Search',
+              target: { index: 'other-backing-index', status: 'active' },
+            },
+            { uri: 'session://conversation-1/turn-1', relation: 'derived_from', kind: 'other' },
+          ],
+        }),
+      });
+    });
+
+    it('still returns the KI when its data stream cannot collapse on id', async () => {
+      aiIndexService.get.mockResolvedValue(aiIndexItem);
+      esSearch
+        .mockResolvedValueOnce({
+          hits: {
+            hits: [
+              {
+                _id: 'generated-es-id',
+                _index: kiBackingIndex,
+                _source: {
+                  id: 'relationship-1',
+                  type: 'memory.relationship',
+                  references: [{ uri: 'ki://entity-a', relation: 'relates_to' }],
+                },
+              },
+            ],
+          },
+        })
+        .mockRejectedValueOnce(
+          new errors.ResponseError(
+            elasticsearchClientMock.createApiResponse({
+              statusCode: 400,
+              body: { error: { type: 'search_phase_execution_exception' } },
+            })
+          )
+        );
+      esMsearch.mockResolvedValue({
+        responses: [
+          {
+            hits: {
+              hits: [
+                {
+                  _id: 'revision-1',
+                  _index: kiBackingIndex,
+                  sort: [1],
+                  _source: { id: 'entity-a', title: 'Team Search' },
+                },
+              ],
+            },
+          },
+        ],
+      });
+
+      await callRoute('GET', AI_INDEX_KI_BY_ID_PATH, {
+        params: { aiIndexId: 'customer_support', kiId: 'relationship-1' },
+        query: { index: kiBackingIndex },
+      });
+
+      expect(response.ok).toHaveBeenCalledWith({
+        body: expect.objectContaining({
+          id: 'relationship-1',
+          references: [
+            {
+              uri: 'ki://entity-a',
+              relation: 'relates_to',
+              kind: 'ki',
+              id: 'entity-a',
+              label: 'Team Search',
+              target: { index: kiBackingIndex, status: 'active' },
+            },
+          ],
+        }),
       });
     });
 
@@ -2015,6 +2164,7 @@ describe('ai indices routes', () => {
             type: 'playbook',
             governance: { lifecycle: { status: 'deleted' } },
           },
+          references: [],
         },
       });
     });

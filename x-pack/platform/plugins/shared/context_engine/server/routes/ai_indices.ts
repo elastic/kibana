@@ -103,6 +103,8 @@ import type { AiIndexChangeField, AiIndexChangeNotifier } from '../ai_indices/ch
 import type { ImprovementsServiceApi } from '../improvements/service';
 import type { GetAiIndexDataReadServiceParams } from '../types';
 import { getKi } from '../ai_indices/ki_get';
+import { findReferenceTargets } from '../ai_indices/ki_reference_targets';
+import { toKiReferenceViews } from '../ai_indices/ki_reference_views';
 import { getKiGroups, getKiHistogram, getKiTypeCounts, getKis } from '../ai_indices/ki_list';
 import { buildKiApiWriter, restoreKi, softDeleteKi, updateKi } from '../ai_indices/ki_write';
 import { DREAMING_TEMPLATES } from '../dreaming/dreaming_templates';
@@ -975,7 +977,7 @@ export const registerAiIndexRoutes = ({
       access: 'internal',
       summary: 'Get a Knowledge Indicator',
       description:
-        'Returns the stored Knowledge Indicator document from the Elasticsearch index that stores it.',
+        'Returns the stored Knowledge Indicator document from the Elasticsearch index that stores it, and its references ready to show.',
     })
     .addVersion(
       {
@@ -996,13 +998,24 @@ export const registerAiIndexRoutes = ({
         try {
           const aiIndex = await getAiIndexService().get(aiIndexId, spaceId);
           const esClient = (await ctx.core).elasticsearch.client.asCurrentUser;
-          const body: GetKiResponse = await getKi(esClient, {
+          const ki = await getKi(esClient, {
             aiIndexId,
             dest: aiIndex.dest,
             index,
             kiId,
             ...(lifecycleStatuses !== undefined ? { lifecycleStatuses } : {}),
           });
+          const { references } = ki.document;
+          const targets = await findReferenceTargets(esClient, {
+            dest: aiIndex.dest,
+            spaceId,
+            references,
+            preferredIndex: index,
+          });
+          const body: GetKiResponse = {
+            ...ki,
+            references: toKiReferenceViews(references, targets),
+          };
           auditLogger.log(aiIndexAuditEvent({ action: AiIndexAuditAction.GET, id: aiIndexId }));
           return response.ok({ body });
         } catch (error) {

@@ -46,3 +46,24 @@ export const readKiDocumentLifecycleStatus = (
   document: KiDocument
 ): KiLifecycleStatus | undefined =>
   toOptionalKiLifecycleStatus(document.governance?.lifecycle?.status);
+
+export const isKiExpired = (expiresAt?: string): boolean => {
+  const expiresAtMs = Date.parse(expiresAt ?? '');
+  if (Number.isNaN(expiresAtMs)) {
+    return false;
+  }
+  return expiresAtMs <= Date.now();
+};
+
+export const resolveKiStatus = (
+  lifecycleStatus?: KiLifecycleStatus,
+  expiresAt?: string
+): KiStatus => {
+  if (lifecycleStatus === 'deleted' || lifecycleStatus === 'verification_failed') {
+    return lifecycleStatus;
+  }
+  if (isKiExpired(expiresAt)) {
+    return 'expired';
+  }
+  return 'active';
+};

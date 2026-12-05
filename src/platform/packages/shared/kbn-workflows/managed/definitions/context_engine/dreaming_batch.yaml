@@ -131,7 +131,6 @@ steps:
             - description
             - content
             - attributes
-            - references
             - permissions
             - governance.lifecycle.status
           query:

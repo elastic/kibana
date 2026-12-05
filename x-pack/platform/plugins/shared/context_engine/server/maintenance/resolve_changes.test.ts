@@ -150,7 +150,7 @@ describe('resolveMaintenanceChanges', () => {
           },
           references: [
             ...derivedFrom('m-e-1', 'm-e-2'),
-            { uri: 'ki://e-2', relation: 'supersedes' },
+            { uri: 'ki://e-2', relation: 'supersedes', description: 'Entity e-2' },
           ],
         })
       );
@@ -176,8 +176,8 @@ describe('resolveMaintenanceChanges', () => {
             title: 'Entity e-1 knows Entity e-3',
             attributes: { 'memory.key': key, 'relationship.relation': 'knows' },
             references: [
-              { uri: 'ki://e-1', relation: 'relates_to', description: 'from' },
-              { uri: 'ki://e-3', relation: 'relates_to', description: 'to' },
+              { uri: 'ki://e-1', relation: 'relates_to', description: 'Entity e-1' },
+              { uri: 'ki://e-3', relation: 'relates_to', description: 'Entity e-3' },
               ...derivedFrom('m-link'),
             ],
           }),
@@ -219,6 +219,40 @@ describe('resolveMaintenanceChanges', () => {
         { id: moved, document: expect.objectContaining({ title: 'Bob knows Alex' }) },
       ]);
       expect(resolved.groups[1].moves.map(({ id }) => id)).toEqual([moved]);
+    });
+
+    it('labels a moved relationship with the new title of an end that is rewritten', () => {
+      const kis = [
+        entity('e-1'),
+        entity('e-2'),
+        entity('e-3', { references: derivedFrom('m-1', 'm-2') }),
+      ];
+
+      const resolved = resolve(
+        kis,
+        {
+          merges: [{ survivor: 'e-1', absorbed: ['e-2'], reason: 'Same' }],
+          rewrites: [{ id: 'e-3', title: 'Carol', content: 'Carol.', reason: 'm-1 deleted' }],
+        },
+        {
+          items: ['e-1', 'e-2', 'e-3'],
+          links: { 'e-2': [link('e-2', 'knows', 'e-3')] },
+          extra: { 'e-3': { lost_source_ids: ['m-1'] } },
+        }
+      );
+
+      expect(resolved.groups[0].moves).toEqual([
+        expect.objectContaining({
+          document: expect.objectContaining({
+            title: 'Entity e-1 knows Carol',
+            references: [
+              { uri: 'ki://e-1', relation: 'relates_to', description: 'Entity e-1' },
+              { uri: 'ki://e-3', relation: 'relates_to', description: 'Carol' },
+              ...derivedFrom('m-link'),
+            ],
+          }),
+        }),
+      ]);
     });
 
     it('does not move a relationship whose permissions would widen', () => {
@@ -404,7 +438,7 @@ describe('resolveMaintenanceChanges', () => {
           content: 'Plan is Pro as of May 2026, up from Basic in February 2026.',
           references: [
             ...derivedFrom('m-f-new', 'm-f-old'),
-            { uri: 'ki://f-old', relation: 'supersedes' },
+            { uri: 'ki://f-old', relation: 'supersedes', description: 'Fact f-old' },
           ],
         })
       );
@@ -454,7 +488,10 @@ describe('resolveMaintenanceChanges', () => {
       expect(build(resolved, [older, newer])).toEqual(
         expect.objectContaining({
           content: 'Plan is Pro.',
-          references: [...derivedFrom('m-f-new'), { uri: 'ki://f-old', relation: 'supersedes' }],
+          references: [
+            ...derivedFrom('m-f-new'),
+            { uri: 'ki://f-old', relation: 'supersedes', description: 'Fact f-old' },
+          ],
         })
       );
     });

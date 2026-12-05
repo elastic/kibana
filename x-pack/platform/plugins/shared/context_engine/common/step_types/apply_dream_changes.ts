@@ -111,6 +111,7 @@ export const dreamingMemoriesSchema = lazySchema(() =>
       z
         .object({
           id: memoryReferenceSchema,
+          title: z.string().max(MAX_KI_TITLE_LENGTH).optional(),
           updated_at: z.string().max(MAX_TIMESTAMP_LENGTH).optional(),
           governance: z
             .object({
