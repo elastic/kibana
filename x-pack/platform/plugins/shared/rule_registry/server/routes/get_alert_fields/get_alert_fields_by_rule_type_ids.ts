@@ -47,7 +47,8 @@ export const getAlertFieldsByRuleTypeIds = (router: IRouter<RacRequestHandlerCon
     },
     async (context, request, response) => {
       try {
-        const { rule_type_ids: ruleTypeIds } = request.query;
+        const { rule_type_ids: ruleTypeIds, include_empty_fields: includeEmptyFields } =
+          request.query;
         const ruleTypeIdsArray = ruleTypeIds
           ? Array.isArray(ruleTypeIds)
             ? ruleTypeIds
@@ -56,7 +57,7 @@ export const getAlertFieldsByRuleTypeIds = (router: IRouter<RacRequestHandlerCon
         const racContext = await context.rac;
         const alerting = await racContext.getAlertsClient();
 
-        const alertFields = await alerting.getAlertFields(ruleTypeIdsArray);
+        const alertFields = await alerting.getAlertFields(ruleTypeIdsArray, { includeEmptyFields });
 
         return response.ok({
           body: alertFields,

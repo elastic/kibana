@@ -18,7 +18,7 @@ import { ReadOperations, AlertingAuthorizationEntity } from '@kbn/alerting-plugi
 import type { SecurityPluginSetup } from '@kbn/security-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import { buildAlertFieldsRequest } from '@kbn/alerts-as-data-utils';
-import { partition } from 'lodash';
+import { castArray, partition } from 'lodash';
 import { ALERT_STATUS, ALERT_STATUS_DELAYED, isSiemRuleType } from '@kbn/rule-data-utils';
 import { KbnSearchError } from '@kbn/data-plugin/server/search/report_search_error';
 import { AlertAuditAction, alertAuditEvent } from '@kbn/alerting-plugin/server/lib';
@@ -33,6 +33,21 @@ export const EMPTY_RESPONSE: RuleRegistrySearchResponse = {
     hits: { total: 0, hits: [] },
   } as unknown as RuleRegistrySearchResponse['rawResponse'],
 };
+
+// Columns can come from the data view without being mapped in the alerts index. Without
+// `unmapped_type` ES fails the whole search with "No mapping found for [field] in order to sort on".
+const withUnmappedType = (sort: RuleRegistrySearchRequest['sort']): estypes.Sort =>
+  castArray(sort ?? []).map((sortItem) => {
+    if (typeof sortItem === 'string') return sortItem;
+    return Object.fromEntries(
+      Object.entries(sortItem).map(([field, options]) => {
+        // special sorts such as _score or _doc are always available
+        if (field.startsWith('_')) return [field, options];
+        const fieldOptions = typeof options === 'string' ? { order: options } : options;
+        return [field, { unmapped_type: 'keyword', ...fieldOptions }];
+      })
+    );
+  });
 
 export const RULE_SEARCH_STRATEGY_NAME = 'privateRuleRegistryAlertsSearchStrategy';
 
@@ -153,7 +168,7 @@ export const ruleRegistrySearchStrategyProvider = (
             });
           }
 
-          const sort = request.sort ?? [];
+          const sort = withUnmappedType(request.sort);
 
           const query = {
             ...(request.query?.ids != null
