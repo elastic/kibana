@@ -30,8 +30,10 @@ import {
 import { useDiscoverServices } from '../../../../hooks/use_discover_services';
 import { usePreviewData } from './use_preview_data';
 import { useAppMenuData } from './use_app_menu_data';
+import { useCompanionChannel } from './use_companion_channel';
 
 export const TabsView = (props: SingleTabViewProps) => {
+  useCompanionChannel();
   const services = useDiscoverServices();
   const dispatch = useInternalStateDispatch();
   const items = useInternalStateSelector(selectAllTabs);
