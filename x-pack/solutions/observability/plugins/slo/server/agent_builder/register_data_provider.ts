@@ -6,18 +6,19 @@
  */
 
 import type { GetSLOParams } from '@kbn/slo-schema';
-import type { CoreSetup, Logger, KibanaRequest } from '@kbn/core/server';
-import type { SLOPluginSetupDependencies, SLOPluginStartDependencies } from '../types';
-import { getSloClientWithRequest } from '../client';
+import type { CoreSetup, KibanaRequest } from '@kbn/core/server';
+import type {
+  SLOPluginSetupDependencies,
+  SLOPluginStartDependencies,
+  SLOServerStart,
+} from '../types';
 
 export function registerDataProviders({
   core,
   plugins,
-  logger,
 }: {
-  core: CoreSetup<SLOPluginStartDependencies>;
+  core: CoreSetup<SLOPluginStartDependencies, SLOServerStart>;
   plugins: SLOPluginSetupDependencies;
-  logger: Logger;
 }) {
   const { observabilityAgentBuilder } = plugins;
   if (!observabilityAgentBuilder) {
@@ -37,18 +38,8 @@ export function registerDataProviders({
       sloInstanceId?: GetSLOParams['instanceId'];
       remoteName?: GetSLOParams['remoteName'];
     }) => {
-      const [coreStart, pluginStart] = await core.getStartServices();
-      const spaceId =
-        (await pluginStart.spaces?.spacesService.getActiveSpace(request))?.id ?? 'default';
-
-      const sloClient = getSloClientWithRequest({
-        request,
-        soClient: coreStart.savedObjects.getScopedClient(request),
-        esClient: coreStart.elasticsearch.client.asInternalUser,
-        scopedClusterClient: coreStart.elasticsearch.client.asScoped(request),
-        spaceId,
-        logger,
-      });
+      const [, , sloStart] = await core.getStartServices();
+      const sloClient = await sloStart.getSloClientWithRequest(request);
 
       return sloClient.getSlo(sloId, { instanceId: sloInstanceId, remoteName });
     }
