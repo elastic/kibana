@@ -39,6 +39,7 @@ import {
   useFitToContent,
   ReBroadcastMouseDownEvents,
   usePersistHoverContentWidget,
+  useFindWidgetTooltipPosition,
   FullScreenDisplay,
   globalMonacoStyleOverrides,
 } from './mods';
@@ -325,6 +326,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
     [persistHoverContentWidget]
   );
 
+  const placeFindWidgetTooltipsBelow = useFindWidgetTooltipPosition();
+
   const isReadOnly = options?.readOnly ?? false;
 
   const [_editor, setEditor] = useState<monaco.editor.IStandaloneCodeEditor | null>(null);
@@ -595,6 +598,8 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
       hoverContentPersistenceSubscription.current?.dispose();
       hoverContentPersistenceSubscription.current = wireHoverContentPersistence(editor);
 
+      placeFindWidgetTooltipsBelow(editor);
+
       if (enableCustomContextMenu) {
         registerContextMenuActions({
           editor,
@@ -616,6 +621,7 @@ export const CodeEditor: React.FC<CodeEditorProps> = ({
       isReadOnly,
       customContextMenuActions,
       wireHoverContentPersistence,
+      placeFindWidgetTooltipsBelow,
     ]
   );
 

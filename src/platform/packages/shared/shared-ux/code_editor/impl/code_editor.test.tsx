@@ -193,6 +193,14 @@ describe('<CodeEditor />', () => {
     });
   });
 
+  test('looks up the find controller on mount to place the find widget tooltips below their controls', () => {
+    renderWithI18n(<CodeEditor languageId="loglang" value={logs} onChange={() => {}} />);
+
+    expect(mockedEditorInstance?.getContribution).toHaveBeenCalledWith(
+      'editor.contrib.findController'
+    );
+  });
+
   test('scopedCss receives selectors for this instance and is injected once per scope', () => {
     const scopedCss = jest.fn(() => ({ outline: 'none' }));
 
