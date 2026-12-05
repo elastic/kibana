@@ -8,6 +8,7 @@
 import React, { useCallback, useEffect, useMemo } from 'react';
 import { useHistory, useLocation } from 'react-router-dom';
 import { EuiCallOut, EuiLink } from '@elastic/eui';
+import { KbnInfoCallout } from '@kbn/ui-callout';
 import { getIngestionPath } from '@kbn/elastic-agent-utils';
 import { i18n } from '@kbn/i18n';
 import { FormattedMessage } from '@kbn/i18n-react';
@@ -43,6 +44,31 @@ export function NoDashboardFoundCallout() {
       })}
       iconType="info"
       data-test-subj="apmMetricsNoDashboardFound"
+    />
+  );
+}
+
+export function UnsupportedRuntimeCallout({
+  runtimeName,
+  runtimeVersion,
+}: {
+  runtimeName?: string;
+  runtimeVersion?: string;
+}) {
+  const runtime = [runtimeName, runtimeVersion].filter(Boolean).join(' ');
+
+  return (
+    <KbnInfoCallout
+      announceOnMount
+      title={i18n.translate('xpack.apm.metrics.unsupportedRuntime.title', {
+        defaultMessage: 'Runtime metrics are not available for {runtime}.',
+        values: { runtime },
+      })}
+      text={i18n.translate('xpack.apm.metrics.unsupportedRuntime.description', {
+        defaultMessage:
+          'This runtime version has reached end of life and is not supported by the runtime metrics dashboards. Upgrade to a supported version to see runtime metrics.',
+      })}
+      data-test-subj="apmMetricsUnsupportedRuntime"
     />
   );
 }
