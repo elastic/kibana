@@ -34,11 +34,11 @@ import React, { useCallback, useState } from 'react';
  * Prototype build number shown in the variation selector.
  * Bump by 0.01 on each prototype push (e.g. 1.00 → 1.01 → 1.02).
  */
-export const PROTOTYPE_VERSION = '1.05';
+export const PROTOTYPE_VERSION = '1.06';
 
 export type SamplingScenario = 'empty' | 'policies' | 'active';
 
-export type SamplingVariant = 'current' | 'editMode';
+export type SamplingVariant = 'current' | 'editMode' | 'toggleUpfront';
 
 const SCENARIOS: ReadonlyArray<{
   id: SamplingScenario;
@@ -110,7 +110,20 @@ const VARIANTS: ReadonlyArray<{
       'xpack.apm.settings.tailBasedSampling.prototype.variant.editModeDescription',
       {
         defaultMessage:
-          'The empty page shows Off, with no Apply bar. Adding a policy turns the sampling switch on. Apply commits the switch and the policies together.',
+          'The empty page shows Off, with no Apply bar. The sampling switch stays off until you turn it on. Apply while sampling is off suggests enabling.',
+      }
+    ),
+  },
+  {
+    id: 'toggleUpfront',
+    label: i18n.translate('xpack.apm.settings.tailBasedSampling.prototype.variant.toggleUpfront', {
+      defaultMessage: 'Toggle upfront',
+    }),
+    description: i18n.translate(
+      'xpack.apm.settings.tailBasedSampling.prototype.variant.toggleUpfrontDescription',
+      {
+        defaultMessage:
+          'The sampling switch stays in the top right, on or off. Edit policies only changes the policies. Apply commits those policies, and suggests enabling when sampling is still off.',
       }
     ),
   },
@@ -125,6 +138,12 @@ const PROTOTYPE_CHANGELOG: ReadonlyArray<{
   summary: string;
   details?: string;
 }> = [
+  {
+    date: '2026-12-05',
+    summary: 'Add a Toggle upfront variant, and say when a policy change goes live. Bump to v1.06.',
+    details:
+      'Toggle upfront keeps the sampling switch in the top right. Edit policies, the Editing badge, and Apply changes sit on the Sampling policies row. Apply while sampling is off suggests enabling, in this variant and in With edit mode. Adding a policy no longer turns the switch on. In Current, edit and delete are greyed out while sampling is being enabled or disabled. When sampling is on, add, edit, and delete say the change goes live for new traces, with a warning icon.',
+  },
   {
     date: '2026-12-04',
     summary: 'The first policy turns sampling on. Bump to v1.05.',
@@ -176,7 +195,7 @@ function isSamplingScenario(id: string): id is SamplingScenario {
 }
 
 function isSamplingVariant(id: string): id is SamplingVariant {
-  return id === 'current' || id === 'editMode';
+  return id === 'current' || id === 'editMode' || id === 'toggleUpfront';
 }
 
 const formatChangelogDate = (isoDate: string): string => {
@@ -320,8 +339,8 @@ export function PrototypeSwitcher({
       >
         <div
           css={css`
-            min-width: 280px;
-            max-width: min(420px, calc(100vw - ${euiTheme.size.l} * 2));
+            min-width: 480px;
+            max-width: min(560px, calc(100vw - ${euiTheme.size.l} * 2));
             display: flex;
             flex-direction: column;
             max-height: min(75vh, calc(100vh - ${euiTheme.size.l} * 3));
