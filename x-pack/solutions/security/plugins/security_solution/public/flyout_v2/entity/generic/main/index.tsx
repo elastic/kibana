@@ -167,7 +167,10 @@ export const GenericEntity: FC<GenericEntityProps> = memo(function GenericEntity
     ]
   );
 
-  if (getGenericEntity.isLoading || getAssetCriticality.isLoading) {
+  // The asset criticality query is disabled until the entity is found. In react-query v4 a
+  // disabled query without data reports `isLoading: true`, so `isInitialLoading` is used to
+  // only wait for it while it is actually fetching (otherwise an unknown entity spins forever).
+  if (getGenericEntity.isLoading || getAssetCriticality.isInitialLoading) {
     return (
       <EuiLoadingSpinner
         size="xxl"
