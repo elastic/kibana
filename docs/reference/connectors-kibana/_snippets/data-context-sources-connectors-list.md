@@ -87,6 +87,7 @@
 - [PingOne](/reference/connectors-kibana/pingone-action-type.md): Look up users, sessions, group memberships, MFA devices, and audit activity, and contain compromised identities.
 - [Google Cloud IAM](/reference/connectors-kibana/gcp-iam-action-type.md): Disable service accounts, revoke leaked keys, and grant or revoke IAM role bindings.
 - [Google Cloud Secret Manager](/reference/connectors-kibana/gcp-secret-manager-action-type.md): Inspect secrets, add and disable secret versions, and read access policy.
+- [Google Workspace Admin](/reference/connectors-kibana/google-workspace-admin-action-type.md): Search audit events and investigate users, OAuth grants, app passwords, groups, admin roles, and mobile devices in Google Workspace.
 
 **Endpoint security**
 - [Bitdefender GravityZone](/reference/connectors-kibana/bitdefender-gravityzone-action-type.md): Find and isolate endpoints, scan them for malware, and manage quarantined files and blocklist entries.
