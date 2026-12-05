@@ -6,9 +6,11 @@
  */
 
 import type { ContainerModuleLoadOptions } from 'inversify';
-import { OnSetup } from '@kbn/core-di';
+import { OnSetup, PluginSetup } from '@kbn/core-di';
 import { CoreSetup, CoreStart, Request } from '@kbn/core-di-server';
+import type { FeaturesPluginSetup } from '@kbn/features-plugin/server';
 import { NotificationCleanupService } from '../cleanup_task/cleanup_expired_notifications';
+import { registerFeatures } from '../features';
 import { NotificationQueryService } from '../lib/query_notifications';
 import { NotificationSubmitService } from '../lib/submit';
 import { UnreadStatusService } from '../lib/query_unread_status';
@@ -34,6 +36,13 @@ export const bindServices = ({ bind }: ContainerModuleLoadOptions): void => {
     .toResolvedValue(
       (userStorage) => () => registerNotificationUserStorage(userStorage),
       [CoreSetup('userStorage')]
+    )
+    .inSingletonScope();
+
+  bind(OnSetup)
+    .toResolvedValue(
+      (features: FeaturesPluginSetup) => () => registerFeatures(features),
+      [PluginSetup<FeaturesPluginSetup>('features')]
     )
     .inSingletonScope();
 };

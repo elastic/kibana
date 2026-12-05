@@ -25,7 +25,6 @@ export interface NotificationDoc {
   namespace: string;
   type: string;
   title: string;
-  description: string;
   severity: Severity;
 }
 
@@ -38,7 +37,6 @@ export const makeDoc = (id: string, overrides: Partial<NotificationDoc> = {}): N
   namespace: 'inference',
   type: 'modelStatus',
   title: `Title for ${id}`,
-  description: `Description for ${id}`,
   severity: 'info',
   ...overrides,
 });

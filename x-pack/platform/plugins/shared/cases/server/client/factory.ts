@@ -60,6 +60,12 @@ import type { ActionSource } from '../../common/types/domain';
 import { getDefaultActionSource } from '../common/get_default_action_source';
 import { LicensingService } from '../services/licensing';
 import { EmailNotificationService } from '../services/notifications/email_notification_service';
+import { AssigneeNotificationService } from '../services/notifications/assignee_notification_service';
+import type {
+  CaseAssignmentNotificationSubmitter,
+  CaseUnassignmentNotificationSubmitter,
+} from '../services/notifications/case_assignment_notification';
+import type { User } from '../common/types/user';
 import type { ConfigType } from '../config';
 import type { CasesEventBus } from '../events/event_bus';
 import { getSavedObjectsTypes } from '../../common';
@@ -82,6 +88,10 @@ interface CasesClientFactoryArgs {
   licensingPluginStart: LicensingPluginStart;
   lensEmbeddableFactory: LensServerPluginSetup['lensEmbeddableFactory'];
   notifications: NotificationsPluginStart;
+  /** Bound at setup. Absent when Notification Center is disabled. */
+  assignmentNotificationSubmitter?: CaseAssignmentNotificationSubmitter;
+  /** Bound at setup. Absent when Notification Center is disabled. */
+  unassignmentNotificationSubmitter?: CaseUnassignmentNotificationSubmitter;
   ruleRegistry: RuleRegistryPluginStartContract;
   unifiedAttachmentTypeRegistry: UnifiedAttachmentTypeRegistry;
   publicBaseUrl?: IBasePath['publicBaseUrl'];
@@ -194,6 +204,7 @@ export class CasesClientFactory {
 
     const savedObjectsSerializer = savedObjectsService.createSerializer();
     const alertsClient = await this.options.ruleRegistry.getRacClientWithRequest(request);
+    const userInfo = await this.getUserInfo(request);
 
     const services = this.createServices({
       unsecuredSavedObjectsClient,
@@ -204,9 +215,8 @@ export class CasesClientFactory {
       alertsClient,
       auth,
       actionSource: actionSource ?? getDefaultActionSource(request),
+      assignedBy: userInfo,
     });
-
-    const userInfo = await this.getUserInfo(request);
 
     const spaceId =
       this.options.spacesPluginStart?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID;
@@ -307,6 +317,7 @@ export class CasesClientFactory {
     alertsClient,
     auth,
     actionSource,
+    assignedBy,
   }: {
     unsecuredSavedObjectsClient: SavedObjectsClientContract;
     savedObjectsSerializer: ISavedObjectsSerializer;
@@ -316,6 +327,7 @@ export class CasesClientFactory {
     alertsClient: PublicMethodsOf<AlertsClient>;
     auth: PublicMethodsOf<Authorization>;
     actionSource?: ActionSource;
+    assignedBy: User;
   }): CasesServices {
     this.validateInitialization();
 
@@ -360,18 +372,20 @@ export class CasesClientFactory {
       this.options.licensingPluginStart.featureUsage.notifyUsage
     );
 
-    /**
-     * The notifications plugins only exports the EmailService.
-     * We do the same. If in the future we use other means
-     * of notifications we can refactor to use a factory.
-     */
-    const notificationService = new EmailNotificationService({
+    const emailNotificationService = new EmailNotificationService({
       logger: this.logger,
       notifications: this.options.notifications,
       security: this.options.securityPluginStart,
       publicBaseUrl: this.options.publicBaseUrl,
-      spaceId:
-        this.options.spacesPluginStart?.spacesService.getSpaceId(request) ?? DEFAULT_SPACE_ID,
+      spaceId,
+    });
+    const notificationService = new AssigneeNotificationService({
+      emailNotificationService,
+      submitter: this.options.assignmentNotificationSubmitter,
+      unassignmentSubmitter: this.options.unassignmentNotificationSubmitter,
+      assignedBy,
+      spaceId,
+      logger: this.logger,
     });
 
     return {

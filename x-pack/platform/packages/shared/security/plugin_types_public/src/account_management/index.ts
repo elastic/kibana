@@ -5,9 +5,4 @@
  * 2.0.
  */
 
-/**
- * UI plugin setup is gated on `notificationCenter.uiEnabled` feature flag
- */
-export type NotificationCenterPublicSetup = Record<string, never>;
-
-export type NotificationCenterPublicStart = Record<string, never>;
+export type { AccountManagementSection, AccountManagementSetup } from './account_management';

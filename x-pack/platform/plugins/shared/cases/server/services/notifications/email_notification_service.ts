@@ -139,6 +139,10 @@ export class EmailNotificationService implements NotificationService {
     }
   }
 
+  public async bulkNotifyUnassigned(_casesAndAssignees: NotifyAssigneesArgs[]) {
+    // Unassignment is a Notification Center alert. Assignee email stays assignment-only.
+  }
+
   public async bulkNotifyAssignees(casesAndAssigneesToNotifyForAssignment: NotifyAssigneesArgs[]) {
     if (casesAndAssigneesToNotifyForAssignment.length === 0) {
       return;

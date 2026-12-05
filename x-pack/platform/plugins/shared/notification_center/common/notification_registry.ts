@@ -5,28 +5,119 @@
  * 2.0.
  */
 
+import { i18n } from '@kbn/i18n';
 import type { NotificationNamespaceDefinition } from './notification_registry_types';
 
 /**
- * This registry is a static store where plugins declare which notifications they produce.
- * Each notification is identified by a unique `(namespace, type)` pair.
- * This registry ensures plugins only submit notifications that have been declared here.
+ * Applications allowed to produce notifications. A producer can submit only a
+ * `(namespace, type)` pair declared here. Namespaces are product areas we own,
+ * not Kibana space ids. A namespace with no types yet accepts no submissions
+ * until a type is added under it.
  *
- * Notification Center uses this to build query filters, display metadata in the UI,
- * and properly gate notifications based on feature flags. A type's `feature_flag`
- * is optional — omit it to send that type immediately with no gate.
+ * Each namespace carries the icon and pretty name the UI shows for that application.
  */
 export const NOTIFICATION_REGISTRY = {
   inference: {
-    display_name: 'Elastic Inference Service',
-    description: 'Lifecycle changes to inference models.',
+    pretty_name: i18n.translate('xpack.notificationCenter.namespaces.inference.prettyName', {
+      defaultMessage: 'Inference',
+    }),
+    icon: 'machineLearningApp',
     types: {
       modelStatus: {
-        display_name: 'Model status',
-        description: 'A change to the lifecycle status of an inference model, such as deprecation.',
+        display_name: i18n.translate(
+          'xpack.notificationCenter.namespaces.inference.modelStatus.displayName',
+          { defaultMessage: 'Model lifecycle' }
+        ),
+        description: i18n.translate(
+          'xpack.notificationCenter.namespaces.inference.modelStatus.description',
+          {
+            defaultMessage:
+              'A model becomes end-of-life, deprecated, preview, or generally available.',
+          }
+        ),
         feature_flag: 'notificationCenter.types.inference.modelStatus',
         kind: 'state',
       },
     },
+  },
+  agents: {
+    pretty_name: i18n.translate('xpack.notificationCenter.namespaces.agents.prettyName', {
+      defaultMessage: 'Agents',
+    }),
+    icon: 'productAgent',
+    types: {},
+  },
+  workflows: {
+    pretty_name: i18n.translate('xpack.notificationCenter.namespaces.workflows.prettyName', {
+      defaultMessage: 'Workflows',
+    }),
+    icon: 'workflow',
+    types: {},
+  },
+  cases: {
+    pretty_name: i18n.translate('xpack.notificationCenter.namespaces.cases.prettyName', {
+      defaultMessage: 'Cases',
+    }),
+    icon: 'casesApp',
+    types: {
+      assignment: {
+        display_name: i18n.translate(
+          'xpack.notificationCenter.namespaces.cases.assignment.displayName',
+          { defaultMessage: 'Case assignment' }
+        ),
+        description: i18n.translate(
+          'xpack.notificationCenter.namespaces.cases.assignment.description',
+          { defaultMessage: 'You are added as an assignee to a case.' }
+        ),
+        kind: 'timeseries',
+      },
+      unassignment: {
+        display_name: i18n.translate(
+          'xpack.notificationCenter.namespaces.cases.unassignment.displayName',
+          { defaultMessage: 'Case unassignment' }
+        ),
+        description: i18n.translate(
+          'xpack.notificationCenter.namespaces.cases.unassignment.description',
+          { defaultMessage: 'You are removed as an assignee from a case.' }
+        ),
+        kind: 'timeseries',
+      },
+      mention: {
+        display_name: i18n.translate(
+          'xpack.notificationCenter.namespaces.cases.mention.displayName',
+          {
+            defaultMessage: 'Case mention',
+          }
+        ),
+        description: i18n.translate(
+          'xpack.notificationCenter.namespaces.cases.mention.description',
+          {
+            defaultMessage: 'You are mentioned in a case.',
+          }
+        ),
+        kind: 'timeseries',
+      },
+    },
+  },
+  alerts: {
+    pretty_name: i18n.translate('xpack.notificationCenter.namespaces.alerts.prettyName', {
+      defaultMessage: 'Alerts',
+    }),
+    icon: 'alert',
+    types: {},
+  },
+  reporting: {
+    pretty_name: i18n.translate('xpack.notificationCenter.namespaces.reporting.prettyName', {
+      defaultMessage: 'Reporting',
+    }),
+    icon: 'reportingApp',
+    types: {},
+  },
+  cloud: {
+    pretty_name: i18n.translate('xpack.notificationCenter.namespaces.cloud.prettyName', {
+      defaultMessage: 'Cloud',
+    }),
+    icon: 'cloud',
+    types: {},
   },
 } as const satisfies Record<string, NotificationNamespaceDefinition>;

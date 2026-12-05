@@ -46,6 +46,7 @@
     "@kbn/ai-anonymization-server",
     "@kbn/ai-anonymization-settings-plugin",
     "@kbn/anonymization-plugin",
+    "@kbn/notification-center-plugin",
     "@kbn/anonymization-common",
     "@kbn/utility-types",
     "@kbn/management-settings-ids",

@@ -16,4 +16,6 @@ export interface NotifyAssigneesArgs {
 export interface NotificationService {
   notifyAssignees: (args: NotifyAssigneesArgs) => Promise<void>;
   bulkNotifyAssignees: (args: NotifyAssigneesArgs[]) => Promise<void>;
+  /** Alert users removed from a case. Does not send assignee email. */
+  bulkNotifyUnassigned: (args: NotifyAssigneesArgs[]) => Promise<void>;
 }

@@ -19,7 +19,6 @@ const content = {
   entity: 'my-endpoint',
   state: 'deprecated',
   title: 'Model deprecated',
-  description: 'Your endpoint model is deprecated.',
 };
 
 const getSetupContract = (container: Container) =>
