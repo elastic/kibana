@@ -173,6 +173,7 @@ import {
   validateOutputForPolicy,
   validateRequiredVersions,
 } from './agent_policies';
+import { isPackageUsingRemoteElasticsearchOutput } from './agent_policies/outputs_helpers';
 import { auditLoggingService } from './audit_logging';
 import { licenseService } from './license';
 import { createSoFindIterable } from './utils/create_so_find_iterable';
@@ -2547,6 +2548,10 @@ class AgentPolicyService {
       ['download_source_id', 'download_source_ids'],
       downloadSourceId
     );
+  }
+
+  public isPackageUsingRemoteElasticsearchOutput(packageName: string): Promise<boolean> {
+    return isPackageUsingRemoteElasticsearchOutput(packageName);
   }
 
   public async agentPoliciesExistForDownloadSourceId(downloadSourceId: string): Promise<boolean> {

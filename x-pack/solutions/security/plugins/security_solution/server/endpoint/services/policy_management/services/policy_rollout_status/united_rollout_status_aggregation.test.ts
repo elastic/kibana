@@ -50,7 +50,6 @@ const runtimeScriptSource = (fieldName: string): string => {
 describe('buildUnitedRolloutStatusSearch', () => {
   const search = buildUnitedRolloutStatusSearch({
     agentPolicyIds: ['base'],
-    ccsEnabled: false,
   });
 
   it('serializes a size-0 united search with five runtime keys and sibling terms', () => {
@@ -86,28 +85,13 @@ describe('buildUnitedRolloutStatusSearch', () => {
     expect(POLICY_ROLLOUT_AGENT_TERMS_SIZE).toBe(1500);
   });
 
-  it('keeps cpsSpaceId off the bool and only uses cpsSpaceId for CCS index pairing', () => {
-    const ccsOnly = buildUnitedRolloutStatusSearch({
-      agentPolicyIds: ['base'],
-      ccsEnabled: true,
-    });
-    const cpsAndCcs = buildUnitedRolloutStatusSearch({
-      agentPolicyIds: ['base'],
-      ccsEnabled: true,
-      cpsSpaceId: 'space-b',
-    });
-    const cpsOnly = buildUnitedRolloutStatusSearch({
-      agentPolicyIds: ['base'],
-      ccsEnabled: false,
-      cpsSpaceId: 'space-b',
-    });
+  it('always targets the local united index and keeps namespaces off the bool', () => {
+    const request = buildUnitedRolloutStatusSearch({ agentPolicyIds: ['base'] });
 
-    expect(ccsOnly.index).toBe(`${METADATA_UNITED_INDEX},*:${METADATA_UNITED_INDEX}`);
-    expect(cpsAndCcs.index).toBe(METADATA_UNITED_INDEX);
-    expect(cpsOnly.index).toBe(METADATA_UNITED_INDEX);
-    expect(ccsOnly.query).toEqual(buildUnitedRolloutStatusFilter(['base']));
-    expect(cpsAndCcs.query).toEqual(buildUnitedRolloutStatusFilter(['base']));
-    expect(JSON.stringify(cpsAndCcs.query)).not.toContain('united.agent.namespaces');
+    expect(request.index).toBe('.metrics-endpoint.metadata_united_default');
+    expect(request.index).toBe(METADATA_UNITED_INDEX);
+    expect(request.query).toEqual(buildUnitedRolloutStatusFilter(['base']));
+    expect(JSON.stringify(request.query)).not.toContain('united.agent.namespaces');
   });
 
   it('emits sentinels for every runtime key and never queries unmapped policy_base_id', () => {

@@ -5,23 +5,39 @@
  * 2.0.
  */
 
+import type {
+  ISavedObjectsPointInTimeFinder,
+  SavedObjectsCreatePointInTimeFinderOptions,
+} from '@kbn/core-saved-objects-api-server';
 import { savedObjectsClientMock } from '@kbn/core/server/mocks';
 
 import { securityMock } from '@kbn/security-plugin/server/mocks';
 
 import {
+  AGENT_POLICY_SAVED_OBJECT_TYPE,
   BEATS_OUTPUT_TYPES,
   ECH_AGENTLESS_MANAGED_BULK_OUTPUT_ID,
+  OUTPUT_SAVED_OBJECT_TYPE,
+  PACKAGE_POLICY_SAVED_OBJECT_TYPE,
   SERVERLESS_AGENTLESS_MANAGED_BULK_OUTPUT_ID,
+  outputType,
 } from '../../../common/constants';
 import { appContextService } from '..';
 import { outputService } from '../output';
+import { isSpaceAwarenessEnabled } from '../spaces/helpers';
 
 import { validateOutputForPolicy } from '.';
-import { validateAgentPolicyOutputForIntegration } from './outputs_helpers';
+import {
+  isPackageUsingRemoteElasticsearchOutput,
+  validateAgentPolicyOutputForIntegration,
+} from './outputs_helpers';
 
 jest.mock('../app_context');
 jest.mock('../output');
+jest.mock('../spaces/helpers', () => ({
+  ...jest.requireActual('../spaces/helpers'),
+  isSpaceAwarenessEnabled: jest.fn(),
+}));
 
 const mockedAppContextService = appContextService as jest.Mocked<typeof appContextService>;
 mockedAppContextService.getSecuritySetup.mockImplementation(() => ({
@@ -514,6 +530,274 @@ describe('validateAgentPolicyOutputForIntegration', () => {
       )
     ).rejects.toThrow(
       'Integration "some_package" cannot be added to agent policy "Agent policy" because it uses output type "logstash".'
+    );
+  });
+});
+
+describe('isPackageUsingRemoteElasticsearchOutput', () => {
+  interface FakePackagePolicy {
+    packageName: string;
+    outputId?: string;
+    policyIds: string[];
+    namespaces?: string[];
+  }
+  interface FakeAgentPolicy {
+    id: string;
+    dataOutputId?: string;
+  }
+  interface FakeOutput {
+    soId: string;
+    type: string;
+    outputId?: string;
+  }
+
+  const output = (soId: string, type: string, outputId?: string): FakeOutput => ({
+    soId,
+    type,
+    outputId,
+  });
+
+  const toFinder = (
+    savedObjects: Array<{ id: string; type: string; attributes: object }>
+  ): ISavedObjectsPointInTimeFinder<unknown, unknown> => ({
+    async *find() {
+      yield {
+        saved_objects: savedObjects.map((so) => ({ ...so, references: [], score: 0 })),
+        total: savedObjects.length,
+        per_page: savedObjects.length,
+        page: 1,
+      };
+    },
+    close: jest.fn().mockResolvedValue(undefined),
+  });
+
+  const setup = ({
+    outputs,
+    defaultDataOutputId = 'es-default',
+    packagePolicies = [],
+    agentPolicies = [],
+  }: {
+    outputs: FakeOutput[];
+    defaultDataOutputId?: string;
+    packagePolicies?: FakePackagePolicy[];
+    agentPolicies?: FakeAgentPolicy[];
+  }) => {
+    mockedOutputService.getDefaultDataOutputId.mockResolvedValue(defaultDataOutputId);
+
+    const soClient = savedObjectsClientMock.create();
+    // In-memory stand-in for the saved objects index that honours the filters the predicate sends
+    soClient.createPointInTimeFinder.mockImplementation(
+      ({ type, filter, namespaces = ['default'] }: SavedObjectsCreatePointInTimeFinderOptions) => {
+        const filterString = typeof filter === 'string' ? filter : '';
+        if (type === OUTPUT_SAVED_OBJECT_TYPE) {
+          return toFinder(
+            outputs
+              .filter((fakeOutput) => filterString.endsWith(`.attributes.type:${fakeOutput.type}`))
+              .map(({ soId, outputId }) => ({
+                id: soId,
+                type: OUTPUT_SAVED_OBJECT_TYPE,
+                attributes: outputId ? { output_id: outputId } : {},
+              }))
+          );
+        }
+        if (type === PACKAGE_POLICY_SAVED_OBJECT_TYPE) {
+          return toFinder(
+            packagePolicies
+              .filter(
+                (packagePolicy) =>
+                  filterString.includes(`package.name:"${packagePolicy.packageName}"`) &&
+                  (namespaces.includes('*') ||
+                    (packagePolicy.namespaces ?? ['default']).some((namespace) =>
+                      namespaces.includes(namespace)
+                    ))
+              )
+              .map((packagePolicy, index) => ({
+                id: `package-policy-${index}`,
+                type: PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+                attributes: {
+                  output_id: packagePolicy.outputId,
+                  policy_ids: packagePolicy.policyIds,
+                },
+              }))
+          );
+        }
+        return toFinder(
+          agentPolicies
+            .filter(
+              ({ dataOutputId }) =>
+                !filterString || (!!dataOutputId && filterString.includes(`"${dataOutputId}"`))
+            )
+            .map(({ id, dataOutputId }) => ({
+              id,
+              type: AGENT_POLICY_SAVED_OBJECT_TYPE,
+              attributes: { data_output_id: dataOutputId },
+            }))
+        );
+      }
+    );
+    mockedAppContextService.getInternalUserSOClientWithoutSpaceExtension.mockReturnValue(soClient);
+    return soClient;
+  };
+
+  const esDefault = output('es-default', outputType.Elasticsearch);
+  const remote = output('remote-1', outputType.RemoteElasticsearch);
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.mocked(isSpaceAwarenessEnabled).mockResolvedValue(true);
+  });
+
+  it('should return false without querying policies when there is no remote output', async () => {
+    const soClient = setup({
+      outputs: [esDefault, output('logstash-1', outputType.Logstash)],
+      packagePolicies: [{ packageName: 'endpoint', outputId: 'logstash-1', policyIds: ['ap-1'] }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(false);
+    expect(soClient.createPointInTimeFinder).toHaveBeenCalledTimes(1);
+    expect(soClient.createPointInTimeFinder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: OUTPUT_SAVED_OBJECT_TYPE,
+        filter: `${OUTPUT_SAVED_OBJECT_TYPE}.attributes.type:${outputType.RemoteElasticsearch}`,
+        fields: ['output_id'],
+      })
+    );
+    expect(mockedOutputService.getDefaultDataOutputId).not.toHaveBeenCalled();
+  });
+
+  it('should look up remote outputs without listing (decrypting) all outputs', async () => {
+    setup({
+      outputs: [esDefault, remote],
+      packagePolicies: [{ packageName: 'endpoint', outputId: 'remote-1', policyIds: ['ap-1'] }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(true);
+    expect(mockedOutputService.list).not.toHaveBeenCalled();
+  });
+
+  it('should return true when a package policy output_id is a remote output', async () => {
+    const soClient = setup({
+      outputs: [esDefault, remote],
+      packagePolicies: [{ packageName: 'endpoint', outputId: 'remote-1', policyIds: ['ap-1'] }],
+      agentPolicies: [{ id: 'ap-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(true);
+    expect(soClient.createPointInTimeFinder).toHaveBeenCalledTimes(2);
+    expect(soClient.createPointInTimeFinder).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: PACKAGE_POLICY_SAVED_OBJECT_TYPE,
+        fields: ['output_id', 'policy_ids'],
+        filter: expect.stringContaining(
+          `NOT ${PACKAGE_POLICY_SAVED_OBJECT_TYPE}.attributes.latest_revision:false`
+        ),
+      })
+    );
+  });
+
+  it('should match a preconfigured remote output by its output_id rather than its saved object id', async () => {
+    setup({
+      outputs: [
+        esDefault,
+        output('preconfigured-so-id', outputType.RemoteElasticsearch, 'my-remote-es'),
+      ],
+      packagePolicies: [{ packageName: 'endpoint', outputId: 'my-remote-es', policyIds: ['ap-1'] }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(true);
+  });
+
+  it('should return false when the package policy output_id overrides a remote agent policy output', async () => {
+    setup({
+      outputs: [esDefault, remote],
+      packagePolicies: [{ packageName: 'endpoint', outputId: 'es-default', policyIds: ['ap-1'] }],
+      agentPolicies: [{ id: 'ap-1', dataOutputId: 'remote-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(false);
+  });
+
+  it('should return true when an agent policy holding a package policy has a remote data_output_id', async () => {
+    const soClient = setup({
+      outputs: [esDefault, remote],
+      packagePolicies: [{ packageName: 'endpoint', policyIds: ['ap-1', 'ap-2'] }],
+      agentPolicies: [{ id: 'ap-1' }, { id: 'ap-2', dataOutputId: 'remote-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(true);
+    expect(soClient.createPointInTimeFinder).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: AGENT_POLICY_SAVED_OBJECT_TYPE,
+        fields: ['data_output_id'],
+        namespaces: ['*'],
+        filter: `${AGENT_POLICY_SAVED_OBJECT_TYPE}.attributes.data_output_id:("remote-1")`,
+      })
+    );
+  });
+
+  it('should return false when the remote agent policy does not hold a package policy of the package', async () => {
+    setup({
+      outputs: [esDefault, remote],
+      packagePolicies: [{ packageName: 'endpoint', policyIds: ['ap-1'] }],
+      agentPolicies: [{ id: 'ap-1' }, { id: 'ap-2', dataOutputId: 'remote-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(false);
+  });
+
+  it('should return true when the default data output is remote and the agent policy has no data_output_id', async () => {
+    setup({
+      outputs: [output('es-1', outputType.Elasticsearch), remote],
+      defaultDataOutputId: 'remote-1',
+      packagePolicies: [{ packageName: 'endpoint', policyIds: ['ap-1'] }],
+      agentPolicies: [{ id: 'ap-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(true);
+  });
+
+  it('should return false when the default data output is remote but the agent policy sets a local data_output_id', async () => {
+    setup({
+      outputs: [output('es-1', outputType.Elasticsearch), remote],
+      defaultDataOutputId: 'remote-1',
+      packagePolicies: [{ packageName: 'endpoint', policyIds: ['ap-1'] }],
+      agentPolicies: [{ id: 'ap-1', dataOutputId: 'es-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(false);
+  });
+
+  it('should return false when the remote output is only used by policies of a different package', async () => {
+    setup({
+      outputs: [esDefault, remote],
+      packagePolicies: [
+        { packageName: 'endpoint', policyIds: ['ap-1'] },
+        { packageName: 'system', outputId: 'remote-1', policyIds: ['ap-1'] },
+        { packageName: 'system', policyIds: ['ap-2'] },
+      ],
+      agentPolicies: [{ id: 'ap-1' }, { id: 'ap-2', dataOutputId: 'remote-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(false);
+  });
+
+  it('should return true for a package policy in a non-default space with a remote output_id', async () => {
+    const soClient = setup({
+      outputs: [esDefault, remote],
+      packagePolicies: [
+        {
+          packageName: 'endpoint',
+          outputId: 'remote-1',
+          policyIds: ['ap-1'],
+          namespaces: ['other-space'],
+        },
+      ],
+      agentPolicies: [{ id: 'ap-1' }],
+    });
+
+    await expect(isPackageUsingRemoteElasticsearchOutput('endpoint')).resolves.toBe(true);
+    expect(soClient.createPointInTimeFinder).toHaveBeenCalledWith(
+      expect.objectContaining({ type: PACKAGE_POLICY_SAVED_OBJECT_TYPE, namespaces: ['*'] })
     );
   });
 });

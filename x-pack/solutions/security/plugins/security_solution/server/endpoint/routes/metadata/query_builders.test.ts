@@ -158,15 +158,14 @@ describe('query builder', () => {
       expect(query.query).toEqual(expected);
     });
 
-    it('expands the index pattern with CCS prefix when ccsEnabled is true', async () => {
+    it('always targets the local united index only', async () => {
       const query = await buildUnitedIndexQuery(
         soClient,
         { page: 1, pageSize: 10, hostStatuses: [], kuery: '' },
-        [],
-        true
+        []
       );
 
-      expect(query.index).toEqual(`${METADATA_UNITED_INDEX},*:${METADATA_UNITED_INDEX}`);
+      expect(query.index).toEqual(METADATA_UNITED_INDEX);
     });
 
     describe('and a CPS space id is provided', () => {
@@ -187,7 +186,6 @@ describe('query builder', () => {
           soClient,
           { page: 0, pageSize: 10, hostStatuses: [], kuery: '' },
           policyIds,
-          false,
           spaceId
         );
         expect(query.query).toEqual({
@@ -208,25 +206,14 @@ describe('query builder', () => {
         });
       });
 
-      it('should NOT apply a CCS prefix to the index when cpsSpaceId is set, even if ccsEnabled is true', async () => {
+      it('should target the local united index only when cpsSpaceId is set', async () => {
         const query = await buildUnitedIndexQuery(
           soClient,
           { page: 0, pageSize: 10, hostStatuses: [], kuery: '' },
           [],
-          true,
           'test-space'
         );
         expect(query.index).toEqual(METADATA_UNITED_INDEX);
-      });
-
-      it('should still apply the CCS prefix when ccsEnabled is true and no cpsSpaceId is given (flag-off twin)', async () => {
-        const query = await buildUnitedIndexQuery(
-          soClient,
-          { page: 0, pageSize: 10, hostStatuses: [], kuery: '' },
-          [],
-          true
-        );
-        expect(query.index).toEqual(`${METADATA_UNITED_INDEX},*:${METADATA_UNITED_INDEX}`);
       });
     });
 

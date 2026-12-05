@@ -5,11 +5,13 @@
  * 2.0.
  */
 
+import { errors } from '@elastic/elasticsearch';
 import type { TransportResult } from '@elastic/elasticsearch';
 import type {
   TransformGetTransformStatsResponse,
   TransformGetTransformStatsTransformStats,
 } from '@elastic/elasticsearch/lib/api/types';
+import { castArray } from 'lodash';
 import type { CoreSetup, ElasticsearchClient, Logger } from '@kbn/core/server';
 import type {
   ConcreteTaskInstance,
@@ -17,9 +19,18 @@ import type {
   TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
 import { getDeleteTaskRunResult } from '@kbn/task-manager-plugin/server/task';
-import { ElasticsearchAssetType, FLEET_ENDPOINT_PACKAGE } from '@kbn/fleet-plugin/common';
+import {
+  ElasticsearchAssetType,
+  FLEET_ENDPOINT_PACKAGE,
+  isRemoteIndexExpression,
+  TRANSFORM_REMOVED_REMOTE_SOURCE_INDICES_META_KEY,
+} from '@kbn/fleet-plugin/common';
+import type { Installation } from '@kbn/fleet-plugin/common';
 import type { EndpointAppContext } from '../../types';
-import { METADATA_TRANSFORMS_PATTERN } from '../../../../common/endpoint/constants';
+import {
+  METADATA_TRANSFORMS_PATTERN,
+  METADATA_UNITED_TRANSFORM,
+} from '../../../../common/endpoint/constants';
 import { WARNING_TRANSFORM_STATES } from '../../../../common/constants';
 import { wrapErrorIfNeeded } from '../../utils';
 import { stateSchemaByVersion, emptyState, type LatestTaskStateSchema } from './task_state';
@@ -30,6 +41,7 @@ const INTERVAL = '2h';
 const TIMEOUT = '4m';
 export const TYPE = 'endpoint:metadata-check-transforms-task';
 export const VERSION = '0.0.1';
+export const CHECK_METADATA_TRANSFORMS_TASK_ID = `${TYPE}:${VERSION}`;
 const MAX_ATTEMPTS = 5;
 export const BASE_NEXT_ATTEMPT_DELAY = 5; // minutes
 
@@ -96,6 +108,16 @@ export class CheckMetadataTransformsTask {
       });
     } catch (e) {
       this.logger.debug(`Error scheduling task, received ${e.message}`);
+      return;
+    }
+
+    // an upgrade that keeps the package version never reinstalls the transforms, so a united
+    // transform source that disagrees with the current outputs is checked right away instead of
+    // waiting for the next interval
+    try {
+      await taskManager.runSoon(CHECK_METADATA_TRANSFORMS_TASK_ID);
+    } catch (e) {
+      this.logger.debug(`Error requesting an immediate task run, received ${e.message}`);
     }
   };
 
@@ -133,6 +155,27 @@ export class CheckMetadataTransformsTask {
       return { state: taskInstance.state };
     }
 
+    let { reinstallAttempts } = taskInstance.state as LatestTaskStateSchema;
+    let runAt: Date | undefined;
+
+    const unitedTransformDrift = await this.getUnitedTransformSourceDrift(esClient, installation);
+    if (unitedTransformDrift) {
+      const { attempts, didAttemptReinstall, didReinstallFail } = await this.reinstallTransforms(
+        installation.version,
+        unitedTransformDrift,
+        reinstallAttempts
+      );
+      reinstallAttempts = attempts;
+
+      if (didAttemptReinstall) {
+        // only a failed reinstall backs off, a successful one returns to the regular interval
+        if (didReinstallFail) {
+          runAt = this.getNextRunAt(reinstallAttempts);
+        }
+        return this.buildNextTask({ reinstallAttempts, runAt });
+      }
+    }
+
     let transformStatsResponse: TransportResult<TransformGetTransformStatsResponse>;
     try {
       transformStatsResponse = await esClient?.transform.getTransformStats(
@@ -160,8 +203,6 @@ export class CheckMetadataTransformsTask {
     );
 
     const { transforms } = transformStatsResponse.body;
-    let { reinstallAttempts } = taskInstance.state as LatestTaskStateSchema;
-    let runAt: Date | undefined;
 
     if (!expectedTransformIds.size) {
       // a same version package reinstall can strip the transform references from the installation,
@@ -180,7 +221,7 @@ export class CheckMetadataTransformsTask {
     );
 
     if (missingTransformIds.length) {
-      const { attempts, didReinstallFail } = await this.reinstallTransformsIfNeeded(
+      const { attempts, didReinstallFail } = await this.reinstallMissingTransformsIfNeeded(
         installation.version,
         missingTransformIds,
         reinstallAttempts
@@ -223,7 +264,12 @@ export class CheckMetadataTransformsTask {
       runAt = this.getNextRunAt(highestAttempt);
     }
 
-    return this.buildNextTask({ restartAttempts, runAt });
+    // a drift whose reinstall attempts are exhausted keeps its count, so it is not retried forever
+    return this.buildNextTask({
+      restartAttempts,
+      reinstallAttempts: unitedTransformDrift ? reinstallAttempts : undefined,
+      runAt,
+    });
   };
 
   private restartTransformIfNeeded = async (
@@ -282,38 +328,112 @@ export class CheckMetadataTransformsTask {
     };
   };
 
-  private reinstallTransformsIfNeeded = async (
+  /**
+   * Compares the source of the installed united transform with what Fleet would install today: it
+   * only reads remote clusters when an Elastic Defend policy uses a remote Elasticsearch output.
+   * Returns the reason of the mismatch, or `undefined` when the source is as expected or cannot be
+   * checked.
+   */
+  private getUnitedTransformSourceDrift = async (
+    esClient: ElasticsearchClient,
+    installation: Installation
+  ): Promise<string | undefined> => {
+    // Serverless never installs remote sources (ES rejects them), so there is nothing to reconcile
+    if (this.endpointAppContext.service.isServerless()) {
+      return undefined;
+    }
+
+    const unitedTransformId = installation.installed_es.find(
+      ({ id, type }) =>
+        type === ElasticsearchAssetType.transform && id.startsWith(METADATA_UNITED_TRANSFORM)
+    )?.id;
+    if (!unitedTransformId) {
+      return undefined;
+    }
+
+    try {
+      const {
+        transforms: [unitedTransform],
+      } = await esClient.transform.getTransform({ transform_id: unitedTransformId });
+      // a missing transform is handled by the missing transforms reinstall
+      if (!unitedTransform) {
+        return undefined;
+      }
+
+      const hasRemoteSource = castArray(unitedTransform.source.index).some(isRemoteIndexExpression);
+      const removedRemoteSourceIndices: unknown =
+        unitedTransform._meta?.[TRANSFORM_REMOVED_REMOTE_SOURCE_INDICES_META_KEY];
+      const hasRemovedRemoteSource =
+        Array.isArray(removedRemoteSourceIndices) && removedRemoteSourceIndices.length > 0;
+
+      // a package without a remote source has nothing that could drift
+      if (!hasRemoteSource && !hasRemovedRemoteSource) {
+        return undefined;
+      }
+
+      const shouldReadRemote = await this.endpointAppContext.service
+        .getInternalFleetServices()
+        .agentPolicy.isPackageUsingRemoteElasticsearchOutput(FLEET_ENDPOINT_PACKAGE);
+
+      if (hasRemoteSource && !shouldReadRemote) {
+        return `transform [${unitedTransformId}] reads remote clusters but no Elastic Defend policy uses a remote Elasticsearch output`;
+      }
+      if (!hasRemoteSource && shouldReadRemote) {
+        return `transform [${unitedTransformId}] does not read remote clusters but an Elastic Defend policy uses a remote Elasticsearch output`;
+      }
+      return undefined;
+    } catch (e) {
+      if (e instanceof errors.ResponseError && e.statusCode === 404) {
+        return undefined;
+      }
+      this.logger.error(
+        `failed to check the source of transform [${unitedTransformId}] with error: ${wrapErrorIfNeeded(
+          e
+        )}`
+      );
+      return undefined;
+    }
+  };
+
+  private reinstallMissingTransformsIfNeeded = async (
     pkgVersion: string,
     missingTransformIds: string[],
     currentAttempts = 0
   ) => {
-    let attempts = currentAttempts;
-    let didReinstallFail = false;
     const endpointPolicies = await this.endpointAppContext.service
       .getEndpointMetadataService()
       .getAllEndpointPackagePolicies();
 
     // endpoint not being used, no need to reinstall transforms
     if (!endpointPolicies.length) {
-      return { attempts, didReinstallFail };
+      return { attempts: currentAttempts, didReinstallFail: false };
     }
 
-    if (attempts > MAX_ATTEMPTS) {
+    return this.reinstallTransforms(
+      pkgVersion,
+      `missing endpoint transforms [${missingTransformIds.join(', ')}] found`,
+      currentAttempts
+    );
+  };
+
+  /**
+   * Reinstalls every transform of the endpoint package, a partial list of transform paths would
+   * delete the transforms left out of it.
+   */
+  private reinstallTransforms = async (
+    pkgVersion: string,
+    reason: string,
+    currentAttempts = 0
+  ): Promise<{ attempts: number; didAttemptReinstall: boolean; didReinstallFail: boolean }> => {
+    if (currentAttempts > MAX_ATTEMPTS) {
       this.logger.warn(
-        `missing endpoint metadata transforms [${missingTransformIds.join(
-          ', '
-        )}] have failed to reinstall ${attempts} times, stopping auto reinstall attempts`
+        `${reason}, but endpoint transforms have failed to reinstall ${currentAttempts} times, stopping auto reinstall attempts`
       );
-      return { attempts, didReinstallFail };
+      return { attempts: currentAttempts, didAttemptReinstall: false, didReinstallFail: false };
     }
 
     try {
-      // endpoint policy exists but transforms don't exist, attempt to reinstall
-      this.logger.info(
-        `missing endpoint transforms [${missingTransformIds.join(
-          ', '
-        )}] found, attempting reinstall`
-      );
+      this.logger.info(`${reason}, attempting reinstall`);
 
       const packageClient = this.endpointAppContext.service.getInternalFleetServices().packages;
 
@@ -333,22 +453,19 @@ export class CheckMetadataTransformsTask {
       }
 
       // reset attempts on successful reinstall
-      attempts = 0;
+      return { attempts: 0, didAttemptReinstall: true, didReinstallFail: false };
     } catch (e) {
       const err = wrapErrorIfNeeded(e);
       const errMessage = `failed to reinstall endpoint transforms with error: ${err}`;
       this.logger.error(errMessage);
 
       // reinstall failed, increment attempt count
-      attempts = attempts + 1;
-      didReinstallFail = true;
+      return { attempts: currentAttempts + 1, didAttemptReinstall: true, didReinstallFail: true };
     }
-
-    return { attempts, didReinstallFail };
   };
 
   private getTaskId = (): string => {
-    return `${TYPE}:${VERSION}`;
+    return CHECK_METADATA_TRANSFORMS_TASK_ID;
   };
 
   private getNextRunAt(attempt = 0) {
