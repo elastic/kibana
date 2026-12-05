@@ -1819,6 +1819,79 @@ describe('WorkflowContextManager', () => {
         expect(Array.isArray(hits)).toBe(true);
         expect(hits).toEqual([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
       });
+
+      it.each([
+        ['__proto__', ['steps', 'fetchData', 'output', 'parsed', '__proto__', 'toString']],
+        ['constructor', ['steps', 'fetchData', 'output', 'parsed', 'constructor', 'name']],
+        ['prototype', ['steps', 'fetchData', 'output', 'parsed', 'prototype', 'valueOf']],
+      ])('skips referenced paths that go through reserved key %s', (_key, referencedPath) => {
+        const originalToString = Object.prototype.toString;
+        const fetchDataExecution = {
+          id: 'exec-fetchData',
+          state: { status: 'completed' },
+          output: {
+            parsed: JSON.parse(
+              '{"__proto__":{"toString":"x"},"constructor":{"name":"x"},"prototype":{"valueOf":"x"}}'
+            ),
+          },
+          error: null,
+        };
+        testContainer.workflowExecutionState.getLatestStepExecution = jest
+          .fn()
+          .mockImplementation((stepId) =>
+            stepId === 'fetchData' ? fetchDataExecution : undefined
+          );
+        testContainer.workflowExecutionState.getStepExecution = jest
+          .fn()
+          .mockImplementation((executionId: string) =>
+            executionId === fetchDataExecution.id ? fetchDataExecution : undefined
+          );
+        testContainer.templatingEngineMock.extractGlobalVariableSegments = jest
+          .fn()
+          .mockReturnValue([referencedPath]);
+
+        testContainer.underTest.renderValueAccordingToContext(`{{ ${referencedPath.join('.')} }}`);
+
+        expect(Object.prototype.toString).toBe(originalToString);
+        const renderArgs = (testContainer.templatingEngineMock.render as jest.Mock).mock
+          .calls[0][1];
+        expect(renderArgs.steps).toEqual({});
+      });
+
+      it.each([[['steps', 'toString']], [['steps', 'toString', 'output', 'value']]])(
+        'keeps a step named like an inherited member on its own entry (%j)',
+        (referencedPath) => {
+          const toStringExecution = {
+            id: 'exec-toString',
+            state: { status: 'completed' },
+            output: { value: 'x' },
+            error: null,
+          };
+          testContainer.workflowExecutionState.getLatestStepExecution = jest
+            .fn()
+            .mockImplementation((stepId) =>
+              stepId === 'toString' ? toStringExecution : undefined
+            );
+          testContainer.workflowExecutionState.getStepExecution = jest
+            .fn()
+            .mockImplementation((executionId: string) =>
+              executionId === toStringExecution.id ? toStringExecution : undefined
+            );
+          testContainer.templatingEngineMock.extractGlobalVariableSegments = jest
+            .fn()
+            .mockReturnValue([referencedPath]);
+
+          testContainer.underTest.renderValueAccordingToContext(
+            `{{ ${referencedPath.join('.')} }}`
+          );
+
+          expect(Object.hasOwn(Object.prototype.toString, 'output')).toBe(false);
+          const renderArgs = (testContainer.templatingEngineMock.render as jest.Mock).mock
+            .calls[0][1];
+          expect(Object.hasOwn(renderArgs.steps, 'toString')).toBe(true);
+          expect(renderArgs.steps.toString.output).toEqual({ value: 'x' });
+        }
+      );
     });
 
     describe('renderObjectAccordingToContextAsync', () => {
