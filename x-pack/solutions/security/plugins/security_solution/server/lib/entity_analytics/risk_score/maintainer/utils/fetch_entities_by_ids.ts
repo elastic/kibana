@@ -6,6 +6,7 @@
  */
 
 import type { EntityUpdateClient } from '@kbn/entity-store/server';
+import { CriticalityLevels } from '../../../../../../common/entity_analytics/asset_criticality/constants';
 import type { EntityStoreModifierSource, RiskScoreModifierEntity } from '../steps/pipeline_types';
 import type { ScopedLogger } from './with_log_context';
 import { MAX_ENTITY_SEARCH_PAGE_SIZE } from '../../constants';
@@ -16,6 +17,8 @@ interface FetchEntitiesByIdsParams {
   logger: ScopedLogger;
   errorContext: string;
   onError?: () => void;
+  /** Rethrows a failure instead of returning an empty map. */
+  strict?: boolean;
 }
 
 const normalizeWatchlists = (value: unknown): string[] => {
@@ -41,6 +44,9 @@ export const normalizeModifierEntity = (
 
   const watchlists = normalizeWatchlists(entity.entity?.attributes?.watchlists);
   const resolvedTo = entity.entity?.relationships?.resolution?.resolved_to;
+  const criticality = Object.values(CriticalityLevels).find(
+    (level) => level === entity.asset?.criticality
+  );
 
   return {
     entity: {
@@ -55,7 +61,7 @@ export const normalizeModifierEntity = (
       },
     },
     asset: {
-      criticality: entity.asset?.criticality,
+      criticality,
     },
   };
 };
@@ -66,6 +72,7 @@ export const fetchEntitiesByIds = async ({
   logger,
   errorContext,
   onError,
+  strict = false,
 }: FetchEntitiesByIdsParams): Promise<Map<string, RiskScoreModifierEntity>> => {
   const entityMap = new Map<string, RiskScoreModifierEntity>();
 
@@ -101,6 +108,9 @@ export const fetchEntitiesByIds = async ({
     entityMap.clear();
     onError?.();
     logger.warn(`${errorContext}: ${error}`);
+    if (strict) {
+      throw error;
+    }
   }
 
   return entityMap;
