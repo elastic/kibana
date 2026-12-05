@@ -126,6 +126,7 @@ describe('WorkflowsManagementApi', () => {
       getWorkflowsSourceByIds: jest.fn(),
       getChildWorkflowExecutions: jest.fn(),
       getWorkflowExecutionStatuses: jest.fn(),
+      getDescendantExecutionStatusCounts: jest.fn(),
       getWorkflowZodSchema: jest.fn(),
       createWorkflow: jest.fn(),
       updateWorkflow: jest.fn(),
@@ -374,6 +375,34 @@ describe('WorkflowsManagementApi', () => {
         { ...params, accessControlFilter: filter },
         'default'
       );
+    });
+
+    it('applies the execution access filter to descendant status counts', async () => {
+      const access = await mockWorkflowsService.getAccessControl();
+      const filter = { bool: { must_not: [{ terms: { workflowId: ['hidden'] } }] } };
+      jest.mocked(access.executionFilter).mockResolvedValue(filter);
+      const counts = { 'run-1': { [ExecutionStatus.WAITING_FOR_INPUT]: 1 } };
+      mockWorkflowsService.getDescendantExecutionStatusCounts.mockResolvedValue(counts);
+
+      const result = await api.getDescendantExecutionStatusCounts(
+        {
+          executionIds: ['run-1'],
+          statuses: [ExecutionStatus.WAITING_FOR_INPUT],
+          request: mockRequest,
+        },
+        'default'
+      );
+
+      expect(access.executionFilter).toHaveBeenCalledWith('default', mockRequest);
+      expect(mockWorkflowsService.getDescendantExecutionStatusCounts).toHaveBeenCalledWith(
+        {
+          executionIds: ['run-1'],
+          statuses: [ExecutionStatus.WAITING_FOR_INPUT],
+          accessControlFilter: filter,
+        },
+        'default'
+      );
+      expect(result).toEqual(counts);
     });
 
     it.each([
