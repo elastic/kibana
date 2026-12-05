@@ -11,7 +11,7 @@ import { ByteSizeValue } from '@kbn/config-schema';
 import moment from 'moment';
 
 import type { ActionsConfig } from '../config';
-import { defaultInboundEventsLimitConfigs } from '../config';
+import { defaultCatalogLimitConfigs, defaultInboundEventsLimitConfigs } from '../config';
 import type { Logger } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 
@@ -96,7 +96,7 @@ describe('custom_host_settings', () => {
         ...defaultInboundEventsLimitConfigs,
       },
       connectorSigningKeys: { enabled: false },
-      catalog: { enabled: false },
+      catalog: { enabled: false, ...defaultCatalogLimitConfigs },
     };
 
     test('ensure it copies over the config parts that it does not touch', () => {

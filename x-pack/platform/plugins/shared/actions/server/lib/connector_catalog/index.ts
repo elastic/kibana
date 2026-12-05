@@ -8,6 +8,7 @@
 export { createConnectorCatalogStorage } from './connector_catalog_storage';
 export { createAcceptAllCatalogVerifier } from './catalog_verifier';
 export { parseCatalogManifest } from './parse_catalog_manifest';
+export { createRemoteCatalogSource } from './remote_catalog_source';
 export { syncConnectorCatalog } from './sync_connector_catalog';
 export { loadCatalogConnectorTypes } from './load_catalog_connector_types';
 export { startConnectorCatalog } from './start_connector_catalog';
@@ -17,6 +18,7 @@ export type { BuildTypeFromStoredSpec } from './build_type_from_stored_spec';
 export {
   CATALOG_START_LOAD_TIMEOUT_MS,
   CATALOG_MANIFEST_DOC_ID,
+  CATALOG_MANIFEST_FILE_NAME,
   CATALOG_REQUEST_WAIT_MS,
   CONNECTOR_TYPE_CATALOG_INDEX,
   getCatalogAssetDocId,

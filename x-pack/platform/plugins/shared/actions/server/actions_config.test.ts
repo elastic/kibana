@@ -7,7 +7,7 @@
 
 import { ByteSizeValue } from '@kbn/config-schema';
 import type { ActionsConfig } from './config';
-import { defaultInboundEventsLimitConfigs } from './config';
+import { defaultCatalogLimitConfigs, defaultInboundEventsLimitConfigs } from './config';
 import {
   DEFAULT_MICROSOFT_EXCHANGE_URL,
   DEFAULT_MICROSOFT_GRAPH_API_SCOPE,
@@ -59,7 +59,7 @@ const defaultActionsConfig: ActionsConfig = {
     ...defaultInboundEventsLimitConfigs,
   },
   connectorSigningKeys: { enabled: false },
-  catalog: { enabled: false },
+  catalog: { enabled: false, ...defaultCatalogLimitConfigs },
 };
 
 describe('ensureUriAllowed', () => {
@@ -1260,7 +1260,7 @@ describe('isCatalogEnabled()', () => {
   test('returns true when catalog.enabled is true', () => {
     const acu = getActionsConfigurationUtilities({
       ...defaultActionsConfig,
-      catalog: { enabled: true },
+      catalog: { enabled: true, ...defaultCatalogLimitConfigs },
     });
     expect(acu.isCatalogEnabled()).toBe(true);
   });
