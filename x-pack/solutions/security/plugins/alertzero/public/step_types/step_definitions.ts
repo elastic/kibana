@@ -23,3 +23,4 @@ export {
 export { resolveProposalsPublicStepDefinition } from './resolve_proposals_step';
 export { summarizeInvestigationPublicStepDefinition } from './summarize_investigation_step';
 export { packageReportPublicStepDefinition } from './package_report_step';
+export { remoteIndexTargetsPublicStepDefinition } from './remote_index_targets_step';

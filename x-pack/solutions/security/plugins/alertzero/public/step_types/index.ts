@@ -56,4 +56,7 @@ export const registerAlertZeroPublicStepDefinitions = (
   workflowsExtensions.registerStepDefinition(() =>
     loadStepDefinitions().then((m) => m.packageReportPublicStepDefinition)
   );
+  workflowsExtensions.registerStepDefinition(() =>
+    loadStepDefinitions().then((m) => m.remoteIndexTargetsPublicStepDefinition)
+  );
 };

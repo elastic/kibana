@@ -518,6 +518,7 @@ describe('AlertZeroPlugin feature-flag gating', () => {
           'alertzero.investigation.summarize',
           'alertzero.reportWorkerOutcome',
           'alertzero.resolveProposals',
+          'alertzero.resolveRemoteIndexTargets',
           ...workerStepIds,
         ].sort()
       );
