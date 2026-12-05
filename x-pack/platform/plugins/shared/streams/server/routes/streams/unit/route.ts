@@ -7,24 +7,29 @@
 
 import type { StreamsUnit } from '@kbn/streams-schema';
 import { streamsUnitIdentifierSchema } from '@kbn/streams-schema';
-import { z } from '@kbn/zod/v4';
-import { STREAMS_API_PRIVILEGES } from '../../../../common/constants';
+import { z, lazySchema } from '@kbn/zod/v4';
+import { STREAMS_V2_API_PRIVILEGES } from '../../../../common/constants';
 import { StreamsUnitService } from '../../../lib/saved_objects/streams_unit_service';
-import { revokeRemovedComponentApiKeys } from '../../../lib/unit_config/revoke_removed_component_api_keys';
+import { isApiKeyOfRemovedComponent } from '../../../lib/unit_config/unit_api_keys';
+import type { RemoteDestinationUnverified } from '../../../lib/unit_config/types';
 import { createServerRoute } from '../../create_server_route';
 import { assertStreamsCanvasEnabled } from './assert_streams_canvas_enabled';
 import { indexMetadataRoute } from './index_metadata';
 import { assertUnitPutEnvelope, parseUnitPutBody } from './parse_unit_put_body';
+import { unitPreviewRoutes } from './preview_route';
+import { unitHealthRoutes } from './health_route';
 import { resolveUnitIndicesRoute } from './resolve_indices';
 import { unitStatsRoutes } from './stats_route';
 
 const UNIT_PUT_MAX_BYTES = 1_048_576;
 
-const unitPathSchema = z.object({
-  path: z.object({
-    id: streamsUnitIdentifierSchema.describe('The unit id.'),
-  }),
-});
+const unitPathSchema = lazySchema(() =>
+  z.object({
+    path: z.object({
+      id: streamsUnitIdentifierSchema.describe('The unit id.'),
+    }),
+  })
+);
 
 export const getStreamsUnitRoute = createServerRoute({
   endpoint: 'GET /internal/streams/unit/{id}',
@@ -33,7 +38,7 @@ export const getStreamsUnitRoute = createServerRoute({
   },
   security: {
     authz: {
-      requiredPrivileges: [STREAMS_API_PRIVILEGES.read],
+      requiredPrivileges: [STREAMS_V2_API_PRIVILEGES.read],
     },
   },
   params: unitPathSchema,
@@ -43,16 +48,20 @@ export const getStreamsUnitRoute = createServerRoute({
     getScopedClients,
     logger,
   }): Promise<StreamsUnit.GetResponse> => {
-    const { soClient, uiSettingsClient } = await getScopedClients({ request });
+    const { unitSoClient, uiSettingsClient } = await getScopedClients({
+      request,
+    });
 
     await assertStreamsCanvasEnabled(uiSettingsClient);
 
     const streamsUnitService = new StreamsUnitService({
-      soClient,
+      soClient: unitSoClient,
       logger,
     });
 
-    return await streamsUnitService.getUnit(params.path.id);
+    const { unit, ui_metadata: uiMetadata } = await streamsUnitService.getUnit(params.path.id);
+
+    return { unit, ui_metadata: uiMetadata };
   },
 });
 
@@ -79,18 +88,20 @@ export const putStreamsUnitRoute = createServerRoute({
   },
   security: {
     authz: {
-      requiredPrivileges: [STREAMS_API_PRIVILEGES.manage],
+      requiredPrivileges: [STREAMS_V2_API_PRIVILEGES.manage],
     },
   },
-  params: z.object({
-    path: z.object({
-      id: streamsUnitIdentifierSchema.describe('The unit id.'),
-    }),
-    // parse:false yields a Buffer. The check always succeeds so the route
-    // framework does not schema-validate the unit; the config distributor does.
-    // The generic keeps repository-client PUTs typed as StreamsUnit.UpsertRequest.
-    body: z.custom<StreamsUnit.UpsertRequest | Buffer>(() => true),
-  }),
+  params: lazySchema(() =>
+    z.object({
+      path: z.object({
+        id: streamsUnitIdentifierSchema.describe('The unit id.'),
+      }),
+      // parse:false yields a Buffer. The check always succeeds so the route
+      // framework does not schema-validate the unit; the config distributor does.
+      // The generic keeps repository-client PUTs typed as StreamsUnit.UpsertRequest.
+      body: z.custom<StreamsUnit.UpsertRequest | Buffer>(() => true),
+    })
+  ),
   handler: async ({
     params,
     request,
@@ -102,14 +113,14 @@ export const putStreamsUnitRoute = createServerRoute({
     compiled_config?: string;
     api_keys_may_remain?: true;
     ui_metadata_not_persisted?: true;
+    remote_destinations_unverified?: RemoteDestinationUnverified[];
   }> => {
     const {
-      soClient,
+      unitSoClient,
       uiSettingsClient,
       encryptedSavedObjectsClient,
       canEncrypt,
-      scopedClusterClient,
-      isSecurityEnabled,
+      invalidateApiKeysAsInternalUser,
     } = await getScopedClients({ request });
 
     await assertStreamsCanvasEnabled(uiSettingsClient);
@@ -122,41 +133,49 @@ export const putStreamsUnitRoute = createServerRoute({
     const { ui_metadata: uiMetadata, secrets } = assertUnitPutEnvelope(parsed);
 
     const streamsUnitService = new StreamsUnitService({
-      soClient,
+      soClient: unitSoClient,
       logger,
       validateUnit: unitConfigHooks.validate,
       publishUnit: unitConfigHooks.publish,
       prepareCredentials: unitConfigHooks.prepareCredentials,
       encryptedSavedObjectsClient,
       canEncrypt,
+      invalidateApiKeys: invalidateApiKeysAsInternalUser,
+      probeRemoteDestination: unitConfigHooks.probeRemoteDestination,
     });
 
-    const { unit: previousUnit } = await streamsUnitService.getUnitOrEmpty(params.path.id);
-
     let apiKeysMayRemain = false;
-    const { compiled_config: compiledConfig, ui_metadata_not_persisted: uiMetadataNotPersisted } =
-      await streamsUnitService.upsertUnit({
-        unitId: params.path.id,
-        unit: parsed.unit,
-        ui_metadata: uiMetadata,
-        secrets,
-        onPublished: async () => {
-          ({ apiKeysMayRemain } = await revokeRemovedComponentApiKeys({
-            client: scopedClusterClient.asCurrentUser,
-            logger,
-            isSecurityEnabled,
-            previousUnit,
-            nextUnit: parsed.unit,
-            unitId: params.path.id,
-          }));
-        },
-      });
+    const {
+      compiled_config: compiledConfig,
+      ui_metadata_not_persisted: uiMetadataNotPersisted,
+      remote_destinations_unverified: remoteDestinationsUnverified,
+    } = await streamsUnitService.upsertUnit({
+      unitId: params.path.id,
+      unit: parsed.unit,
+      ui_metadata: uiMetadata,
+      secrets,
+      onPublished: async (previousUnit) => {
+        try {
+          ({ apiKeysMayRemain } = await streamsUnitService.revokeApiKeys(
+            params.path.id,
+            isApiKeyOfRemovedComponent(parsed.unit, { previousUnit })
+          ));
+        } catch (error) {
+          // The unit is already published; report the leftover keys instead of failing the PUT.
+          logger.error(`Failed to revoke API keys of removed Streams components: ${error}`);
+          apiKeysMayRemain = true;
+        }
+      },
+    });
 
     return {
       acknowledged: true,
       ...(compiledConfig !== undefined ? { compiled_config: compiledConfig } : {}),
       ...(apiKeysMayRemain ? { api_keys_may_remain: true } : {}),
       ...(uiMetadataNotPersisted ? { ui_metadata_not_persisted: true } : {}),
+      ...(remoteDestinationsUnverified
+        ? { remote_destinations_unverified: remoteDestinationsUnverified }
+        : {}),
     };
   },
 });
@@ -171,7 +190,7 @@ export const resetStreamsUnitRoute = createServerRoute({
   },
   security: {
     authz: {
-      requiredPrivileges: [STREAMS_API_PRIVILEGES.manage],
+      requiredPrivileges: [STREAMS_V2_API_PRIVILEGES.manage],
     },
   },
   params: unitPathSchema,
@@ -181,30 +200,25 @@ export const resetStreamsUnitRoute = createServerRoute({
     getScopedClients,
     logger,
   }): Promise<{ acknowledged: true; api_keys_may_remain?: true }> => {
-    const { soClient, uiSettingsClient, scopedClusterClient, isSecurityEnabled } =
+    const { unitSoClient, uiSettingsClient, invalidateApiKeysAsInternalUser } =
       await getScopedClients({ request });
 
     await assertStreamsCanvasEnabled(uiSettingsClient);
 
     const streamsUnitService = new StreamsUnitService({
-      soClient,
+      soClient: unitSoClient,
       logger,
+      invalidateApiKeys: invalidateApiKeysAsInternalUser,
     });
 
-    const { unit: previousUnit } = await streamsUnitService.getUnitOrEmpty(params.path.id);
+    const { apiKeysMayRemain } = await streamsUnitService.revokeApiKeys(params.path.id, () => true);
 
     await streamsUnitService.resetUnit(params.path.id);
 
-    const { apiKeysMayRemain } = await revokeRemovedComponentApiKeys({
-      client: scopedClusterClient.asCurrentUser,
-      logger,
-      isSecurityEnabled,
-      previousUnit,
-      nextUnit: {},
-      unitId: params.path.id,
-    });
-
-    return { acknowledged: true, ...(apiKeysMayRemain ? { api_keys_may_remain: true } : {}) };
+    return {
+      acknowledged: true,
+      ...(apiKeysMayRemain ? { api_keys_may_remain: true } : {}),
+    };
   },
 });
 
@@ -215,4 +229,6 @@ export const unitRoutes = {
   ...resolveUnitIndicesRoute,
   ...indexMetadataRoute,
   ...unitStatsRoutes,
+  ...unitPreviewRoutes,
+  ...unitHealthRoutes,
 };

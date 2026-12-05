@@ -12,7 +12,6 @@ module.exports = {
   roots: [
     '<rootDir>/x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_management_ui/pages/rule_management',
   ],
-  testMatch: ['**/*.test.[jt]s?(x)'],
   openHandlesTimeout: 0,
   forceExit: true,
 };

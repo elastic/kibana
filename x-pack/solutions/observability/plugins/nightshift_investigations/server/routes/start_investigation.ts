@@ -16,6 +16,7 @@ import {
 import { DEFAULT_MANUAL_INVESTIGATION_SUBJECT_ID, MAX_KEYWORD_LENGTH } from '../../common';
 import { fetchInvestigationAlertSnapshots } from '../lib/alert_snapshot';
 import { createNightshiftInvestigationsServerRoute } from './create_server_route';
+import { getAlertLookupUnavailableMessage } from './error_messages';
 import { rethrowInvestigationClientError } from './rethrow_investigation_client_error';
 
 const startInvestigationMessage = {
@@ -115,7 +116,7 @@ export const startInvestigationRoute = createNightshiftInvestigationsServerRoute
       if (isAlertBody(body)) {
         const alertsClient = await getAlertsClient(request);
         if (!alertsClient) {
-          throw serverUnavailable('Alert lookup is unavailable');
+          throw serverUnavailable(getAlertLookupUnavailableMessage());
         }
         const lookup = getEpisodeLookup(request);
         const [primaryId] = body.subject.ids;
@@ -124,19 +125,22 @@ export const startInvestigationRoute = createNightshiftInvestigationsServerRoute
           alertIds: body.subject.ids,
           ...lookup,
         });
-        return await client.start({
-          subject: { type: 'alert', id: primaryId, summary: body.subject.summary },
-          title: body.title,
-          context: { alerts },
-          trigger_type: 'manual',
-          message: body.message,
-          ...(body.connector_id ? { connector_id: body.connector_id } : {}),
-          ...(body.notificationDestinations
-            ? { notificationDestinations: body.notificationDestinations }
-            : {}),
-        });
+        return await client.start(
+          {
+            subject: { type: 'alert', id: primaryId, summary: body.subject.summary },
+            title: body.title,
+            context: { alerts },
+            trigger_type: 'manual',
+            message: body.message,
+            ...(body.connector_id ? { connector_id: body.connector_id } : {}),
+            ...(body.notificationDestinations
+              ? { notificationDestinations: body.notificationDestinations }
+              : {}),
+          },
+          { entryPoint: 'start_api' }
+        );
       }
-      return await client.start({ ...body, trigger_type: 'manual' });
+      return await client.start({ ...body, trigger_type: 'manual' }, { entryPoint: 'start_api' });
     } catch (error) {
       rethrowInvestigationClientError(error);
     }

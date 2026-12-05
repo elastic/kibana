@@ -4,11 +4,13 @@ This is the main source folder of the Graph plugin. It contains all of the Kiban
 
 Graph shows only up in the side bar if your server is running on a platinum or trial license. You can activate a trial license in `Management > License Management`.
 
+Set `xpack.graph.enabled: false` in `kibana.yml` to disable the plugin in a stateful deployment.
+
 ## Common commands
 
 * Run tests `pnpm test:jest x-pack/platform/plugins/private/graph --watch`
 * Run type check `node scripts/type_check --project x-pack/platform/plugins/private/graph/tsconfig.json`
-* Run linter `node scripts/eslint.js x-pack/platform/plugins/private/graph`
+* Run linter `node scripts/lint x-pack/platform/plugins/private/graph`
 * Run Scout tests locally (make sure to stop dev server)
   * UI: `node scripts/scout.js run-tests --arch stateful --domain classic --config x-pack/platform/plugins/private/graph/test/scout/ui/playwright.config.ts`
   * API: `node scripts/scout.js run-tests --arch stateful --domain classic --config x-pack/platform/plugins/private/graph/test/scout/api/playwright.config.ts`

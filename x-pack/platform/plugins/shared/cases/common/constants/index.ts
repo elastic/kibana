@@ -6,6 +6,7 @@
  */
 
 import type { CasesFeaturesAllRequired } from '../ui/types';
+import { OBSERVABLE_TYPES_BUILTIN } from './observables';
 
 export * from './owners';
 export * from './files';
@@ -201,6 +202,7 @@ export const MAX_IDS_PER_ATTACHMENT = 1000 as const; // `attachmentId` array siz
 export const MAX_SOURCE_ATTACHMENT_IDS = 100 as const; // `metadata.sourceAttachmentIds` on 1 alert attachment
 export const MAX_ATTACHMENT_TYPE_LENGTH = 50 as const;
 export const MAX_ATTACHMENT_JSON_LENGTH = 524288 as const; // serialized characters per `data` / `metadata` object
+export const MAX_ATTACHMENT_JSON_DEPTH = 30 as const; // nesting levels per `data` / `metadata` object
 export const MAX_SAVED_OBJECT_VERSION_LENGTH = 128 as const;
 export const MAX_USERNAME_LENGTH = 1024 as const;
 export const MAX_RULE_NAME_LENGTH = 100 as const;
@@ -501,11 +503,29 @@ export const MAX_OBSERVABLE_TYPE_KEY_LENGTH = 36;
 /** v4 UUID — 8-4-4-4-12 hex + 4 hyphens */
 export const OBSERVABLE_ID_MAX_LENGTH = 36;
 
+export const MAX_OBSERVABLE_VALUE_LENGTH = 1024;
+
+export const MAX_OBSERVABLE_DESCRIPTION_LENGTH = 2048;
+
 export const MIN_BULK_DELETE_OBSERVABLE_IDS = 1;
 
 export const MAX_OBSERVABLE_TYPE_LABEL_LENGTH = 50;
 
 export const MAX_CUSTOM_OBSERVABLE_TYPES = 10;
+
+/** One settings entry for each built-in type and each custom type. */
+export const MAX_OBSERVABLE_TYPE_SETTINGS =
+  MAX_CUSTOM_OBSERVABLE_TYPES + OBSERVABLE_TYPES_BUILTIN.length;
+
+export const MAX_OBSERVABLE_TYPE_PATHS = 50;
+
+export const MAX_OBSERVABLE_TYPE_PATH_LENGTH = 256;
+
+export const MAX_OBSERVABLE_TYPE_VALUE_PATTERN_LENGTH = 256;
+
+export const MAX_OBSERVABLE_TYPE_EXCLUDED_VALUES = 50;
+
+export const MAX_OBSERVABLE_TYPE_EXCLUDED_VALUE_LENGTH = 256;
 
 /**
  * EBT events

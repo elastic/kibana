@@ -47,6 +47,9 @@ spaceTest.describe(
       'combines ES|QL data with annotation and reference-line layers',
       async ({ page, pageObjects }) => {
         const { dashboard, lens } = pageObjects;
+        const dataPanel = dashboard.getPanelByEmbeddableId(
+          testData.ESQL_MULTI_LAYER_PANEL_IDS.DATA
+        );
 
         await openInlineEditorAndWaitVisible(pageObjects, testData.ESQL_MULTI_LAYER_PANEL_IDS.DATA);
         await lens.layers.createLayer('annotations', undefined, { annotationsAddDirectly: true });
@@ -60,16 +63,18 @@ spaceTest.describe(
 
         await lens.layers.activateLayerTab(0);
         expect(await lens.workspace.getEsqlQuery()).toBe(COUNT_QUERY);
-        await lens.layers.createLayer('referenceLine');
+        await lens.layers.createLayer('referenceLine', undefined, {
+          referenceLineSource: 'static',
+        });
         expect(await lens.layers.getLayerCount()).toBe(3);
         await lens.layers.ensureLayerTabIsActive(2);
-        await expect(page.testSubj.locator('InlineEditingESQLEditor')).toBeHidden();
+        await expect(page.testSubj.locator('InlineEditingESQLEditor')).toHaveCount(0);
         expect(await lens.dimensions.getDimensionTriggerText(REFERENCE_LINE_DIMENSION)).toMatch(
           /^Static value: /
         );
 
         await expectEsqlChartToRender(dashboard, testData.ESQL_MULTI_LAYER_PANEL_IDS.DATA);
-        await expect(page.testSubj.locator('xyVisAnnotationIcon')).toBeVisible();
+        await expect(dataPanel.getByTestId('xyVisAnnotationIcon')).toBeVisible();
 
         await applyLensInlineEditorAndWaitClosed({ lens });
         await openInlineEditorAndWaitVisible(pageObjects, testData.ESQL_MULTI_LAYER_PANEL_IDS.DATA);
@@ -83,7 +88,7 @@ spaceTest.describe(
         await page.reload();
         await dashboard.waitForRenderComplete();
         await expectEsqlChartToRender(dashboard, testData.ESQL_MULTI_LAYER_PANEL_IDS.DATA);
-        await expect(page.testSubj.locator('xyVisAnnotationIcon')).toBeVisible();
+        await expect(dataPanel.getByTestId('xyVisAnnotationIcon')).toBeVisible();
 
         await dashboard.ensureEditMode();
         await openInlineEditorAndWaitVisible(pageObjects, testData.ESQL_MULTI_LAYER_PANEL_IDS.DATA);
@@ -106,7 +111,9 @@ spaceTest.describe(
         const { dashboard, lens } = pageObjects;
 
         await openInlineEditorAndWaitVisible(pageObjects, testData.ESQL_MULTI_LAYER_PANEL_IDS.DATA);
-        await lens.layers.createLayer('referenceLine');
+        await lens.layers.createLayer('referenceLine', undefined, {
+          referenceLineSource: 'static',
+        });
         await applyLensInlineEditorAndWaitClosed({ lens });
         await dashboard.saveChangesToExistingDashboard();
 
@@ -146,36 +153,44 @@ spaceTest.describe(
         await expect(page.testSubj.locator('lnsAnnotationLayer_addFromLibrary')).toHaveCount(0);
 
         await lens.layers.ensureLayerTabIsActive(1);
-        // No data view switcher, layer settings (ignore global filters), or data-view-based
-        // "Save to library" action on the annotation layer.
+        // No data view switcher or data-view-based "Save to library" action on the annotation
+        // layer. Layer settings stay available because ES|QL annotations apply global filters.
         await expect(page.testSubj.locator('lns_layerIndexPatternLabel')).toHaveCount(0);
-        await expect(page.testSubj.locator('lnsLayerSettings')).toHaveCount(0);
+        await expect(page.testSubj.locator('lnsLayerSettings')).toBeVisible();
         await lens.layers.openLayerActions(1);
         await expect(page.testSubj.locator('lnsXY_annotationLayer_saveToLibrary')).toHaveCount(0);
-        await lens.layers.closeLayerActions();
+        await lens.layers.closeLayerActions(1);
+        await expect(lens.applyFlyoutButton).toBeVisible();
 
-        // The annotation editor is manual-only: no placement type switch (no "Custom query").
+        // The annotation editor offers static date and ES|QL placement, but no data view based
+        // "Custom query" option.
         await lens.dimensions.openDimensionEditor(
           `${ANNOTATIONS_DIMENSION} > lns-dimensionTrigger`,
           1
         );
-        await expect(page.testSubj.locator('lns-xyAnnotation-placementType')).toHaveCount(0);
+        await expect(page.testSubj.locator('lns-xyAnnotation-placementType')).toBeVisible();
+        await expect(page.testSubj.locator('lnsXY_annotation_manual')).toBeVisible();
+        await expect(page.testSubj.locator('lnsXY_annotation_esql')).toBeVisible();
+        await expect(page.testSubj.locator('lnsXY_annotation_query')).toHaveCount(0);
         await expect(page.testSubj.locator('lns-xyAnnotation-time')).toBeVisible();
         await lens.closeDimensionEditor();
 
         await lens.layers.activateLayerTab(0);
-        await lens.layers.createLayer('referenceLine');
+        await lens.layers.createLayer('referenceLine', undefined, {
+          referenceLineSource: 'static',
+        });
         await lens.layers.ensureLayerTabIsActive(2);
         // No data view switcher on the reference line layer.
         await expect(page.testSubj.locator('lns_layerIndexPatternLabel')).toHaveCount(0);
 
-        // The reference line dimension editor is static-value-only: no
-        // Static value / Quick function / Formula tabs and no field selector.
         await lens.dimensions.openDimensionEditor(
           `${REFERENCE_LINE_DIMENSION} > lns-dimensionTrigger`,
           2
         );
-        await expect(page.testSubj.locator('lens-dimensionTabs')).toHaveCount(0);
+        await expect(lens.dimensions.staticValueTab).toHaveCount(0);
+        await expect(lens.dimensions.esqlTab).toHaveCount(0);
+        await expect(lens.dimensions.quickFunctionsTab).toHaveCount(0);
+        await expect(lens.dimensions.formulaTab).toHaveCount(0);
         await expect(page.testSubj.locator('indexPattern-dimension-field')).toHaveCount(0);
         await expect(page.testSubj.locator('lns-indexPattern-static_value-input')).toBeVisible();
         await lens.closeDimensionEditor();
@@ -188,6 +203,9 @@ spaceTest.describe(
       'edits, styles and duplicates annotations and reference lines',
       async ({ page, pageObjects }) => {
         const { dashboard, lens } = pageObjects;
+        const dataPanel = dashboard.getPanelByEmbeddableId(
+          testData.ESQL_MULTI_LAYER_PANEL_IDS.DATA
+        );
 
         await openInlineEditorAndWaitVisible(pageObjects, testData.ESQL_MULTI_LAYER_PANEL_IDS.DATA);
 
@@ -213,8 +231,8 @@ spaceTest.describe(
         // to inline editing where no lnsWorkspace render counter exists).
         await lens.closeDimensionEditor();
         await expectEsqlChartToRender(dashboard, testData.ESQL_MULTI_LAYER_PANEL_IDS.DATA);
-        await expect(page.testSubj.locator('xyVisAnnotationIcon')).toBeVisible();
-        await expect(page.testSubj.locator('xyVisAnnotationText')).toBeVisible();
+        await expect(dataPanel.getByTestId('xyVisAnnotationIcon')).toBeVisible();
+        await expect(dataPanel.getByTestId('xyVisAnnotationText')).toBeVisible();
 
         // Duplicating copies the exact same static date, so both annotations land on the
         // same point and render as one grouped icon.
@@ -225,12 +243,14 @@ spaceTest.describe(
         await expect(
           lens.dimensions.getDimensionTriggersLocator(ANNOTATIONS_DIMENSION)
         ).toHaveCount(2);
-        await expect(page.testSubj.locator('xyVisGroupedAnnotationIcon')).toHaveCount(1);
+        await expect(dataPanel.getByTestId('xyVisGroupedAnnotationIcon')).toHaveCount(1);
         await expectEsqlChartToRender(dashboard, testData.ESQL_MULTI_LAYER_PANEL_IDS.DATA);
 
         // Reference line: set a custom static value and a below-fill style.
         await lens.layers.activateLayerTab(0);
-        await lens.layers.createLayer('referenceLine');
+        await lens.layers.createLayer('referenceLine', undefined, {
+          referenceLineSource: 'static',
+        });
         await lens.layers.ensureLayerTabIsActive(2);
 
         await lens.dimensions.openDimensionEditor(
@@ -271,10 +291,6 @@ spaceTest.describe(
         await lens.closeDimensionEditor();
         await expectEsqlChartToRender(dashboard, testData.ESQL_MULTI_LAYER_PANEL_IDS.DATA);
 
-        // Adding a value via the empty dimension button routes the new static value
-        // column to the form-based datasource even though the chart's active
-        // datasource is text-based (regression: the column used to land in the
-        // text-based state, breaking the panel with an invalid-column error).
         await lens.dimensions.openDimensionEditor(
           `${REFERENCE_LINE_DIMENSION} > lns-empty-dimension`,
           2
@@ -290,8 +306,7 @@ spaceTest.describe(
         const referenceTriggers =
           lens.dimensions.getDimensionTriggersLocator(REFERENCE_LINE_DIMENSION);
         await expect(referenceTriggers).toHaveCount(3);
-        // every trigger carries a static value, proving initializeDimension ran
-        // against the form-based datasource for the newly added dimension too
+        // The added dimension must retain its initialized static value.
         await expect(referenceTriggers).toHaveText([
           /^Static value: /,
           /^Static value: /,

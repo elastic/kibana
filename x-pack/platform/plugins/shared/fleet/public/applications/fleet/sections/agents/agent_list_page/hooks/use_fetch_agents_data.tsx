@@ -25,6 +25,7 @@ import {
   sendGetAgentTagsForRq,
   sendBulkGetAgentPoliciesForRq,
   useAgentlessResources,
+  useRestartAgentAction,
 } from '../../../../hooks';
 import { AgentStatusKueryHelper } from '../../../../services';
 import {
@@ -108,6 +109,7 @@ export function useFetchAgentsData() {
   const history = useHistory();
   const { urlParams, toUrlParams } = useUrlParams();
   const { showAgentless } = useAgentlessResources();
+  const { isRestartAgentActionEnabled } = useRestartAgentAction();
   const defaultKuery: string = (urlParams.kuery as string) || '';
   const urlHasInactive = (urlParams.showInactive as string) === 'true';
   const isUsingParams = defaultKuery || urlHasInactive;
@@ -324,6 +326,7 @@ export function useFetchAgentsData() {
             showUpgradeable,
             getStatusSummary: true,
             withMetrics: true,
+            withPendingRestart: isRestartAgentActionEnabled,
           }),
           sendGetAgentStatus({
             kuery: AgentStatusKueryHelper.buildKueryForInactiveAgents(),
@@ -358,11 +361,14 @@ export function useFetchAgentsData() {
         );
         const policies = await fullAgentPolicyFecher.fetchPolicies(policyIds);
 
-        const agentPoliciesIndexedById = policies.reduce((acc, agentPolicy) => {
-          acc[agentPolicy.id] = agentPolicy;
+        const agentPoliciesIndexedById = policies.reduce(
+          (acc, agentPolicy) => {
+            acc[agentPolicy.id] = agentPolicy;
 
-          return acc;
-        }, {} as { [k: string]: AgentPolicy });
+            return acc;
+          },
+          {} as { [k: string]: AgentPolicy }
+        );
         const agentsStatus = agentStatusesToSummary(statusSummary);
 
         const newAllTags = [...agentTagsResponse.items];

@@ -8,6 +8,7 @@
 import type { WorkflowRunFixture } from '@kbn/workflows-execution-engine/test_helpers';
 import type { ProposalsService } from '../server/services/proposals_service';
 import type { ProposalPrivilegesChecker } from '../server/services/check_proposal_privileges';
+import type { ResolveProposalUser } from '../server/services/resolve_proposal_user';
 import { getCheckDecidePrivilegesStepDefinition } from '../server/step_types/check_decide_privileges_step';
 import { getCloneProposalStepDefinition } from '../server/step_types/clone_proposal_step';
 import { getCreateProposalStepDefinition } from '../server/step_types/create_proposal_step';
@@ -28,36 +29,41 @@ export const registerStepDefinitionsForTest = ({
   engine,
   getProposalsService,
   privileges,
+  // The execution runs under a fake request with no principal by default, so
+  // the step's own resolution yields nothing and `decidedBy` falls back to the
+  // username the workflow carries from the gate output.
+  resolveUser = async () => undefined,
 }: {
   engine: WorkflowRunFixture;
   getProposalsService: () => ProposalsService;
   privileges: ProposalPrivilegesChecker;
+  resolveUser?: ResolveProposalUser;
 }) => {
-  // The execution runs under a fake request with no principal, so the step's
-  // own resolution yields nothing and `decidedBy` falls back to the username
-  // the workflow carries from the gate output — the same degradation a resume
-  // by an API key takes.
-  const resolveUser = async () => undefined;
   const resolveWorkerUser = async () => undefined;
+  // The fixture's fake request carries no space, so stand in for the spaces
+  // plugin reading the one the execution was scheduled in.
+  const getSpaceId = () => engine.spaceId;
 
   const definitions = [
     getCreateProposalStepDefinition({
       getProposalsService,
+      getSpaceId,
       resolveUser,
       resolveWorkerUser,
       privileges,
     }),
     getUpdateProposalStepDefinition({
       getProposalsService,
+      getSpaceId,
       resolveUser,
       resolveWorkerUser,
       privileges,
     }),
-    getSettleIncompleteProposalStepDefinition({ getProposalsService }),
+    getSettleIncompleteProposalStepDefinition({ getProposalsService, getSpaceId }),
     getCheckDecidePrivilegesStepDefinition({ privileges }),
-    getGetProposalStepDefinition({ getProposalsService, privileges }),
-    getCloneProposalStepDefinition({ getProposalsService, privileges }),
-    getGetLatestRevisionStepDefinition({ getProposalsService, privileges }),
+    getGetProposalStepDefinition({ getProposalsService, getSpaceId, privileges }),
+    getCloneProposalStepDefinition({ getProposalsService, getSpaceId, privileges }),
+    getGetLatestRevisionStepDefinition({ getProposalsService, getSpaceId, privileges }),
   ];
 
   const byId = new Map(definitions.map((definition) => [definition.id, definition]));

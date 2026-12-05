@@ -5,7 +5,12 @@
  * 2.0.
  */
 
-import { DESTINATION_NODE_TYPE, SOURCE_NODE_TYPE } from './types';
+import {
+  DESTINATION_NODE_TYPE,
+  PROCESSING_NODE_TYPE,
+  ROUTING_NODE_TYPE,
+  SOURCE_NODE_TYPE,
+} from './types';
 
 /**
  * Background dot grid spacing (px). Column/row gaps are multiples of this so
@@ -18,8 +23,7 @@ export const SNAP_SIZE = 12;
 /** Center-to-center horizontal distance between successive layout columns (px). */
 export const COLUMN_GAP = 360;
 
-/** Center-to-center vertical distance between successive rows within the canvas (px). */
-export const ROW_GAP = 120;
+export const ROW_GAP = 176;
 
 /** Viewport zoom bounds for the canvas. */
 export const MIN_ZOOM = 0.3;
@@ -50,17 +54,36 @@ export const PAN_MARGIN = 500;
 /** Fixed card widths (px) for each node kind; the single source of truth used
  * by both the node components and the pan-bound estimate below. */
 export const SOURCE_NODE_WIDTH = 246;
-export const DESTINATION_NODE_WIDTH = 220;
+// Wide enough for the stats footer in the worst case, all on one row: a rate such as `12.5k/s`, a
+// latency such as `999ms`, and the `Failures` badge. It also fits the badges of all four signals on
+// one row, which need 266 of the 278 inside the padding.
+// The columns of the layout are `COLUMN_GAP` apart, center to center, so this does not move them.
+export const DESTINATION_NODE_WIDTH = 312;
+export const ROUTING_NODE_WIDTH = 172;
+// Fits a rate such as `999.9k/s` with the stale icon beside it.
+export const PROCESSING_NODE_WIDTH = 118;
 
 /**
  * Revisit whenever a card gains or loses a content row.
  */
-export const SOURCE_NODE_HEIGHT = 74;
-export const DESTINATION_NODE_HEIGHT = 78;
+// Source and destination cards share the rows of `NodeCardLayout`, with a gap of 4 between them,
+// inside the card's vertical padding and border (26). The stats footer adds 32 (a 24 row, its 4
+// margin and the 4 gap). A card with fewer rows is shorter than the height the layout reserves.
+// A source has its name with the type under it (40) and one line of signals (16).
+export const SOURCE_NODE_HEIGHT = 118;
+// A destination has its name with the index count under it (40), up to two lines of signals and
+// description (32), and the `No source` line (16).
+export const DESTINATION_NODE_HEIGHT = 154;
+/** A routing card with a single rule. Each extra rule adds a row. */
+export const ROUTING_NODE_HEIGHT = 96;
+// Two lines of stats (32) plus the card's vertical padding and border (10).
+export const PROCESSING_NODE_HEIGHT = 42;
 
 export const NODE_HEIGHT_BY_TYPE: Readonly<Record<string, number>> = {
   [SOURCE_NODE_TYPE]: SOURCE_NODE_HEIGHT,
   [DESTINATION_NODE_TYPE]: DESTINATION_NODE_HEIGHT,
+  [ROUTING_NODE_TYPE]: ROUTING_NODE_HEIGHT,
+  [PROCESSING_NODE_TYPE]: PROCESSING_NODE_HEIGHT,
 };
 
 /**
@@ -69,10 +92,16 @@ export const NODE_HEIGHT_BY_TYPE: Readonly<Record<string, number>> = {
  * estimate never undershoots the real content.
  */
 export const NODE_WIDTH_ESTIMATE = Math.max(SOURCE_NODE_WIDTH, DESTINATION_NODE_WIDTH);
-export const NODE_HEIGHT_ESTIMATE = 80;
+export const NODE_HEIGHT_ESTIMATE = Math.max(SOURCE_NODE_HEIGHT, DESTINATION_NODE_HEIGHT);
 
 /** Minimap overview dimensions (px), matching the prototype. */
 export const MINIMAP_WIDTH = 150;
 export const MINIMAP_HEIGHT = 90;
 
 export const MINIMAP_MASK_COLOR = 'rgba(105, 112, 125, 0.14)';
+
+/** Opacity of faded nodes and edges: outside the hovered flow, or unable to take the dragged line. */
+export const FLOW_DIMMED_OPACITY = 0.2;
+
+/** Fade duration (ms) when the flow highlight is applied or cleared. */
+export const FLOW_HIGHLIGHT_TRANSITION_MS = 120;

@@ -10,10 +10,12 @@ import { EuiFlexGroup, EuiFlexItem, EuiSpacer } from '@elastic/eui';
 import moment from 'moment';
 import type { AgentDefinition, VersionedAttachment } from '@kbn/agent-builder-common';
 import { UserMessageEvent } from './items/user_message_event';
+import { SubagentReportEvent } from './items/subagent_report_event';
 import { AttachmentEvent } from './items/attachment_event';
 import { CustomEvent } from './items/custom_event';
 import { AgentTurn } from './agent_turn';
 import { ConversationDateDivider } from './conversation_date_divider';
+import { ThreadStartedDivider } from './thread_started_divider';
 import type { TimelineItem } from './types';
 
 interface TimelineProps {
@@ -52,6 +54,13 @@ export const Timeline: React.FC<TimelineProps> = ({
     <>
       <EuiFlexGroup direction="column" gutterSize="l">
         {items.map((item, index) => {
+          if (item.kind === 'threadStarted') {
+            return (
+              <EuiFlexItem key={item.key} grow={false} data-timeline-item-key={item.key}>
+                <ThreadStartedDivider event={item.event} />
+              </EuiFlexItem>
+            );
+          }
           const showDivider = startsNewDateGroup(index);
           let content: React.ReactNode;
           switch (item.kind) {
@@ -60,9 +69,14 @@ export const Timeline: React.FC<TimelineProps> = ({
                 <UserMessageEvent
                   event={item.event}
                   isPending={item.isPending}
+                  steerState={item.steerState}
+                  attachmentRefs={item.attachmentRefs}
                   conversationAttachments={conversationAttachments}
                 />
               );
+              break;
+            case 'agentMessage':
+              content = <SubagentReportEvent event={item.event} />;
               break;
             case 'agentTurn':
               content = (

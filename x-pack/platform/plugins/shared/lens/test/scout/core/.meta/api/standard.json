@@ -1,9 +1,181 @@
 {
-  "sha1": "8d8a0aa4cc94b9202f8e1424187383845d68da45",
+  "sha1": "b41a84f5f9ab7a00fe58ef4036dbdbdf7809928c",
   "testChannels": [
     "ci-on-commit"
   ],
   "tests": [
+    {
+      "id": "84844c76a13a188-ae759da81a08dad",
+      "title": "Lens query annotation → ES|QL annotation query execution executes the converted query for KQL with text and tooltip fields",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_annotation_conversion_query_execution.spec.ts",
+        "line": 116,
+        "column": 42
+      }
+    },
+    {
+      "id": "84844c76a13a188-122bed8d7baacb9",
+      "title": "Lens query annotation → ES|QL annotation query execution executes the converted query for KQL ending in a quoted value",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_annotation_conversion_query_execution.spec.ts",
+        "line": 116,
+        "column": 42
+      }
+    },
+    {
+      "id": "84844c76a13a188-097e6a034b1ffaa",
+      "title": "Lens query annotation → ES|QL annotation query execution executes the converted query for Lucene",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_annotation_conversion_query_execution.spec.ts",
+        "line": 116,
+        "column": 42
+      }
+    },
+    {
+      "id": "84844c76a13a188-412cde92546cbed",
+      "title": "Lens query annotation → ES|QL annotation query execution executes the converted query for an empty query without a WHERE clause",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_annotation_conversion_query_execution.spec.ts",
+        "line": 116,
+        "column": 42
+      }
+    },
+    {
+      "id": "84844c76a13a188-ba91208f7f02c03",
+      "title": "Lens query annotation → ES|QL annotation query execution executes the converted query for a query annotation whose filter has not been set yet",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_annotation_conversion_query_execution.spec.ts",
+        "line": 116,
+        "column": 42
+      }
+    },
+    {
+      "id": "84844c76a13a188-92bad82cb44b682",
+      "title": "Lens query annotation → ES|QL annotation query execution executes the converted query for a text field that is not shown as text",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_annotation_conversion_query_execution.spec.ts",
+        "line": 116,
+        "column": 42
+      }
+    },
+    {
+      "id": "84844c76a13a188-ea1114788820551",
+      "title": "Lens query annotation → ES|QL annotation query execution executes the converted query for a non-default time field and a text field that is also a tooltip field",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_annotation_conversion_query_execution.spec.ts",
+        "line": 116,
+        "column": 42
+      }
+    },
+    {
+      "id": "84844c76a13a188-f2fba28206721f0",
+      "title": "Lens query annotation → ES|QL annotation query execution converts a layer that applies global filters, keeps the setting, and the converted query honors a global filter",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_annotation_conversion_query_execution.spec.ts",
+        "line": 133,
+        "column": 13
+      }
+    },
+    {
+      "id": "6ecd1828b867c38-899e18679a02790",
+      "title": "ES|QL annotations in dashboard panels creates and reads back ES|QL point and range annotations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_annotations_dashboard_api.spec.ts",
+        "line": 101,
+        "column": 33
+      }
+    },
+    {
+      "id": "6ecd1828b867c38-15e8db8ce2e0ae1",
+      "title": "ES|QL annotations in dashboard panels rejects ES|QL annotations on charts with data view layers",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_annotations_dashboard_api.spec.ts",
+        "line": 135,
+        "column": 20
+      }
+    },
+    {
+      "id": "6ecd1828b867c38-39a0ae6741ede98",
+      "title": "ES|QL annotations in dashboard panels rejects point-only styling on ES|QL range annotations",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic",
+        "@local-serverless-search",
+        "@cloud-serverless-search",
+        "@local-serverless-observability_complete",
+        "@cloud-serverless-observability_complete",
+        "@local-serverless-security_complete",
+        "@cloud-serverless-security_complete"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_annotations_dashboard_api.spec.ts",
+        "line": 152,
+        "column": 25
+      }
+    },
     {
       "id": "04fc4fc86d29b75-af6050b61dc87ad",
       "title": "Lens form-based → ES|QL conversion query execution preserves population standard deviation",
@@ -14,8 +186,22 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 89,
-        "column": 59
+        "line": 104,
+        "column": 13
+      }
+    },
+    {
+      "id": "04fc4fc86d29b75-40eab50d9c65d43",
+      "title": "Lens form-based → ES|QL conversion query execution aggregates the Other bucket over the remaining documents like the DSL terms query",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
+        "line": 154,
+        "column": 49
       }
     },
     {
@@ -28,8 +214,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -42,8 +228,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -56,8 +242,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -70,8 +256,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -84,8 +270,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -98,8 +284,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -112,8 +298,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -126,8 +312,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -140,8 +326,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -154,8 +340,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -168,8 +354,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -182,8 +368,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -196,8 +382,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -210,8 +396,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -224,8 +410,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -238,8 +424,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -252,8 +438,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -266,8 +452,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -280,8 +466,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -294,8 +480,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -308,8 +494,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -322,8 +508,176 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
+      }
+    },
+    {
+      "id": "04fc4fc86d29b75-e1c0ae745b79fb1",
+      "title": "Lens form-based → ES|QL conversion query execution top_n: executes converted query: single terms with other bucket ordered alphabetically",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
+        "line": 314,
+        "column": 35
+      }
+    },
+    {
+      "id": "04fc4fc86d29b75-0e483be42bd9762",
+      "title": "Lens form-based → ES|QL conversion query execution top_n: executes converted query: single terms with other bucket ordered alphabetically DESC keeps Other last",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
+        "line": 314,
+        "column": 35
+      }
+    },
+    {
+      "id": "04fc4fc86d29b75-fec6de3e438ee30",
+      "title": "Lens form-based → ES|QL conversion query execution top_n: executes converted query: single terms with other bucket ranked by metric DESC",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
+        "line": 314,
+        "column": 35
+      }
+    },
+    {
+      "id": "04fc4fc86d29b75-5bfe88747a88199",
+      "title": "Lens form-based → ES|QL conversion query execution top_n: executes converted query: single terms with other bucket ranked by metric ASC",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
+        "line": 314,
+        "column": 35
+      }
+    },
+    {
+      "id": "04fc4fc86d29b75-558300c04ddcda3",
+      "title": "Lens form-based → ES|QL conversion query execution top_n: executes converted query: single terms on an ip field with other bucket groups by the typed ip key",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
+        "line": 314,
+        "column": 35
+      }
+    },
+    {
+      "id": "04fc4fc86d29b75-875d351495571df",
+      "title": "Lens form-based → ES|QL conversion query execution top_n: executes converted query: nested terms with other bucket on the outer dimension ranked by metric DESC",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
+        "line": 314,
+        "column": 35
+      }
+    },
+    {
+      "id": "04fc4fc86d29b75-6f21a2407508a7e",
+      "title": "Lens form-based → ES|QL conversion query execution top_n: executes converted query: nested terms with other bucket on the outer dimension ranked by metric ASC",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
+        "line": 314,
+        "column": 35
+      }
+    },
+    {
+      "id": "04fc4fc86d29b75-f257016ab171a14",
+      "title": "Lens form-based → ES|QL conversion query execution top_n: executes converted query: nested terms with other bucket on the outer dimension ranked alphabetically",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
+        "line": 314,
+        "column": 35
+      }
+    },
+    {
+      "id": "04fc4fc86d29b75-14c7bf716883257",
+      "title": "Lens form-based → ES|QL conversion query execution top_n: executes converted query: terms above a date histogram with other bucket ranked by metric DESC",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
+        "line": 314,
+        "column": 35
+      }
+    },
+    {
+      "id": "04fc4fc86d29b75-122b80b331867b6",
+      "title": "Lens form-based → ES|QL conversion query execution top_n: executes converted query: terms above a date histogram with other bucket ranked by metric ASC",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
+        "line": 314,
+        "column": 35
+      }
+    },
+    {
+      "id": "04fc4fc86d29b75-f23ccfad2c40720",
+      "title": "Lens form-based → ES|QL conversion query execution top_n: executes converted query: terms above a date histogram (auto interval) with other bucket",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
+        "line": 314,
+        "column": 35
+      }
+    },
+    {
+      "id": "04fc4fc86d29b75-74b78d3b2a9006f",
+      "title": "Lens form-based → ES|QL conversion query execution top_n: executes converted query: terms above a date histogram with other bucket ranked alphabetically DESC",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -336,8 +690,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -350,8 +704,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -364,8 +718,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -378,8 +732,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -392,8 +746,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -406,8 +760,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -420,8 +774,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -434,8 +788,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -448,8 +802,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -462,8 +816,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -476,8 +830,22 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
+      }
+    },
+    {
+      "id": "04fc4fc86d29b75-4f23a902df6e05f",
+      "title": "Lens form-based → ES|QL conversion query execution top_n: executes converted query: two terms on the same field without other bucket",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -490,8 +858,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -504,8 +872,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -518,8 +886,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -532,8 +900,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -546,8 +914,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -560,8 +928,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -574,8 +942,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -588,8 +956,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -602,8 +970,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -616,8 +984,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -630,8 +998,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -644,8 +1012,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -658,8 +1026,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -672,8 +1040,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -686,8 +1054,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -700,8 +1068,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -714,8 +1082,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -728,8 +1096,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -742,8 +1110,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -756,8 +1124,8 @@
       ],
       "location": {
         "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/esql_conversion_query_execution.spec.ts",
-        "line": 145,
-        "column": 29
+        "line": 314,
+        "column": 35
       }
     },
     {
@@ -777,6 +1145,76 @@
     {
       "id": "b80703b0fc233d1-cccf62caabcc97c",
       "title": "Lens metric trendline query execution executes trendline query: TS query with aliased TBUCKET",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/trendline_query_execution.spec.ts",
+        "line": 40,
+        "column": 24
+      }
+    },
+    {
+      "id": "b80703b0fc233d1-85b0d556409b2fd",
+      "title": "Lens metric trendline query execution executes trendline query: FROM query retaining the latest EVAL bucket alias through KEEP",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/trendline_query_execution.spec.ts",
+        "line": 40,
+        "column": 24
+      }
+    },
+    {
+      "id": "b80703b0fc233d1-2a2e8b72986381a",
+      "title": "Lens metric trendline query execution executes trendline query: FROM query resolving the latest EVAL alias of a TBUCKET",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/trendline_query_execution.spec.ts",
+        "line": 40,
+        "column": 24
+      }
+    },
+    {
+      "id": "b80703b0fc233d1-a673c7f0930e2fc",
+      "title": "Lens metric trendline query execution executes trendline query: FROM query retaining an EVAL bucket alias after the original is overwritten",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/trendline_query_execution.spec.ts",
+        "line": 40,
+        "column": 24
+      }
+    },
+    {
+      "id": "b80703b0fc233d1-5cbe836b8fba54b",
+      "title": "Lens metric trendline query execution executes trendline query: FROM query retaining an existing BUCKET on the original source time alias",
+      "expectedStatus": "passed",
+      "tags": [
+        "@local-stateful-classic",
+        "@cloud-stateful-classic"
+      ],
+      "location": {
+        "file": "x-pack/platform/plugins/shared/lens/test/scout/core/api/tests/trendline_query_execution.spec.ts",
+        "line": 40,
+        "column": 24
+      }
+    },
+    {
+      "id": "b80703b0fc233d1-f7a350deedf1742",
+      "title": "Lens metric trendline query execution executes trendline query: FROM query retaining an existing BUCKET through wildcard KEEP",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic",

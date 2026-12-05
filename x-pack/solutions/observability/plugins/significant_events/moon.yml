@@ -17,10 +17,13 @@ project:
   owner: '@elastic/nightshift'
   sourceRoot: x-pack/solutions/observability/plugins/significant_events
 dependsOn:
+  - '@kbn/elastic-apps-common'
+  - '@kbn/elastic-apps-plugin'
   - '@kbn/agent-builder-elastic-ai-index-ki-types'
   - '@kbn/nightshift-shared'
   - '@kbn/nightshift-sources-plugin'
   - '@kbn/core'
+  - '@kbn/std'
   - '@kbn/core-pricing-common'
   - '@kbn/significant-events-schema'
   - '@kbn/agent-builder-common'
@@ -69,7 +72,6 @@ dependsOn:
   - '@kbn/licensing-plugin'
   - '@kbn/fields-metadata-plugin'
   - '@kbn/actions-plugin'
-  - '@kbn/connector-specs'
   - '@kbn/encrypted-saved-objects-plugin'
   - '@kbn/inference-plugin'
   - '@kbn/security-plugin'
@@ -85,12 +87,15 @@ dependsOn:
   - '@kbn/agentic-investigations-plugin'
   - '@kbn/core-elasticsearch-server-mocks'
   - '@kbn/core-http-server-mocks'
+  - '@kbn/std'
+  - '@kbn/task-manager-plugin'
 tags:
   - plugin
   - prod
   - group-observability
   - private
   - jest-unit-tests
+  - scout-tests
 fileGroups:
   src:
     - common/**/*

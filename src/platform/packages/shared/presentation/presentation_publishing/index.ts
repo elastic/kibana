@@ -137,10 +137,10 @@ export {
   type PublishesDataLoading,
 } from './interfaces/publishes_data_loading';
 export {
-  apiPublishesDataViews,
-  type PublishesDataViews,
-  type PublishesWritableDataViews,
-} from './interfaces/publishes_data_views';
+  apiPublishesDataSources,
+  type PublishesDataSources,
+  type PublishesWritableDataSources,
+} from './interfaces/publishes_data_sources';
 export {
   apiPublishesDisabledActionIds,
   type PublishesDisabledActionIds,
@@ -249,9 +249,11 @@ export {
   apiCanExpandPanels,
   apiCanPinPanels,
   apiHasPinnedPanels,
+  apiSupportsRequiredFilters,
   type CanDuplicatePanels,
   type CanExpandPanels,
   type CanPinPanels,
+  type HasRequiredFiltersSupport,
 } from './interfaces/containers/panel_management';
 
 export {
@@ -299,6 +301,11 @@ export {
 } from './interfaces/containers/publishes_settings';
 
 export { apiCanFocusPanel, type CanFocusPanel } from './interfaces/containers/can_focus_panel';
+export {
+  apiCanSelectPanels,
+  getSelectionApi,
+  type CanSelectPanels,
+} from './interfaces/containers/can_select_panels';
 
 export { apiPublishesEsql, type PublishesEsql, useHasEsqlPanel } from './interfaces/publishes_esql';
 

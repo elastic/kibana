@@ -13,12 +13,10 @@ import { I18nProvider } from '@kbn/i18n-react';
 import type { WorkflowVisualEditorFlyoutTarget } from './workflow_visual_editor_flyout';
 import { WorkflowVisualEditorFlyout } from './workflow_visual_editor_flyout';
 
-jest.mock('../../hooks/use_workflows_monaco_theme', () => ({
-  useWorkflowsMonacoTheme: jest.fn(),
-  WORKFLOWS_MONACO_EDITOR_THEME: 'test-theme',
-}));
-
 jest.mock('@kbn/code-editor', () => ({
+  // The flyout's chrome overrides come from `workflow_monaco_layout_options`, which reads
+  // `monaco.editor.*` at module scope, so the real `monaco` has to stay in the mock.
+  ...jest.requireActual('@kbn/code-editor'),
   CodeEditor: ({ value }: any) => <div data-test-subj="editorValue">{value}</div>,
 }));
 
@@ -67,5 +65,41 @@ describe('WorkflowVisualEditorFlyout title', () => {
       yamlSnippet: '',
     });
     expect(screen.getByText('Manual')).toBeInTheDocument();
+  });
+
+  it('renders the trigger subtitle as "trigger / <type>"', () => {
+    renderFlyout({
+      kind: 'trigger',
+      triggerType: 'manual',
+      triggerLabel: 'Manual',
+      yamlSnippet: '',
+    });
+    expect(screen.getByText('trigger / manual')).toBeInTheDocument();
+  });
+});
+
+describe('WorkflowVisualEditorFlyout icon', () => {
+  it('passes the trigger flag and chip tint to renderStepIcon', () => {
+    const renderStepIcon = jest.fn(() => null);
+    render(
+      <I18nProvider>
+        <WorkflowVisualEditorFlyout
+          target={{
+            kind: 'trigger',
+            triggerType: 'manual',
+            triggerLabel: 'Manual',
+            yamlSnippet: '',
+          }}
+          editorYaml=""
+          canExecuteWorkflow={true}
+          isYamlValid={true}
+          onClose={jest.fn()}
+          renderStepIcon={renderStepIcon}
+        />
+      </I18nProvider>
+    );
+    expect(renderStepIcon).toHaveBeenCalledWith(
+      expect.objectContaining({ stepType: 'manual', isTrigger: true, size: 'm' })
+    );
   });
 });

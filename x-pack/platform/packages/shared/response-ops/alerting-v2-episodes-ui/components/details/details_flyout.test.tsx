@@ -8,6 +8,7 @@
 import React from 'react';
 import { act, render, screen, fireEvent, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { of } from 'rxjs';
 import { httpServiceMock } from '@kbn/core-http-browser-mocks';
 import {
   ALERT_EPISODE_ACTION_TYPE,
@@ -30,6 +31,25 @@ import {
 import { AlertEpisodeDetailsFlyout } from './details_flyout';
 
 jest.mock('../../hooks/use_episode_details_header_data');
+
+const mockEuiFlyout = jest.fn();
+
+jest.mock('@elastic/eui', () => {
+  const actual = jest.requireActual('@elastic/eui');
+  const react = jest.requireActual('react');
+  return {
+    ...actual,
+    EuiFlyout: (props: Record<string, unknown>) => {
+      mockEuiFlyout(props);
+      return react.createElement(actual.EuiFlyout, props);
+    },
+  };
+});
+
+const episodeFlyoutProps = () =>
+  mockEuiFlyout.mock.calls
+    .filter(([props]) => props['data-test-subj'] === 'alertingV2EpisodeFlyout')
+    .at(-1)![0];
 jest.mock('../../hooks/use_invalidate_episode_queries', () => ({
   useInvalidateEpisodeQueries: () => jest.fn(),
 }));
@@ -44,8 +64,8 @@ jest.mock('@kbn/flyout-sections', () => ({
   ),
 }));
 
-jest.mock('./grouping_section', () => ({
-  AlertEpisodeGroupingSection: () => <div data-test-subj="groupingSectionStub" />,
+jest.mock('./context_section', () => ({
+  AlertEpisodeContextSection: () => <div data-test-subj="groupingSectionStub" />,
 }));
 jest.mock('./trend_chart_section', () => ({
   AlertEpisodeTrendChartSection: () => <div data-test-subj="trendChartSectionStub" />,
@@ -163,6 +183,15 @@ describe('AlertEpisodeDetailsFlyout', () => {
     expect(screen.getByTestId('euiFlyoutCloseButton')).toBeInTheDocument();
   });
 
+  it('opens standalone in the shared alert details frame without pagination', () => {
+    render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
+
+    expect(episodeFlyoutProps().flyoutMenuProps).toEqual({
+      title: 'Alert details',
+      pagination: undefined,
+    });
+  });
+
   it('exposes view details behind the footer take action menu', () => {
     render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
 
@@ -174,6 +203,73 @@ describe('AlertEpisodeDetailsFlyout', () => {
       'href',
       '/host-aware/inbox/ep-1'
     );
+  });
+
+  describe('add to chat', () => {
+    const createAgentBuilder = (activeConversation: { id?: string } | null) =>
+      ({
+        openChat: jest.fn(),
+        addAttachment: jest.fn(),
+        events: { ui: { activeConversation$: of(activeConversation) } },
+      }) as unknown as NonNullable<typeof mockServices.agentBuilder>;
+
+    it('does not offer add to chat when Agent Builder is not provided', () => {
+      mockUseEpisodeDetailsHeaderData.mockReturnValue({ ...baseHeaderData, episode: mockEpisode });
+
+      render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
+
+      expect(
+        screen.queryByTestId('alertingV2EpisodeFlyoutAddToChatButton')
+      ).not.toBeInTheDocument();
+    });
+
+    it('does not offer add to chat until the episode is loaded', () => {
+      const agentBuilder = createAgentBuilder(null);
+
+      render(
+        <AlertEpisodeDetailsFlyout {...baseProps} services={{ ...mockServices, agentBuilder }} />,
+        { wrapper: Wrapper }
+      );
+
+      expect(
+        screen.queryByTestId('alertingV2EpisodeFlyoutAddToChatButton')
+      ).not.toBeInTheDocument();
+    });
+
+    it('opens a new conversation with the alert when the chat is not bound', () => {
+      mockUseEpisodeDetailsHeaderData.mockReturnValue({ ...baseHeaderData, episode: mockEpisode });
+      const agentBuilder = createAgentBuilder(null);
+
+      render(
+        <AlertEpisodeDetailsFlyout {...baseProps} services={{ ...mockServices, agentBuilder }} />,
+        { wrapper: Wrapper }
+      );
+      fireEvent.click(screen.getByTestId('alertingV2EpisodeFlyoutAddToChatButton'));
+
+      expect(agentBuilder.addAttachment).not.toHaveBeenCalled();
+      expect(agentBuilder.openChat).toHaveBeenCalledWith(
+        expect.objectContaining({
+          newConversation: true,
+          attachments: [expect.objectContaining({ id: 'alert:ep-1', origin: 'ep-1' })],
+        })
+      );
+    });
+
+    it('attaches the alert to the bound conversation when the chat is open', () => {
+      mockUseEpisodeDetailsHeaderData.mockReturnValue({ ...baseHeaderData, episode: mockEpisode });
+      const agentBuilder = createAgentBuilder({ id: 'conversation-1' });
+
+      render(
+        <AlertEpisodeDetailsFlyout {...baseProps} services={{ ...mockServices, agentBuilder }} />,
+        { wrapper: Wrapper }
+      );
+      fireEvent.click(screen.getByTestId('alertingV2EpisodeFlyoutAddToChatButton'));
+
+      expect(agentBuilder.openChat).not.toHaveBeenCalled();
+      expect(agentBuilder.addAttachment).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 'alert:ep-1', origin: 'ep-1' })
+      );
+    });
   });
 
   it('hosts an action that renders its own menu entry and lets it close the menu', () => {
@@ -213,7 +309,7 @@ describe('AlertEpisodeDetailsFlyout', () => {
     expect(screen.getByTestId('timelineSectionStub')).toBeInTheDocument();
   });
 
-  it('switches to the metadata tab when the rule is loaded', () => {
+  it('switches to the metadata tab', () => {
     render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
     const dataContainerTab = screen.getByTestId('alertingV2EpisodeFlyoutTabMetadata');
     expect(dataContainerTab).toHaveTextContent('Data container');
@@ -234,22 +330,66 @@ describe('AlertEpisodeDetailsFlyout', () => {
     );
   });
 
-  it('hides the metadata tab when the rule is not loaded', () => {
+  it('shows the metadata tab when the rule is not found', () => {
     mockUseEpisodeDetailsHeaderData.mockReturnValue({
       ...baseHeaderData,
       ruleState: { status: RuleStateStatus.not_found, ruleId: 'rule-1' },
     });
 
     render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
+    fireEvent.click(screen.getByTestId('alertingV2EpisodeFlyoutTabMetadata'));
 
-    expect(screen.queryByTestId('alertingV2EpisodeFlyoutTabMetadata')).not.toBeInTheDocument();
+    expect(screen.getByTestId('metadataSectionStub')).toBeInTheDocument();
   });
 
-  it('calls onClose when the footer close button is clicked', () => {
-    const onClose = jest.fn();
-    render(<AlertEpisodeDetailsFlyout {...baseProps} onClose={onClose} />, { wrapper: Wrapper });
-    fireEvent.click(screen.getByTestId('alertingV2EpisodeFlyoutCloseButton'));
-    expect(onClose).toHaveBeenCalled();
+  describe('while the alert loads', () => {
+    beforeEach(() => {
+      mockUseEpisodeDetailsHeaderData.mockReturnValue({
+        ...baseHeaderData,
+        isLoading: true,
+        ruleState: { status: RuleStateStatus.idle },
+        isActionStateLoaded: false,
+      });
+    });
+
+    it('holds the title, status and header values with skeletons', () => {
+      render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
+
+      expect(screen.getByTestId('alertDetailsTitleSkeleton')).toBeInTheDocument();
+      // Description, status badge, severity, assignee and duration.
+      expect(screen.getAllByTestId('alertDetailsValueSkeleton')).toHaveLength(5);
+    });
+
+    it('names each header value skeleton, so none announces as an empty "Loading"', () => {
+      render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
+
+      [
+        'Loading triggered time',
+        'Loading status',
+        'Loading Severity',
+        'Loading Assignee',
+        'Loading Duration',
+      ].forEach((name) => {
+        expect(screen.getByRole('progressbar', { name })).toBeInTheDocument();
+      });
+    });
+
+    it('keeps the metadata tab and shows a skeleton until the alert loads', () => {
+      render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
+
+      fireEvent.click(screen.getByTestId('alertingV2EpisodeFlyoutTabMetadata'));
+
+      expect(screen.getByRole('progressbar', { name: 'Loading data container' })).toHaveAttribute(
+        'data-test-subj',
+        'alertingV2EpisodeFlyoutMetadataSkeleton'
+      );
+      expect(screen.queryByTestId('metadataSectionStub')).not.toBeInTheDocument();
+    });
+  });
+
+  it('does not render a close button in the footer', () => {
+    render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
+    expect(screen.queryByTestId('alertingV2EpisodeFlyoutCloseButton')).not.toBeInTheDocument();
   });
 
   it('calls onClose when the header close icon is clicked', () => {
@@ -345,16 +485,37 @@ describe('AlertEpisodeDetailsFlyout', () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it('opens the runbook in the episode flyout history group, so it has a Back button', () => {
+    render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
+
+    const { onShowFullGuide } = mockRunbookSection.mock.calls.at(-1)![0];
+    act(() => onShowFullGuide!());
+
+    const runbookFlyoutProps = mockEuiFlyout.mock.calls
+      .filter(([props]) => props['data-test-subj'] === 'alertingV2EpisodeRunbookFlyout')
+      .at(-1)![0];
+    expect(runbookFlyoutProps).toMatchObject({ session: 'start' });
+    expect(runbookFlyoutProps.historyKey).toBe(episodeFlyoutProps().historyKey);
+  });
+
+  it('keeps the runbook open when switching tabs in the episode flyout', () => {
+    render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
+
+    const { onShowFullGuide } = mockRunbookSection.mock.calls.at(-1)![0];
+    act(() => onShowFullGuide!());
+    fireEvent.click(screen.getByTestId('alertingV2EpisodeFlyoutTabTimeline'));
+
+    expect(screen.getByTestId('alertingV2EpisodeRunbookFlyout')).toBeInTheDocument();
+    expect(screen.getByTestId('alertingV2EpisodeFlyout')).toBeInTheDocument();
+  });
+
   it('keeps the episode flyout mounted underneath the runbook flyout', () => {
     render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
 
     const { onShowFullGuide } = mockRunbookSection.mock.calls.at(-1)![0];
     act(() => onShowFullGuide!());
 
-    // Going back has to land on the episode flyout, so it must not unmount.
-    // The manager-supplied back button is not assertable here: the Jest build of
-    // EuiFlyout is a stub that drops `session` along with type/size/ownFocus, so no
-    // manager session is ever created.
+    // Closing the runbook has to land on the episode flyout, so it must not unmount.
     expect(screen.getByTestId('alertingV2EpisodeFlyout')).toBeInTheDocument();
     expect(screen.getByTestId('alertingV2EpisodeRunbookFlyout')).toBeInTheDocument();
   });
@@ -393,13 +554,13 @@ describe('AlertEpisodeDetailsFlyout', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('renders the severity header value as a colored dot with its label', () => {
+  it('renders the severity header value as a soft badge with its label', () => {
     mockUseEpisodeDetailsHeaderData.mockReturnValue({ ...baseHeaderData, severity: 'high' });
 
     render(<AlertEpisodeDetailsFlyout {...baseProps} />, { wrapper: Wrapper });
 
     const severity = screen.getByTestId('alertingV2EpisodeFlyoutSeverity');
-    expect(severity.querySelector('[data-euiicon-type="dot"]')).toBeInTheDocument();
+    expect(screen.getByTestId('alertingV2EpisodeSeverityBadge-high')).toBeInTheDocument();
     expect(severity).toHaveTextContent('High');
   });
 
@@ -411,12 +572,12 @@ describe('AlertEpisodeDetailsFlyout', () => {
     expect(screen.queryByTestId('alertingV2EpisodeFlyoutSeverity')).not.toBeInTheDocument();
   });
 
-  it('links to an absolute HTTP(S) source URL from an info block', () => {
+  it('links to an absolute HTTP(S) data.source_alert_url from an info block', () => {
     mockUseEpisodeDetailsHeaderData.mockReturnValue({
       ...baseHeaderData,
       episode: {
         ...mockEpisode,
-        episode_data: JSON.stringify({ alert_url: 'https://monitoring.example/alerts/1' }),
+        episode_data: JSON.stringify({ source_alert_url: 'https://monitoring.example/alerts/1' }),
       } as AlertEpisode,
     });
 
@@ -454,7 +615,7 @@ describe('AlertEpisodeDetailsFlyout', () => {
       ...baseHeaderData,
       episode: {
         ...mockEpisode,
-        episode_data: JSON.stringify({ alert_url: alertUrl }),
+        episode_data: JSON.stringify({ source_alert_url: alertUrl }),
       } as AlertEpisode,
     });
 

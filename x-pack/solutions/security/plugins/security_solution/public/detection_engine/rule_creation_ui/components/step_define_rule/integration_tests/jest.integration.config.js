@@ -11,7 +11,6 @@ module.exports = {
   roots: [
     '<rootDir>/x-pack/solutions/security/plugins/security_solution/public/detection_engine/rule_creation_ui/components/step_define_rule',
   ],
-  testMatch: ['**/*.test.[jt]s?(x)'],
   openHandlesTimeout: 0,
   forceExit: true,
 };

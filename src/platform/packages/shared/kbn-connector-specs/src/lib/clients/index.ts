@@ -12,6 +12,8 @@ import type { ClientTypeSpecs } from './client_registry';
 import { mongodbClientType } from './mongodb_client_type';
 import { mssqlClientType } from './mssql';
 import { mysqlClientType } from './mysql';
+import { oracleClientType } from './oracle';
+import { redisClientType } from './redis';
 
 export type {
   ClientTypeSpec,
@@ -30,4 +32,6 @@ export const clientTypes: ClientTypeSpecs = {
   mongodb: mongodbClientType,
   mssql: mssqlClientType,
   mysql: mysqlClientType,
+  oracle: oracleClientType,
+  redis: redisClientType,
 };

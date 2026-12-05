@@ -22,15 +22,19 @@ import { CUSTOM_CONTENT_IFRAME_SANDBOX } from './constants';
 export interface CustomContentComponentProps {
   services: CustomContentRendererServices;
   embeddableId: string;
-  esqlQuery: string | undefined;
+  /** The panel's queries: the first is `rows` in the template, the others `queries[1]`, `queries[2]`, ... None for a static panel. */
+  esqlQueries: readonly string[];
   timeRange: TimeRange | undefined;
   generationVersion: number;
   savedTemplate: string | undefined;
   isApproximate: boolean;
   projectRouting: ProjectRouting | undefined;
+  /** The dashboard's search session; previews outside a dashboard have none. */
+  searchSessionId?: string;
   query: Query | AggregateQuery | undefined;
   filters: Filter[] | undefined;
   esqlVariables: ESQLControlVariable[] | undefined;
+  isFetchContextReady?: boolean;
   previewHtml: string | null;
   /** Whether the host can hand an empty panel over to the agent. Drives the empty prompt's copy. */
   isAiAvailable?: boolean;
@@ -38,6 +42,8 @@ export interface CustomContentComponentProps {
   isGenerating?: boolean;
   /** False in a read-only view such as a dashboard preview, where nothing may navigate away. */
   isInteractive?: boolean;
+  /** Floor for the panel height. Only lower it in a host that gives the panel a definite height. */
+  minHeight?: number;
   /** Records the panel's ES|QL request so the host can offer Inspect. */
   requestAdapter?: RequestAdapter;
   onLoadingChange: (isLoading: boolean) => void;
@@ -45,11 +51,14 @@ export interface CustomContentComponentProps {
   onGenerateWithChat?: () => void;
 }
 
-const iframeContainerCss = css({
-  position: 'relative',
-  flex: '1 1 0%',
-  minHeight: 200,
-});
+const DEFAULT_MIN_HEIGHT = 200;
+
+const iframeContainerCss = (minHeight: number) =>
+  css({
+    position: 'relative',
+    flex: '1 1 0%',
+    minHeight,
+  });
 
 const iframeCss = css({
   position: 'absolute',
@@ -67,19 +76,22 @@ const IFRAME_TITLE = i18n.translate('xpack.customContent.iframeTitle', {
 export const CustomContentComponent = ({
   services,
   embeddableId,
-  esqlQuery,
+  esqlQueries,
   timeRange,
   generationVersion,
   savedTemplate,
   isApproximate,
   projectRouting,
+  searchSessionId,
   query,
   filters,
   esqlVariables,
+  isFetchContextReady,
   previewHtml,
   isAiAvailable = false,
   isGenerating = false,
   isInteractive = true,
+  minHeight = DEFAULT_MIN_HEIGHT,
   requestAdapter,
   onLoadingChange,
   setApproximationApplied,
@@ -89,7 +101,7 @@ export const CustomContentComponent = ({
   const { html, isLoading, error, noContent } = useCustomContentHtml({
     services,
     embeddableId,
-    esqlQuery,
+    esqlQueries,
     timeRange,
     generationVersion,
     savedTemplate,
@@ -97,9 +109,11 @@ export const CustomContentComponent = ({
     euiTheme,
     isApproximate,
     projectRouting,
+    searchSessionId,
     query,
     filters,
     esqlVariables,
+    isFetchContextReady,
     isInteractive,
     requestAdapter,
     setApproximationApplied,
@@ -114,11 +128,13 @@ export const CustomContentComponent = ({
         display: 'flex',
         flexDirection: 'column',
         flex: '1 1 100%',
-        minHeight: 200,
+        minHeight,
         background: euiTheme.colors.emptyShade,
       }),
-    [euiTheme.colors.emptyShade]
+    [euiTheme.colors.emptyShade, minHeight]
   );
+
+  const containerCss = useMemo(() => iframeContainerCss(minHeight), [minHeight]);
 
   return (
     <div css={wrapperCss} data-shared-item data-test-subj="customContentPanel">
@@ -140,14 +156,14 @@ export const CustomContentComponent = ({
         />
       )}
       {previewHtml != null ? (
-        <div css={iframeContainerCss}>
+        <div css={containerCss}>
           <iframe css={iframeCss} srcDoc={previewHtml} sandbox="" title={IFRAME_TITLE} />
         </div>
       ) : (
         !error &&
         !noContent &&
         html && (
-          <div css={iframeContainerCss}>
+          <div css={containerCss}>
             <iframe
               css={iframeCss}
               srcDoc={html}
