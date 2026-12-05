@@ -22,6 +22,8 @@ import { useStableCallback } from '@kbn/react-hooks';
 import { DEFAULT_PLAYBACK_SPEED, DEFAULT_REWIND_MS } from './components/playback_speeds';
 import { noticeForPhase, promptForPhase } from './components/phase_prompts';
 import { PlayerControlsBar } from './components/player_controls_bar';
+import { PlaybackFeedback } from './components/playback_feedback';
+import type { PlaybackFeedbackKind } from './components/playback_feedback';
 import { PlayerStage } from './components/player_stage';
 import { LoadingNoticeCallout, StatePrompt } from './components/state_prompt';
 import type { StagePrompt } from './components/state_prompt';
@@ -98,6 +100,7 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       fullscreenTarget,
       hasBorder = false,
       borderRadius = 'none',
+      togglePlaybackOnClick = true,
       onTimeUpdate,
       internals,
       onRestart,
@@ -117,6 +120,8 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
     const [skipIdle, setSkipIdle] = useState(false);
     const [, setLoadedBatches] = useState(0);
     const [rendererError, setRendererError] = useState<Error>();
+    /** What the last click on the recording did; `id` restarts the feedback for a repeated click. */
+    const [feedback, setFeedback] = useState<{ kind: PlaybackFeedbackKind; id: number }>();
 
     const updateOffset = useCallback((offset: number) => {
       lastOffsetRef.current = offset;
@@ -232,6 +237,20 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
       dispatch({ type: 'pause' });
       report(at, 'paused');
     });
+
+    const toggleFromStage = useStableCallback(() => {
+      if (phase.kind !== 'ready' || phase.playback === 'buffering') {
+        return;
+      }
+      const kind: PlaybackFeedbackKind = phase.playback === 'playing' ? 'pause' : 'play';
+      if (kind === 'pause') {
+        pause();
+      } else {
+        play();
+      }
+      setFeedback((previous) => ({ kind, id: (previous?.id ?? 0) + 1 }));
+    });
+    const clearFeedback = useCallback(() => setFeedback(undefined), []);
 
     const seek = useStableCallback((target: number) => {
       const activeSession = sessionRef.current;
@@ -394,7 +413,22 @@ const SessionReplayPlayerView = forwardRef<SessionReplayPlayerHandle, SessionRep
           <>
             {notice && <LoadingNoticeCallout notice={notice} borderRadius={borderRadius} />}
             {!session && <EuiProgress size="xs" color="primary" />}
-            <PlayerStage viewport={viewport} onRootChange={setRoot} />
+            <PlayerStage
+              viewport={viewport}
+              onRootChange={setRoot}
+              onClick={
+                session &&
+                togglePlaybackOnClick &&
+                phase.kind === 'ready' &&
+                phase.playback !== 'buffering'
+                  ? toggleFromStage
+                  : undefined
+              }
+            >
+              {feedback && (
+                <PlaybackFeedback key={feedback.id} kind={feedback.kind} onDone={clearFeedback} />
+              )}
+            </PlayerStage>
             {session && (
               <PlayerControlsBar
                 timeline={{
