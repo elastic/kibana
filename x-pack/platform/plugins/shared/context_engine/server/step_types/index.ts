@@ -55,7 +55,12 @@ export const registerStepDefinitions = ({
   workflowsExtensions.registerStepDefinition(getLoadSessionTranscriptsStepDefinition(dreaming));
   workflowsExtensions.registerStepDefinition(getApplyDreamChangesStepDefinition(deps));
   workflowsExtensions.registerStepDefinition(getApplyDreamRelationshipsStepDefinition(deps));
-  workflowsExtensions.registerStepDefinition(getGatherMaintenanceStepDefinition(deps));
-  workflowsExtensions.registerStepDefinition(getApplyMaintenanceChangesStepDefinition(deps));
+  const { getSessionMemoryService } = dreaming;
+  workflowsExtensions.registerStepDefinition(
+    getGatherMaintenanceStepDefinition({ ...deps, getSessionMemoryService })
+  );
+  workflowsExtensions.registerStepDefinition(
+    getApplyMaintenanceChangesStepDefinition({ ...deps, getSessionMemoryService })
+  );
   workflowsExtensions.registerStepDefinition(getRecordMaintenanceRunStepDefinition(deps));
 };
