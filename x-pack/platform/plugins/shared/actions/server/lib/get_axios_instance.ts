@@ -24,6 +24,7 @@ import type { CloudSetup } from '@kbn/cloud-plugin/server';
 import type { ActionInfo } from './action_executor';
 import type { AuthTypeRegistry } from '../auth_types';
 import { getCustomAgents } from './get_custom_agents';
+import { createConnectorTokenRequest } from './create_connector_token_request';
 import type { ActionsConfigurationUtilities } from '../actions_config';
 import type { ConnectorTokenClientContract } from '../types';
 import { getBeforeRedirectFn } from './before_redirect';
@@ -63,6 +64,7 @@ type ConnectorAuthDeps = Pick<
 >;
 
 interface ConnectorAuthOpts {
+  signal?: AbortSignal;
   connectorId: string;
   connectorTypeId?: string;
   connectorTokenClient?: ConnectorTokenClientContract;
@@ -95,6 +97,7 @@ const resolveConnectorAuth = (
     connectorTokenClient,
     authMode,
     profileUid,
+    signal,
   }: ConnectorAuthOpts
 ): ResolvedConnectorAuth => {
   const authTypeId = getAuthTypeId(secrets);
@@ -112,6 +115,7 @@ const resolveConnectorAuth = (
     profileUid,
   };
   const authCtx: AuthContext = {
+    requestToken: createConnectorTokenRequest(configurationUtilities, logger, signal),
     getCustomHostSettings: (url: string) => configurationUtilities.getCustomHostSettings(url),
     getToken: async (opts: GetTokenOpts) => {
       try {
@@ -300,7 +304,15 @@ export const getAxiosInstanceWithAuth = ({
 
       const { authType, strategy, strategyDeps, authCtx } = resolveConnectorAuth(
         { authTypeRegistry, configurationUtilities, logger },
-        { connectorId, connectorTypeId, secrets, connectorTokenClient, authMode, profileUid }
+        {
+          connectorId,
+          connectorTypeId,
+          secrets,
+          connectorTokenClient,
+          authMode,
+          profileUid,
+          signal,
+        }
       );
 
       const { maxContentLength, timeout: settingsTimeout } =

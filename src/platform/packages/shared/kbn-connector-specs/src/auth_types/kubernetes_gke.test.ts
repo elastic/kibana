@@ -83,19 +83,17 @@ describe('KubernetesGkeAuth', () => {
       accessToken: 'ya29.gke-token',
       expiresAt: Date.now() + 3600000,
     });
-    const fetchTestOnly = jest.fn();
+    const requestToken = jest.fn();
 
-    await KubernetesGkeAuth.configure(
-      { ...mockContext, fetchTestOnly },
-      createMockAxiosInstance(),
-      { serviceAccountJson: VALID_SERVICE_ACCOUNT_JSON }
-    );
+    await KubernetesGkeAuth.configure({ ...mockContext, requestToken }, createMockAxiosInstance(), {
+      serviceAccountJson: VALID_SERVICE_ACCOUNT_JSON,
+    });
 
     expect(mockGetGcpAccessToken).toHaveBeenCalledWith(
       expect.any(String),
       expect.any(String),
       expect.any(String),
-      fetchTestOnly
+      requestToken
     );
   });
 

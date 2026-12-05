@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { GCP_TOKEN_URL } from '../../../auth_types/gcp_jwt_helpers';
 import type { ConnectorSpec } from '../../../connector_spec';
 import { connectorSpecHasEvents } from '../../../connector_spec_has_events';
 import type { ManifestSource, VendorApiManifest } from '../manifest';
@@ -43,7 +44,6 @@ export type EmulationBlocker =
   | 'no_vendor_spec'
   | 'oauth_token_url_not_served'
   | 'oauth_token_url_user_set'
-  | 'gcp_token_bypasses_proxy'
   | 'unchecked_auth';
 
 /**
@@ -220,7 +220,6 @@ const AUTH_STATUS_ORDER: readonly AuthStatus[] = [
   'none',
   'oauth_served',
   'unchecked_auth',
-  'gcp_token_bypasses_proxy',
   'oauth_token_url_not_served',
   'oauth_token_url_user_set',
 ];
@@ -232,18 +231,18 @@ const getAuthTypeStatus = (
   servedTokenUrls: readonly string[]
 ): AuthStatus => {
   if (STATIC_CREDENTIAL_AUTH_TYPES.has(type)) return 'none';
-  if (type.startsWith('oauth_')) {
-    if (!tokenUrl) return 'oauth_token_url_user_set';
+  const exchangesGcpToken = type === 'gcp_service_account' || type === 'kubernetes_gke';
+  if (exchangesGcpToken || type.startsWith('oauth_')) {
+    const endpoint = exchangesGcpToken ? GCP_TOKEN_URL : tokenUrl;
+    if (!endpoint) return 'oauth_token_url_user_set';
     // The served URLs come from the resolver, which drops the query and fragment, so the
     // connector's default has to be compared without them too. Otherwise a token URL carrying
     // one reads as not served although the emulator serves it.
-    return servedTokenUrls.map(withoutQueryOrFragment).includes(withoutQueryOrFragment(tokenUrl))
+    return servedTokenUrls.map(withoutQueryOrFragment).includes(withoutQueryOrFragment(endpoint))
       ? 'oauth_served'
       : 'oauth_token_url_not_served';
   }
-  // The auth types #305216 verified or found broken, and the rest it didn't check (`ears`,
-  // AWS signing, Kubernetes, Azure shared key, relay).
-  return type === 'gcp_service_account' ? 'gcp_token_bypasses_proxy' : 'unchecked_auth';
+  return 'unchecked_auth';
 };
 
 export const getEmulationBlocker = ({

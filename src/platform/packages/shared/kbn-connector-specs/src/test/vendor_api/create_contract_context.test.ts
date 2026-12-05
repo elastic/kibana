@@ -350,11 +350,11 @@ describe('createContractContext', () => {
         getIdToken: {
           scope: 'read',
           input: z.object({}),
-          handler: async ({ secrets, fetchTestOnly: contextFetch }) => {
+          handler: async ({ secrets, requestToken }) => {
             const { client_email: email, private_key: key } = parseServiceAccountKey(
               String(secrets?.serviceAccountJson)
             );
-            return getGcpIdToken(email, key, 'https://fn.example.com', contextFetch);
+            return getGcpIdToken(email, key, 'https://fn.example.com', requestToken);
           },
         },
         globalFetch: {
@@ -382,7 +382,21 @@ describe('createContractContext', () => {
       ]);
     });
 
-    it('routes handler token exchanges through the context fetch', async () => {
+    it('rejects a token endpoint redirect without exposing the response body', async () => {
+      const { ctx } = await createContractContext({ connector: gcpConnector, specs: [gcpSpec] });
+      const { client_email: email, private_key: key } = parseServiceAccountKey(
+        String(ctx.secrets?.serviceAccountJson)
+      );
+
+      await expect(
+        getGcpIdToken(email, key, 'https://fn.example.com', async () => ({
+          status: 307,
+          data: { assertion: 'test-assertion' },
+        }))
+      ).rejects.toThrow(/^Failed to exchange JWT for token \(HTTP 307\)$/);
+    });
+
+    it('routes handler token exchanges through the context token transport', async () => {
       const { runAction } = await createContractContext({
         connector: gcpConnector,
         specs: [gcpSpec],

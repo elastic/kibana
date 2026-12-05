@@ -20,6 +20,7 @@ import type {
   ActionContext,
   ClientTypeSpec,
   ConnectorNetworkSettings,
+  ConnectorTokenRequest,
   PlatformServices,
   RelayActionClient,
 } from '@kbn/connector-specs';
@@ -160,6 +161,7 @@ export const generateExecutorFunction = ({
   getRelayClient,
   networkSettings,
   platform,
+  createTokenRequest,
   clientTypes = defaultClientTypes,
   getJwtSigner,
 }: {
@@ -172,6 +174,10 @@ export const generateExecutorFunction = ({
   getRelayClient?: () => RelayActionClient | undefined;
   networkSettings: ConnectorNetworkSettings;
   platform: PlatformServices;
+  createTokenRequest?: (
+    logger: ActionContext['log'],
+    signal?: AbortSignal
+  ) => ConnectorTokenRequest;
   clientTypes?: Readonly<Record<string, ClientTypeSpec<unknown>>>;
 }) =>
   async function (
@@ -321,6 +327,7 @@ export const generateExecutorFunction = ({
     const actionContext = {
       log: logger,
       client: axiosInstance,
+      requestToken: createTokenRequest?.(logger, signal),
       secrets,
       config,
       getClient: getClient as ActionContext['getClient'],

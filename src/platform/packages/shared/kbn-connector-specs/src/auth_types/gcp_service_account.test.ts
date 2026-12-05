@@ -61,9 +61,9 @@ describe('GcpServiceAccountAuth', () => {
         defaults: { headers: { common: {} } },
       } as unknown as AxiosInstance;
 
-      const contextFetch = jest.fn();
+      const requestToken = jest.fn();
       await GcpServiceAccountAuth.configure(
-        { fetchTestOnly: contextFetch } as unknown as AuthContext,
+        { requestToken } as unknown as AuthContext,
         mockAxiosInstance,
         { serviceAccountJson: VALID_SERVICE_ACCOUNT_JSON }
       );
@@ -76,7 +76,7 @@ describe('GcpServiceAccountAuth', () => {
         'test-sa@my-project.iam.gserviceaccount.com',
         expect.stringContaining('BEGIN PRIVATE KEY'),
         'https://www.googleapis.com/auth/cloud-platform',
-        contextFetch
+        requestToken
       );
     });
 

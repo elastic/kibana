@@ -327,7 +327,7 @@ describe('getOauthEmulation', () => {
 });
 
 describe('getEmulationBlocker', () => {
-  const served = ['https://a/token'];
+  const served = ['https://a/token', 'https://oauth2.googleapis.com/token'];
   const blocker = (emulated: boolean, authTypes: ConnectorArtifactFacts['authTypes']) =>
     getEmulationBlocker({ emulated, facts: { authTypes, servedTokenUrls: served } });
 
@@ -338,12 +338,22 @@ describe('getEmulationBlocker', () => {
     ['none', true, [oauth(), { type: 'api_key_header' }]],
     ['oauth_token_url_not_served', true, [oauth('https://b/token')]],
     ['oauth_token_url_user_set', true, [oauth()]],
-    ['gcp_token_bypasses_proxy', true, [{ type: 'gcp_service_account' }]],
+    ['none', true, [{ type: 'gcp_service_account' }]],
+    ['none', true, [{ type: 'kubernetes_gke' }]],
     ['unchecked_auth', true, [{ type: 'ears' }]],
     ['unchecked_auth', true, [{ type: 'aws_credentials' }]],
-    ['unchecked_auth', true, [{ type: 'ears' }, { type: 'gcp_service_account' }]],
+    ['none', true, [{ type: 'ears' }, { type: 'gcp_service_account' }]],
   ])('reports %s', (expected, emulated, authTypes) => {
     expect(blocker(emulated, authTypes)).toBe(expected);
+  });
+
+  it('reports an unserved GCP token endpoint', () => {
+    expect(
+      getEmulationBlocker({
+        emulated: true,
+        facts: { authTypes: [{ type: 'gcp_service_account' }], servedTokenUrls: [] },
+      })
+    ).toBe('oauth_token_url_not_served');
   });
 });
 

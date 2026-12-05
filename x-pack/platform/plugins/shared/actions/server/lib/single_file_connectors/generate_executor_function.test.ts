@@ -110,6 +110,32 @@ describe('generateExecutorFunction', () => {
       expect(result).toEqual({ status: 'ok', data: { result: 'ok' }, actionId: connectorId });
     });
 
+    it('passes the Actions token transport to the handler', async () => {
+      const requestToken = jest.fn().mockResolvedValue({ status: 200, data: {} });
+      const createTokenRequest = jest.fn().mockReturnValue(requestToken);
+      const handler = jest.fn(async ({ requestToken: sendTokenRequest }: ActionContext) =>
+        sendTokenRequest?.('https://token.example.com/oauth/token', new URLSearchParams())
+      );
+      const executor = generateExecutorFunction({
+        actions: makeActions(handler),
+        createTokenRequest,
+        getAxiosInstanceWithAuth: mockGetAxiosInstanceWithAuth,
+        getCredential: mockGetCredential,
+        getClientLeasePool: () => fakeLeasePool,
+        networkSettings: mockNetwork,
+        platform: mockPlatform,
+      });
+      const { signal } = new AbortController();
+
+      await executor({ ...makeExecOptions({ subAction: 'testAction' }), signal });
+
+      expect(createTokenRequest).toHaveBeenCalledWith(logger, signal);
+      expect(requestToken).toHaveBeenCalledWith(
+        'https://token.example.com/oauth/token',
+        expect.any(URLSearchParams)
+      );
+    });
+
     it('passes the connector type to the axios instance factory for auth metrics', async () => {
       const executor = generateExecutorFunction({
         connectorTypeId: '.test_connector',

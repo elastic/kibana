@@ -42,6 +42,8 @@ groups:
           A list of hostnames that Kibana is allowed to connect to when built-in actions are triggered. It defaults to `["*"]`, allowing any host, but keep in mind the potential for SSRF attacks when hosts are not explicitly added to the allowed hosts. An empty list `[]` can be used to block built-in actions from making any external connections.
 
           Note that hosts associated with built-in actions, such as Slack and PagerDuty, are not automatically added to allowed hosts. If you are not using the default `["*"]` setting, you must ensure that the corresponding endpoints are added to the allowed hosts as well.
+
+          For spec-based connectors that use a Google Cloud service account key, include `oauth2.googleapis.com` in a restricted list. This includes the Kubernetes connector when it uses GKE authentication.
         datatype: string
         applies_to:
           stack: ga

@@ -88,8 +88,8 @@ describe('GcpCloudFunctionsConnector', () => {
   });
 
   describe('invoke action', () => {
-    it('should exchange the ID token with the context fetch when one is set', async () => {
-      const fetchTestOnly = jest.fn();
+    it('should exchange the ID token through the supplied token transport', async () => {
+      const requestToken = jest.fn();
       mockClient.get.mockResolvedValue({
         status: 200,
         data: { uri: 'https://my-function-abc123-ew.a.run.app' },
@@ -97,7 +97,7 @@ describe('GcpCloudFunctionsConnector', () => {
       mockClient.post.mockResolvedValue({ status: 200, data: {}, headers: {} });
 
       await GcpCloudFunctionsConnector.actions.invoke.handler(
-        { ...mockContext, fetchTestOnly },
+        { ...mockContext, requestToken },
         { functionName: 'my-function' }
       );
 
@@ -105,7 +105,7 @@ describe('GcpCloudFunctionsConnector', () => {
         'test@my-gcp-project.iam.gserviceaccount.com',
         expect.any(String),
         'https://my-function-abc123-ew.a.run.app',
-        fetchTestOnly
+        requestToken
       );
     });
 

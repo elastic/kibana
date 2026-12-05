@@ -24,6 +24,7 @@ import type {
   ActionContext,
   AuthContext,
   ConnectorSpec,
+  ConnectorTokenRequest,
   NormalizedAuthType,
 } from '../../connector_spec';
 import { getSchemaForAuthType } from '../../lib';
@@ -188,14 +189,14 @@ const silentLogger: Logger = {
   get: () => silentLogger,
 };
 
-const createAuthContext = (mockFetch: typeof fetch): AuthContext => ({
+const createAuthContext = (requestToken: ConnectorTokenRequest): AuthContext => ({
   getCustomHostSettings: () => undefined,
   // A token the mock issued for the requested scopes, so it can check them. Like the actions
   // plugin's getToken, it includes the token type, as auth types use it as the header value.
   getToken: async ({ scope }) => `Bearer ${issueAccessToken(scope)}`,
   logger: silentLogger,
   sslSettings: {},
-  fetchTestOnly: mockFetch,
+  requestToken,
 });
 
 // Auth types sign with Web Crypto, which jest environments leave out.
@@ -331,9 +332,18 @@ export const createContractContext = async ({
   for (const [name, value] of Object.entries(connector.auth?.headers ?? {})) {
     client.defaults.headers.common[name] = value;
   }
+  const requestToken: ConnectorTokenRequest = async (url, form) => {
+    const response = await mock.fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+      body: form.toString(),
+    });
+    return { status: response.status, data: response.ok ? await response.json() : undefined };
+  };
+
   ensureWebCrypto();
   await withoutGlobalFetch(() =>
-    findAuthType(id).configure(createAuthContext(mock.fetch), client, authSecrets)
+    findAuthType(id).configure(createAuthContext(requestToken), client, authSecrets)
   );
 
   const ctx: ActionContext = {
@@ -344,7 +354,7 @@ export const createContractContext = async ({
     getClient: async (clientType) => {
       throw new Error(`Client ${String(clientType)} is not available in contract tests`);
     },
-    fetchTestOnly: mock.fetch,
+    requestToken,
   };
 
   const runAction = async (name: string, input: unknown): Promise<unknown> => {
