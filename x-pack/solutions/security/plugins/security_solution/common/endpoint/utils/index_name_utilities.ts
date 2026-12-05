@@ -18,9 +18,15 @@
  * buildIndexNameWithNamespace('logs-foo.bar', 'default'); // == 'logs-foo.bar-default'
  * buildIndexNameWithNamespace('logs-foo.bar-', 'default'); // == 'logs-foo.bar-default'
  * buildIndexNameWithNamespace('logs-foo.bar.*', 'default', { preserveWildcard: true }); // == 'logs-foo.bar.*-default'
+ * buildIndexNameWithNamespace('logs-foo.bar-*', 'default', { preserveWildcard: true }); // == 'logs-foo.bar*-default'
  */
 
 interface BuildIndexNameOptions {
+  /**
+   * Keeps a wildcard in the dataset segment so the result is still a pattern. APIs without
+   * `ignore_unavailable` (ex. `_terms_enum`) then skip namespaces that have no data stream instead
+   * of failing the whole request with `index_not_found_exception`.
+   */
   preserveWildcard?: boolean;
 }
 
@@ -31,8 +37,8 @@ export const buildIndexNameWithNamespace = (
 ): string => {
   const { preserveWildcard = false } = options;
 
-  if (preserveWildcard && indexNamePrefixOrPattern.endsWith('.*')) {
-    return `${indexNamePrefixOrPattern}-${namespace}`;
+  if (preserveWildcard && indexNamePrefixOrPattern.endsWith('*')) {
+    return `${indexNamePrefixOrPattern.replace(/-\*$/, '*')}-${namespace}`;
   }
 
   if (indexNamePrefixOrPattern.endsWith('*')) {

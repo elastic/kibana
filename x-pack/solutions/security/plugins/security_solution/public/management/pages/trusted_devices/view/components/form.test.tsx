@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { screen, cleanup, act, fireEvent, within } from '@testing-library/react';
+import { screen, cleanup, act, fireEvent, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { waitForEuiPopoverOpen } from '@elastic/eui/es/test/rtl';
 import type { IHttpFetchError } from '@kbn/core-http-browser';
@@ -1027,6 +1027,26 @@ describe('Trusted devices form', () => {
 
       expect(useGetTrustedDeviceSuggestions).toHaveBeenCalledWith(
         expect.objectContaining({ enabled: false })
+      );
+    });
+
+    it('should request suggestions for the typed value text after a debounce', async () => {
+      await render();
+      (useGetTrustedDeviceSuggestions as jest.Mock).mockClear();
+
+      await userEvent.type(getEntryValueField(), 'abc');
+
+      expect(useGetTrustedDeviceSuggestions).not.toHaveBeenCalledWith(
+        expect.objectContaining({ query: 'abc' })
+      );
+
+      await waitFor(() =>
+        expect(useGetTrustedDeviceSuggestions).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            field: TrustedDeviceConditionEntryField.DEVICE_ID,
+            query: 'abc',
+          })
+        )
       );
     });
   });

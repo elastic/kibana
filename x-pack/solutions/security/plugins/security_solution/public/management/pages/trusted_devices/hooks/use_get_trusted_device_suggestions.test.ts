@@ -10,6 +10,7 @@ import { createAppRootMockRenderer } from '../../../../common/mock/endpoint';
 import { useQuery as _useQuery } from '@kbn/react-query';
 import { useGetTrustedDeviceSuggestions } from './use_get_trusted_device_suggestions';
 import { TrustedDevicesApiClient } from '../service/api_client';
+import { SUGGESTIONS_FETCH_ERROR_TITLE } from '../view/translations';
 
 jest.mock('@kbn/react-query', () => {
   const actualReactQueryModule = jest.requireActual('@kbn/react-query');
@@ -29,9 +30,11 @@ describe('useGetTrustedDeviceSuggestions', () => {
     ReturnType<typeof useGetTrustedDeviceSuggestions>
   >;
   let apiClientMock: jest.Mocked<TrustedDevicesApiClient>;
+  let addErrorMock: jest.Mock;
 
   beforeEach(() => {
     const testContext = createAppRootMockRenderer();
+    addErrorMock = testContext.coreStart.notifications.toasts.addError as jest.Mock;
 
     renderReactQueryHook = testContext.renderReactQueryHook as typeof renderReactQueryHook;
 
@@ -64,6 +67,8 @@ describe('useGetTrustedDeviceSuggestions', () => {
       expect.objectContaining({
         queryKey: ['trustedDevices', 'suggestions', field, query],
         enabled: true,
+        retry: false,
+        keepPreviousData: false,
       })
     );
   });
@@ -145,21 +150,22 @@ describe('useGetTrustedDeviceSuggestions', () => {
     expect(result.data).toEqual(mockSuggestions);
   });
 
-  it('should handle API errors gracefully', async () => {
+  it('should not retry and should show one error toast per failed request', async () => {
     const field = 'device.serial_number';
     const error = new Error('API Error');
 
     apiClientMock.getSuggestions.mockRejectedValue(error);
 
-    const result = await renderReactQueryHook(
-      () =>
-        useGetTrustedDeviceSuggestions({
-          field,
-        }),
-      'isError'
-    );
+    // Two condition rows with the same field and query share a single request
+    const result = await renderReactQueryHook(() => {
+      useGetTrustedDeviceSuggestions({ field });
+      return useGetTrustedDeviceSuggestions({ field });
+    }, 'isError');
 
-    expect(result.error).toBeTruthy();
+    expect(result.error).toBe(error);
+    expect(apiClientMock.getSuggestions).toHaveBeenCalledTimes(1);
+    expect(addErrorMock).toHaveBeenCalledTimes(1);
+    expect(addErrorMock).toHaveBeenCalledWith(error, { title: SUGGESTIONS_FETCH_ERROR_TITLE });
   });
 
   it('should update query key when field changes', async () => {
