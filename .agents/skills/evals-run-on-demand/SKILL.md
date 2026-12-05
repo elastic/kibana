@@ -56,7 +56,6 @@ against each entry's `id` and `name`. Typical shorthand:
 | User says                      | Suite ID                    |
 | ------------------------------ | --------------------------- | ----------------- |
 | obs ai, observability ai       | `observability-ai`          |
-| sig events, significant events | `significant-events`        |
 | nightshift                     | `nightshift-investigations` |
 | attack discovery               | `attack-discovery`          |
 | smoke, smoke tests             | `smoke-tests`               |
@@ -191,7 +190,7 @@ About to trigger:
 
   Pipeline : kibana-evals-on-demand-llm-evals
   Branch   : main
-  Suite(s) : significant-events
+  Suite(s) : observability-ai
   Models   : eis/anthropic-claude-4.5-haiku
   Judge    : (CI default)
   EIS      : yes
@@ -199,8 +198,8 @@ About to trigger:
 
   bk build create --pipeline kibana-evals-on-demand-llm-evals \
     --branch main \
-    --message "On-demand evals: significant-events" \
-    -e "EVAL_SUITE_ID=significant-events" \
+    --message "On-demand evals: observability-ai" \
+    -e "EVAL_SUITE_ID=observability-ai" \
     -e "EVAL_MODEL_GROUPS=eis/anthropic-claude-4.5-haiku" \
     -e "EVAL_INCLUDE_EIS_MODELS=1" \
     --web

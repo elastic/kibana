@@ -40,7 +40,7 @@ export const runSuiteCmd: Command<void> = {
   Examples:
     node scripts/evals run --suite agent-builder --judge bedrock-claude
     node scripts/evals run --suite agent-builder --grep "product documentation"
-    node scripts/evals run --suite significant-events --grep-invert "KI query generation"
+    node scripts/evals run --suite streams --grep-invert "Pipeline suggestion"
     node scripts/evals run --suite streams --dry-run
     node scripts/evals run --suite streams --space-ids marketing,sales
     node scripts/evals run --suite agent-builder --concurrency 8
