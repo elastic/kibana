@@ -130,6 +130,29 @@ describe('evidenceChartToSlackBlock', () => {
     expect(block?.chart).toMatchObject({ axis_config: { categories: ['09:00:00', '09:00:30'] } });
   });
 
+  it('thins a long time series to 20 points, keeping the first and last', () => {
+    const xs = Array.from({ length: 30 }, (_, i) =>
+      new Date(Date.UTC(2026, 11, 4, 9, i)).toISOString()
+    );
+    const block = evidenceChartToSlackBlock(
+      errorRate({ series: [{ name: 'a', points: xs.map((x, i) => ({ x, y: i })) }] })
+    );
+    const { categories } = (block?.chart as { axis_config: { categories: string[] } }).axis_config;
+
+    expect(categories).toHaveLength(20);
+    expect([categories[0], categories[19]]).toEqual(['09:00', '09:29']);
+  });
+
+  it('clips a long series name to 20 characters', () => {
+    const block = evidenceChartToSlackBlock(
+      errorRate({
+        series: [{ name: 'checkout-service-eu-west-1', points: times.map((x) => ({ x, y: 1 })) }],
+      })
+    );
+
+    expect((block?.chart as { series: Array<{ name: string }> }).series[0].name).toHaveLength(20);
+  });
+
   const point = (x: string) => ({ x, y: 1 });
   it.each<[string, Partial<EvidenceChart>]>([
     ['stacked bars', { type: 'bar', stacked: true }],
@@ -150,10 +173,6 @@ describe('evidenceChartToSlackBlock', () => {
         x_axis: { type: 'category' },
         series: [{ name: 'a', points: [point('a category label of 21')] }],
       },
-    ],
-    [
-      'a series name over 20 characters',
-      { series: [{ name: 'a'.repeat(21), points: [point(times[0])] }] },
     ],
     [
       'repeated series names',

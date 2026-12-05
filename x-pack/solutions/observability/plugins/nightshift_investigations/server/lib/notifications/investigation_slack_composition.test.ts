@@ -107,7 +107,7 @@ describe('renderInvestigationSlackMessage', () => {
   });
 
   it('leaves an impact chart Slack cannot draw out of the message', () => {
-    const message = render({ investigation: impactWithChart('checkout error rate series') });
+    const message = render({ investigation: impactWithChart('') });
 
     expect(message.blocks.some(({ type }) => type === 'data_visualization')).toBe(false);
     expect(JSON.stringify(message.blocks)).not.toContain('nightshift-chart-slot');

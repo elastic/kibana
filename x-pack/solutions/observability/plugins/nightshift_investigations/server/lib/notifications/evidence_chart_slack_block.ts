@@ -7,6 +7,7 @@
 
 import { clampSlackText } from '@elastic/isomer-sdk/slack';
 import type { EvidenceChart } from '@kbn/agentic-investigations-plugin/common';
+import { spreadEvenly } from '../../findings_recorder/output_schema';
 import type { SlackBlock } from './investigation_slack_composition';
 
 // Slack rejects the whole message when a data visualization block breaks one of these.
@@ -78,23 +79,25 @@ export const evidenceChartToSlackBlock = (chart: EvidenceChart): SlackBlock | un
   if (temporal) {
     keyed.sort((a, b) => a.time - b.time);
   }
-  const categories = keyed.map(({ label }) => label);
+  // Slack draws at most 20 points: thin a time series over its whole window so the end stays.
+  const shown = temporal ? spreadEvenly(keyed, MAX_POINTS) : keyed;
+  const categories = shown.map(({ label }) => label);
 
-  const names = series.map(({ name }) => name);
+  const names = series.map(({ name }) => clampSlackText(name.trim(), MAX_LABEL_LENGTH));
   if (
     categories.length === 0 ||
     categories.length > MAX_POINTS ||
     new Set(categories).size !== categories.length ||
     categories.some((label) => label.length === 0 || label.length > MAX_LABEL_LENGTH) ||
     new Set(names).size !== names.length ||
-    names.some((name) => name.length === 0 || name.length > MAX_LABEL_LENGTH)
+    names.some((name) => name.length === 0)
   ) {
     return undefined;
   }
 
-  const plotted = series.map(({ name, points }) => {
+  const plotted = series.map(({ points }, index) => {
     const yByX = new Map(points.map(({ x, y }) => [x, y]));
-    return { name, values: keyed.map(({ x }) => yByX.get(x)) };
+    return { name: names[index], values: shown.map(({ x }) => yByX.get(x)) };
   });
   if (plotted.some(({ values }) => values.some((value) => value === undefined))) {
     return undefined;

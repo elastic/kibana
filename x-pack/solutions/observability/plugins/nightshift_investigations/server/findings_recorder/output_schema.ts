@@ -127,7 +127,7 @@ const truncate = (text: string, max: number): string =>
 type RawEvidence = NonNullable<FindingsOutput['impact_evidence']>;
 
 /** At most `max` items spread evenly over the whole list, always including the first and last. */
-const spreadEvenly = <T>(items: readonly T[], max: number): T[] =>
+export const spreadEvenly = <T>(items: readonly T[], max: number): T[] =>
   items.length <= max
     ? [...items]
     : Array.from(
