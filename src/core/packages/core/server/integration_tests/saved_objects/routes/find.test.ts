@@ -18,6 +18,7 @@ import {
 } from '@kbn/core-usage-data-server-mocks';
 import type { SetupServerReturn } from '@kbn/core-test-helpers-test-utils';
 import { createHiddenTypeVariants, setupServer } from '@kbn/core-test-helpers-test-utils';
+import type { SavedObjectConfig } from '@kbn/core-saved-objects-base-server-internal';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
   registerFindRoute,
@@ -50,7 +51,7 @@ describe('GET /api/saved_objects/_find', () => {
     page: 0,
   };
 
-  beforeEach(async () => {
+  const startServer = async (config: SavedObjectConfig) => {
     ({ server, createRouter, handlerContext } = await setupServer());
 
     handlerContext.savedObjects.typeRegistry.getType.mockImplementation((typename: string) => {
@@ -72,7 +73,6 @@ describe('GET /api/saved_objects/_find', () => {
     loggerWarnSpy = jest.spyOn(logger, 'warn').mockImplementation();
     registrationSpy = jest.spyOn(router, 'get');
 
-    const config = setupConfig();
     const access = 'public';
 
     registerFindRoute(router, {
@@ -84,7 +84,9 @@ describe('GET /api/saved_objects/_find', () => {
     });
 
     await server.start();
-  });
+  };
+
+  beforeEach(() => startServer(setupConfig()));
 
   afterEach(async () => {
     await server.stop();
@@ -201,6 +203,18 @@ describe('GET /api/saved_objects/_find', () => {
       .expect(200);
 
     expect(savedObjectsClient.find.mock.calls[0][1]).toEqual({ restrictAggregations: true });
+  });
+
+  it('does not mark the find call when savedObjects.allowUnsafeFindAggregations is on', async () => {
+    await server.stop();
+    await startServer({ ...setupConfig(), allowUnsafeFindAggregations: true });
+
+    await supertest(server.listener)
+      .get('/api/saved_objects/_find?type=foo')
+      .set('x-elastic-internal-origin', 'kibana')
+      .expect(200);
+
+    expect(savedObjectsClient.find.mock.calls[0][1]).toEqual({ restrictAggregations: false });
   });
 
   it('sends no aggregations for an empty aggs query parameter', async () => {

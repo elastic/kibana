@@ -98,6 +98,8 @@ const soSchema = schema.object({
     schema.boolean({ defaultValue: false })
   ),
   enableAccessControl: schema.boolean({ defaultValue: true }),
+  /* Unsafe: lets `GET /api/saved_objects/_find` aggregations expose private space IDs and encrypted attributes */
+  allowUnsafeFindAggregations: schema.boolean({ defaultValue: false }),
 });
 
 export type SavedObjectsConfigType = TypeOf<typeof soSchema>;
@@ -114,6 +116,7 @@ export class SavedObjectConfig {
   public allowHttpApiAccess: boolean;
   public migration: SavedObjectsMigrationConfigType;
   public enableAccessControl: boolean;
+  public allowUnsafeFindAggregations: boolean;
 
   constructor(
     rawConfig: SavedObjectsConfigType,
@@ -124,5 +127,6 @@ export class SavedObjectConfig {
     this.migration = rawMigrationConfig;
     this.allowHttpApiAccess = rawConfig.allowHttpApiAccess;
     this.enableAccessControl = rawConfig.enableAccessControl;
+    this.allowUnsafeFindAggregations = rawConfig.allowUnsafeFindAggregations;
   }
 }
