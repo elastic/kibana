@@ -200,6 +200,13 @@ export interface AlertCounts {
    * approximate.
    */
   byEntityId: Record<string, number>;
+  /**
+   * Entity id to the number of the active alerts of `byEntityId` that are in a maintenance window
+   * (`kibana.alert.maintenance_window_ids` has a value). It is a snapshot from the last rule run: an
+   * alert is in a window when it was created while the window was active and no rule run since has
+   * seen the window end. An entity with none is absent.
+   */
+  inMaintenanceByEntityId: Record<string, number>;
   /** The query sent, or null when none could be built; see `errors` for why. */
   query: ListQueryDiagnostic | null;
   /** Why counts are missing or incomplete, kept apart from the `error` of the list queries, which are about rows. */
