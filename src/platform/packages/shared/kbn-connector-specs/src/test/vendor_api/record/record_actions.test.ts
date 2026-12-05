@@ -134,6 +134,36 @@ describe('recordActions', () => {
     expect(unmatched).toEqual({ _test: [{ method: 'get', path: '/v1/whoami' }] });
   });
 
+  it('reports a test that throws though each request it sent is in the spec', async () => {
+    const testThat = (handler: ConnectorSpec['test']['handler']): ConnectorSpec => ({
+      ...connector,
+      test: { enabled: true, handler },
+      actions: { getItem: connector.actions.getItem },
+    });
+    const testErrors = async (tested: ConnectorSpec) =>
+      (await recordActions({ connector: tested, specs })).findings.filter(
+        ({ kind }) => kind === 'test-error'
+      );
+
+    expect(
+      await testErrors(
+        testThat(async ({ client }) => {
+          await client.get(`${V1}/items/me`);
+          throw new Error('Unexpected response');
+        })
+      )
+    ).toEqual([{ kind: 'test-error', action: '_test', message: 'Unexpected response' }]);
+    // The emulator's 404 for a request the specs don't cover says nothing about the handler.
+    expect(
+      await testErrors(
+        testThat(async ({ client }) => {
+          await client.get(`${V1}/whoami`);
+          return {};
+        })
+      )
+    ).toEqual([]);
+  });
+
   it('leaves a disabled test out', async () => {
     const { operations } = await recordActions({
       connector: { ...connector, actions: { getItem: connector.actions.getItem } },

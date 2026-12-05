@@ -24,7 +24,7 @@ import type { VendorApiFixtures } from '../common/fixtures';
 import { toResponseFixtures } from '../common/fixtures';
 import type { ManifestCall } from '../common/manifest';
 import { operationLabel } from '../common/matched_operation';
-import { recordedActionsOf } from '../contract/recorded_actions';
+import { isTestAction, recordedActionsOf } from '../contract/recorded_actions';
 import { byText } from '../common/values';
 import {
   authTypeIdsOf,
@@ -212,6 +212,14 @@ export const recordActions = async ({
         }
         if (run.error !== undefined) {
           errors.push(run.error);
+          // A test whose requests the specs don't cover can't be judged by the emulator's answers.
+          if (
+            isTestAction(action) &&
+            run.calls.length > 0 &&
+            run.calls.every(({ operation }) => operation !== undefined)
+          ) {
+            findings.push({ kind: 'test-error', action, message: run.error });
+          }
         }
         worked ||= run.worked;
         calls.push(...run.calls);

@@ -174,7 +174,8 @@ The script fails when:
 - a `looseInputs` entry names an input that is no looser than the vendor field it feeds;
 - a request matches no operation and isn't listed in `unmatched`;
 - an operation looks like it returns a collection, but has no `pagination` and none could be proposed;
-- an action throws before sending a request under every auth type, so nothing it calls would be recorded.
+- an action throws before sending a request under every auth type, so nothing it calls would be recorded;
+- the connector's test throws though every request it sent matched an operation: it takes no input, so the emulator's answers would fail **Test** in the flyout too, unless `fixtures.json` gives it the response it expects.
 
 Other handler errors, auth types that can't be used against the contract mock, and proposed `pagination` descriptors are reported as warnings. An action's errors under an auth type it refuses are left out when another auth type works.
 

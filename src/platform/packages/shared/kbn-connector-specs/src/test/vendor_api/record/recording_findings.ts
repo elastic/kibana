@@ -35,6 +35,8 @@ export type RecordingFinding =
       readonly rejected: readonly RejectedInput[];
     }
   | { readonly kind: 'handler-error'; readonly action: string; readonly message: string }
+  /** The connector's test, which takes no input, threw though each request it sent matched the spec. */
+  | { readonly kind: 'test-error'; readonly action: string; readonly message: string }
   /** The action threw before sending a request under every auth type it was run with. */
   | {
       readonly kind: 'no-auth-type';

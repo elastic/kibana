@@ -28,6 +28,8 @@ const describeFinding = (finding: RecordingFinding): string => {
       return `no generated input passes the action's schema; add an input to ${FIXTURES}`;
     case 'handler-error':
       return `the handler threw: ${finding.message}`;
+    case 'test-error':
+      return `the connector's test threw though every request it sent is in the spec: ${finding.message}; fix the handler, or add the response it expects to ${FIXTURES}`;
     case 'no-auth-type':
       return `threw before sending a request under every auth type: ${Object.entries(finding.errors)
         .map(([authType, message]) => `${authType}: ${message}`)
@@ -73,6 +75,7 @@ const problemText = (finding: RecordingFinding): string => {
 const PROBLEM_KINDS: Readonly<Record<RecordingFinding['kind'], boolean>> = {
   'no-input': false,
   'handler-error': false,
+  'test-error': true,
   'no-auth-type': true,
   'auth-type-error': true,
   'request-violation': true,
