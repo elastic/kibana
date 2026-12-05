@@ -19,9 +19,10 @@ import type { FixtureIndex } from './fixture_index';
 
 interface AlertSeed {
   entityId: string;
-  /** Leaves `kibana.alert.entity.id` unset, so the EUID comes from `host.id`. */
+  stamped?: boolean;
+  /** A host field on the alert, independent of its stamped entity id. */
   hostId?: string;
-  /** Names a user by `user.id` with `event.module`, so its EUID is `user:<userId>@<module>`. */
+  /** Names a user independently of the alert's stamped entity id. */
   userId?: string;
   eventModule?: string;
   outcome?: 'success' | 'failure';
@@ -37,13 +38,14 @@ const ALERTS: readonly AlertSeed[] = [
   { entityId: 'host:h1', otherEntityId: 'user:dave@okta', severity: 'high', hoursAgo: 5 },
   { entityId: 'host:h1', severity: 'high', hoursAgo: 7 },
   { entityId: 'host:h2', hostId: 'h2', severity: 'low', hoursAgo: 1 },
-  // Alerts of the aliases of host:h1, one stamped and one by its host id.
+  // An older alert that names h2 but has no stamp must not contribute to the grid.
+  { entityId: 'host:h2', stamped: false, hostId: 'h2', severity: 'critical', hoursAgo: 0.25 },
+  // Alerts of the aliases of host:h1.
   { entityId: 'host:h4', severity: 'critical', hoursAgo: 0.5 },
   { entityId: 'host:h5', hostId: 'h5', severity: 'low', hoursAgo: 9 },
   { entityId: 'user:alice@okta', severity: 'medium', hoursAgo: 2 },
   { entityId: 'user:alice@okta', severity: 'medium', hoursAgo: 4 },
-  // A failed login, unstamped: it names host:h1 by `host.id` and user:bob@okta by `user.id`, but
-  // the user's `documentsFilter` excludes failed outcomes, so only the host counts the alert.
+  // A failed login stamped with host:h1 also names user:bob@okta by `user.id`.
   {
     entityId: 'host:h1',
     hostId: 'h1',
@@ -60,6 +62,7 @@ const ALERTS: readonly AlertSeed[] = [
 const toAlertDoc = (
   {
     entityId,
+    stamped = true,
     hostId,
     userId,
     eventModule,
@@ -72,9 +75,10 @@ const toAlertDoc = (
   now: number
 ) => ({
   '@timestamp': toIsoAgo(now, hoursAgo * HOUR_MS),
-  ...(hostId
-    ? { 'host.id': hostId }
-    : { 'kibana.alert.entity.id': otherEntityId ? [entityId, otherEntityId] : entityId }),
+  ...(stamped
+    ? { 'kibana.alert.entity.id': otherEntityId ? [entityId, otherEntityId] : entityId }
+    : {}),
+  ...(hostId ? { 'host.id': hostId } : {}),
   ...(userId ? { 'user.id': userId } : {}),
   ...(eventModule ? { 'event.module': eventModule } : {}),
   ...(outcome ? { 'event.outcome': outcome } : {}),

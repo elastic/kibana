@@ -95,7 +95,7 @@ const ENTITIES: readonly EntitySeed[] = [
   { id: 'user:carol@okta', type: 'user', name: 'carol', resolvedTo: 'user:bob@okta' },
 ];
 
-/** The identity fields a real entity doc carries, which the alert fill rebuilds EUIDs from. */
+/** The identity fields a real entity doc carries for anomaly enrichment. */
 const toIdentityFields = ({ id, type, name }: EntitySeed): Record<string, string> => {
   if (type === 'host') return { 'host.id': id.slice('host:'.length), 'host.name': name };
   if (type === 'user') return { 'user.name': name, 'entity.namespace': 'okta' };

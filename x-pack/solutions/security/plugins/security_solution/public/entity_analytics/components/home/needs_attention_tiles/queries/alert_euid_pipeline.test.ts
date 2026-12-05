@@ -10,87 +10,20 @@ import { ALERT_BUCKET_COLUMN, buildAlertEuidPipeline } from './alert_euid_pipeli
 const pipelineText = (): string => buildAlertEuidPipeline().join('\n');
 
 describe('buildAlertEuidPipeline', () => {
-  it('FORKs stamped alerts away from EUID derivation', () => {
+  it('uses only stamped entity ids for alerts', () => {
     const query = pipelineText();
-    expect(query).toContain('| FORK (');
-    expect(query).toContain('WHERE `kibana.alert.entity.id` IS NOT NULL');
+    expect(query).toContain('| WHERE `kibana.alert.entity.id` IS NOT NULL');
     expect(query).toContain('| EVAL _ea_entity_id = `kibana.alert.entity.id`::KEYWORD');
-    expect(query).toContain('WHERE `kibana.alert.entity.id` IS NULL');
-    expect(query).not.toContain('COALESCE(`kibana.alert.entity.id`');
+    expect(query).not.toContain('| FORK');
+    expect(query).not.toContain('user_euid');
   });
 
-  it('derives typed EUIDs only on the unstamped FORK branch', () => {
-    const query = pipelineText();
-    const stampedEnd = query.indexOf('WHERE `kibana.alert.entity.id` IS NULL');
-    expect(stampedEnd).toBeGreaterThan(-1);
-    const stamped = query.slice(0, stampedEnd);
-    const derived = query.slice(stampedEnd);
-    expect(stamped).not.toContain('user_euid =');
-    expect(derived).toContain('user_euid =');
-    expect(derived).toContain('host_euid =');
-    expect(derived).toContain('service_euid =');
-    expect(derived).toContain('_ea_entity_id = MV_DEDUPE(MV_APPEND(MV_APPEND(');
-  });
-
-  describe('unstamped branch identity filter', () => {
-    const unstampedWhere = (): string =>
-      pipelineText()
-        .split('\n')
-        .find((line) => line.includes('`kibana.alert.entity.id` IS NULL')) ?? '';
-
-    it('keeps only alerts that could resolve to a user, host or service EUID', () => {
-      const where = unstampedWhere();
-      expect(where).toContain('user.name IS NOT NULL');
-      expect(where).toContain('host.name IS NOT NULL');
-      expect(where).toContain('service.name IS NOT NULL');
-    });
-
-    it('does not cast the fields, so ES|QL can push the filter down to Lucene', () => {
-      expect(unstampedWhere()).not.toMatch(/\bTO_[A-Z]+\(/);
-    });
-
-    it('skips failed-outcome user alerts, as risk scoring does', () => {
-      expect(unstampedWhere()).toContain('event.outcome != "failure"');
-    });
-
-    it('nulls each EUID unless its own type accepts the alert', () => {
-      const derived = pipelineText().split('WHERE `kibana.alert.entity.id` IS NULL')[1];
-      const guard = derived.split('\n').find((line) => line.includes('user_euid = CASE(')) ?? '';
-      expect(guard).toContain('user_euid = CASE(');
-      expect(guard).toContain('host_euid = CASE(');
-      expect(guard).toContain('service_euid = CASE(');
-      // The user guard keeps the failure exclusion, so a host field cannot let a failed user alert in.
-      const userGuard = guard.slice(0, guard.indexOf('host_euid = CASE('));
-      expect(userGuard).toContain('event.outcome != "failure"');
-      expect(derived.indexOf('user_euid = CASE(')).toBeGreaterThan(derived.indexOf('user_euid ='));
-      expect(derived.indexOf('user_euid = CASE(')).toBeLessThan(derived.indexOf('MV_DEDUPE'));
-    });
-
-    it('filters before the EUID evals', () => {
-      const query = pipelineText();
-      expect(query.indexOf('user.name IS NOT NULL')).toBeLessThan(query.indexOf('user_euid ='));
-    });
-
-    it('does not filter the stamped branch', () => {
-      const stamped = pipelineText()
-        .split('\n')
-        .find((line) => line.includes('IS NOT NULL'));
-      expect(stamped).toBe('    WHERE `kibana.alert.entity.id` IS NOT NULL');
-    });
-  });
-
-  it('expands _ea_entity_id, filters nulls, deduplicates, then renames to entity.id for the JOIN', () => {
+  it('expands _ea_entity_id, filters nulls, then renames to entity.id for the JOIN', () => {
     const pipeline = buildAlertEuidPipeline();
     expect(pipeline).toContain('| MV_EXPAND _ea_entity_id');
     expect(pipeline).toContain('| WHERE _ea_entity_id IS NOT NULL');
     expect(pipeline).toContain('| STATS has_severe_alert = MAX(is_severe_alert) BY _ea_entity_id');
     expect(pipeline).toContain('| RENAME _ea_entity_id AS `entity.id`');
-  });
-
-  it('evaluates the fields the EUIDs read before the EUIDs', () => {
-    const derived = pipelineText().split('WHERE `kibana.alert.entity.id` IS NULL')[1];
-    expect(derived.indexOf('_src_entity_source0 =')).toBeGreaterThan(-1);
-    expect(derived.indexOf('_src_entity_source0 =')).toBeLessThan(derived.indexOf('user_euid ='));
   });
 
   describe('without a bucket', () => {
@@ -111,11 +44,11 @@ describe('buildAlertEuidPipeline', () => {
     const bucketed = (): string[] => buildAlertEuidPipeline(bucket);
     const bucketedText = (): string => bucketed().join('\n');
 
-    it('keeps @timestamp through both FORK branches', () => {
+    it('keeps @timestamp through the alert branch', () => {
       const keeps = bucketedText()
         .split('\n')
         .filter((line) => line.includes('KEEP'));
-      expect(keeps).toHaveLength(2);
+      expect(keeps).toHaveLength(1);
       keeps.forEach((line) => expect(line).toContain('@timestamp'));
       keeps.forEach((line) => expect(line).toContain('`kibana.alert.severity`'));
     });
@@ -150,16 +83,16 @@ describe('buildAlertEuidPipeline', () => {
         },
       }).join('\n');
 
-    it('keeps the entity rows out of both alert branches', () => {
+    it('keeps the entity rows out of the alert branch', () => {
       const query = withAliases();
       expect(query).toContain('WHERE (NOT _index == "e") AND `kibana.alert.entity.id` IS NOT NULL');
-      expect(query).toContain('WHERE (NOT _index == "e") AND `kibana.alert.entity.id` IS NULL');
     });
 
-    it('adds the extra FORK branch after the two alert branches', () => {
+    it('adds the extra FORK branch after the alert branch', () => {
       const query = withAliases();
+      expect(query).toContain('| FORK (');
       expect(query.indexOf('WHERE _index == "e"')).toBeGreaterThan(
-        query.indexOf('(NOT _index == "e") AND `kibana.alert.entity.id` IS NULL')
+        query.indexOf('(NOT _index == "e") AND `kibana.alert.entity.id` IS NOT NULL')
       );
     });
 

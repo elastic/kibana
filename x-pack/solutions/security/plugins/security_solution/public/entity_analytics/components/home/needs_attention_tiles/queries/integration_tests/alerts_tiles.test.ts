@@ -47,8 +47,8 @@ import { buildAlertBasedTilesQuery } from '../entities_with_alerts_query';
  * | host:w6     | yes         | none                      | host:w6a: high 10   | previous severe and watchlisted     |
  * | host:w7     | yes         | none                      | host:w7a: none      | dropped: no alert anywhere          |
  *
- * Like real entity docs, the host entities carry `host.id` and `host.name`: an alias doc read as
- * if it were an alert would then get an entity id from them, and wrongly count as an alert.
+ * Like real entity docs, the host entities carry `host.id` and `host.name`. The alert branch
+ * excludes entity docs when both sources are read together.
  *
  * The entity filters judge a group by its main entity, after its alerts are gathered. With the
  * Watchlists filter set to w1, host:w3 and host:w6 count though only their aliases (not on w1)

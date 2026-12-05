@@ -5,18 +5,9 @@
  * 2.0.
  */
 
-import { getEuidEsqlFilterBasedOnDocument } from '@kbn/entity-store/common/domain/euid';
-import { getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
 import { buildAlertEntityRows } from '../../queries/alert_entity_rows';
 import type { AlertEntityFilter } from '../../queries/alert_entity_rows';
-import {
-  ALLOWED_ENTITY_TYPES,
-  ENTITY_TYPE_FIELD,
-  SEVERITY_COUNT_FIELDS,
-  getEntityId,
-  getEntityIds,
-  isOneOf,
-} from '../common';
+import { SEVERITY_COUNT_FIELDS, getEntityId, getEntityIds } from '../common';
 import type { QueryArgs, Row } from '../common';
 import {
   IN_VIEW_AGGREGATION,
@@ -26,7 +17,6 @@ import {
 import { buildLookback } from '../../queries/time_range';
 import {
   buildEntityAggregations,
-  buildIdentityPrefilter,
   buildJoinedPageSteps,
   buildStatsByEntityClause,
   getAlertsIndex,
@@ -78,33 +68,9 @@ const ALERT_AGGREGATIONS: readonly EntityAggregation[] = [
 
 const ALERT_COLUMNS_STATS = buildStatsByEntityClause(buildEntityAggregations(ALERT_AGGREGATIONS));
 
-/** Older alerts lack an entity id, so they're matched by identity fields; unmatched rows are skipped. */
-export const buildAlertEntityFilter = (entities: readonly Row[]): AlertEntityFilter => {
-  const clauses = new Set<string>();
-  const matched: Row[] = [];
-  for (const entity of entities) {
-    const entityType = entity[ENTITY_TYPE_FIELD];
-    if (isOneOf(ALLOWED_ENTITY_TYPES, entityType)) {
-      const clause = getEuidEsqlFilterBasedOnDocument(
-        getBuiltInEntityDefinition(entityType),
-        entity
-      );
-      if (clause) {
-        clauses.add(clause);
-        matched.push(entity);
-      }
-    }
-  }
-  return {
-    entityIds: getEntityIds(entities),
-    ...(clauses.size
-      ? {
-          unstampedIdentityClause: [...clauses].join(' OR '),
-          unstampedIdentityPrefilter: buildIdentityPrefilter(matched),
-        }
-      : {}),
-  };
-};
+export const buildAlertEntityFilter = (entities: readonly Row[]): AlertEntityFilter => ({
+  entityIds: getEntityIds(entities),
+});
 
 const ALERT_KEEP_COLUMNS = ['`@timestamp`', '`kibana.alert.severity`', '_ea_entity_id'].join(', ');
 
@@ -144,7 +110,7 @@ export const buildAlertSortAllQuery = (args: QueryArgs): string[] => {
     // 1. Open alerts and the entity docs in view.
     `FROM ${getAlertsIndex(args.namespace)}, ${getEntityAlias(args.namespace)} METADATA _index`,
     `| WHERE (${isAlert} AND ${buildOpenAlertsCondition(args.timeRange)}) OR (${isEntityInView})`,
-    // 2. Each row to its entity: alerts by EUID, entity docs as themselves, marked in view.
+    // 2. Each row to its entity: alerts by stamped id, entity docs as themselves, marked in view.
     ...buildAlertEntityRows({
       keepColumns: ALERT_KEEP_COLUMNS,
       guard: isAlert,

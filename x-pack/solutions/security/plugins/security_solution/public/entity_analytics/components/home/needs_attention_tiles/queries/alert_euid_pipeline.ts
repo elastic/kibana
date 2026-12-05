@@ -10,18 +10,12 @@ import { buildAlertEntityRows } from '../../queries/alert_entity_rows';
 /**
  * Returns ES|QL pipeline stages that resolve entity.id for alert documents.
  *
- * Stamped vs derived work is split with FORK so we do not always pay for EUID
- * `EVAL`s. `COALESCE` after a shared EVAL would still compute every branch.
+ * Alerts use `kibana.alert.entity.id` from enrichment. It may be a multi-value array.
  *
- * - Stamped (`kibana.alert.entity.id` from enrichment, #285223): copy that field.
- *   It may already be a multi-value array.
- * - Unstamped (alerts that predate the stamp): derive user/host/service EUIDs and
- *   combine them with null-guarded CASE+MV_APPEND so every present type survives.
- *
- * Do not LIMIT inside the branches — a later STATS must see every matching alert.
+ * Do not LIMIT before the later STATS, which must see every matching alert.
  *
  * After MV_EXPAND the entity.id column is always scalar; nulls are filtered out so
- * non-matching entity types don't produce phantom rows downstream.
+ * alerts without a stamped entity id don't produce phantom rows downstream.
  *
  * Emits one row per entity with `has_severe_alert`: whether any of its alerts is high
  * or critical severity.
@@ -37,14 +31,14 @@ export const ALERT_BUCKET_COLUMN = 'bucket';
 
 export interface AlertEuidPipelineOptions {
   /**
-   * Condition both alert branches add, when the FROM also reads the entity index. Rows of the other
+   * Condition the alert branch adds when the FROM also reads the entity index. Rows of the other
    * source are not counted as alerts anyway (they have no severity); this keeps them out of the
-   * alert branches so no ids are derived from them and no extra rows are joined.
+   * alert branch so no extra rows are joined.
    */
   alertBranchCondition?: string;
   /**
    * An extra FORK branch for the other source. Its steps must emit `_ea_entity_id` (and `@timestamp`
-   * when a bucket is used) like the alert branches; `aggregations` are added to the STATS.
+   * when a bucket is used) like the alert branch; `aggregations` are added to the STATS.
    */
   extraBranch?: { steps: readonly string[]; aggregations: readonly string[] };
 }
