@@ -14,12 +14,14 @@ import { mockContextDependencies } from './__mock__/context_dependencies';
 import { setupDependencies } from './setup_dependencies';
 import { WorkflowGraphSetupError } from './workflow_graph_setup_error';
 import type { WorkflowsExecutionEngineConfig } from '../config';
+import { ConnectorExecutor } from '../connector_executor';
 import { WorkflowExecutionTelemetryClient } from '../lib/telemetry/workflow_execution_telemetry_client';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 
 import '../workflow_event_logger/mocks';
 jest.mock('../repositories/workflow_execution_repository');
+jest.mock('../connector_executor');
 jest.mock('@kbn/workflows/graph');
 
 describe('setupDependencies', () => {
@@ -166,6 +168,36 @@ describe('setupDependencies', () => {
     expect(mockDependencies.actions.getActionsClientWithRequest).toHaveBeenCalledWith(
       mockFakeRequest
     );
+  });
+
+  it('should give the connector executor the identity stored on the execution', async () => {
+    const storedExecution = {
+      ...mockWorkflowExecution,
+      executedBy: 'u_alice',
+      executedByUser: { name: 'Alice', username: 'alice', profileUid: 'u_alice' },
+      effectiveIdentity: { type: 'service_account', id: 'kibana/workflow_bot' },
+    };
+    mockWorkflowExecutionRepository.getWorkflowExecutionById = jest
+      .fn()
+      .mockResolvedValue(storedExecution);
+
+    await setupDependencies(
+      workflowRunId,
+      spaceId,
+      mockLogger,
+      mockConfig,
+      mockDependencies,
+      mockWorkflowExecutionRepository,
+      mockStepExecutionRepository,
+      { headers: {} } as KibanaRequest
+    );
+
+    expect(ConnectorExecutor).toHaveBeenCalledWith(mockScopedActionsClient, {
+      id: workflowRunId,
+      workflowId: 'test-workflow',
+      executedByUser: storedExecution.executedByUser,
+      effectiveIdentity: storedExecution.effectiveIdentity,
+    });
   });
 
   describe('WorkflowGraph', () => {
