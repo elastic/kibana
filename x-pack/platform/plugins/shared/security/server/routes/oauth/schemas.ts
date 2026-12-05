@@ -5,10 +5,8 @@
  * 2.0.
  */
 
-import type { Type } from '@kbn/config-schema';
-import { schema } from '@kbn/config-schema';
+import { z } from '@kbn/zod';
 
-import type { OAuthClientLogoMediaType } from '../../../common/oauth/constants';
 import {
   OAUTH_CLIENT_LOGO_MAX_DATA_LENGTH,
   OAUTH_CLIENT_LOGO_MEDIA_TYPES,
@@ -19,55 +17,45 @@ import {
   OAUTH_REDIRECT_URIS_MAX_SIZE,
 } from '../../../common/oauth/constants';
 
-export const clientLogoSchema = schema.object({
-  media_type: schema.oneOf(
-    OAUTH_CLIENT_LOGO_MEDIA_TYPES.map((type) => schema.literal(type)) as [
-      Type<OAuthClientLogoMediaType>,
-    ]
-  ),
-  data: schema.string({ minLength: 1, maxLength: OAUTH_CLIENT_LOGO_MAX_DATA_LENGTH }),
+export const clientLogoSchema = z.strictObject({
+  media_type: z.enum(OAUTH_CLIENT_LOGO_MEDIA_TYPES),
+  data: z.string().min(1).max(OAUTH_CLIENT_LOGO_MAX_DATA_LENGTH),
 });
 
-export const clientTypeSchema = schema.oneOf([
-  schema.literal('public'),
-  schema.literal('confidential'),
-]);
+export const clientTypeSchema = z.enum(['public', 'confidential']);
 
-export const redirectUrisSchema = schema.arrayOf(
-  schema.string({ minLength: 1, maxLength: OAUTH_MAX_URI_LENGTH }),
-  {
-    minSize: 1,
-    maxSize: OAUTH_REDIRECT_URIS_MAX_SIZE,
-  }
+export const redirectUrisSchema = z
+  .array(z.string().min(1).max(OAUTH_MAX_URI_LENGTH))
+  .min(1)
+  .max(OAUTH_REDIRECT_URIS_MAX_SIZE);
+
+export const clientMetadataSchema = z.record(
+  z.string().max(OAUTH_MAX_STRING_FIELD_LENGTH),
+  z.string().max(OAUTH_MAX_STRING_FIELD_LENGTH)
 );
 
-export const clientMetadataSchema = schema.recordOf(
-  schema.string({ maxLength: OAUTH_MAX_STRING_FIELD_LENGTH }),
-  schema.string({ maxLength: OAUTH_MAX_STRING_FIELD_LENGTH })
+export const nullableClientMetadataSchema = z.record(
+  z.string().max(OAUTH_MAX_STRING_FIELD_LENGTH),
+  z.string().max(OAUTH_MAX_STRING_FIELD_LENGTH).nullable()
 );
 
-export const nullableClientMetadataSchema = schema.recordOf(
-  schema.string({ maxLength: OAUTH_MAX_STRING_FIELD_LENGTH }),
-  schema.nullable(schema.string({ maxLength: OAUTH_MAX_STRING_FIELD_LENGTH }))
-);
-
-export const createClientBodySchema = schema.object({
-  client_name: schema.string({ minLength: 1, maxLength: OAUTH_CLIENT_NAME_MAX_LENGTH }),
-  client_type: schema.maybe(clientTypeSchema),
-  client_metadata: schema.maybe(clientMetadataSchema),
-  client_logo: schema.maybe(clientLogoSchema),
-  redirect_uris: schema.maybe(redirectUrisSchema),
+export const createClientBodySchema = z.strictObject({
+  client_name: z.string().min(1).max(OAUTH_CLIENT_NAME_MAX_LENGTH),
+  client_type: clientTypeSchema.optional(),
+  client_metadata: clientMetadataSchema.optional(),
+  client_logo: clientLogoSchema.optional(),
+  redirect_uris: redirectUrisSchema.optional(),
 });
 
-export const updateClientBodySchema = schema.object({
-  client_name: schema.maybe(
-    schema.nullable(schema.string({ maxLength: OAUTH_CLIENT_NAME_MAX_LENGTH }))
-  ),
-  client_metadata: schema.maybe(nullableClientMetadataSchema),
-  client_logo: schema.maybe(schema.nullable(clientLogoSchema)),
-  redirect_uris: schema.maybe(redirectUrisSchema),
-});
+export const updateClientBodySchema = z
+  .strictObject({
+    client_name: z.string().max(OAUTH_CLIENT_NAME_MAX_LENGTH).nullable().optional(),
+    client_metadata: nullableClientMetadataSchema.optional(),
+    client_logo: clientLogoSchema.nullable().optional(),
+    redirect_uris: redirectUrisSchema.optional(),
+  })
+  .default({});
 
-export const updateConnectionBodySchema = schema.object({
-  name: schema.string({ minLength: 1, maxLength: OAUTH_CONNECTION_NAME_MAX_LENGTH }),
+export const updateConnectionBodySchema = z.strictObject({
+  name: z.string().min(1).max(OAUTH_CONNECTION_NAME_MAX_LENGTH),
 });

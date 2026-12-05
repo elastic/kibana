@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { z } from '@kbn/zod';
 
 import { updateClientBodySchema } from './schemas';
 import type { RouteDefinitionParams } from '..';
@@ -28,8 +28,8 @@ export function defineUpdateOAuthClientRoute({
         },
       },
       validate: {
-        params: schema.object({
-          client_id: schema.string({ minLength: 1, maxLength: OAUTH_MAX_STRING_FIELD_LENGTH }),
+        params: z.strictObject({
+          client_id: z.string().min(1).max(OAUTH_MAX_STRING_FIELD_LENGTH),
         }),
         body: updateClientBodySchema,
       },
