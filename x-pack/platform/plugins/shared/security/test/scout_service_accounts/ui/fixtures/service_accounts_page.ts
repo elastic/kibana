@@ -16,6 +16,7 @@ const MAX_ACCOUNT_PAGES = 50;
 export class ServiceAccountsPage {
   readonly flyout;
   readonly rolesSelector;
+  readonly rolesInput;
   readonly submitButton;
   readonly description;
   readonly table;
@@ -29,6 +30,7 @@ export class ServiceAccountsPage {
   constructor(private readonly page: ScoutPage) {
     this.flyout = page.getByTestId('createServiceAccountFlyout');
     this.rolesSelector = page.getByTestId('serviceAccountRolesSelector');
+    this.rolesInput = this.rolesSelector.getByTestId('comboBoxSearchInput');
     this.submitButton = page.getByTestId('createServiceAccountSubmit');
     this.description = page.getByTestId('createServiceAccountDescription');
     this.table = page.getByTestId('serviceAccountsTable');
@@ -137,8 +139,10 @@ export class ServiceAccountsPage {
     await this.page.testSubj.fill('serviceAccountNameInput', name);
   }
 
+  /** Opens the roles list once the selector is enabled, which happens after the roles load. */
   async openRoles() {
-    await this.rolesSelector.click();
+    await expect(this.rolesInput).toBeEnabled({ timeout: PAGE_LOAD_TIMEOUT_MS });
+    await this.rolesInput.click();
   }
 
   roleOption(name: string) {
