@@ -28,7 +28,7 @@ const digitalExperienceConfig = schema.object({
     }),
     /**
      * How many summary queries of 5,000 sessions the task runs at once. More finishes busy windows
-     * sooner, for more Elasticsearch CPU and about 50 MB more Kibana memory each.
+     * sooner, for more Elasticsearch CPU and up to about 20 MB more Kibana memory each.
      */
     concurrency: schema.number({
       defaultValue: SESSIONS_DEFAULT_CONCURRENCY,
