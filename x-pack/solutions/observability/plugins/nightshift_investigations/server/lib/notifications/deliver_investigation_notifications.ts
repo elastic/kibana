@@ -11,6 +11,7 @@ import type { Logger } from '@kbn/core/server';
 import type { JsonObject } from '@kbn/utility-types';
 import type { KibanaIsomerRuntime } from '@kbn/isomer-plugin/server';
 import type { InvestigationNotificationDestination } from '../../../common';
+import { CHART_CAPTION_BLOCK_ID } from './evidence_chart_slack_block';
 import { prepareNotificationDelivery } from './notification_delivery';
 import type {
   ExecuteConnector,
@@ -226,7 +227,7 @@ const executeDestinationDelivery = async (
           signal,
           params: { ...delivery.params, subActionParams: params },
         });
-      // Slack is likeliest to refuse a chart, so drop it first and keep the rest of the layout.
+      // Slack is likeliest to refuse a chart, so drop it and its caption first and keep the rest.
       if (
         !signal.aborted &&
         isBlockRejection(response) &&
@@ -262,8 +263,8 @@ const isBlockRejection = (response: Awaited<ReturnType<ExecuteConnector>>): bool
 const isChartBlock = (block: unknown): boolean =>
   typeof block === 'object' &&
   block !== null &&
-  'type' in block &&
-  block.type === 'data_visualization';
+  (('type' in block && block.type === 'data_visualization') ||
+    ('block_id' in block && block.block_id === CHART_CAPTION_BLOCK_ID));
 
 const recordDeliveryOutcome = async (
   { routingClient, logger }: DeliverInvestigationNotificationsParams,

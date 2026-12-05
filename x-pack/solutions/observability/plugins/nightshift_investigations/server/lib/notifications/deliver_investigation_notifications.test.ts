@@ -237,6 +237,7 @@ describe('investigation notification lifecycle', () => {
           chart: {
             type: 'line',
             title: 'Checkout error rate',
+            annotations: [{ x: '2026-11-03T14:03:00Z', label: 'checkout deploy' }],
             x_axis: { type: 'time' },
             y_axis: { unit: 'percent' },
             series: [
@@ -263,8 +264,10 @@ describe('investigation notification lifecycle', () => {
 
       expect(execute).toHaveBeenCalledTimes(3);
       expect(blocksOf(1).some(({ type }) => type === 'data_visualization')).toBe(true);
+      expect(JSON.stringify(blocksOf(1))).toContain('checkout deploy');
       expect(blocksOf(2).length).toBeGreaterThan(0);
       expect(blocksOf(2).some(({ type }) => type === 'data_visualization')).toBe(false);
+      expect(JSON.stringify(blocksOf(2))).not.toContain('checkout deploy');
     });
 
     it('posts a terminal reply when the started reply was not confirmed', async () => {

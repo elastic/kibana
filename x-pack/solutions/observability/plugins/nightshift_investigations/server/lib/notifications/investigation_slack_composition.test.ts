@@ -7,6 +7,7 @@
 
 import type { NotifiableInvestigation } from './notification_delivery';
 import { testIsomerRuntime as runtime } from './notification_routing.mock';
+import { CHART_CAPTION_BLOCK_ID } from './evidence_chart_slack_block';
 import type { SlackBlock } from './investigation_slack_composition';
 import { renderInvestigationSlackMessage } from './investigation_slack_composition';
 
@@ -87,6 +88,29 @@ describe('renderInvestigationSlackMessage', () => {
     expect(JSON.stringify(blocks.slice(0, chart))).toContain('Checkout errors for 12% of users.');
     expect(JSON.stringify(blocks.slice(chart + 1, container))).toContain('Conclusion');
     expect(blocks.filter(({ type }) => type === 'data_visualization')).toHaveLength(1);
+  });
+
+  it('captions the chart with its annotations in a context block right under it', () => {
+    const base = impactWithChart('checkout');
+    const message = render({
+      investigation: {
+        ...base,
+        impact: {
+          ...base.impact!,
+          chart: {
+            ...base.impact!.chart!,
+            annotations: [{ x: '2026-11-03T14:03:00Z', label: 'checkout v2.14.3 deploy' }],
+          },
+        },
+      },
+    });
+    const chart = message.blocks.findIndex(({ type }) => type === 'data_visualization');
+
+    expect(message.blocks[chart + 1]).toEqual({
+      type: 'context',
+      block_id: CHART_CAPTION_BLOCK_ID,
+      elements: [{ type: 'mrkdwn', text: '▲ 14:03 UTC · checkout v2.14.3 deploy', verbatim: true }],
+    });
   });
 
   it('swaps only the chart slot, not authored text that names it', () => {

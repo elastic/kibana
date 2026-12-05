@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { clampSlackText } from '@elastic/isomer-sdk/slack';
+import { SLACK_LIMITS, clampEscapedMrkdwn, clampSlackText } from '@elastic/isomer-sdk/slack';
 import type { EvidenceChart } from '@kbn/agentic-investigations-plugin/common';
 import { spreadEvenly } from '../../findings_recorder/output_schema';
 import type { SlackBlock } from './investigation_slack_composition';
@@ -17,6 +17,11 @@ const MAX_AXIS_LABEL_LENGTH = 50;
 const MAX_LABEL_LENGTH = 20;
 const MAX_POINTS = 20;
 const MAX_SERIES = 12;
+const MAX_CAPTIONS = 3;
+const MAX_CAPTION_LABEL_LENGTH = 100;
+
+/** Lets delivery drop the caption together with its chart. */
+export const CHART_CAPTION_BLOCK_ID = 'nightshift-chart-caption';
 
 const Y_UNITS: Record<NonNullable<EvidenceChart['y_axis']['unit']>, string> = {
   number: '',
@@ -58,7 +63,7 @@ const timeLabeler = (times: number[]) => {
 
 /**
  * An evidence chart as a native Slack `data_visualization` block, or `undefined` when Slack could
- * not draw it as is. Annotations are dropped.
+ * not draw it as is. The block has no place for annotations, see `evidenceChartCaption`.
  */
 export const evidenceChartToSlackBlock = (chart: EvidenceChart): SlackBlock | undefined => {
   const { type, title, x_axis: xAxis, y_axis: yAxis, stacked, series } = chart;
@@ -121,4 +126,49 @@ export const evidenceChartToSlackBlock = (chart: EvidenceChart): SlackBlock | un
       },
     },
   };
+};
+
+/**
+ * One Slack mrkdwn line per annotation (a deploy, a time range), for under the chart because the
+ * native block cannot mark an x position. `undefined` when the chart has none.
+ */
+export const evidenceChartCaption = ({
+  x_axis: xAxis,
+  series,
+  annotations = [],
+}: EvidenceChart): string | undefined => {
+  const marks = annotations
+    .map((mark) => ({ ...mark, label: mark.label.replace(/\s+/g, ' ').trim() }))
+    .filter(({ label }) => label)
+    .slice(0, MAX_CAPTIONS);
+  if (marks.length === 0) {
+    return undefined;
+  }
+  const times =
+    xAxis.type === 'time'
+      ? [
+          ...series.flatMap(({ points }) => points.map(({ x }) => x)),
+          ...marks.flatMap(({ x, x_end: xEnd }) => (xEnd ? [x, xEnd] : [x])),
+        ]
+          .map(toTime)
+          .filter((time): time is number => time !== undefined)
+      : [];
+  const labeler = times.length > 0 ? timeLabeler(times) : undefined;
+  const when = (x: string, xEnd?: string): string => {
+    const from = toTime(x);
+    const to = xEnd ? toTime(xEnd) : undefined;
+    if (!labeler || from === undefined || (xEnd && to === undefined)) {
+      return xEnd ? `${x} to ${xEnd}` : x;
+    }
+    if (to === undefined) {
+      return `${labeler(from)} UTC`;
+    }
+    return `${labeler(Math.min(from, to))} to ${labeler(Math.max(from, to))} UTC`;
+  };
+
+  const lines = marks.map(
+    ({ x, x_end: xEnd, label }) =>
+      `▲ ${when(x, xEnd)} · ${clampSlackText(label, MAX_CAPTION_LABEL_LENGTH)}`
+  );
+  return clampEscapedMrkdwn(lines.join('\n'), SLACK_LIMITS.contextElementChars);
 };

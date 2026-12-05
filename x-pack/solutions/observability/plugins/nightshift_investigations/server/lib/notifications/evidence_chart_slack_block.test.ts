@@ -6,7 +6,7 @@
  */
 
 import type { EvidenceChart } from '@kbn/agentic-investigations-plugin/common';
-import { evidenceChartToSlackBlock } from './evidence_chart_slack_block';
+import { evidenceChartCaption, evidenceChartToSlackBlock } from './evidence_chart_slack_block';
 
 const times = ['2026-12-04T09:00:00Z', '2026-12-04T09:30:00Z', '2026-12-04T10:00:00Z'];
 
@@ -194,5 +194,58 @@ describe('evidenceChartToSlackBlock', () => {
     ],
   ])('has no block for %s', (_, overrides) => {
     expect(evidenceChartToSlackBlock(errorRate(overrides))).toBeUndefined();
+  });
+});
+
+describe('evidenceChartCaption', () => {
+  it('lists a point and a range annotation with UTC times, escaping Slack markup', () => {
+    expect(
+      evidenceChartCaption(
+        errorRate({
+          annotations: [
+            { x: '2026-12-04T09:45:00Z', label: 'checkout v2.14.3 deploy' },
+            { x: '2026-12-04T09:30:00Z', x_end: '2026-12-04T10:00:00Z', label: 'a < b & c' },
+          ],
+        })
+      )
+    ).toBe('▲ 09:45 UTC · checkout v2.14.3 deploy\n▲ 09:30 to 10:00 UTC · a &lt; b &amp; c');
+  });
+
+  it('keeps each annotation on one line and mentions inert', () => {
+    expect(
+      evidenceChartCaption(
+        errorRate({
+          annotations: [{ x: '2026-12-04T09:45:00Z', label: 'roll back\n<!here> @here' }],
+        })
+      )
+    ).toBe('▲ 09:45 UTC · roll back &lt;!here&gt; @here');
+  });
+
+  it('orders a reversed range and keeps UTC times beside an unparsable x', () => {
+    expect(
+      evidenceChartCaption(
+        errorRate({
+          annotations: [
+            { x: '2026-12-04T10:00:00Z', x_end: '2026-12-04T09:30:00Z', label: 'spike' },
+            { x: 'not a time', label: 'note' },
+          ],
+        })
+      )
+    ).toBe('▲ 09:30 to 10:00 UTC · spike\n▲ not a time · note');
+  });
+
+  it('keeps the raw x on a category axis, and has no caption without annotations', () => {
+    expect(
+      evidenceChartCaption(
+        errorRate({
+          x_axis: { type: 'category' },
+          annotations: [{ x: 'eu-west-1', label: 'worst region' }],
+        })
+      )
+    ).toBe('▲ eu-west-1 · worst region');
+    expect(evidenceChartCaption(errorRate({ annotations: [] }))).toBeUndefined();
+    expect(
+      evidenceChartCaption(errorRate({ annotations: [{ x: times[0], label: '  ' }] }))
+    ).toBeUndefined();
   });
 });

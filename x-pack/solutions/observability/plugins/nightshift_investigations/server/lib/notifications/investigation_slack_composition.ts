@@ -14,7 +14,11 @@ import type { JsonObject } from '@kbn/utility-types';
 import type { Severity } from '@kbn/significant-events-schema';
 import type { NotificationPhase } from './notification_routing';
 import type { NotifiableInvestigation } from './notification_delivery';
-import { evidenceChartToSlackBlock } from './evidence_chart_slack_block';
+import {
+  CHART_CAPTION_BLOCK_ID,
+  evidenceChartCaption,
+  evidenceChartToSlackBlock,
+} from './evidence_chart_slack_block';
 import { timeTagsToText } from './time_tags_to_text';
 
 export type SlackBlock = JsonObject & { type: string };
@@ -385,10 +389,10 @@ export const renderInvestigationSlackMessage = ({
 
   // Slack rejects a chart block inside a container, so the chart replaces a slot between the impact
   // lead and the rest. Isomer does not model the block.
-  const chart =
-    (params.phase ?? 'completed') === 'completed' && params.investigation.impact?.chart
-      ? evidenceChartToSlackBlock(params.investigation.impact.chart)
-      : undefined;
+  const evidence =
+    (params.phase ?? 'completed') === 'completed' ? params.investigation.impact?.chart : undefined;
+  const chart = evidence && evidenceChartToSlackBlock(evidence);
+  const caption = evidence && chart ? evidenceChartCaption(evidence) : undefined;
   if (chart) {
     const { text, blocks } = render(true);
     const slot = blocks.findIndex((block) => JSON.stringify(block).includes(`"${CHART_SLOT}"`));
@@ -399,7 +403,23 @@ export const renderInvestigationSlackMessage = ({
           .filter((paragraph) => paragraph !== CHART_SLOT)
           .join('\n\n'),
         blocks: withContainerOptions(
-          (blocks as SlackBlock[]).map((block, index) => (index === slot ? chart : block))
+          (blocks as SlackBlock[]).flatMap((block, index) =>
+            index === slot
+              ? [
+                  chart,
+                  ...(caption
+                    ? [
+                        {
+                          type: 'context',
+                          block_id: CHART_CAPTION_BLOCK_ID,
+                          // Plain text must not trigger Slack's automatic `@here` parsing.
+                          elements: [{ type: 'mrkdwn', text: caption, verbatim: true }],
+                        },
+                      ]
+                    : []),
+                ]
+              : [block]
+          )
         ),
       };
     }
