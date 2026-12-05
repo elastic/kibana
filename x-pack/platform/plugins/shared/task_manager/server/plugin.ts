@@ -55,6 +55,7 @@ import {
   healthRoute,
   metricsRoute,
   executionControlRoutes,
+  perfPollCyclesRoute,
 } from './routes';
 import type { MonitoringStats } from './monitoring';
 import { createMonitoringStats } from './monitoring';
@@ -277,6 +278,7 @@ export class TaskManagerPlugin implements Plugin<
       getClusterClient: () => clusterClientPromise,
       getIsSecurityDisabled,
     });
+    perfPollCyclesRoute({ router, taskManagerId: this.taskManagerId });
     executionControlRoutes({
       router,
       logger: this.logger,
