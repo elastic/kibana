@@ -191,19 +191,26 @@ export const waitForReindexToComplete = async (
 /**
  * Persist a paused reindex operation directly as a saved object. There is no HTTP API to
  * create a paused operation, so the resume test seeds one the same way the FTR suite did.
+ * Pass `lastCompletedStep` / `reindexTaskId` to seed an operation that resumes mid-flight.
  */
 export const createPausedReindexOperation = async (
   sysEsClient: EsClient,
-  { indexName, newIndexName }: Pick<ReindexOperation, 'indexName' | 'newIndexName'>
+  {
+    indexName,
+    newIndexName,
+    lastCompletedStep = ReindexStep.created,
+    reindexTaskId = null,
+  }: Pick<ReindexOperation, 'indexName' | 'newIndexName'> &
+    Partial<Pick<ReindexOperation, 'lastCompletedStep' | 'reindexTaskId'>>
 ) => {
   const now = new Date().toISOString();
   const attributes: ReindexOperation = {
     indexName,
     newIndexName,
     status: ReindexStatus.paused,
-    lastCompletedStep: ReindexStep.created,
+    lastCompletedStep,
     locked: null,
-    reindexTaskId: null,
+    reindexTaskId,
     reindexTaskPercComplete: null,
     errorMessage: null,
     runningReindexCount: null,
@@ -222,4 +229,27 @@ export const createPausedReindexOperation = async (
       created_at: now,
     },
   });
+};
+
+/**
+ * Persist a completed task result in the `.tasks` system index. `GET _tasks/<id>` falls back to
+ * this index when the task's node is not part of the cluster, so a task ID with an unknown node
+ * makes Elasticsearch return exactly this document — letting tests reproduce task outcomes (such
+ * as a top-level `error`) that cannot be triggered deterministically with a real `_reindex`.
+ */
+export const createTaskResult = async (
+  sysEsClient: EsClient,
+  taskId: string,
+  taskResult: Record<string, unknown>
+) => {
+  await sysEsClient.index({
+    index: '.tasks',
+    id: taskId,
+    refresh: 'wait_for',
+    document: taskResult,
+  });
+};
+
+export const deleteTaskResult = async (sysEsClient: EsClient, taskId: string) => {
+  await sysEsClient.delete({ index: '.tasks', id: taskId, refresh: true }, { ignore: [404] });
 };

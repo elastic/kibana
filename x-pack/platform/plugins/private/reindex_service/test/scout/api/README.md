@@ -4,6 +4,10 @@
   paused operation, alias propagation, lookup-mode index, keep-old-index).
 - `tests/batch_reindexing.spec.ts` — the batch reindex endpoint (`/batch`, `/batch/queue`),
   including a source index that starts closed.
+- `tests/reindex_task_failure.spec.ts` — an operation whose `_reindex` task failed (top-level
+  error, unexpected cancellation, missing response, timeout) is marked failed and leaves the source
+  index intact. The task results are seeded in the `.tasks` system index under a task ID whose node
+  is not in the cluster, which makes `GET _tasks/<id>` return the seeded document.
 
 The specs run on the default Scout servers and are tagged `stateful.classic`: they manipulate the
 `.kibana` system index directly (seeding a paused reindex operation and cleaning operations up),
