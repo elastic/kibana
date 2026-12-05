@@ -81,6 +81,29 @@ describe('useEmailConfig', () => {
     });
   });
 
+  it('should pass through the SES override flag when the endpoint comes from the Kibana configuration', async () => {
+    http.get.mockResolvedValueOnce({
+      host: 'email-smtp.eu-central-1.amazonaws.com',
+      port: 465,
+      secure: true,
+      isAwsSesOverride: true,
+    });
+
+    const { result } = renderUseEmailConfigHook();
+
+    await act(async () => {
+      res = await result.current.getEmailServiceConfig('ses');
+    });
+
+    expect(http.get).toHaveBeenCalledWith('/internal/stack_connectors/_email_config/ses');
+    expect(res).toEqual({
+      host: 'email-smtp.eu-central-1.amazonaws.com',
+      port: 465,
+      secure: true,
+      isAwsSesOverride: true,
+    });
+  });
+
   it('should show a danger toaster on error', async () => {
     http.get.mockImplementationOnce(() => {
       throw new Error('no!');
