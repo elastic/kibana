@@ -28,18 +28,20 @@ describe('<Disclaimer />', () => {
     } as unknown as formContext.UseFormReturn);
   });
 
-  it('shows disclaimer when ', () => {
+  it('shows the billing warning and data transfer disclaimer for a service-managed location', () => {
     const { getByText } = render(<Disclaimer />);
 
+    expect(getByText(/Elastic-managed locations may incur additional charges/)).toBeInTheDocument();
     expect(getByText(/You consent/)).toBeInTheDocument();
   });
 
-  it('does not show disclaimer when locations are not service managed', () => {
+  it('does not show either disclaimer for private locations', () => {
     jest.spyOn(formContext, 'useFormContext').mockReturnValue({
       watch: () => [[{ ...mockLocation, isServiceManaged: false }] as ServiceLocations],
     } as unknown as formContext.UseFormReturn);
     const { queryByText } = render(<Disclaimer />);
 
+    expect(queryByText(/Elastic-managed locations may incur additional charges/)).toBeNull();
     expect(queryByText(/You consent/)).not.toBeInTheDocument();
   });
 });
