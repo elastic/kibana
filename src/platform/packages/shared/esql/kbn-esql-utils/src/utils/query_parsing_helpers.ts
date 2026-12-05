@@ -680,7 +680,7 @@ export const getCategorizeField = (esql: string): string[] => {
 
   if (functions.length) {
     functions.forEach((func) => {
-      for (const arg of func.args) if (isColumn(arg)) columns.push(arg.name);
+      for (const arg of func.args) if (isColumn(arg)) columns.push(arg.parts.join('.'));
     });
     return columns;
   }

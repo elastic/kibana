@@ -17,12 +17,13 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
   const aiops = getService('aiops');
   const browser = getService('browser');
   const testSubjects = getService('testSubjects');
-  const { common, discover, header, timePicker, unifiedFieldList } = getPageObjects([
+  const { common, discover, header, timePicker, unifiedFieldList, unifiedTabs } = getPageObjects([
     'common',
     'discover',
     'header',
     'timePicker',
     'unifiedFieldList',
+    'unifiedTabs',
   ]);
 
   const defaultSettings = {
@@ -51,6 +52,127 @@ export default function ({ getPageObjects, getService }: FtrProviderContext) {
       await discover.clickNewSearchButton();
       await header.waitUntilLoadingHasFinished();
       await discover.waitUntilSearchingHasFinished();
+    });
+
+    it('finds patterns and drills into whole words in order across gaps', async () => {
+      const source = [
+        'FROM logstash-* | WHERE @message IS NOT NULL | LIMIT 1',
+        'EVAL line = ["payment failed on host 1", "payment 42 failed on host 2", "host on failed payment", "prepayment failed on host payment", "payment failed on host 3"]',
+        'MV_EXPAND line | EVAL @message = TO_TEXT(line) | KEEP @message | LIMIT 4',
+      ].join(' | ');
+      await monacoEditor.setCodeEditorValue(source);
+      await testSubjects.click('querySubmitButton');
+      await discover.waitUntilTabIsLoaded();
+      expect(await testSubjects.getVisibleText('dscFindPatternsButton')).to.contain(
+        'Find patterns in @message'
+      );
+      await testSubjects.click('dscFindPatternsButton');
+      await discover.waitUntilTabIsLoaded();
+      await unifiedFieldList.waitUntilFieldlistHasCountOfFields(2);
+      expect(await dataGrid.getHeaderFields()).to.eql(['count', 'pattern']);
+      await dataGrid.clickCellExpandButton(0, { columnName: 'pattern' });
+      await dataGrid.clickCellExpandPopoverAction('patterns-action-view-docs-in-discover');
+      await discover.waitUntilTabIsLoaded();
+      expect(await monacoEditor.getCodeEditorValue()).to.contain(
+        source + '\n  | WHERE MATCH(TO_TEXT(TO_STRING(@message)),'
+      );
+      expect(await discover.getHitCountInt()).to.be(2);
+      const messages = await Promise.all(
+        [0, 1].map(async (row) =>
+          (await dataGrid.getCellElementByColumnName(row, '@message')).getVisibleText()
+        )
+      );
+      expect(messages.sort()).to.eql(['payment 42 failed on host 2', 'payment failed on host 1']);
+    });
+
+    it('drills into a pattern on a text field with the keyword analyzer', async () => {
+      const es = getService('es');
+      const index = 'logstash_find_patterns_keyword_analyzer';
+      const messages = ['payment 42 failed on host', 'payment 43 failed on host'];
+      await es.indices.create({
+        index,
+        mappings: { properties: { message: { type: 'text', analyzer: 'keyword' } } },
+      });
+      try {
+        await es.bulk({
+          index,
+          operations: messages.flatMap((message) => [{ index: {} }, { message }]),
+          refresh: true,
+        });
+        await monacoEditor.setCodeEditorValue(`FROM ${index}`);
+        await testSubjects.click('querySubmitButton');
+        await discover.waitUntilTabIsLoaded();
+        await testSubjects.click('dscFindPatternsButton');
+        await discover.waitUntilTabIsLoaded();
+        const count = await dataGrid.getCellElementByColumnName(0, 'count');
+        expect(await count.getVisibleText()).to.be('2');
+
+        await dataGrid.clickCellExpandButton(0, { columnName: 'pattern' });
+        await dataGrid.clickCellExpandPopoverAction('patterns-action-view-docs-in-discover');
+        await discover.waitUntilTabIsLoaded();
+        expect(await discover.getHitCountInt()).to.be(2);
+        const results = await Promise.all(
+          [0, 1].map(async (row) =>
+            (await dataGrid.getCellElementByColumnName(row, 'message')).getVisibleText()
+          )
+        );
+        expect(results.sort()).to.eql(messages);
+      } finally {
+        await es.indices.delete({ index });
+      }
+    });
+
+    it('preserves the count without a sparkline when only an out-of-range date is returned', async () => {
+      const source = [
+        'FROM logstash-* | LIMIT 2',
+        'EVAL message = TO_TEXT("checkout payment failed"), event.created = TO_DATETIME("2000-01-01T00:00:00Z")',
+        'KEEP message, event.created',
+      ].join(' | ');
+      await monacoEditor.setCodeEditorValue(source);
+      await testSubjects.click('querySubmitButton');
+      await discover.waitUntilTabIsLoaded();
+      expect(await dataGrid.getHeaderFields()).to.eql(['message', 'event.created']);
+      const originalCount = await discover.getHitCountInt();
+      expect(originalCount).to.be(2);
+
+      await testSubjects.click('dscFindPatternsButton');
+      await discover.waitUntilTabIsLoaded();
+      expect(await dataGrid.getHeaderFields()).to.eql(['count', 'pattern']);
+      const count = await dataGrid.getCellElementByColumnName(0, 'count');
+      expect(await count.getVisibleText()).to.be(String(originalCount));
+    });
+
+    it('renders a sparkline and drills into its pattern in the same Discover tab', async () => {
+      const source = [
+        'FROM logstash-* | WHERE @timestamp IS NOT NULL | LIMIT 2',
+        'EVAL message = TO_TEXT("checkout payment failed") | KEEP @timestamp, message',
+      ].join(' | ');
+      await monacoEditor.setCodeEditorValue(source);
+      await testSubjects.click('querySubmitButton');
+      await discover.waitUntilTabIsLoaded();
+      const originalTabId = await (
+        await unifiedTabs.getSelectedTab()
+      )?.element.getAttribute('data-test-subj');
+      expect(originalTabId).to.be.ok();
+      await testSubjects.click('dscFindPatternsButton');
+      await discover.waitUntilTabIsLoaded();
+      expect(await dataGrid.getHeaderFields()).to.eql(['count', 'sparkline', 'pattern']);
+      const sparklineCell = await dataGrid.getCellElementByColumnName(0, 'sparkline');
+      await sparklineCell.findByCssSelector('[data-ech-render-complete="true"]');
+      expect(await (await dataGrid.getCellElementByColumnName(0, 'count')).getVisibleText()).to.be(
+        '2'
+      );
+
+      await dataGrid.clickCellExpandButton(0, { columnName: 'pattern' });
+      await dataGrid.clickCellExpandPopoverAction('patterns-action-view-docs-in-discover');
+      await discover.waitUntilTabIsLoaded();
+      expect(
+        await (await unifiedTabs.getSelectedTab())?.element.getAttribute('data-test-subj')
+      ).to.be(originalTabId);
+      expect(await monacoEditor.getCodeEditorValue()).to.contain(
+        source + '\n  | WHERE MATCH(TO_TEXT(TO_STRING(message)),'
+      );
+      expect(await discover.getHitCountInt()).to.be(2);
     });
 
     it('should render categorize fields correctly', async () => {
