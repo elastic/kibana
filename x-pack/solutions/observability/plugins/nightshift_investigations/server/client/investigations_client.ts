@@ -561,6 +561,7 @@ export class NightshiftInvestigationsClient {
       instructions,
       timeout_seconds,
       connector_id,
+      reasoning_level,
       context = {},
       notificationDestinations,
       slack_thread: slackThread,
@@ -709,6 +710,7 @@ export class NightshiftInvestigationsClient {
         // investigation from the first round instead.
         ...(title ? { title } : {}),
         ...(connector_id?.trim() ? { connector_id: resolvedConnectorId } : {}),
+        ...(reasoning_level ? { reasoning_level } : {}),
         investigation_id: investigationId,
         subjects: newSubjects,
         ...(parsedNotificationDestinations?.length

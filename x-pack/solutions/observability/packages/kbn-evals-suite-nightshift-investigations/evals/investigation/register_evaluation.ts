@@ -34,7 +34,12 @@ import { addOrcaReport, assertOrcaReportsWritten } from './orca/report';
 import { assertOrcaRubricsCover, loadOrcaRubrics } from './orca/rubrics';
 import { orcaJudgeConnector } from './orca_judge';
 import { efficiencyEvaluators } from './efficiency_evaluators';
-import { INVESTIGATION_TIMEOUT_MS, runInvestigation, waitForInvestigationToEnd } from './task';
+import {
+  INVESTIGATION_REASONING_LEVEL,
+  INVESTIGATION_TIMEOUT_MS,
+  runInvestigation,
+  waitForInvestigationToEnd,
+} from './task';
 import { assertScoresWithinQueryLimit } from './score_budget';
 import { assertSuccessfulSandboxCommand } from './trace_evidence';
 import { enableNightshiftSpace } from './space_setup';
@@ -232,7 +237,11 @@ export const registerInvestigationEvaluation = ({
           }) =>
             executorClient.runExperiment(
               {
-                name: experimentName,
+                // The level is part of the name, so it shows on the stored experiment, and runs at
+                // different levels in one build get their own experiment ids instead of merging.
+                name: INVESTIGATION_REASONING_LEVEL
+                  ? `${experimentName} (reasoning ${INVESTIGATION_REASONING_LEVEL})`
+                  : experimentName,
                 datasets: [dataset],
                 trustUpstreamDataset,
                 ...(selectExamples
