@@ -25,6 +25,8 @@ import { COMMON_UNSAFE_HEADERS, extractAttributeValue, UIAM_PROJECT_TYPES } from
 
 const UIAM_AUTHENTICATE_URL = `${MOCK_IDP_UIAM_SERVICE_URL}/uiam/api/v1/authentication/_authenticate`;
 
+const UIAM_REVOCATION_TIMEOUT_MS = 10_000;
+
 const USERNAME = '1234567890';
 const USER_CREATOR = { type: 'user', user_id: Number(USERNAME) };
 
@@ -92,6 +94,14 @@ apiTest.describe('[NON-MKI] UIAM API Keys grant or clone', { tag: tags.serverles
       internal: body.credentials?.internal,
     };
   };
+
+  /** Waits until UIAM rejects a revoked key, since it applies revocations asynchronously. */
+  const waitForUiamToRejectKey = async (apiKey: string) =>
+    expect
+      .poll(async () => (await authenticateAtUiam(apiKey)).status, {
+        timeout: UIAM_REVOCATION_TIMEOUT_MS,
+      })
+      .not.toBe(200);
 
   const callTestEndpoint = async (
     apiClient: ApiClientFixture,
@@ -214,7 +224,7 @@ apiTest.describe('[NON-MKI] UIAM API Keys grant or clone', { tag: tags.serverles
     expect(invalidated).toHaveStatusCode(200);
     expect(invalidated.body.error_count).toBe(0);
 
-    expect((await authenticateAtUiam(source.apiKey)).status).not.toBe(200);
+    await waitForUiamToRejectKey(source.apiKey);
     expect((await authenticateAtUiam(response.body.api_key)).status).toBe(200);
   });
 
@@ -226,6 +236,7 @@ apiTest.describe('[NON-MKI] UIAM API Keys grant or clone', { tag: tags.serverles
       body: { id: source.id, authcScheme: 'ApiKey', credential: source.apiKey },
     });
     expect(invalidated).toHaveStatusCode(200);
+    await waitForUiamToRejectKey(source.apiKey);
 
     const response = await callTestEndpoint(apiClient, 'grant_or_clone', {
       name: 'copy-test-from-revoked',
