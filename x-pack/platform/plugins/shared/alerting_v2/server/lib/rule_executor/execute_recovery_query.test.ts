@@ -83,6 +83,39 @@ describe('executeRecoveryQuery', () => {
     expect(debugMessage).not.toContain('recovered = true');
   });
 
+  it('copies metadata.routing_tags onto recovered events as routing.tags', async () => {
+    const { queryService, scopedEsClient } = setup();
+
+    scopedEsClient.esql.query.mockResolvedValue(
+      createEsqlResponse([{ name: 'host.name', type: 'keyword' }], [['recovery-host-1']])
+    );
+
+    const rule = createRuleResponse({
+      kind: 'alert',
+      recovery: { strategy: 'query', query: 'FROM logs-* | WHERE recovered = true' },
+      grouping: { fields: ['host.name'] },
+      query: { base: 'FROM logs-* | LIMIT 10' },
+      metadata: { routing_tags: ['sre', 'payments'] },
+    });
+
+    const recoveredHash = buildGroupHash({
+      rowDoc: { 'host.name': 'recovery-host-1' },
+      groupKeyFields: ['host.name'],
+    });
+
+    const events = await executeRecoveryQuery({
+      queryService,
+      logger: loggerService,
+      rule,
+      effectiveQuery: 'FROM logs-* | WHERE recovered = true',
+      input: createRuleExecutionInput(),
+      activeGroupHashes: toActive([recoveredHash]),
+      breachedGroupHashes: new Set(),
+    });
+
+    expect(events[0].routing).toEqual({ tags: ['sre', 'payments'] });
+  });
+
   it('returns no events when the recovery query returns empty results', async () => {
     const { queryService, scopedEsClient } = setup();
 
