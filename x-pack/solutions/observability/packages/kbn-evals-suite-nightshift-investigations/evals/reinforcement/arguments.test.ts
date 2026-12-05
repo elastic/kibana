@@ -27,7 +27,7 @@ const PRIOR = `flowchart TD
 const MERGED = `flowchart TD
     S1([EQL SLO burn]) --> E1[Read errors]
     E1 --> D1{{Pod stopped?}}
-    D1 -->|✅ yes| E2[Pod deleted and replaced]
+    D1 -->|yes| E2[Pod deleted and replaced]
     E2 --> X1((Recovered))
     D1 -->|no| X2((Escalate))`;
 
@@ -35,7 +35,7 @@ const prior = parseMermaidDecisionTree(PRIOR, 'symptom:eql-slo-burn-rate');
 const submitted = parseMermaidDecisionTree(MERGED, 'symptom:eql-slo-burn-rate');
 
 describe('gradeSubmissions', () => {
-  it('accepts a merge that removes the absorbed node and a causal path marked taken', () => {
+  it('accepts a merge that removes the absorbed node and a causal path on the submitted tree', () => {
     const { score, explanation } = gradeSubmissions({
       submissions: [
         {
@@ -80,28 +80,6 @@ describe('gradeSubmissions', () => {
 
     expect(score).toBe(0);
     expect(explanation).toContain('E3 is still in the submitted tree');
-  });
-
-  it('rejects a causal path whose edges are not marked taken', () => {
-    const { score, explanation } = gradeSubmissions({
-      submissions: [
-        {
-          symptom_trees: [],
-          traversals: [
-            {
-              tree_id: 'symptom:eql-slo-burn-rate',
-              causal_path: ['S1', 'E1'],
-            },
-          ],
-        },
-      ],
-      prior,
-      submitted: prior,
-      response: '{"status":"confirmed","candidate":"pod deleted"}',
-    });
-
-    expect(score).toBe(0);
-    expect(explanation).toContain('must carry');
   });
 
   it('rejects an edge that is not in the submitted tree', () => {
@@ -277,6 +255,29 @@ describe('gradeSubmissions', () => {
       prior,
       submitted: prior,
       response: '{"status":"rejected","candidate":"proxy errors limited to one pod"}',
+    });
+
+    expect(score).toBe(0);
+    expect(explanation).toContain('does not confirm a cause');
+  });
+
+  it('takes the follow-up verdict over the response', () => {
+    const { score, explanation } = gradeSubmissions({
+      submissions: [
+        {
+          traversals: [
+            {
+              tree_id: 'symptom:eql-slo-burn-rate',
+              visited_path: ['S1', 'E1'],
+              causal_path: ['S1', 'E1'],
+            },
+          ],
+        },
+      ],
+      prior,
+      submitted: prior,
+      response: '{"status":"confirmed","candidate":"pod deleted"}',
+      causalConfirmed: false,
     });
 
     expect(score).toBe(0);
@@ -461,13 +462,13 @@ describe('grading every submit for a tree', () => {
   });
 
   it('passes a reinforced tree when the graded submit is a rejected retry with a bad causal path', () => {
-    // The retry walks a valid path but its causal path is unmarked; a final submit names no traversal.
+    // The retry walks a valid path but its causal path skips an edge; a final submit names no traversal.
     const badRetry: SubmitArguments = {
       traversals: [
         {
           tree_id: TREE_ID,
           visited_path: ['S1', 'E1', 'D1'],
-          causal_path: ['E1', 'D1'],
+          causal_path: ['S1', 'X1'],
         },
       ],
     };
@@ -480,7 +481,7 @@ describe('grading every submit for a tree', () => {
       gradeSubmissions({ submissions, prior, submitted, response: CONFIRMED, reinforced });
 
     expect(grade(true).score).toBe(1);
-    expect(grade(undefined).explanation).toContain('causal_path edges must carry ✅');
+    expect(grade(undefined).explanation).toContain('causal_path does not match the submitted tree');
   });
 
   it('fails a tree the run reinforced when the response confirms no cause', () => {
@@ -494,18 +495,6 @@ describe('grading every submit for a tree', () => {
 
     expect(score).toBe(0);
     expect(explanation).toContain(`the run reinforced ${TREE_ID}`);
-  });
-
-  it('fails an earlier causal path that no longer carries ✅ on the submitted tree', () => {
-    const { score, explanation } = gradeSubmissions({
-      submissions: [reinforcing, noChange],
-      prior,
-      submitted: parseMermaidDecisionTree(MERGED.replace('✅ ', ''), TREE_ID),
-      response: CONFIRMED,
-    });
-
-    expect(score).toBe(0);
-    expect(explanation).toContain('causal_path edges must carry ✅');
   });
 
   describe('an earlier merge the submitted tree does not reflect', () => {

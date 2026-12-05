@@ -10,6 +10,7 @@ import {
   DECISION_TREE_DIRECTORY,
   SYSTEM_LEARNING_CATEGORIES,
   TOOL_LEARNING_CATEGORIES,
+  stripCheckmarks,
   symptomFilePath,
   type LearningRecord,
 } from '@kbn/nightshift-decision-trees';
@@ -135,10 +136,11 @@ const stripLearningsSection = (markdown: string): string => {
 /**
  * Composes the per-tree workspace file: the agent-authored tree markdown followed by its learnings.
  * A prior learnings section is stripped before the current one is appended, so the file stays
- * stable across the read → edit → resubmit → re-hydrate round trip.
+ * stable across the read → edit → resubmit → re-hydrate round trip. Legacy ✅ marks are dropped so
+ * the agent never takes them for a causal path.
  */
 export const buildTreeFileContent = (markdown: string, learnings: LearningRecord[]): string => {
-  const base = stripLearningsSection(markdown).trimEnd();
+  const base = stripLearningsSection(stripCheckmarks(markdown)).trimEnd();
   const learningsSection = renderLearningsSection(learnings);
   return learningsSection ? `${base}\n\n${learningsSection}` : `${base}\n`;
 };

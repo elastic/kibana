@@ -53,6 +53,16 @@ export const decisionTreePrepareStepInputSchema = lazySchema(() =>
       .max(128)
       .optional()
       .describe("Trace id of the agent run for this round, so the step's spans join it."),
+    replay: z
+      .boolean()
+      .optional()
+      .describe('True when the round is a recorded transcript an evaluation replays.'),
+    replay_causal_confirmed: z
+      .boolean()
+      .optional()
+      .describe(
+        'Replays only: run the round as a follow-up whose causal check returned this verdict.'
+      ),
   })
 );
 

@@ -13,7 +13,7 @@ export const NIGHTSHIFT_DECISION_TREE_CAUSAL_CHECK_EVENT = 'nightshift-decision-
 /**
  * Mutually-exclusive funnel outcome for a follow-up round entering decision-tree preparation:
  * - `confirmed`: feedback stated a root cause and tool results in the transcript backed it up
- *   (reinforces the causal path with verified markers).
+ *   (reinforces the confirmed causal path declared in the submit's traversals).
  * - `unconfirmed_feedback`: feedback stated a root cause, but tool results did not substantiate it
  *   (extends the tree without claiming causality).
  * - `not_feedback`: follow-up was a question, acknowledgement, or non-causal update

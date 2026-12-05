@@ -143,11 +143,8 @@ const stepId = (step: PathStep): string | undefined => {
   return undefined;
 };
 
-/**
- * A path is node ids in order. Consecutive ids are one edge. A step with no id, or a single id,
- * does not name an edge.
- */
-const walkEdges = (
+/** Splits a path into edge refs: consecutive node ids are one edge; a missing id is a problem. */
+export const walkEdges = (
   steps: PathStep[] | undefined,
   label: string,
   treeId: string
@@ -213,6 +210,7 @@ export const gradeSubmissions = ({
   response,
   requireMerge = false,
   requireCausalPath = true,
+  causalConfirmed,
   written,
   reinforced,
 }: {
@@ -222,6 +220,8 @@ export const gradeSubmissions = ({
   response: string;
   requireMerge?: boolean;
   requireCausalPath?: boolean;
+  /** The round's causal verdict. Falls back to whether `response` confirms a cause. */
+  causalConfirmed?: boolean;
   written?: boolean;
   reinforced?: boolean;
 }): { score: 0 | 1; explanation: string } => {
@@ -250,7 +250,7 @@ export const gradeSubmissions = ({
         submissions,
         treeId,
         submitted,
-        response,
+        confirmed: causalConfirmed ?? confirmsCause(response),
         requireCausalPath,
         reinforced,
       })
@@ -277,7 +277,8 @@ export const gradeSubmissions = ({
   };
 };
 
-const declaresMerge = (submission: SubmitArguments, treeId: string): boolean =>
+/** True when the submit folds at least one node of `treeId` into another. */
+export const declaresMerge = (submission: SubmitArguments, treeId: string): boolean =>
   (submission.symptom_trees ?? []).some((tree) => {
     if (!namesTree(tree.tree_id, treeId)) return false;
     return (tree.merged_nodes ?? []).some(
@@ -305,39 +306,38 @@ const traversalProblems = (submission: SubmitArguments, treeId: string): string[
 };
 
 /**
- * The tree is reinforced only when the response confirmed a cause, and with `requireCausalPath` a
+ * The tree is reinforced only when the round confirmed a cause, and with `requireCausalPath` a
  * confirmed cause must reinforce it. Causal paths are checked here rather than with the graded
  * submit's visited path, since that submit may be a rejected retry: the causal path must resolve
- * and carry ✅ on the submitted tree.
+ * on the submitted tree.
  */
 const causalPathProblems = ({
   submissions,
   treeId,
   submitted,
-  response,
+  confirmed,
   requireCausalPath,
   reinforced,
 }: {
   submissions: SubmitArguments[];
   treeId: string;
   submitted: DecisionTreeView;
-  response: string;
+  confirmed: boolean;
   requireCausalPath: boolean;
   reinforced: boolean | undefined;
 }): string[] => {
-  const confirmed = confirmsCause(response);
   const wasReinforced = reinforcesTree(submissions, treeId, reinforced);
   if (!confirmed) {
     if (!wasReinforced) return [];
     return reinforced === undefined
-      ? [`The response does not confirm a cause, but causal_path for ${treeId} is set.`]
-      : [`The response does not confirm a cause, but the run reinforced ${treeId}.`];
+      ? [`The round does not confirm a cause, but causal_path for ${treeId} is set.`]
+      : [`The round does not confirm a cause, but the run reinforced ${treeId}.`];
   }
   if (!wasReinforced) {
     if (!requireCausalPath) return [];
     return reinforced === undefined
-      ? [`The response confirms a cause, but causal_path for ${treeId} is empty.`]
-      : [`The response confirms a cause, but the run did not reinforce ${treeId}.`];
+      ? [`The round confirms a cause, but causal_path for ${treeId} is empty.`]
+      : [`The round confirms a cause, but the run did not reinforce ${treeId}.`];
   }
   const results = submissions
     .filter((submission) => carriesCausalPath(submission, treeId))
@@ -348,7 +348,7 @@ const causalPathProblems = ({
   return results[results.length - 1] ?? [];
 };
 
-/** Problems with a submit's causal path on the submitted tree: it must resolve and carry ✅. */
+/** Problems with a submit's causal path on the submitted tree: it must resolve there. */
 const causalPathOnSubmitted = (
   source: SubmitArguments,
   treeId: string,
@@ -356,11 +356,7 @@ const causalPathOnSubmitted = (
 ): string[] =>
   traversalsForTree(source, treeId).flatMap((traversal) => {
     const causal = walkEdges(traversal.causal_path, 'causal_path', treeId);
-    return [
-      ...causal.problems,
-      ...unresolved(submitted, causal.refs, 'causal_path'),
-      ...unmarkedCausal(submitted, causal.refs),
-    ];
+    return [...causal.problems, ...unresolved(submitted, causal.refs, 'causal_path')];
   });
 
 const mergeProblems = (
@@ -434,21 +430,4 @@ const unresolved = (tree: DecisionTreeView, refs: DecisionEdgeRef[], label: stri
     const message = error instanceof DecisionTreeValidationError ? error.message : String(error);
     return [`${label} does not match the submitted tree: ${message}`];
   }
-};
-
-const unmarkedCausal = (tree: DecisionTreeView, refs: DecisionEdgeRef[]): string[] => {
-  if (refs.length === 0) return [];
-  let edges;
-  try {
-    edges = resolveEdgeRefs(tree, refs);
-  } catch {
-    return [];
-  }
-  const unmarked = edges.filter((edge) => !edge.is_taken);
-  if (unmarked.length === 0) return [];
-  return [
-    `causal_path edges must carry ✅: ${unmarked
-      .map((edge) => `${edge.source_node_id} --> ${edge.target_node_id}`)
-      .join(', ')}`,
-  ];
 };
