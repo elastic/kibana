@@ -179,7 +179,11 @@ export function RulePagePageProvider({ getService, getPageObjects }: FtrProvider
     },
 
     getCountersEmptyState: async () => {
-      return await testSubjects.exists('rules-counters-empty-state');
+      const renderedCounters = await testSubjects.waitForFirst([
+        'rules-counters-empty-state',
+        'rules-counters-posture-score-counter',
+      ]);
+      return renderedCounters === 'rules-counters-empty-state';
     },
 
     getPostureScoreCounter: async () => {
