@@ -30,6 +30,11 @@ import type { DrilldownTransforms } from '@kbn/embeddable-plugin/common';
 import { ProjectRoutingAccess } from '@kbn/cps-utils';
 import type { DiscoverSessionAttributes } from '@kbn/saved-search-plugin/server';
 import type { TimeRange } from '@kbn/es-query';
+import { NowProvider, QueryService } from '@kbn/data-plugin/public';
+import type { DataPublicPluginStart } from '@kbn/data-plugin/public';
+import { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { DiscoverServices } from './build_services';
+import { DISCOVER_SIDEBAR_APP_ID, discoverSidebarStore } from './sidebar/discover_sidebar_store';
 import {
   CHANGE_POINT_GRID_EMBEDDABLE_TYPE,
   DISCOVER_APP_LOCATOR,
@@ -98,6 +103,12 @@ export class DiscoverPlugin implements Plugin<
   private contextLocator?: DiscoverContextAppLocator;
   private singleDocLocator?: DiscoverSingleDocLocator;
   private profileProviderSharedServices?: Promise<ProfileProviderSharedServices>;
+  // POC: isolated query/time/filter services + lazy services for the Discover chrome sidebar app
+  private readonly sidebarQueryService = new QueryService();
+  private sidebarDeps?: {
+    getDiscoverServices: () => Promise<DiscoverServices>;
+    isolatedData: DataPublicPluginStart;
+  };
 
   constructor(private readonly initializerContext: PluginInitializerContext<ConfigSchema>) {
     const experimental = this.initializerContext.config.get().experimental;
@@ -264,6 +275,22 @@ export class DiscoverPlugin implements Plugin<
     forwardLegacyUrls(plugins.urlForwarding);
     this.registerEmbeddable(core, plugins);
 
+    this.sidebarQueryService.setup({
+      uiSettings: core.uiSettings,
+      storage: new Storage(window.localStorage),
+      nowProvider: new NowProvider(),
+      minRefreshInterval: plugins.data.query.timefilter.timefilter.getMinRefreshInterval(),
+    });
+    core.chrome.sidebar.registerApp({
+      appId: DISCOVER_SIDEBAR_APP_ID,
+      store: discoverSidebarStore,
+      loadComponent: async () => {
+        await core.getStartServices();
+        const { createDiscoverSidebarApp } = await import('./sidebar/discover_sidebar_app');
+        return createDiscoverSidebarApp({ ...this.sidebarDeps!, locator: this.locator });
+      },
+    });
+
     return { locator: this.locator };
   }
 
@@ -360,6 +387,18 @@ export class DiscoverPlugin implements Plugin<
         this.createProfileServices(),
       ]);
       return this.getDiscoverServices({ core, plugins, profilesManager, ebtManager });
+    };
+
+    this.sidebarDeps = {
+      getDiscoverServices: getDiscoverServicesInternal,
+      isolatedData: {
+        ...plugins.data,
+        query: this.sidebarQueryService.start({
+          uiSettings: core.uiSettings,
+          storage: new Storage(window.localStorage),
+          http: core.http,
+        }),
+      },
     };
 
     return {
