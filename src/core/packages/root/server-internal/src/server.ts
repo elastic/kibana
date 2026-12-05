@@ -452,6 +452,7 @@ export class Server {
       status: statusSetup,
       nodeRoles: this.nodeRoleNames,
       serviceVersion: this.serviceVersion,
+      readExecutionContext: () => executionContextSetup.get()?.toJSON(),
     });
 
     const customBrandingSetup = this.customBranding.setup();
