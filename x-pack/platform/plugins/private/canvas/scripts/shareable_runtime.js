@@ -50,23 +50,6 @@ run(
       env.NODE_ENV = 'production';
     }
 
-    if (flags.run) {
-      log.info('Starting Webpack Dev Server...');
-      execa.sync(
-        process.execPath,
-        [
-          require.resolve('webpack-dev-server/bin/webpack-dev-server'),
-          '--config',
-          webpackConfig,
-          ...(process.stdout.isTTY && !process.env.CI ? ['--progress'] : []),
-          '--static',
-          SHAREABLE_RUNTIME_SRC,
-        ],
-        options
-      );
-      return;
-    }
-
     if (flags.stats) {
       log.info('Writing Webpack stats...');
       const output = execa(
@@ -105,10 +88,9 @@ run(
       Build script for the Canvas Shareable Workpad Runtime.
     `,
     flags: {
-      boolean: ['run', 'clean', 'help', 'stats', 'dev'],
+      boolean: ['clean', 'help', 'stats', 'dev'],
       help: `
-        --run              Run a server with the runtime
-        --dev              Build and/or create stats in development mode.
+        --dev             Build and/or create stats in development mode.
         --stats            Output Webpack statistics to a stats.json file.
         --clean            Delete the existing build
       `,

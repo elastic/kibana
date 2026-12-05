@@ -142,15 +142,6 @@ You can test this functionality in a number of ways. The easiest would be:
 - Start a web server, like: `python -m SimpleHTTPServer 9001`
 - Open a web browser to `http://localhost:9001`
 
-### Test the Runtime Directly from Webpack
-
-- Load a workpad in Canvas.
-- Click "Export" -> "Share on a website" -> "Download Workpad"
-- Copy the workpad to `canvas/shareable_runtime/test`.
-- Edit `canvas/shareable_runtime/index.html` to include your workpad.
-- From `/canvas`, run `node scripts/shareable_runtime --run`
-- Open a web browser to `http://localhost:8080`
-
 ### Run the Canvas Storybook
 
 From `/kibana`: `pnpm storybook canvas`
@@ -176,7 +167,6 @@ By default, `scripts/shareable_runtime` will build a production-ready JS library
 There are a number of options for the build script:
 
 - `--dev` - allow Webpack to chunk the runtime into several files. This is helpful when developing the runtime itself.
-- `--run` - run the Webpack Dev Server to develop and test the runtime. It will use HMR to incorporate changes.
 - `--clean` - clean the runtime from the build directory.
 - `--stats` - output Webpack statistics for the runtime.
 
@@ -185,27 +175,6 @@ There are a number of options for the build script:
 ### Prerequisite
 
 Before testing or running this PR locally, you **must** run `node scripts/shareable_runtime` from `/canvas` _after_ `pnpm kbn bootstrap` and _before_ starting Kibana. It is only built automatically when Kibana is built to avoid slowing down other development activities.
-
-### Webpack Dev Server
-
-To start the `webpack-dev-server` and test a workpad, simply run:
-
-`/canvas`: `node scripts/shareable_runtime --dev --run`
-
-A browser window should automatically open. If not, open a browser to [`http://localhost:8080/`](http://localhost:8080).
-
-The `index.html` file contains a call to the `CanvasShareable` runtime. Currently, you can share by object or by url:
-
-```html
-<script src="kbn_canvas.js"></script>
-...
-<div kbn-canvas-shareable="canvas" kbn-canvas-height="400" kbn-canvas-url="workpad.json"></div>
-<script type="text/javascript">
-  KbnCanvas.share();
-</script>
-```
-
-There are three test workpads available, in `test/workpads`.
 
 ### Gathering Statistics
 
