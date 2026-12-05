@@ -11,8 +11,10 @@ import type { IsomerPluginStart } from './plugin';
 
 /** A start contract backed by the plugin's shared runtime. */
 const createStartContract = (): jest.Mocked<IsomerPluginStart> => {
-  const { getRuntime } = new IsomerPlugin(coreMock.createPluginInitializerContext({})).start();
-  return { getRuntime: jest.fn(getRuntime) };
+  const { getRuntime } = new IsomerPlugin(
+    coreMock.createPluginInitializerContext({ charts: { serverDraw: false } })
+  ).start();
+  return { getRuntime: jest.fn(getRuntime), getDrawing: jest.fn() };
 };
 
 export const isomerPluginMock = { createStartContract };
