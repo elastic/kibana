@@ -73,12 +73,14 @@ export interface GroupProposalsStepDependencies {
 
 type Context = StepHandlerContext<unknown, unknown>;
 
+// A proposal may select building-block alerts, which the Alerts page hides unless asked.
+const SHOW_BUILDING_BLOCK_ALERTS = { showBuildingBlockAlerts: true } as const;
+
 const buildProposalAlertsPagePath = (proposalId: string): string =>
-  buildAlertsPageTagPath(
-    `az:proposal:${proposalId}`,
-    new Date().toISOString(),
-    GROUPED_PROPOSAL_EXPIRY_MS
-  );
+  buildAlertsPageTagPath(`az:proposal:${proposalId}`, new Date().toISOString(), {
+    ...SHOW_BUILDING_BLOCK_ALERTS,
+    keepOpenForMs: GROUPED_PROPOSAL_EXPIRY_MS,
+  });
 
 const toApiError = (error: unknown, action: string): ExecutionError =>
   error instanceof ExecutionError
@@ -286,7 +288,11 @@ export const getTriageGroupFpCandidatesStepDefinition = (deps: GroupProposalsSte
               missing_alert_ids: [],
               other_impacted_entities: otherImpactedEntities,
               inconclusive_alerts_page_query: input.inconclusive_alert_ids?.length
-                ? buildAlertsPagePath(input.inconclusive_alert_ids, new Date().toISOString())
+                ? buildAlertsPagePath(
+                    input.inconclusive_alert_ids,
+                    new Date().toISOString(),
+                    SHOW_BUILDING_BLOCK_ALERTS
+                  )
                 : '',
             },
           };
@@ -336,7 +342,11 @@ export const getTriageGroupFpCandidatesStepDefinition = (deps: GroupProposalsSte
           missing_alert_ids: missingAlertIds,
           other_impacted_entities: otherImpactedEntities,
           inconclusive_alerts_page_query: input.inconclusive_alert_ids?.length
-            ? buildAlertsPagePath(input.inconclusive_alert_ids, new Date().toISOString())
+            ? buildAlertsPagePath(
+                input.inconclusive_alert_ids,
+                new Date().toISOString(),
+                SHOW_BUILDING_BLOCK_ALERTS
+              )
             : '',
         };
         const foundIds = [...byId.keys()];
@@ -412,7 +422,11 @@ export const getTriageGroupFpCandidatesStepDefinition = (deps: GroupProposalsSte
               conversation_id: join.conversationId,
               alert_ids: join.alertIds,
               total_alerts: join.totalAlerts,
-              alerts_page_query: buildAlertsPagePath(join.alertIds, new Date().toISOString()),
+              alerts_page_query: buildAlertsPagePath(
+                join.alertIds,
+                new Date().toISOString(),
+                SHOW_BUILDING_BLOCK_ALERTS
+              ),
               impacted_entities: entitiesOf(join.alertIds),
             })),
             alerts_joined: plan.joins.reduce((sum, { alertIds }) => sum + alertIds.length, 0),
@@ -480,7 +494,11 @@ export const getTriageJoinProposalStepDefinition = (deps: GroupProposalsStepDepe
                 alert_ids: join.alertIds,
                 alerts_page_query:
                   join.alertIds.length > 0
-                    ? buildAlertsPagePath(join.alertIds, new Date().toISOString())
+                    ? buildAlertsPagePath(
+                        join.alertIds,
+                        new Date().toISOString(),
+                        SHOW_BUILDING_BLOCK_ALERTS
+                      )
                     : '',
               }
             : notJoined,
