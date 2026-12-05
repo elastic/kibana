@@ -27,6 +27,7 @@ import { invariant } from '../../../../../../common/utils/invariant';
 import { URL_PARAM_KEY } from '../../../../../common/hooks/use_url_state';
 import { useKibana, useUiSetting$ } from '../../../../../common/lib/kibana';
 import { useReplaceUrlParams } from '../../../../../common/utils/global_query_string/helpers';
+import { useRouteSpy } from '../../../../../common/utils/route/use_route_spy';
 import type {
   FilterOptions,
   PaginationOptions,
@@ -42,6 +43,7 @@ import {
   DEFAULT_PAGE,
   DEFAULT_RULES_PER_PAGE,
   DEFAULT_SORTING_OPTIONS,
+  getFilterOptionsForTab,
 } from './rules_table_defaults';
 import { RuleSource } from './rules_table_saved_state';
 import { useRulesTableSavedState } from './use_rules_table_saved_state';
@@ -202,6 +204,7 @@ interface RulesTableContextProviderProps {
 
 export const RulesTableContextProvider = ({ children }: RulesTableContextProviderProps) => {
   const { scheduler } = useGapAutoFillSchedulerContext();
+  const [{ tabName }] = useRouteSpy();
   const activeSchedulerId = scheduler?.enabled ? scheduler.id : undefined;
   const [autoRefreshSettings] = useUiSetting$<{
     on: boolean;
@@ -229,6 +232,8 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
     ruleExecutionStatus:
       savedFilter?.ruleExecutionStatus ?? DEFAULT_FILTER_OPTIONS.ruleExecutionStatus,
     gapFillStatuses: DEFAULT_FILTER_OPTIONS.gapFillStatuses,
+    ruleTypes: savedFilter?.ruleTypes?.length ? savedFilter.ruleTypes : undefined,
+    severities: savedFilter?.severities?.length ? savedFilter.severities : undefined,
   });
 
   const [sortingOptions, setSortingOptions] = useState<SortingOptions>({
@@ -254,7 +259,10 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
 
   const findRulesQueryArgs = useMemo(() => {
     const searchTerm = filterOptions.filter?.trim();
-    const structuredKql = convertRulesFilterToKQL({ ...filterOptions, filter: '' });
+    const structuredKql = convertRulesFilterToKQL({
+      ...getFilterOptionsForTab(filterOptions, tabName),
+      filter: '',
+    });
 
     const shouldApplyGaps = Boolean(filterOptions.gapFillStatuses?.length);
     const gapRange = shouldApplyGaps ? getGapRange(defaultRangeValue) : undefined;
@@ -269,7 +277,7 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
       ...(gapRange ? { gaps_range_start: gapRange.start, gaps_range_end: gapRange.end } : {}),
       ...(activeSchedulerId ? { gap_auto_fill_scheduler_id: activeSchedulerId } : {}),
     };
-  }, [filterOptions, sortingOptions, pagination, activeSchedulerId]);
+  }, [filterOptions, tabName, sortingOptions, pagination, activeSchedulerId]);
 
   const handleFilterOptionsChange = useCallback((newFilter: Partial<FilterOptions>) => {
     setFilterOptions((currentFilter) => ({ ...currentFilter, ...newFilter }));
@@ -283,27 +291,24 @@ export const RulesTableContextProvider = ({ children }: RulesTableContextProvide
     setIsAllSelected(false);
   }, []);
 
+  useEffect(() => {
+    clearRulesSelection();
+  }, [tabName, clearRulesSelection]);
+
   const replaceUrlParams = useReplaceUrlParams();
   const clearFilters = useCallback(() => {
-    setFilterOptions({
-      filter: DEFAULT_FILTER_OPTIONS.filter,
-      showElasticRules: DEFAULT_FILTER_OPTIONS.showElasticRules,
-      showCustomRules: DEFAULT_FILTER_OPTIONS.showCustomRules,
-      tags: DEFAULT_FILTER_OPTIONS.tags,
-      enabled: undefined,
-      ruleExecutionStatus: DEFAULT_FILTER_OPTIONS.ruleExecutionStatus,
-      gapFillStatuses: undefined,
-    });
+    setFilterOptions(DEFAULT_FILTER_OPTIONS);
     setSortingOptions({
       field: DEFAULT_SORTING_OPTIONS.field,
       order: DEFAULT_SORTING_OPTIONS.order,
     });
     setPage(DEFAULT_PAGE);
     setPerPage(DEFAULT_RULES_PER_PAGE);
+    clearRulesSelection();
 
     replaceUrlParams({ [URL_PARAM_KEY.rulesTable]: null });
     sessionStorage.remove(RULES_TABLE_STATE_STORAGE_KEY);
-  }, [setFilterOptions, setSortingOptions, setPage, setPerPage, replaceUrlParams, sessionStorage]);
+  }, [clearRulesSelection, replaceUrlParams, sessionStorage]);
 
   useEffect(() => {
     // pause table auto refresh when any of rule selected

@@ -40,6 +40,8 @@ export interface FindRulesQueryArgs {
 
 const FIND_RULES_QUERY_KEY = ['POST', RULE_MANAGEMENT_RULES_URL_SEARCH];
 
+export const RULES_FACET_COUNTS_QUERY_KEY = [...FIND_RULES_QUERY_KEY, 'facetCounts'];
+
 export interface RulesQueryResponse {
   rules: RuleResponse[];
   total: number;
@@ -73,7 +75,11 @@ export const useFindRulesQuery = (
         ...queryArgs,
       });
 
-      return { rules: response.data, total: response.total, warnings: response.warnings };
+      return {
+        rules: response.data,
+        total: response.total,
+        warnings: response.warnings,
+      };
     },
     {
       ...DEFAULT_QUERY_OPTIONS,
@@ -125,7 +131,10 @@ export const useUpdateRulesCache = () => {
   return useCallback(
     (newRules: RuleResponse[]) => {
       queryClient.setQueriesData<ReturnType<typeof useFindRulesQuery>['data']>(
-        FIND_RULES_QUERY_KEY,
+        {
+          queryKey: FIND_RULES_QUERY_KEY,
+          predicate: ({ queryKey }) => queryKey[FIND_RULES_QUERY_KEY.length] !== 'facetCounts',
+        },
         (currentData) =>
           currentData
             ? {
@@ -135,6 +144,9 @@ export const useUpdateRulesCache = () => {
               }
             : undefined
       );
+      queryClient.invalidateQueries(RULES_FACET_COUNTS_QUERY_KEY, {
+        refetchType: 'active',
+      });
     },
     [queryClient]
   );
