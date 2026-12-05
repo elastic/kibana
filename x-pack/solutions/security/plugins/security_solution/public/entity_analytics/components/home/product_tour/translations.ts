@@ -9,14 +9,14 @@ import { i18n } from '@kbn/i18n';
 
 export const BANNER_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.home.productTour.bannerTitle',
-  { defaultMessage: 'Smarter Entity analytics to kick off your hunt' }
+  { defaultMessage: 'Find what needs attention faster with Entity analytics' }
 );
 
 export const BANNER_TEXT = i18n.translate(
   'xpack.securitySolution.entityAnalytics.home.productTour.bannerText',
   {
     defaultMessage:
-      'See which users, hosts and services need attention, and why: six attention signals, entities resolved across your data sources, and a one-click AI brief. Take a short tour, or dive in.',
+      'See which users, hosts, and services need attention, and why. Spot priority entities at a glance, explore entities resolved across your data sources, and generate AI briefs in one click. Take a short tour or dive right in.',
   }
 );
 
@@ -44,20 +44,20 @@ export const ATTENTION_STEP_CONTENT = i18n.translate(
   'xpack.securitySolution.entityAnalytics.home.productTour.attentionStepContent',
   {
     defaultMessage:
-      'Each metric counts entities matching one attention signal in the selected time range. Click a card to filter the table to those entities; click again to clear.',
+      'Each card counts the entities that match one attention signal in the selected time range. Select a card to filter the table to those entities. Select it again to clear the filter.',
   }
 );
 
 export const AI_STEP_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.home.productTour.aiStepTitle',
-  { defaultMessage: 'Get a head start from AI' }
+  { defaultMessage: 'Get a head start with AI' }
 );
 
 export const AI_STEP_CONTENT = i18n.translate(
   'xpack.securitySolution.entityAnalytics.home.productTour.aiStepContent',
   {
     defaultMessage:
-      'Let the AI agent suggest threat hunting leads: which entities to look at first, and why. Generate an AI brief of the current entity risk landscape and recommended next steps to share with your team or leadership.',
+      'Select Hunt with AI to have the AI Agent suggest threat hunting leads: which entities to look at first, and why. Select Generate AI brief to get a summary of the current entity risk landscape and recommended next steps that you can share with your team or leadership.',
   }
 );
 
@@ -70,7 +70,7 @@ export const ROWS_STEP_CONTENT = i18n.translate(
   'xpack.securitySolution.entityAnalytics.home.productTour.rowsStepContent',
   {
     defaultMessage:
-      'Each row is one entity, resolved from its records across different sources, which are nested underneath. Switch to Individual records to see every record on its own.',
+      'By default, each row is a resolved entity: one identity, resolved from its entity records across different sources. Expand a row to see its records nested underneath. To see every record on its own, select Individual records.',
   }
 );
 
