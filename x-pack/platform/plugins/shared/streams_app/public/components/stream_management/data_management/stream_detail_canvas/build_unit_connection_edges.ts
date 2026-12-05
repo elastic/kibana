@@ -235,7 +235,6 @@ const buildRoutingNode = (routing: UnitGraphRoutingNode): RoutingNode => {
         handleId: routingRuleHandleId(rule.index),
         label: ruleLabel(rule.when, routing.rules.length),
         isCatchAll: rule.when === undefined,
-        connected: rule.targets.length > 0,
         action: rule.action,
         ...(rule.telemetry ? { signals: rule.telemetry.filter(isDestinationSignal) } : {}),
       })),
@@ -278,10 +277,7 @@ const processingOutput = (
 ): ProcessingNodeOutput => {
   const { ref } = node;
   if (ref.kind === PROCESSING_SLOT_KIND.route) {
-    const rule = graph.routingNodes
-      .find(({ pipelineId }) => pipelineId === ref.pipelineId)
-      ?.rules.find(({ index }) => index === ref.routeIndex);
-    return rule && rule.targets.length > 0 ? 'reconnect' : 'connect';
+    return 'connect';
   }
   const feedsRouting = graph.edges.some(
     ({ source, target }) =>

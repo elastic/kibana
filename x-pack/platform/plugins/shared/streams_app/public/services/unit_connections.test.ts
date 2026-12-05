@@ -1196,6 +1196,63 @@ describe('routing rule connections', () => {
     ]);
   });
 
+  it('keeps adding destinations to a rule that already has several', () => {
+    const routed = unitWith([
+      {
+        id: 'main',
+        supported_telemetry: ['logs'],
+        config: [
+          { name: 'sources', value: ['otlp-input'] },
+          { name: 'routes', value: [{ destinations: ['es-logs', 'es-metrics'] }] },
+        ],
+      },
+    ]);
+
+    expect(canConnectLine(routed, rule('main', 0), destination('es-logs'))).toBe(false);
+    expect(canConnectLine(routed, rule('main', 0), destination('debug-out'))).toBe(true);
+
+    const three = connectLine(routed, rule('main', 0), destination('debug-out'));
+    expect(routesOf(three, 'main')).toEqual([
+      { destinations: ['es-logs', 'es-metrics', 'debug-out'] },
+    ]);
+
+    const two = disconnectLine(three, rule('main', 0), destination('es-metrics'));
+    expect(routesOf(two, 'main')).toEqual([{ destinations: ['es-logs', 'debug-out'] }]);
+  });
+
+  it('does not mix destinations and child pipelines in one rule', () => {
+    const routed = unitWith([
+      {
+        id: 'main',
+        supported_telemetry: ['logs'],
+        config: [
+          { name: 'sources', value: ['otlp-input'] },
+          {
+            name: 'routes',
+            value: [
+              { when: 'a', destinations: ['es-logs'] },
+              { when: 'b', pipelines: ['child-a'] },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'child-a',
+        supported_telemetry: ['logs'],
+        config: [{ name: 'destinations', value: ['debug-out'] }],
+      },
+      {
+        id: 'child-b',
+        supported_telemetry: ['logs'],
+        config: [{ name: 'destinations', value: ['debug-out'] }],
+      },
+    ]);
+
+    expect(canConnectLine(routed, rule('main', 0), pipelineTarget('child-b'))).toBe(false);
+    expect(canConnectLine(routed, rule('main', 1), destination('es-metrics'))).toBe(false);
+    expect(canConnectLine(routed, rule('main', 1), pipelineTarget('child-b'))).toBe(true);
+  });
+
   it("only routes a rule to destinations that accept the rule's telemetry", () => {
     const routed = unitWith([
       {
