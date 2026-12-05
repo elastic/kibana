@@ -13,6 +13,7 @@ export type Datafeed = estypes.MlDatafeed & {
   // remove this when the datafeed types are correct
   project_routing?: string;
   authorization?: Authorization;
+  esql_query?: string;
 };
 
 export type ChunkingConfig = estypes.MlChunkingConfig;
