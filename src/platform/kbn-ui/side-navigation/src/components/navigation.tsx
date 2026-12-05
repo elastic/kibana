@@ -139,7 +139,6 @@ export const Navigation = ({
   const allOverflowItems = [...measuredOverflowItems, ...(items.overflowItems ?? [])];
   const hasMoreMenu = allOverflowItems.length > 0;
 
-  const setSize = visibleMenuItems.length + (hasMoreMenu ? 1 : 0);
 
   const { getIsNewPrimary, getIsNewSecondary } = useNewItems(
     [...items.primaryItems, ...(items.overflowItems ?? []), ...items.footerItems],
@@ -194,8 +193,6 @@ export const Navigation = ({
                     trigger={
                       <SideNav.PrimaryMenu.Item
                         aria-describedby={ariaDescribedBy}
-                        aria-posinset={index + 1}
-                        aria-setsize={setSize}
                         hasContent={getHasSubmenu(item)}
                         isCollapsed={isCollapsed}
                         isCurrent={actualActiveItemId === item.id}
@@ -268,8 +265,6 @@ export const Navigation = ({
                   persistent
                   trigger={
                     <SideNav.PrimaryMenu.Item
-                      aria-posinset={visibleMenuItems.length + 1}
-                      aria-setsize={setSize}
                       data-test-subj={moreMenuTriggerTestSubj}
                       hasContent
                       iconType="ellipsis"
