@@ -14,6 +14,7 @@ import type { JsonObject } from '@kbn/utility-types';
 import type { Severity } from '@kbn/significant-events-schema';
 import type { NotificationPhase } from './notification_routing';
 import type { NotifiableInvestigation } from './notification_delivery';
+import { evidenceChartToSlackBlock } from './evidence_chart_slack_block';
 import { timeTagsToText } from './time_tags_to_text';
 
 export type SlackBlock = JsonObject & { type: string };
@@ -298,20 +299,25 @@ const timedOutLabel = (): string =>
     defaultMessage: 'Investigation timed out',
   });
 
+const CHART_SLOT = 'nightshift-chart-slot';
+
 /** Lays an investigation's lifecycle message out as an Isomer composition. */
-export const buildInvestigationSlackComposition = ({
-  investigation,
-  url,
-  automationName,
-  phase = 'completed',
-  reason,
-}: {
-  investigation: NotifiableInvestigation;
-  url: string;
-  automationName?: string;
-  phase?: NotificationPhase;
-  reason?: string;
-}): ComponentsNode[] => {
+export const buildInvestigationSlackComposition = (
+  {
+    investigation,
+    url,
+    automationName,
+    phase = 'completed',
+    reason,
+  }: {
+    investigation: NotifiableInvestigation;
+    url: string;
+    automationName?: string;
+    phase?: NotificationPhase;
+    reason?: string;
+  },
+  { nativeChart = false }: { nativeChart?: boolean } = {}
+): ComponentsNode[] => {
   const title: ComponentsNode = {
     type: 'header',
     text: clampSlackText(oneLine(investigation.title) || 'Investigation', MAX_HEADER_LENGTH),
@@ -342,7 +348,11 @@ export const buildInvestigationSlackComposition = ({
       investigation.severity ? `Severity: ${SEVERITY_LABELS[investigation.severity]}` : '',
       automation
     ),
-    ...leadNodes(findings),
+    ...leadNodes(findings.filter(({ label }) => label !== 'Conclusion')),
+    ...(nativeChart && findings.some(({ label, lead }) => label === 'Impact' && lead)
+      ? [markdown(CHART_SLOT)]
+      : []),
+    ...leadNodes(findings.filter(({ label }) => label === 'Conclusion')),
     ...detailsSection(findings, readable.hypotheses, readable.recommendations),
     openInvestigation(url),
   ];
@@ -355,15 +365,15 @@ export const renderInvestigationSlackMessage = ({
 }: Parameters<typeof buildInvestigationSlackComposition>[0] & {
   runtime: KibanaIsomerRuntime;
 }): { text: string; blocks: SlackBlock[] } => {
-  const { text, blocks } = runtime.surfaces.slack.render(
-    { type: 'view', body: buildInvestigationSlackComposition(params) },
-    { heading: false }
-  );
-  return {
-    text,
-    // `section` cannot set the container width or initial collapsed state.
-    // https://docs.slack.dev/reference/block-kit/blocks/container-block
-    blocks: (blocks as SlackBlock[]).map((block) =>
+  const render = (nativeChart: boolean) =>
+    runtime.surfaces.slack.render(
+      { type: 'view', body: buildInvestigationSlackComposition(params, { nativeChart }) },
+      { heading: false }
+    );
+  // `section` cannot set the container width or initial collapsed state.
+  // https://docs.slack.dev/reference/block-kit/blocks/container-block
+  const withContainerOptions = (blocks: SlackBlock[]): SlackBlock[] =>
+    blocks.map((block) =>
       block.type === 'container'
         ? {
             ...block,
@@ -371,6 +381,30 @@ export const renderInvestigationSlackMessage = ({
             ...(block.is_collapsible ? { default_collapsed: true } : {}),
           }
         : block
-    ),
-  };
+    );
+
+  // Slack rejects a chart block inside a container, so the chart replaces a slot between the impact
+  // lead and the rest. Isomer does not model the block.
+  const chart =
+    (params.phase ?? 'completed') === 'completed' && params.investigation.impact?.chart
+      ? evidenceChartToSlackBlock(params.investigation.impact.chart)
+      : undefined;
+  if (chart) {
+    const { text, blocks } = render(true);
+    const slot = blocks.findIndex((block) => JSON.stringify(block).includes(`"${CHART_SLOT}"`));
+    if (slot >= 0) {
+      return {
+        text: text
+          .split('\n\n')
+          .filter((paragraph) => paragraph !== CHART_SLOT)
+          .join('\n\n'),
+        blocks: withContainerOptions(
+          (blocks as SlackBlock[]).map((block, index) => (index === slot ? chart : block))
+        ),
+      };
+    }
+  }
+
+  const { text, blocks } = render(false);
+  return { text, blocks: withContainerOptions(blocks as SlackBlock[]) };
 };

@@ -8,6 +8,7 @@
 import { i18n } from '@kbn/i18n';
 import type { JsonObject } from '@kbn/utility-types';
 import type { ActionTypeExecutorResult } from '@kbn/actions-plugin/common';
+import type { EvidenceChart } from '@kbn/agentic-investigations-plugin/common';
 import type { KibanaIsomerRuntime } from '@kbn/isomer-plugin/server';
 import type { ProposalConfidence, ProposalImpact } from '@kbn/proposals-common';
 import { investigationNotificationDestinationSchema } from '../../../common';
@@ -24,7 +25,11 @@ export interface NotifiableInvestigation {
   summary?: string;
   /** The conclusion: what caused it. */
   verdict?: string;
-  impact?: { summary?: string; entities?: ReadonlyArray<{ name: string }> };
+  impact?: {
+    summary?: string;
+    entities?: ReadonlyArray<{ name: string }>;
+    chart?: EvidenceChart;
+  };
   hypotheses?: ReadonlyArray<{
     candidate: string;
     confidence: number;
