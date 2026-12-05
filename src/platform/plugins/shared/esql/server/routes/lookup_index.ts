@@ -16,7 +16,7 @@ import {
   LOOKUP_INDEX_UPDATE_ROUTE,
   LOOKUP_INDEX_UPDATE_MAPPINGS_ROUTE,
 } from '@kbn/esql-types';
-import { esqlRouteRequestCounter, getErrorStatusCode } from '../metrics';
+import { getErrorStatusCode, recordRouteFailure, recordRouteSuccess } from '../metrics';
 
 export const registerLookupIndexRoutes = (
   router: IRouter,
@@ -56,21 +56,13 @@ export const registerLookupIndexRoutes = (
           operations: request.body.operations,
         });
 
-        esqlRouteRequestCounter.add(1, {
-          route: 'lookup_index.update',
-          outcome: 'success',
-          'http.response.status_code': 200,
-        });
+        recordRouteSuccess('lookup_index.update');
         return response.ok({
           body: result,
         });
       } catch (error) {
         const statusCode = getErrorStatusCode(error);
-        esqlRouteRequestCounter.add(1, {
-          route: 'lookup_index.update',
-          outcome: 'failure',
-          'http.response.status_code': statusCode,
-        });
+        recordRouteFailure('lookup_index.update', statusCode);
         const message = error instanceof Error ? error.message : String(error);
         logger.get().error(`Failed to bulk update lookup index "${indexName}": ${message}`, {
           tags: ['esql', 'lookup_index', 'update'],
@@ -113,21 +105,13 @@ export const registerLookupIndexRoutes = (
           },
         });
 
-        esqlRouteRequestCounter.add(1, {
-          route: 'lookup_index.create',
-          outcome: 'success',
-          'http.response.status_code': 200,
-        });
+        recordRouteSuccess('lookup_index.create');
         return response.ok({
           body: result,
         });
       } catch (error) {
         const statusCode = getErrorStatusCode(error);
-        esqlRouteRequestCounter.add(1, {
-          route: 'lookup_index.create',
-          outcome: 'failure',
-          'http.response.status_code': statusCode,
-        });
+        recordRouteFailure('lookup_index.create', statusCode);
         const message = error instanceof Error ? error.message : String(error);
         logger.get().error(`Failed to create lookup index "${indexName}": ${message}`, {
           tags: ['esql', 'lookup_index', 'create'],
@@ -175,21 +159,13 @@ export const registerLookupIndexRoutes = (
           },
         });
 
-        esqlRouteRequestCounter.add(1, {
-          route: 'lookup_index.recreate',
-          outcome: 'success',
-          'http.response.status_code': 200,
-        });
+        recordRouteSuccess('lookup_index.recreate');
         return response.ok({
           body: result,
         });
       } catch (error) {
         const statusCode = getErrorStatusCode(error);
-        esqlRouteRequestCounter.add(1, {
-          route: 'lookup_index.recreate',
-          outcome: 'failure',
-          'http.response.status_code': statusCode,
-        });
+        recordRouteFailure('lookup_index.recreate', statusCode);
         const message = error instanceof Error ? error.message : String(error);
         logger.get().error(`Failed to recreate lookup index "${indexName}": ${message}`, {
           tags: ['esql', 'lookup_index', 'recreate'],
@@ -233,21 +209,13 @@ export const registerLookupIndexRoutes = (
           ],
         });
 
-        esqlRouteRequestCounter.add(1, {
-          route: 'lookup_index.privileges',
-          outcome: 'success',
-          'http.response.status_code': 200,
-        });
+        recordRouteSuccess('lookup_index.privileges');
         return res.ok({
           body: indexPrivileges,
         });
       } catch (error) {
         const statusCode = getErrorStatusCode(error);
-        esqlRouteRequestCounter.add(1, {
-          route: 'lookup_index.privileges',
-          outcome: 'failure',
-          'http.response.status_code': statusCode,
-        });
+        recordRouteFailure('lookup_index.privileges', statusCode);
         const message = error instanceof Error ? error.message : String(error);
         logger.get().error(`Failed to check lookup index privileges: ${message}`, {
           tags: ['esql', 'lookup_index', 'privileges'],
@@ -287,19 +255,11 @@ export const registerLookupIndexRoutes = (
           properties: request.body.properties,
           index: indexName,
         });
-        esqlRouteRequestCounter.add(1, {
-          route: 'lookup_index.update_mappings',
-          outcome: 'success',
-          'http.response.status_code': 200,
-        });
+        recordRouteSuccess('lookup_index.update_mappings');
         return response.ok({ body: responseBody });
       } catch (error) {
         const statusCode = getErrorStatusCode(error);
-        esqlRouteRequestCounter.add(1, {
-          route: 'lookup_index.update_mappings',
-          outcome: 'failure',
-          'http.response.status_code': statusCode,
-        });
+        recordRouteFailure('lookup_index.update_mappings', statusCode);
         const message = error instanceof Error ? error.message : String(error);
         logger
           .get()

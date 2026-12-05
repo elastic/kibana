@@ -12,8 +12,8 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { coreMock } from '@kbn/core/public/mocks';
 import { getViews } from '@kbn/esql-utils';
-import { EsqlEditorActionsProvider } from '../editor_actions_context';
-import { EsqlEditorActionsRegister } from '../editor_actions_register';
+import { EsqlEditorActionsProvider } from '../editor_actions/context';
+import { EsqlEditorActionsRegister } from '../editor_actions/register';
 import { useApplySavedView } from './use_apply_saved_view';
 
 jest.mock('@kbn/esql-utils', () => {

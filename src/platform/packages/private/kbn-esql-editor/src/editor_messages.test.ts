@@ -7,18 +7,19 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { monaco, type MonacoMessage } from '@kbn/code-editor';
 import {
   filterDataErrors,
+  filterDuplicatedWarnings,
   filterOutWarningsOverlappingWithErrors,
-  getToggleCommentLines,
+  getNoTimeFieldWarning,
+  NO_TIME_FIELD_EXAMPLE,
+  NO_TIME_FIELD_WARNING_CODE,
   parseErrors,
   parseWarning,
-  filterDuplicatedWarnings,
-  shouldAutoTriggerSuggestions,
-} from './helpers';
-import type { MonacoMessage } from '@kbn/code-editor';
+} from './editor_messages';
 
-describe('helpers', function () {
+describe('editor messages', function () {
   describe('parseErrors', function () {
     it('should return the correct error object from ESQL ES response for an one liner query', function () {
       const error = new Error(
@@ -397,54 +398,24 @@ describe('helpers', function () {
       ]);
     });
   });
+});
 
-  describe('getToggleCommentLines', function () {
-    it('should comment all lines when none are commented', function () {
-      const lines = ['FROM logs-*', '| WHERE host.name == "server1"', '| LIMIT 10'];
-      expect(getToggleCommentLines(lines)).toEqual([
-        '//FROM logs-*',
-        '//| WHERE host.name == "server1"',
-        '//| LIMIT 10',
-      ]);
-    });
+describe('getNoTimeFieldWarning', () => {
+  it('is a warning on the first line', () => {
+    const { severity, startLineNumber } = getNoTimeFieldWarning();
 
-    it('should uncomment all lines when all are commented', function () {
-      const lines = ['//FROM logs-*', '//| WHERE host.name == "server1"', '//| LIMIT 10'];
-      expect(getToggleCommentLines(lines)).toEqual([
-        'FROM logs-*',
-        '| WHERE host.name == "server1"',
-        '| LIMIT 10',
-      ]);
-    });
-
-    it('should comment all lines when selection has a mix of commented and uncommented', function () {
-      const lines = ['//| WHERE host.name == "server1"', '| LIMIT 10'];
-      expect(getToggleCommentLines(lines)).toEqual([
-        '//| WHERE host.name == "server1"',
-        '//| LIMIT 10',
-      ]);
-    });
-
-    it('should comment the single uncommented line', function () {
-      expect(getToggleCommentLines(['| LIMIT 10'])).toEqual(['//| LIMIT 10']);
-    });
-
-    it('should uncomment the single commented line', function () {
-      expect(getToggleCommentLines(['//| LIMIT 10'])).toEqual(['| LIMIT 10']);
-    });
+    expect(severity).toBe(monaco.MarkerSeverity.Warning);
+    expect(startLineNumber).toBe(1);
   });
 
-  describe('shouldAutoTriggerSuggestions', function () {
-    it.each([
-      ['space', 'FROM ', true],
-      ['inline cast ::', 'field::', true],
-      ['dot', 'index.', true],
-      ['word character', 'FRO', true],
-      ['backtick', 'FROM `', true],
-      ['empty string', '', false],
-      ['comma', 'field1,', false],
-    ])('should return %s for %s', (_label, input, expected) => {
-      expect(shouldAutoTriggerSuggestions(input as string)).toBe(expected);
-    });
+  it('explains how to use the time range, leaving the example to be shown as code', () => {
+    const { message, code } = getNoTimeFieldWarning();
+
+    expect(code).toBe(NO_TIME_FIELD_WARNING_CODE);
+    expect(message).toContain('No time field was detected');
+    expect(message).not.toContain(NO_TIME_FIELD_EXAMPLE);
+    expect(NO_TIME_FIELD_EXAMPLE).toBe(
+      '| WHERE <date_field> >= ?_tstart AND <date_field> < ?_tend'
+    );
   });
 });
