@@ -49,6 +49,8 @@ import {
   SecurityServiceConstructor,
   MockUserProfileService,
   UserProfileServiceConstructor,
+  MockHotkeysService,
+  HotkeysServiceConstructor,
   MockPricingService,
   PricingServiceConstructor,
   MockCoreInjectionService,
@@ -162,6 +164,7 @@ describe('constructor', () => {
     expect(CustomBrandingServiceConstructor).toHaveBeenCalledTimes(1);
     expect(SecurityServiceConstructor).toHaveBeenCalledTimes(1);
     expect(UserProfileServiceConstructor).toHaveBeenCalledTimes(1);
+    expect(HotkeysServiceConstructor).toHaveBeenCalledTimes(1);
     expect(PricingServiceConstructor).toHaveBeenCalledTimes(1);
     expect(CoreInjectionServiceConstructor).toHaveBeenCalledTimes(1);
   });
@@ -332,6 +335,11 @@ describe('#setup()', () => {
   it('calls userProfile#setup()', async () => {
     await setupCore();
     expect(MockUserProfileService.setup).toHaveBeenCalledTimes(1);
+  });
+
+  it('calls hotkeys#setup()', async () => {
+    await setupCore();
+    expect(MockHotkeysService.setup).toHaveBeenCalledTimes(1);
   });
 
   it('calls injection#setup()', async () => {
@@ -538,6 +546,17 @@ describe('#start()', () => {
     expect(MockUserProfileService.start).toHaveBeenCalledTimes(1);
   });
 
+  it('calls hotkeys#start()', async () => {
+    await startCore();
+    expect(MockHotkeysService.start).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes the current app id to hotkeys#start()', async () => {
+    await startCore();
+    const { currentAppId$ } = await MockApplicationService.start.mock.results[0].value;
+    expect(MockHotkeysService.start).toHaveBeenCalledWith({ currentAppId$ });
+  });
+
   it('calls pricing#start()', async () => {
     await startCore();
     expect(MockPricingService.start).toHaveBeenCalledTimes(1);
@@ -550,6 +569,14 @@ describe('#start()', () => {
 });
 
 describe('#stop()', () => {
+  it('calls hotkeys.stop()', () => {
+    const coreSystem = createCoreSystem();
+
+    expect(MockHotkeysService.stop).not.toHaveBeenCalled();
+    coreSystem.stop();
+    expect(MockHotkeysService.stop).toHaveBeenCalled();
+  });
+
   it('calls notifications.stop()', () => {
     const coreSystem = createCoreSystem();
 
