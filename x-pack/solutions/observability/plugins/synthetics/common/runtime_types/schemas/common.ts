@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod';
+import { z, lazySchema } from '@kbn/zod';
 import { isValidNamespace } from '@kbn/fleet-plugin/common';
 import {
   inlineScriptIsFullJourneyMessage,
@@ -14,6 +14,27 @@ import {
   invalidNamespaceMessage,
   nonEmptyFieldMessage,
 } from '../validation_messages';
+
+export type JsonValue =
+  | string
+  | number
+  | boolean
+  | null
+  | JsonValue[]
+  | { [key: string]: JsonValue };
+
+export const JsonValueCodec = lazySchema(() =>
+  z.lazy(() =>
+    z.union([
+      z.string(),
+      z.number(),
+      z.boolean(),
+      z.null(),
+      z.array(JsonValueCodec),
+      z.record(z.string(), JsonValueCodec),
+    ])
+  )
+);
 
 /** Applies Fleet namespace rules, not merely `typeof === 'string'`. */
 export const NameSpaceString = z.string().superRefine((input, ctx) => {
