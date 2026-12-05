@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { Storage } from '@kbn/kibana-utils-plugin/public';
+import { Storage } from '@kbn/kibana-utils-browser';
 import type { LayoutDirection } from '@kbn/workflows';
 import type { WorkflowEditorView } from '../hooks/use_workflow_url_state';
 

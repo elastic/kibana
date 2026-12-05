@@ -14,7 +14,6 @@
   "kbn_references": [
     "@kbn/core",
     "@kbn/home-plugin",
-    "@kbn/kibana-utils-plugin",
     "@kbn/screenshot-mode-plugin",
     "@kbn/telemetry-collection-manager-plugin",
     "@kbn/usage-collection-plugin",
@@ -43,6 +42,7 @@
     "@kbn/core-security-server",
     "@kbn/telemetry-config",
     "@kbn/config",
+    "@kbn/kibana-utils-browser",
   ],
   "exclude": [
     "target/**/*",

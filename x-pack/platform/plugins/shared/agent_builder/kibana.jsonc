@@ -22,7 +22,6 @@
       "esql",
       "features",
       "inference",
-      "kibanaUtils",
       "lens",
       "licensing",
       "management",
