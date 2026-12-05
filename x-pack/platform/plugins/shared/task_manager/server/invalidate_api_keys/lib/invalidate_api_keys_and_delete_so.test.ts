@@ -214,6 +214,38 @@ describe('invalidateApiKeysAndDeletePendingApiKeySavedObject', () => {
       expect(result.totalInvalidated).toEqual(1);
     });
 
+    test('should delete SO and warn when UIAM returns APIKEY_EXPIRED (0xE436AE)', async () => {
+      invalidateUiamApiKeyFn.mockResolvedValueOnce({
+        invalidated_api_keys: [],
+        previously_invalidated_api_keys: [],
+        error_count: 1,
+        error_details: [{ type: 'exception', code: '0xE436AE', reason: 'APIKEY_EXPIRED' }],
+      });
+
+      const result = await invalidateApiKeysAndDeletePendingApiKeySavedObject({
+        apiKeyIdsToInvalidate: [],
+        uiamApiKeysToInvalidate: [
+          { id: 'so_1', apiKeyId: 'uiam_key_1', uiamApiKey: 'essu_cred_1' },
+        ],
+        invalidateUiamApiKeyFn,
+        logger,
+        missingApiKeyRetries: {},
+        savedObjectsClient: internalSavedObjectsRepository,
+        savedObjectType: 'api_key_pending_invalidation',
+      });
+
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('UIAM APIKey has expired'),
+        expect.objectContaining({ tags: expect.arrayContaining(['uiam-api-key-invalidate']) })
+      );
+      expect(logger.error).not.toHaveBeenCalled();
+      expect(internalSavedObjectsRepository.delete).toHaveBeenCalledWith(
+        'api_key_pending_invalidation',
+        'so_1'
+      );
+      expect(result.totalInvalidated).toEqual(1);
+    });
+
     test('should NOT delete SO when UIAM returns APIKEY_MISSING and retry count is below threshold', async () => {
       invalidateUiamApiKeyFn.mockResolvedValueOnce({
         invalidated_api_keys: [],

@@ -92,6 +92,7 @@ export {
 export {
   isUiamCredential,
   isUiamBearerCredential,
+  isExpiredApiKey,
   isMissingApiKey,
   isRevokedApiKey,
   UIAM_ERROR_CODES,

@@ -11,6 +11,11 @@
     "requiredPlugins": [
       "security",
       "taskManager"
+    ],
+    "optionalPlugins": [
+      "actions",
+      "alerting",
+      "features"
     ]
   }
 }

@@ -1593,7 +1593,8 @@ export class RulesClient {
    * Rotates the executor task API key for each rule to one derived from the
    * current user's credentials. The v2 executor authenticates against ES with a
    * Task Manager-managed API key captured from whoever last created/updated the
-   * rule; that key never expires, so it can outlive the user's privileges.
+   * rule; that key never expires, unless it is a UIAM copy of an API key, which
+   * expires with that key, so it can outlive the user's privileges.
    *
    * Rotation goes through `taskManager.bulkUpdateSchedules(..., { regenerateApiKey: true })`
    * rather than `bulkSchedule`: it updates the *existing* task in place (no
