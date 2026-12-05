@@ -2658,7 +2658,8 @@ components:
     tags:
       in: query
       name: tags
-      description: Filters the returned cases by tags.
+      description: |
+        Filters the returned cases by tags. A case matches only when one of its tags is exactly the same as the value, including uppercase and lowercase letters.
       schema:
         oneOf:
           - $ref: '#/components/schemas/string'
@@ -4012,7 +4013,10 @@ components:
               status:
                 $ref: '#/components/schemas/case_status'
               tags:
-                $ref: '#/components/schemas/case_tags'
+                description: |
+                  The words and phrases that help categorize cases. The array replaces the existing tags of the case, so include every tag that the case should keep. It can be an empty array.
+                allOf:
+                  - $ref: '#/components/schemas/case_tags'
               title:
                 $ref: '#/components/schemas/case_title'
               closeReason:
@@ -5213,10 +5217,12 @@ components:
         id:
           description: The rule identifier.
           type: string
+          nullable: true
           example: 94d80550-aaf4-11ec-985f-97e55adae8b9
         name:
           description: The rule name.
           type: string
+          nullable: true
           example: security_rule
     add_alert_comment_request_properties:
       title: Add case comment request properties for alerts
