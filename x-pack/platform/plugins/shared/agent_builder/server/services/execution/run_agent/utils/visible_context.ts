@@ -7,7 +7,11 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { BaseMessage } from '@langchain/core/messages';
-import { isDeliveredMessageStep, isPreExecutionWorkflowStep } from '@kbn/agent-builder-common';
+import {
+  isDeliveredMessageStep,
+  isPreExecutionWorkflowStep,
+  type DynamicToolDefinition,
+} from '@kbn/agent-builder-common';
 import { createUserMessage } from '@kbn/agent-builder-genai-utils/langchain';
 import type { ToolResultStore } from '@kbn/agent-builder-server/runner';
 import type { HandoverParams, PromptImageResolver } from '../prompts/types';
@@ -51,6 +55,12 @@ export interface VisibleContextDeps {
   /** Base transformer (tool-specific summarization); substitution marks are layered on top. */
   resultTransformer: ToolCallResultTransformer;
   logger: Logger;
+  /**
+   * Whether a dynamic tool is registered now. The compaction notice leaves out the snapshot tools
+   * that are not: the tools of a deleted attachment, which the registry dropped after the summary
+   * was generated. Needed by the research prompt only; without it the snapshot renders whole.
+   */
+  isDynamicToolRegistered?: (toolId: string) => boolean;
 }
 
 /** The context as the summary and the substitution marks leave it. */
@@ -116,10 +126,12 @@ export const renderVisibleContext = async (
   deps: VisibleContextDeps
 ): Promise<BaseMessage[]> => {
   const view = buildContextView({ conversation, run, conversationTimestamp }, deps);
-  const notices = noticeRendererFor(conversation);
   // the answer agent has no tools, so it should not get dynamic tool definitions
+  const notices = noticeRendererFor(conversation, { withToolDefinitions: phase === 'research' });
   const dynamicToolDefinitions =
-    phase === 'research' ? run.compactionSummary?.dynamic_tools : undefined;
+    phase === 'research'
+      ? await researchDynamicToolDefinitions(conversation, run, deps)
+      : undefined;
   const history = await prepareMessages({
     conversation,
     roundResultTransformer: view.historyTransformer,
@@ -139,6 +151,27 @@ export const renderVisibleContext = async (
     attachments: { notices, resumeAnchors: conversation.resumeAnchors ?? new Map() },
   });
   return [...history, ...pinnedCurrentRunMessages(run, view.visibility), ...current];
+};
+
+/**
+ * The definitions the notice ahead of the history carries: the summary's snapshot but the tools
+ * no longer registered (a deleted attachment's), then the bound tools no event announces that the
+ * snapshot does not already carry (a summary stored before bound tools were dynamic lacks them).
+ * Resolved now, as the run's tools may have changed the attachments.
+ */
+export const researchDynamicToolDefinitions = async (
+  conversation: ProcessedConversation,
+  run: CurrentRun,
+  { isDynamicToolRegistered = () => true }: VisibleContextDeps
+): Promise<DynamicToolDefinition[]> => {
+  const snapshot = (run.compactionSummary?.dynamic_tools ?? []).filter((definition) =>
+    isDynamicToolRegistered(definition.tool_id)
+  );
+  const carried = new Set(snapshot.map((definition) => definition.tool_id));
+  const unannounced = ((await conversation.unannouncedBoundToolDefinitions?.()) ?? []).filter(
+    (definition) => !carried.has(definition.tool_id)
+  );
+  return [...snapshot, ...unannounced];
 };
 
 /**
@@ -176,7 +209,7 @@ export const renderUnit = async (
     return [standaloneUserMessageToLangchain(unit.entry.userMessage, notices)];
   }
   if (unit.kind === 'standalone_event') {
-    return [standaloneEventToLangchain(unit.entry.event)];
+    return [standaloneEventToLangchain(unit.entry.event, notices)];
   }
   if (unit.kind === 'current_cycle') {
     return renderCurrentRun({

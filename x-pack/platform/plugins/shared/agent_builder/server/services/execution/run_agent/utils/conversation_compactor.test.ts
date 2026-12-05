@@ -21,6 +21,7 @@ import type {
   CompactionStructuredData,
   CompactionSummary,
   ConversationRoundStep,
+  DynamicToolDefinition,
   ToolCallStep,
 } from '@kbn/agent-builder-common';
 import { processedCustomEventFixture, timelineFromRounds } from '../../../../test_utils/timeline';
@@ -38,6 +39,8 @@ import {
 import { serializeCompactionSummary } from './compaction_serialize';
 import type { LlmCompactionOutput } from './compaction_schema';
 import { estimateMessagesTokens } from './estimate_conversation_tokens';
+import { estimateTokens } from '@kbn/agent-builder-genai-utils/tools/utils/token_count';
+import { formatDynamicToolsNotice } from '../prompts/utils/dynamic_tools';
 
 const logger = loggerMock.create();
 
@@ -696,5 +699,140 @@ describe('compactContext dynamic tools snapshot', () => {
 
     expect(result?.summary).toBeDefined();
     expect(result?.summary).not.toHaveProperty('dynamic_tools');
+  });
+
+  it('leaves out a tool whose definition cannot be rendered, keeping the others', async () => {
+    const toolManager = createToolManagerMock();
+    const broken = {
+      ...dynamicTool('dyn.broken'),
+      getSchema: () => {
+        throw new Error('no schema');
+      },
+    };
+    toolManager.listDynamicTools.mockReturnValue([broken, dynamicTool('dyn.b')]);
+
+    const result = await compactWith(toolManager);
+
+    expect(result?.summary.dynamic_tools).toEqual([expect.objectContaining({ tool_id: 'dyn.b' })]);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('dyn.broken'));
+  });
+
+  it("counts the notice that replays the snapshot in the summary's token count", async () => {
+    const without = await compactWith(createToolManagerMock());
+    const toolManager = createToolManagerMock();
+    toolManager.listDynamicTools.mockReturnValue([dynamicTool('dyn.a'), dynamicTool('dyn.b')]);
+
+    const withSnapshot = await compactWith(toolManager);
+
+    const notice = formatDynamicToolsNotice(withSnapshot!.summary.dynamic_tools!);
+    expect(withSnapshot!.summary.token_count).toBe(
+      without!.summary.token_count + estimateTokens(notice)
+    );
+    expect(withSnapshot!.tokensAfter).toBe(without!.tokensAfter + estimateTokens(notice));
+  });
+});
+
+describe('compactContext tokens before, with a dynamic tools notice', () => {
+  const definition = (id: string): DynamicToolDefinition => ({
+    tool_id: id,
+    description: `${id} description`,
+    parameters: { type: 'object', properties: {} },
+  });
+  const noticeTokens = (ids: string[]) =>
+    estimateTokens(formatDynamicToolsNotice(ids.map(definition)));
+
+  /** A summary covering round `A`, whose token count includes the notice replaying its snapshot. */
+  const summaryWith = (snapshotIds: string[]): CompactionSummary => {
+    const data = structuredData();
+    return {
+      summarized_up_to: { round_id: 'A', tool_call_id: 'a' },
+      summarized_round_count: 1,
+      covered_round_ids: ['A'],
+      created_at: '2026-01-01T00:00:00.000Z',
+      token_count:
+        estimateTokens(serializeCompactionSummary(data)) +
+        (snapshotIds.length > 0 ? noticeTokens(snapshotIds) : 0),
+      structured_data: data,
+      ...(snapshotIds.length > 0 ? { dynamic_tools: snapshotIds.map(definition) } : {}),
+    };
+  };
+
+  const tokensBefore = async ({
+    compactionSummary,
+    registered = [],
+    unannounced,
+  }: {
+    compactionSummary?: CompactionSummary;
+    registered?: string[];
+    unannounced?: string[];
+  }) => {
+    const { deps } = setup();
+    const toolManager = createToolManagerMock();
+    toolManager.hasDynamicTool.mockImplementation((id: string) => registered.includes(id));
+    const conversation = bigHistory();
+    if (unannounced) {
+      conversation.unannouncedBoundToolDefinitions = async () => unannounced.map(definition);
+    }
+    const result = await compactContext(
+      {
+        conversation,
+        run: run([call('x1')], { compactionSummary }),
+        tailCapTokens: 20_000,
+        fallbackOnFailure: false,
+      },
+      { ...deps, toolManager }
+    );
+    expect(result).toBeDefined();
+    return result!.tokensBefore;
+  };
+
+  it('counts the whole snapshot while every tool is still registered', async () => {
+    const plain = await tokensBefore({ compactionSummary: summaryWith([]) });
+
+    const result = await tokensBefore({
+      compactionSummary: summaryWith(['dyn.a', 'dyn.b']),
+      registered: ['dyn.a', 'dyn.b'],
+    });
+
+    expect(result).toBe(plain + noticeTokens(['dyn.a', 'dyn.b']));
+  });
+
+  it('leaves out the snapshot tools no longer registered', async () => {
+    const plain = await tokensBefore({ compactionSummary: summaryWith([]) });
+
+    const result = await tokensBefore({
+      compactionSummary: summaryWith(['dyn.a', 'dyn.b']),
+      registered: ['dyn.a'],
+    });
+
+    expect(result).toBe(plain + noticeTokens(['dyn.a']));
+  });
+
+  it('counts no notice when none of the snapshot tools is registered anymore', async () => {
+    const plain = await tokensBefore({ compactionSummary: summaryWith([]) });
+
+    const result = await tokensBefore({ compactionSummary: summaryWith(['dyn.a']) });
+
+    expect(result).toBe(plain);
+  });
+
+  it('counts the bound tools no event announces, after a summary', async () => {
+    const plain = await tokensBefore({ compactionSummary: summaryWith([]) });
+
+    const result = await tokensBefore({
+      compactionSummary: summaryWith(['dyn.a']),
+      registered: ['dyn.a'],
+      unannounced: ['bound.c'],
+    });
+
+    expect(result).toBe(plain + noticeTokens(['dyn.a', 'bound.c']));
+  });
+
+  it('counts the bound tools no event announces, without a summary', async () => {
+    const plain = await tokensBefore({});
+
+    const result = await tokensBefore({ unannounced: ['bound.c'] });
+
+    expect(result).toBe(plain + noticeTokens(['bound.c']));
   });
 });

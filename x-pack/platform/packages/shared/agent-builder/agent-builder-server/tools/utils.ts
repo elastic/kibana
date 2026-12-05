@@ -6,7 +6,12 @@
  */
 
 import { randomInt } from 'crypto';
-import type { ErrorResult, OtherResult } from '@kbn/agent-builder-common';
+import type {
+  DynamicToolDefinition,
+  DynamicToolsResult,
+  ErrorResult,
+  OtherResult,
+} from '@kbn/agent-builder-common';
 import { NON_INTERACTIVE_DECLINED_REASON, ToolResultType } from '@kbn/agent-builder-common';
 
 const charset = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
@@ -54,5 +59,14 @@ export const createOtherResult = <T extends Object>(data: T): OtherResult<T> => 
     tool_result_id: getToolResultId(),
     type: ToolResultType.other,
     data,
+  };
+};
+
+/** The result carrying the definitions of the dynamic tools a tool call made available. */
+export const createDynamicToolsResult = (tools: DynamicToolDefinition[]): DynamicToolsResult => {
+  return {
+    tool_result_id: getToolResultId(),
+    type: ToolResultType.dynamicTools,
+    data: { tools },
   };
 };

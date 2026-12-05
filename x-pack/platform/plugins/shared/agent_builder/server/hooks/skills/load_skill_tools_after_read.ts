@@ -6,7 +6,7 @@
  */
 
 import type { AfterToolCallHookContext, HookHandlerResult } from '@kbn/agent-builder-server';
-import { createOtherResult, type HookLifecycle } from '@kbn/agent-builder-server';
+import { createDynamicToolsResult, type HookLifecycle } from '@kbn/agent-builder-server';
 import { internalTools } from '@kbn/agent-builder-common/tools';
 import { loadSkillTools } from '../../services/skills/load_skill_tools';
 import { isSkillFileEntry } from '../../services/execution/runner/store/volumes/skills/utils';
@@ -24,16 +24,8 @@ export const createLoadSkillToolsAfterRead = ({
       return;
     }
 
-    const {
-      skillsStore,
-      skills,
-      toolProvider,
-      toolManager,
-      request,
-      logger,
-      runContext,
-      experimentalFeatures,
-    } = context.toolHandlerContext;
+    const { skillsStore, skills, toolProvider, toolManager, request, logger, runContext } =
+      context.toolHandlerContext;
 
     const path = context.toolParams.path as string | undefined;
     if (!path) {
@@ -67,13 +59,12 @@ export const createLoadSkillToolsAfterRead = ({
       toolManager,
       logger,
       runContext,
-      dynamicToolsEnabled: experimentalFeatures.dynamicTools,
       analyticsService,
       trackingService,
     });
 
-    // Natively bound tools show up in the model's tool list on their own. Dynamic tools are
-    // only reachable through their definitions, so append them to the file's content.
+    // Dynamic tools are only reachable through their definitions, so append them to the file's
+    // content.
     const { results } = context.toolReturn;
     if (dynamicTools.length === 0 || !results) {
       return;
@@ -81,7 +72,7 @@ export const createLoadSkillToolsAfterRead = ({
     return {
       toolReturn: {
         ...context.toolReturn,
-        results: [...results, createOtherResult({ dynamic_tools: dynamicTools })],
+        results: [...results, createDynamicToolsResult(dynamicTools)],
       },
     };
   };
