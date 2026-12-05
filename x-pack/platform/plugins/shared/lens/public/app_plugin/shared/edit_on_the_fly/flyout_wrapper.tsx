@@ -134,7 +134,7 @@ export const FlyoutWrapper = ({
               </EuiToolTip>
             </EuiFlexItem>
           </EuiFlexGroup>
-          <EuiSpacer size="xs" />
+          <EuiSpacer size="m" />
           {/* Header row 2: Edit in Lens and button groups */}
           {(navigateToLensEditor || toolbar) && (
             <>
@@ -162,7 +162,7 @@ export const FlyoutWrapper = ({
                 <EuiFlexItem grow={true} />
                 {toolbar ?? null}
               </EuiFlexGroup>
-              <EuiSpacer size="s" />
+              {layerTabs ? null : <EuiSpacer size="m" />}
             </>
           )}
           {/* Header row 3: Layer tabs */}
