@@ -8,8 +8,8 @@
 import { createTestStrategy } from '../../test_utils/test_strategy';
 import type { DetectionStrategy } from '../strategies/detection_strategy';
 import { MAX_CATCH_UP_MINUTES, MAX_MINUTES_PER_RUN, planWindows } from './plan_windows';
+import { MINUTE_MS } from '../../../common/time';
 
-const MINUTE_MS = 60_000;
 // A minute that is also a five-minute boundary, plus some seconds into the next minute.
 const SETTLED_END = Date.UTC(2026, 10, 13, 10, 0);
 const NOW = SETTLED_END + 20_000;

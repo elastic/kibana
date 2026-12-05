@@ -6,6 +6,7 @@
  */
 
 import { uniqBy } from 'lodash';
+import { MINUTE_MS } from '../../../../common/time';
 import { KNOWN_FAILURES_SETTINGS } from './constants';
 import {
   getRunWindow,
@@ -13,7 +14,6 @@ import {
   type KnownFailureMeasurement,
 } from './known_failure_row';
 
-const MINUTE_MS = 60_000;
 const LEVEL_CHANGE_TYPES = new Set(['step_change', 'trend_change']);
 
 /** The knowledge indicator's level went up and is still up. */
