@@ -485,10 +485,6 @@ interface InternalUnifiedDataTableProps {
    */
   visibleRowLeadingControls?: number;
   /**
-   * Disable cell actions for the table.
-   */
-  disableCellActions?: boolean;
-  /**
    * Render mode of the grid
    */
   renderMode?: DataGridRenderMode;
@@ -504,10 +500,6 @@ interface InternalUnifiedDataTableProps {
    * Name of the UnifiedDataTable consumer component or application
    */
   consumer?: string;
-  /**
-   * Optional key/value pairs to set guided onboarding steps ids for a data table components included to guided tour.
-   */
-  componentsTourSteps?: Record<string, string>;
   /**
    * Optional gridStyle override.
    */
@@ -544,10 +536,6 @@ interface InternalUnifiedDataTableProps {
    */
   renderCellPopover?: EuiDataGridProps['renderCellPopover'];
 
-  /**
-   * Disables the cell popover for the grid.
-   */
-  disableCellPopover?: boolean;
   /**
    * When specified, this function will be called to determine the color of the row indicator.
    * @param row
@@ -676,7 +664,6 @@ const InternalUnifiedDataTable = React.forwardRef<
       rowsPerPageOptions,
       externalCustomRenderers,
       consumer = 'discover',
-      componentsTourSteps,
       gridStyleOverride,
       rowLineHeightOverride,
       customGridColumnsConfiguration,
@@ -690,8 +677,6 @@ const InternalUnifiedDataTable = React.forwardRef<
       dataGridDensityState,
       onUpdateDataGridDensity,
       onUpdatePageIndex,
-      disableCellActions = false,
-      disableCellPopover = false,
       renderMode = 'interactive',
       customBulkActions,
       hideDefaultBulkActions,
@@ -992,14 +977,12 @@ const InternalUnifiedDataTable = React.forwardRef<
         dataView,
         selectedDocsState,
         valueToStringConverter,
-        componentsTourSteps,
         dataSource,
         documentsDisplayMode,
         pageIndex: isPaginationEnabled ? paginationObj?.pageIndex : 0,
         pageSize: isPaginationEnabled ? paginationObj?.pageSize : displayedRows.length,
       }),
       [
-        componentsTourSteps,
         dataView,
         dataSource,
         documentsDisplayMode,
@@ -1115,12 +1098,10 @@ const InternalUnifiedDataTable = React.forwardRef<
       onInitialStateChange: onInTableSearchInitialStateChange,
     });
 
-    const renderCustomPopover = useMemo(() => {
-      if (disableCellPopover) {
-        return;
-      }
-      return renderCellPopover ?? getCustomCellPopoverRenderer();
-    }, [renderCellPopover, disableCellPopover]);
+    const renderCustomPopover = useMemo(
+      () => renderCellPopover ?? getCustomCellPopoverRenderer(),
+      [renderCellPopover]
+    );
 
     /**
      * Render variables
@@ -1206,7 +1187,7 @@ const InternalUnifiedDataTable = React.forwardRef<
       triggerId: cellActionsTriggerId,
       dataGridRef,
       metadata: allCellActionsMetadata,
-      disableCellActions: disableCellActions || !isInteractive,
+      disableCellActions: !isInteractive,
     });
 
     const {
@@ -1280,7 +1261,6 @@ const InternalUnifiedDataTable = React.forwardRef<
           customGridColumnsConfiguration,
           onResize,
           sortedColumns,
-          disableCellActions,
           dataGridRef,
           hideFilteringOnComputedColumns,
           documentsDisplayMode,
@@ -1310,7 +1290,6 @@ const InternalUnifiedDataTable = React.forwardRef<
         visibleCellActions,
         visibleColumns,
         sortedColumns,
-        disableCellActions,
         uiActions,
         hideFilteringOnComputedColumns,
         documentsDisplayMode,
