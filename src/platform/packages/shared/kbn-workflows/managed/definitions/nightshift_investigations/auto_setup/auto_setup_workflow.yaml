@@ -1,0 +1,362 @@
+version: '1'
+name: Nightshift Auto-setup
+description: >
+  Runs the Nightshift investigation agent once to analyze the cluster read-only and suggest
+  automations, alert rules and daily investigation limits. The execution is the auto-setup state:
+  its output carries the suggestions.
+enabled: true
+settings:
+  timeout: '10m'
+  concurrency:
+    key: 'nightshift-auto-setup-{{ workflow.spaceId }}'
+    strategy: cancel-in-progress
+    max: 1
+tags:
+  - observability
+  - nightshift
+  - auto-setup
+
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        existing:
+          type: string
+          maxLength: 50000
+          description: JSON with the names of the existing alert rules, automations and connectors.
+
+outputs:
+  properties:
+    sampled:
+      type: array
+      items:
+        type: object
+        additionalProperties: true
+    rules:
+      type: array
+      items:
+        type: object
+        additionalProperties: true
+    automations:
+      type: array
+      items:
+        type: object
+        additionalProperties: true
+    quotas:
+      type: object
+      additionalProperties: true
+    changes:
+      type: array
+      items:
+        type: object
+        additionalProperties: true
+  additionalProperties: false
+
+steps:
+  - name: resolve_model
+    type: nightshift.resolveModel
+    with:
+      step: investigation
+
+  - name: ensure_investigation_agent
+    type: nightshift.ensureInvestigationAgent
+    with:
+      agent_id: nightshift.investigation
+
+  - name: analyze
+    type: ai.agent
+    agent-id: nightshift.investigation
+    connector-id: '{{ steps.resolve_model.output.connector_id }}'
+    plugin-id: 'nightshift_auto_setup'
+    aggregate-by: 'nightshift'
+    product-solution: 'observability'
+    product-feature: 'nightshift'
+    create-conversation: true
+    timeout: 480s
+    with:
+      metadata:
+        workflow_execution_id: '{{ execution.id }}'
+      message: |
+        This is not an investigation. A user clicked "Auto-setup" in Nightshift. Analyze the cluster
+        and suggest a configuration. When the existing configuration below is empty, suggest a
+        starting setup. Otherwise review it against the data and suggest improvements, and add
+        what is missing. Stay strictly read-only: only searches and ES|QL queries, never write,
+        update or delete anything.
+
+        Existing configuration (JSON). Never suggest something that duplicates it. "rules" and
+        "automations" hold what exists, each with its id; "limits" holds the current daily
+        investigation limits:
+        {{ inputs.existing }}
+
+        Steps:
+        1. Read /workspace/.connector-docs/elastic.md. It says how to query the cluster.
+        2. Find the data streams that hold logs, traces and metrics ("logs-*", "traces-*",
+           "metrics-*"), plus active alerts in ".alerts-*" in the last 24 hours. Use ES|QL STATS,
+           bound every query to the last 24 hours with a LIMIT, run independent queries in one
+           script and never retry a failing query more than once.
+        3. Sample at most 20 documents per data stream. Never copy emails, IP addresses, API keys,
+           tokens, passwords or other personal or secret data into your answer: replace them
+           with "[redacted]". Never put raw documents in your answer.
+        4. When rules or automations exist, check each against the data: does a rule's index have
+           data, does its threshold fit the volume you saw, does an automation's trigger and daily
+           limit fit, do two items overlap, does one never fire.
+        5. Total time budget: 90 seconds of exploration. Then answer.
+
+        Return:
+        - sampled: one entry per data stream you looked at, with dataStream (name) and count
+          (how many documents you sampled, max 20).
+        - rules: 0 to 4 alert rules worth creating. Each is an Elasticsearch Query DSL rule:
+          name, description, index (one index pattern from your findings), timeField (usually
+          "@timestamp"), esQuery (a JSON string with a "query" object, for example
+          "{\"query\":{\"bool\":{\"filter\":[{\"match\":{\"log.level\":\"error\"}}]}}}"),
+          threshold (fires when the match count is above it), timeWindowSize and timeWindowUnit
+          (m, h or d). Base them on error spikes or latency you saw. For each add rationale (one or two short
+          sentences: why you suggest it, citing what you saw), benefit (one short sentence: what the
+          user gains) and basedOn (the data streams or alerts the suggestion comes from).
+        - automations: 1 to 4 Nightshift automations worth creating. Each has name, description,
+          promptTemplate (what the investigation agent should do when it runs, naming the
+          concrete services and indices, max 800 characters), triggerKind ("alert" or
+          "schedule"), ruleNames (for "alert": names of the alert rules it reacts to, either
+          from your new rules or from the existing ones; empty for "schedule"), schedulePreset
+          ("hourly", "daily" or "weekly") and time ("HH:mm", used by daily and weekly) for
+          "schedule", dailyDispatchLimit (1 to 50), rationale (one or two short sentences: why you
+          suggest it, citing what you saw), benefit (one short sentence: what the user gains) and
+          basedOn (the data streams or alerts the suggestion comes from).
+          Always fill every field, with sensible values for the ones that do not apply.
+        - quotas: daily investigation limits scaled from the data volume you saw:
+          automatic_investigation, manual_investigation and total_investigation, integers from 1
+          to 10000. Small cluster: 5, 10, 15. Busy cluster: 50, 20, 70. Add rationale (one or two short
+          sentences on why these limits fit the volume you saw), benefit (one short sentence) and
+          basedOn (the data streams you measured).
+        - changes: 0 to 6 improvements to EXISTING rules and automations, empty when the existing
+          configuration is empty or fine. Each has kind ("rule" or "automation"), id and name
+          (copied from the existing configuration), action ("edit" to change values, "disable" to
+          turn it off, "delete" to remove a useless duplicate), rationale, benefit and basedOn
+          (as above). For "edit" on a rule set only the values you change among threshold,
+          timeWindowSize, timeWindowUnit and esQuery. For "edit" on an automation set only the
+          values you change among promptTemplate and dailyDispatchLimit.
+      schema:
+        type: object
+        properties:
+          sampled:
+            type: array
+            maxItems: 20
+            items:
+              type: object
+              properties:
+                dataStream:
+                  type: string
+                  maxLength: 300
+                count:
+                  type: integer
+                  minimum: 0
+                  maximum: 20
+              required: [dataStream, count]
+          rules:
+            type: array
+            maxItems: 4
+            items:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 200
+                description:
+                  type: string
+                  maxLength: 500
+                index:
+                  type: string
+                  maxLength: 300
+                timeField:
+                  type: string
+                  maxLength: 100
+                esQuery:
+                  type: string
+                  maxLength: 4000
+                threshold:
+                  type: integer
+                  minimum: 0
+                timeWindowSize:
+                  type: integer
+                  minimum: 1
+                timeWindowUnit:
+                  type: string
+                  enum: [m, h, d]
+                rationale:
+                  type: string
+                  maxLength: 300
+                benefit:
+                  type: string
+                  maxLength: 200
+                basedOn:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    maxLength: 200
+              required:
+                - name
+                - description
+                - index
+                - timeField
+                - esQuery
+                - threshold
+                - timeWindowSize
+                - timeWindowUnit
+                - rationale
+                - benefit
+                - basedOn
+          automations:
+            type: array
+            maxItems: 4
+            items:
+              type: object
+              properties:
+                name:
+                  type: string
+                  maxLength: 200
+                description:
+                  type: string
+                  maxLength: 500
+                promptTemplate:
+                  type: string
+                  maxLength: 1000
+                triggerKind:
+                  type: string
+                  enum: [alert, schedule]
+                ruleNames:
+                  type: array
+                  maxItems: 10
+                  items:
+                    type: string
+                    maxLength: 200
+                schedulePreset:
+                  type: string
+                  enum: [hourly, daily, weekly]
+                time:
+                  type: string
+                  maxLength: 5
+                dailyDispatchLimit:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                rationale:
+                  type: string
+                  maxLength: 300
+                benefit:
+                  type: string
+                  maxLength: 200
+                basedOn:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    maxLength: 200
+              required:
+                - name
+                - description
+                - promptTemplate
+                - triggerKind
+                - ruleNames
+                - schedulePreset
+                - time
+                - dailyDispatchLimit
+                - rationale
+                - benefit
+                - basedOn
+          quotas:
+            type: object
+            properties:
+              automatic_investigation:
+                type: integer
+                minimum: 1
+                maximum: 10000
+              manual_investigation:
+                type: integer
+                minimum: 1
+                maximum: 10000
+              total_investigation:
+                type: integer
+                minimum: 1
+                maximum: 10000
+              rationale:
+                type: string
+                maxLength: 300
+              benefit:
+                type: string
+                maxLength: 200
+              basedOn:
+                type: array
+                maxItems: 5
+                items:
+                  type: string
+                  maxLength: 200
+            required:
+              [
+                automatic_investigation,
+                manual_investigation,
+                total_investigation,
+                rationale,
+                benefit,
+                basedOn,
+              ]
+          changes:
+            type: array
+            maxItems: 6
+            items:
+              type: object
+              properties:
+                kind:
+                  type: string
+                  enum: [rule, automation]
+                id:
+                  type: string
+                  maxLength: 200
+                name:
+                  type: string
+                  maxLength: 200
+                action:
+                  type: string
+                  enum: [edit, disable, delete]
+                threshold:
+                  type: integer
+                  minimum: 0
+                timeWindowSize:
+                  type: integer
+                  minimum: 1
+                timeWindowUnit:
+                  type: string
+                  enum: [m, h, d]
+                esQuery:
+                  type: string
+                  maxLength: 4000
+                promptTemplate:
+                  type: string
+                  maxLength: 1000
+                dailyDispatchLimit:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+                rationale:
+                  type: string
+                  maxLength: 300
+                benefit:
+                  type: string
+                  maxLength: 200
+                basedOn:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: string
+                    maxLength: 200
+              required: [kind, id, name, action, rationale, benefit, basedOn]
+        required: [sampled, rules, automations, quotas, changes]
+
+  - name: output_suggestions
+    type: workflow.output
+    with:
+      sampled: '${{ steps.analyze.output.structured_output.sampled }}'
+      rules: '${{ steps.analyze.output.structured_output.rules }}'
+      automations: '${{ steps.analyze.output.structured_output.automations }}'
+      quotas: '${{ steps.analyze.output.structured_output.quotas }}'
+      changes: '${{ steps.analyze.output.structured_output.changes }}'
