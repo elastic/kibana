@@ -9,6 +9,7 @@ import type { KibanaRequest } from '@kbn/core-http-server';
 import { getAuthenticatedPrincipal } from '@kbn/core-security-common';
 import type {
   CoreSecurityDelegateContract,
+  GrantOrCloneUiamAPIKeyParams,
   GrantUiamAPIKeyParams,
   HTTPAuthorizationHeader,
   InvalidateUiamAPIKeyParams,
@@ -127,6 +128,10 @@ export const buildSecurityApi = ({
           ? {
               grant: (request: KibanaRequest, grantUiamApiKeyParams: GrantUiamAPIKeyParams) =>
                 getAuthc().apiKeys.uiam!.grant(request, grantUiamApiKeyParams),
+              grantOrClone: (
+                request: KibanaRequest,
+                grantOrCloneUiamApiKeyParams: GrantOrCloneUiamAPIKeyParams
+              ) => getAuthc().apiKeys.uiam!.grantOrClone(request, grantOrCloneUiamApiKeyParams),
               invalidate: (
                 request: KibanaRequest,
                 invalidateUiamApiKeyParams: InvalidateUiamAPIKeyParams
@@ -181,6 +186,8 @@ export const buildSecurityApi = ({
         requireServiceAccounts().workloads.bindWorkload(pluginId, request, params),
       unbindWorkload: async (pluginId, request, params) =>
         requireServiceAccounts().workloads.unbindWorkload(pluginId, request, params),
+      bulkUpdateWorkloadBindings: async (pluginId, request, changes) =>
+        requireServiceAccounts().workloads.bulkUpdateWorkloadBindings(pluginId, request, changes),
       getWorkloadBinding: async (pluginId, params) =>
         requireServiceAccounts().workloads.getBinding(pluginId, params),
       getWorkloadServiceAccountSummary: async (pluginId, params) =>

@@ -17,7 +17,7 @@ import { FLYOUT_ORIGIN } from '../../common/lib/telemetry/events/flyout_v2/types
 import {
   EntityDetailsLeftPanelTab,
   RiskScoreLeftPanelSubTab,
-} from '../../flyout/entity_details/shared/components/left_panel/left_panel_header';
+} from '../../flyout_v2/shared/components/left_panel_header';
 import {
   buildEntityFlyoutV2NavigationState,
   buildEntityRightPanel,
@@ -319,7 +319,7 @@ describe('entity_explore_navigation', () => {
     const buildApplicationMock = (): jest.Mocked<ApplicationStart> =>
       ({
         navigateToApp: jest.fn(),
-      } as unknown as jest.Mocked<ApplicationStart>);
+      }) as unknown as jest.Mocked<ApplicationStart>;
 
     const buildSearchSessionMock = (): jest.Mocked<Pick<ISessionService, 'clear'>> => ({
       clear: jest.fn(),
@@ -328,7 +328,7 @@ describe('entity_explore_navigation', () => {
     const buildChromeMock = (sidebarAppId: string | null = 'agentBuilder') =>
       ({
         sidebar: { getCurrentAppId: () => sidebarAppId },
-      } as never);
+      }) as never;
 
     const buildAgentBuilderNavigationMock = (): jest.Mocked<
       Pick<AgentBuilderPluginStart, 'toggleChat' | 'openChat'>
