@@ -4989,8 +4989,8 @@ importers:
         specifier: 17.6.1
         version: 17.6.1(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       react-virtualized:
-        specifier: 10.0.0
-        version: 10.0.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
+        specifier: 10.0.1
+        version: 10.0.1(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
       react-window:
         specifier: 1.8.11
         version: 1.8.11(react-dom@18.2.0(react@18.2.0))(react@18.2.0)
@@ -22717,8 +22717,8 @@ packages:
       react: ^15.3.0 || ^16.0.0-alpha || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^15.3.0 || ^16.0.0-alpha || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  react-virtualized@10.0.0:
-    resolution: {integrity: sha512-7cVmH8UBlmMsJ9AhdkPxUHirUYoFPuYqz0c/4JgMkc7YK4UHNIFj4ZXoXCGiO44n9zHtAVkALZCU5ym6r4fA1A==}
+  react-virtualized@10.0.1:
+    resolution: {integrity: sha512-wobAecEI6gLhmt4kQCMvvdd3KEgB6b8jiSpTu/V+jW8WTVCcVGvSCJukDEe5GKnNS7Mgiasgi+lpcEuq1tSyMg==}
     peerDependencies:
       react: ^18.0.0 || ^19.0.0
       react-dom: ^18.0.0 || ^19.0.0
@@ -40324,7 +40324,7 @@ snapshots:
       react: 18.2.0
       react-dom: 18.2.0(react@18.2.0)
 
-  react-virtualized@10.0.0(react-dom@18.2.0(react@18.2.0))(react@18.2.0):
+  react-virtualized@10.0.1(react-dom@18.2.0(react@18.2.0))(react@18.2.0):
     dependencies:
       clsx: 1.2.1
       dom-helpers: 5.2.1
