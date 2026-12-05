@@ -16,6 +16,8 @@ export interface CloudSamlSessionParams {
   email: string;
   password: string;
   log: ToolingLog;
+  /** Directory the Cloud session token is cached in, caching is skipped when it is not set. */
+  sessionCacheDir?: string;
 }
 
 export interface LocalSamlSessionParams {

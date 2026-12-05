@@ -19,6 +19,11 @@ import type { Cookie } from 'tough-cookie';
 import { parse as parseCookie } from 'tough-cookie';
 import Url from 'url';
 import { randomInt } from 'crypto';
+import {
+  deleteCachedCloudSession,
+  readCachedCloudSession,
+  writeCachedCloudSession,
+} from './cloud_session_cache';
 import { isValidUrl } from './helper';
 import type {
   CloudSamlSessionParams,
@@ -346,8 +351,48 @@ export const getSecurityProfile = async ({
 };
 
 export const createCloudSAMLSession = async (params: CloudSamlSessionParams) => {
-  const { hostname, email, password, kbnHost, kbnVersion, log } = params;
+  const { hostname, email, password, kbnHost, kbnVersion, log, sessionCacheDir } = params;
+  const cacheParams = sessionCacheDir
+    ? { cacheDir: sessionCacheDir, hostname, email, log }
+    : undefined;
+
+  // Returns nothing when Cloud rejected the session, e.g. because it was revoked before the cached
+  // lifetime was over. Only 'createSAMLResponse' sends the session, so failures of the Kibana
+  // requests around it are thrown as they are instead of discarding a working session.
+  const createSessionFromCachedToken = async (ecSession: string) => {
+    const { location, sid } = await createSAMLRequest(kbnHost, kbnVersion, log);
+
+    let samlResponse: string;
+    try {
+      samlResponse = await createSAMLResponse({ location, ecSession, email, kbnHost, log });
+    } catch (err) {
+      log.warning(
+        `Cached cloud session for '${email}' did not work, creating the new one: ${err.message}`
+      );
+      return undefined;
+    }
+
+    const cookie = await finishSAMLHandshake({ kbnHost, samlResponse, sid, log });
+    return new Session(cookie, email);
+  };
+
+  if (cacheParams) {
+    const cachedSession = readCachedCloudSession(cacheParams);
+    if (cachedSession) {
+      const session = await createSessionFromCachedToken(cachedSession);
+      if (session) {
+        return session;
+      }
+
+      deleteCachedCloudSession(cacheParams);
+    }
+  }
+
   const ecSession = await createCloudSession({ hostname, email, password, log });
+  if (cacheParams) {
+    writeCachedCloudSession({ ...cacheParams, token: ecSession });
+  }
+
   const { location, sid } = await createSAMLRequest(kbnHost, kbnVersion, log);
   const samlResponse = await createSAMLResponse({ location, ecSession, email, kbnHost, log });
   const cookie = await finishSAMLHandshake({ kbnHost, samlResponse, sid, log });
