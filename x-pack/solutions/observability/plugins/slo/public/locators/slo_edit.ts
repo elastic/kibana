@@ -7,7 +7,7 @@
 
 import type { RecursivePartial } from '@elastic/charts';
 import { sloEditLocatorID } from '@kbn/deeplinks-observability';
-import { setStateToKbnUrl } from '@kbn/kibana-utils-plugin/public';
+import { setStateToKbnUrl } from '@kbn/kibana-utils-browser';
 import type { LocatorDefinition } from '@kbn/share-plugin/public';
 import type { CreateSLOInput } from '@kbn/slo-schema';
 import { SLO_CREATE_PATH } from '@kbn/slo-shared-plugin/common/locators/paths';
