@@ -7,7 +7,7 @@
 
 import { reducerWithInitialState } from 'typescript-fsa-reducers';
 import { set } from '@kbn/safer-lodash-set/fp';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { DEFAULT_TABLE_ACTIVE_PAGE, DEFAULT_TABLE_LIMIT } from '../../../common/store/constants';
 
 import {

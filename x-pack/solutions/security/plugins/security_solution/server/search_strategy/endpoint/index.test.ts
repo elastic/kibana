@@ -7,7 +7,7 @@
 
 import { lastValueFrom, of } from 'rxjs';
 import { httpServerMock } from '@kbn/core-http-server-mocks';
-import { KbnServerError } from '@kbn/kibana-utils-plugin/server';
+import { KbnServerError } from '@kbn/kibana-utils-server';
 import type { PluginStart, SearchStrategyDependencies } from '@kbn/data-plugin/server';
 
 import type { EndpointAuthz } from '../../../common/endpoint/types/authz';

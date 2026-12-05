@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useMemo } from 'react';
 import type { Observable } from 'rxjs';
 import { useObservable } from '@kbn/securitysolution-hook-utils';
 import { isRunningResponse } from '@kbn/data-plugin/public';
-import { AbortError } from '@kbn/kibana-utils-plugin/common';
+import { AbortError } from '@kbn/kibana-utils-common';
 import type { KibanaExecutionContext } from '@kbn/core-execution-context-common';
 import * as i18n from './translations';
 

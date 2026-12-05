@@ -36,7 +36,6 @@ dependsOn:
   - '@kbn/i18n'
   - '@kbn/shared-ux-page-kibana-template'
   - '@kbn/features-plugin'
-  - '@kbn/kibana-utils-plugin'
   - '@kbn/task-manager-plugin'
   - '@kbn/cloud-plugin'
   - '@kbn/cloud-security-posture-plugin'
@@ -63,6 +62,7 @@ dependsOn:
   - '@kbn/navigation-plugin'
   - '@kbn/scout-security'
   - '@kbn/deeplinks-security'
+  - '@kbn/kibana-utils-browser'
 tags:
   - plugin
   - prod

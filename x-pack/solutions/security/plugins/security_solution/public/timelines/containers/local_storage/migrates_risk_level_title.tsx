@@ -7,7 +7,7 @@
 
 import type { DataTableState, TableId } from '@kbn/securitysolution-data-table';
 import { tableEntity, TableEntityType } from '@kbn/securitysolution-data-table';
-import type { Storage } from '@kbn/kibana-utils-plugin/public';
+import type { Storage } from '@kbn/kibana-utils-browser';
 import { LOCAL_STORAGE_TABLE_KEY } from '.';
 import {
   hostRiskLevelColumn,
