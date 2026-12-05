@@ -451,6 +451,25 @@ describe('SubjectClaimsService', () => {
     expect(storage.entries.size).toBe(0);
   });
 
+  it.each([
+    { name: 'within', elapsedMs: SUBJECT_CLAIM_PENDING_MS - 1, pending: true },
+    { name: 'past', elapsedMs: SUBJECT_CLAIM_PENDING_MS, pending: false },
+  ])('reports a claim $name its pending window as pending: $pending', async (testCase) => {
+    const { service, advance } = setup();
+    await service.claim({
+      spaceId: SPACE_ID,
+      conversationId: 'conv-1',
+      subjects: [ALERT],
+      isHolderOpen: isOpen(true),
+    });
+    advance(testCase.elapsedMs);
+
+    await expect(service.findHolder(SPACE_ID, ALERT)).resolves.toEqual({
+      conversationId: 'conv-1',
+      pending: testCase.pending,
+    });
+  });
+
   it('finds the holder of a subject in its space only', async () => {
     const { service } = setup();
     await service.claim({
@@ -460,7 +479,9 @@ describe('SubjectClaimsService', () => {
       isHolderOpen: isOpen(true),
     });
 
-    await expect(service.findHolder(SPACE_ID, ALERT)).resolves.toBe('conv-1');
+    await expect(service.findHolder(SPACE_ID, ALERT)).resolves.toMatchObject({
+      conversationId: 'conv-1',
+    });
     await expect(service.findHolder('other', ALERT)).resolves.toBeUndefined();
     await expect(service.findHolder(SPACE_ID, EVENT)).resolves.toBeUndefined();
   });

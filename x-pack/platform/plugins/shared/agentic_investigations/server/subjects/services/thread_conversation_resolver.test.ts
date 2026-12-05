@@ -14,7 +14,9 @@ const THREAD_KEY = 'slack:T1:C1:1700000000.000100';
 const request = httpServerMock.createKibanaRequest();
 
 const setup = ({ holder }: { holder?: string } = {}) => {
-  const findClaimHolder = jest.fn().mockResolvedValue(holder);
+  const findClaimHolder = jest
+    .fn()
+    .mockResolvedValue(holder && { conversationId: holder, pending: false });
   const resolve = createThreadConversationResolver({
     getSubjectsService: () => ({ findClaimHolder }) as unknown as SubjectsService,
   });
@@ -23,6 +25,7 @@ const setup = ({ holder }: { holder?: string } = {}) => {
       origin: { type: ConversationOriginType.Slack, external_conversation_id: THREAD_KEY },
       spaceId: 'default',
       request,
+      input: 'hello',
     });
   return { resolveThread, findClaimHolder };
 };

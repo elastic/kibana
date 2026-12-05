@@ -117,6 +117,23 @@ export const toSlackThreadKey = ({
   threadTs: string;
 }): string => ['slack', workspace, channel, threadTs].map(encodeURIComponent).join(':');
 
+export const parseSlackThreadKey = (key: string): SlackThreadReference | undefined => {
+  const [prefix, workspace, channel, threadTs, ...rest] = key.split(':');
+  if (prefix !== 'slack' || !workspace || !channel || !threadTs || rest.length > 0) {
+    return undefined;
+  }
+  try {
+    return {
+      workspace: decodeURIComponent(workspace),
+      channel: decodeURIComponent(channel),
+      thread_ts: decodeURIComponent(threadTs),
+      external_conversation_id: key,
+    };
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * The thread's subject id: the Relay's key when given, otherwise the same key built from the
  * thread's ids.
