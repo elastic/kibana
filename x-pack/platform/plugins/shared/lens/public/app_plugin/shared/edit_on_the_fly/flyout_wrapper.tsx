@@ -220,7 +220,8 @@ export const FlyoutWrapper = ({
           }
           .euiFlyoutBody__overflowContent {
             background-color: ${euiTheme.colors.emptyShade};
-            padding: 0;
+            // Override EuiFlyout paddingSize="m" so section rules meet the flyout edge.
+            padding: 0 !important;
           }
         `}
       >
