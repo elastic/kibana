@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo } from 'react';
 import type { RisonValue } from '@kbn/rison';
 import { decode, encode } from '@kbn/rison';
 import { useHistory } from 'react-router-dom';
-import { url } from '@kbn/kibana-utils-plugin/common';
+import { url } from '@kbn/kibana-utils-common';
 
 export const useUrlState = <State>({
   defaultState,

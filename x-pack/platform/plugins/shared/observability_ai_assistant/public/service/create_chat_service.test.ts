@@ -7,7 +7,7 @@
 import type { HttpFetchOptions } from '@kbn/core/public';
 import { BehaviorSubject, filter, lastValueFrom, Observable } from 'rxjs';
 import { ReadableStream } from 'stream/web';
-import { AbortError } from '@kbn/kibana-utils-plugin/common';
+import { AbortError } from '@kbn/kibana-utils-common';
 import type {
   ChatCompletionChunkEvent,
   StreamingChatResponseEventWithoutError,
