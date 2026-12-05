@@ -550,4 +550,9 @@ export const ConnectorIconsMap: Map<
     '.onelogin',
     lazy(() => import(/* webpackChunkName: "connectorIconOnelogin" */ './specs/onelogin/icon')),
   ],
+
+  [
+    '.f5_big_ip',
+    lazy(() => import(/* webpackChunkName: "connectorIconf5bigip" */ './specs/f5_big_ip/icon')),
+  ],
 ]);

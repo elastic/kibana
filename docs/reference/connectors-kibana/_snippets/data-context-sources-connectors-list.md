@@ -103,6 +103,7 @@
 
 **Network security**
 
+- [F5 BIG-IP](/reference/connectors-kibana/f5-big-ip-action-type.md): Block IP addresses on AFM address lists, take LTM pool members offline, and add WAF IP exceptions on a BIG-IP device.
 - [Fortinet FortiGate](/reference/connectors-kibana/fortigate-action-type.md): Block addresses, domains and URLs, quarantine hosts, and read firewall addresses, groups and policies on a FortiGate unit.
 
 **Threat intelligence**
