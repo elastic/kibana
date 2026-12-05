@@ -36,12 +36,12 @@ import {
 
 const WATCHLISTS_OVERFLOW_TOOLTIP_TITLE = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.grid.watchlistsOverflowTitle',
-  { defaultMessage: 'Additional watchlists' }
+  { defaultMessage: 'Other watchlists' }
 );
 
 const ENTITY_IDS_OVERFLOW_TOOLTIP_TITLE = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.grid.entityIdsOverflowTitle',
-  { defaultMessage: 'Additional entity IDs' }
+  { defaultMessage: 'Other entity IDs' }
 );
 
 interface EntitySummaryGridProps {

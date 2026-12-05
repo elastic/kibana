@@ -128,7 +128,7 @@ const NAME_TOOLTIP_NO_ENTITY_ID = i18n.translate(
 
 const SOURCES_OVERFLOW_TOOLTIP_TITLE = i18n.translate(
   'xpack.securitySolution.agentBuilder.entityAttachment.table.dataSourceOverflowTitle',
-  { defaultMessage: 'Additional data sources' }
+  { defaultMessage: 'Other data sources' }
 );
 
 const LAST_SEEN_TOOLTIP_FIELD_NAME = '@timestamp';

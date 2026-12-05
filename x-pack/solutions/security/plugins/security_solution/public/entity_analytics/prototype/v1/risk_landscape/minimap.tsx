@@ -37,6 +37,7 @@ const KIND_BY_NODE_TYPE: Record<string, MinimapKind | undefined> = {
   relationship: 'relationship',
   alerts: 'event',
   attacks: 'event',
+  investigations: 'event',
   alertItem: 'event',
 };
 

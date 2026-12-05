@@ -17,7 +17,8 @@ import { SpotlightCanvasV1 } from './risk_landscape/spotlight_canvas';
 /**
  * v.1 Risk graph: the v.0 Risk landscape page, renamed, with the reworked spotlight canvas and the
  * Overview's header. The entities to step through can be any of the Needs attention signals, over
- * the same time range as the Overview's, so both pages count the same entities.
+ * the same time range as the Overview's, so both pages count the same entities. The canvas keeps
+ * reaching the bottom of the page as the page around it settles.
  */
 export const EntityAnalyticsRiskLandscapePageV1: React.FC = () => {
   useLast30DaysByDefault();
@@ -29,6 +30,7 @@ export const EntityAnalyticsRiskLandscapePageV1: React.FC = () => {
       overviewHeader
       entitySets
       signalRange={toPresetRange(from, to)}
+      followPageLayout
     />
   );
 };

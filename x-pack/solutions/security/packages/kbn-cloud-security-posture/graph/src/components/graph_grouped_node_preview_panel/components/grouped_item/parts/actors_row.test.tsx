@@ -77,6 +77,6 @@ describe('<ActorsRow />', () => {
     await userEvent.hover(getByTestId(GROUPED_ITEM_TARGET_OVERFLOW_TEST_ID));
 
     expect(await screen.findByText('t2, t3')).toBeInTheDocument();
-    expect(screen.getByText('Additional targets')).toBeInTheDocument();
+    expect(screen.getByText('Other targets')).toBeInTheDocument();
   });
 });

@@ -78,6 +78,11 @@ export const EntityAnalyticsRiskLandscapePage = React.memo<{
   entitySets?: boolean;
   /** The window of the Needs attention signals; the last 24 hours unless given. */
   signalRange?: TimeRange;
+  /**
+   * Keep the canvas down to the bottom of the page when the page above it settles after the canvas
+   * was measured: without it the canvas stays as short as it was measured.
+   */
+  followPageLayout?: boolean;
 }>(
   ({
     Canvas = SpotlightCanvas,
@@ -85,6 +90,7 @@ export const EntityAnalyticsRiskLandscapePage = React.memo<{
     overviewHeader = false,
     entitySets = false,
     signalRange,
+    followPageLayout = false,
   }) => {
   const { euiTheme } = useEuiTheme();
   const euidApi = useEntityStoreEuidApi();
@@ -314,8 +320,25 @@ export const EntityAnalyticsRiskLandscapePage = React.memo<{
     };
     update();
     window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, [data, bottomOffset]);
+    // On a page load the app's header takes over from the chrome's a moment after the canvas
+    // shows up, and the canvas moves up with no resize of the window: whatever moves it resizes
+    // one of the elements around it. On the next frame, as the canvas resizes them itself.
+    let frame = 0;
+    const observer = followPageLayout
+      ? new ResizeObserver(() => {
+          cancelAnimationFrame(frame);
+          frame = requestAnimationFrame(update);
+        })
+      : undefined;
+    for (let el = canvasRef.current?.parentElement; observer && el; el = el.parentElement) {
+      observer.observe(el);
+    }
+    return () => {
+      window.removeEventListener('resize', update);
+      observer?.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, [data, bottomOffset, followPageLayout]);
 
   return (
     <>

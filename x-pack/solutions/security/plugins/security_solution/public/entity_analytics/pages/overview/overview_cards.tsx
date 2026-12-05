@@ -873,7 +873,7 @@ export const CoverageStrip: React.FC<{
           </EuiToolTip>
         ))}
         {moreSources.length > 0 && (
-          <EuiToolTip position="top" title="Additional data sources" content={moreSources.join(', ')}>
+          <EuiToolTip position="top" title="Other data sources" content={moreSources.join(', ')}>
             <EuiBadge
               color="hollow"
               tabIndex={0}

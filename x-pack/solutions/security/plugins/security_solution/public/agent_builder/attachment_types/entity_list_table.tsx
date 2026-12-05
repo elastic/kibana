@@ -68,7 +68,7 @@ const LAST_SEEN_TOOLTIP_FIELD_NAME = '@timestamp';
 
 const SOURCE_OVERFLOW_TOOLTIP_TITLE = i18n.translate(
   'xpack.securitySolution.agentBuilder.entityListAttachment.col.sourceOverflowTitle',
-  { defaultMessage: 'Additional data sources' }
+  { defaultMessage: 'Other data sources' }
 );
 const FIRST_SEEN_TOOLTIP_FIELD_NAME = 'entity.lifecycle.first_seen';
 

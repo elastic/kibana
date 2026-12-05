@@ -32,6 +32,10 @@ const hash = (key: string) => {
   return h >>> 0;
 };
 
+/** How many investigations the entity is part of, made up as the attacks: the same entities have any. */
+export const getInvestigationCount = (entity: SpotlightEntity): number =>
+  getAttacks(entity).length ? 1 + (hash(`${entity.id}:investigations`) % 3) : 0;
+
 /** Attacks the entity is part of: only high-risk entities with several alerts have any. */
 export const getAttacks = (entity: SpotlightEntity): SpotlightAttack[] => {
   if (!['Critical', 'High'].includes(entity.level) || entity.alerts < 4) return [];

@@ -66,7 +66,7 @@ const LABELS = {
   }),
   watchlistsOverflowTooltipTitle: i18n.translate(
     'xpack.securitySolution.agentBuilder.entityAttachment.grid.watchlistsOverflowTitle',
-    { defaultMessage: 'Additional watchlists' }
+    { defaultMessage: 'Other watchlists' }
   ),
 };
 

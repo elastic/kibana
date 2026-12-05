@@ -8,7 +8,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Edge, Node } from '@xyflow/react';
 import { useEuiTheme } from '@elastic/eui';
-import { useNavigation } from '@kbn/security-solution-navigation';
 import {
   NODE_LABEL_WIDTH,
   NODE_WIDTH,
@@ -17,7 +16,6 @@ import { getEntityExpandItems } from '@kbn/cloud-security-posture-graph/src/comp
 import type { NodeToolbarItem } from '@kbn/cloud-security-posture-graph/src/components/types';
 import entityActionsIcon from '@kbn/cloud-security-posture-graph/src/assets/icons/entity_actions.svg';
 import entityActionsDarkIcon from '@kbn/cloud-security-posture-graph/src/assets/icons/entity_actions_dark.svg';
-import { SecurityPageName } from '../../../../app/types';
 import { useInvestigateInTimeline } from '../../../../common/hooks/timeline/use_investigate_in_timeline';
 import { useFlyoutApi } from '../../../../flyout_v2/use_flyout_api';
 import { FLYOUT_ORIGIN } from '../../../../common/lib/telemetry';
@@ -34,14 +32,11 @@ import {
   edgeData,
   type UseSpotlightLayout,
 } from '../../../pages/risk_landscape/spotlight_canvas';
-import {
-  ALERT_ROWS,
-  CARD_WIDTH,
-  HERO_WIDTH,
-} from '../../../pages/risk_landscape/spotlight_nodes';
-import { getAttacks } from './attacks_data';
+import { CARD_WIDTH, HERO_WIDTH } from '../../../pages/risk_landscape/spotlight_nodes';
+import type { AlertSeverity } from '../../../pages/risk_landscape/use_entity_alert_groups';
+import { getAttacks, getInvestigationCount } from './attacks_data';
 import { useEntityAlerts } from './use_entity_alerts';
-import { ALERT_ITEM_HEIGHT, ATTACK_ROWS } from './nodes';
+import { ALERT_ITEM_HEIGHT } from './nodes';
 import { getEntityLayers, getEntityMetadata, getEventLayers } from './layers_data';
 import type { NodeToolbarAction } from './node_toolbar';
 import expandAllIcon from './expand_all_alerts.svg';
@@ -49,7 +44,7 @@ import expandAllDarkIcon from './expand_all_alerts_dark.svg';
 
 const SCOPE_ID = getEntityAnalyticsNewHomeScopeId('24h');
 
-/** The entity took part in these alerts and attacks; it did not necessarily cause them. */
+/** The entity took part in these alerts, attacks and investigations; it did not necessarily cause them. */
 const APPEARS_IN = 'Appears in';
 const RESOLVED_TO = 'Resolved to';
 const TOP_ALERTS = 10;
@@ -150,7 +145,8 @@ const edge = (source: string, target: string, sourceKind: string, targetKind: st
  * v.1 of the spotlight:
  * - the records the entity resolves from are entity nodes joined by "Resolved to", as in the Graph;
  * - every entity node has the Graph's hover actions;
- * - alerts and attacks hang off one "Appears in" connector, their counts in their titles;
+ * - alerts, attacks and investigations hang off one "Appears in" connector as cards of one
+ *   line: their counts, and for the alerts a bar of their severities;
  * - the alerts expand into single alerts from hover actions on the Alerts card;
  * - "Investigate activity" on the spotlighted entity opens its flyout on the Activity tab;
  * - pinning the spotlighted entity to the side menu is the last of its hover actions;
@@ -167,7 +163,6 @@ export const useLayoutV1: UseSpotlightLayout = (
   const isDarkMode = useEuiTheme().colorMode === 'DARK';
   const { openEntityFlyout, openDocumentFlyoutFromIndex } = useFlyoutApi();
   const { investigateInTimeline } = useInvestigateInTimeline();
-  const { getAppUrl } = useNavigation();
 
   const [expansion, setExpansion] = useState<Expansion>('none');
   useEffect(() => setExpansion('none'), [entity.id]);
@@ -175,10 +170,14 @@ export const useLayoutV1: UseSpotlightLayout = (
   const euids = useMemo(() => entity.records.map(({ euid }) => euid), [entity]);
   const { data: alertItems } = useEntityAlerts(euids);
   const attacks = useMemo(() => getAttacks(entity), [entity]);
-  const attacksHref = useMemo(
-    () => getAppUrl({ deepLinkId: SecurityPageName.attacks }),
-    [getAppUrl]
-  );
+  const investigationCount = useMemo(() => getInvestigationCount(entity), [entity]);
+  const severityCounts = useMemo(() => {
+    const counts: Partial<Record<AlertSeverity, number>> = {};
+    alertItems?.forEach(({ severity }) => {
+      counts[severity] = (counts[severity] ?? 0) + 1;
+    });
+    return counts;
+  }, [alertItems]);
 
   return useMemo(() => {
     const heroH = sizes.hero ?? 620;
@@ -325,15 +324,33 @@ export const useLayoutV1: UseSpotlightLayout = (
       ];
       appearsIn.push({
         id: 'alerts',
-        height: sizes.alerts ?? CARD_H + Math.min(ALERT_ROWS, alerts.groups.length) * 24 + 46,
-        node: { id: 'alerts', type: 'alerts', data: { ...alerts, toolbarItems: alertsToolbar } },
+        height: sizes.alerts ?? CARD_H,
+        node: {
+          id: 'alerts',
+          type: 'alerts',
+          data: { ...alerts, severityCounts, toolbarItems: alertsToolbar },
+        },
       });
     }
     if (attacks.length) {
       appearsIn.push({
         id: 'attacks',
-        height: sizes.attacks ?? CARD_H + Math.min(ATTACK_ROWS, attacks.length) * 44 + 46,
-        node: { id: 'attacks', type: 'attacks', data: { attacks, href: attacksHref } },
+        height: sizes.attacks ?? CARD_H,
+        node: { id: 'attacks', type: 'attacks', data: { attacks } },
+      });
+    }
+    if (investigationCount) {
+      appearsIn.push({
+        id: 'investigations',
+        // Its header's 60px and its borders; the canvas does not measure this card.
+        height: CARD_H + 2,
+        node: {
+          id: 'investigations',
+          type: 'investigations',
+          // Nothing to click yet.
+          selectable: false,
+          data: { count: investigationCount },
+        },
       });
     }
     if (appearsIn.length) groups.push({ key: 'appearsIn', label: APPEARS_IN, targets: appearsIn });
@@ -444,8 +461,9 @@ export const useLayoutV1: UseSpotlightLayout = (
     connections,
     alerts,
     attacks,
-    attacksHref,
+    investigationCount,
     alertItems,
+    severityCounts,
     expansion,
     sizes,
     isDarkMode,

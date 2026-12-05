@@ -294,7 +294,7 @@ const SOURCE_LABEL = i18n.translate(
 
 const SOURCES_OVERFLOW_TOOLTIP_TITLE = i18n.translate(
   'securitySolutionPackages.csp.graph.entityNode.metadata.sourcesOverflow',
-  { defaultMessage: 'Additional sources' }
+  { defaultMessage: 'Other sources' }
 );
 
 const WATCHLISTS_LABEL = i18n.translate(
@@ -304,7 +304,7 @@ const WATCHLISTS_LABEL = i18n.translate(
 
 const WATCHLISTS_OVERFLOW_TOOLTIP_TITLE = i18n.translate(
   'securitySolutionPackages.csp.graph.entityNode.metadata.watchlistsOverflow',
-  { defaultMessage: 'Additional watchlists' }
+  { defaultMessage: 'Other watchlists' }
 );
 
 /**
@@ -384,12 +384,12 @@ const SUB_TYPE_LABEL = i18n.translate(
 
 const IPS_OVERFLOW_TOOLTIP_TITLE = i18n.translate(
   'securitySolutionPackages.csp.graph.entityNode.metadata.ipsOverflow',
-  { defaultMessage: 'Additional IP addresses' }
+  { defaultMessage: 'Other IP addresses' }
 );
 
 const GEO_OVERFLOW_TOOLTIP_TITLE = i18n.translate(
   'securitySolutionPackages.csp.graph.entityNode.metadata.geoOverflow',
-  { defaultMessage: 'Additional locations' }
+  { defaultMessage: 'Other locations' }
 );
 
 /** Shows the first IP with a hollow "+N" overflow badge for the rest. */

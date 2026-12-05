@@ -14,7 +14,7 @@ import {
 
 const WATCHLISTS_OVERFLOW_TOOLTIP_TITLE = i18n.translate(
   'xpack.securitySolution.entityAnalytics.home.watchlistsOverflowTitle',
-  { defaultMessage: 'Additional watchlists' }
+  { defaultMessage: 'Other watchlists' }
 );
 
 export const WatchlistsCell = memo(

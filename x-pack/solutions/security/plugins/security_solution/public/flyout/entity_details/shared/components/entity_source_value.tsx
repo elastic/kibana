@@ -71,7 +71,7 @@ interface TruncatedBadgeListProps {
   formatValue?: (value: string) => string;
   /**
    * Optional title shown above the overflow tooltip content (e.g.
-   * `"Additional data sources"`). The content itself is always the
+   * `"Other data sources"`). The content itself is always the
    * comma-joined list of hidden values.
    */
   overflowTooltipTitle?: string;
@@ -184,7 +184,7 @@ interface EntitySourceValueProps {
 
 const DATA_SOURCE_OVERFLOW_TOOLTIP_TITLE = i18n.translate(
   'xpack.securitySolution.flyout.entityDetails.grid.dataSourceOverflowTitle',
-  { defaultMessage: 'Additional data sources' }
+  { defaultMessage: 'Other data sources' }
 );
 
 /**

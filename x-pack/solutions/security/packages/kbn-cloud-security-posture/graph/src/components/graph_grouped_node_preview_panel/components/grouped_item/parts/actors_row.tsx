@@ -19,7 +19,7 @@ import { displayEntityName } from '../utils';
 
 const targetsOverflowTitle = i18n.translate(
   'securitySolutionPackages.csp.graph.groupedItem.targetsOverflowTitle',
-  { defaultMessage: 'Additional targets' }
+  { defaultMessage: 'Other targets' }
 );
 
 export interface ActorsRowProps {

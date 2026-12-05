@@ -15,7 +15,7 @@ import {
   SpotlightCanvas,
   type SpotlightCanvasProps,
 } from '../../../pages/risk_landscape/spotlight_canvas';
-import { AlertItemNode, AlertsNodeV1, AttacksNode, HeroNodeV1 } from './nodes';
+import { AlertItemNode, AlertsNodeV1, AttacksNode, HeroNodeV1, InvestigationsNode } from './nodes';
 import { SpotlightMinimapV1 } from './minimap';
 import { useLayoutV1 } from './use_layout';
 import { LayersButton, RelationshipNodeV1 } from './layers';
@@ -36,6 +36,7 @@ const NODE_TYPES = {
   hero: HeroNodeV1,
   alerts: AlertsNodeV1,
   attacks: AttacksNode,
+  investigations: InvestigationsNode,
   alertItem: AlertItemNode,
 };
 
