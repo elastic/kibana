@@ -7,7 +7,7 @@
 
 import { withActiveInferenceSpan, ElasticGenAIAttributes } from '@kbn/inference-tracing';
 import type { TimeRange } from '@kbn/agent-builder-common';
-import type { ESQLControlVariable } from '@kbn/esql-types';
+import type { ESQLCallbacks, ESQLControlVariable } from '@kbn/esql-types';
 import { EffortLevels } from '@kbn/agent-builder-common';
 import type { ModelProvider, ScopedModel } from '@kbn/agent-builder-server';
 import type { Logger } from '@kbn/logging';
@@ -16,12 +16,17 @@ import { EsqlDocumentBase } from '@kbn/inference-plugin/server/tasks/nl_to_esql/
 import type { ToolEventEmitter } from '@kbn/agent-builder-server';
 import { buildServerESQLCallbacks } from '@kbn/esql-server-utils';
 import type { EsqlResponse } from '../utils/esql';
-import { createNlToEsqlGraph, requestDocumentationSchema } from './graph';
+import type { ResolveResourceResponse } from '../utils/resources';
+import type { SourcePin } from './graph';
+import { checkSourcePin, createNlToEsqlGraph, requestDocumentationSchema } from './graph';
 import type { RequestDocumentationAction } from './actions';
 import { indexExplorer } from '../index_explorer';
 import { loadDocumentation } from './documentation';
 import { createRequestDocumentationPromptNoResource } from './prompts';
 import { withPromqlKeyword } from './promql_keyword';
+import { resolveQueryTarget } from './resolve_query_target';
+import { listSourceNames, listSourcesForPrompt } from './source_list';
+import { resolveResourceForEsql } from '../utils/resources';
 
 export const DEFAULT_EXECUTION_TIMEOUT_MS = 30_000;
 
@@ -150,9 +155,72 @@ export interface GenerateEsqlOptions {
    * EIS session id for best-effort provider stickiness across calls. Non-EIS connectors ignore it.
    */
   sessionId?: string;
+  /**
+   * The query in the user's editor. With `sourceResolution: 'cascade'`, its sources are the
+   * target.
+   */
+  currentQuery?: string;
+  /**
+   * How the target is chosen when `index` is not given.
+   * - `'llm_picker'` (default): a model picks one source from the catalog; no pick throws
+   *   {@link GenerateEsqlNoDataError}.
+   * - `'cascade'`: the current query's sources. The model keeps them unless the instruction
+   *   asks for other data; it may then switch to sources that exist (it is shown their names),
+   *   and the query is generated again over them. Without usable current sources, or when the
+   *   final query still breaks these rules, the model picks one as with `'llm_picker'`.
+   */
+  sourceResolution?: 'llm_picker' | 'cascade';
+  /**
+   * With `sourceResolution: 'cascade'`, lets the generated query use another source command than
+   * the current query. Fix with AI sets it, since a fix can need one (`RATE` needs `TS`).
+   * Otherwise the command may change only when the instruction names another one.
+   */
+  allowSourceCommandChange?: boolean;
 }
 
 export type GenerateEsqlParams = GenerateEsqlOptions & GenerateEsqlDeps;
+
+/**
+ * Whether the instruction names a source command other than the current one, which is then not
+ * pinned. `FROM` and `TS` count only in capitals, so "sort the time series" or "errors from
+ * nginx" keep the command pinned.
+ */
+const requestsOtherSourceCommand = (nlQuery: string, current: string): boolean => {
+  const named = [
+    ...(/\bFROM\b/.test(nlQuery) ? ['FROM'] : []),
+    ...(/\bTS\b/.test(nlQuery) ? ['TS'] : []),
+    ...(/\bpromql\b/i.test(nlQuery) ? ['PROMQL'] : []),
+  ];
+  return named.some((command) => command !== current);
+};
+
+/**
+ * Fetches the source lists of the validation callbacks at most once per call, since the cascade
+ * lists them for the model and every validation attempt reads them again. A failed fetch is
+ * forgotten, so a later caller can retry it.
+ */
+const memoizeSourceCallbacks = (callbacks: ESQLCallbacks): ESQLCallbacks => {
+  const once = <T>(fetch?: () => Promise<T>): (() => Promise<T>) | undefined => {
+    if (!fetch) {
+      return undefined;
+    }
+    let pending: Promise<T> | undefined;
+    return () => {
+      pending ??= fetch().catch((error) => {
+        pending = undefined;
+        throw error;
+      });
+      return pending;
+    };
+  };
+  const { getSources, getViews, getDatasets } = callbacks;
+  return {
+    ...callbacks,
+    getSources: once(getSources && (async () => getSources())),
+    getViews: once(getViews),
+    getDatasets: once(getDatasets),
+  };
+};
 
 export const generateEsql = async ({
   nlQuery,
@@ -175,6 +243,9 @@ export const generateEsql = async ({
   internalEsClient,
   logger,
   sessionId,
+  currentQuery,
+  sourceResolution = 'llm_picker',
+  allowSourceCommandChange = false,
 }: GenerateEsqlParams): Promise<GenerateEsqlResponse> => {
   const model = modelProvider
     ? await modelProvider.selectModel({ effortLevel: EffortLevels.low })
@@ -182,22 +253,192 @@ export const generateEsql = async ({
   const timeRange = inputTimeRange ?? { from: 'now-24h', to: 'now' };
   const docBase = await EsqlDocumentBase.load();
   const documentation = await loadDocumentation();
-  const esqlCallbacks = buildServerESQLCallbacks({
+  const serverCallbacks = buildServerESQLCallbacks({
     esClient: { asCurrentUser: esClient, asInternalUser: internalEsClient ?? esClient },
     logger,
   });
+  // In cascade mode the source names are listed for the model; validation reuses that fetch.
+  const esqlCallbacks =
+    sourceResolution === 'cascade' ? memoizeSourceCallbacks(serverCallbacks) : serverCallbacks;
 
-  const graph = createNlToEsqlGraph({
-    model,
-    esClient,
-    docBase,
-    documentation,
-    esqlCallbacks,
-    includeDatasets,
-    includeViews,
-    includeFrozen,
-    sessionId,
-  });
+  const createGraph = (
+    extra: Pick<
+      Parameters<typeof createNlToEsqlGraph>[0],
+      'resolveResource' | 'sourcePin' | 'sourceGuidance'
+    > = {}
+  ) =>
+    createNlToEsqlGraph({
+      model,
+      esClient,
+      docBase,
+      documentation,
+      esqlCallbacks,
+      includeDatasets,
+      includeViews,
+      includeFrozen,
+      sessionId,
+      ...extra,
+    });
+
+  // Doc keywords from the NL query alone, fetched in parallel with source discovery.
+  // The resource-less prompt is an accepted quality tradeoff for the latency win.
+  const prefetchDocumentation = (): Promise<RequestDocumentationAction> => {
+    const requestDocModel = model.chatModel.withStructuredOutput(requestDocumentationSchema, {
+      name: 'request_documentation',
+    });
+    return requestDocModel
+      .invoke(
+        createRequestDocumentationPromptNoResource({
+          nlQuery,
+          documentation,
+          additionalContext,
+        })
+      )
+      .then(({ commands = [], functions = [] }) => {
+        const requestedKeywords = withPromqlKeyword(
+          [...commands, ...functions],
+          nlQuery,
+          additionalContext
+        );
+        return {
+          type: 'request_documentation' as const,
+          requestedKeywords,
+          fetchedDoc: docBase.getDocumentation(requestedKeywords),
+        };
+      });
+  };
+
+  const invokeGraph = (
+    graph: ReturnType<typeof createNlToEsqlGraph>,
+    target: string,
+    actions: RequestDocumentationAction[]
+  ) =>
+    graph.invoke(
+      {
+        nlQuery,
+        target,
+        execute,
+        maxRetries,
+        additionalInstructions,
+        additionalContext,
+        rowLimit,
+        disableNamedParams,
+        timeRange,
+        esqlVariables,
+        executionTimeoutMs,
+        // Empty when the target is known up front: the graph requests documentation itself,
+        // with the resource as context.
+        actions,
+      },
+      {
+        recursionLimit: 25,
+        tags: ['generate_esql'],
+        metadata: { graphName: 'generate_esql' },
+      }
+    );
+
+  /**
+   * The cascade path: when the current query has sources, generate a query pinned to them.
+   * Returns undefined when it has none, so the caller discovers a source.
+   */
+  const generateFromCurrentQuery = async (): Promise<GenerateEsqlResponse | undefined> => {
+    const current = await resolveQueryTarget({
+      currentQuery,
+      esClient,
+      logger,
+      includeDatasets,
+      includeViews,
+      includeFrozen,
+    });
+    if (!current) {
+      return undefined;
+    }
+
+    const { resource, sourceCommand } = current;
+    const keepsSourceCommand =
+      sourceCommand &&
+      !allowSourceCommandChange &&
+      !requestsOtherSourceCommand(nlQuery, sourceCommand);
+    const exactPin: SourcePin = {
+      ...(keepsSourceCommand ? { sourceCommand } : {}),
+      // Without routing in the current query, none may be added either.
+      projectRouting: current.projectRouting ?? null,
+    };
+    // Without a list of sources, switching is not possible and the current sources are pinned.
+    const availableSources = await listSourceNames({
+      callbacks: esqlCallbacks,
+      includeViews,
+      includeDatasets,
+    });
+
+    let target = resource.name;
+    let sourcePin: SourcePin = availableSources ? { ...exactPin, availableSources } : exactPin;
+    let outState = await invokeGraph(
+      createGraph({
+        resolveResource: async () => resource,
+        sourcePin,
+        sourceGuidance: {
+          target,
+          ...(availableSources
+            ? { availableSources: listSourcesForPrompt(availableSources, target) }
+            : {}),
+        },
+      }),
+      target,
+      []
+    );
+
+    // The model switched to other sources, which exist. Its query used the old sources' fields,
+    // so generate again over the new ones, pinned to them.
+    if (outState.switchedTarget) {
+      logger.debug(`Source switched from "${target}" to "${outState.switchedTarget}"`);
+      let switchedResource: ResolveResourceResponse;
+      try {
+        switchedResource = await resolveResourceForEsql({
+          resourceName: outState.switchedTarget,
+          esClient,
+          includeDatasets,
+          includeViews,
+          includeFrozen,
+        });
+      } catch (e) {
+        logger.debug(`Could not resolve the switched sources, discovering a source: ${e.message}`);
+        return undefined;
+      }
+      target = switchedResource.name;
+      sourcePin = exactPin;
+      outState = await invokeGraph(
+        createGraph({
+          resolveResource: async () => switchedResource,
+          sourcePin,
+          sourceGuidance: { target },
+        }),
+        target,
+        []
+      );
+    } else {
+      logger.debug('Source kept');
+    }
+
+    // Retries ran out on a query that still breaks the rules: it is not a valid edit, so
+    // discover a source as without the cascade.
+    const sourceCheck = outState.query
+      ? checkSourcePin({ query: outState.query, target, sourcePin })
+      : undefined;
+    if (sourceCheck?.status === 'invalid') {
+      logger.debug(
+        `The generated query breaks the source rules, discovering a source instead: ${sourceCheck.error}`
+      );
+      return undefined;
+    }
+
+    return {
+      error: outState.error,
+      answer: outState.answer,
+      query: outState.query,
+      results: outState.results,
+    };
+  };
 
   return withActiveInferenceSpan(
     'generate_esql',
@@ -212,35 +453,18 @@ export const generateEsql = async ({
           ? `${nlQuery.trim()}\n\n${additionalContext.trim()}`
           : nlQuery.trim();
 
+        if (sourceResolution === 'cascade' && !index) {
+          const fromCurrentQuery = await generateFromCurrentQuery();
+          if (fromCurrentQuery) {
+            return fromCurrentQuery;
+          }
+        }
+
         let selectedTarget = index;
         let precomputedDocAction: RequestDocumentationAction | undefined;
 
         if (!selectedTarget) {
-          // Pre-fetch doc keywords from the NL query alone, in parallel with index discovery.
-          // The resource-less prompt is an accepted quality tradeoff for the latency win.
-          const requestDocModel = model.chatModel.withStructuredOutput(requestDocumentationSchema, {
-            name: 'request_documentation',
-          });
-          const docPromise = requestDocModel
-            .invoke(
-              createRequestDocumentationPromptNoResource({
-                nlQuery,
-                documentation,
-                additionalContext,
-              })
-            )
-            .then(({ commands = [], functions = [] }) => {
-              const requestedKeywords = withPromqlKeyword(
-                [...commands, ...functions],
-                nlQuery,
-                additionalContext
-              );
-              return {
-                type: 'request_documentation' as const,
-                requestedKeywords,
-                fetchedDoc: docBase.getDocumentation(requestedKeywords),
-              };
-            });
+          const docPromise = prefetchDocumentation();
 
           const [
             {
@@ -270,27 +494,10 @@ export const generateEsql = async ({
           precomputedDocAction = docAction;
         }
 
-        const outState = await graph.invoke(
-          {
-            nlQuery,
-            target: selectedTarget,
-            execute,
-            maxRetries,
-            additionalInstructions,
-            additionalContext,
-            rowLimit,
-            disableNamedParams,
-            timeRange,
-            esqlVariables,
-            executionTimeoutMs,
-            // Empty when index is known — graph runs request_documentation in-graph with resource context.
-            actions: precomputedDocAction ? [precomputedDocAction] : [],
-          },
-          {
-            recursionLimit: 25,
-            tags: ['generate_esql'],
-            metadata: { graphName: 'generate_esql' },
-          }
+        const outState = await invokeGraph(
+          createGraph(),
+          selectedTarget,
+          precomputedDocAction ? [precomputedDocAction] : []
         );
 
         return {
