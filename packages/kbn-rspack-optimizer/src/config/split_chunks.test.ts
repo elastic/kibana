@@ -21,6 +21,7 @@ describe('getSplitChunksCacheGroups', () => {
       expect.arrayContaining([
         'defaultVendors',
         'jqueryFlot',
+        'canvasPlugin',
         'sharedPlugins',
         'corePackages',
         'sharedPackages',
@@ -41,7 +42,7 @@ describe('getSplitChunksCacheGroups', () => {
   it('uses static string names for named shared cache groups', () => {
     const groups = getSplitChunksCacheGroups();
     for (const [key, group] of Object.entries(groups)) {
-      if (key === 'defaultVendors' || key === 'jqueryFlot') continue;
+      if (key === 'defaultVendors' || key === 'jqueryFlot' || key === 'canvasPlugin') continue;
       expect(typeof (group as { name?: unknown }).name).toBe('string');
     }
   });
