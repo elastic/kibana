@@ -214,7 +214,7 @@ export type TokenUrlServer =
 
 /**
  * Resolves a spec's `tokenUrl` against its server URLs, for a reader that has the committed
- * document but has not loaded it, such as the connector coverage report. Template variables
+ * document but has not loaded it, such as a test of a connector's token requests. Template variables
  * survive: `URL` lowercases `{yourOktaDomain}` and rejects `{protocol}://{name}` outright, so
  * resolving with it would silently produce a URL that matches nothing. A server the token URL
  * cannot be resolved against is left out, and the raw value stands when none resolves.

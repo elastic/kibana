@@ -727,10 +727,12 @@ export const createEmulatorFetch = ({
     const routed = contract.route(request);
     const unrouted = !('operation' in routed);
     // The connector's own OAuth URLs are what its auth layer calls, whatever operation a spec has
-    // there; user-entered ones are only known by how the request reads.
+    // there; user-entered ones are only known by how the request reads. A user can enter a token
+    // URL the spec declares, as Okta's org URL is, so its unlisted grants are answered there too.
+    const specGrants = unrouted ? tokenEndpoints(request.url) : undefined;
     const grants =
       listedTokenEndpoints(request.url) ??
-      (unrouted ? tokenEndpoints(request.url) : undefined) ??
+      (specGrants ? new Map([...specGrants, ...unlistedGrants]) : undefined) ??
       (unrouted && unlistedGrants.size > 0 && readsAsTokenRequest(request)
         ? unlistedGrants
         : undefined);

@@ -871,6 +871,25 @@ describe('OAuth endpoints the specs do not declare', () => {
     expect(unlisted.answers('POST', new URL('https://entered.example.com/token'))).toBe(false);
   });
 
+  it('answers unlisted grants at a token URL the spec declares for other flows', async () => {
+    // The user can enter the vendor's own token URL, as an Okta org's is.
+    const specTokenUrl = 'https://api.example.com/oauth/token';
+    const unlisted = createEmulatorFetch({
+      specs: [spec],
+      oauth: { unlisted: { grants: [{ grantType: 'client_credentials' }] } },
+    });
+    const without = createEmulatorFetch({ specs: [spec] });
+    const clientCredentials = 'grant_type=client_credentials&client_id=id';
+
+    expect((await post(unlisted.fetch, specTokenUrl, clientCredentials)).status).toBe(200);
+    expect(
+      (await post(unlisted.fetch, specTokenUrl, 'grant_type=password&username=u&password=p')).status
+    ).toBe(200);
+    expect(await (await post(without.fetch, specTokenUrl, clientCredentials)).json()).toEqual(
+      expect.objectContaining({ error: 'unsupported_grant_type' })
+    );
+  });
+
   it('counts listed URLs as answered, and as naming their hosts', () => {
     const { answers, namesHost } = createEmulatorFetch({
       specs: [spec],

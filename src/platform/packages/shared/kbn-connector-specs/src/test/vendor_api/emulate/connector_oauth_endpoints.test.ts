@@ -16,6 +16,7 @@ import {
   createEmulatorFetch,
   emulatorCredential,
   JWT_BEARER,
+  resolveTokenUrlAgainstServers,
 } from '@kbn/connector-emulate';
 import { loggerMock } from '@kbn/logging-mocks';
 import type {
@@ -123,6 +124,38 @@ const grantParameters = async (
 // A path segment for each `{name}` in a fixed token URL, such as AKS's tenant.
 const tokenUrlOf = ({ tokenUrl = ENTERED_TOKEN_URL }: AuthTypeTokenRequests): string =>
   tokenUrl.replace(/\{[^}]+\}/g, 'segment-1');
+
+const stringAt = (value: unknown, path: string): string[] => {
+  const found: unknown = get(value, path);
+  return typeof found === 'string' ? [found] : [];
+};
+
+// The token URLs the connector's OpenAPI specs declare, as a user could enter them: variables at
+// their defaults, and relative ones on a host of a self-hosted product.
+const specTokenUrls = (specs: Record<string, unknown>): string[] =>
+  Object.values(specs).flatMap((spec) => {
+    const declared: unknown = get(spec, 'servers');
+    const servers: unknown[] = Array.isArray(declared) ? declared : [];
+    const serverUrls = servers.flatMap((server) => stringAt(server, 'url'));
+    const defaults = new Map(
+      servers.flatMap((server) =>
+        Object.entries(get(server, 'variables') ?? {}).flatMap(([name, variable]) =>
+          stringAt(variable, 'default').map((value) => [name, value] as const)
+        )
+      )
+    );
+    const flows = Object.values(get(spec, ['components', 'securitySchemes']) ?? {}).flatMap(
+      (scheme) =>
+        get(scheme, 'type') === 'oauth2' ? Object.values(get(scheme, 'flows') ?? {}) : []
+    );
+    return flows
+      .flatMap((flow) => stringAt(flow, 'tokenUrl'))
+      .flatMap((tokenUrl) => resolveTokenUrlAgainstServers(tokenUrl, serverUrls))
+      .map((url) =>
+        url.replace(/\{([^}]+)\}/g, (_, name: string) => defaults.get(name) ?? 'segment-1')
+      )
+      .map((url) => (url.startsWith('/') ? `https://self-hosted.example.com${url}` : url));
+  });
 
 const requestToken = async (
   emulator: CombinedEmulator,
@@ -242,6 +275,7 @@ describe('auth types', () => {
 describe("the emulator answers every connector's OAuth requests as Kibana sends them", () => {
   let oauthConnectors: FoundConnector[];
   let emulator: CombinedEmulator;
+  const specTokenUrlsOf = new Map<string, string[]>();
 
   beforeAll(async () => {
     oauthConnectors = (await listConnectors()).filter(
@@ -257,6 +291,7 @@ describe("the emulator answers every connector's OAuth requests as Kibana sends 
         fetchText: offlineFetch('the test uses the committed snapshots'),
         log: SILENT_LOG,
       });
+      specTokenUrlsOf.set(nameOf(found), [...new Set(specTokenUrls(specs))]);
       emulators[nameOf(found)] = createEmulatorFetch({
         specs,
         pagination,
@@ -286,23 +321,35 @@ describe("the emulator answers every connector's OAuth requests as Kibana sends 
           continue;
         }
         checked.add(connector);
+        // A user-entered token URL can be any URL, the ones the vendor's specs declare included.
+        const tokenUrls =
+          tokenRequests.tokenUrl === undefined
+            ? [ENTERED_TOKEN_URL, ...(specTokenUrlsOf.get(connector) ?? [])]
+            : [tokenRequests.tokenUrl];
         // A refresh needs a token issued first; the emulator's own tests cover it.
         for (const grant of tokenRequests.grants.filter(
           ({ grantType }) => grantType !== 'refresh_token'
         )) {
-          const response = await requestToken(emulator, connector, tokenRequests, grant);
-          const body: unknown = await response.json();
-          const token: unknown = get(body, grant.accessTokenPath ?? 'access_token');
-          if (
-            response.status !== 200 ||
-            typeof token !== 'string' ||
-            !token.startsWith(`${emulatorCredential(connector)}.`)
-          ) {
-            failures.push(
-              `${connector} ${authType.type} ${grant.grantType}: ${
-                response.status
-              } ${JSON.stringify(body)}`
+          for (const tokenUrl of tokenUrls) {
+            const response = await requestToken(
+              emulator,
+              connector,
+              { ...tokenRequests, tokenUrl },
+              grant
             );
+            const body: unknown = await response.json();
+            const token: unknown = get(body, grant.accessTokenPath ?? 'access_token');
+            if (
+              response.status !== 200 ||
+              typeof token !== 'string' ||
+              !token.startsWith(`${emulatorCredential(connector)}.`)
+            ) {
+              failures.push(
+                `${connector} ${authType.type} ${grant.grantType} at ${tokenUrl}: ${
+                  response.status
+                } ${JSON.stringify(body)}`
+              );
+            }
           }
         }
       }
