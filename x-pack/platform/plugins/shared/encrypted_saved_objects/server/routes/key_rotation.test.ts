@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import { Type } from '@kbn/config-schema';
 import type { IRouter, RequestHandler, RequestHandlerContext, RouteConfig } from '@kbn/core/server';
 import { kibanaResponseFactory, ReservedPrivilegesSet } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
+import { z } from '@kbn/zod/v4';
 
 import { routeDefinitionParamsMock } from './index.mock';
 import { defineKeyRotationRoutes } from './key_rotation';
@@ -57,13 +57,13 @@ describe('Key rotation routes', () => {
       });
       expect(routeConfig.validate).toEqual({
         body: undefined,
-        query: expect.any(Type),
+        query: expect.any(z.ZodObject),
         params: undefined,
       });
 
-      const queryValidator = (routeConfig.validate as any).query as Type<any>;
+      const queryValidator = (routeConfig.validate as any).query as z.ZodObject;
       expect(
-        queryValidator.validate({
+        queryValidator.parse({
           batch_size: 100,
           type: 'some-type',
         })
@@ -71,22 +71,14 @@ describe('Key rotation routes', () => {
         batch_size: 100,
         type: 'some-type',
       });
-      expect(queryValidator.validate({ batch_size: 1 })).toEqual({ batch_size: 1 });
-      expect(queryValidator.validate({ batch_size: 10000 })).toEqual({ batch_size: 10000 });
-      expect(queryValidator.validate({})).toEqual({ batch_size: 10000 });
+      expect(queryValidator.parse({ batch_size: '1' })).toEqual({ batch_size: 1 });
+      expect(queryValidator.parse({ batch_size: 10000 })).toEqual({ batch_size: 10000 });
+      expect(queryValidator.parse({})).toEqual({ batch_size: 10000 });
 
-      expect(() => queryValidator.validate({ batch_size: 0 })).toThrowErrorMatchingInlineSnapshot(
-        `"[batch_size]: Value must be equal to or greater than [1]."`
-      );
-      expect(() =>
-        queryValidator.validate({ batch_size: 10001 })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[batch_size]: Value must be equal to or lower than [10000]."`
-      );
-
-      expect(() => queryValidator.validate({ type: 100 })).toThrowErrorMatchingInlineSnapshot(
-        `"[type]: expected value of type [string] but got [number]"`
-      );
+      expect(queryValidator.safeParse({ batch_size: 0 }).success).toBe(false);
+      expect(queryValidator.safeParse({ batch_size: 10001 }).success).toBe(false);
+      expect(queryValidator.safeParse({ type: 100 }).success).toBe(false);
+      expect(queryValidator.safeParse({ type: 'a'.repeat(257) }).success).toBe(false);
     });
 
     it('defines route as internal when build flavor is serverless', () => {
