@@ -35,6 +35,7 @@ export const buildRulePayload = (data: Partial<RuleAttachmentData>): CreateRuleD
   state_transition: data.state_transition,
   time_field: data.time_field ?? DEFAULT_TIME_FIELD,
   ...buildLifecycle(data),
+  ...(data.reason !== undefined ? { reason: data.reason } : {}),
   ...(data.grouping !== undefined ? { grouping: data.grouping } : {}),
   ...(data.artifacts !== undefined ? { artifacts: data.artifacts } : {}),
 });
