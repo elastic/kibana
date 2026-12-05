@@ -11,7 +11,15 @@ import { LAST_SEEN_COLUMN, buildColumns, planColumnNames } from './columns';
 import { quoteIdentifier } from './esql_syntax';
 import type { IdentityPlan } from './identity';
 import { ENTITY_ID_COLUMN, resolveIdentityPlan } from './identity';
+import {
+  buildMetricPresenceWherePredicate,
+  buildMetricScaleOffsetEval,
+  buildMetricStatsAgg,
+} from './metrics/metrics';
+import { listMetricsUnsupportedOnEngine } from './metrics/utils';
 import { assertParses } from './parse_guard';
+import { CONTINUATION, INDEX_MODE, TIMESTAMP } from './constants';
+import { assertValidLimit, sourceCommandOf } from './utils';
 import type { GeneratedQuery, QueryPlan, TimeWindow } from './types';
 
 /** What {@link buildListQuery} assembles one plan's list query from. */
@@ -22,16 +30,6 @@ export interface ListQueryInput {
   window: TimeWindow;
   limit: number;
 }
-
-const TIMESTAMP = quoteIdentifier('@timestamp');
-const INDEX_MODE = quoteIdentifier('_index_mode');
-const CONTINUATION = '\n    ';
-
-const assertValidLimit = (limit: number): void => {
-  if (!Number.isInteger(limit) || limit <= 0) {
-    throw new RangeError(`list query limit must be a positive integer, got ${limit}`);
-  }
-};
 
 // One `LAST ... WHERE ... IS NOT NULL` per attribute column the plan carries, in column order;
 // `LAST` does not skip null rows, so the filter is always there.
@@ -49,7 +47,27 @@ const attributeAggregations = (columns: OutputColumn[], plan: QueryPlan): string
     ];
   });
 
-/** Builds the list query of one plan: the newest attributes and `last_seen` per entity in the window. */
+/** Metrics this plan's engine can compute (rates omitted under `FROM`). */
+const metricsProducedByPlan = (plan: QueryPlan) => {
+  const unsupportedMetricNames = new Set(
+    listMetricsUnsupportedOnEngine(plan.metrics, plan.engine).map(({ name }) => name)
+  );
+  return plan.metrics.filter(({ name }) => !unsupportedMetricNames.has(name));
+};
+
+const metricStatsAggsForPlan = (plan: QueryPlan): string[] =>
+  metricsProducedByPlan(plan).flatMap(({ name, field, agg }) => {
+    const aggregation = buildMetricStatsAgg(name, field, agg, plan.engine);
+    return aggregation === undefined ? [] : [aggregation];
+  });
+
+const metricScaleOffsetEvalsForPlan = (plan: QueryPlan): string[] =>
+  metricsProducedByPlan(plan).flatMap(({ name, scale, offset }) => {
+    const evaluation = buildMetricScaleOffsetEval(name, scale, offset);
+    return evaluation === undefined ? [] : [evaluation];
+  });
+
+/** Builds the list query of one plan: attributes, metrics and `last_seen` per entity in the window. */
 export const buildListQuery = ({
   plan,
   identity,
@@ -57,8 +75,8 @@ export const buildListQuery = ({
   window,
   limit,
 }: ListQueryInput): GeneratedQuery => {
-  assertValidLimit(limit);
-  const { engine, indexPattern, filter } = plan;
+  assertValidLimit(limit, 'list query');
+  const { engine, filter, metrics } = plan;
   const { groupingFields, presenceFilter, idEvaluation, rawIdentityColumns } = identity;
 
   // One source becomes two plans that together read every index behind the pattern exactly once.
@@ -75,13 +93,14 @@ export const buildListQuery = ({
   //   one there.
   // Under `unmapped_fields="nullify"` a field mapped in no index a plan reads comes back as a column
   // of type `null`; the executor reads readability and availability from that (plan_result.ts).
-  const sourceCommand =
-    engine === 'TS' ? `TS ${indexPattern}` : `FROM ${indexPattern} METADATA _index_mode`;
+  const sourceCommand = sourceCommandOf(plan);
+  const metricPresencePredicate = buildMetricPresenceWherePredicate(metrics);
   const predicates = [
     ...(engine === 'FROM' ? [`${INDEX_MODE} != "time_series"`] : []),
     `${TIMESTAMP} >= ?from AND ${TIMESTAMP} < ?to`,
     ...(filter !== undefined ? [`(${filter})`] : []),
     presenceFilter,
+    ...(metricPresencePredicate !== undefined ? [metricPresencePredicate] : []),
   ];
   // The id evaluation assigns `entity.id`, so an identity on `entity.id` would lose its grouped
   // column, and with it the `null` type that says no index maps the field: the evaluation types it
@@ -91,8 +110,10 @@ export const buildListQuery = ({
   const rawAssignments = [...rawIdentityColumns].map(
     ([field, column]) => `${quoteIdentifier(column)} = ${quoteIdentifier(field)}`
   );
+  const metricScaleOffsetEvals = metricScaleOffsetEvalsForPlan(plan);
   const aggregations = [
     ...attributeAggregations(columns, plan),
+    ...metricStatsAggsForPlan(plan),
     `${quoteIdentifier(LAST_SEEN_COLUMN)} = MAX(${TIMESTAMP})`,
   ];
 
@@ -103,7 +124,7 @@ export const buildListQuery = ({
     `| STATS ${aggregations.join(`,${CONTINUATION}`)}${CONTINUATION}BY ${groupingFields
       .map(quoteIdentifier)
       .join(', ')}`,
-    `| EVAL ${[...rawAssignments, idEvaluation].join(', ')}`,
+    `| EVAL ${[...metricScaleOffsetEvals, ...rawAssignments, idEvaluation].join(', ')}`,
     `| KEEP ${[...planColumnNames(columns, plan), ...rawIdentityColumns.values()]
       .map(quoteIdentifier)
       .join(', ')}`,
@@ -125,7 +146,7 @@ export const generateListQueries = (
   window: TimeWindow,
   limit: number
 ): GeneratedQuery[] => {
-  assertValidLimit(limit);
+  assertValidLimit(limit, 'list query');
   const identity = resolveIdentityPlan(definition);
   const columns = buildColumns(definition, plans, identity);
   return plans.map((plan) => buildListQuery({ plan, identity, columns, window, limit }));

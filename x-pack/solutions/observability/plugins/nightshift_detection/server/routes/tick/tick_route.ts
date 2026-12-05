@@ -5,17 +5,22 @@
  * 2.0.
  */
 
+import { v4 as uuidv4 } from 'uuid';
 import { schema } from '@kbn/config-schema';
 import { inject, injectable } from 'inversify';
-import type { IKibanaResponse, KibanaRequest } from '@kbn/core/server';
+import type { IKibanaResponse, KibanaRequest, Logger } from '@kbn/core/server';
 import type { RouteSecurity } from '@kbn/core-http-server';
+import { Logger as CoreLogger } from '@kbn/core-di';
 import { Request } from '@kbn/core-di-server';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
 import type { DetectionEngineTickBody } from '../../../common/tick';
 import { ScopedTickRunner } from '../../lib/engine/scoped_tick_runner';
+import { getErrorMessage } from '../../lib/errors/get_error_message';
+import { createRefusedRunSummary } from '../../lib/runs/create_run_summary';
+import { RunSummaryStore } from '../../lib/runs/run_summary_store';
 import { DetectionAccountService } from '../../lib/service_account/detection_account';
 import { BaseEngineRoute } from '../base_engine_route';
-import { DETECTION_ENGINE_API_PATH } from '../constants';
+import { DETECTION_ENGINE_API_PATH } from '../../../common/constants';
 import { EngineRouteContext } from '../engine_route_context';
 
 /**
@@ -49,39 +54,66 @@ export class TickRoute extends BaseEngineRoute<DetectionEngineTickBody> {
     @inject(EngineRouteContext) ctx: EngineRouteContext,
     @inject(Request) request: KibanaRequest<unknown, unknown, DetectionEngineTickBody>,
     @inject(DetectionAccountService) private readonly account: DetectionAccountService,
-    @inject(ScopedTickRunner) private readonly tick: ScopedTickRunner
+    @inject(ScopedTickRunner) private readonly tick: ScopedTickRunner,
+    @inject(RunSummaryStore) private readonly runSummaries: Pick<RunSummaryStore, 'write'>,
+    @inject(CoreLogger) private readonly logger: Logger
   ) {
     super(ctx, request);
   }
 
   protected async execute(): Promise<IKibanaResponse> {
-    const spaceId = this.getSpaceId();
-
-    // Another account's workflow must not run this space's engine; a user's call is allowed.
-    await this.account.assertServiceAccountActsForSpace({ request: this.request, spaceId });
-
-    // The run stops when the caller goes away, so a cancelled workflow does not leave a tick running.
-    const controller = new AbortController();
-    const subscription = this.request.events.aborted$.subscribe(() =>
-      controller.abort('the request was aborted')
-    );
+    const runId = uuidv4();
+    const startedAt = Date.now();
+    let hasRunnerStarted = false;
 
     try {
-      const result = await this.account.asDetectionEngineAccount({
-        request: this.request,
-        spaceId,
-        fn: (accountRequest) =>
+      return await this.runAsAccount({
+        account: this.account,
+        fn: ({ accountRequest, spaceId, abortSignal }) =>
           this.tick.run({
             accountRequest,
             spaceId,
+            runId,
             skipBacklog: this.request.body.skip_backlog,
-            abortSignal: controller.signal,
+            abortSignal,
+            onRunnerStart: () => {
+              hasRunnerStarted = true;
+            },
           }),
       });
+    } catch (error) {
+      // Once the runner started, it stored the summary of its own failure.
+      if (!hasRunnerStarted) {
+        await this.recordRefusal({ runId, startedAt, refusal: error });
+      }
+      throw error;
+    }
+  }
 
-      return this.ctx.response.ok({ body: result });
-    } finally {
-      subscription.unsubscribe();
+  /** Stores the summary of a tick refused before the runner, and never replaces the refusal with another error. */
+  private async recordRefusal({
+    runId,
+    startedAt,
+    refusal,
+  }: {
+    runId: string;
+    startedAt: number;
+    refusal: unknown;
+  }): Promise<void> {
+    try {
+      await this.runSummaries.write(
+        createRefusedRunSummary({
+          runId,
+          spaceId: this.getSpaceId(),
+          startedAt,
+          endedAt: Date.now(),
+          error: refusal,
+        })
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not store the summary of refused run [${runId}]: ${getErrorMessage(error)}`
+      );
     }
   }
 }

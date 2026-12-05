@@ -11,7 +11,7 @@ import type { Logger } from '@kbn/logging';
 import { Builder, esql } from '@elastic/esql';
 import type { ESQLSingleAstItem } from '@elastic/esql/types';
 import type { FeatureWithFilter } from '@kbn/significant-events-schema';
-import { getEsqlColumnSchema, getSampleDocumentsEsql } from '@kbn/ai-tools';
+import { getSampleDocumentsEsql, type EsqlColumnSchema } from '@kbn/ai-tools';
 import { getDiverseSampleDocuments } from '@kbn/nightshift-ai';
 import { conditionToESQLFilterAst } from '@kbn/nightshift-shared';
 import { getConditionFields } from '@kbn/streamlang';
@@ -21,42 +21,12 @@ import { timeoutSignal } from '@kbn/std';
 import { type EntityFilter, getEntityFilters, isEntityValuesFilter } from './get_entity_filters';
 import { parseError } from '../../streams/parse_error';
 import { createSignificantEventsTracedEsClient } from '../create_significant_events_traced_es_client';
-import { isIndexNotFoundError } from '../latest_source_query';
 import { StatusError } from '../../errors/status_error';
+import { probeSampleColumns, withSamplingErrorContext } from './probe_sample_columns';
 
 const EMPTY_SAMPLE: { hits: Array<SearchHit<Record<string, unknown>>> } = { hits: [] };
 
 type SamplingStrategy = 'entity-filtered' | 'diverse' | 'random';
-
-/**
- * The random arm is intentionally not caught (see call sites): unlike
- * diverse/entity-filtered, it's a simple query that is not expected to fail,
- * and it's the backfill bucket the other arms fall back to, so a failure
- * here should hard-fail the call rather than degrade silently. Wrap it so
- * whatever does fail is reported with the sampling context instead of a
- * bare "Request timed out".
- */
-const withRandomSamplingErrorContext = async <T>(
-  promise: Promise<T>,
-  { index, samplingTimeoutMs }: { index: string; samplingTimeoutMs: number }
-): Promise<T> => {
-  try {
-    return await promise;
-  } catch (err) {
-    // Missing data is the caller's input, not a sampling failure.
-    if (isIndexNotFoundError(err)) {
-      throw new StatusError(
-        `There are no documents to sample: an index behind [${index}] does not exist yet.`,
-        400
-      );
-    }
-    throw new Error(
-      `Random sampling query failed (samplingTimeoutMs=${samplingTimeoutMs}ms): ${
-        parseError(err).message
-      }`
-    );
-  }
-};
 
 export async function fetchSampleDocuments({
   esClient,
@@ -99,6 +69,28 @@ export async function fetchSampleDocuments({
   const { filters: entityFilters, omitted } = getEntityFilters(features, maxEntityFilters);
   const samplingSignal = timeoutSignal(samplingTimeoutMs);
   try {
+    const probe = await probeSampleColumns({
+      esClient,
+      index,
+      fields: entityFilters.flatMap((filter) => getFilterFields(filter)),
+      logger,
+      signal: samplingSignal,
+    });
+    if (probe.kind === 'unsupported') {
+      throw new StatusError(probe.problem, 400);
+    }
+    if (probe.kind === 'empty') {
+      // An empty sample lets the workflow end on its "no documents" skip instead of failing the run.
+      logger.debug(() => `No documents behind [${index}] yet; nothing to sample.`);
+      return {
+        documents: [],
+        totalFilters: features.length,
+        filtersCapped: omitted > 0,
+        hasFilteredDocuments: false,
+      };
+    }
+    const { columns: sampleColumns } = probe;
+
     const tracedEsClient = createSignificantEventsTracedEsClient({
       client: esClient,
       logger,
@@ -131,7 +123,7 @@ export async function fetchSampleDocuments({
               return EMPTY_SAMPLE;
             })
           : Promise.resolve(EMPTY_SAMPLE),
-        withRandomSamplingErrorContext(
+        withSamplingErrorContext(
           withSpan(
             {
               name: 'sample_documents_random',
@@ -147,7 +139,7 @@ export async function fetchSampleDocuments({
                 abortSignal: samplingSignal,
               })
           ),
-          { index, samplingTimeoutMs }
+          { index, query: 'Random sampling query' }
         ),
       ]);
 
@@ -200,6 +192,7 @@ export async function fetchSampleDocuments({
               end,
               sampleSize: entityFilteredSize,
               entityFilters,
+              columns: sampleColumns,
               logger,
               abortSignal: samplingSignal,
             })
@@ -233,7 +226,7 @@ export async function fetchSampleDocuments({
               return EMPTY_SAMPLE;
             })
           : Promise.resolve(EMPTY_SAMPLE),
-        withRandomSamplingErrorContext(
+        withSamplingErrorContext(
           withSpan(
             {
               name: 'sample_documents_random',
@@ -249,7 +242,7 @@ export async function fetchSampleDocuments({
                 abortSignal: samplingSignal,
               })
           ),
-          { index, samplingTimeoutMs }
+          { index, query: 'Random sampling query' }
         ),
       ]);
 
@@ -301,6 +294,7 @@ async function fetchEntityFilteredDocuments({
   end,
   sampleSize,
   entityFilters,
+  columns,
   logger,
   abortSignal,
 }: {
@@ -310,12 +304,14 @@ async function fetchEntityFilteredDocuments({
   end: number;
   sampleSize: number;
   entityFilters: EntityFilter[];
+  /** Absent when the column probe failed: no filter can be checked, so the arm has nothing to run. */
+  columns: EsqlColumnSchema[] | undefined;
   logger: Logger;
   abortSignal: AbortSignal;
 }): Promise<{ hits: Array<SearchHit<Record<string, unknown>>> }> {
-  // No time range here: a request-level range narrows the lookup to indices with data in the
-  // window, while the sampling query's WHERE does not, so the two could disagree on a column's type.
-  const columns = await getEsqlColumnSchema({ esClient, index, signal: abortSignal });
+  if (!columns) {
+    return EMPTY_SAMPLE;
+  }
   // A type conflict across backing indices surfaces as `unsupported`, which no comparison accepts.
   const queryableFields = new Set(
     columns.filter(({ type }) => type !== 'unsupported').map(({ name }) => name)
