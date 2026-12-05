@@ -10,7 +10,7 @@ export {
   triageMatchFpDecisionsPublicStepDefinition,
   triageRevokeFpDecisionPublicStepDefinition,
   triageStoreFpDecisionsPublicStepDefinition,
-} from './triage_decision_steps';
+} from '../workers/alert_triage/triage_decision_steps';
 export {
   triageGroupFpCandidatesPublicStepDefinition,
   triageHeadroomPublicStepDefinition,
@@ -19,7 +19,7 @@ export {
   triagePlanSweepPublicStepDefinition,
   triageRetagProposalAlertsPublicStepDefinition,
   triageTagPatternKeysPublicStepDefinition,
-} from './alert_triage_steps';
+} from '../workers/alert_triage/alert_triage_steps';
 export { resolveProposalsPublicStepDefinition } from './resolve_proposals_step';
 export { summarizeInvestigationPublicStepDefinition } from './summarize_investigation_step';
 export { packageReportPublicStepDefinition } from './package_report_step';
