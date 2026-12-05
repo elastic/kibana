@@ -92,11 +92,13 @@ export function createPolicyDraft(overrides: Partial<PolicyDraft> = {}): PolicyD
 export function AddPolicyFlyout({
   policy,
   estimatedKeptPercent,
+  goesLive = false,
   onClose,
   onSubmit,
 }: {
   policy?: NewSamplingPolicy;
   estimatedKeptPercent: number;
+  goesLive?: boolean;
   onClose: () => void;
   onSubmit: (policy: NewSamplingPolicy) => void;
 }) {
@@ -220,27 +222,39 @@ export function AddPolicyFlyout({
               options={[
                 {
                   id: 'status',
-                  label: i18n.translate('xpack.apm.settings.tailBasedSampling.addPolicy.type.status', {
-                    defaultMessage: 'Status',
-                  }),
+                  label: i18n.translate(
+                    'xpack.apm.settings.tailBasedSampling.addPolicy.type.status',
+                    {
+                      defaultMessage: 'Status',
+                    }
+                  ),
                 },
                 {
                   id: 'slow',
-                  label: i18n.translate('xpack.apm.settings.tailBasedSampling.addPolicy.type.slow', {
-                    defaultMessage: 'Slow traces',
-                  }),
+                  label: i18n.translate(
+                    'xpack.apm.settings.tailBasedSampling.addPolicy.type.slow',
+                    {
+                      defaultMessage: 'Slow traces',
+                    }
+                  ),
                 },
                 {
                   id: 'attribute',
-                  label: i18n.translate('xpack.apm.settings.tailBasedSampling.addPolicy.type.attribute', {
-                    defaultMessage: 'Attribute',
-                  }),
+                  label: i18n.translate(
+                    'xpack.apm.settings.tailBasedSampling.addPolicy.type.attribute',
+                    {
+                      defaultMessage: 'Attribute',
+                    }
+                  ),
                 },
                 {
                   id: 'share',
-                  label: i18n.translate('xpack.apm.settings.tailBasedSampling.addPolicy.type.share', {
-                    defaultMessage: 'Share of all traces',
-                  }),
+                  label: i18n.translate(
+                    'xpack.apm.settings.tailBasedSampling.addPolicy.type.share',
+                    {
+                      defaultMessage: 'Share of all traces',
+                    }
+                  ),
                 },
               ]}
             />
@@ -266,9 +280,12 @@ export function AddPolicyFlyout({
           {type === 'slow' && (
             <>
               <EuiFormRow
-                label={i18n.translate('xpack.apm.settings.tailBasedSampling.addPolicy.durationAtLeast', {
-                  defaultMessage: 'Traces duration at least',
-                })}
+                label={i18n.translate(
+                  'xpack.apm.settings.tailBasedSampling.addPolicy.durationAtLeast',
+                  {
+                    defaultMessage: 'Traces duration at least',
+                  }
+                )}
               >
                 <EuiFieldNumber
                   value={durationAtLeast}
@@ -278,9 +295,12 @@ export function AddPolicyFlyout({
                 />
               </EuiFormRow>
               <EuiFormRow
-                label={i18n.translate('xpack.apm.settings.tailBasedSampling.addPolicy.durationAtMost', {
-                  defaultMessage: 'Traces duration at most (optional)',
-                })}
+                label={i18n.translate(
+                  'xpack.apm.settings.tailBasedSampling.addPolicy.durationAtMost',
+                  {
+                    defaultMessage: 'Traces duration at most (optional)',
+                  }
+                )}
               >
                 <EuiFieldNumber
                   value={durationAtMost}
@@ -294,24 +314,38 @@ export function AddPolicyFlyout({
           {type === 'attribute' && (
             <>
               <EuiFormRow
-                label={i18n.translate('xpack.apm.settings.tailBasedSampling.addPolicy.attributeLabel', {
-                  defaultMessage: 'Attribute',
-                })}
+                label={i18n.translate(
+                  'xpack.apm.settings.tailBasedSampling.addPolicy.attributeLabel',
+                  {
+                    defaultMessage: 'Attribute',
+                  }
+                )}
               >
-                <EuiFieldText fullWidth value={attribute} onChange={(event) => setAttribute(event.target.value)} />
+                <EuiFieldText
+                  fullWidth
+                  value={attribute}
+                  onChange={(event) => setAttribute(event.target.value)}
+                />
               </EuiFormRow>
               <EuiFormRow
                 label={i18n.translate('xpack.apm.settings.tailBasedSampling.addPolicy.valueLabel', {
                   defaultMessage: 'Value',
                 })}
               >
-                <EuiFieldText fullWidth value={value} onChange={(event) => setValue(event.target.value)} />
+                <EuiFieldText
+                  fullWidth
+                  value={value}
+                  onChange={(event) => setValue(event.target.value)}
+                />
               </EuiFormRow>
               <EuiFormRow>
                 <EuiSwitch
-                  label={i18n.translate('xpack.apm.settings.tailBasedSampling.addPolicy.regexLabel', {
-                    defaultMessage: 'Regular expressions',
-                  })}
+                  label={i18n.translate(
+                    'xpack.apm.settings.tailBasedSampling.addPolicy.regexLabel',
+                    {
+                      defaultMessage: 'Regular expressions',
+                    }
+                  )}
                   checked={useRegex}
                   onChange={(event) => setUseRegex(event.target.checked)}
                 />
@@ -322,9 +356,12 @@ export function AddPolicyFlyout({
                 })}
               >
                 <EuiButtonGroup
-                  legend={i18n.translate('xpack.apm.settings.tailBasedSampling.addPolicy.matchLegend', {
-                    defaultMessage: 'When a trace matches',
-                  })}
+                  legend={i18n.translate(
+                    'xpack.apm.settings.tailBasedSampling.addPolicy.matchLegend',
+                    {
+                      defaultMessage: 'When a trace matches',
+                    }
+                  )}
                   buttonSize="compressed"
                   color="text"
                   idSelected={matchAction}
@@ -374,6 +411,39 @@ export function AddPolicyFlyout({
       <EuiFlyoutFooter>
         {canAdd && (
           <>
+            {goesLive && (
+              <>
+                <EuiFlexGroup alignItems="flexStart" gutterSize="s" responsive={false}>
+                  <EuiFlexItem grow={false}>
+                    <EuiIcon type="warning" color="warning" />
+                  </EuiFlexItem>
+                  <EuiFlexItem>
+                    <EuiText size="s">
+                      <p>
+                        <strong>
+                          {isEditing
+                            ? i18n.translate(
+                                'xpack.apm.settings.tailBasedSampling.editPolicy.goesLive',
+                                {
+                                  defaultMessage:
+                                    'Sampling is on. This will go live for new traces as soon as you save it.',
+                                }
+                              )
+                            : i18n.translate(
+                                'xpack.apm.settings.tailBasedSampling.addPolicy.goesLive',
+                                {
+                                  defaultMessage:
+                                    'Sampling is on. This will go live for new traces as soon as you add it.',
+                                }
+                              )}
+                        </strong>
+                      </p>
+                    </EuiText>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+                <EuiSpacer size="s" />
+              </>
+            )}
             <EuiText size="s" color="subdued">
               <p>
                 {isEditing
@@ -444,12 +514,32 @@ export function AddPolicyFlyout({
           cancelButtonText={i18n.translate('xpack.apm.settings.tailBasedSampling.cancelButton', {
             defaultMessage: 'Cancel',
           })}
-          confirmButtonText={i18n.translate('xpack.apm.settings.tailBasedSampling.policyWarning.confirm', {
-            defaultMessage: 'Enable anyway',
-          })}
+          confirmButtonText={i18n.translate(
+            'xpack.apm.settings.tailBasedSampling.policyWarning.confirm',
+            {
+              defaultMessage: 'Enable anyway',
+            }
+          )}
           defaultFocusedButton="confirm"
         >
           <EuiText size="s">
+            {goesLive && (
+              <EuiFlexGroup alignItems="flexStart" gutterSize="s" responsive={false}>
+                <EuiFlexItem grow={false}>
+                  <EuiIcon type="warning" color="warning" />
+                </EuiFlexItem>
+                <EuiFlexItem>
+                  <p>
+                    <strong>
+                      {i18n.translate('xpack.apm.settings.tailBasedSampling.addPolicy.goesLive', {
+                        defaultMessage:
+                          'Sampling is on. This will go live for new traces as soon as you add it.',
+                      })}
+                    </strong>
+                  </p>
+                </EuiFlexItem>
+              </EuiFlexGroup>
+            )}
             <p>
               {i18n.translate('xpack.apm.settings.tailBasedSampling.policyWarning.summary', {
                 defaultMessage:
@@ -652,12 +742,20 @@ export function policiesToYaml(policies: NewSamplingPolicy[]): string {
   return lines.join('\n');
 }
 
-export function policiesFromYaml(source: string, existing: NewSamplingPolicy[]): NewSamplingPolicy[] {
+export function policiesFromYaml(
+  source: string,
+  existing: NewSamplingPolicy[]
+): NewSamplingPolicy[] {
   const records: Array<Record<string, string>> = [];
   let current: Record<string, string> | undefined;
 
   for (const line of source.replace(/\r\n/g, '\n').split('\n')) {
-    if (!line.trim() || line.trim().startsWith('#') || line.trim() === 'rules:' || line.trim() === 'policies:') {
+    if (
+      !line.trim() ||
+      line.trim().startsWith('#') ||
+      line.trim() === 'rules:' ||
+      line.trim() === 'policies:'
+    ) {
       continue;
     }
     const item = line.match(/^\s*-\s+name:\s*(.*)$/);
@@ -734,7 +832,9 @@ function draftFromYaml(name: string, record: Record<string, string>): PolicyDraf
   }
   if (type === 'status') {
     const statuses: Record<TraceStatus, boolean> = { ok: false, error: false, unset: false };
-    for (const part of (record.statuses ?? '').split(',').map((status) => status.trim().toLowerCase())) {
+    for (const part of (record.statuses ?? '')
+      .split(',')
+      .map((status) => status.trim().toLowerCase())) {
       if (!part) {
         continue;
       }
