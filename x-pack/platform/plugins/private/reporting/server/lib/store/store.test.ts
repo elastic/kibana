@@ -205,6 +205,8 @@ describe('ReportingStore', () => {
         "completed_at": undefined,
         "created_at": "some time",
         "created_by": "some security person",
+        "created_by_api_key_id": undefined,
+        "created_by_id": undefined,
         "error": undefined,
         "execution_time_ms": undefined,
         "jobtype": "csv_searchsource",
