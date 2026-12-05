@@ -3732,3 +3732,179 @@ describe('LogsExtractionClient sampling wiring', () => {
     );
   });
 });
+
+describe('LogsExtractionClient overlapping query and write', () => {
+  const sliceEnd = '2024-01-02T11:00:00.000Z';
+  const columns: ESQLSearchResponse['columns'] = [
+    { name: '@timestamp', type: 'date' },
+    { name: HASHED_ID_FIELD, type: 'keyword' },
+    { name: ENGINE_METADATA_UNTYPED_ID_FIELD, type: 'keyword' },
+  ];
+  const page = (...ids: string[]): ESQLSearchResponse => ({
+    columns,
+    values: ids.map((id, i) => [`2024-01-02T10:0${i + 1}:00.000Z`, `hash-${id}`, id]),
+  });
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  const until = async (condition: () => boolean) => {
+    for (let i = 0; i < 100 && !condition(); i++) {
+      await tick();
+    }
+    expect(condition()).toBe(true);
+  };
+  // Resolves when the signal is aborted, like a request that is cut off.
+  const untilAborted = (signal: AbortSignal | undefined) =>
+    new Promise<never>((_resolve, reject) => {
+      if (signal?.aborted) reject(new Error('aborted'));
+      signal?.addEventListener('abort', () => reject(new Error('aborted')));
+    });
+
+  let ctx: TestContext;
+
+  const savedCursors = () =>
+    ctx.mockEngineDescriptorClient.update.mock.calls
+      .map(([, update]) => update.logExtractionState?.paginationId)
+      .filter(Boolean);
+
+  // A write that stays open until the test lets it finish.
+  const holdNextWrite = () => {
+    let release: () => void = () => {};
+    mockIngestEntities.mockImplementationOnce(
+      () =>
+        new Promise<typeof NO_INGEST_CHANGES>((resolve) => {
+          release = () => resolve(NO_INGEST_CHANGES);
+        })
+    );
+    return () => release();
+  };
+
+  beforeEach(() => {
+    // Two entities per page: one slice with a full page, a full page and a short one.
+    ctx = createTestContext({ docsLimit: 2 });
+    ctx.mockEngineDescriptorClient.findOrThrow.mockResolvedValue(
+      createMockEngineDescriptor('user') as Awaited<
+        ReturnType<EngineDescriptorClient['findOrThrow']>
+      >
+    );
+    ctx.mockDataViewsService.get.mockResolvedValue({
+      getIndexPattern: jest.fn().mockReturnValue('logs-*'),
+    } as any);
+    // probe, three pages, terminal empty probe, sweep (no rows).
+    mockExecuteEsqlQuery
+      .mockResolvedValueOnce(mockLogPaginationCursorProbeRow(sliceEnd))
+      .mockResolvedValueOnce(page('entity1', 'entity2'))
+      .mockResolvedValueOnce(page('entity3', 'entity4'))
+      .mockResolvedValueOnce(page('entity5'))
+      .mockResolvedValueOnce(mockLogPaginationCursorProbeEmpty())
+      .mockResolvedValueOnce({ columns, values: [] });
+  });
+
+  it('queries the next page while the previous page is still being written', async () => {
+    const finishFirstWrite = holdNextWrite();
+
+    const run = ctx.client.extractLogs('user');
+    // The probe, page 1 and page 2 were queried, and only page 1 is being written.
+    await until(() => mockExecuteEsqlQuery.mock.calls.length >= 3);
+    expect(mockIngestEntities).toHaveBeenCalledTimes(1);
+
+    finishFirstWrite();
+    const result = await run;
+
+    expect(result.success && result.count).toBe(5);
+  });
+
+  it('writes the pages in order and saves a cursor only after its page was written', async () => {
+    const events: string[] = [];
+    mockIngestEntities.mockImplementation(async ({ esqlResponse }) => {
+      if (esqlResponse.values.length > 0) {
+        events.push(`write ${esqlResponse.values.map((row) => row[2]).join(',')}`);
+        await tick();
+      }
+      return NO_INGEST_CHANGES;
+    });
+    ctx.mockEngineDescriptorClient.update.mockImplementation(async (_type, update) => {
+      const cursor = update.logExtractionState?.paginationId;
+      if (cursor) events.push(`cursor ${cursor}`);
+      return {} as any;
+    });
+
+    const result = await ctx.client.extractLogs('user');
+
+    expect(result.success).toBe(true);
+    expect(events).toEqual([
+      'write entity1,entity2',
+      'cursor entity2',
+      'write entity3,entity4',
+      'cursor entity4',
+      'write entity5',
+    ]);
+  });
+
+  it('stops the query that is running and reports the write error when a write fails', async () => {
+    mockIngestEntities
+      .mockResolvedValueOnce(NO_INGEST_CHANGES)
+      .mockRejectedValueOnce(new Error('bulk failed'));
+    // The query of page 3 stays open until it is aborted.
+    mockExecuteEsqlQuery.mockReset();
+    mockExecuteEsqlQuery
+      .mockResolvedValueOnce(mockLogPaginationCursorProbeRow(sliceEnd))
+      .mockResolvedValueOnce(page('entity1', 'entity2'))
+      .mockResolvedValueOnce(page('entity3', 'entity4'))
+      .mockImplementationOnce(({ signal }) => untilAborted(signal));
+
+    const result = await ctx.client.extractLogs('user');
+
+    expect(result.success).toBe(false);
+    // The write error is the cause. The abort of the query is only a consequence.
+    expect(!result.success && String(result.error)).toContain('bulk failed');
+    // Page 1 was written, so its cursor was saved. Page 2 was not, so its cursor was not.
+    expect(savedCursors()).toEqual(['entity2']);
+  });
+
+  it('waits for the write that is running when a query fails, and keeps what it saved', async () => {
+    const finishFirstWrite = holdNextWrite();
+    mockExecuteEsqlQuery.mockReset();
+    mockExecuteEsqlQuery
+      .mockResolvedValueOnce(mockLogPaginationCursorProbeRow(sliceEnd))
+      .mockResolvedValueOnce(page('entity1', 'entity2'))
+      .mockRejectedValueOnce(new Error('query failed'));
+
+    let settled = false;
+    const run = ctx.client.extractLogs('user').then((result) => {
+      settled = true;
+      return result;
+    });
+    // Page 2 failed while page 1 is still being written. The run must not finish yet.
+    await until(() => mockExecuteEsqlQuery.mock.calls.length >= 3);
+    await tick();
+    await tick();
+    expect(settled).toBe(false);
+
+    finishFirstWrite();
+    const result = await run;
+
+    expect(!result.success && String(result.error)).toContain('query failed');
+    expect(savedCursors()).toEqual(['entity2']);
+  });
+
+  it('cancels the write and the query in flight when the run is aborted, and saves no cursor for the unfinished page', async () => {
+    // Page 1 is being written and the query of page 2 is open.
+    mockIngestEntities.mockImplementationOnce(({ signal }) => untilAborted(signal));
+    mockExecuteEsqlQuery.mockReset();
+    mockExecuteEsqlQuery
+      .mockResolvedValueOnce(mockLogPaginationCursorProbeRow(sliceEnd))
+      .mockResolvedValueOnce(page('entity1', 'entity2'))
+      .mockImplementationOnce(({ signal }) => untilAborted(signal));
+
+    const controller = new AbortController();
+    const run = ctx.client.extractLogs('user', { signal: controller.signal });
+    await until(() => mockExecuteEsqlQuery.mock.calls.length >= 3);
+    controller.abort();
+    const result = await run;
+
+    expect(result.success).toBe(false);
+    // Page 1 never finished, so no cursor was saved: the next run reads it again.
+    expect(savedCursors()).toEqual([]);
+    // Page 2 was not written after the abort.
+    expect(mockIngestEntities).toHaveBeenCalledTimes(1);
+  });
+});

@@ -97,6 +97,8 @@ interface LogsExtractionOptions {
   signal?: AbortSignal;
 }
 
+type EsqlResponse = Awaited<ReturnType<typeof executeEsqlQuery>>;
+
 interface ExtractedLogsSummarySuccess {
   success: true;
   isRemote: boolean;
@@ -1136,6 +1138,8 @@ export class LogsExtractionClient {
 
   /**
    * Bounded extraction ESQL + ingest for each entity page within one raw-log slice.
+   *
+   * The write of entity page N runs while page N+1 is queried.
    */
   private async ingestEntityPagesWithinCurrentLogPage({
     type,
@@ -1180,7 +1184,10 @@ export class LogsExtractionClient {
 
     let pagination = entityPagination;
 
-    do {
+    const queryPage = async (
+      cursor: PaginationParams | undefined,
+      signal: AbortSignal | undefined
+    ): Promise<EsqlResponse> => {
       const query = buildLogsExtractionEsqlQuery({
         indexPatterns,
         latestIndex,
@@ -1188,7 +1195,7 @@ export class LogsExtractionClient {
         docsLimit,
         fromDateISO,
         toDateISO,
-        pagination,
+        pagination: cursor,
         logsPageCursorStart,
         logsPageCursorEnd,
         samplingRate,
@@ -1196,7 +1203,7 @@ export class LogsExtractionClient {
 
       this.logger.debug(
         `Running query to extract logs from ${fromDateISO} to ${toDateISO} ${
-          pagination ? `with entity page cursor: ${pagination.idCursor}` : ''
+          cursor ? `with entity page cursor: ${cursor.idCursor}` : ''
         }`
       );
 
@@ -1204,7 +1211,7 @@ export class LogsExtractionClient {
       const esqlResponse = await executeEsqlQuery({
         esClient: this.esClient,
         query,
-        signal: opts?.signal,
+        signal,
         telemetry: {
           name: 'extraction_query',
           namespace: this.namespace,
@@ -1227,11 +1234,18 @@ export class LogsExtractionClient {
       }
 
       addedToTotalCount += esqlResponse.values.length;
-      pagination = extractMainPaginationParams(esqlResponse, docsLimit);
       if (esqlResponse.values.length > 0) {
         addedToPageCount++;
       }
+      return esqlResponse;
+    };
 
+    // Writes a page, then saves the cursor that points past it. The cursor is only saved once the
+    // page is stored, so a saved cursor always means "everything before it was written".
+    const writePage = async (
+      esqlResponse: EsqlResponse,
+      nextPagination: PaginationParams | undefined
+    ) => {
       this.logger.debug(`Found ${esqlResponse.values.length}, ingesting them`);
       const ingestStart = Date.now();
       const { created, updated, noop } = await ingestEntities({
@@ -1252,7 +1266,7 @@ export class LogsExtractionClient {
       entityStoreMetrics.extractionEntitiesUpdated.add(updated, metricAttributes);
       entityStoreMetrics.extractionEntitiesNoop.add(noop, metricAttributes);
 
-      if (pagination) {
+      if (nextPagination) {
         // Pin both slice bounds alongside the entity cursor: the id cursor is only meaningful
         // together with the exact bounds it was created under. The start is pinned explicitly
         // because on the first slice of a first-ever cycle the persisted checkpoint is null and
@@ -1261,7 +1275,7 @@ export class LogsExtractionClient {
         state = {
           ...state,
           checkpointTimestamp: logsPageCursorStart?.timestampCursor ?? fromDateISO,
-          paginationId: pagination.idCursor,
+          paginationId: nextPagination.idCursor,
           sliceEndTimestamp: logsPageCursorEnd.timestampCursor,
           // Pinned alongside the slice bounds so a resume reuses this exact rate instead of
           // recomputing one from a probe-less (and therefore zeroed) volume estimate.
@@ -1270,7 +1284,50 @@ export class LogsExtractionClient {
         await this.persistMainLogExtractionStateIfNotManualWindow(type, opts, state);
         onCheckpointPersisted?.(state.checkpointTimestamp!);
       }
-    } while (pagination);
+    };
+
+    // - One write at a time. The cursors are saved in order, and at most two pages are held in
+    //   memory: the one being written and the one just queried.
+    // - A failed write stops the query that is running. A failed query waits for the write that
+    //   is running, so no write is left behind, and the progress it saved is kept.
+    const queryAbort = new AbortController();
+    const abortQueries = () => queryAbort.abort();
+    if (opts?.signal?.aborted) {
+      abortQueries();
+    } else {
+      opts?.signal?.addEventListener('abort', abortQueries);
+    }
+
+    let pendingWrite: Promise<void> | undefined;
+    let writeError: unknown;
+
+    try {
+      do {
+        const esqlResponse = await queryPage(pagination, queryAbort.signal);
+        const nextPagination = extractMainPaginationParams(esqlResponse, docsLimit);
+
+        // The previous write finishes (and saves its cursor) before this page is written.
+        await pendingWrite;
+
+        pendingWrite = writePage(esqlResponse, nextPagination);
+        // Handled at once, so a failure is never unhandled while a query is still running. The
+        // failure also stops that query.
+        pendingWrite.catch((error) => {
+          writeError = error;
+          abortQueries();
+        });
+        pagination = nextPagination;
+      } while (pagination);
+
+      await pendingWrite;
+    } catch (error) {
+      abortQueries();
+      await pendingWrite?.catch(() => undefined);
+      // A query stopped because a write failed reports an abort. The write error is the cause.
+      throw writeError ?? error;
+    } finally {
+      opts?.signal?.removeEventListener('abort', abortQueries);
+    }
 
     return { addedToTotalCount, addedToPageCount, state };
   }
