@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { BarSeriesProps } from '@elastic/charts';
+import type { BarSeriesProps, SeriesColorAccessorFn } from '@elastic/charts';
 import {
   AreaSeries,
   BarSeries,
@@ -16,10 +16,10 @@ import {
   LineSeries,
 } from '@elastic/charts';
 import type { FC } from 'react';
-import React from 'react';
+import React, { useMemo } from 'react';
 import type { PaletteRegistry } from '@kbn/coloring';
 import type { FormatFactory } from '@kbn/field-formats-plugin/common';
-import { getAccessorByDimension } from '@kbn/chart-expressions-common';
+import { getAccessorByDimension, getColorCategories } from '@kbn/chart-expressions-common';
 import type { PersistedState } from '@kbn/visualizations-common';
 import type { KbnPalettes } from '@kbn/palettes';
 import type {
@@ -44,6 +44,7 @@ import {
   getSeriesProps,
   hasMultipleLayersWithSplits,
 } from '../helpers';
+import { getColorSeriesAccessorFn } from '../helpers/color/color_mapping_accessor';
 
 interface Props {
   titles?: LayersAccessorsTitles;
@@ -101,35 +102,62 @@ export const DataLayers: FC<Props> = ({
   pointVisibility,
 }) => {
   // for singleTable mode we should use y accessors from all layers for creating correct series name and getting color
-  const allYAccessors = layers.flatMap((layer) => layer.accessors);
-  const allColumnsToLabel = layers.reduce((acc, layer) => {
-    if (layer.columnToLabel) {
-      return { ...acc, ...JSON.parse(layer.columnToLabel) };
+  const allYAccessors = useMemo(() => layers.flatMap((layer) => layer.accessors), [layers]);
+  const colorAssignments = useMemo(() => {
+    if (!singleTable) {
+      return getColorAssignments(layers, titles, fieldFormats, formattedDatatables);
     }
 
-    return acc;
-  }, {});
-  const allYTitles = Object.keys(titles).reduce((acc, key) => {
-    if (titles[key].yTitles) {
-      return { ...acc, ...titles[key].yTitles };
+    const allColumnsToLabel = layers.reduce((acc, layer) => {
+      if (layer.columnToLabel) {
+        return { ...acc, ...JSON.parse(layer.columnToLabel) };
+      }
+      return acc;
+    }, {});
+    const allYTitles = Object.keys(titles).reduce((acc, key) => {
+      if (titles[key].yTitles) {
+        return { ...acc, ...titles[key].yTitles };
+      }
+      return acc;
+    }, {});
+    return getColorAssignments(
+      [
+        {
+          ...layers[0],
+          layerId: 'commonLayerId',
+          accessors: allYAccessors,
+          columnToLabel: JSON.stringify(allColumnsToLabel),
+        },
+      ],
+      { commonLayerId: { ...titles, yTitles: allYTitles } },
+      { commonLayerId: fieldFormats[layers[0].layerId] },
+      { commonLayerId: formattedDatatables[layers[0].layerId] }
+    );
+  }, [singleTable, layers, titles, fieldFormats, formattedDatatables, allYAccessors]);
+  const mappedColorAccessors = useMemo(() => {
+    const accessors = new Map<string, SeriesColorAccessorFn>();
+    for (const layer of layers) {
+      if (!layer.accessors.length || !layer.colorMapping || !layer.splitAccessors?.length) {
+        continue;
+      }
+
+      const splitColumnIds = layer.splitAccessors.map((accessor) =>
+        getAccessorByDimension(accessor, layer.table.columns)
+      );
+      accessors.set(
+        layer.layerId,
+        getColorSeriesAccessorFn(
+          JSON.parse(layer.colorMapping),
+          formattedDatatables[layer.layerId].invertedRawValueMap,
+          palettes,
+          isDarkMode,
+          { type: 'categories', categories: getColorCategories(layer.table.rows, splitColumnIds) },
+          splitColumnIds
+        )
+      );
     }
-    return acc;
-  }, {});
-  const colorAssignments = singleTable
-    ? getColorAssignments(
-        [
-          {
-            ...layers[0],
-            layerId: 'commonLayerId',
-            accessors: allYAccessors,
-            columnToLabel: JSON.stringify(allColumnsToLabel),
-          },
-        ],
-        { commonLayerId: { ...titles, yTitles: allYTitles } },
-        { commonLayerId: fieldFormats[layers[0].layerId] },
-        { commonLayerId: formattedDatatables[layers[0].layerId] }
-      )
-    : getColorAssignments(layers, titles, fieldFormats, formattedDatatables);
+    return accessors;
+  }, [layers, formattedDatatables, palettes, isDarkMode]);
   const multipleLayersWithSplits = hasMultipleLayersWithSplits(layers);
   return (
     <>
@@ -169,10 +197,10 @@ export const DataLayers: FC<Props> = ({
             accessor,
             chartHasMoreThanOneBarSeries,
             colorAssignments,
+            mappedColorAccessor: mappedColorAccessors.get(layerId),
             formatFactory,
             columnToLabelMap,
             paletteService,
-            palettes,
             formattedDatatableInfo,
             syncColors,
             yAxis,
@@ -187,7 +215,6 @@ export const DataLayers: FC<Props> = ({
             allYAccessors,
             singleTable,
             multipleLayersWithSplits,
-            isDarkMode,
             pointVisibility,
           });
 

@@ -143,6 +143,43 @@ describe('color_assignment', () => {
   };
 
   describe('totalSeriesCount', () => {
+    it('skips legacy color assignments when every layer uses color mapping', () => {
+      const mappedLayers = layers.map((layer) => ({ ...layer, colorMapping: '{}' }));
+      const formatSplit = jest.spyOn(
+        fieldFormats.first.splitSeriesAccessors.split1.formatter,
+        'convertToText'
+      );
+
+      expect(getColorAssignments(mappedLayers, titles, fieldFormats, formattedDatatables)).toEqual(
+        {}
+      );
+      expect(formatSplit).not.toHaveBeenCalled();
+      formatSplit.mockRestore();
+    });
+
+    it('keeps legacy ranks for a palette shared with a mapped layer', () => {
+      const sharedPaletteLayers = [
+        { ...layers[0], colorMapping: '{}' },
+        { ...layers[1], palette: layers[0].palette },
+      ];
+      const assignments = getColorAssignments(
+        sharedPaletteLayers,
+        titles,
+        fieldFormats,
+        formattedDatatables
+      );
+
+      expect(assignments.palette1.totalSeriesCount).toEqual(12);
+      expect(assignments.palette1.getRank(layers[1].layerId, '1 - test3')).toEqual(6);
+    });
+
+    it('keeps legacy ranks when color mapping has no split accessor', () => {
+      const layer = { ...layers[0], splitAccessors: undefined, colorMapping: '{}' };
+      const assignments = getColorAssignments([layer], titles, fieldFormats, formattedDatatables);
+
+      expect(assignments.palette1.totalSeriesCount).toEqual(2);
+    });
+
     it('should calculate total number of series per palette', () => {
       const assignments = getColorAssignments(layers, titles, fieldFormats, formattedDatatables);
       // two y accessors, with 3 splitted series
@@ -236,6 +273,26 @@ describe('color_assignment', () => {
   });
 
   describe('getRank', () => {
+    it('preserves rank order for 1300 breakdowns with three metrics', () => {
+      const manySeriesRows = Array.from({ length: 1300 }, (_, index) => ({
+        split1: String(index),
+      }));
+      const manySeriesTable = { ...tables['1'], rows: manySeriesRows };
+      const manySeriesLayer = {
+        ...layers[0],
+        accessors: ['y1', 'y2', 'y3'],
+        table: manySeriesTable,
+      };
+      const assignments = getColorAssignments([manySeriesLayer], titles, fieldFormats, {
+        first: { ...formattedDatatables.first, table: manySeriesTable },
+      });
+
+      expect(assignments.palette1.totalSeriesCount).toEqual(3900);
+      expect(assignments.palette1.getRank('first', '0 - test1')).toEqual(0);
+      expect(assignments.palette1.getRank('first', '650 - test2')).toEqual(1951);
+      expect(assignments.palette1.getRank('first', '1299 - test3')).toEqual(3899);
+    });
+
     it('should return the correct rank for a series key', () => {
       const assignments = getColorAssignments(layers, titles, fieldFormats, formattedDatatables);
       // 3 series in front of 2/y2 - 1/y1, 1/y2 and 2/y1
