@@ -31,6 +31,10 @@ export {
   isServerlessProjectTier,
   readRolesFromResource,
   readRolesDescriptorsFromResource,
+  buildHeader,
+  COMMON_ROLES_PATH,
+  PROJECT_ROLES_MAPPINGS,
+  type ProjectRolesMapping,
 } from './src/utils';
 export { getUiamContainers } from './src/utils/docker_uiam';
 export type { ArtifactLicense } from './src/artifact';
