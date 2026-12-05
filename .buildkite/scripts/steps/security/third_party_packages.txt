@@ -47,6 +47,7 @@ browserslist
 react-day-picker
 mysql2
 ioredis
+ldapts
 mssql
 oracledb
 jszip
