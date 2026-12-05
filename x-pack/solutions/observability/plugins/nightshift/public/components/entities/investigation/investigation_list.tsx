@@ -67,6 +67,8 @@ export interface InvestigationListHandle {
 export interface InvestigationListProps {
   sections: InvestigationSectionState[];
   selectedInvestigationId?: string;
+  /** Finished investigations the user started and has not viewed yet; their cards are marked new. */
+  newInvestigationIds?: ReadonlySet<string>;
   onInvestigationClick?: (investigation: InvestigationSummary) => void;
   /** Opens the start-investigation modal from the empty prompt. */
   onStartInvestigation?: () => void;
@@ -81,6 +83,7 @@ export const InvestigationList = forwardRef<InvestigationListHandle, Investigati
     {
       sections,
       selectedInvestigationId,
+      newInvestigationIds,
       onInvestigationClick,
       onStartInvestigation,
       onCreateAutomation,
@@ -270,6 +273,7 @@ export const InvestigationList = forwardRef<InvestigationListHandle, Investigati
               onShowMore={section.fetchNextPage}
               onRetry={section.refetch}
               selectedInvestigationId={selectedInvestigationId}
+              newInvestigationIds={newInvestigationIds}
               onInvestigationClick={onInvestigationClick}
               isOpen={
                 section.id === 'closed' ? closedExpanded : !collapsedSections.includes(section.id)

@@ -22,6 +22,7 @@ import { DetectionsList } from './detections_list';
 import { EventInvestigationCard } from './event_investigation_card';
 import { EventTimeline } from './event_timeline';
 import { TruncatableSummary } from '../../ui/truncatable_summary';
+import { clearRequestedInvestigationIfFinished } from '../../../data/investigations/requested_investigations_store';
 import { SIGNIFICANT_EVENT_SEVERITY } from '../../ui/severity_badge';
 import { useFlyoutShareUrlCustomAction } from '../../ui/flyout_share_url_button';
 import {
@@ -214,6 +215,12 @@ export function EventFlyout({
     investigationId: isAwaitingStart ? undefined : subjectInvestigation?.id,
   });
   const conversationId = investigationDetails?.id;
+  // Opening the result here is viewing it, so the homepage stops marking it as new.
+  const handleInvestigationOpen = useCallback(() => {
+    if (subjectInvestigation != null) {
+      clearRequestedInvestigationIfFinished(http.basePath.get(), subjectInvestigation);
+    }
+  }, [http, subjectInvestigation]);
 
   useEffect(() => {
     setSelectedDetectionId(undefined);
@@ -469,6 +476,7 @@ export function EventFlyout({
                   inProgress={latestInvestigationInProgress}
                   investigation={investigationDetails}
                   status={investigationStatus}
+                  onOpen={handleInvestigationOpen}
                 />
               </FlyoutTemplate.Body.Section>
             ) : null}

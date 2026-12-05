@@ -38,3 +38,9 @@ export const updatedAgoLabel = (age: React.ReactNode): React.ReactNode =>
     defaultMessage: 'Updated {age}',
     values: { age },
   });
+
+/** Read by screen readers next to the dot on an investigation the viewer has not seen since it finished. */
+export const NEW_RESULT_SCREEN_READER_LABEL = i18n.translate(
+  'xpack.agenticInvestigations.investigations.newResultScreenReaderLabel',
+  { defaultMessage: 'New result' }
+);
