@@ -18,8 +18,8 @@ project:
   sourceRoot: x-pack/platform/test_plugins/security_api_integration/plugins/oidc_provider
 dependsOn:
   - '@kbn/core'
-  - '@kbn/config-schema'
   - '@kbn/security-api-integration-helpers'
+  - '@kbn/zod'
 tags:
   - plugin
   - prod
