@@ -22,7 +22,7 @@ type Endpoint = keyof typeof sessionsSettingsRouteRepository;
 
 const TYPE = 'digital-experience-sessions-settings';
 const ID = 'digital-experience-sessions-settings';
-const DEFAULTS = { frequency: '1m', concurrency: 2 };
+const DEFAULTS = { frequency: '1m', concurrency: 2, retention: { enabled: false, periodDays: 30 } };
 
 const savedObject = <T>(attributes: T) => ({
   id: ID,
@@ -115,7 +115,11 @@ describe('sessions settings routes', () => {
       });
 
       expect(await result).toEqual({
-        settings: { frequency: '1m', concurrency: 4 },
+        settings: {
+          frequency: '1m',
+          concurrency: 4,
+          retention: { enabled: false, periodDays: 30 },
+        },
         defaults: DEFAULTS,
       });
       expect(coreContext.savedObjects.getClient).toHaveBeenCalledWith({
@@ -136,6 +140,27 @@ describe('sessions settings routes', () => {
   });
 
   describe('update', () => {
+    // The flyout sends it, so the body has to take it: a route that drops it answers 400.
+    it('saves the retention setting', async () => {
+      const { result, client } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        params: { body: { retention: { enabled: true, periodDays: 90 } } },
+      });
+
+      expect(await result).toEqual({
+        settings: {
+          frequency: '1m',
+          concurrency: 2,
+          retention: { enabled: true, periodDays: 90 },
+        },
+        defaults: DEFAULTS,
+      });
+      expect(client.create).toHaveBeenCalledWith(
+        TYPE,
+        { retention: { enabled: true, periodDays: 90 } },
+        { id: ID, overwrite: true }
+      );
+    });
+
     it('saves the settings, audits and logs the change, and runs the task with a new frequency', async () => {
       const { result, coreContext, client, logger, services } = runHandler(
         SESSIONS_SETTINGS_UPDATE_ENDPOINT,
@@ -143,7 +168,11 @@ describe('sessions settings routes', () => {
       );
 
       expect(await result).toEqual({
-        settings: { frequency: '5m', concurrency: 4 },
+        settings: {
+          frequency: '5m',
+          concurrency: 4,
+          retention: { enabled: false, periodDays: 30 },
+        },
         defaults: DEFAULTS,
       });
       expect(client.create).toHaveBeenCalledWith(
@@ -178,7 +207,11 @@ describe('sessions settings routes', () => {
       });
 
       expect(await result).toEqual({
-        settings: { frequency: '5m', concurrency: 2 },
+        settings: {
+          frequency: '5m',
+          concurrency: 2,
+          retention: { enabled: false, periodDays: 30 },
+        },
         defaults: DEFAULTS,
       });
       expect(client.create).toHaveBeenCalledWith(
@@ -208,7 +241,11 @@ describe('sessions settings routes', () => {
       });
 
       expect(await result).toEqual({
-        settings: { frequency: '1m', concurrency: 4 },
+        settings: {
+          frequency: '1m',
+          concurrency: 4,
+          retention: { enabled: false, periodDays: 30 },
+        },
         defaults: DEFAULTS,
       });
       expect(client.create).toHaveBeenCalledWith(
@@ -242,7 +279,11 @@ describe('sessions settings routes', () => {
       });
 
       expect(await result).toEqual({
-        settings: { frequency: '30s', concurrency: 2 },
+        settings: {
+          frequency: '30s',
+          concurrency: 2,
+          retention: { enabled: false, periodDays: 30 },
+        },
         defaults: DEFAULTS,
       });
       expect(logger.debug).toHaveBeenCalledWith(expect.stringContaining('task is already running'));
@@ -259,7 +300,13 @@ describe('sessions settings routes', () => {
       });
 
       await expect(result).resolves.toEqual(
-        expect.objectContaining({ settings: { frequency: '30s', concurrency: 2 } })
+        expect.objectContaining({
+          settings: {
+            frequency: '30s',
+            concurrency: 2,
+            retention: { enabled: false, periodDays: 30 },
+          },
+        })
       );
     });
 

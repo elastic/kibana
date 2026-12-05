@@ -62,7 +62,7 @@ jest.mock('../../services/sessions/enable_sessions', () => ({
 
 type Endpoint = keyof typeof sessionsRouteRepository;
 
-const settings = { frequency: '1m', concurrency: 2 };
+const settings = { frequency: '1m', concurrency: 2, retention: { enabled: false, periodDays: 30 } };
 
 const browserStatus: SessionsStatus = {
   installed: true,

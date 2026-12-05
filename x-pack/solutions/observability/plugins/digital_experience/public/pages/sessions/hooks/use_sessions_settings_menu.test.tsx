@@ -65,7 +65,11 @@ const respondWith = (sessionsStatus: SessionsStatus) =>
       return turnedOff();
     }
     if (endpoint === SETTINGS_ENDPOINT || endpoint === SAVE_SETTINGS_ENDPOINT) {
-      const defaults = { frequency: '1m', concurrency: 2 };
+      const defaults = {
+        frequency: '1m',
+        concurrency: 2,
+        retention: { enabled: false, periodDays: 30 },
+      };
       return { settings: { ...defaults, frequency: '5m' }, defaults };
     }
     throw new Error(`Unexpected ${endpoint}`);

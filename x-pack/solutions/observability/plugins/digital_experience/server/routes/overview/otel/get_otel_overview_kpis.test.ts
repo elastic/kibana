@@ -6,6 +6,7 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
+import { SESSIONS_LOOKBACK_DAYS } from '../../../../common/sessions';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -17,7 +18,11 @@ const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
 
 /** Summaries that stop at `until`, lagging past five minutes, as with the default schedule. */
-const reach = (until: number) => ({ until, lagThresholdMs: 5 * MINUTE });
+const reach = (until: number) => ({
+  until,
+  lagThresholdMs: 5 * MINUTE,
+  retainedDays: SESSIONS_LOOKBACK_DAYS,
+});
 
 // The ranges are early in the epoch: now must be within the summaries' retention of them.
 beforeEach(() => {

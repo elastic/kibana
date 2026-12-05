@@ -18,15 +18,18 @@ import {
   MOBILE_SESSIONS_TASK_ID,
   MOBILE_SESSIONS_TASK_TYPE,
   MOBILE_SESSIONS_VERSION,
+  SESSIONS_INDEX_BASE,
   SESSIONS_TASK_ID,
   SESSIONS_TASK_TYPE,
   SESSIONS_VERSION,
 } from '../../../common/sessions';
 import { ESQL_DEFAULT_MAX_ROWS } from './esql_max_rows';
 import {
-  createSessionsIndex,
+  dropSessionsIndices,
+  getSessionsIndices,
+  hasPreWeeklySessionsIndex,
   putSessionsIndexTemplate,
-  sessionsIndexExists,
+  sessionsIndexTemplateExists,
 } from './sessions_index';
 import { BROWSER_SESSIONS_PLATFORM, MOBILE_SESSIONS_PLATFORM } from './sessions_platforms';
 import {
@@ -51,6 +54,7 @@ jest.mock('./summarize_sessions');
 
 const NOW = Date.parse('2026-11-10T12:00:00.000Z');
 const AT = new Date(NOW).toISOString();
+const WEEK_INDEX = `${SESSIONS_INDEX_BASE}-2026.11.09`;
 const MINUTE_MS = 60 * 1000;
 const minutesAgo = (minutes: number) => new Date(NOW - minutes * MINUTE_MS).toISOString();
 
@@ -64,6 +68,7 @@ const caughtUpState: SessionsTaskState = {
   lastSuccessAt: minutesAgo(1),
   lastError: null,
   apiKeyInvalid: false,
+  lastRetentionAt: minutesAgo(10),
 };
 
 const summarized = {
@@ -99,6 +104,7 @@ describe('runSessionsTask', () => {
       logger,
       now: NOW,
       concurrency: 2,
+      retention: { enabled: true, periodDays: 30 },
       ...overrides,
     });
 
@@ -106,8 +112,10 @@ describe('runSessionsTask', () => {
     esClient = elasticsearchServiceMock.createElasticsearchClient();
     internalClient = elasticsearchServiceMock.createElasticsearchClient();
     logger = loggingSystemMock.createLogger();
-    jest.mocked(createSessionsIndex).mockResolvedValue(false);
-    jest.mocked(sessionsIndexExists).mockResolvedValue(true);
+    jest.mocked(sessionsIndexTemplateExists).mockResolvedValue(true);
+    jest.mocked(getSessionsIndices).mockResolvedValue([WEEK_INDEX]);
+    jest.mocked(hasPreWeeklySessionsIndex).mockReturnValue(false);
+    jest.mocked(dropSessionsIndices).mockResolvedValue([]);
     jest.mocked(summarizeSessions).mockResolvedValue(summarized);
   });
 
@@ -147,7 +155,6 @@ describe('runSessionsTask', () => {
       const { state } = await run(newerState);
 
       expect(putSessionsIndexTemplate).not.toHaveBeenCalled();
-      expect(createSessionsIndex).not.toHaveBeenCalled();
       expect(summarizeSessions).not.toHaveBeenCalled();
       expect(state).toEqual({
         ...newerState,
@@ -170,30 +177,32 @@ describe('runSessionsTask', () => {
     it.each([
       ['the first run', {}],
       ['a new version', { ...caughtUpState, version: SESSIONS_VERSION - 1 }],
-    ])('puts the template and starts from the lookback on %s', async (_name, state) => {
-      const result = await run(state);
+    ])(
+      'puts the template, replaces the older versions and starts from the lookback on %s',
+      async (_name, state) => {
+        const result = await run(state);
 
-      expect(putSessionsIndexTemplate).toHaveBeenCalledWith(
-        internalClient,
-        BROWSER_SESSIONS_PLATFORM,
-        signal
-      );
-      expect(createSessionsIndex).toHaveBeenCalledWith(esClient, BROWSER_SESSIONS_PLATFORM, signal);
-      expect(summarizeSessions).toHaveBeenCalledWith({
-        platform: BROWSER_SESSIONS_PLATFORM,
-        esClient,
-        signal,
-        now: NOW,
-        checkpoint: null,
-        windowMs: INITIAL_WINDOW_MS,
-        budgetMs: 45_000,
-        timeLimitMs: 240_000,
-        concurrency: 2,
-        logger,
-        maxRows: ESQL_DEFAULT_MAX_ROWS,
-      });
-      expect(result.state).toEqual(expect.objectContaining({ version: SESSIONS_VERSION }));
-    });
+        expect(putSessionsIndexTemplate).toHaveBeenCalledWith(
+          internalClient,
+          BROWSER_SESSIONS_PLATFORM,
+          signal
+        );
+        expect(summarizeSessions).toHaveBeenCalledWith({
+          platform: BROWSER_SESSIONS_PLATFORM,
+          esClient,
+          signal,
+          now: NOW,
+          checkpoint: null,
+          windowMs: INITIAL_WINDOW_MS,
+          budgetMs: 45_000,
+          timeLimitMs: 240_000,
+          concurrency: 2,
+          logger,
+          maxRows: ESQL_DEFAULT_MAX_ROWS,
+        });
+        expect(result.state).toEqual(expect.objectContaining({ version: SESSIONS_VERSION }));
+      }
+    );
 
     it('is not caught up until a run of the new version is', async () => {
       jest.mocked(summarizeSessions).mockResolvedValue({ ...summarized, caughtUp: false });
@@ -209,7 +218,6 @@ describe('runSessionsTask', () => {
       const result = await run(caughtUpState);
 
       expect(putSessionsIndexTemplate).not.toHaveBeenCalled();
-      expect(createSessionsIndex).toHaveBeenCalledWith(esClient, BROWSER_SESSIONS_PLATFORM, signal);
       expect(summarizeSessions).toHaveBeenCalledWith(
         expect.objectContaining({
           checkpoint: caughtUpState.checkpoint,
@@ -227,13 +235,34 @@ describe('runSessionsTask', () => {
           lastError: null,
           apiKeyInvalid: false,
           failedApiKeyId: null,
+          lastRetentionAt: caughtUpState.lastRetentionAt,
+          retentionDays: 30,
         },
       });
     });
 
-    it('rebuilds from the lookback when the index was deleted', async () => {
-      jest.mocked(sessionsIndexExists).mockResolvedValue(false);
-      jest.mocked(createSessionsIndex).mockResolvedValue(true);
+    // The run drops that index at the end, and its summaries are in no week: without a rebuild
+    // every summary written before the checkpoint would go with it.
+    it('rebuilds from the lookback when the index of the old layout is still there', async () => {
+      const legacy = SESSIONS_INDEX_BASE;
+      jest.mocked(getSessionsIndices).mockResolvedValue([legacy]);
+      jest.mocked(hasPreWeeklySessionsIndex).mockReturnValue(true);
+
+      await run(caughtUpState);
+
+      expect(hasPreWeeklySessionsIndex).toHaveBeenCalledWith(
+        [legacy],
+        BROWSER_SESSIONS_PLATFORM.indexBase
+      );
+      expect(summarizeSessions).toHaveBeenCalledWith(
+        expect.objectContaining({ checkpoint: null, windowMs: INITIAL_WINDOW_MS })
+      );
+    });
+
+    // A single week going missing is retention doing its job; all of them going is data loss.
+    it('rebuilds from the lookback when every index was deleted', async () => {
+      jest.mocked(sessionsIndexTemplateExists).mockResolvedValue(false);
+      jest.mocked(getSessionsIndices).mockResolvedValue([]);
       jest.mocked(summarizeSessions).mockResolvedValue({ ...summarized, caughtUp: false });
 
       const { state } = await run(caughtUpState);
@@ -242,7 +271,7 @@ describe('runSessionsTask', () => {
         expect.objectContaining({ checkpoint: null, windowMs: INITIAL_WINDOW_MS })
       );
       expect(state.caughtUp).toBe(false);
-      // The template goes back first, or the new index would get dynamic mappings.
+      // The template goes back first, or the next week's index would get dynamic mappings.
       expect(putSessionsIndexTemplate).toHaveBeenCalledWith(
         internalClient,
         BROWSER_SESSIONS_PLATFORM,
@@ -283,6 +312,110 @@ describe('runSessionsTask', () => {
     });
   });
 
+  describe('retention', () => {
+    const RETENTION_ON = { enabled: true, periodDays: 30 };
+
+    it.each([
+      ['never ran', undefined],
+      ['last ran an hour ago', minutesAgo(60)],
+    ])('drops the expired weeks when it %s', async (_name, lastRetentionAt) => {
+      const { state } = await run({ ...caughtUpState, lastRetentionAt });
+
+      expect(dropSessionsIndices).toHaveBeenCalledWith(
+        esClient,
+        BROWSER_SESSIONS_PLATFORM,
+        {
+          now: NOW,
+          retention: RETENTION_ON,
+          marginMs: BROWSER_SESSIONS_PLATFORM.rebuildHours * 60 * 60 * 1000,
+        },
+        signal
+      );
+      expect(state.lastRetentionAt).toBe(AT);
+    });
+
+    // Nothing is deleted until a deployment says so, whatever is in the index.
+    it('still runs with retention off, so an older version is cleaned up either way', async () => {
+      const retention = { enabled: false, periodDays: 30 };
+
+      await run({ ...caughtUpState, lastRetentionAt: undefined }, { retention });
+
+      expect(dropSessionsIndices).toHaveBeenCalledWith(
+        esClient,
+        BROWSER_SESSIONS_PLATFORM,
+        expect.objectContaining({ retention }),
+        signal
+      );
+    });
+
+    // Readers bound what they ask the summaries for by it, however the run went.
+    it('records how long the summaries are kept, so readers know how far they reach', async () => {
+      const { state } = await run({ ...caughtUpState, lastRetentionAt: undefined });
+
+      expect(state.retentionDays).toBe(RETENTION_ON.periodDays);
+    });
+
+    it('records that nothing is deleted for age while retention is off', async () => {
+      const { state } = await run(caughtUpState, {
+        retention: { enabled: false, periodDays: 90 },
+      });
+
+      expect(state.retentionDays).toBeNull();
+    });
+
+    it('records it even when the run failed, as the policy stands either way', async () => {
+      jest.mocked(summarizeSessions).mockRejectedValue(new Error('cluster_block_exception'));
+
+      const { state } = await run(caughtUpState);
+
+      expect(state.retentionDays).toBe(RETENTION_ON.periodDays);
+    });
+
+    it('runs at most hourly', async () => {
+      const { state } = await run({ ...caughtUpState, lastRetentionAt: minutesAgo(59) });
+
+      expect(dropSessionsIndices).not.toHaveBeenCalled();
+      expect(state.lastRetentionAt).toBe(minutesAgo(59));
+    });
+
+    it('drops after the summaries are written', async () => {
+      await run({ ...caughtUpState, lastRetentionAt: undefined });
+
+      const [summarize] = jest.mocked(summarizeSessions).mock.invocationCallOrder;
+      const [drop] = jest.mocked(dropSessionsIndices).mock.invocationCallOrder;
+      expect(summarize).toBeLessThan(drop);
+    });
+
+    // Keeping it in the state would send the next run back to the start of the lookback.
+    it('keeps the checkpoint and only logs when dropping fails', async () => {
+      jest.mocked(dropSessionsIndices).mockRejectedValue(new Error('index_not_found_exception'));
+
+      const { state } = await run({ ...caughtUpState, lastRetentionAt: undefined });
+
+      expect(state).toMatchObject({
+        version: SESSIONS_VERSION,
+        checkpoint: summarized.checkpoint,
+        caughtUp: true,
+        lastSuccessAt: AT,
+        lastError: null,
+        // Waits for the interval rather than retrying on every run.
+        lastRetentionAt: AT,
+      });
+      expect(logger.warn).toHaveBeenCalledWith(
+        `Dropping the expired ${BROWSER_SESSIONS_PLATFORM.label} indices failed: index_not_found_exception`
+      );
+    });
+
+    it('does not drop after a failed run, which has nothing to keep it from', async () => {
+      jest.mocked(summarizeSessions).mockRejectedValue(new Error('esql timed out'));
+
+      const { state } = await run({ ...caughtUpState, lastRetentionAt: undefined });
+
+      expect(dropSessionsIndices).not.toHaveBeenCalled();
+      expect(state.lastRetentionAt).toBeUndefined();
+    });
+  });
+
   describe('failures', () => {
     it('keeps the previous state and the error, so the next run retries from the checkpoint', async () => {
       jest.mocked(summarizeSessions).mockRejectedValue(new Error('esql timed out'));
@@ -294,6 +427,7 @@ describe('runSessionsTask', () => {
           lastError: { message: 'esql timed out', at: AT },
           apiKeyInvalid: false,
           failedApiKeyId: null,
+          retentionDays: 30,
         },
       });
       expect(logger.warn).toHaveBeenCalledWith(
@@ -302,7 +436,7 @@ describe('runSessionsTask', () => {
     });
 
     it('starts the rebuild over when the run that recreated the index fails', async () => {
-      jest.mocked(createSessionsIndex).mockResolvedValue(true);
+      jest.mocked(getSessionsIndices).mockResolvedValue([]);
       jest.mocked(summarizeSessions).mockRejectedValue(new Error('esql timed out'));
 
       const { state } = await run(caughtUpState);
@@ -328,11 +462,12 @@ describe('runSessionsTask', () => {
     });
 
     it('stops at a failed step', async () => {
-      jest.mocked(createSessionsIndex).mockRejectedValue(new Error('cluster_block_exception'));
+      jest.mocked(getSessionsIndices).mockRejectedValue(new Error('cluster_block_exception'));
 
       const { state } = await run(caughtUpState);
 
       expect(summarizeSessions).not.toHaveBeenCalled();
+      expect(dropSessionsIndices).not.toHaveBeenCalled();
       expect(state.lastError?.message).toBe('cluster_block_exception');
     });
 
@@ -547,7 +682,11 @@ describe('registerSessionsTask', () => {
     const core = coreMock.createSetup();
     const logger = loggingSystemMock.createLogger();
     const taskManager = taskManagerMock.createSetup();
-    const getSettings = jest.fn().mockResolvedValue({ frequency: '1m', concurrency: 2 });
+    const getSettings = jest.fn().mockResolvedValue({
+      frequency: '1m',
+      concurrency: 2,
+      retention: { enabled: false, periodDays: 30 },
+    });
     registerSessionsTask({
       platform,
       core,
@@ -562,7 +701,8 @@ describe('registerSessionsTask', () => {
   };
 
   beforeEach(() => {
-    jest.mocked(createSessionsIndex).mockResolvedValue(false);
+    jest.mocked(getSessionsIndices).mockResolvedValue([WEEK_INDEX]);
+    jest.mocked(hasPreWeeklySessionsIndex).mockReturnValue(false);
     jest.mocked(summarizeSessions).mockResolvedValue(summarized);
   });
 
@@ -664,7 +804,11 @@ describe('registerSessionsTask', () => {
         .run();
 
     expect(await runner()).not.toHaveProperty('schedule');
-    getSettings.mockResolvedValue({ frequency: '5m', concurrency: 4 });
+    getSettings.mockResolvedValue({
+      frequency: '5m',
+      concurrency: 4,
+      retention: { enabled: false, periodDays: 30 },
+    });
     const result = await runner();
 
     expect(getSettings).toHaveBeenCalledTimes(2);
@@ -728,7 +872,7 @@ describe('scheduleSessionsTask', () => {
       platform: BROWSER_SESSIONS_PLATFORM,
       taskManager,
       request,
-      settings: { frequency: '5m', concurrency: 2 },
+      settings: { frequency: '5m', concurrency: 2, retention: { enabled: false, periodDays: 30 } },
     });
 
     expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
@@ -750,7 +894,7 @@ describe('scheduleSessionsTask', () => {
       platform: MOBILE_SESSIONS_PLATFORM,
       taskManager,
       request: httpServerMock.createKibanaRequest(),
-      settings: { frequency: '1m', concurrency: 2 },
+      settings: { frequency: '1m', concurrency: 2, retention: { enabled: false, periodDays: 30 } },
     });
 
     expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
@@ -768,7 +912,11 @@ describe('scheduleSessionsTask', () => {
         platform: BROWSER_SESSIONS_PLATFORM,
         taskManager,
         request: httpServerMock.createKibanaRequest(),
-        settings: { frequency: '1m', concurrency: 2 },
+        settings: {
+          frequency: '1m',
+          concurrency: 2,
+          retention: { enabled: false, periodDays: 30 },
+        },
       })
     ).rejects.toThrow('unable to grant an API key');
   });

@@ -8,7 +8,11 @@
 import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
-import { SESSIONS_TASK_ID, SESSIONS_VERSION } from '../../../common/sessions';
+import {
+  SESSIONS_LOOKBACK_DAYS,
+  SESSIONS_TASK_ID,
+  SESSIONS_VERSION,
+} from '../../../common/sessions';
 import { getSummariesReach } from './summaries_reach';
 
 const CHECKPOINT = '2026-11-20T15:28:00.000Z';
@@ -34,6 +38,7 @@ describe('getSummariesReach', () => {
     expect(await getSummariesReach(taskManager, logger)).toEqual({
       until: Date.parse(CHECKPOINT),
       lagThresholdMs: 5 * MINUTE,
+      retainedDays: SESSIONS_LOOKBACK_DAYS,
     });
     expect(taskManager.get).toHaveBeenCalledWith(SESSIONS_TASK_ID);
   });
@@ -45,6 +50,22 @@ describe('getSummariesReach', () => {
     expect(await getSummariesReach(taskManager, logger)).toEqual({
       until: Date.parse(CHECKPOINT),
       lagThresholdMs: 16 * MINUTE,
+      retainedDays: SESSIONS_LOOKBACK_DAYS,
+    });
+  });
+
+  // Retention shorter than the lookback leaves the rest of a range to the events.
+  it('reaches only as far back as retention keeps the summaries', async () => {
+    withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT, retentionDays: 7 });
+
+    expect(await getSummariesReach(taskManager, logger)).toMatchObject({ retainedDays: 7 });
+  });
+
+  it('reaches the lookback when retention keeps them for longer, as the task builds no more', async () => {
+    withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT, retentionDays: 365 });
+
+    expect(await getSummariesReach(taskManager, logger)).toMatchObject({
+      retainedDays: SESSIONS_LOOKBACK_DAYS,
     });
   });
 

@@ -7,7 +7,7 @@
 
 import { escapeStringValue } from '@kbn/esql-utils';
 import { getPreviousPeriod } from '../../../common/mobile/kpis';
-import { isWithinSessionsRetention, SESSIONS_LOOKBACK_DAYS } from '../../../common/sessions';
+import { isWithinSessionsRetention } from '../../../common/sessions';
 import type { SummariesReach } from './summaries_reach';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -67,7 +67,8 @@ export const MAX_UNSUMMARIZED_SHARE = 0.01;
 
 /**
  * Whether the summaries can be tried for `start`-`end`: it is at least `MIN_SUMMARIES_RANGE_MS`
- * long and they are kept from its start; their search then bounds what they add
+ * long and they are kept from its start (`retainedDays`, which retention shortens); their search
+ * then bounds what they add
  * (`withinEdgeShare`). A range they don't reach the end of, such as one up to now, takes them only
  * when its share they may leave out is at least as long as their lag threshold: then their usual
  * lag never switches a refreshed range between them and the events.
@@ -81,7 +82,7 @@ export const summariesCoverPeriod = (
   if (
     !summaries ||
     end - start < MIN_SUMMARIES_RANGE_MS ||
-    !isWithinSessionsRetention(start, SESSIONS_LOOKBACK_DAYS, now)
+    !isWithinSessionsRetention(start, summaries.retainedDays, now)
   ) {
     return false;
   }
@@ -103,4 +104,5 @@ export const summariesCover = (
   now: number = Date.now()
 ): boolean =>
   summariesCoverPeriod(start, end, summaries, now) &&
-  isWithinSessionsRetention(getPreviousPeriod(start, end).start, SESSIONS_LOOKBACK_DAYS, now);
+  summaries != null &&
+  isWithinSessionsRetention(getPreviousPeriod(start, end).start, summaries.retainedDays, now);
