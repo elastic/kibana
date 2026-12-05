@@ -56,6 +56,7 @@
 - [Oracle Database](/reference/connectors-kibana/oracle-action-type.md): Query tables, search rows, explore schema, and execute SQL in an Oracle Database.
 - [Outlook](/reference/connectors-kibana/outlook-action-type.md): Search emails, list folders, and read messages and attachments in Microsoft Outlook.
 - [PagerDuty](/reference/connectors-kibana/pagerduty-mcp-action-type.md): Access and manage incidents, escalation policies, schedules, on-calls, users, and teams in PagerDuty.
+- [PostgreSQL](/reference/connectors-kibana/postgresql-action-type.md): Query tables, search rows, explore schema, and execute SQL in a PostgreSQL database.
 - [PostHog](/reference/connectors-kibana/posthog-action-type.md): Triage error-tracking issues, run HogQL queries, and control feature flags.
 - [Prometheus](/reference/connectors-kibana/prometheus-action-type.md): Run PromQL queries, and read, silence, and manage alerts and alert groups in Alertmanager.
 - [Redis](/reference/connectors-kibana/redis-action-type.md): Browse keys, read values of every data type, inspect server info, and run commands in Redis.
