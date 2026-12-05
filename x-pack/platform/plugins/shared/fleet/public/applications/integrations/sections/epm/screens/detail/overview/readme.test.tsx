@@ -8,6 +8,7 @@
 import React from 'react';
 
 import { waitFor } from '@testing-library/dom';
+import { fireEvent } from '@testing-library/react';
 
 import { createIntegrationsTestRendererMock } from '../../../../../../../mock';
 
@@ -15,17 +16,40 @@ import { Readme } from './readme';
 
 describe('Readme', () => {
   function render(markdown: string | undefined) {
-    const refs = {
-      current: {
-        set: jest.fn(),
-        get: jest.fn(),
-      },
-    } as any;
+    const anchorElements = new Map<string, HTMLElement | null>();
+    const refs = { current: anchorElements } as any;
     const testRenderer = createIntegrationsTestRendererMock();
-    return testRenderer.render(
-      <Readme packageName="test" version="1.0.0" markdown={markdown} refs={refs} />
-    );
+    return {
+      ...testRenderer.render(
+        <Readme packageName="test" version="1.0.0" markdown={markdown} refs={refs} />
+      ),
+      anchorElements,
+    };
   }
+
+  it('scrolls same-page markdown anchors without opening a new tab', async () => {
+    const result = render(`
+## Logs reference
+
+Log fields.
+
+[View logs reference](#logs-reference)
+`);
+
+    await waitFor(() => {
+      expect(result.getByRole('link', { name: 'View logs reference' })).toBeInTheDocument();
+      expect(result.anchorElements.has('logs-reference')).toBe(true);
+    });
+
+    const scrollIntoView = jest.fn();
+    result.anchorElements.get('logs-reference')!.scrollIntoView = scrollIntoView;
+    const link = result.getByRole('link', { name: 'View logs reference' });
+    expect(link).not.toHaveAttribute('target', '_blank');
+
+    fireEvent.click(link);
+
+    expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+  });
 
   it('should render img tag with max width', async () => {
     const result = render('# Test ![Image](../img/image.png)>');
