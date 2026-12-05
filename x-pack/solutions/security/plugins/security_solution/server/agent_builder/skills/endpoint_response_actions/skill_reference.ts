@@ -34,6 +34,7 @@ export const ENDPOINT_RESPONSE_ACTIONS_REFERENCE = `## Error Handling Reference
 | Host isolation disabled by policy | \`error: invalid_argument\`, message names \`linux.advanced.host_isolation.allowed\` | Report that the endpoint's policy refuses isolation/release; an administrator must change the policy — do not retry |
 | Page out of range | \`error: invalid_argument\` | Narrow the request with \`hostNameFilter\` instead of paging further |
 | Unexpected failure | \`error: unknown_error\` | Report the message; do not retry blindly |
+| Write call deferred | error result starting \`Not executed:\` (another confirmation was already pending) | Nothing was dispatched and the analyst did not decline it. Once the pending call has returned, re-issue the deferred call on its own |
 | Failure after dispatch | \`error: unknown_error\` + \`actionMayHaveBeenSent: true\` | The action may already have been sent. Do NOT call the write tool again; check \`get_response_action_status\` / Response Actions history for the host first |
 
 ## Bounded Fields in \`get_response_action_status\`
@@ -53,6 +54,7 @@ When a counter shows dropped items, say that only a sample is shown and give the
 
 - When the analyst asks which hosts are available, call \`list_endpoints\` first.
 - Call \`isolate_host\` / \`unisolate_host\` directly: they resolve a hostname or exact IP themselves and return \`endpoint_not_found\`, \`ambiguous_hostname\` or \`ambiguous_ip\` rather than guessing, so no \`get_endpoint_status\` pre-check is needed. Use \`get_endpoint_status\` when the analyst asks for the current state.
+- When the analyst names several hosts (e.g. "isolate host-a and host-b"), handle them one at a time: call the write tool for the first host, wait for its result, then call it for the next. Each host gets its own confirmation card; never batch the calls.
 - Always surface the action ID from write tools when one is returned — it is the audit anchor in Response Actions history. If a write tool reports \`status: pending\` with no outcome, the action was still dispatched: report its ID and check it with \`get_response_action_status\`; never re-issue it. A no-op result (\`noOp: true\`) or a declined confirmation has no action ID because nothing was dispatched.
 - For follow-up on a prior action ("what happened to scan X?"), use \`get_response_action_status\` with the action ID.
 - For this skill's status and response action lookups, use \`list_endpoints\`, \`get_endpoint_status\`, and \`get_response_action_status\` instead of \`platform.core.search\` or raw Elasticsearch queries. Other skills' diagnostic queries are unaffected.
