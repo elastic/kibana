@@ -145,6 +145,20 @@ export const configSchema = schema.object({
    * on Kibana start if the package is not already installed.
    */
   prebuiltRulesPackageVersion: schema.maybe(schema.string()),
+
+  /**
+   * Source of the prebuilt rules object storage bucket. Used only when the
+   * `prebuiltRulesObjectStorageSyncEnabled` experimental feature is enabled.
+   * Set either `path` (local folder with the `v1/` layout) or `url` (base URL of a bucket or CDN).
+   */
+  prebuiltRulesObjectStorage: schema.maybe(
+    schema.object({
+      path: schema.maybe(schema.string({ maxLength: 4096 })),
+      url: schema.maybe(schema.urlString()),
+      /** Defaults to `<major>.<minor>` of Kibana, or `main` on serverless. */
+      channel: schema.maybe(schema.string({ maxLength: 64 })),
+    })
+  ),
   enabled: schema.boolean({ defaultValue: true }),
   enableUiSettingsValidations: schema.boolean({ defaultValue: false }),
 
