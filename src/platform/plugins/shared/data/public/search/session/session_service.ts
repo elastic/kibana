@@ -629,22 +629,23 @@ export class SessionService {
       );
 
       // notify all the searches with onSavingSession that session has been saved and saved object has been created
-      // don't wait for the result
       const searchesWithSavingHandler = this.state
         .get()
         .trackedSearches.filter((s) => s.searchDescriptor.onSavingSession);
-      searchesWithSavingHandler.forEach((s) =>
-        s.searchDescriptor.onSavingSession!({
-          sessionId,
-          isRestore: this.isRestore(),
-          isStored: this.isStored(),
-        }).catch((e) => {
-          // eslint-disable-next-line no-console
-          console.warn('Failed to execute "onSavingSession" handler after session was saved', e);
-        })
+      const savingHandlersPromise = Promise.all(
+        searchesWithSavingHandler.map((s) =>
+          s.searchDescriptor.onSavingSession!({
+            sessionId,
+            isRestore: this.isRestore(),
+            isStored: this.isStored(),
+          }).catch((e) => {
+            // eslint-disable-next-line no-console
+            console.warn('Failed to execute "onSavingSession" handler after session was saved', e);
+          })
+        )
       );
 
-      await extendSearchesPromise;
+      await Promise.all([extendSearchesPromise, savingHandlersPromise]);
     }
 
     return searchSessionSavedObject;
