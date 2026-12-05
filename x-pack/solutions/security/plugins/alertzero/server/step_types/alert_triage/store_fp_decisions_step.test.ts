@@ -43,6 +43,7 @@ const setup = ({
   closedWithoutReason = [],
   mode = 'shadow',
   runSpace = 'default',
+  replacedDecisions = [],
 }: {
   alerts: Array<{ _id: string; _source: Record<string, unknown> }>;
   keysWithVerdicts?: string[];
@@ -56,6 +57,8 @@ const setup = ({
   mode?: 'off' | 'shadow' | 'on';
   /** The space of the workflow run. */
   runSpace?: string;
+  /** What `mget` finds under the ids about to be written. */
+  replacedDecisions?: Array<Record<string, unknown>>;
 }) => {
   const callKibanaApi = jest.fn(async ({ body }: { body: { aggs?: unknown; query?: unknown } }) => {
     if (body.aggs) {
@@ -86,6 +89,7 @@ const setup = ({
     return { body: { hits: { hits: alerts } } };
   });
   const bulk = jest.fn(async () => bulkResponse);
+  const mget = jest.fn(async () => ({ docs: replacedDecisions }));
   const isContextEngineEnabled = jest.fn(async () => enabled);
   const run = (input: Record<string, unknown>) =>
     getTriageStoreFpDecisionsStepDefinition({
@@ -105,11 +109,11 @@ const setup = ({
         callKibanaApi,
         getContext: () => ({ workflow: { spaceId: runSpace } }),
         getFakeRequest: () => ({}),
-        getScopedEsClient: () => ({ bulk }),
+        getScopedEsClient: () => ({ bulk, mget }),
       },
       logger: { warn: jest.fn() },
     } as unknown as StepHandlerContext<unknown, unknown>);
-  return { run, callKibanaApi, bulk, isContextEngineEnabled };
+  return { run, callKibanaApi, bulk, mget, isContextEngineEnabled };
 };
 
 const written = (bulk: jest.Mock) =>
@@ -380,12 +384,127 @@ describe('triage store decisions step', () => {
     }
   );
 
+  it('keeps the memory link of the decision a re-approval replaces, and reports what it wrote', async () => {
+    const id = `fp-decision-${hashOf('a.exe')}`;
+    const { run, bulk } = setup({
+      alerts: alertsOf([['a.exe', 3]]),
+      replacedDecisions: [
+        {
+          _id: id,
+          found: true,
+          _source: { attributes: { memory_id: 'memory-1', memory_user_id: 'service_account:x' } },
+        },
+      ],
+    });
+
+    const { output } = await run({});
+
+    expect(output).toEqual(expect.objectContaining({ written: 1, decision_ids: [id] }));
+    expect(written(bulk)[1].attributes).toEqual(
+      expect.objectContaining({
+        memory_id: 'memory-1',
+        memory_user_id: 'service_account:x',
+        proposal_id: 'proposal-1',
+      })
+    );
+  });
+
+  it('writes a decision with no memory link when the one it replaces has none', async () => {
+    const { run, bulk } = setup({ alerts: alertsOf([['a.exe', 3]]) });
+
+    await run({});
+
+    expect(written(bulk)[1].attributes).not.toHaveProperty('memory_id');
+    expect(written(bulk)[1].attributes.approvals).toEqual([
+      expect.objectContaining({
+        investigation_id: 'conversation-1',
+        proposal_id: 'proposal-1',
+        approver: 'analyst',
+        alert_count: 3,
+      }),
+    ]);
+  });
+
+  describe('the approvals a re-approval keeps', () => {
+    const id = `fp-decision-${hashOf('a.exe')}`;
+    const inForce = (attributes: Record<string, unknown>, extra: Record<string, unknown> = {}) => ({
+      _id: id,
+      found: true,
+      _source: {
+        type: 'security.fp_decision',
+        expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+        attributes: { decision: 'false_positive', ...attributes },
+        ...extra,
+      },
+    });
+    const earlier = {
+      investigation_id: 'conversation-0',
+      proposal_id: 'proposal-0',
+      approver: 'analyst',
+      decided_at: '2026-12-01T00:00:00.000Z',
+      alert_count: 6,
+    };
+
+    it('appends the new approval to those the replaced decision kept', async () => {
+      const { run, bulk } = setup({
+        alerts: alertsOf([['a.exe', 3]]),
+        replacedDecisions: [inForce({ approvals: [earlier] })],
+      });
+
+      await run({});
+
+      expect(written(bulk)[1].attributes.approvals).toEqual([
+        earlier,
+        expect.objectContaining({ investigation_id: 'conversation-1', alert_count: 3 }),
+      ]);
+    });
+
+    it('counts a replaced decision stored without approvals as its own one approval', async () => {
+      const { run, bulk } = setup({
+        alerts: alertsOf([['a.exe', 3]]),
+        replacedDecisions: [inForce(earlier)],
+      });
+
+      await run({});
+
+      expect(
+        written(bulk)[1].attributes.approvals.map(
+          ({ investigation_id: investigationId }: { investigation_id: string }) => investigationId
+        )
+      ).toEqual(['conversation-0', 'conversation-1']);
+    });
+
+    it.each([
+      ['revoked', { governance: { lifecycle: { status: 'deleted' } } }],
+      ['expired', { expires_at: '2026-01-01T00:00:00.000Z' }],
+    ])('starts over when the replaced decision was %s', async (_, extra) => {
+      const { run, bulk } = setup({
+        alerts: alertsOf([['a.exe', 3]]),
+        replacedDecisions: [inForce({ approvals: [earlier] }, extra)],
+      });
+
+      await run({});
+
+      expect(written(bulk)[1].attributes.approvals).toEqual([
+        expect.objectContaining({ investigation_id: 'conversation-1' }),
+      ]);
+    });
+
+    it('keeps no approvals on a dismissal', async () => {
+      const { run, bulk } = setup({ alerts: alertsOf([['a.exe', 3]]) });
+
+      await run({ outcome: 'dismissed' });
+
+      expect(written(bulk)[1].attributes).not.toHaveProperty('approvals');
+    });
+  });
+
   it('counts the decisions that failed and those that were stored', async () => {
     const partial = {
       errors: true,
       items: [{ index: { status: 201 } }, { index: { status: 500, error: { type: 'x' } } }],
     };
-    const { run } = setup({
+    const { run, bulk } = setup({
       alerts: alertsOf([
         ['a.exe', 3],
         ['b.exe', 3],
@@ -395,7 +514,14 @@ describe('triage store decisions step', () => {
 
     const { output } = await run({});
 
-    expect(output).toEqual(expect.objectContaining({ skip_reason: 'none', written: 1, failed: 1 }));
+    expect(output).toEqual(
+      expect.objectContaining({
+        skip_reason: 'none',
+        written: 1,
+        failed: 1,
+        decision_ids: [written(bulk)[0].index._id],
+      })
+    );
   });
 
   it('stores no decision for alerts with no strict key', async () => {

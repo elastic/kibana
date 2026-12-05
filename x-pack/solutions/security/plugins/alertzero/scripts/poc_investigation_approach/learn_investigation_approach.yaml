@@ -1,0 +1,212 @@
+version: "1"
+name: "Investigation approach probe: learn an investigation approach (POC)"
+description: >-
+  POC, shared-memory investigation-approach probe; not product code. AlertZero's own learning step,
+  copied from the AlertZero memory demo branch on purpose: it reads the closed investigations of one
+  detection rule from AlertZero's investigation records, and one model call over all of them writes
+  one investigation-approach item into an AI index, citing each investigation. Learning again
+  replaces the item, one per rule. Unlike the demo, it reads the investigation records rather than
+  ask-the-user tags, and investigations that took the same steps may have closed differently. The
+  item only informs: a Worker that follows it gathers evidence differently, and an analyst still
+  decides every closure.
+enabled: true
+tags:
+  - security
+  - alertzero
+  - poc-investigation-approach
+
+triggers:
+  - type: manual
+    inputs:
+      required:
+        - rule_id
+      properties:
+        rule_id:
+          type: string
+          minLength: 1
+          maxLength: 512
+          description: The detection rule whose closed investigations to learn from.
+        ai_index_id:
+          type: string
+          minLength: 1
+          maxLength: 256
+          default: security-shared-memory-approaches
+          description: The AI index the approach is written to.
+        min_investigations:
+          type: integer
+          minimum: 2
+          maximum: 20
+          default: 3
+          description: Fewer closed investigations than this learn nothing.
+        connector_id:
+          type: string
+          minLength: 1
+          maxLength: 255
+          default: .anthropic-claude-5.5-sonnet-chat_completion
+          description: The model connector for the learning call.
+
+consts:
+  records_index: poc-alertzero-closed-investigations
+  approach_schema:
+    type: object
+    additionalProperties: false
+    required:
+      - approach_found
+      - title
+      - approach
+      - first_step
+      - fields_to_check
+      - applies_when
+      - does_not_apply_when
+    properties:
+      approach_found:
+        type: boolean
+        description: True only when every investigation took the same steps.
+      title:
+        type: string
+        maxLength: 200
+      approach:
+        type: string
+        maxLength: 3000
+        description: The steps, in order, written as instructions to the next investigator.
+      first_step:
+        type: string
+        enum:
+          - ask_user
+          - check_fields
+          - none
+        description: >-
+          The first step that gathers evidence beyond reading the alert itself: ask_user when the
+          approach asks the user the alert is about before closing; check_fields when it settles
+          the alert from fields of the alert alone; otherwise none.
+      fields_to_check:
+        type: string
+        maxLength: 500
+        description: The alert fields every investigation checked, comma separated, exact names; empty when none.
+      applies_when:
+        type: string
+        maxLength: 600
+      does_not_apply_when:
+        type: string
+        maxLength: 600
+
+steps:
+  - name: collect
+    type: elasticsearch.search
+    with:
+      index: "{{ consts.records_index }}"
+      size: 20
+      sort:
+        - "@timestamp": asc
+      query:
+        term:
+          rule_id: "{{ inputs.rule_id }}"
+
+  - name: require_enough_investigations
+    type: if
+    condition: "${{ steps.collect.output.hits.hits.size < inputs.min_investigations }}"
+    steps:
+      - name: fail_not_enough_investigations
+        type: workflow.fail
+        with:
+          message: >-
+            Only {{ steps.collect.output.hits.hits.size }} closed investigations of rule
+            {{ inputs.rule_id }} are recorded; {{ inputs.min_investigations }} are needed to learn
+            an approach.
+
+  - name: build_inputs
+    type: data.set
+    with:
+      rule_name: "{{ steps.collect.output.hits.hits[0]._source.rule_name }}"
+      count: "${{ steps.collect.output.hits.hits.size }}"
+      investigations_text: |-
+        {% for h in steps.collect.output.hits.hits %}Investigation {{ forloop.index }}:
+        {{ h._source.text }}
+
+        {% endfor %}
+      references_json: >-
+        [{% for h in steps.collect.output.hits.hits %}{"uri": {{ 'alert://' | append: h._source.alert_id | json }}, "relation": "derived_from", "description": {{ 'Closed investigation, closed as ' | append: h._source.close_reason | append: ': ' | append: h._source.alert_summary | truncate: 480 | json }}}{% unless forloop.last %},{% endunless %}{% endfor %}]
+      alert_ids_json: >-
+        [{% for h in steps.collect.output.hits.hits %}{{ h._source.alert_id | json }}{% unless forloop.last %},{% endunless %}{% endfor %}]
+
+  - name: learn
+    type: ai.prompt
+    connector-id: "{{ inputs.connector_id }}"
+    with:
+      prompt: |
+        You read closed security investigations of one detection rule and write down how alerts of
+        this rule are investigated in this environment, so the next investigator can follow it.
+
+        Rule: {{ variables.rule_name }} ({{ inputs.rule_id }})
+
+        Write an approach only if every investigation below took the same steps. Their outcomes
+        may differ when what a step found differed: then say which finding led to which close.
+        Keep it as narrow as the evidence: name what the investigations had in common (the kind of
+        activity, what was checked, what settled it) and nothing they did not show. Say when the
+        approach does not apply, for example when the activity has signs the investigations did
+        not have. The approach informs an investigator; it never closes an alert by itself, so do
+        not write it as a rule to close alerts.
+
+        Set first_step to the first step that gathers evidence beyond reading the alert itself:
+        ask_user when the approach asks the user the alert is about whether the activity was
+        theirs before closing, and check_fields when it settles the alert from fields of the alert
+        alone.
+
+        <investigations>
+        {{ variables.investigations_text }}
+        </investigations>
+      schema: "${{ consts.approach_schema }}"
+
+  - name: require_approach
+    type: if
+    condition: "${{ steps.learn.output.content.approach_found != true }}"
+    steps:
+      - name: fail_no_common_approach
+        type: workflow.fail
+        with:
+          message: The investigations did not share one approach, so nothing was learned.
+
+  - name: write_approach
+    type: context-engine.createKi
+    with:
+      ai_index_id: "{{ inputs.ai_index_id }}"
+      ki_id: "approach-{{ inputs.rule_id }}"
+      refresh: true
+      ki:
+        type: fact.investigation_approach
+        title: "{{ steps.learn.output.content.title }}"
+        description: >-
+          Investigation approach for rule "{{ variables.rule_name }}", learned from
+          {{ variables.count }} closed investigations.
+        content: |
+          Unconfirmed approach: learned by AlertZero's learning step from {{ variables.count }} analyst-closed investigations; no analyst has reviewed the approach itself.
+
+          {{ steps.learn.output.content.approach }}
+
+          Applies when: {{ steps.learn.output.content.applies_when }}
+          Does not apply when: {{ steps.learn.output.content.does_not_apply_when }}
+
+          Learned from {{ variables.count }} closed investigations of rule "{{ variables.rule_name }}":
+          {% for h in steps.collect.output.hits.hits %}- alert {{ h._source.alert_id }}: closed as {{ h._source.close_reason }}; {{ h._source.alert_summary | truncate: 200 }}
+          {% endfor %}
+        tags:
+          - alertzero
+          - investigation-approach
+          - poc-investigation-approach
+        attributes:
+          rule_id: "{{ inputs.rule_id }}"
+          rule_name: "{{ variables.rule_name }}"
+          first_step: "{{ steps.learn.output.content.first_step }}"
+          fields_to_check: "{{ steps.learn.output.content.fields_to_check }}"
+          learned_from_count: "{{ variables.count }}"
+          learned_from: "${{ variables.alert_ids_json | json_parse }}"
+          trust: "unconfirmed: learned from analyst-closed investigations; no analyst has reviewed the approach itself"
+          learned_by: alertzero-learning-step
+        references: "${{ variables.references_json | json_parse }}"
+
+  - name: log_learned
+    type: console
+    with:
+      message: >-
+        Learned approach approach-{{ inputs.rule_id }} (first step: {{ steps.learn.output.content.first_step }})
+        from {{ variables.count }} closed investigations into {{ inputs.ai_index_id }}.

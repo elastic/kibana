@@ -40,10 +40,22 @@ outputs:
     type: number
   - name: failures
     type: number
+  - name: memory_forget
+    type: string
 
 steps:
   - name: revoke_decision
     type: alertzero.triage.revokeFpDecision
+    with:
+      decision_id: "{{ inputs.decision_id }}"
+
+  # POC, shared-memory capture probe. The memory written from the decision no longer holds, so it
+  # is forgotten. Only once the decision itself is deleted; a failure leaves the revoke as it is.
+  - name: forget_decision_memory
+    type: alertzero.poc.forgetTriageDecisionMemory
+    if: "${{ steps.revoke_decision.output.status == 'ok' }}"
+    on-failure:
+      continue: true
     with:
       decision_id: "{{ inputs.decision_id }}"
 
@@ -55,3 +67,4 @@ steps:
       alerts_reopened: "${{ steps.revoke_decision.output.alerts_reopened }}"
       alerts_released: "${{ steps.revoke_decision.output.alerts_released }}"
       failures: "${{ steps.revoke_decision.output.failures }}"
+      memory_forget: "{{ steps.forget_decision_memory.output.outcome | default: 'skipped' }}"

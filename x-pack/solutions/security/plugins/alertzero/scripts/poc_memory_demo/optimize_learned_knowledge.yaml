@@ -1,0 +1,64 @@
+version: "1"
+name: "Memory demo: AlertZero's optimizer (POC)"
+description: >-
+  POC, AlertZero memory demo; not product code. Runs after dreaming and adjusts what Context Engine
+  learned from Alert Triage's decisions, using what Alert Triage knows: a trust attribute following
+  Nightshift's confirmation rule over a decision's approvals, a contested marker that follows a true positive verdict on the
+  decision's pattern, `expires_at` from the decision's expiry, and retraction of items whose
+  decisions were all revoked. The plan is read-only; Context Engine's KI steps apply it, so every
+  write is recorded as this workflow's. Stands in for an optimizer AlertZero would run inside
+  dreaming once Context Engine's "flexible dreaming" exists, and for the missing primitives each
+  rule names. It informs: nothing here closes an alert or changes a decision.
+enabled: true
+tags:
+  - security
+  - alertzero
+  - poc-memory-demo
+
+triggers:
+  - type: manual
+    inputs:
+      properties:
+        ai_index_id:
+          type: string
+          minLength: 1
+          maxLength: 256
+          default: security-memory-demo-learned
+          description: The AI index whose learned items to adjust.
+
+steps:
+  - name: plan
+    type: alertzero.poc.planLearnedKnowledgeAdjustments
+    with:
+      ai_index_id: "{{ inputs.ai_index_id }}"
+
+  - name: apply_updates
+    type: foreach
+    foreach: "${{ steps.plan.output.updates | json }}"
+    steps:
+      - name: update_item
+        type: context-engine.updateKi
+        with:
+          ai_index_id: "{{ inputs.ai_index_id }}"
+          ki_id: "{{ foreach.item.ki_id }}"
+          refresh: true
+          ki:
+            attributes: "${{ foreach.item.attributes }}"
+            references: "${{ foreach.item.references }}"
+            expires_at: "${{ foreach.item.expires_at }}"
+
+  - name: apply_retractions
+    type: foreach
+    foreach: "${{ steps.plan.output.deletes | json }}"
+    steps:
+      - name: retract_item
+        type: context-engine.deleteKi
+        with:
+          ai_index_id: "{{ inputs.ai_index_id }}"
+          ki_id: "{{ foreach.item.ki_id }}"
+          refresh: true
+
+  - name: log_plan
+    type: console
+    with:
+      message: "{{ steps.plan.output.summary }}"

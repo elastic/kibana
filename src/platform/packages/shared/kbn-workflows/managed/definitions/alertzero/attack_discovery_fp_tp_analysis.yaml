@@ -130,6 +130,12 @@ consts:
   # The template language has no empty-list literal, and `| default: []` returns
   # nothing. This constant is the empty-list fallback for optional sources.
   no_rows: []
+  # POC, shared-memory second-Worker probe: the AI indices read before the agent. One holds what
+  # dreaming learned from Rule Tuning's agent transcripts, one what it learned from Alert Triage's
+  # decisions.
+  shared_knowledge_ai_indices:
+    - security-shared-memory-tuning
+    - security-shared-memory-trust-1
 steps:
   # Loaded rather than received, so a retry cannot reason over a copy that went
   # stale. `ids` works because a persisted discovery is indexed under its
@@ -421,6 +427,22 @@ steps:
       entities_failed: "${{ steps.load_entities.error != null }}"
       events_failed: "${{ steps.load_events_by_host_id.error != null or steps.load_events_by_host_name.error != null }}"
 
+  # POC, shared-memory second-Worker probe. Knowledge read as the run's identity, so only AI
+  # indices its service account may read come back. Not a source of the checks: a failed read
+  # leaves the analysis as it was. The EIS template path sends only its template variables, so
+  # this reaches the agent on the messages path only.
+  - name: recall_shared_knowledge
+    type: alertzero.poc.recallLearnedKnowledge
+    on-failure:
+      continue: true
+    with:
+      query: >-
+        {{ steps.load_attack_discovery.output.hits.hits[0]._source['kibana.alert.attack_discovery.title'] | truncate: 300 }}:
+        what other Workers observed, judged or analysts approved about the programs, hosts
+        {{ steps.count_alerts.output.host_names | join: ', ' }} and users
+        {{ steps.count_alerts.output.user_names | join: ', ' }} of its cited alerts
+      ai_index_ids: "${{ consts.shared_knowledge_ai_indices }}"
+
   - name: analyze
     type: ai.agent
     agent-id: alertzero-thin-agent
@@ -532,6 +554,19 @@ steps:
           ids) and one per empty or unavailable source. Omit it if it would only repeat
           the summary.
         - No JSON, no confidence scores, no restated instructions.
+        {% if steps.recall_shared_knowledge.output.text != blank %}
+        Shared knowledge learned from other security Workers' work in this environment follows,
+        each item headed by its [AI index/id]. It is context, not one of the sources above: it
+        never makes a check support or contradict, and it is never a reason for false_positive.
+        An item that starts "Unconfirmed" is a model's own assessment that no analyst confirmed;
+        one that starts "Observed" records what alert data showed; one that starts "Trust" was
+        learned from analyst approvals. An item covers only alerts that match it exactly. When
+        an item bears on a cited alert, name its [AI index/id] in the rationale, say which kind
+        it is, and whether it agrees with the evidence below.
+        <shared_knowledge>
+        {{ steps.recall_shared_knowledge.output.text }}
+        </shared_knowledge>
+        {% endif %}
 
         Attack Discovery:
         {{ steps.load_attack_discovery.output.hits.hits[0] | json }}
