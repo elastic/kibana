@@ -10,13 +10,18 @@ import { ALERTING_LOG_CODES } from '../../lib/errors/error_codes';
 import Boom from '@hapi/boom';
 import type { AttachmentTypeDefinition } from '@kbn/agent-builder-server/attachments';
 import { agentBuilderMocks } from '@kbn/agent-builder-plugin/server/mocks';
+import { ToolType } from '@kbn/agent-builder-common';
+import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type {
   Attachment,
   VersionedAttachmentWithOrigin,
 } from '@kbn/agent-builder-common/attachments';
 import { RULE_ATTACHMENT_TYPE, type RuleAttachmentData } from '@kbn/alerting-v2-schemas';
 import type { KibanaRequest } from '@kbn/core-http-server';
+import type { ObjectInsightsResponse } from '@kbn/change-history-insights-plugin/server';
+import { ALERTING_V2_INSIGHTS_PROVIDER_ID } from '../../../common/rule_changes_history_constants';
 import type { RulesClient } from '../../lib/rules_client';
+import { getRuleChangeHistoryInsightsToolId } from '../tools/get_rule_change_history_insights';
 import { createRuleAttachmentType } from './rule_attachment_type';
 
 const baseRuleData: RuleAttachmentData = {
@@ -308,6 +313,70 @@ describe('createRuleAttachmentType', () => {
     it('shows unknown schedule when schedule.every is missing', async () => {
       const value = await formatValue({ ...baseRuleData, schedule: { every: '' } as never });
       expect(value).toContain('Schedule: unknown');
+    });
+
+    it('exposes no bounded tools without change history insights', async () => {
+      const formatted = await definition.format(buildAttachment(baseRuleData, 'rule-1'), {
+        request: {} as KibanaRequest,
+        spaceId: 'default',
+      });
+      expect(formatted.getBoundedTools).toBeUndefined();
+      expect(await formatValue(baseRuleData, 'rule-1')).not.toContain(
+        getRuleChangeHistoryInsightsToolId('attach-1')
+      );
+    });
+
+    describe('with change history insights', () => {
+      const insightsResponse = { versions: [] } as unknown as ObjectInsightsResponse;
+      let getObjectInsights: jest.Mock;
+
+      beforeEach(() => {
+        getObjectInsights = jest.fn().mockResolvedValue(insightsResponse);
+        definition = createRuleAttachmentType({
+          logger: loggerService,
+          getRulesClient: () => ({ getRule }) as unknown as RulesClient,
+          changeHistoryInsights: { getObjectInsights },
+        });
+      });
+
+      it('exposes an insights tool bound to the saved rule and names it in the description', async () => {
+        const formatted = await definition.format(buildAttachment(baseRuleData, 'rule-1'), {
+          request: {} as KibanaRequest,
+          spaceId: 'default',
+        });
+        const tools = await formatted.getBoundedTools!();
+        expect(tools.map(({ id }) => id)).toEqual([getRuleChangeHistoryInsightsToolId('attach-1')]);
+
+        const [insightsTool] = tools;
+        if (insightsTool.type !== ToolType.builtin) {
+          throw new Error('expected a builtin tool');
+        }
+        const context = agentBuilderMocks.tools.createHandlerContext();
+        const result = await insightsTool.handler({}, context);
+        expect(getObjectInsights).toHaveBeenCalledWith(context.request, {
+          providerId: ALERTING_V2_INSIGHTS_PROVIDER_ID,
+          objectId: 'rule-1',
+          limit: undefined,
+        });
+        expect(result).toEqual({
+          results: [{ type: ToolResultType.other, data: insightsResponse }],
+        });
+
+        expect(await formatValue(baseRuleData, 'rule-1')).toContain(
+          `Use the ${getRuleChangeHistoryInsightsToolId('attach-1')} tool`
+        );
+      });
+
+      it('exposes no tool for a proposed rule that is not saved yet', async () => {
+        const formatted = await definition.format(buildAttachment(baseRuleData), {
+          request: {} as KibanaRequest,
+          spaceId: 'default',
+        });
+        expect(formatted.getBoundedTools).toBeUndefined();
+        expect(await formatValue(baseRuleData)).not.toContain(
+          getRuleChangeHistoryInsightsToolId('attach-1')
+        );
+      });
     });
   });
 
