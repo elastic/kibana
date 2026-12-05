@@ -91,10 +91,11 @@ export const SERVICE_MAP_GROUPING_ISOLATED = ['grouping-isolated-a', 'grouping-i
  * environments, so the first environment's map draws it too, though it has no transactions there.
  */
 export const SERVICE_MAP_GROUPING_ELSEWHERE = 'grouping-elsewhere';
+/** Services with no calls. */
+export const SERVICE_MAP_GROUPING_IDLE = ['grouping-idle-0', 'grouping-idle-1'];
 /** Services with no calls, and the isolated pair with the service it calls. */
 export const SERVICE_MAP_GROUPING_NOT_CONNECTED = [
-  'grouping-idle-0',
-  'grouping-idle-1',
+  ...SERVICE_MAP_GROUPING_IDLE,
   ...SERVICE_MAP_GROUPING_ISOLATED,
   SERVICE_MAP_GROUPING_ELSEWHERE,
 ];

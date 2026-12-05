@@ -9,6 +9,12 @@
 
 /** Below this many services the map is not grouped. */
 export const SERVICE_GROUPING_MIN_SERVICES = 100;
+/**
+ * Grouping by name prefix is offered only when it finds at least this many groups, the group of
+ * services with no prefix not counted: a single group holds everything, or splits the map in two
+ * with the services that have no prefix.
+ */
+export const NAME_PREFIX_MIN_GROUPS = 2;
 
 export const SHARED_GROUP_ID = 'shared';
 export const NOT_CONNECTED_GROUP_ID = 'notConnected';
@@ -59,8 +65,8 @@ export const INFERENCE_RESOLUTIONS = [4, 2, 1, 0.5, 0.25, 0.1] as const;
  */
 export const READABLE_MAX_GROUPS = 67;
 /**
- * No group found from calls may hold more than this share of the services on the map, shared and
- * not connected included.
+ * No inferred group should hold more than this share of the services on
+ * the map, shared and not connected included.
  */
 export const READABLE_MAX_LARGEST_GROUP_SHARE = 0.4;
 /** A group with at least this share of its calls inside it is self-contained. */
@@ -71,8 +77,8 @@ export const SELF_CONTAINED_GROUP_SHARE = 0.9;
 export const TINY_GROUP_MAX_SIZE = 2;
 
 /**
- * Groups found from calls are split above this many services. Best effort: a group whose calls
- * don't split it into parts that are large enough stays whole, even above this size.
+ * Inferred groups are split above this many services. Best effort: an inferred group
+ * for which splitting doesn't produce parts that are large enough stays whole even above this size.
  */
 export const MAX_GROUP_SIZE = 150;
 /** Resolutions tried when splitting a group that is too large. */
