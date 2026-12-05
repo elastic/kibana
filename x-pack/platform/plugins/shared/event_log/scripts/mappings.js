@@ -41,6 +41,16 @@ exports.EcsCustomPropertyMappings = {
               },
             },
           },
+          event_loop: {
+            properties: {
+              max_delay: {
+                type: 'long',
+              },
+              blocked_duration: {
+                type: 'long',
+              },
+            },
+          },
           // arbitrary consumer-provided data for the current task run, owned by task manager.
           data: {
             type: 'flattened',
