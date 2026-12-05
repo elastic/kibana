@@ -17,7 +17,6 @@ import {
 } from '@elastic/eui';
 import {
   SYSTEM_SECURITY_WORKER_DETECTION_RULE_COVERAGE_ID,
-  SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID,
   SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID,
   SYSTEM_SECURITY_WORKER_FORENSICS_ENDPOINT_ANALYSIS_ID,
   SYSTEM_SECURITY_WORKER_HUNT_CONTINUOUS_THREAT_HUNT_ID,
@@ -41,7 +40,6 @@ import * as i18n from './translations';
 
 type DependencyId =
   | 'contextEngine'
-  | 'alertAnalysis'
   | 'attackDiscoveryWorkflows'
   | 'defend'
   | 'threatIngest'
@@ -64,9 +62,6 @@ interface WorkerDependency {
 }
 
 const DEPENDENCIES_BY_WORKER: Readonly<Record<string, readonly WorkerDependency[]>> = {
-  [SYSTEM_SECURITY_WORKER_FLOOR_ALERT_TRIAGE_ID]: [
-    { id: 'alertAnalysis', severity: 'blocked', sentence: 'alertAnalysisOff' },
-  ],
   [SYSTEM_SECURITY_WORKER_FLOOR_ATTACK_DISCOVERY_ID]: [
     { id: 'contextEngine', severity: 'limited', sentence: 'contextEngineAttack' },
     { id: 'attackDiscoveryWorkflows', severity: 'blocked', sentence: 'attackDiscoveryOff' },
@@ -335,22 +330,6 @@ const ConfiguredWorkerDependenciesCallout: React.FC<Props> = ({ worker, surface 
             destination: advancedSettingsDestination('Context Engine'),
             linkText: i18n.ADVANCED_SETTINGS_LINK_TEXT,
           };
-        case 'alertAnalysis': {
-          const workflowMissing = checks.alertAnalysisWorkflow === 'missing';
-          const label = workflowMissing
-            ? i18n.ALERT_ANALYSIS_WORKFLOW_LABEL
-            : i18n.ALERT_ANALYSIS_LABEL;
-          return {
-            id,
-            severity,
-            sentence: workflowMissing ? 'alertAnalysisWorkflowMissing' : sentence,
-            status: checks.alertAnalysis,
-            label,
-            destination: { appId: 'security', path: '/rules/alert_analysis_workflow' },
-            linkText: i18n.SET_UP_LINK_TEXT,
-            linkAriaLabel: i18n.setUpDependencyLinkLabel(label),
-          };
-        }
         case 'attackDiscoveryWorkflows': {
           const available = checks.attackDiscoveryFeatureAvailable;
           return {
@@ -417,8 +396,6 @@ const ConfiguredWorkerDependenciesCallout: React.FC<Props> = ({ worker, surface 
   }, [
     worker.id,
     http.basePath.serverBasePath,
-    checks.alertAnalysis,
-    checks.alertAnalysisWorkflow,
     checks.contextEngine,
     checks.attackDiscoveryFeatureAvailable,
     checks.attackDiscoveryWorkflows,

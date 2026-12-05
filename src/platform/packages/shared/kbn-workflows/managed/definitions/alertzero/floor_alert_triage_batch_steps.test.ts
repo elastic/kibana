@@ -8,6 +8,7 @@
  */
 
 import { parse } from 'yaml';
+import FLOOR_ALERT_ANALYSIS_WORKFLOW_YAML from './floor_alert_analysis.yaml';
 import FLOOR_ALERT_TRIAGE_BATCH_YAML from './floor_alert_triage_batch.yaml';
 import FLOOR_ALERT_TRIAGE_REVIEW_YAML from './floor_alert_triage_review.yaml';
 import { createWorkflowLiquidEngine } from '../../../common/utils';
@@ -18,7 +19,6 @@ import {
   DEFAULT_PARALLEL_MAX_FAN_OUT,
 } from '../../../spec/schema';
 import { ExecutionStatus } from '../../../types/latest';
-import ALERT_ANALYSIS_WORKFLOW_YAML from '../alert_analysis/alert_analysis_workflow.yaml';
 
 interface YamlStep {
   name: string;
@@ -217,54 +217,6 @@ describe('floor_alert_triage_batch — Investigations', () => {
     });
     expect(attach?.['on-failure']?.retry?.['max-attempts']).toBe(3);
     expect(attach?.['on-failure']?.continue).toBe(true);
-  });
-});
-
-describe('floor_alert_triage_batch — require_analysis_enabled', () => {
-  const topLevelNames = parsed.steps.map((step) => step.name);
-
-  it('runs before the alerts are loaded and classified, so a disabled-analysis run does nothing', () => {
-    expect(topLevelNames.indexOf('fetch_analysis_runtime_config')).toBeLessThan(
-      topLevelNames.indexOf('classify_alerts')
-    );
-    expect(topLevelNames.indexOf('require_analysis_enabled')).toBeLessThan(
-      topLevelNames.indexOf('classify_alerts')
-    );
-  });
-
-  it('reads the same runtime_config endpoint the analysis workflow uses', () => {
-    const fetchStep = stepByName('fetch_analysis_runtime_config');
-    expect(fetchStep?.type).toBe('kibana.request');
-    expect(fetchStep?.with?.path).toBe(
-      '/s/{{ workflow.spaceId }}/internal/security_solution/alert_analysis_workflow/runtime_config'
-    );
-  });
-
-  it('fails the run when workflowEnabled is false', () => {
-    const guard = stepByName('require_analysis_enabled');
-    const abort = stepByName('abort_analysis_disabled');
-    expect(guard?.condition).toBe(
-      '${{ steps.fetch_analysis_runtime_config.output.workflowEnabled == false }}'
-    );
-    expect(abort?.type).toBe('workflow.fail');
-    expect(abort?.with?.message).toContain('Alert Analysis');
-  });
-
-  it('evaluates workflowEnabled true/false — a missing field must not abort', () => {
-    const condition = stepByName('require_analysis_enabled')?.condition;
-    expect(condition).toBeDefined();
-    const enabledContext = {
-      steps: { fetch_analysis_runtime_config: { output: { workflowEnabled: true } } },
-    };
-    const disabledContext = {
-      steps: { fetch_analysis_runtime_config: { output: { workflowEnabled: false } } },
-    };
-    const missingContext = {
-      steps: { fetch_analysis_runtime_config: { output: {} } },
-    };
-    expect(evalExpr(condition ?? '', enabledContext)).toBe(false);
-    expect(evalExpr(condition ?? '', disabledContext)).toBe(true);
-    expect(evalExpr(condition ?? '', missingContext)).toBe(false);
   });
 });
 
@@ -640,7 +592,7 @@ describe('floor_alert_triage_batch — az: tags', () => {
   // The three writes run in order and the last one wins, so an alert id in two classes would end
   // with the last class's tag. The sub-workflow rules that out by failing on duplicate ids.
   it('relies on the analysis sub-workflow failing the run on duplicate alert ids', () => {
-    const { steps } = parse(ALERT_ANALYSIS_WORKFLOW_YAML) as { steps: YamlStep[] };
+    const { steps } = parse(FLOOR_ALERT_ANALYSIS_WORKFLOW_YAML) as { steps: YamlStep[] };
     const reject = flatten(steps).find(({ name }) => name === 'fail_duplicate_caller_alert_ids');
     expect(reject?.type).toBe('workflow.fail');
   });
@@ -771,9 +723,15 @@ describe('floor_alert_triage_batch — add_verdict_notes', () => {
     });
   });
 
-  it('tells the sub-workflow it is called by the Worker, which suppresses its own note', () => {
-    const inputs = stepByName('classify_alerts')?.with?.inputs as Record<string, unknown>;
-    expect(inputs.calledByWorker).toBe(true);
+  // Each alert must get exactly one verdict note, and it is this workflow's, so the sub-workflow
+  // must have no step that writes one. Its only note is the error note for an alert it returned
+  // no verdict for.
+  it('calls a sub-workflow that writes no verdict note of its own', () => {
+    const { steps } = parse(FLOOR_ALERT_ANALYSIS_WORKFLOW_YAML) as { steps: YamlStep[] };
+    const names = flatten(steps).map(({ name }) => name);
+    expect(names).not.toContain('add_verdict_note_to_alert');
+    expect(names).not.toContain('write_standalone_verdict_note');
+    expect(names).toContain('add_no_data_note_to_alert');
   });
 
   describe('writing the notes in parallel chunks', () => {

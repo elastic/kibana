@@ -18,6 +18,11 @@
  * Run it against a copy of the workflow with `ALERT_ANALYSIS_EVAL_WORKFLOW_ID` and compare the
  * files. Evaluators check that the side effects follow from the verdict and the settings, so a
  * copy that drops a tag, a note or the close fails even when the model answers differently.
+ *
+ * AlertZero's own copy (`system-security-floor-alert-analysis`) has only the Worker path, so for
+ * it the spec runs the Worker scenarios alone. It reads no space setting: the model under test is
+ * routed through the `alertzero_template_models` feature, as it is in production when an operator
+ * saves a model there, and the auto-close and prefix values go in as inputs of the run.
  */
 
 import { randomUUID } from 'crypto';
@@ -30,6 +35,7 @@ import { agentBuilderDefaultAgentId } from '@kbn/agent-builder-common';
 import { selectEvaluators, type EvaluationDataset, type Example } from '@kbn/evals';
 import { evaluate } from '../src/evaluate';
 import { runAlertAnalysisWorkflow, type ClassificationMethod } from '../src/workflow_task';
+import { overrideInferenceFeature } from '../src/inference_override';
 import { configureAlertAnalysisWorkflow, ensureAlertsIndex } from '../src/space_config';
 import { deleteAlertNotes, readAlertSideEffects } from '../src/behavior_readback';
 import {
@@ -39,7 +45,13 @@ import {
   type BehaviorSettings,
 } from '../src/behavior_evaluators';
 import { ALERT_ANALYSIS_EVAL_ALERTS, INCONCLUSIVE_ALERT } from '../src/synthetic_alerts';
-import { ALERTS_INDEX, ALERT_ANALYSIS_WORKFLOW_ID, EVAL_TAG_PREFIX } from '../src/constants';
+import {
+  ALERTS_INDEX,
+  ALERT_ANALYSIS_WORKFLOW_ID,
+  EVAL_TAG_PREFIX,
+  TEMPLATE_MODELS_INFERENCE_FEATURE_ID,
+  isFloorAlertAnalysisWorkflow,
+} from '../src/constants';
 
 const ALERT_BY_ID = new Map(
   [...ALERT_ANALYSIS_EVAL_ALERTS, INCONCLUSIVE_ALERT].map((alert) => [alert.id, alert])
@@ -132,6 +144,11 @@ const SCENARIOS: Scenario[] = [
   },
 ];
 
+/** The copy has no standalone path, so it is not run on the scenarios that use one. */
+const SCENARIOS_FOR_WORKFLOW = isFloorAlertAnalysisWorkflow(ALERT_ANALYSIS_WORKFLOW_ID)
+  ? SCENARIOS.filter(({ path }) => path === 'worker')
+  : SCENARIOS;
+
 const OUTPUT_FILE = resolve(
   process.env.ALERT_ANALYSIS_BEHAVIOR_OUT ||
     `target/alert_analysis_behavior/${ALERT_ANALYSIS_WORKFLOW_ID}.jsonl`
@@ -171,133 +188,145 @@ evaluate.describe(
       });
     });
 
-    SCENARIOS.forEach(({ id: scenarioId, method, path, settings, alertIds }) => {
+    SCENARIOS_FOR_WORKFLOW.forEach(({ id: scenarioId, method, path, settings, alertIds }) => {
       evaluate(
         `records the side effects of a ${path} run: ${scenarioId}`,
         async ({ executorClient, esClient, fetch, log, traceEsClient, connector }) => {
-          await configureAlertAnalysisWorkflow({
-            fetch,
-            log,
-            connectorId: connector.id,
-            agentId: agentBuilderDefaultAgentId,
-            usePrompt: method === 'prompt',
-            tagPrefix: settings.tagPrefix,
-            autoCloseEnabled: settings.autoCloseEnabled,
-            autoCloseConfidenceScoreMinThreshold: settings.autoCloseMin,
-            autoCloseConfidenceScoreMaxThreshold: settings.autoCloseMax,
-          });
+          let restoreModels: (() => Promise<void>) | undefined;
+          if (isFloorAlertAnalysisWorkflow(ALERT_ANALYSIS_WORKFLOW_ID)) {
+            restoreModels = await overrideInferenceFeature({
+              fetch,
+              featureId: TEMPLATE_MODELS_INFERENCE_FEATURE_ID,
+              endpointId: connector.id,
+            });
+          } else {
+            await configureAlertAnalysisWorkflow({
+              fetch,
+              log,
+              connectorId: connector.id,
+              agentId: agentBuilderDefaultAgentId,
+              usePrompt: method === 'prompt',
+              tagPrefix: settings.tagPrefix,
+              autoCloseEnabled: settings.autoCloseEnabled,
+              autoCloseConfidenceScoreMinThreshold: settings.autoCloseMin,
+              autoCloseConfidenceScoreMaxThreshold: settings.autoCloseMax,
+            });
+          }
+          try {
+            const examples: BehaviorExample[] = alertIds.map((alertId) => {
+              const alert = ALERT_BY_ID.get(alertId);
+              if (!alert) {
+                throw new Error(`No synthetic alert found for id ${alertId}`);
+              }
+              return {
+                id: `${scenarioId}:${alertId}`,
+                input: { alertId },
+                output: { classification: alert.expected },
+                metadata: {
+                  alertId,
+                  alertIndex: ALERTS_INDEX,
+                  expected: alert.expected,
+                  description: alert.description,
+                },
+              };
+            });
 
-          const examples: BehaviorExample[] = alertIds.map((alertId) => {
-            const alert = ALERT_BY_ID.get(alertId);
-            if (!alert) {
-              throw new Error(`No synthetic alert found for id ${alertId}`);
-            }
-            return {
-              id: `${scenarioId}:${alertId}`,
-              input: { alertId },
-              output: { classification: alert.expected },
-              metadata: {
-                alertId,
-                alertIndex: ALERTS_INDEX,
-                expected: alert.expected,
-                description: alert.description,
-              },
-            };
-          });
-
-          await executorClient.runExperiment(
-            {
-              metadata: { scenarioId, classificationMethod: method, path, ...settings },
-              datasets: [
-                {
-                  name: `security: alert-analysis-workflow-behavior (${scenarioId})`,
-                  description:
-                    'Runs the alert-analysis workflow on labeled synthetic alerts and records the ' +
-                    'verdict, note, tags, close and output of each run.',
-                  examples,
-                } satisfies EvaluationDataset,
-              ],
-              task: async ({ metadata }) => {
-                const { alertId, alertIndex } = metadata as {
-                  alertId: string;
-                  alertIndex: string;
-                };
-                const base = ALERT_BY_ID.get(alertId);
-                if (!base) {
-                  throw new Error(`No synthetic alert found for id ${alertId}`);
-                }
-
-                // Unique ids per run, for the reasons given in the classification spec.
-                const uniqueAlertId = `${alertId}-${randomUUID()}`;
-                const uniqueRuleId = `${uniqueAlertId}-rule`;
-                createdAlertIds.add(uniqueAlertId);
-                const document = {
-                  ...base.doc,
-                  'kibana.alert.uuid': uniqueAlertId,
-                  'kibana.alert.rule.uuid': uniqueRuleId,
-                  'kibana.alert.rule.rule_id': uniqueRuleId,
-                  'process.entity_id': `entity-${uniqueAlertId}`,
-                  'host.id': `host-${uniqueAlertId}`,
-                };
-                await esClient.index({
-                  index: alertIndex,
-                  id: uniqueAlertId,
-                  document,
-                  refresh: 'wait_for',
-                });
-
-                try {
-                  const verdict = await runAlertAnalysisWorkflow({
-                    fetch,
-                    log,
-                    traceEsClient,
-                    alertId: uniqueAlertId,
-                    alertIndex,
-                    classificationMethod: method,
-                    worker:
-                      path === 'worker'
-                        ? {
-                            inputs: {
-                              autoCloseEnabled: settings.autoCloseEnabled,
-                              autoCloseConfidenceScoreMinThreshold: settings.autoCloseMin,
-                              tagPrefix: settings.tagPrefix,
-                            },
-                            documents: { [uniqueAlertId]: document },
-                          }
-                        : undefined,
-                  });
-                  const sideEffects = await readAlertSideEffects({
-                    fetch,
-                    esClient,
-                    alertId: uniqueAlertId,
-                  });
-                  const record: BehaviorRecord = {
-                    scenarioId,
-                    alertId: uniqueAlertId,
-                    method,
-                    path,
-                    settings,
-                    verdict,
-                    sideEffects,
+            await executorClient.runExperiment(
+              {
+                metadata: { scenarioId, classificationMethod: method, path, ...settings },
+                datasets: [
+                  {
+                    name: `security: alert-analysis-workflow-behavior (${scenarioId})`,
+                    description:
+                      'Runs the alert-analysis workflow on labeled synthetic alerts and records the ' +
+                      'verdict, note, tags, close and output of each run.',
+                    examples,
+                  } satisfies EvaluationDataset,
+                ],
+                task: async ({ metadata }) => {
+                  const { alertId, alertIndex } = metadata as {
+                    alertId: string;
+                    alertIndex: string;
                   };
-                  recordToFile({ ...record, alertId });
-                  // The evaluators check the unique id the workflow saw.
-                  return record;
-                } finally {
-                  await deleteAlertNotes({ fetch, alertId: uniqueAlertId }).catch((error) =>
-                    log.warning(`Could not delete notes of ${uniqueAlertId}: ${error}`)
-                  );
-                  await esClient
-                    .delete({ index: alertIndex, id: uniqueAlertId, refresh: true })
-                    .then(() => createdAlertIds.delete(uniqueAlertId))
-                    .catch(() => {
-                      // Left in createdAlertIds so afterAll sweeps it.
+                  const base = ALERT_BY_ID.get(alertId);
+                  if (!base) {
+                    throw new Error(`No synthetic alert found for id ${alertId}`);
+                  }
+
+                  // Unique ids per run, for the reasons given in the classification spec.
+                  const uniqueAlertId = `${alertId}-${randomUUID()}`;
+                  const uniqueRuleId = `${uniqueAlertId}-rule`;
+                  createdAlertIds.add(uniqueAlertId);
+                  const document = {
+                    ...base.doc,
+                    'kibana.alert.uuid': uniqueAlertId,
+                    'kibana.alert.rule.uuid': uniqueRuleId,
+                    'kibana.alert.rule.rule_id': uniqueRuleId,
+                    'process.entity_id': `entity-${uniqueAlertId}`,
+                    'host.id': `host-${uniqueAlertId}`,
+                  };
+                  await esClient.index({
+                    index: alertIndex,
+                    id: uniqueAlertId,
+                    document,
+                    refresh: 'wait_for',
+                  });
+
+                  try {
+                    const verdict = await runAlertAnalysisWorkflow({
+                      fetch,
+                      log,
+                      traceEsClient,
+                      alertId: uniqueAlertId,
+                      alertIndex,
+                      classificationMethod: method,
+                      worker:
+                        path === 'worker'
+                          ? {
+                              inputs: {
+                                autoCloseEnabled: settings.autoCloseEnabled,
+                                autoCloseConfidenceScoreMinThreshold: settings.autoCloseMin,
+                                tagPrefix: settings.tagPrefix,
+                              },
+                              documents: { [uniqueAlertId]: document },
+                            }
+                          : undefined,
                     });
-                }
+                    const sideEffects = await readAlertSideEffects({
+                      fetch,
+                      esClient,
+                      alertId: uniqueAlertId,
+                    });
+                    const record: BehaviorRecord = {
+                      scenarioId,
+                      alertId: uniqueAlertId,
+                      method,
+                      path,
+                      settings,
+                      verdict,
+                      sideEffects,
+                    };
+                    recordToFile({ ...record, alertId });
+                    // The evaluators check the unique id the workflow saw.
+                    return record;
+                  } finally {
+                    await deleteAlertNotes({ fetch, alertId: uniqueAlertId }).catch((error) =>
+                      log.warning(`Could not delete notes of ${uniqueAlertId}: ${error}`)
+                    );
+                    await esClient
+                      .delete({ index: alertIndex, id: uniqueAlertId, refresh: true })
+                      .then(() => createdAlertIds.delete(uniqueAlertId))
+                      .catch(() => {
+                        // Left in createdAlertIds so afterAll sweeps it.
+                      });
+                  }
+                },
               },
-            },
-            selectEvaluators([sideEffectsConsistent, verdictMatchesLabel])
-          );
+              selectEvaluators([sideEffectsConsistent, verdictMatchesLabel])
+            );
+          } finally {
+            await restoreModels?.();
+          }
         }
       );
     });
