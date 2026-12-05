@@ -20,6 +20,11 @@ import {
   FEATURE_IDENTIFICATION_SKILL_ID,
   FINALIZE_FEATURES_TOOL_ID,
 } from './feature_identification';
+import {
+  METRICS_EXPLORATION_SKILL_ID,
+  METRICS_GENERIC_SKILL_ID,
+  METRICS_ONBOARDING_SKILL_ID,
+} from './metrics_onboarding';
 import { createSignificantEventsServer } from '../utils/test_helpers';
 
 const KI_IDENTIFICATION_SKILL_ID = 'ki-identification-management';
@@ -33,6 +38,9 @@ const CORE_SKILL_IDS = [
   significantEventsKIGroundingSkill.id,
   significantEventsManagementSkill.id,
   FEATURE_IDENTIFICATION_SKILL_ID,
+  METRICS_ONBOARDING_SKILL_ID,
+  METRICS_EXPLORATION_SKILL_ID,
+  METRICS_GENERIC_SKILL_ID,
 ];
 
 const telemetry = {} as EbtTelemetryClient;

@@ -5,6 +5,10 @@
  * 2.0.
  */
 
+import {
+  METRIC_DEFINITION_FEATURE_TYPE,
+  parseMetricDefinition,
+} from '@kbn/significant-events-schema';
 import { v4 as uuidv4 } from 'uuid';
 import { z, lazySchema } from '@kbn/zod/v4';
 import { isRequestAbortedError } from '@kbn/agent-builder-common';
@@ -12,6 +16,7 @@ import { resolveNightshiftModelForRequest, type InferenceDocument } from '@kbn/n
 import { MAX_ID_LENGTH } from '@kbn/significant-events-schema';
 import { isInferenceProviderError } from '@kbn/inference-common';
 import { NIGHTSHIFT_API_PRIVILEGES } from '@kbn/nightshift-shared';
+import { createKnowledgeIndicatorReader } from '../../../../lib/knowledge_indicators/contract/knowledge_indicator_reader';
 import { createServerRoute } from '../../../create_server_route';
 import { assertNotPaused } from '../../../utils/assert_not_paused';
 import { assertSignificantEventsAccess } from '../../../utils/assert_significant_events_access';
@@ -486,7 +491,8 @@ const getMetricsDefinitionsRoute = createServerRoute({
   endpoint: 'GET /internal/nightshift/sources/{sourceId}/metrics/definitions',
   options: {
     access: 'internal',
-    summary: 'Build measurement definitions for a metrics source',
+    summary:
+      'Stored metric definitions of a metrics source (legacy=true: compute them per request)',
     timeout: { idleSocket: 300_000 },
   },
   security: {
@@ -502,6 +508,10 @@ const getMetricsDefinitionsRoute = createServerRoute({
           .enum(['true', 'false'])
           .optional()
           .transform((value) => value === 'true'),
+        legacy: z
+          .enum(['true', 'false'])
+          .optional()
+          .transform((value) => value === 'true'),
       }),
     })
   ),
@@ -514,6 +524,22 @@ const getMetricsDefinitionsRoute = createServerRoute({
 
     const { source } = await sourcesClient.get(params.path.sourceId);
     const kiClient = await scopedClients.getKnowledgeIndicatorClient();
+    if (!params.query.legacy) {
+      // The same read a consumer makes: listFeatures with the metric_definition type, then parse.
+      const reader = createKnowledgeIndicatorReader({ indicatorReader: kiClient });
+      const parsed = (
+        await reader.listFeatures({
+          sourceIds: [source.id],
+          types: [METRIC_DEFINITION_FEATURE_TYPE],
+        })
+      ).map(parseMetricDefinition);
+      return {
+        definitions: parsed.flatMap((item) =>
+          item.ok ? [{ id: item.id, ...item.definition }] : []
+        ),
+        invalid: parsed.flatMap((item) => (item.ok ? [] : [{ id: item.id, reason: item.reason }])),
+      };
+    }
     const requestSignal = getRequestAbortSignal(request);
     const [{ hits: features }, datasets] = await Promise.all([
       kiClient.getFeatures(source.id),

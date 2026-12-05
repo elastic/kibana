@@ -17,6 +17,7 @@ import { knowledgeIndicatorsManagementSkill } from './knowledge_indicators_manag
 import { nightshiftSourcesManagementSkill } from './nightshift_sources_management';
 import { createKiIdentificationManagementSkill } from './ki_identification_management';
 import { featureIdentificationSkill } from './feature_identification';
+import { createMetricsOnboardingSkills } from './metrics_onboarding';
 import { significantEventsManagementSkill } from './significant_events_management';
 import { significantEventsKIGroundingSkill } from './significant_events_ki_grounding';
 
@@ -77,6 +78,7 @@ export const registerSignificantEventsSkills = async ({
     significantEventsKIGroundingSkill,
     significantEventsManagementSkill,
     featureIdentificationSkill,
+    ...createMetricsOnboardingSkills({ getScopedClients, server, logger }),
     ...(streamsKIsOnboardingClient && maintenanceService
       ? [
           createKiIdentificationManagementSkill({
