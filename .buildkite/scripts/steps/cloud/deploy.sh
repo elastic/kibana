@@ -12,7 +12,8 @@ ES_SHA_PATTERN="^[0-9a-f]{40}$"
 VERSION="$(jq -r '.version' package.json)-SNAPSHOT"
 ECCTL_LOGS=$(mktemp --suffix ".json")
 
-KIBANA_MEMORY_SIZE=${KIBANA_MEMORY_SIZE:-2048}
+# PleXus proof of concept: the Rust engine runs inside the Kibana container, so give it the largest one.
+KIBANA_MEMORY_SIZE=${KIBANA_MEMORY_SIZE:-8192}
 case "$KIBANA_MEMORY_SIZE" in
   1024|2048|4096|8192)
     echo "--- Kibana node memory size: ${KIBANA_MEMORY_SIZE}MB"
@@ -34,7 +35,8 @@ case "$ES_ZONE_COUNT" in
     ;;
 esac
 
-ES_HOT_TIER_MEMORY_SIZE=${ES_HOT_TIER_MEMORY_SIZE:-2048}
+# PleXus proof of concept: room for a test graph of a few million entities.
+ES_HOT_TIER_MEMORY_SIZE=${ES_HOT_TIER_MEMORY_SIZE:-8192}
 case "$ES_HOT_TIER_MEMORY_SIZE" in
   1024|2048|4096|8192|16384|32768)
     echo "--- Elasticsearch hot tier memory size: ${ES_HOT_TIER_MEMORY_SIZE}MB"
