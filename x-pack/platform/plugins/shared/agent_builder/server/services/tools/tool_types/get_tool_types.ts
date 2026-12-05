@@ -34,7 +34,7 @@ export const getToolTypeDefinitions = ({
     getEsqlToolType(),
     getIndexSearchToolType(indexSearchDeps),
     getWorkflowToolType({ workflowsManagement, security }),
-    getMcpToolType({ actions, logger }),
+    getMcpToolType({ actions, security, logger }),
   ];
   return toolTypes;
 };

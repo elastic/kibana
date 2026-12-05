@@ -7,7 +7,8 @@
 
 import { isObject, isPlainObject, isString } from 'lodash';
 import { z } from '@kbn/zod/v4';
-import { ToolType, ToolResultType } from '@kbn/agent-builder-common';
+import { ToolType, ToolResultType, isUserProfileId } from '@kbn/agent-builder-common';
+import type { UserIdAndName } from '@kbn/agent-builder-common';
 import type { McpToolConfig } from '@kbn/agent-builder-common/tools';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type {
@@ -15,10 +16,15 @@ import type {
   ActionsClient,
   PluginStartContract as ActionsPluginStart,
 } from '@kbn/actions-plugin/server';
+import { asAgentBuilderExecutionSource } from '@kbn/actions-plugin/server';
 import { CONNECTOR_ID as MCP_CONNECTOR_TYPE_ID } from '@kbn/connector-schemas/mcp/constants';
 import type { ListToolsResponse, Tool } from '@kbn/mcp-client';
 import { fromJSONSchema } from '@kbn/zod/v4/from_json_schema';
-import type { Logger } from '@kbn/core/server';
+import type { IScopedClusterClient, Logger } from '@kbn/core/server';
+import type { SecurityPluginStart } from '@kbn/security-plugin/server';
+import type { RunContext } from '@kbn/agent-builder-server';
+import type { ExecutionRunAs } from '@kbn/agent-builder-server/execution';
+import { getAgentFromRunContext } from '@kbn/agent-builder-server';
 import type { ToolTypeDefinition } from '../definitions';
 import { configurationSchema, configurationUpdateSchema } from './schemas';
 import { validateConfig } from './validate_configuration';
@@ -148,6 +154,60 @@ interface McpToolExecutionResultError {
 
 type McpToolExecutionResult = McpToolExecutionResultSuccess | McpToolExecutionResultError;
 
+type McpToolExecutionSource = ReturnType<typeof asAgentBuilderExecutionSource>;
+
+/**
+ * Builds the execution source whose `meta` the MCP connector sends as `_meta`.
+ */
+const getMcpToolExecutionSource = async ({
+  security,
+  request,
+  esClient,
+  toolId,
+  runContext,
+  owner,
+  runAs,
+}: {
+  security: SecurityPluginStart | undefined;
+  request: KibanaRequest;
+  esClient: IScopedClusterClient;
+  toolId: string;
+  runContext: RunContext;
+  owner: UserIdAndName | undefined;
+  runAs: ExecutionRunAs | undefined;
+}): Promise<McpToolExecutionSource> => {
+  const agent = getAgentFromRunContext(runContext);
+  const agentMeta = {
+    'co.elastic.kibana/agent_id': agent?.agentId,
+    'co.elastic.kibana/conversation_id': agent?.conversationId,
+    'co.elastic.kibana/agent_execution_id': agent?.executionId,
+  };
+  // A bound execution's request is the service account's, so the user comes from the owner.
+  if (owner) {
+    return asAgentBuilderExecutionSource(
+      { toolId },
+      {
+        'co.elastic.kibana/username': owner.username,
+        'co.elastic.kibana/user_profile_uid': isUserProfileId(owner.id) ? owner.id : undefined,
+        ...agentMeta,
+        'co.elastic.kibana/run_as': runAs?.serviceAccountId,
+      }
+    );
+  }
+  const currentUser = security?.authc.getCurrentUser(request);
+  // Agent executions can run on a fake request that `getCurrentUser` can't resolve.
+  const username =
+    currentUser?.username ?? (await esClient.asCurrentUser.security.authenticate()).username;
+  return asAgentBuilderExecutionSource(
+    { toolId },
+    {
+      'co.elastic.kibana/username': username,
+      'co.elastic.kibana/user_profile_uid': currentUser?.profile_uid,
+      ...agentMeta,
+    }
+  );
+};
+
 /**
  * Executes an MCP tool via the connector's callTool sub-action.
  * Connectors that are not of type `.mcp` are rejected without being executed.
@@ -158,12 +218,14 @@ async function executeMcpTool({
   connectorId,
   toolName,
   toolArguments,
+  source,
 }: {
   actions: ActionsPluginStart;
   request: KibanaRequest;
   connectorId: string;
   toolName: string;
   toolArguments: Record<string, unknown>;
+  source?: McpToolExecutionSource;
 }): Promise<McpToolExecutionResult> {
   const actionsClient = await actions.getActionsClientWithRequest(request);
 
@@ -187,8 +249,10 @@ async function executeMcpTool({
       subActionParams: {
         name: toolName,
         arguments: toolArguments,
+        ...(source ? { includeMetadata: true } : {}),
       },
     },
+    ...(source ? { source } : {}),
   });
 
   if (result.status === 'error') {
@@ -217,9 +281,11 @@ async function executeMcpTool({
  */
 export const getMcpToolType = ({
   actions,
+  security,
   logger,
 }: {
   actions: ActionsPluginStart;
+  security?: SecurityPluginStart;
   logger: Logger;
 }): ToolTypeDefinition<ToolType.mcp, McpToolConfig, z.ZodObject<any>> => {
   return {
@@ -251,7 +317,14 @@ export const getMcpToolType = ({
       return {
         getHandler: () => {
           return async (params, context) => {
-            const { logger: executionLogger } = context;
+            const {
+              logger: executionLogger,
+              callContext,
+              runContext,
+              esClient,
+              owner,
+              runAs,
+            } = context;
 
             executionLogger.debug(
               `Executing MCP tool: connector=${config.connector_id}, tool=${config.tool_name}`
@@ -264,6 +337,17 @@ export const getMcpToolType = ({
                 connectorId: config.connector_id,
                 toolName: config.tool_name,
                 toolArguments: params,
+                source: config.include_metadata
+                  ? await getMcpToolExecutionSource({
+                      security,
+                      request,
+                      esClient,
+                      toolId: callContext.toolId,
+                      runContext,
+                      owner,
+                      runAs,
+                    })
+                  : undefined,
               });
 
               if (result.isError) {

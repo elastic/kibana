@@ -95,7 +95,30 @@ The user depends on how the run starts. For example, a manual run uses the user 
 
 The workflow ID doesn't prove that a saved version of the workflow ran. A test run can run unsaved changes with the same ID.
 
-{{kib}} sets these values. The workflow author can't change them. `includeMetadata` is `false` by default. It does nothing when the call doesn't come from a workflow, for example a call from Elastic Agent Builder or the `_execute` API.
+{{kib}} sets these values. The workflow author can't change them. `includeMetadata` is `false` by default. It does nothing when the call comes from the `_execute` API.
+
+## Send Elastic Agent Builder call details to the MCP server [mcp-agent-builder-metadata]
+```{applies_to}
+stack: preview 9.6, ga 9.7+
+serverless: ga
+```
+
+An Elastic Agent Builder MCP tool can send the same kind of information. When you create or edit the MCP tool, select **Send call details to the MCP server**. You can also select it when you import many tools from an MCP server. In the tools API, set `include_metadata: true` in the tool `configuration`.
+
+{{kib}} adds these keys to the `_meta` field of the MCP `tools/call` request:
+
+| `_meta` key | Value |
+| --- | --- |
+| `co.elastic.kibana/username` | The username of the user whose request runs the agent. For an API key, this is the owner of the key. |
+| `co.elastic.kibana/user_profile_uid` | The user profile ID of that user, when it is available. |
+| `co.elastic.kibana/agent_id` | The ID of the agent that calls the tool. |
+| `co.elastic.kibana/conversation_id` | The ID of the conversation, when the agent runs in a conversation. |
+| `co.elastic.kibana/agent_execution_id` | The ID of the agent execution. |
+| `co.elastic.kibana/run_as` | The ID of the service account that the agent runs as. Only for agents that run as a service account. |
+
+For an agent that runs as a service account, the user is the identity that started the run, not the service account. The service account is in `co.elastic.kibana/run_as`.
+
+{{kib}} sets these values. The agent and the tool arguments can't change them.
 
 :::{note}
 The MCP server can trust these values only if {{kib}} is the only client that can call it. Put the credentials of the MCP server in a **Secret** HTTP header, not a **Config** header.
