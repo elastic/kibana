@@ -82,6 +82,15 @@ export const AppContainer: FC<Props> = ({
     setAppNotFoundState(false);
     setAppNotFound(false);
 
+    let isEffectActive = true;
+    let isMounting = true;
+    const releaseMounting = () => {
+      if (isMounting) {
+        isMounting = false;
+        setIsMounting(false);
+      }
+    };
+
     setIsMounting(true);
     if (mounter.unmountBeforeMounting) {
       unmount();
@@ -90,30 +99,47 @@ export const AppContainer: FC<Props> = ({
     const mount = async () => {
       setShowSpinner(true);
       try {
-        unmountRef.current =
-          (await mounter.mount({
-            appBasePath: mounter.appBasePath,
-            history: createScopedHistory(appPath),
-            element: elementRef.current!,
-            theme$,
-            onAppLeave: (handler) => setAppLeaveHandler(appId, handler),
-            setHeaderActionMenu: (menuMount) => setAppActionMenu(appId, menuMount),
-          })) || null;
+        const appUnmount = await mounter.mount({
+          appBasePath: mounter.appBasePath,
+          history: createScopedHistory(appPath),
+          element: elementRef.current!,
+          theme$,
+          onAppLeave: (handler) => {
+            if (isEffectActive) {
+              setAppLeaveHandler(appId, handler);
+            }
+          },
+          setHeaderActionMenu: (menuMount) => {
+            if (isEffectActive) {
+              setAppActionMenu(appId, menuMount);
+            }
+          },
+        });
+
+        if (isEffectActive) {
+          unmountRef.current = appUnmount || null;
+        } else {
+          appUnmount?.();
+        }
       } catch (e) {
-        setError(e);
+        if (isEffectActive) {
+          setError(e);
+        }
         // eslint-disable-next-line no-console
         console.error(e);
       } finally {
-        if (elementRef.current) {
+        if (isEffectActive && elementRef.current) {
           setShowSpinner(false);
         }
-        setIsMounting(false);
+        releaseMounting();
       }
     };
 
     mount();
 
     return () => {
+      isEffectActive = false;
+      releaseMounting();
       setAppNotFoundState(false);
       unmount();
     };
