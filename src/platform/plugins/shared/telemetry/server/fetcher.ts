@@ -15,12 +15,15 @@ import {
   firstValueFrom,
   merge,
   mergeMap,
+  map,
   skip,
   Subscription,
   takeUntil,
+  tap,
   timer,
   catchError,
   defer,
+  distinctUntilChanged,
   EMPTY,
   retry,
 } from 'rxjs';
@@ -30,8 +33,10 @@ import {
   type PluginInitializerContext,
   type Logger,
   type CoreStart,
+  type CoreStatus,
   type ISavedObjectsRepository,
 } from '@kbn/core/server';
+import { ServiceStatusLevels } from '@kbn/core/server';
 import { getTelemetryChannelEndpoint } from '../common/telemetry_config';
 import {
   TELEMETRY_SAVED_OBJECT_TYPE,
@@ -52,6 +57,7 @@ import { isReportIntervalExpired } from '../common/is_report_interval_expired';
 export interface FetcherTaskDepsStart {
   telemetryCollectionManager: TelemetryCollectionManagerPluginStart;
   getIsOptedInFromFeatureFlag: () => boolean | undefined;
+  core$?: Observable<CoreStatus>;
 }
 
 interface TelemetryConfig {
@@ -76,6 +82,8 @@ export class FetcherTask {
   private readonly logger: Logger;
   private readonly subscriptions = new Subscription();
   private readonly isOnline$ = new BehaviorSubject<boolean>(false); // Let's initially assume we are not online
+  private readonly isElasticsearchAvailable$ = new BehaviorSubject<boolean>(true);
+  private hasDeferredCheck = false;
   private readonly lastReported$ = new BehaviorSubject<number>(0);
   private internalRepository?: ISavedObjectsRepository;
   private telemetryCollectionManager?: TelemetryCollectionManagerPluginStart;
@@ -89,11 +97,25 @@ export class FetcherTask {
 
   public start(
     { savedObjects }: CoreStart,
-    { telemetryCollectionManager, getIsOptedInFromFeatureFlag }: FetcherTaskDepsStart
+    { telemetryCollectionManager, getIsOptedInFromFeatureFlag, core$ }: FetcherTaskDepsStart
   ) {
     this.getIsOptedInFromFeatureFlag = getIsOptedInFromFeatureFlag;
     this.internalRepository = savedObjects.createInternalRepository([TELEMETRY_SAVED_OBJECT_TYPE]);
     this.telemetryCollectionManager = telemetryCollectionManager;
+
+    if (core$) {
+      this.subscriptions.add(
+        core$
+          .pipe(
+            map(
+              ({ elasticsearch }) =>
+                elasticsearch.level === ServiceStatusLevels.available
+            ),
+            distinctUntilChanged()
+          )
+          .subscribe((available) => this.isElasticsearchAvailable$.next(available))
+      );
+    }
 
     this.subscriptions.add(this.validateConnectivity());
     this.subscriptions.add(this.startSendIfDueSubscription());
@@ -108,10 +130,28 @@ export class FetcherTask {
    * OPTIONS is less intrusive as it does not contain any payload and is used here to check if the endpoint is reachable.
    */
   private validateConnectivity(): Subscription {
-    return timer(this.initialCheckDelayMs, this.connectivityCheckIntervalMs)
+    return merge(
+      timer(this.initialCheckDelayMs, this.connectivityCheckIntervalMs).pipe(
+        tap(() => {
+          if (!this.isElasticsearchAvailable$.value) {
+            this.hasDeferredCheck = true;
+          }
+        })
+      ),
+      this.isElasticsearchAvailable$.pipe(
+        skip(1),
+        distinctUntilChanged(),
+        filter((available) => available),
+        filter(() => this.hasDeferredCheck),
+        tap(() => {
+          this.hasDeferredCheck = false;
+        })
+      )
+    )
       .pipe(
         // Skip any further processing if already online
         filter(() => !this.isOnline$.value),
+        filter(() => this.isElasticsearchAvailable$.value),
         // Fetch current state and configs
         exhaustMap(() => {
           return defer(() => {
@@ -128,10 +168,15 @@ export class FetcherTask {
             // shallow errors if all retry failed, next time tick will continue the emission
             catchError((err) => {
               this.logger.error(`Cannot get the current config: ${err.message}`);
+              this.hasDeferredCheck = true;
               return EMPTY;
             })
           );
         }),
+        tap(() => {
+          this.hasDeferredCheck = !this.isElasticsearchAvailable$.value;
+        }),
+        filter(() => this.isElasticsearchAvailable$.value),
         // Skip if opted-out, or should only send from the browser
         filter(
           ({ telemetryOptIn, telemetrySendUsageFrom }) =>
@@ -145,10 +190,18 @@ export class FetcherTask {
         exhaustMap(async ({ telemetryUrl, failureCount }) => {
           try {
             await fetch(telemetryUrl, { method: 'options' });
-            this.isOnline$.next(true);
+            if (this.isElasticsearchAvailable$.value) {
+              this.isOnline$.next(true);
+            } else {
+              this.hasDeferredCheck = true;
+            }
           } catch (err) {
             this.logger.error(`Cannot reach the remote telemetry endpoint ${telemetryUrl}`);
-            await this.updateReportFailure({ failureCount });
+            if (this.isElasticsearchAvailable$.value) {
+              await this.updateReportFailure({ failureCount });
+            } else {
+              this.hasDeferredCheck = true;
+            }
           }
         })
       )

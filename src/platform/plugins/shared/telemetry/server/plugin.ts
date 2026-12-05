@@ -38,6 +38,7 @@ import type {
   PluginInitializerContext,
   ISavedObjectsRepository,
   CoreStart,
+  CoreStatus,
   Plugin,
   Logger,
 } from '@kbn/core/server';
@@ -141,6 +142,7 @@ export class TelemetryPlugin implements Plugin<TelemetryPluginSetup, TelemetryPl
   private readonly pluginStop$ = new ReplaySubject<void>(1);
 
   private security?: SecurityPluginStart;
+  private coreStatus$?: Observable<CoreStatus>;
   /** Emits when {@link TELEMETRY_OPT_IN_FEATURE_FLAG} changes so opt-in is resolved again. */
   private readonly telemetryOptInFlagUpdated$ = new Subject<void>();
   /** Latest feature-flag value. `undefined` until the first evaluation. */
@@ -185,6 +187,8 @@ export class TelemetryPlugin implements Plugin<TelemetryPluginSetup, TelemetryPl
     { usageCollection, telemetryCollectionManager }: TelemetryPluginsDepsSetup
   ): TelemetryPluginSetup {
     const { analytics, docLinks, http, savedObjects } = coreSetup;
+
+    this.coreStatus$ = coreSetup.status.core$;
 
     this.isOptedIn$.subscribe((optedIn) => {
       const optInStatusMsg = optedIn ? 'enabled' : 'disabled';
@@ -362,6 +366,7 @@ export class TelemetryPlugin implements Plugin<TelemetryPluginSetup, TelemetryPl
     this.fetcherTask.start(core, {
       telemetryCollectionManager,
       getIsOptedInFromFeatureFlag: () => this.isOptedInFromFeatureFlag,
+      core$: this.coreStatus$,
     });
   }
 
