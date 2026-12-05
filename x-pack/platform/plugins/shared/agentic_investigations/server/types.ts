@@ -104,4 +104,10 @@ export interface AgenticInvestigationsPluginStart {
   getFindingsWriter: (request: KibanaRequest) => FindingsWriter;
 }
 
-export type AgenticInvestigationsPluginSetup = Record<string, never>;
+export interface AgenticInvestigationsPluginSetup {
+  /**
+   * Registers the cycle hook that tells `boundAgents`, the agents answering Slack turns, when the
+   * thread's investigation is unavailable. Call at most once, during setup.
+   */
+  registerUnavailableInvestigationNotice: (options: { boundAgents: readonly string[] }) => void;
+}

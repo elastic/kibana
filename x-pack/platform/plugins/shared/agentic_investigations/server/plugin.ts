@@ -39,6 +39,7 @@ import {
 import { createSubjectsClient } from './subjects/services/subjects_client';
 import { createFindingsWriter } from './findings/findings_writer';
 import { createThreadConversationResolver } from './subjects/services/thread_conversation_resolver';
+import { createUnavailableInvestigationNotice } from './subjects/services/unavailable_investigation_notice';
 import { hypothesesAttachment, registerHypothesesAttachment } from './hypotheses/attachments';
 import { HypothesesService } from './hypotheses/services/hypotheses_service';
 import { createSetHypothesesTool } from './hypotheses/tools/set_hypotheses_tool';
@@ -144,7 +145,6 @@ export class AgenticInvestigationsPlugin implements Plugin<
         getSubjectsService: () => this.requireSubjectsService(),
       })
     );
-
     agentBuilder.tools.register(
       createSetImpactTool({
         getImpactService: () => this.requireImpactService(),
@@ -218,7 +218,17 @@ export class AgenticInvestigationsPlugin implements Plugin<
       getConversationClient: (request) => this.getConversationClient(request),
     });
 
-    return {};
+    return {
+      registerUnavailableInvestigationNotice: ({ boundAgents }) => {
+        agentBuilder.hooks.registerCycleHook(
+          createUnavailableInvestigationNotice({
+            boundAgents,
+            getSubjectsService: () => this.requireSubjectsService(),
+            getConversationClient: (request) => this.getConversationClient(request),
+          })
+        );
+      },
+    };
   }
 
   start(
