@@ -50,6 +50,30 @@ describe('createEntityGraphAttachmentType', () => {
       expect(result.valid).toBe(false);
     });
 
+    it('accepts identity fields of the entity', async () => {
+      const result = await attachmentType.validate({
+        ...validData,
+        sourceFields: { 'user.name': 'alice', 'host.id': ['h1', 'h2'] },
+      });
+      expect(result.valid).toBe(true);
+    });
+
+    it('rejects identity fields that are not strings', async () => {
+      const result = await attachmentType.validate({
+        ...validData,
+        sourceFields: { 'user.name': 42 },
+      });
+      expect(result.valid).toBe(false);
+    });
+
+    it('rejects an unbounded number of identity fields', async () => {
+      const sourceFields = Object.fromEntries(
+        Array.from({ length: 51 }, (_, index) => [`field.${index}`, 'value'])
+      );
+      const result = await attachmentType.validate({ ...validData, sourceFields });
+      expect(result.valid).toBe(false);
+    });
+
     it('rejects an unknown identifier type', async () => {
       const result = await attachmentType.validate({ ...validData, identifierType: 'widget' });
       expect(result.valid).toBe(false);

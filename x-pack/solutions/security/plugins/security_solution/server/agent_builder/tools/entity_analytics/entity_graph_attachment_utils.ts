@@ -35,6 +35,8 @@ interface EntityGraphAttachmentData {
   entityStoreId: string;
   timeRange: { from: string; to: string };
   attachmentLabel?: string;
+  /** Identity fields of the entity, from which the preview finds its events and alerts. */
+  sourceFields?: Record<string, string | string[]>;
 }
 
 /**

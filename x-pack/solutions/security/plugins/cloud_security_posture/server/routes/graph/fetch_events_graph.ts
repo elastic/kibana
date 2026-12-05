@@ -127,9 +127,9 @@ export const fetchEvents = async ({
     showUnknownTarget,
   });
 
-  logger.trace(
-    `Executing events query [project_routing: ${projectRouting ?? 'default'}] [${query}]`
-  );
+  // logger.trace(
+  //   `Executing events query [project_routing: ${projectRouting ?? 'default'}] [${query}]`
+  // );
 
   return esClient.asCurrentUser.helpers
     .esql({

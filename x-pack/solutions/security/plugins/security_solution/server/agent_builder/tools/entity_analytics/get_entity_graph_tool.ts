@@ -10,6 +10,8 @@ import { ToolType, ToolResultType } from '@kbn/agent-builder-common';
 import type { BuiltinToolDefinition, ToolAvailabilityContext } from '@kbn/agent-builder-server';
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 import type { Logger } from '@kbn/logging';
+import { euid, getBuiltInEntityDefinition } from '@kbn/entity-store/common/euid_helpers';
+import { getEntitySourceFieldsFromRecord } from '@kbn/cloud-security-posture-common/constants';
 import { ProductFeatureKey } from '@kbn/security-solution-features/keys';
 import type { ExperimentalFeatures } from '../../../../common';
 import { IdentifierType } from '../../../../common/api/entity_analytics/common/common.gen';
@@ -135,6 +137,13 @@ When the id/name resolves to multiple candidate entities, no attachment is store
 
         const { identifierType, identifier, entityStoreId } = resolved.identity;
         const attachmentLabel = `${identifierType}: ${identifier}`;
+        // Raw events carry no `entity.id`, so the preview finds the entity's events from the fields
+        // its identity is built from.
+        const sourceFields = getEntitySourceFieldsFromRecord({
+          entityId: entityStoreId,
+          record: resolved.record,
+          euidApi: { euid, getBuiltInEntityDefinition },
+        });
 
         const attachmentResult = await ensureEntityGraphAttachment({
           attachments,
@@ -145,6 +154,7 @@ When the id/name resolves to multiple candidate entities, no attachment is store
             entityStoreId,
             timeRange: DEFAULT_ENTITY_GRAPH_TIME_RANGE,
             attachmentLabel,
+            ...(Object.keys(sourceFields).length > 0 ? { sourceFields } : {}),
           },
           description: attachmentLabel,
           logger,
