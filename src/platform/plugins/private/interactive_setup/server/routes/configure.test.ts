@@ -9,10 +9,10 @@
 
 import { errors } from '@elastic/elasticsearch';
 
-import type { ObjectType } from '@kbn/config-schema';
 import type { IRouter, RequestHandler, RequestHandlerContext, RouteConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { httpServerMock } from '@kbn/core/server/mocks';
+import type { z } from '@kbn/zod';
 
 import { defineConfigureRoute } from './configure';
 import { routeDefinitionParamsMock } from './index.mock';
@@ -61,67 +61,33 @@ describe('Configure routes', () => {
         })
       );
 
-      const bodySchema = (routeConfig.validate as any).body as ObjectType;
-      expect(() => bodySchema.validate({})).toThrowErrorMatchingInlineSnapshot(
-        `"[host]: expected value of type [string] but got [undefined]."`
-      );
-      expect(() => bodySchema.validate({ host: '' })).toThrowErrorMatchingInlineSnapshot(
-        `"[host]: \\"host\\" is not allowed to be empty"`
-      );
-      expect(() =>
-        bodySchema.validate({ host: 'localhost:9200' })
-      ).toThrowErrorMatchingInlineSnapshot(`"[host]: expected URI with scheme [http|https]."`);
-      expect(bodySchema.validate({ host: 'http://localhost:9200' })).toMatchInlineSnapshot(`
-        Object {
-          "host": "http://localhost:9200",
-        }
-      `);
-      expect(() =>
-        bodySchema.validate({ host: 'http://localhost:9200', username: 'elastic' })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[username]: value of \\"elastic\\" is forbidden. This is a superuser account that can obfuscate privilege-related issues. You should use the \\"kibana_system\\" user instead."`
-      );
-      expect(() =>
-        bodySchema.validate({ host: 'http://localhost:9200', username: 'kibana_system' })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[password]: expected value of type [string] but got [undefined]"`
-      );
-      expect(() =>
-        bodySchema.validate({ host: 'http://localhost:9200', password: 'password' })
-      ).toThrowErrorMatchingInlineSnapshot(`"[password]: a value wasn't expected to be present"`);
-      expect(
-        bodySchema.validate({
-          host: 'http://localhost:9200',
-          username: 'kibana_system',
-          password: '',
-        })
-      ).toMatchInlineSnapshot(`
-        Object {
-          "host": "http://localhost:9200",
-          "password": "",
-          "username": "kibana_system",
-        }
-      `);
-      expect(() =>
-        bodySchema.validate({ host: 'https://localhost:9200' })
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"[caCert]: expected value of type [string] but got [undefined]"`
-      );
-      expect(bodySchema.validate({ host: 'https://localhost:9200', caCert: 'der' }))
-        .toMatchInlineSnapshot(`
-        Object {
-          "caCert": "der",
-          "host": "https://localhost:9200",
-        }
-      `);
-      expect(bodySchema.validate({ host: 'https://localhost:9200', caCert: 'der', code: '123456' }))
-        .toMatchInlineSnapshot(`
-        Object {
-          "caCert": "der",
-          "code": "123456",
-          "host": "https://localhost:9200",
-        }
-      `);
+      const bodySchema = (routeConfig.validate as any).body as z.ZodType;
+      for (const body of [
+        {},
+        { host: '' },
+        { host: 'localhost:9200' },
+        { host: 'ftp://localhost:9200' },
+        { host: 'http://localhost:9200', username: 'elastic', password: '' },
+        { host: 'http://localhost:9200', username: 'kibana_system' },
+        { host: 'http://localhost:9200', username: '' },
+        { host: 'http://localhost:9200', password: 'password' },
+        { host: 'http://localhost:9200', caCert: '' },
+        { host: 'https://localhost:9200' },
+        { host: 'https://localhost:9200', caCert: null },
+        { host: 'http://localhost:9200', code: null },
+        { host: 'http://localhost:9200', extra: true },
+      ]) {
+        expect(bodySchema.safeParse(body).success).toBe(false);
+      }
+      for (const body of [
+        { host: 'http://localhost:9200' },
+        { host: 'http://localhost:9200', username: 'kibana_system', password: '' },
+        { host: 'http://localhost:9200', username: '', password: '' },
+        { host: 'https://localhost:9200', caCert: '' },
+        { host: 'https://localhost:9200', caCert: 'der', code: '123456' },
+      ]) {
+        expect(bodySchema.parse(body)).toEqual(body);
+      }
     });
 
     it('fails if verification code is invalid.', async () => {

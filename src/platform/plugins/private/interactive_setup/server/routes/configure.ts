@@ -9,7 +9,7 @@
 
 import { first } from 'rxjs';
 
-import { schema } from '@kbn/config-schema';
+import { boundedString, pemCertificate, urlString, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '.';
 import {
@@ -50,34 +50,48 @@ export function defineConfigureRoute({
         },
       },
       validate: {
-        body: schema.object({
-          host: schema.uri({ scheme: ['http', 'https'] }),
-          username: schema.maybe(
-            schema.string({
-              validate: (value: string) => {
-                if (value === 'elastic') {
-                  return (
-                    'value of "elastic" is forbidden. This is a superuser account that can obfuscate ' +
-                    'privilege-related issues. You should use the "kibana_system" user instead.'
-                  );
-                }
-              },
-            })
-          ),
-          password: schema.conditional(
-            schema.siblingRef('username'),
-            schema.string(),
-            schema.string(),
-            schema.never()
-          ),
-          caCert: schema.conditional(
-            schema.siblingRef('host'),
-            schema.uri({ scheme: 'https' }),
-            schema.string(),
-            schema.never()
-          ),
-          code: schema.maybe(schema.string()),
-        }),
+        body: z
+          .object({
+            host: urlString
+              .warn({ label: 'interactive_setup.configure.host' })
+              .url()
+              .regex(/^https?:/i),
+            username: boundedString
+              .warn({ maxLength: 4096, label: 'interactive_setup.configure.username' })
+              .refine((value) => value !== 'elastic', {
+                message:
+                  'value of "elastic" is forbidden. This is a superuser account that can obfuscate ' +
+                  'privilege-related issues. You should use the "kibana_system" user instead.',
+              })
+              .optional(),
+            password: boundedString
+              .warn({ maxLength: 4096, label: 'interactive_setup.configure.password' })
+              .optional(),
+            caCert: pemCertificate.warn({ label: 'interactive_setup.configure.caCert' }).optional(),
+            code: boundedString
+              .warn({ maxLength: 1024, label: 'interactive_setup.configure.code' })
+              .optional(),
+          })
+          .strict()
+          .superRefine(({ host, username, password, caCert }, ctx) => {
+            if ((username !== undefined) !== (password !== undefined)) {
+              ctx.addIssue({
+                code: 'custom',
+                path: ['password'],
+                message:
+                  username === undefined ? 'Password is not allowed.' : 'Password is required.',
+              });
+            }
+            if (/^https:/i.test(host) !== (caCert !== undefined)) {
+              ctx.addIssue({
+                code: 'custom',
+                path: ['caCert'],
+                message: /^https:/i.test(host)
+                  ? 'CA certificate is required for HTTPS.'
+                  : 'CA certificate is not allowed for HTTP.',
+              });
+            }
+          }),
       },
     },
     async (context, request, response) => {
