@@ -1,5 +1,5 @@
 {
-  "sha1": "e341c1156bdba63be172cb5d038926c471f013c4",
+  "sha1": "a4540012fcf74b49e85eac743e7fbad54fcae5b3",
   "testChannels": [
     "ci-on-commit"
   ],
@@ -18,8 +18,8 @@
       }
     },
     {
-      "id": "d757255593aedce-3392f09e4640d48",
-      "title": "Content Management Examples MSearch demo displays sample flights data",
+      "id": "d757255593aedce-329eb76055a571d",
+      "title": "Content Management Examples MSearch demo displays and searches sample flights data",
       "expectedStatus": "passed",
       "tags": [
         "@local-stateful-classic"
@@ -39,8 +39,8 @@
       ],
       "location": {
         "file": "examples/content_management_examples/test/scout_examples/ui/tests/content_management.spec.ts",
-        "line": 75,
-        "column": 11
+        "line": 78,
+        "column": 88
       }
     }
   ]
