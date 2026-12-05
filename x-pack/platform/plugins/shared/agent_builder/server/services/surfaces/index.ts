@@ -10,5 +10,6 @@ export {
   type RenderPayloadOptions,
   type SurfacesService,
 } from './surfaces_service';
+export { createChartAssetSources } from './chart_asset_source';
 export { createImageAssetSource } from './image_asset_source';
 export type { SlackAssetFile, SlackAssetSource } from './slack_assets';

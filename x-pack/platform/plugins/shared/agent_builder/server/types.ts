@@ -19,7 +19,7 @@ import type {
 } from '@kbn/task-manager-plugin/server';
 import type { SpacesPluginSetup, SpacesPluginStart } from '@kbn/spaces-plugin/server';
 import type { InferenceServerSetup, InferenceServerStart } from '@kbn/inference-plugin/server';
-import type { IsomerPluginStart } from '@kbn/isomer-plugin/server';
+import type { IsomerPluginSetup, IsomerPluginStart } from '@kbn/isomer-plugin/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type {
   WorkflowsExtensionsServerPluginSetup,
@@ -77,6 +77,7 @@ export interface AgentBuilderSetupDependencies {
   files: FilesSetup;
   /** Present when the evals plugin is enabled; the eval-baselines registry loads only in `full` mode. */
   evals?: EvalsPluginSetup;
+  isomer: IsomerPluginSetup;
 }
 
 export interface AgentBuilderStartDependencies {

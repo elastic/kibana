@@ -600,6 +600,14 @@ export const teamOverrides: OxlintOverride[] = [
     rules: { '@typescript-eslint/no-explicit-any': 'error' },
   },
   /**
+   * Isomer Vega overrides
+   */
+  {
+    // Inlines Vega's SVG, scrubbed and checked by `renderVegaSvg`, and the spec escaped for a `<script>`.
+    files: ['x-pack/platform/packages/shared/isomer/isomer-primitives-vega/src/primitive.tsx'],
+    rules: { 'react/no-danger': 'off' },
+  },
+  /**
    * Custom Content overrides
    */
   {
@@ -1102,6 +1110,7 @@ export const teamOverrides: OxlintOverride[] = [
       'src/platform/packages/shared/kbn-jest/src/setup/react_testing_library.js',
       'x-pack/platform/plugins/private/monitoring/public/components/sparkline/__mocks__/plugins/xpack_main/jquery_flot.js',
       'x-pack/platform/plugins/shared/agent_builder/jest.setup.js',
+      'x-pack/platform/packages/shared/isomer/isomer-primitives-vega/src/test_helpers/jest_setup.js',
     ],
     env: { jest: true },
   },

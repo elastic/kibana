@@ -57,6 +57,7 @@ import {
 } from './services/execution/runner/model_provider';
 import { createSmlTools } from './services/tools/builtin/sml';
 import { createConnectorTools } from './services/tools/builtin/connectors';
+import { createRenderCompositionTool } from './services/tools/builtin/render_composition';
 import { createAdminPrivilegeSwitcher } from './capabilities/admin_privilege_switcher';
 import { registerInferenceFeatures } from './inference_features';
 import { createConversationEventBus } from './workflows/triggers/conversation_event_bus';
@@ -332,6 +333,17 @@ export class AgentBuilderPlugin implements Plugin<
     connectorTools.forEach((tool) => {
       serviceSetups.tools.register(tool);
     });
+
+    const getIsomer = async () => {
+      const [, { isomer }] = await coreSetup.getStartServices();
+      return isomer;
+    };
+    serviceSetups.tools.register(
+      createRenderCompositionTool({
+        getRuntime: async () => (await getIsomer()).getRuntime(),
+        getDrawing: async () => (await getIsomer()).getDrawing(),
+      })
+    );
 
     return {
       tools: {
