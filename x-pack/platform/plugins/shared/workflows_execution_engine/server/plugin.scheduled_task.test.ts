@@ -12,6 +12,7 @@ import { TaskStatus } from '@kbn/task-manager-plugin/server';
 import type { ConcreteTaskInstance, TaskRegisterDefinition } from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import { ExecutionStatus } from '@kbn/workflows';
+import { computeDefinitionHash } from '@kbn/workflows/server';
 
 jest.mock('./repositories/data_access_layer', () => {
   const actual = jest.requireActual('./repositories/data_access_layer');
@@ -121,11 +122,15 @@ describe('workflow:scheduled task runner', () => {
   let plugin: WorkflowsExecutionEnginePlugin;
   let coreStart: ReturnType<typeof coreMock.createStart>;
 
-  const createTaskInstance = (): ConcreteTaskInstance =>
+  const boundYaml = 'name: test';
+
+  const createTaskInstance = (
+    params: Record<string, unknown> = { definitionHash: computeDefinitionHash(boundYaml) }
+  ): ConcreteTaskInstance =>
     ({
       id: `workflow:${workflowId}:scheduled`,
       taskType: WORKFLOW_SCHEDULED_TASK_TYPE,
-      params: { workflowId, spaceId, triggerType: 'scheduled' },
+      params: { workflowId, spaceId, triggerType: 'scheduled', ...params },
       state: taskState,
       attempts: 1,
       runAt: new Date('2024-01-01T10:00:00Z'),
@@ -301,6 +306,7 @@ describe('workflow:scheduled task runner', () => {
     mockGetWorkflow.mockResolvedValue({
       id: workflowId,
       enabled: true,
+      yaml: boundYaml,
       definition: { triggers: [{ type: 'scheduled' }] },
     });
     mockCheckAndSkipIfExistingScheduledExecution.mockResolvedValue({
@@ -412,6 +418,85 @@ describe('workflow:scheduled task runner', () => {
       workflow_id: workflowId,
       space_id: spaceId,
       outcome: 'completed',
+    });
+  });
+
+  describe('task hash and the saved definition', () => {
+    const runWith = async (taskParams: Record<string, unknown>, storedYaml: string = boundYaml) => {
+      setupPlugin();
+      mockGetWorkflow.mockResolvedValue({
+        id: workflowId,
+        enabled: true,
+        yaml: storedYaml,
+        definition: { name: 'test', enabled: true, triggers: [{ type: 'scheduled' }], steps: [] },
+      });
+      const logger = initializerContext.logger.get();
+      const warnSpy = jest.spyOn(logger, 'warn');
+      const setCustomTaskRunEventFields = jest.fn();
+      const runner = taskDefinitions[WORKFLOW_SCHEDULED_TASK_TYPE]!.createTaskRunner(
+        taskManagerMock.createRunContext({
+          taskInstance: createTaskInstance(taskParams),
+          fakeRequest: {} as KibanaRequest,
+          setCustomTaskRunEventFields,
+        })
+      );
+      const result = await runner.run();
+      return { result, warnSpy, setCustomTaskRunEventFields };
+    };
+
+    const expectSkipped = ({
+      result,
+      warnSpy,
+      setCustomTaskRunEventFields,
+    }: Awaited<ReturnType<typeof runWith>>) => {
+      expect(result).toEqual({ state: taskState });
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('does not match the saved definition')
+      );
+      expect(setCustomTaskRunEventFields).toHaveBeenCalledWith({
+        workflow_id: workflowId,
+        space_id: spaceId,
+        outcome: 'skipped',
+      });
+      expect(mockCheckAndSkipIfExistingScheduledExecution).not.toHaveBeenCalled();
+      expect(mockCreateWorkflowExecution).not.toHaveBeenCalled();
+      expect(mockRunWorkflow).not.toHaveBeenCalled();
+    };
+
+    it('skips the run when the stored yaml changed after the task was created', async () => {
+      expectSkipped(
+        await runWith(
+          { definitionHash: computeDefinitionHash(boundYaml) },
+          'name: test\n# changed after the task was created'
+        )
+      );
+    });
+
+    it('runs a task that has no definition hash, as before', async () => {
+      mockCreateWorkflowExecution.mockImplementation(async (execution: { id: string }) => {
+        mockGetWorkflowExecutionById.mockResolvedValue({
+          id: execution.id,
+          workflowId,
+          spaceId,
+          status: ExecutionStatus.COMPLETED,
+        });
+      });
+
+      const { warnSpy, setCustomTaskRunEventFields } = await runWith({
+        definitionHash: undefined,
+      });
+
+      expect(mockRunWorkflow).toHaveBeenCalled();
+      expect(warnSpy).not.toHaveBeenCalledWith(
+        expect.stringContaining('does not match the saved definition')
+      );
+      expect(setCustomTaskRunEventFields).not.toHaveBeenCalledWith(
+        expect.objectContaining({ outcome: 'skipped' })
+      );
+    });
+
+    it('skips the run when the task hash is for some other yaml', async () => {
+      expectSkipped(await runWith({ definitionHash: computeDefinitionHash('name: other') }));
     });
   });
 

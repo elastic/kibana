@@ -36,6 +36,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition: baseDefinition,
+      yaml: 'name: Test',
       enabled: true,
       valid: true,
       spaceId: 'default',
@@ -49,7 +50,8 @@ describe('scheduleWorkflowTriggers', () => {
       'wf-1',
       'default',
       expect.objectContaining({ type: 'scheduled' }),
-      mockRequest
+      mockRequest,
+      'name: Test'
     );
   });
 
@@ -59,6 +61,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition: baseDefinition,
+      yaml: 'name: Test',
       enabled: false,
       valid: true,
       spaceId: 'default',
@@ -76,6 +79,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition: baseDefinition,
+      yaml: 'name: Test',
       enabled: true,
       valid: false,
       spaceId: 'default',
@@ -91,6 +95,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition: baseDefinition,
+      yaml: 'name: Test',
       enabled: true,
       valid: true,
       spaceId: 'default',
@@ -108,6 +113,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition: undefined,
+      yaml: 'name: Test',
       enabled: true,
       valid: true,
       spaceId: 'default',
@@ -125,6 +131,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition: { ...baseDefinition, triggers: undefined } as any,
+      yaml: 'name: Test',
       enabled: true,
       valid: true,
       spaceId: 'default',
@@ -143,6 +150,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition: baseDefinition,
+      yaml: 'name: Test',
       enabled: true,
       valid: true,
       spaceId: 'default',
@@ -169,6 +177,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition,
+      yaml: 'name: Test',
       enabled: true,
       valid: true,
       spaceId: 'default',
@@ -196,6 +205,7 @@ describe('scheduleWorkflowTriggers', () => {
     await scheduleWorkflowTriggers({
       workflowId: 'wf-1',
       definition,
+      yaml: 'name: Test',
       enabled: true,
       valid: true,
       spaceId: 'default',

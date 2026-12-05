@@ -26,6 +26,8 @@ import {
 import { savedObjectsClientMock } from '@kbn/core-saved-objects-api-server-mocks';
 import type { SearchOpts, AggregationOpts } from './task_store';
 import { TaskStore, taskInstanceToAttributes } from './task_store';
+import { TaskScheduling } from './task_scheduling';
+import { createInitialMiddleware } from './lib/middleware';
 import { savedObjectsRepositoryMock } from '@kbn/core/server/mocks';
 import type {
   SavedObjectAttributes,
@@ -4754,7 +4756,10 @@ describe('TaskStore', () => {
 
       // Each call to the decrypting finder yields the next batch, so a test can describe a
       // first search that misses a key and a post-refresh search that finds it.
-      const mockDecryptedApiKeys = (batches: Array<Record<string, string>>) => {
+      const mockDecryptedApiKeys = (
+        batches: Array<Record<string, string>>,
+        apiKeyId = 'EJYCtpUBGuyFd3FroZmZ'
+      ) => {
         let callCount = 0;
         esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest
           .fn()
@@ -4766,7 +4771,8 @@ describe('TaskStore', () => {
                 yield {
                   saved_objects: Object.entries(batch).map(([id, apiKey]) => ({
                     id,
-                    attributes: { apiKey },
+                    version: '123',
+                    attributes: { apiKey, userScope: { apiKeyId } },
                   })),
                 };
               },
@@ -4798,12 +4804,143 @@ describe('TaskStore', () => {
           apiKeyStrategy: new EsApiKeyStrategy(),
         });
         decryptingStore.registerEncryptedSavedObjectsClient(esoClient);
+        esoClient.getDecryptedAsInternalUser = jest.fn();
 
         savedObjectsClient.bulkGet.mockResolvedValue({
           saved_objects: [
             taskWithApiKey('task1', 'encryptedKey1'),
             taskWithApiKey('task2', 'encryptedKey2'),
           ],
+        });
+      });
+
+      // Goes through a real TaskStore, as the unit tests of TaskScheduling use a mocked one.
+      test('bulkUpdateParams updates a task with an API key without a request', async () => {
+        mockDecryptedApiKeys([{ task1: 'decryptedKey1' }]);
+        savedObjectsClient.bulkGet.mockResolvedValue({
+          saved_objects: [{ ...taskWithApiKey('task1', 'encryptedKey1'), version: 'WzQsMV0=' }],
+        });
+        esClient.bulk.mockResolvedValue({
+          errors: false,
+          took: 0,
+          items: [
+            {
+              update: {
+                _index: '.kibana_task_manager',
+                _id: 'task:task1',
+                _version: 2,
+                result: 'updated',
+                _shards: { total: 1, successful: 1, failed: 0 },
+                _seq_no: 5,
+                _primary_term: 1,
+                status: 200,
+              },
+            },
+          ],
+        });
+        const scheduling = new TaskScheduling({
+          logger,
+          taskStore: decryptingStore,
+          middleware: createInitialMiddleware(),
+          taskManagerId: '',
+          definitions: taskDefinitions,
+        });
+
+        const result = await scheduling.bulkUpdateParams(['task1'], (params) => ({
+          ...params,
+          definitionHash: 'next',
+        }));
+
+        expect(result).toEqual({ updated: ['task1'], errors: [] });
+        expect(esClient.bulk).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            body: [
+              { update: { _id: 'task:task1', if_primary_term: 1, if_seq_no: 4 } },
+              { doc: { task: { params: '{"definitionHash":"next"}' } } },
+            ],
+          })
+        );
+      });
+
+      describe('keys of another snapshot of the task', () => {
+        const currentKeyOf = (apiKey: string, apiKeyId = 'EJYCtpUBGuyFd3FroZmZ') => ({
+          id: 'task1',
+          type: 'task',
+          version: '123',
+          references: [],
+          attributes: { apiKey, userScope: { apiKeyId } },
+        });
+
+        beforeEach(() => {
+          savedObjectsClient.bulkGet.mockResolvedValue({
+            saved_objects: [taskWithApiKey('task1', 'encryptedKey1')],
+          });
+          // The search still sees the task as it was before it was replaced.
+          mockDecryptedApiKeys([{ task1: 'otherKey1' }], 'OTHERKEYID');
+        });
+
+        test('reads the task again and uses the keys that belong to it', async () => {
+          esoClient.getDecryptedAsInternalUser = jest
+            .fn()
+            .mockResolvedValue(currentKeyOf('currentKey1'));
+
+          expect(apiKeysOf(await decryptingStore.bulkGet(['task1']))).toEqual(['currentKey1']);
+          expect(esoClient.getDecryptedAsInternalUser).toHaveBeenCalledWith('task', 'task1');
+        });
+
+        test('withholds the keys and reports a conflict when the task changed after it was read', async () => {
+          esoClient.getDecryptedAsInternalUser = jest
+            .fn()
+            .mockResolvedValue(currentKeyOf('newerKey1', 'NEWERKEYID'));
+
+          expect(await decryptingStore.bulkGet(['task1'])).toEqual([
+            asErr({
+              type: 'task',
+              id: 'task1',
+              error: {
+                error: 'Conflict',
+                message: 'Unable to decrypt the task API keys for the requested snapshot',
+                statusCode: 409,
+              },
+            }),
+          ]);
+        });
+
+        test('withholds the keys and reports a failure when the task cannot be read again', async () => {
+          esoClient.getDecryptedAsInternalUser = jest.fn().mockRejectedValue(new Error('es down'));
+
+          expect(await decryptingStore.bulkGet(['task1'])).toEqual([
+            asErr({
+              type: 'task',
+              id: 'task1',
+              error: {
+                error: 'Internal Server Error',
+                message: 'Unable to decrypt the task API keys for the requested snapshot',
+                statusCode: 500,
+              },
+            }),
+          ]);
+        });
+
+        test('returns the task as stored when nothing could be decrypted for it', async () => {
+          // For example a task whose key was not encrypted by this Kibana, or whose encryption key
+          // was lost: the search finds the task, but without any key.
+          esoClient.createPointInTimeFinderDecryptedAsInternalUser = jest.fn().mockResolvedValue({
+            close: jest.fn(),
+            find: function* finder() {
+              yield { saved_objects: [{ id: 'task1', version: '123', attributes: {} }] };
+            },
+          });
+
+          expect(apiKeysOf(await decryptingStore.bulkGet(['task1']))).toEqual(['encryptedKey1']);
+          expect(esoClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
+        });
+
+        test('leaves reads that do not turn the keys into a request as they were', async () => {
+          savedObjectsClient.get.mockResolvedValue(taskWithApiKey('task1', 'encryptedKey1'));
+
+          expect((await decryptingStore.get('task1')).apiKey).toBe('otherKey1');
+          expect(esoClient.getDecryptedAsInternalUser).not.toHaveBeenCalled();
         });
       });
 

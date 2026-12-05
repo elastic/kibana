@@ -5,12 +5,16 @@
  * 2.0.
  */
 
+import { isEqual } from 'lodash';
 import type { KibanaRequest, Logger } from '@kbn/core/server';
+import { SavedObjectsErrorHelpers } from '@kbn/core/server';
 import {
   calculateNextRunAtFromSchedule,
   type TaskManagerStartContract,
 } from '@kbn/task-manager-plugin/server';
 import type { EsWorkflow } from '@kbn/workflows';
+import { computeDefinitionHash } from '@kbn/workflows/server';
+import { ConcurrentScheduleUpdateError } from './concurrent_schedule_update_error';
 import { getReadableFrequency, getReadableInterval } from '../lib/rrule_logging_utils';
 import type { WorkflowTrigger } from '../lib/schedule_utils';
 import { convertWorkflowScheduleToTaskSchedule, getScheduledTriggers } from '../lib/schedule_utils';
@@ -34,7 +38,7 @@ export class WorkflowTaskScheduler {
 
   /**
    * Schedules tasks for all scheduled triggers in a workflow.
-   * Uses idempotent scheduling: if a task already exists, its schedule is updated in place.
+   * A task that already exists is replaced by one for the stored yaml.
    */
   async scheduleWorkflowTasks(
     workflow: EsWorkflow,
@@ -46,15 +50,23 @@ export class WorkflowTaskScheduler {
 
     for (const trigger of scheduledTriggers) {
       try {
-        const taskId = await this.scheduleWorkflowTask(workflow.id, spaceId, trigger, request);
+        const taskId = await this.scheduleWorkflowTask(
+          workflow.id,
+          spaceId,
+          trigger,
+          request,
+          workflow.yaml
+        );
         scheduledTaskIds.push(taskId);
         this.logger.debug(
           `Scheduled workflow task for workflow ${workflow.id}, trigger ${trigger.type}, task ID: ${taskId}`
         );
       } catch (error) {
-        this.logger.error(
-          `Failed to schedule workflow task for workflow ${workflow.id}, trigger ${trigger.type}: ${error}`
-        );
+        if (!(error instanceof ConcurrentScheduleUpdateError)) {
+          this.logger.error(
+            `Failed to schedule workflow task for workflow ${workflow.id}, trigger ${trigger.type}: ${error}`
+          );
+        }
         throw error;
       }
     }
@@ -63,19 +75,20 @@ export class WorkflowTaskScheduler {
   }
 
   /**
-   * Schedules a single workflow task for a specific trigger.
-   * Idempotent: if the task already exists (409 conflict), updates the schedule in place
-   * via bulkUpdateSchedules instead of failing. If Task Manager skips the update, recreates
-   * the deterministic task with the latest schedule and execution credentials.
+   * Schedules a single workflow task for a specific trigger, for `yaml`.
+   * The task is recreated on every call: Task Manager writes the params, which carry the hash of
+   * `yaml`, and the API key granted from `request` in one create, so the two always belong
+   * together.
    */
   async scheduleWorkflowTask(
     workflowId: string,
     spaceId: string,
     trigger: WorkflowTrigger,
-    request: KibanaRequest
+    request: KibanaRequest,
+    yaml: string
   ): Promise<string> {
-    const schedule = convertWorkflowScheduleToTaskSchedule(trigger);
     const taskId = `workflow:${workflowId}:${trigger.type}`;
+    const schedule = await this.convertScheduleOrRemoveTask(trigger, taskId);
 
     // Log RRule-specific scheduling details
     if ('rrule' in schedule && schedule.rrule) {
@@ -87,6 +100,8 @@ export class WorkflowTaskScheduler {
       );
     }
 
+    const existingTask = await this.getTaskIfExists(taskId);
+
     const taskInstance = {
       id: taskId,
       taskType: 'workflow:scheduled',
@@ -95,6 +110,7 @@ export class WorkflowTaskScheduler {
         workflowId,
         spaceId,
         triggerType: trigger.type,
+        definitionHash: computeDefinitionHash(yaml),
       },
       state: {
         lastRunAt: null,
@@ -103,69 +119,99 @@ export class WorkflowTaskScheduler {
       },
       scope: ['workflows'],
       enabled: true,
+      // Keep the cadence of the task being replaced instead of restarting it from now. An unchanged
+      // schedule keeps its next run, and a changed one counts from the last time the task was due.
+      ...(existingTask
+        ? {
+            scheduledAt: existingTask.scheduledAt,
+            runAt: isEqual(existingTask.schedule, schedule)
+              ? existingTask.runAt
+              : new Date(
+                  calculateNextRunAtFromSchedule({ schedule, startDate: existingTask.scheduledAt })
+                ),
+          }
+        : {}),
     };
 
+    await this.taskManager.removeIfExists(taskId);
     try {
       // Use Task Manager's first-class API key support by passing the request.
       // Task Manager will automatically create and manage the API key for user context.
       const scheduledTask = await this.taskManager.schedule(taskInstance, { request });
-
       return scheduledTask.id;
     } catch (err) {
-      if ((err as { statusCode?: number }).statusCode === VERSION_CONFLICT_STATUS) {
-        // Task already exists — update its schedule in place rather than failing.
-        // This handles both interval and RRule schedule types.
-        const result = await this.taskManager.bulkUpdateSchedules([taskId], schedule, {
-          request,
-          regenerateApiKey: true,
-        });
-        if (result.errors.length > 0) {
-          const firstError = result.errors[0].error;
-          // 409 (concurrent update) and 404 (task was just removed) are non-fatal
-          if (
-            firstError.statusCode !== VERSION_CONFLICT_STATUS &&
-            firstError.statusCode !== NOT_FOUND_STATUS
-          ) {
-            throw new Error(
-              `Failed to update schedule for workflow task "${taskId}": ${firstError.message}`
-            );
-          }
-        }
-        // Task Manager intentionally skips running tasks when updating schedules, and skipped tasks
-        // are not returned in either `tasks` or `errors`. Recreate the deterministic workflow task
-        // so it picks up the latest schedule interval and refreshed execution credentials.
-        if (!result.tasks.some((task) => task.id === taskId)) {
-          const existingTask = await this.taskManager.get(taskId).catch((error) => {
-            if ((error as { statusCode?: number }).statusCode === NOT_FOUND_STATUS) {
-              return undefined;
-            }
-            throw error;
-          });
-          const recreatedTaskInstance = existingTask
-            ? {
-                ...taskInstance,
-                scheduledAt: existingTask.scheduledAt,
-                runAt: new Date(
-                  calculateNextRunAtFromSchedule({
-                    schedule,
-                    startDate: existingTask.scheduledAt,
-                  })
-                ),
-              }
-            : taskInstance;
-          await this.taskManager.removeIfExists(taskId);
-          const scheduledTask = await this.taskManager.schedule(recreatedTaskInstance, { request });
+      if (
+        SavedObjectsErrorHelpers.isConflictError(err) ||
+        (err as { statusCode?: number }).statusCode === VERSION_CONFLICT_STATUS
+      ) {
+        // A concurrent save created the task first. It can stay when it is for the same yaml. A
+        // task for another yaml would be skipped by every run until the next save, so the caller
+        // decides whether this save is still the latest and replaces it.
+        const winner = await this.getTaskIfExists(taskId);
+        if (winner?.params?.definitionHash === computeDefinitionHash(yaml)) {
           this.logger.debug(
-            `Recreated scheduled task for workflow ${workflowId} after in-place update was skipped`
+            `Scheduled task for workflow ${workflowId} was created by a concurrent save`
           );
-          return scheduledTask.id;
+          return taskId;
         }
-        this.logger.debug(
-          `Updated existing scheduled task for workflow ${workflowId} (schedule updated in place)`
-        );
-        return taskId;
+        throw new ConcurrentScheduleUpdateError(workflowId);
       }
       throw err;
+    }
+  }
+
+  /**
+   * Converts the schedule of a trigger. A schedule that cannot be converted cannot run, so the task
+   * of an earlier save is removed before the error is reported, instead of staying behind.
+   */
+  private async convertScheduleOrRemoveTask(trigger: WorkflowTrigger, taskId: string) {
+    try {
+      return convertWorkflowScheduleToTaskSchedule(trigger);
+    } catch (error) {
+      await this.taskManager.removeIfExists(taskId);
+      throw error;
+    }
+  }
+
+  /** Reads a task, or resolves to `undefined` when there is none. */
+  private async getTaskIfExists(taskId: string) {
+    // Task Manager throws the saved objects error as it is, so it is told apart the way Task
+    // Manager does it. It has no `statusCode` of its own.
+    return await this.taskManager.get(taskId).catch((error) => {
+      if (SavedObjectsErrorHelpers.isNotFoundError(error)) {
+        return undefined;
+      }
+      throw error;
+    });
+  }
+
+  /**
+   * Moves a task from the hash of `previousYaml` to that of `nextYaml`, keeping its API key. For a
+   * definition written by registered code, which has no request to refresh the task from. A task
+   * whose hash is not that of `previousYaml` stays as it is. With `adoptUnbound` a task without a
+   * hash is moved over too, which is only meant for definitions registered code writes entirely.
+   */
+  async rebindWorkflowTask(
+    workflowId: string,
+    previousYaml: string,
+    nextYaml: string,
+    { adoptUnbound = false }: { adoptUnbound?: boolean } = {}
+  ): Promise<void> {
+    const previousHash = computeDefinitionHash(previousYaml);
+    const definitionHash = computeDefinitionHash(nextYaml);
+    const { errors } = await this.taskManager.bulkUpdateParams(
+      [getScheduledWorkflowTaskId(workflowId)],
+      (params) =>
+        params.definitionHash === previousHash ||
+        (adoptUnbound && params.definitionHash === undefined)
+          ? { ...params, definitionHash }
+          : undefined
+    );
+    const failure = errors.find(({ statusCode }) => statusCode !== NOT_FOUND_STATUS);
+    if (failure) {
+      this.logger.warn(
+        `Failed to rebind scheduled task for workflow ${workflowId}: ${failure.message}`
+      );
     }
   }
 
@@ -212,18 +258,14 @@ export class WorkflowTaskScheduler {
   }
 
   /**
-   * Updates scheduled tasks when a workflow is updated.
-   * Uses idempotent scheduling (create-or-update) instead of a non-atomic delete-then-create
-   * pattern. This prevents the task from being permanently lost if the create step fails
-   * after the delete step succeeds.
+   * Replaces the scheduled tasks of a workflow with ones for its stored yaml, created from
+   * `request`.
    */
   async updateWorkflowTasks(
     workflow: EsWorkflow,
     spaceId: string,
     request: KibanaRequest
   ): Promise<void> {
-    // Schedule tasks idempotently — creates new tasks or updates existing ones in place.
-    // No need to unschedule first since scheduleWorkflowTask handles 409 conflicts gracefully.
     await this.scheduleWorkflowTasks(workflow, spaceId, request);
   }
 }

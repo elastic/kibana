@@ -41,6 +41,7 @@ import { WorkflowRequiresDelegatedIdentityError } from '../api/workflow_requires
 import type { DeleteWorkflowsResponse } from '../api/workflows_management_api';
 import { INITIAL_WORKFLOW_VERSION } from '../lib/workflow_version';
 import type { WorkflowProperties } from '../storage/workflow_storage';
+import type { WorkflowTaskScheduler } from '../tasks/workflow_task_scheduler';
 
 let mockManagedWorkflowDefinitions: ManagedWorkflowDefinition[] = [];
 
@@ -400,7 +401,10 @@ const createExecutionEngineMock = () =>
     executeWorkflow: jest.fn().mockResolvedValue({ workflowExecutionId: 'execution-1' }),
   }) as unknown as WorkflowsExecutionEnginePluginStart;
 
-const createService = (crudService = createCrudServiceMock()) => {
+const createService = (
+  crudService = createCrudServiceMock(),
+  taskScheduler?: { rebindWorkflowTask: jest.Mock }
+) => {
   const workflowsExecutionEngine = createExecutionEngineMock();
   const logger = loggerMock.create();
   const audit = {
@@ -414,6 +418,7 @@ const createService = (crudService = createCrudServiceMock()) => {
     logger,
     audit,
     retryDelayMs: 0,
+    getTaskScheduler: () => (taskScheduler as unknown as WorkflowTaskScheduler) ?? null,
   });
 
   return {
@@ -2557,6 +2562,178 @@ describe('ManagedWorkflowsService', () => {
       await service.installManagedWorkflow(WORKFLOW_ID, { spaceId: SPACE_ID }, PLUGIN_ID);
       await service.pluginReady(PLUGIN_ID);
       expect(crudService.writeWorkflowDocumentWithOcc).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('schedule rebinding on upgrade', () => {
+    const oldYaml = workflowYaml({ name: 'Scheduled v1' });
+    const newYaml = workflowYaml({ name: 'Scheduled v2' });
+    const scheduledDefinition = {
+      name: 'Scheduled',
+      enabled: true,
+      triggers: [{ type: 'scheduled', with: { every: '1h' } }],
+      steps: [],
+    } as unknown as WorkflowYaml;
+
+    const givenScheduledDocuments = (crudService: ReturnType<typeof createCrudServiceMock>) => {
+      const prepare = crudService.prepareWorkflowDocumentForStorage.getMockImplementation();
+      if (!prepare) throw new Error('Missing prepare mock');
+      crudService.prepareWorkflowDocumentForStorage.mockImplementation(async (params) => {
+        const { workflowData } = await prepare(params);
+        return { workflowData: { ...workflowData, definition: scheduledDefinition } };
+      });
+    };
+
+    const storedScheduled = (overrides: Partial<WorkflowProperties> = {}) =>
+      createVersionedDocument(
+        createWorkflowSource({
+          yaml: oldYaml,
+          definition: scheduledDefinition,
+          definitionHash: definitionHash(oldYaml),
+          managedVersion: 1,
+          ...overrides,
+        })
+      );
+
+    it('moves the task of an upgraded workflow to its new yaml', async () => {
+      mockManagedWorkflowDefinitions = [createDefinition({ version: 2, yaml: newYaml })];
+      const taskScheduler = { rebindWorkflowTask: jest.fn().mockResolvedValue(undefined) };
+      const { crudService, service } = createService(undefined, taskScheduler);
+      givenScheduledDocuments(crudService);
+      crudService.getWorkflowDocumentWithVersion.mockResolvedValue(storedScheduled());
+
+      await service.installManagedWorkflow(WORKFLOW_ID, { spaceId: SPACE_ID }, PLUGIN_ID);
+
+      expect(taskScheduler.rebindWorkflowTask).toHaveBeenCalledTimes(1);
+      expect(taskScheduler.rebindWorkflowTask).toHaveBeenCalledWith(
+        WORKFLOW_ID,
+        oldYaml,
+        getIndexedDocument(crudService).yaml,
+        { adoptUnbound: true }
+      );
+      expect(getIndexedDocument(crudService).yaml).toContain('Scheduled v2');
+    });
+
+    it('moves the tasks of upgraded workflows in a bulk install too', async () => {
+      mockManagedWorkflowDefinitions = [createDefinition({ version: 2, yaml: newYaml })];
+      const taskScheduler = { rebindWorkflowTask: jest.fn().mockResolvedValue(undefined) };
+      const { crudService, service } = createService(undefined, taskScheduler);
+      givenScheduledDocuments(crudService);
+      crudService.getWorkflowDocumentsWithVersionByIds.mockResolvedValue(
+        new Map([[WORKFLOW_ID, storedScheduled()]])
+      );
+
+      await service.bulkInstallManagedWorkflows(
+        [{ id: WORKFLOW_ID, spaceId: SPACE_ID }],
+        PLUGIN_ID
+      );
+
+      const [[write]] = crudService.bulkWriteWorkflowDocuments.mock.calls[0];
+      expect(taskScheduler.rebindWorkflowTask).toHaveBeenCalledWith(
+        WORKFLOW_ID,
+        oldYaml,
+        write.document.yaml,
+        { adoptUnbound: true }
+      );
+    });
+
+    it('does not rebind when a user request installs the upgrade', async () => {
+      mockManagedWorkflowDefinitions = [createDefinition({ version: 2, yaml: newYaml })];
+      const taskScheduler = { rebindWorkflowTask: jest.fn() };
+      const { crudService, service } = createService(undefined, taskScheduler);
+      givenScheduledDocuments(crudService);
+      crudService.getWorkflowDocumentWithVersion.mockResolvedValue(storedScheduled());
+
+      await service.installManagedWorkflow(
+        WORKFLOW_ID,
+        { spaceId: SPACE_ID },
+        PLUGIN_ID,
+        httpServerMock.createKibanaRequest()
+      );
+
+      expect(crudService.writeWorkflowDocumentWithOcc).toHaveBeenCalled();
+      expect(taskScheduler.rebindWorkflowTask).not.toHaveBeenCalled();
+    });
+
+    it('does not rebind when the template values changed', async () => {
+      const definition = createTemplateDefinition();
+      mockManagedWorkflowDefinitions = [definition];
+      const taskScheduler = { rebindWorkflowTask: jest.fn() };
+      const { crudService, service } = createService(undefined, taskScheduler);
+      givenScheduledDocuments(crudService);
+      const previousValues: TemplateValues = { recipient: 'World', enabled: true };
+      crudService.getWorkflowDocumentWithVersion.mockResolvedValue(
+        storedScheduled({
+          yaml: definition.yamlTemplate(previousValues),
+          definitionHash: renderedHash(definition, previousValues),
+          managedTemplateValues: previousValues,
+        })
+      );
+
+      await service.installManagedWorkflow(
+        WORKFLOW_ID,
+        { spaceId: SPACE_ID, values: { recipient: 'Someone else', enabled: true } },
+        PLUGIN_ID
+      );
+
+      expect(crudService.writeWorkflowDocumentWithOcc).toHaveBeenCalled();
+      expect(taskScheduler.rebindWorkflowTask).not.toHaveBeenCalled();
+    });
+
+    it('does not adopt an unbound task of a definition with template values', async () => {
+      const values: TemplateValues = { recipient: 'World', enabled: true };
+      const previous = createTemplateDefinition();
+      const definition = createTemplateDefinition({ importedYaml: '# imported v2' });
+      mockManagedWorkflowDefinitions = [definition];
+      const taskScheduler = { rebindWorkflowTask: jest.fn().mockResolvedValue(undefined) };
+      const { crudService, service } = createService(undefined, taskScheduler);
+      givenScheduledDocuments(crudService);
+      crudService.getWorkflowDocumentWithVersion.mockResolvedValue(
+        storedScheduled({
+          yaml: previous.yamlTemplate(values),
+          definitionHash: renderedHash(previous, values),
+          managedTemplateValues: values,
+        })
+      );
+
+      await service.installManagedWorkflow(WORKFLOW_ID, { spaceId: SPACE_ID, values }, PLUGIN_ID);
+
+      expect(taskScheduler.rebindWorkflowTask).toHaveBeenCalledWith(
+        WORKFLOW_ID,
+        previous.yamlTemplate(values),
+        getIndexedDocument(crudService).yaml,
+        { adoptUnbound: false }
+      );
+    });
+
+    it('does not rebind a workflow without a scheduled trigger', async () => {
+      mockManagedWorkflowDefinitions = [createDefinition({ version: 2, yaml: newYaml })];
+      const taskScheduler = { rebindWorkflowTask: jest.fn() };
+      const { crudService, service } = createService(undefined, taskScheduler);
+      crudService.getWorkflowDocumentWithVersion.mockResolvedValue(
+        storedScheduled({ definition: { name: 'Scheduled', enabled: true } as WorkflowYaml })
+      );
+
+      await service.installManagedWorkflow(WORKFLOW_ID, { spaceId: SPACE_ID }, PLUGIN_ID);
+
+      expect(crudService.writeWorkflowDocumentWithOcc).toHaveBeenCalled();
+      expect(taskScheduler.rebindWorkflowTask).not.toHaveBeenCalled();
+    });
+
+    it('still installs the upgrade when the task cannot be rebound', async () => {
+      mockManagedWorkflowDefinitions = [createDefinition({ version: 2, yaml: newYaml })];
+      const taskScheduler = {
+        rebindWorkflowTask: jest.fn().mockRejectedValue(new Error('tm down')),
+      };
+      const { crudService, service, logger } = createService(undefined, taskScheduler);
+      givenScheduledDocuments(crudService);
+      crudService.getWorkflowDocumentWithVersion.mockResolvedValue(storedScheduled());
+
+      await expect(
+        service.installManagedWorkflow(WORKFLOW_ID, { spaceId: SPACE_ID }, PLUGIN_ID)
+      ).resolves.toBeUndefined();
+
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('tm down'));
     });
   });
 

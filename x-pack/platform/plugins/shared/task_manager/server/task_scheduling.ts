@@ -27,7 +27,8 @@ import {
 } from './task';
 import type { TaskStore } from './task_store';
 import { ensureDeprecatedFieldsAreCorrected } from './lib/correct_deprecated_fields';
-import { retryableBulkUpdate } from './lib/retryable_bulk_update';
+import { MAX_RETRIES, retryableBulkUpdate } from './lib/retryable_bulk_update';
+import { isErr, isOk } from './lib/result_type';
 import type { ErrorOutput } from './lib/bulk_operation_buffer';
 import { calculateNextRunAtFromSchedule } from './lib/get_next_run_at';
 import { TaskAlreadyRunningError } from './lib/errors';
@@ -115,6 +116,13 @@ export interface BulkUpdateTaskResult {
    * list of failed tasks and errors caused failure
    */
   errors: ErrorOutput[];
+}
+
+export interface BulkUpdateParamsResult {
+  /** Ids of the tasks whose params were written. */
+  updated: string[];
+  /** Tasks that could not be read or written. A task that was left alone is in neither list. */
+  errors: Array<{ id: string; statusCode: number; message: string }>;
 }
 
 export interface BulkUpdateSchedulesOptions extends ApiKeyOptions {
@@ -355,6 +363,75 @@ export class TaskScheduling {
       validate: false,
       options,
     });
+  }
+
+  /**
+   * Bulk updates the params of idle, running and claiming tasks by ids, leaving the rest of each
+   * task, including its API key, as it is. The write is a version-checked partial update, so it
+   * works for tasks with an API key and does not need a request. A run in progress keeps the params
+   * it started with, and the next run uses the new ones.
+   * `paramsMapFn` returns the new params, or `undefined` to leave that task untouched. It runs once
+   * per task on each read, and the task is read again after a version conflict, so it can check the
+   * current params before replacing them.
+   * The result lists the ids that were written, and the ids that could not be read or written.
+   */
+  public async bulkUpdateParams(
+    taskIds: string[],
+    paramsMapFn: (
+      params: ConcreteTaskInstance['params'],
+      id: string
+    ) => ConcreteTaskInstance['params'] | undefined
+  ): Promise<BulkUpdateParamsResult> {
+    const updatableStatuses = new Set([TaskStatus.Idle, TaskStatus.Running, TaskStatus.Claiming]);
+    const updated = new Set<string>();
+    const errors = new Map<string, BulkUpdateParamsResult['errors'][number]>();
+    let pending = taskIds;
+
+    for (let attempt = 0; attempt <= MAX_RETRIES && pending.length > 0; attempt++) {
+      const writes: Array<{
+        id: string;
+        version?: string;
+        params: ConcreteTaskInstance['params'];
+      }> = [];
+      for (const result of await this.bulkGetTasksHelper(pending)) {
+        if (isErr(result)) {
+          const { id, error } = result.error;
+          errors.set(id, { id, statusCode: error.statusCode, message: error.message });
+          continue;
+        }
+        const { id, version, params, status } = result.value;
+        const nextParams = updatableStatuses.has(status) ? paramsMapFn(params, id) : undefined;
+        if (nextParams !== undefined) {
+          writes.push({ id, version, params: nextParams });
+        }
+      }
+
+      const conflicts: string[] = [];
+      for (const result of await this.store.bulkPartialUpdate(writes)) {
+        if (isOk(result)) {
+          updated.add(result.value.id);
+          errors.delete(result.value.id);
+          continue;
+        }
+        const { id, status = 500, error } = result.error;
+        if (status === 409) {
+          conflicts.push(id);
+        } else {
+          const message = 'message' in error ? error.message : (error.reason ?? error.type);
+          errors.set(id, { id, statusCode: status, message });
+        }
+      }
+      pending = conflicts;
+    }
+
+    for (const id of pending) {
+      errors.set(id, {
+        id,
+        statusCode: 409,
+        message: 'Version conflict while updating the params',
+      });
+    }
+    return { updated: [...updated], errors: [...errors.values()] };
   }
 
   /**

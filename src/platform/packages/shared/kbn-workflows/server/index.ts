@@ -43,3 +43,5 @@ export type {
   ManagedWorkflowStatus,
   ManagedWorkflowStatusReport,
 } from './types';
+
+export { computeDefinitionHash } from './lib/definition_hash';

@@ -975,6 +975,7 @@ export class WorkflowCrudService {
     await scheduleWorkflowTriggers({
       workflowId: id,
       definition,
+      yaml: workflowData.yaml,
       enabled: workflowData.enabled,
       valid: workflowData.valid,
       spaceId,
@@ -1158,11 +1159,12 @@ export class WorkflowCrudService {
 
     if (overwrite && taskScheduler) {
       // Overwrite may have removed the scheduled trigger or disabled the workflow — sync to drop orphaned tasks.
-      await Promise.allSettled(
+      const syncResults = await Promise.allSettled(
         successfullyWritten.map((vw) =>
           syncSchedulerAfterSave({
             workflowId: vw.id,
             spaceId: vw.workflowData.spaceId,
+            savedYaml: vw.workflowData.yaml,
             request,
             getWorkflow: (wfId, sp) => this.getEsWorkflowForScheduler(wfId, sp),
             taskScheduler,
@@ -1170,6 +1172,13 @@ export class WorkflowCrudService {
           })
         )
       );
+      syncResults.forEach((result, index) => {
+        if (result.status === 'rejected') {
+          this.deps.logger.warn(
+            `Failed to sync the schedule of workflow ${successfullyWritten[index].id} after overwrite: ${result.reason}`
+          );
+        }
+      });
     } else {
       const workflowsToSchedule = successfullyWritten.filter((vw) =>
         vw.definition?.triggers?.some((t) => t.type === 'scheduled')
@@ -1179,6 +1188,7 @@ export class WorkflowCrudService {
           scheduleWorkflowTriggers({
             workflowId: vw.id,
             definition: vw.definition,
+            yaml: vw.workflowData.yaml,
             enabled: vw.workflowData.enabled,
             valid: vw.workflowData.valid,
             spaceId,
@@ -2016,6 +2026,7 @@ export class WorkflowCrudService {
     await syncSchedulerAfterSave({
       workflowId: id,
       spaceId: schedulerSpaceId,
+      savedYaml: finalData.yaml,
       request,
       getWorkflow: (wfId, sp) => this.getEsWorkflowForScheduler(wfId, sp),
       taskScheduler,
