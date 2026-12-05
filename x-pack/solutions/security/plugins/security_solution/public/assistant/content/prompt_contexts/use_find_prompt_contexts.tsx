@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { useMemo } from 'react';
 import { useFindPrompts } from '@kbn/elastic-assistant';
 import type { HttpHandler } from '@kbn/core-http-browser';
 import type { IToasts } from '@kbn/core-notifications-browser';
@@ -36,22 +37,25 @@ export const useFindPromptContexts = (payload: UseFindPromptContextsParams) => {
     data: { prompts },
   } = useFindPrompts(payload);
 
-  const PROMPT_CONTEXTS = getPromptContexts({
-    [PROMPT_CONTEXT_ALERT_CATEGORY]:
-      prompts.find(({ promptId }) => promptId === 'alertEvaluation')?.prompt ??
-      EXPLAIN_THEN_SUMMARIZE_SUGGEST_INVESTIGATION_GUIDE,
-    [PROMPT_CONTEXT_EVENT_CATEGORY]:
-      prompts.find(({ promptId }) => promptId === 'alertEvaluation')?.prompt ??
-      EXPLAIN_THEN_SUMMARIZE_SUGGEST_INVESTIGATION_GUIDE,
-    [DATA_QUALITY_DASHBOARD_CATEGORY]:
-      prompts.find(({ promptId }) => promptId === 'dataQualityAnalysis')?.prompt ??
-      DATA_QUALITY_SUGGESTED_USER_PROMPT,
-    [PROMPT_CONTEXT_DETECTION_RULES_CATEGORY]:
-      prompts.find(({ promptId }) => promptId === 'ruleAnalysis')?.prompt ??
-      EXPLAIN_THEN_SUMMARIZE_RULE_DETAILS,
-    [PROMPT_CONTEXT_ASSET_CATEGORY]:
-      prompts.find(({ promptId }) => promptId === 'assetAnalysis')?.prompt ??
-      ASSET_INVENTORY_ENTITY_PROMPT,
-  });
-  return PROMPT_CONTEXTS;
+  return useMemo(
+    () =>
+      getPromptContexts({
+        [PROMPT_CONTEXT_ALERT_CATEGORY]:
+          prompts.find(({ promptId }) => promptId === 'alertEvaluation')?.prompt ??
+          EXPLAIN_THEN_SUMMARIZE_SUGGEST_INVESTIGATION_GUIDE,
+        [PROMPT_CONTEXT_EVENT_CATEGORY]:
+          prompts.find(({ promptId }) => promptId === 'alertEvaluation')?.prompt ??
+          EXPLAIN_THEN_SUMMARIZE_SUGGEST_INVESTIGATION_GUIDE,
+        [DATA_QUALITY_DASHBOARD_CATEGORY]:
+          prompts.find(({ promptId }) => promptId === 'dataQualityAnalysis')?.prompt ??
+          DATA_QUALITY_SUGGESTED_USER_PROMPT,
+        [PROMPT_CONTEXT_DETECTION_RULES_CATEGORY]:
+          prompts.find(({ promptId }) => promptId === 'ruleAnalysis')?.prompt ??
+          EXPLAIN_THEN_SUMMARIZE_RULE_DETAILS,
+        [PROMPT_CONTEXT_ASSET_CATEGORY]:
+          prompts.find(({ promptId }) => promptId === 'assetAnalysis')?.prompt ??
+          ASSET_INVENTORY_ENTITY_PROMPT,
+      }),
+    [prompts]
+  );
 };
