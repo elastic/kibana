@@ -12,6 +12,7 @@ import { EuiContextMenu, EuiContextMenuPanel, EuiPopover, euiShadowMedium } from
 import type { InjectedIntl } from '@kbn/i18n-react';
 import type { Filter } from '@kbn/es-query';
 import {
+  isEsqlFilter,
   isFilterPinned,
   toggleFilterNegated,
   toggleFilterPinned,
@@ -192,17 +193,23 @@ export function FilterItemComponent(props: FilterItemProps) {
         },
         'data-test-subj': 'pinFilter',
       },
-      {
-        name: props.intl.formatMessage({
-          id: 'unifiedSearch.filter.filterBar.editFilterButtonLabel',
-          defaultMessage: 'Edit filter',
-        }),
-        icon: 'pencil',
-        'data-test-subj': 'editFilter',
-        onClick: () => {
-          setRenderedComponent(FILTER_ITEM_EDITOR);
-        },
-      },
+      // The filter editor is built around the fields of a data view, and the column of an ES|QL
+      // filter is created by a query, so these filters can't be edited with it
+      ...(isEsqlFilter(filter)
+        ? []
+        : [
+            {
+              name: props.intl.formatMessage({
+                id: 'unifiedSearch.filter.filterBar.editFilterButtonLabel',
+                defaultMessage: 'Edit filter',
+              }),
+              icon: 'pencil',
+              'data-test-subj': 'editFilter',
+              onClick: () => {
+                setRenderedComponent(FILTER_ITEM_EDITOR);
+              },
+            },
+          ]),
       {
         name: negate
           ? props.intl.formatMessage({
