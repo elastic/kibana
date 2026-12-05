@@ -48,12 +48,10 @@ import type {
   NightshiftSourcesServerStart,
 } from '@kbn/nightshift-sources-plugin/server';
 import type { KnowledgeIndicatorReader } from './lib/knowledge_indicators/contract/knowledge_indicator_reader';
+import type { TopologySnapshotReader } from './lib/knowledge_indicators/contract/topology_snapshot_reader';
 import type { SeveritySync } from './lib/significant_events/events/severity';
 
-/**
- * What other plugins get at start. Read-only knowledge indicator access; nothing else is planned on
- * this contract.
- */
+/** What other plugins get at start. Read-only knowledge indicator access. */
 export interface SignificantEventsServerStart {
   /**
    * Reads the knowledge indicators of one space as the internal user. It takes a space, not a
@@ -63,6 +61,12 @@ export interface SignificantEventsServerStart {
    * `significant-events.knowledgeIndicatorsChanged` trigger.
    */
   getKnowledgeIndicatorReader: (params: { spaceId: SpaceId }) => KnowledgeIndicatorReader;
+  /**
+   * The service topology of one space: its entity and dependency features as nodes and edges, built
+   * as `GET /internal/.../topology` builds it. Read as the internal user, like
+   * {@link SignificantEventsServerStart.getKnowledgeIndicatorReader}, so the same caller rules apply.
+   */
+  getTopologySnapshotReader: (params: { spaceId: SpaceId }) => TopologySnapshotReader;
 }
 
 export interface SignificantEventsPluginSetupDependencies {
