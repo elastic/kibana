@@ -41,6 +41,7 @@ import type {
   SavedObjectsClosePointInTimeOptions,
   SavedObjectsCreatePointInTimeFinderOptions,
   SavedObjectsFindOptions,
+  SavedObjectsFindInternalOptions,
   SavedObjectsGetOptions,
   SavedObjectsBulkDeleteObject,
   SavedObjectsBulkDeleteOptions,
@@ -107,9 +108,13 @@ export class SavedObjectsClient implements SavedObjectsClientContract {
 
   /** {@inheritDoc SavedObjectsClientContract.find} */
   async find<T = unknown, A = unknown>(
-    options: SavedObjectsFindOptions
+    options: SavedObjectsFindOptions,
+    { restrictAggregations }: Pick<SavedObjectsFindInternalOptions, 'restrictAggregations'> = {}
   ): Promise<SavedObjectsFindResponse<T, A>> {
-    return await this._repository.find(options);
+    // Callers such as `PointInTimeFinder` pass every internal option here, so only the mark is forwarded.
+    return restrictAggregations
+      ? await this._repository.find(options, { restrictAggregations })
+      : await this._repository.find(options);
   }
 
   /** {@inheritDoc SavedObjectsClientContract.search} */

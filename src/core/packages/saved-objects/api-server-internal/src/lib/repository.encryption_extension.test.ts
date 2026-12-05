@@ -727,5 +727,64 @@ describe('SavedObjectsRepository Encryption Extension', () => {
         undefined
       );
     });
+
+    describe('with a top_hits aggregation', () => {
+      const { type } = encryptedSO;
+      const aggs = { top: { top_hits: { size: 1 } } };
+      const restricting = { restrictAggregations: true };
+      const topHitsResponse = (fields: Record<string, unknown>) => ({
+        ...generateSearchResults(),
+        aggregations: { top: { hits: { hits: [{ _id: `${type}:1`, fields }] } } },
+      });
+
+      beforeEach(() => {
+        mockEncryptionExt.getEncryptedAttributes.mockImplementation((typeName) =>
+          typeName === type ? new Set(['attrOne', 'ssl.key']) : undefined
+        );
+        mockEncryptionExt.decryptOrStripResponseAttributes.mockImplementation(async (obj) => obj);
+      });
+
+      it('excludes the encrypted attributes of the queried types from the source on _find calls', async () => {
+        client.search.mockResponseOnce(generateSearchResults());
+        await repository.find({ type: [type, 'index-pattern'], aggs }, restricting);
+        expect(client.search.mock.calls[0][0]?.aggs).toEqual({
+          top: {
+            top_hits: {
+              size: 1,
+              _source: {
+                excludes: [
+                  'acl',
+                  'acl.*',
+                  `${type}.attrOne`,
+                  `${type}.attrOne.*`,
+                  `${type}.ssl.key`,
+                  `${type}.ssl.key.*`,
+                ],
+              },
+            },
+          },
+        });
+      });
+
+      it('removes the encrypted attributes that wildcard fields return on _find calls', async () => {
+        const fields = { [`${type}.attrOne`]: ['secret'], [`${type}.attrTwo`]: ['two'] };
+        client.search.mockResponseOnce(topHitsResponse(fields));
+        const { aggregations } = await repository.find({ type, aggs }, restricting);
+        expect(aggregations).toEqual({
+          top: { hits: { hits: [{ _id: `${type}:1`, fields: { [`${type}.attrTwo`]: ['two'] } }] } },
+        });
+      });
+
+      it('keeps the encrypted attributes on calls without the mark', async () => {
+        const fields = { [`${type}.attrOne`]: ['secret'] };
+        client.search.mockResponseOnce(topHitsResponse(fields));
+        const { aggregations } = await repository.find({ type, aggs });
+        expect(client.search.mock.calls[0][0]?.aggs).toEqual({
+          top: { top_hits: { size: 1, _source: { excludes: ['acl', 'acl.*'] } } },
+        });
+        expect(aggregations).toEqual(topHitsResponse(fields).aggregations);
+        expect(mockEncryptionExt.getEncryptedAttributes).not.toHaveBeenCalled();
+      });
+    });
   });
 });

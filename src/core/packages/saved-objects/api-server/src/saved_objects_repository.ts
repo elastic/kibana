@@ -72,6 +72,12 @@ export interface SavedObjectsFindInternalOptions {
    * This disableExtensions internal option preserves that behavior.
    */
   disableExtensions?: boolean;
+  /**
+   * Set by the `GET /api/saved_objects/_find` route only. Applies that endpoint's stricter `aggs` rules:
+   * `top_hits` never returns encrypted attributes or accepts `highlight`, and aggregations cannot
+   * reveal the spaces of multi-space objects.
+   */
+  restrictAggregations?: boolean;
 }
 
 /**

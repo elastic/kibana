@@ -178,6 +178,36 @@ describe('find', () => {
         await test(HIDDEN_TYPE);
         await test(['unknownType', HIDDEN_TYPE]);
       });
+
+      describe('on _find calls', () => {
+        const restricting = { restrictAggregations: true };
+
+        it('refuses a top_hits highlight, which calls without the mark accept', async () => {
+          const aggs = { top: { top_hits: { highlight: { fields: { '*': {} } } } } };
+          await expect(repository.find({ type, aggs }, restricting)).rejects.toThrow(
+            'Invalid aggregation: [top.top_hits] highlight is not supported'
+          );
+          expect(client.search).not.toHaveBeenCalled();
+          await findSuccess(client, repository, { type, aggs });
+        });
+
+        it('does not restrict namespaces without the Spaces or Security extension', async () => {
+          const aggs = { count: { cardinality: { field: 'namespaces' } } };
+          client.search.mockResponseOnce(generateIndexPatternSearchResults());
+          await repository.find({ type, aggs }, restricting);
+          expect(client.search.mock.calls[0][0]?.aggs).toEqual(aggs);
+        });
+
+        it.each([5, '', 0, null])('sends aggs %p as calls without the mark do', async (value) => {
+          const aggs = value as unknown as SavedObjectsFindOptions['aggs'];
+          await findSuccess(client, repository, { type, aggs });
+          client.search.mockResponseOnce(generateIndexPatternSearchResults());
+          await repository.find({ type, aggs }, restricting);
+          expect(client.search.mock.calls[1][0]?.aggs).toEqual(
+            client.search.mock.calls[0][0]?.aggs
+          );
+        });
+      });
     });
 
     describe('errors', () => {

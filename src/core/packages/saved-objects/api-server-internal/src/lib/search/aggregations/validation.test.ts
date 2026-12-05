@@ -11,6 +11,7 @@ import type { estypes } from '@elastic/elasticsearch';
 import { ACL_MAPPING } from '@kbn/ols';
 import type { IndexMapping } from '@kbn/core-saved-objects-base-server-internal';
 import { validateAndConvertAggregations } from './validation';
+import type { FindAggregationRules } from './find_rules';
 
 type AggsMap = Record<string, estypes.AggregationsAggregationContainer>;
 
@@ -641,6 +642,232 @@ describe('validateAndConvertAggregations and the stored ACL', () => {
     });
     expect(validate({ top: { top_hits: { _source: false } } })).toEqual({
       top: { top_hits: { _source: false } },
+    });
+  });
+});
+
+describe('validateAndConvertAggregations with the _find rules', () => {
+  const mappings = {
+    properties: {
+      ...mockMappings.properties,
+      acl: ACL_MAPPING,
+      type: { type: 'keyword' },
+      namespace: { type: 'keyword' },
+      namespaces: { type: 'keyword', fields: { text: { type: 'text' } } },
+      bar: { properties: { namespaces: { type: 'keyword' }, secret: { type: 'keyword' } } },
+    },
+  } as unknown as IndexMapping;
+
+  const findRules: FindAggregationRules = { namespaces: false, encryptedAttributes: [] };
+  const restricting: FindAggregationRules = { namespaces: true, encryptedAttributes: [] };
+  const encrypting: FindAggregationRules = {
+    namespaces: false,
+    encryptedAttributes: ['bar.secret', 'bar.ssl.key'],
+  };
+  const ACL_EXCLUDES = ['acl', 'acl.*'];
+
+  const validate = (aggs: AggsMap, rules?: FindAggregationRules) =>
+    validateAndConvertAggregations(['foo', 'bar'], aggs, mappings, rules);
+  const topHits = (options: Record<string, unknown>) => ({ top: { top_hits: options } }) as AggsMap;
+  const underNested = (aggs: AggsMap): AggsMap => ({
+    refs: { nested: { path: 'references' }, aggs },
+  });
+  const backAtRoot = (aggs: AggsMap): AggsMap =>
+    underNested({ back: { reverse_nested: {}, aggregations: aggs } });
+
+  describe('highlight', () => {
+    const highlight = topHits({ highlight: { fields: { 'foo.title': {} } } });
+
+    it('is accepted on calls without the rules', () => {
+      expect(validate(highlight).top.top_hits).toHaveProperty('highlight');
+    });
+
+    it.each([
+      ['at the root', highlight],
+      ['under a terms', { t: { terms: { field: 'foo.attributes.bytes' }, aggs: highlight } }],
+      ['under a nested', underNested(highlight)],
+      ['with a null value', topHits({ highlight: null })],
+    ])('is refused %s', (_, aggs) => {
+      expect(() => validate(aggs as AggsMap, findRules)).toThrow('highlight is not supported');
+    });
+  });
+
+  describe('explain', () => {
+    it.each([
+      ['at the root', topHits({ explain: true })],
+      ['under a nested', underNested(topHits({ explain: true }))],
+      ['as a string at the root', topHits({ explain: 'true' })],
+      ['as a string under a nested', underNested(topHits({ explain: 'TRUE' }))],
+    ])('is refused %s when restricting', (_, aggs) => {
+      expect(() => validate(aggs, restricting)).toThrow('explain is not supported');
+    });
+
+    it('is accepted when not restricting, or when false', () => {
+      expect(() => validate(topHits({ explain: true }))).not.toThrow();
+      expect(() => validate(topHits({ explain: true }), findRules)).not.toThrow();
+      expect(() => validate(topHits({ explain: false }), restricting)).not.toThrow();
+    });
+  });
+
+  describe('top_hits and namespaces', () => {
+    it.each([
+      ['an exact sort', { sort: ['namespaces'] }],
+      ['a subfield sort', { sort: [{ 'namespaces.keyword': 'asc' }] }],
+      ['a subfield pattern sort', { sort: ['namespaces.*'] }],
+      ['a prefix pattern sort', { sort: ['name*'] }],
+      ['a wildcard sort', { sort: ['*'] }],
+      ['docvalue_fields', { docvalue_fields: ['type', 'namespaces'] }],
+      ['stored_fields', { stored_fields: 'namespaces' }],
+    ])('refuses %s', (_, options) => {
+      expect(() => validate(topHits(options), restricting)).toThrow(
+        '[top.top_hits] Invalid attribute path'
+      );
+    });
+
+    it.each([
+      [
+        'type-owned attributes, the type, and the singular namespace',
+        { sort: ['bar.namespaces', 'type', 'namespace'] },
+      ],
+      ['a pattern that does not reach namespaces', { sort: ['*.title'] }],
+      ['wildcard docvalue_fields', { docvalue_fields: ['*'] }],
+    ])('accepts %s', (_, options) => {
+      expect(() => validate(topHits(options), restricting)).not.toThrow();
+    });
+
+    it.each([
+      ['by default', {}],
+      ['when stored_fields names _source', { stored_fields: ['_source'], _source: false }],
+    ])('excludes namespaces from the source %s', (_, options) => {
+      expect(validate(topHits(options), restricting).top.top_hits?._source).toEqual({
+        excludes: [...ACL_EXCLUDES, 'namespaces'],
+      });
+    });
+
+    it.each([
+      ['under a nested', underNested],
+      ['back at the root after reverse_nested', backAtRoot],
+    ])('hides namespaces %s', (_, wrap) => {
+      expect(validate(wrap(topHits({})), restricting)).toEqual(
+        wrap(topHits({ _source: { excludes: [...ACL_EXCLUDES, 'namespaces'] } }))
+      );
+      expect(() => validate(wrap(topHits({ sort: ['namespaces'] })), restricting)).toThrow(
+        'Invalid attribute path: namespaces'
+      );
+    });
+
+    it('excludes only the ACL when not restricting', () => {
+      expect(validate(topHits({}), findRules).top.top_hits?._source).toEqual({
+        excludes: ACL_EXCLUDES,
+      });
+    });
+  });
+
+  describe('top_hits and encrypted attributes', () => {
+    it('excludes each encrypted attribute from the source', () => {
+      expect(validate(topHits({ _source: ['bar'] }), encrypting).top.top_hits?._source).toEqual({
+        includes: ['bar'],
+        excludes: [...ACL_EXCLUDES, 'bar.secret', 'bar.secret.*', 'bar.ssl.key', 'bar.ssl.key.*'],
+      });
+      expect(() => validate(underNested(topHits({ sort: ['bar.secret'] })), encrypting)).toThrow(
+        'Invalid attribute path: bar.secret'
+      );
+    });
+
+    it.each([
+      ['an exact sort', { sort: ['bar.secret'] }],
+      ['a sort under an object attribute', { sort: ['bar.ssl.key.raw'] }],
+      ['a pattern sort under it', { sort: ['bar.ssl.*'] }],
+      ['a pattern sort across it', { sort: ['bar.s*.key'] }],
+      ['a leading pattern sort', { sort: ['*.title'] }],
+      ['docvalue_fields', { docvalue_fields: ['bar.ssl.key'] }],
+      ['stored_fields', { stored_fields: ['bar.secret'] }],
+    ])('refuses %s', (_, options) => {
+      expect(() => validate(topHits(options), encrypting)).toThrow(
+        '[top.top_hits] Invalid attribute path'
+      );
+    });
+
+    it.each([
+      ['an unencrypted sibling', { sort: ['bar.ssl.certificate'] }],
+      ['a pattern beside it', { sort: ['bar.ssl.c*'] }],
+      ['the parent of a dotted attribute', { docvalue_fields: ['bar.ssl'] }],
+      ['wildcard docvalue_fields', { docvalue_fields: ['bar.*'] }],
+    ])('accepts %s', (_, options) => {
+      expect(() => validate(topHits(options), encrypting)).not.toThrow();
+    });
+  });
+
+  describe('aggregations on namespaces', () => {
+    it.each([
+      ['namespaces', 'namespaces'],
+      ['foo.namespaces', 'namespaces'],
+      ['bar.attributes.namespaces', 'bar.namespaces'],
+    ])('accepts a terms on %s', (field, rewritten) => {
+      expect(validate({ a: { terms: { field, include: ['default'] } } }, restricting)).toEqual({
+        a: { terms: { field: rewritten, include: ['default'] } },
+      });
+    });
+
+    it.each(['include', 'exclude'])('refuses a regex %s on a terms on namespaces', (key) => {
+      expect(() =>
+        validate({ a: { terms: { field: 'namespaces', [key]: 'de.*' } } }, restricting)
+      ).toThrow(`[a.terms] ${key} must be a list of spaces on namespaces`);
+    });
+
+    it.each([
+      ['a cardinality', { a: { cardinality: { field: 'namespaces' } } }],
+      ['a value_count', { a: { value_count: { field: 'foo.namespaces' } } }],
+      ['a terms on a subfield', { a: { terms: { field: 'foo.namespaces.text' } } }],
+      [
+        'a multi_terms',
+        { a: { multi_terms: { terms: [{ field: 'type' }, { field: 'namespaces' }] } } },
+      ],
+      [
+        'a composite source',
+        { a: { composite: { sources: [{ s: { terms: { field: 'namespaces' } } }] } } },
+      ],
+      ['a filter term', { a: { filter: { term: { namespaces: 'default' } } } }],
+      ['a filter exists', { a: { filter: { exists: { field: 'namespaces' } } } }],
+      [
+        'a filters range key',
+        {
+          a: {
+            filters: {
+              filters: { x: { bool: { filter: [{ range: { namespaces: { gte: 'a' } } }] } } },
+            },
+          },
+        },
+      ],
+      [
+        'a cardinality under a nested',
+        underNested({ a: { cardinality: { field: 'namespaces' } } }),
+      ],
+      [
+        'a cardinality back at the root',
+        backAtRoot({ a: { cardinality: { field: 'namespaces' } } }),
+      ],
+    ])('refuses %s', (_, aggs) => {
+      expect(() => validate(aggs as AggsMap, restricting)).toThrow('Invalid attribute path');
+      expect(() => validate(aggs as AggsMap, findRules)).not.toThrow();
+      expect(() => validate(aggs as AggsMap)).not.toThrow();
+    });
+
+    it.each([
+      ['the singular namespace', { a: { cardinality: { field: 'namespace' } } }],
+      ['a type-owned attribute', { a: { cardinality: { field: 'bar.attributes.namespaces' } } }],
+      [
+        'a type-owned range key',
+        {
+          a: {
+            filters: {
+              filters: { x: { bool: { filter: [{ range: { 'bar.namespaces': { gte: 'a' } } }] } } },
+            },
+          },
+        },
+      ],
+    ])('accepts %s', (_, aggs) => {
+      expect(() => validate(aggs as AggsMap, restricting)).not.toThrow();
     });
   });
 });

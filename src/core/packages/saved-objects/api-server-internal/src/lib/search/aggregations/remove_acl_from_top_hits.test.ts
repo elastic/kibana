@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { hasTopHits, removeAclFromTopHits } from './remove_acl_from_top_hits';
+import { hasTopHits, removeHiddenFieldsFromTopHits } from './remove_acl_from_top_hits';
+import type { FindAggregationRules } from './find_rules';
 
 const hitWithAcl = () => ({
   _id: 'dashboard:1',
@@ -27,9 +28,9 @@ const cleanHit = {
 
 const topHits = (hit: object) => ({ hits: { total: { value: 1 }, max_score: 1, hits: [hit] } });
 
-describe('removeAclFromTopHits', () => {
+describe('removeHiddenFieldsFromTopHits', () => {
   it('removes ACL keys from a top-level top_hits result', () => {
-    expect(removeAclFromTopHits({ top: topHits(hitWithAcl()) })).toEqual({
+    expect(removeHiddenFieldsFromTopHits({ top: topHits(hitWithAcl()) })).toEqual({
       top: topHits(cleanHit),
     });
   });
@@ -43,7 +44,7 @@ describe('removeAclFromTopHits', () => {
         ],
       },
     };
-    expect(removeAclFromTopHits(response)).toEqual({
+    expect(removeHiddenFieldsFromTopHits(response)).toEqual({
       byType: {
         buckets: [
           { key: 'dashboard', doc_count: 1, top: topHits(cleanHit) },
@@ -57,7 +58,7 @@ describe('removeAclFromTopHits', () => {
     const response = {
       byFilter: { buckets: { recent: { doc_count: 1, top: topHits(hitWithAcl()) } } },
     };
-    expect(removeAclFromTopHits(response)).toEqual({
+    expect(removeHiddenFieldsFromTopHits(response)).toEqual({
       byFilter: { buckets: { recent: { doc_count: 1, top: topHits(cleanHit) } } },
     });
   });
@@ -66,14 +67,14 @@ describe('removeAclFromTopHits', () => {
     const response = {
       recent: { doc_count: 1, nested: { doc_count: 1, top: topHits(hitWithAcl()) } },
     };
-    expect(removeAclFromTopHits(response)).toEqual({
+    expect(removeHiddenFieldsFromTopHits(response)).toEqual({
       recent: { doc_count: 1, nested: { doc_count: 1, top: topHits(cleanHit) } },
     });
   });
 
   it('keeps hits without fields or highlight unchanged', () => {
     const hit = { _id: 'dashboard:1', _source: { dashboard: { title: 'Sales' } } };
-    expect(removeAclFromTopHits({ top: topHits(hit) })).toEqual({ top: topHits(hit) });
+    expect(removeHiddenFieldsFromTopHits({ top: topHits(hit) })).toEqual({ top: topHits(hit) });
   });
 
   it('keeps other aggregation results unchanged', () => {
@@ -81,7 +82,40 @@ describe('removeAclFromTopHits', () => {
       byType: { buckets: [{ key: 'dashboard', doc_count: 2 }] },
       max: { value: 3 },
     };
-    expect(removeAclFromTopHits(response)).toEqual(response);
+    expect(removeHiddenFieldsFromTopHits(response)).toEqual(response);
+  });
+});
+
+describe('removeHiddenFieldsFromTopHits with the _find rules', () => {
+  const rules: FindAggregationRules = { namespaces: true, encryptedAttributes: ['bar.ssl.key'] };
+  // Fields that wildcard `docvalue_fields` or `stored_fields` entries return.
+  const visibleFields = { 'bar.name': ['x'], 'bar.ssl.certificate': ['c'] };
+  const ruleFields = {
+    'bar.ssl.key': ['k'],
+    'bar.ssl.key.raw': ['k'],
+    namespaces: ['default', 'private'],
+    'namespaces.keyword': ['private'],
+  };
+  const hit = (fields: Record<string, unknown>) => ({ _id: 'bar:1', fields });
+  const allFields = hit({ ...visibleFields, ...ruleFields, 'acl.owner.id': ['u'] });
+
+  it.each([
+    ['at the root', (top: object) => ({ top })],
+    ['under buckets', (top: object) => ({ byType: { buckets: [{ key: 'bar', top }] } })],
+    ['under a nested', (top: object) => ({ refs: { doc_count: 1, top } })],
+  ])('removes the fields they hide %s', (_, response) => {
+    expect(removeHiddenFieldsFromTopHits(response(topHits(allFields)), rules)).toEqual(
+      response(topHits(hit(visibleFields)))
+    );
+  });
+
+  it('keeps namespaces when the rules do not restrict them', () => {
+    expect(
+      removeHiddenFieldsFromTopHits(
+        { top: topHits(allFields) },
+        { namespaces: false, encryptedAttributes: [] }
+      )
+    ).toEqual({ top: topHits(hit({ ...visibleFields, ...ruleFields })) });
   });
 });
 

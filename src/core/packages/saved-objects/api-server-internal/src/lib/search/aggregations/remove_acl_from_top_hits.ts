@@ -9,7 +9,12 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 import { isPlainObject } from 'lodash';
-import { matchesAclField } from '../../utils';
+import {
+  reachesTarget,
+  topHitsTargets,
+  type FieldMatcher,
+  type FindAggregationRules,
+} from './find_rules';
 
 type Hit = Record<string, unknown> & {
   fields?: Record<string, unknown>;
@@ -25,14 +30,16 @@ const isTopHitsResult = (
 ): node is Record<string, unknown> & TopHitsResult =>
   isPlainObject(node.hits) && Array.isArray((node.hits as Record<string, unknown>).hits);
 
-const withoutAclKeys = (values: Record<string, unknown>) =>
-  Object.fromEntries(Object.entries(values).filter(([name]) => !matchesAclField(name)));
+const withoutKeys = (values: Record<string, unknown>, isHidden: FieldMatcher) =>
+  Object.fromEntries(Object.entries(values).filter(([name]) => !isHidden(name)));
 
-const removeAclFromHit = (hit: Hit): Hit => ({
-  ...hit,
-  ...(hit.fields && { fields: withoutAclKeys(hit.fields) }),
-  ...(hit.highlight && { highlight: withoutAclKeys(hit.highlight) }),
-});
+const removeFieldsFromHit =
+  (isHidden: FieldMatcher) =>
+  (hit: Hit): Hit => ({
+    ...hit,
+    ...(hit.fields && { fields: withoutKeys(hit.fields, isHidden) }),
+    ...(hit.highlight && { highlight: withoutKeys(hit.highlight, isHidden) }),
+  });
 
 /**
  * Checks whether an aggregations request has a `top_hits` at any depth, so that `find` walks a
@@ -52,16 +59,21 @@ export const hasTopHits = (
   );
 
 /**
- * Removes the stored ACL from the hits of every `top_hits` result in an aggregations response.
- * `docvalue_fields` and `highlight` accept field patterns, so a pattern such as `*` returns ACL
- * values in a hit's `fields` or `highlight`. A `top_hits` can sit under any bucket aggregation, so
- * this walks the whole response and cleans every object shaped like a `top_hits` result. The source
- * of each hit already excludes the ACL.
+ * Removes the stored ACL, and with the `_find` rules, the fields they hide, from the hits of every
+ * `top_hits` result in an aggregations response. `docvalue_fields` and `highlight` accept field
+ * patterns, so a pattern such as `*` returns those values in a hit's `fields` or `highlight`. A
+ * `top_hits` can sit under any bucket aggregation, so this walks the whole response and cleans
+ * every object shaped like a `top_hits` result. The source of each hit already excludes the fields.
  *
  * @param aggregations The `aggregations` of a search response.
- * @returns A copy without ACL keys in any `top_hits` hit.
+ * @param rules The `_find` rules the request was validated with, if any.
+ * @returns A copy without hidden keys in any `top_hits` hit.
  */
-export const removeAclFromTopHits = <A>(aggregations: A): A => {
+export const removeHiddenFieldsFromTopHits = <A>(
+  aggregations: A,
+  rules?: FindAggregationRules
+): A => {
+  const removeFields = removeFieldsFromHit(reachesTarget(topHitsTargets(rules)));
   const visit = (node: unknown): unknown => {
     if (Array.isArray(node)) {
       return node.map(visit);
@@ -72,7 +84,7 @@ export const removeAclFromTopHits = <A>(aggregations: A): A => {
     const object = node as Record<string, unknown>;
     if (isTopHitsResult(object)) {
       // A `top_hits` result has no sub-aggregations, so its hits are not walked further.
-      return { ...object, hits: { ...object.hits, hits: object.hits.hits.map(removeAclFromHit) } };
+      return { ...object, hits: { ...object.hits, hits: object.hits.hits.map(removeFields) } };
     }
     return Object.fromEntries(Object.entries(object).map(([key, value]) => [key, visit(value)]));
   };

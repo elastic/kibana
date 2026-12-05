@@ -26,6 +26,8 @@ import { elasticsearchClientMock } from '@kbn/core-elasticsearch-client-server-m
 import type {
   SavedObjectsResolveResponse,
   SavedObjectsBulkUpdateObject,
+  SavedObjectsFindInternalOptions,
+  SavedObjectsFindOptions,
 } from '@kbn/core-saved-objects-api-server';
 import type { SavedObjectsSerializer } from '@kbn/core-saved-objects-base-server-internal';
 import type {
@@ -792,6 +794,108 @@ describe('SavedObjectsRepository Spaces Extension', () => {
           expect(mockSpacesExt.getSearchableNamespaces).toHaveBeenCalledTimes(1);
           expect(mockSpacesExt.getSearchableNamespaces).toHaveBeenCalledWith(undefined); // will resolve current space
         });
+
+        describe('with a terms aggregation on namespaces', () => {
+          const allSpaces = availableSpaces.map(({ id }) => id);
+          const restricting = { restrictAggregations: true };
+          const spacesTerms = (include?: string[]) => ({
+            spaces: { terms: { field: 'namespaces', ...(include && { include }) } },
+          });
+
+          const find = async (
+            options: Omit<SavedObjectsFindOptions, 'type'>,
+            internalOptions?: SavedObjectsFindInternalOptions
+          ) => {
+            client.search.mockResponseOnce(generateIndexPatternSearchResults());
+            return repository.find({ type: 'index-pattern', ...options }, internalOptions);
+          };
+          const searchedAggs = () => client.search.mock.calls[0][0]?.aggs;
+          const searchedNamespaces = () => mockGetSearchDsl.mock.calls[0][2].namespaces;
+
+          test('scopes the buckets to all searchable spaces for explicit namespaces', async () => {
+            await find({ namespaces: ['ns-4', 'private'], aggs: spacesTerms() }, restricting);
+            expect(mockSpacesExt.getSearchableNamespaces.mock.calls).toEqual([
+              [['ns-4', 'private']],
+              [['*']],
+            ]);
+            expect(searchedNamespaces()).toEqual(['ns-4']);
+            expect(searchedAggs()).toEqual(spacesTerms([...allSpaces, '*']));
+          });
+
+          test('searches every space for namespaces: [*]', async () => {
+            await find({ namespaces: ['*'], aggs: spacesTerms(['ns-1', 'private']) }, restricting);
+            expect(searchedNamespaces()).toEqual(allSpaces);
+            expect(searchedAggs()).toEqual(spacesTerms(['ns-1']));
+          });
+
+          test('returns an empty response when no requested space is searchable', async () => {
+            const result = await find(
+              { namespaces: ['private'], aggs: spacesTerms() },
+              restricting
+            );
+            expect(result.total).toBe(0);
+            expect(client.search).not.toHaveBeenCalled();
+          });
+
+          test('adds the active space to all searchable spaces on a single-space request', async () => {
+            await find({ aggs: spacesTerms() }, restricting);
+            expect(mockSpacesExt.getSearchableNamespaces.mock.calls).toEqual([
+              [undefined],
+              [['*']],
+            ]);
+            expect(searchedNamespaces()).toEqual(['current-space']);
+            expect(searchedAggs()).toEqual(spacesTerms([...allSpaces, 'current-space', '*']));
+          });
+
+          test('scopes the buckets to the active space when the lookup of all spaces is forbidden', async () => {
+            mockSpacesExt.getSearchableNamespaces
+              .mockResolvedValueOnce(['current-space'])
+              .mockRejectedValueOnce(SavedObjectsErrorHelpers.decorateForbiddenError(new Error()));
+            await find({ aggs: spacesTerms() }, restricting);
+            expect(searchedAggs()).toEqual(spacesTerms(['current-space', '*']));
+          });
+
+          test('propagates other errors of the lookup of all spaces', async () => {
+            mockSpacesExt.getSearchableNamespaces
+              .mockResolvedValueOnce(['current-space'])
+              .mockRejectedValueOnce(new Error('lookup failed'));
+            await expect(find({ aggs: spacesTerms() }, restricting)).rejects.toThrow(
+              'lookup failed'
+            );
+          });
+
+          test('returns no buckets when the caller list has no authorized space', async () => {
+            await find({ aggs: spacesTerms(['private']) }, restricting);
+            expect(searchedAggs()).toEqual(spacesTerms(['']));
+          });
+
+          test('refuses more than 10000 authorized spaces', async () => {
+            const spaces = Array.from({ length: 10_001 }, (_, i) => `space-${i}`);
+            mockSpacesExt.getSearchableNamespaces.mockResolvedValueOnce(spaces);
+            await expect(
+              find({ namespaces: ['*'], aggs: spacesTerms() }, restricting)
+            ).rejects.toThrow(
+              'Invalid aggregation: a terms aggregation on namespaces can include at most 10000 spaces'
+            );
+            expect(client.search).not.toHaveBeenCalled();
+          });
+
+          test('refuses another aggregation on namespaces before any space lookup', async () => {
+            const aggs = { count: { cardinality: { field: 'namespaces' } } };
+            await expect(find({ aggs }, restricting)).rejects.toThrow('Invalid aggregation');
+            expect(mockSpacesExt.getSearchableNamespaces).not.toHaveBeenCalled();
+          });
+
+          test('keeps the spaces lookup and the aggregations as they are without the mark', async () => {
+            const aggs = {
+              ...spacesTerms(['private']),
+              count: { cardinality: { field: 'namespaces' } },
+            };
+            await find({ namespaces: ['ns-4'], aggs });
+            expect(mockSpacesExt.getSearchableNamespaces.mock.calls).toEqual([[['ns-4']]]);
+            expect(searchedAggs()).toEqual(aggs);
+          });
+        });
       });
 
       describe('#bulkDelete', () => {
@@ -932,6 +1036,17 @@ describe('SavedObjectsRepository Spaces Extension', () => {
         client.search.mockResponseOnce(generatedResults);
         const result = await repository.find({ type, namespaces: [spaceOverride] });
         expect(result).toEqual(expect.objectContaining({ total: 0 }));
+      });
+
+      test('does not look up spaces again for a terms on namespaces when unauthorized', async () => {
+        setupAuthorizeFind(mockSecurityExt, 'unauthorized');
+        const result = await repository.find(
+          { type: 'index-pattern', aggs: { spaces: { terms: { field: 'namespaces' } } } },
+          { restrictAggregations: true }
+        );
+        expect(result.total).toBe(0);
+        expect(mockSpacesExt.getSearchableNamespaces.mock.calls).toEqual([[undefined]]);
+        expect(client.search).not.toHaveBeenCalled();
       });
 
       test(`calls authorizeFind with the current namespace`, async () => {

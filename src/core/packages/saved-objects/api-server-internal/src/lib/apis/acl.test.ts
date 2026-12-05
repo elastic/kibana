@@ -196,6 +196,42 @@ describe('the stored ACL in repository APIs', () => {
         },
       ]);
     });
+
+    it('removes ACL values from the hits of a nested top_hits on _find calls', async () => {
+      const results = generateIndexPatternSearchResults();
+      const hit = {
+        _id: 'index-pattern:1',
+        _index: '.kibana-test',
+        fields: { 'index-pattern.title': ['logs'], 'acl.owner.id': [OWNER_ID] },
+      };
+      client.search.mockResponseOnce({
+        ...results,
+        aggregations: {
+          refs: { doc_count: 1, top: { hits: { total: { value: 1 }, max_score: 1, hits: [hit] } } },
+        },
+      } as estypes.SearchResponse);
+
+      const { aggregations } = await repository.find<unknown, Record<string, any>>(
+        {
+          type: 'index-pattern',
+          aggs: {
+            refs: {
+              nested: { path: 'references' },
+              aggs: { top: { top_hits: { docvalue_fields: ['*'] } } },
+            },
+          },
+        },
+        { restrictAggregations: true }
+      );
+
+      expect(aggregations!.refs.top.hits.hits).toEqual([
+        {
+          _id: 'index-pattern:1',
+          _index: '.kibana-test',
+          fields: { 'index-pattern.title': ['logs'] },
+        },
+      ]);
+    });
   });
 
   describe('bulkGet', () => {

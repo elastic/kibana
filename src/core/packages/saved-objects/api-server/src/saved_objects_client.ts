@@ -56,6 +56,7 @@ import type {
   SavedObjectsEsqlOptions,
   SavedObjectsEsqlResponse,
 } from './apis';
+import type { SavedObjectsFindInternalOptions } from './saved_objects_repository';
 
 /**
  * Saved Objects is Kibana's data persistence mechanism allowing plugins to
@@ -183,6 +184,7 @@ export interface SavedObjectsClientContract {
    * Find all SavedObjects matching the search query
    *
    * @param options {@link SavedObjectsFindOptions} - options for the find operation
+   * @param internalOptions @internal Only `GET /api/saved_objects/_find` sets it, see {@link SavedObjectsFindInternalOptions.restrictAggregations}
    * @returns the {@link SavedObjectsFindResponse}
    *
    * @remarks When using aggregations via the `aggs` option, be aware that certain Elasticsearch
@@ -191,7 +193,8 @@ export interface SavedObjectsClientContract {
    * for a list of aggregations to avoid.
    */
   find<T = unknown, A = unknown>(
-    options: SavedObjectsFindOptions
+    options: SavedObjectsFindOptions,
+    internalOptions?: Pick<SavedObjectsFindInternalOptions, 'restrictAggregations'>
   ): Promise<SavedObjectsFindResponse<T, A>>;
 
   /**

@@ -10,10 +10,9 @@
 import type { estypes } from '@elastic/elasticsearch';
 import type { ObjectType } from '@kbn/config-schema';
 import { isPlainObject, isArray, castArray } from 'lodash';
-import { ACL_FIELD } from '@kbn/ols';
 
 import type { IndexMapping } from '@kbn/core-saved-objects-base-server-internal';
-import { getRootFields, matchesAclField } from '../../utils';
+import { getRootFields, matchesAclField, reachesLeafField } from '../../utils';
 import {
   isObjectTypeAttribute,
   rewriteObjectTypeAttribute,
@@ -21,6 +20,12 @@ import {
   rewriteRootLevelAttribute,
 } from './validation_utils';
 import { aggregationSchemas } from './aggs_types';
+import {
+  NAMESPACES_FIELD,
+  reachesTarget,
+  topHitsTargets,
+  type FindAggregationRules,
+} from './find_rules';
 
 const aggregationKeys = ['aggs', 'aggregations'];
 
@@ -28,6 +33,8 @@ interface ValidationContext {
   allowedTypes: string[];
   indexMapping: IndexMapping;
   currentPath: string[];
+  rules?: FindAggregationRules;
+  aggregationType?: string;
 }
 
 /**
@@ -36,17 +43,20 @@ interface ValidationContext {
  * - `{type}.attributes.{attribute}` to `{type}.{attribute}`
  * - `{type}.{rootField}` to `{rootField}`
  *
+ * With `rules`, also applies the stricter rules of `GET /api/saved_objects/_find`.
  * throws on the first validation error if any is encountered.
  */
 export const validateAndConvertAggregations = (
   allowedTypes: string[],
   aggs: Record<string, estypes.AggregationsAggregationContainer>,
-  indexMapping: IndexMapping
+  indexMapping: IndexMapping,
+  rules?: FindAggregationRules
 ): Record<string, estypes.AggregationsAggregationContainer> => {
   return validateAggregations(aggs, {
     allowedTypes,
     indexMapping,
     currentPath: [],
+    rules,
   });
 };
 
@@ -101,11 +111,10 @@ const validateAggregationContainer = (
   return Object.entries(container).reduce<estypes.AggregationsAggregationContainer>(
     (memo, [aggName, aggregation]) => {
       if (!aggregationKeys.includes(aggName)) {
-        (memo as Record<string, unknown>)[aggName] = validateAggregationType(
-          aggName,
-          aggregation,
-          childContext(context, aggName)
-        );
+        (memo as Record<string, unknown>)[aggName] = validateAggregationType(aggName, aggregation, {
+          ...childContext(context, aggName),
+          aggregationType: aggName,
+        });
       }
       return memo;
     },
@@ -129,35 +138,55 @@ const validateAggregationType = (
 
   validateAggregationStructure(aggregationSchema, aggregation, context);
   const rewritten = validateAndRewriteFieldAttributes(aggregation, context);
-  return aggregationType === 'top_hits' ? hideAclFromTopHits(rewritten, context) : rewritten;
+  if (restrictsNamespaces(context) && rewritten.field === NAMESPACES_FIELD) {
+    rejectNamespacesRegex(rewritten, context);
+  }
+  return aggregationType === 'top_hits' ? hideFromTopHits(rewritten, context) : rewritten;
 };
 
-/** Source filter patterns that keep the stored ACL out of returned documents. */
-const ACL_SOURCE_EXCLUDES = [ACL_FIELD, `${ACL_FIELD}.*`];
+const restrictsNamespaces = ({ rules }: ValidationContext): boolean => Boolean(rules?.namespaces);
+
+/** A regex `include` or `exclude` cannot be limited to the caller's spaces, so it is refused. */
+const rejectNamespacesRegex = (terms: Record<string, any>, { currentPath }: ValidationContext) => {
+  const regexKey = ['include', 'exclude'].find((key) => typeof terms[key] === 'string');
+  if (regexKey) {
+    throw new Error(
+      `[${currentPath.join('.')}] ${regexKey} must be a list of spaces on ${NAMESPACES_FIELD}`
+    );
+  }
+};
 
 /**
- * Keeps the stored ACL out of the documents that a `top_hits` aggregation returns. Whenever the
- * request fetches `_source`, its source filter excludes the ACL. Elasticsearch fetches no `_source`
- * for a request that sets `stored_fields` without `_source`, so that request stays as it is, unless
- * `stored_fields` names `_source`: then Elasticsearch fetches it whatever `_source` says, so the
- * excludes are always added. A sort on the ACL is refused, because the order of the hits would show
- * the ACL values. `docvalue_fields`, `stored_fields`, and `highlight.fields` entries that name the
- * ACL or a field under it are refused too. Patterns such as `*` stay accepted, as before, and
- * `find` removes the ACL values they return (see `removeAclFromTopHits`).
+ * Keeps hidden fields out of the documents that a `top_hits` aggregation returns: the stored ACL,
+ * and with the `_find` rules, the fields of `topHitsTargets`. Whenever the request fetches
+ * `_source`, its source filter excludes them. Elasticsearch fetches no `_source` for a request that
+ * sets `stored_fields` without `_source`, so that request stays as it is, unless `stored_fields`
+ * names `_source`: then Elasticsearch fetches it whatever `_source` says, so the excludes are always
+ * added. A sort on a hidden field is refused, because the order of the hits would show its values.
+ * `docvalue_fields`, `stored_fields`, and `highlight.fields` entries that name one are refused too.
+ * Patterns such as `*` stay accepted, as before, and `find` removes the values they return (see
+ * `removeHiddenFieldsFromTopHits`). The `_find` rules also refuse `highlight`, which takes its own
+ * queries, and when they hide `namespaces`, any `explain` but `false`, which can print the values a
+ * query matched. The schema and Elasticsearch both accept `explain` as the string `"true"`.
  */
-const hideAclFromTopHits = (
+const hideFromTopHits = (
   topHits: Record<string, any>,
-  { currentPath }: ValidationContext
+  { currentPath, rules }: ValidationContext
 ): Record<string, any> => {
-  const aclField =
-    sortFieldNames(topHits.sort).find(matchesAclField) ??
+  const path = currentPath.join('.');
+  rejectUnsupportedOptions(topHits, path, rules);
+
+  const targets = topHitsTargets(rules);
+  const isHidden = reachesTarget(targets);
+  const hiddenField =
+    sortFieldNames(topHits.sort).find(isHidden) ??
     [
       ...fieldNames(topHits.docvalue_fields),
       ...fieldNames(topHits.stored_fields),
       ...highlightFieldNames(topHits.highlight),
-    ].find((name) => !name.includes('*') && matchesAclField(name));
-  if (aclField !== undefined) {
-    throw new Error(`[${currentPath.join('.')}] Invalid attribute path: ${aclField}`);
+    ].find((name) => !name.includes('*') && isHidden(name));
+  if (hiddenField !== undefined) {
+    throw new Error(`[${path}] Invalid attribute path: ${hiddenField}`);
   }
 
   const { _source: source } = topHits;
@@ -174,9 +203,22 @@ const hideAclFromTopHits = (
       ...(typeof source === 'boolean' || source === undefined
         ? {}
         : { includes: castArray(source) }),
-      excludes: ACL_SOURCE_EXCLUDES,
+      excludes: targets.flatMap(({ sourceExcludes }) => sourceExcludes),
     },
   };
+};
+
+const rejectUnsupportedOptions = (
+  topHits: Record<string, any>,
+  path: string,
+  rules?: FindAggregationRules
+) => {
+  if (rules && 'highlight' in topHits) {
+    throw new Error(`[${path}] highlight is not supported`);
+  }
+  if (rules?.namespaces && topHits.explain !== undefined && topHits.explain !== false) {
+    throw new Error(`[${path}] explain is not supported`);
+  }
 };
 
 /** The strings of a field option: one field, or a list of fields. */
@@ -247,8 +289,12 @@ const recursiveRewrite = (
 ): Record<string, any> => {
   return Object.entries(currentLevel).reduce(
     (memo, [key, value]) => {
-      // `range` keys are field names that are not validated or rewritten, so only the ACL is refused.
-      if (lastParent(parents) === 'range' && matchesAclField(key)) {
+      // `range` keys are field names that are not validated or rewritten, so only hidden fields are refused.
+      if (
+        lastParent(parents) === 'range' &&
+        (matchesAclField(key) ||
+          (restrictsNamespaces(context) && reachesLeafField(key, NAMESPACES_FIELD)))
+      ) {
         throw new Error(
           `[${[...context.currentPath, key].join('.')}] Invalid attribute path: ${key}`
         );
@@ -307,10 +353,24 @@ const isRootField = (fieldName: string): boolean => {
   return getRootFields().includes(fieldName);
 };
 
-const validateAndRewriteAttributePath = (
+const validateAndRewriteAttributePath = (attributePath: string, context: ValidationContext) => {
+  const rewritten = rewriteAttributePath(attributePath, context);
+  const allowedOnNamespaces = context.aggregationType === 'terms' && rewritten === NAMESPACES_FIELD;
+  if (
+    rewritten === undefined ||
+    (restrictsNamespaces(context) &&
+      reachesLeafField(rewritten, NAMESPACES_FIELD) &&
+      !allowedOnNamespaces)
+  ) {
+    throw new Error(`[${context.currentPath.join('.')}] Invalid attribute path: ${attributePath}`);
+  }
+  return rewritten;
+};
+
+const rewriteAttributePath = (
   attributePath: string,
-  { allowedTypes, indexMapping, currentPath }: ValidationContext
-) => {
+  { allowedTypes, indexMapping }: ValidationContext
+): string | undefined => {
   if (isRootLevelAttribute(attributePath, indexMapping, allowedTypes)) {
     return rewriteRootLevelAttribute(attributePath);
   }
@@ -320,5 +380,5 @@ const validateAndRewriteAttributePath = (
   if (isRootField(attributePath)) {
     return attributePath;
   }
-  throw new Error(`[${currentPath.join('.')}] Invalid attribute path: ${attributePath}`);
+  return undefined;
 };

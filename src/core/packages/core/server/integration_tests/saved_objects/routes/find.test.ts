@@ -194,6 +194,24 @@ describe('GET /api/saved_objects/_find', () => {
     });
   });
 
+  it('marks the find call so that aggregations cannot reveal the spaces of objects', async () => {
+    await supertest(server.listener)
+      .get('/api/saved_objects/_find?type=foo')
+      .set('x-elastic-internal-origin', 'kibana')
+      .expect(200);
+
+    expect(savedObjectsClient.find.mock.calls[0][1]).toEqual({ restrictAggregations: true });
+  });
+
+  it('sends no aggregations for an empty aggs query parameter', async () => {
+    await supertest(server.listener)
+      .get('/api/saved_objects/_find?type=foo&aggs=')
+      .set('x-elastic-internal-origin', 'kibana')
+      .expect(200);
+
+    expect(savedObjectsClient.find.mock.calls[0][0].aggs).toBeUndefined();
+  });
+
   it('accepts the query parameter page/per_page', async () => {
     await supertest(server.listener)
       .get('/api/saved_objects/_find?type=foo&per_page=10&page=50')
