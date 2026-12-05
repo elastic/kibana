@@ -9,7 +9,12 @@ import { randomUUID } from 'crypto';
 import type { ErrorCause, QueryDslQueryContainer } from '@elastic/elasticsearch/lib/api/types';
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { MAX_SESSION_MEMORY_FORGET_IDS } from '@kbn/context-engine-common';
-import { MAX_RECALL_SESSION_IDS, MAX_SESSION_MEMORY_SEARCH_SIZE } from '../../common/constants';
+import {
+  MAX_RECALL_SESSION_IDS,
+  MAX_SESSION_MEMORY_SEARCH_SIZE,
+  SESSION_MEMORY_OCCURRED_AT_ATTRIBUTE,
+} from '../../common/constants';
+import { toIsoDate } from '../../common/validation';
 import { SESSION_MEMORY_DATA_STREAM } from './data_streams';
 import type {
   ForgetResult,
@@ -35,6 +40,15 @@ const assertScope = ({ space, userId }: SessionMemoryScope): void => {
 
 // Every read and delete goes through this filter, so a memory in another space or of another user
 // behaves exactly like one that does not exist.
+/** Normalizes an ISO 8601 date and time to UTC, so every stored `occurred_at` has the same form. */
+const toStoredOccurredAt = (value: string): string => {
+  const date = toIsoDate(value);
+  if (date === undefined) {
+    throw new Error('occurred_at must be an ISO 8601 date and time');
+  }
+  return date;
+};
+
 const scopeFilter = ({ space, userId }: SessionMemoryScope): QueryDslQueryContainer[] => [
   { term: { space } },
   { term: { user_id: userId } },
@@ -111,7 +125,14 @@ export const createSessionMemoryService = (
   remember: async (scope, input) => {
     assertScope(scope);
     const { space, userId } = scope;
-    const { id = randomUUID(), sessionId, content, aiIndexIds = [], attributes = {} } = input;
+    const {
+      id = randomUUID(),
+      sessionId,
+      content,
+      aiIndexIds = [],
+      attributes = {},
+      occurredAt,
+    } = input;
     await esClient.index<StoredMemoryRevision>({
       index: SESSION_MEMORY_DATA_STREAM,
       op_type: 'create',
@@ -124,7 +145,13 @@ export const createSessionMemoryService = (
         user_id: userId,
         ai_index_id: aiIndexIds,
         content,
-        attributes,
+        attributes:
+          occurredAt === undefined
+            ? attributes
+            : {
+                ...attributes,
+                [SESSION_MEMORY_OCCURRED_AT_ATTRIBUTE]: toStoredOccurredAt(occurredAt),
+              },
       },
     });
     return { id };

@@ -6,6 +6,7 @@
  */
 
 import type { DreamingMemory } from '../../common/step_types/dreaming_memory';
+import { toIsoDate } from '../../common/validation';
 import type {
   SessionEventPosition,
   SessionEventsService,
@@ -81,19 +82,34 @@ export const buildTurnTranscript = (events: readonly StoredSessionEvent[]): stri
   return spoken && lines.length > 0 ? capRound(lines.join('\n')) : undefined;
 };
 
+/**
+ * When the last event of a turn happened, as the caller that saved it reported (`event_at`), which
+ * for a turn imported later is not when it was saved.
+ */
+const latestEventAt = (events: readonly StoredSessionEvent[]): string | undefined =>
+  events.reduce<string | undefined>((latest, { event_at: eventAt }) => {
+    // Every date is in the same UTC form, so the later one is the greater string.
+    const date = toIsoDate(eventAt);
+    return date !== undefined && (latest === undefined || date > latest) ? date : latest;
+  }, undefined);
+
 export const toMemory = (
-  { sessionId, turnId, endedAt }: SessionTurn,
+  { sessionId, turnId, endedAt, events }: SessionTurn,
   transcript: string,
   spaceId: string
-): DreamingMemory => ({
-  id: `${SESSION_TURN_ID_PREFIX}${sessionId}/${turnId}`,
-  type: SESSION_TURN_TYPE,
-  title: `Agent conversation, turn ending ${endedAt}`,
-  content: transcript,
-  updated_at: endedAt,
-  attributes: { 'session.id': sessionId, 'session.turn_id': turnId },
-  permissions: { kibana: { privileges: [{ space: spaceId }] } },
-});
+): DreamingMemory => {
+  const occurredAt = latestEventAt(events);
+  return {
+    id: `${SESSION_TURN_ID_PREFIX}${sessionId}/${turnId}`,
+    type: SESSION_TURN_TYPE,
+    title: `Agent conversation, turn ending ${occurredAt ?? endedAt}`,
+    content: transcript,
+    updated_at: endedAt,
+    ...(occurredAt && { occurred_at: occurredAt }),
+    attributes: { 'session.id': sessionId, 'session.turn_id': turnId },
+    permissions: { kibana: { privileges: [{ space: spaceId }] } },
+  };
+};
 
 /** The cursor of a read that stopped after an event: where the next read continues. */
 export const encodeAfter = ({

@@ -120,6 +120,51 @@ describe('createSessionMemoryService', () => {
     });
   });
 
+  describe('remember with occurredAt', () => {
+    it('stores when the memory happened as a UTC occurred_at attribute, next to the others', async () => {
+      await service.remember(scope, {
+        sessionId: 'session-1',
+        content: 'I visited MoMA on the tour',
+        attributes: { incident: 'INC-4211' },
+        occurredAt: '2023-01-08T10:00:00+01:00',
+      });
+
+      expect(esClient.index).toHaveBeenCalledWith(
+        expect.objectContaining({
+          document: expect.objectContaining({
+            attributes: { incident: 'INC-4211', occurred_at: '2023-01-08T09:00:00.000Z' },
+          }),
+        })
+      );
+    });
+
+    it('does not carry the date over to a revision that omits it', async () => {
+      await service.remember(scope, {
+        id: 'memory-1',
+        sessionId: 'session-1',
+        content: 'I visited MoMA on the tour',
+        attributes: { incident: 'INC-4211' },
+      });
+
+      expect(esClient.index).toHaveBeenCalledWith(
+        expect.objectContaining({
+          document: expect.objectContaining({ attributes: { incident: 'INC-4211' } }),
+        })
+      );
+    });
+
+    it('rejects an occurredAt that is not a date, without writing', async () => {
+      await expect(
+        service.remember(scope, {
+          sessionId: 'session-1',
+          content: 'I visited MoMA on the tour',
+          occurredAt: 'yesterday',
+        })
+      ).rejects.toThrow('occurred_at must be an ISO 8601 date and time');
+      expect(esClient.index).not.toHaveBeenCalled();
+    });
+  });
+
   describe('get', () => {
     it('returns the latest revision of the memory in the caller scope', async () => {
       esClient.search.mockResolvedValue(searchResponse([storedMemory]));

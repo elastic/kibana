@@ -13,6 +13,7 @@ import {
   MemoryDisabledError,
   MemoryForbiddenError,
   RememberCapacityError,
+  ReservedAttributeError,
   SessionMemoryNotFoundError,
 } from '../session_memory_client/errors';
 import { toMemoryErrorResponse } from './memory_write';
@@ -51,6 +52,14 @@ describe('toMemoryErrorResponse', () => {
     toMemoryErrorResponse(error, response);
 
     expect(response.forbidden).toHaveBeenCalledWith({ body: { message: error.message } });
+  });
+
+  it('answers 400 when a memory sets a reserved attribute', () => {
+    toMemoryErrorResponse(new ReservedAttributeError('occurred_at'), response);
+
+    expect(response.badRequest).toHaveBeenCalledWith({
+      body: { message: expect.stringContaining("'occurred_at' is reserved") },
+    });
   });
 
   it('answers 429 with Retry-After when too many writes are in flight', () => {

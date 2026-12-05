@@ -11,6 +11,8 @@ import {
   readSessionMemoriesStepCommonDefinition,
   type ReadSessionMemoriesOutput,
 } from '../../common/step_types/read_session_memories';
+import { SESSION_MEMORY_OCCURRED_AT_ATTRIBUTE } from '../../common/constants';
+import { toIsoDate } from '../../common/validation';
 import { assertAiIndexReadable } from './read_session_helpers';
 import { SESSION_MEMORY_ID_PREFIX } from '../dreaming/ids';
 import type { SessionMemory } from '../session_memory/types';
@@ -30,15 +32,22 @@ const titleOf = (content: string): string => {
 export const toMemory = (
   { id, sessionId, content, attributes, revisedAt }: SessionMemory,
   spaceId: string
-): ReadSessionMemoriesOutput['memories'][number] => ({
-  id: `${SESSION_MEMORY_ID_PREFIX}${id}`,
-  type: SESSION_MEMORY_TYPE,
-  title: titleOf(content),
-  content,
-  updated_at: revisedAt,
-  attributes: { ...attributes, 'session.id': sessionId },
-  permissions: { kibana: { privileges: [{ space: spaceId }] } },
-});
+): ReadSessionMemoriesOutput['memories'][number] => {
+  const { [SESSION_MEMORY_OCCURRED_AT_ATTRIBUTE]: storedOccurredAt, ...otherAttributes } =
+    attributes;
+  // Another writer can set the attribute, so a value that is not a date is left out.
+  const occurredAt = storedOccurredAt === undefined ? undefined : toIsoDate(storedOccurredAt);
+  return {
+    id: `${SESSION_MEMORY_ID_PREFIX}${id}`,
+    type: SESSION_MEMORY_TYPE,
+    title: titleOf(content),
+    content,
+    updated_at: revisedAt,
+    ...(occurredAt !== undefined && { occurred_at: occurredAt }),
+    attributes: { ...otherAttributes, 'session.id': sessionId },
+    permissions: { kibana: { privileges: [{ space: spaceId }] } },
+  };
+};
 
 /**
  * Reads the session memories saved for an AI index. The store is read as the internal user, after

@@ -160,6 +160,26 @@ describe('createRecallService', () => {
       expect(searchSessionEvents).not.toHaveBeenCalled();
     });
 
+    it('dates a memory by when it happened, and keeps that attribute out of its attributes', async () => {
+      searchSessionMemories.mockResolvedValue([
+        memory({
+          attributes: { incident: 'INC-4211', occurred_at: '2023-01-08T09:00:00.000Z' },
+        }),
+        memory({ id: 'memory-2', attributes: { occurred_at: 'not a date' } }),
+      ]);
+
+      const { results } = await recall({ include: ['session_memory'] });
+
+      expect(results[0]).toEqual(
+        expect.objectContaining({
+          date: '2023-01-08T09:00:00.000Z',
+          attributes: { incident: 'INC-4211' },
+        })
+      );
+      expect(results[1]).toEqual(expect.objectContaining({ date: '2026-11-21T10:00:00.000Z' }));
+      expect(results[1]).not.toHaveProperty('attributes');
+    });
+
     it('maps memories to session_memory results, leaving out empty attributes', async () => {
       const attributes = { incident: 'INC-4211' };
       searchSessionMemories.mockResolvedValue([

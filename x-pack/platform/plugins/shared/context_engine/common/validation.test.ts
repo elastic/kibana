@@ -8,6 +8,7 @@
 import {
   parseIntervalMinutes,
   parseRelativeFromMinutes,
+  toIsoDate,
   validateDate,
   validateNonBlank,
   validateFeedbackAnalysisInterval,
@@ -83,6 +84,18 @@ describe('validateNonBlank', () => {
 
   it.each(['', ' ', '\t\n'])('rejects %j', (value) => {
     expect(validateNonBlank(value)).toBe('must not be blank');
+  });
+});
+
+describe('toIsoDate', () => {
+  it('normalizes a date and time with an offset to UTC', () => {
+    expect(toIsoDate('2023-01-08T10:00:00+01:00')).toBe('2023-01-08T09:00:00.000Z');
+    expect(toIsoDate('2023-01-08T09:00:00Z')).toBe('2023-01-08T09:00:00.000Z');
+  });
+
+  it('returns undefined for a value that is not a date', () => {
+    expect(toIsoDate('yesterday')).toBeUndefined();
+    expect(toIsoDate('')).toBeUndefined();
   });
 });
 
