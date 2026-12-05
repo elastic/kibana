@@ -8,11 +8,16 @@
 import { ToolResultType, type ErrorResult } from '@kbn/agent-builder-common';
 import { getToolResultId } from '@kbn/agent-builder-server/tools';
 import type { KibanaRequest } from '@kbn/core/server';
+import {
+  ENTITY_ANALYTICS_KIBANA_FEATURE_PRIVILEGES,
+  ENTITY_ANALYTICS_MANAGE_KIBANA_FEATURE_PRIVILEGES,
+} from '@kbn/entity-store/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin/server';
 import { getUserWatchlistPrivileges } from '../../../../lib/entity_analytics/watchlists/management/get_user_watchlist_privileges';
 
 /**
- * Check that the calling user has the watchlist privilege the tool needs.
+ * Check that the calling user has the watchlist privilege the tool needs: the Kibana feature
+ * privileges the matching HTTP route requires, plus the Elasticsearch index privileges.
  *
  * Per-user RBAC must run inside the handler (see ToolAvailabilityConfig in @kbn/agent-builder-server).
  */
@@ -23,27 +28,37 @@ export const checkWatchlistAccess = async ({
   type,
   // Text used in the error message to describe the action that was attempted
   action,
+  requireManage = false,
 }: {
   request: KibanaRequest;
   security: SecurityPluginStart;
   spaceId: string;
   type: 'read' | 'write';
   action: string;
+  requireManage?: boolean;
 }): Promise<{ allowed: true } | { allowed: false; result: ErrorResult }> => {
-  const privileges = await getUserWatchlistPrivileges(request, security, spaceId);
-  const allowed =
-    type === 'read' ? privileges.has_read_permissions : privileges.has_write_permissions;
-
-  if (allowed) return { allowed: true };
-
-  return {
-    allowed: false,
+  const denied = {
+    allowed: false as const,
     result: {
       tool_result_id: getToolResultId(),
-      type: ToolResultType.error,
+      type: ToolResultType.error as const,
       data: {
         message: `You do not have permission to ${action} in this space.`,
       },
     },
   };
+
+  const kibanaPrivileges = requireManage
+    ? ENTITY_ANALYTICS_MANAGE_KIBANA_FEATURE_PRIVILEGES
+    : ENTITY_ANALYTICS_KIBANA_FEATURE_PRIVILEGES;
+  const { hasAllRequested } = await security.authz.checkPrivilegesDynamicallyWithRequest(request)({
+    kibana: kibanaPrivileges.map((privilege) => security.authz.actions.api.get(privilege)),
+  });
+  if (!hasAllRequested) return denied;
+
+  const privileges = await getUserWatchlistPrivileges(request, security, spaceId);
+  const allowed =
+    type === 'read' ? privileges.has_read_permissions : privileges.has_write_permissions;
+
+  return allowed ? { allowed: true } : denied;
 };
