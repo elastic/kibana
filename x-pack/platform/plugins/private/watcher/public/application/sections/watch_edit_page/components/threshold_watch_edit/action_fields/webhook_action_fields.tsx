@@ -196,6 +196,7 @@ export const WebhookActionFields: React.FunctionComponent<Props> = ({
               name="username"
               value={username || ''}
               data-test-subj="webhookUsernameInput"
+              autoComplete="off"
               onChange={(e) => {
                 editAction({ key: 'username', value: e.target.value });
               }}
@@ -220,6 +221,7 @@ export const WebhookActionFields: React.FunctionComponent<Props> = ({
               name="password"
               value={password || ''}
               data-test-subj="webhookPasswordInput"
+              autoComplete="new-password"
               onChange={(e) => {
                 editAction({ key: 'password', value: e.target.value });
               }}
