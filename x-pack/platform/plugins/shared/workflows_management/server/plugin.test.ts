@@ -9,6 +9,7 @@ jest.mock('./api/routes', () => ({ defineRoutes: jest.fn() }));
 jest.mock('./api/workflows_management_api', () => ({
   WorkflowsManagementApi: jest.fn().mockImplementation(() => ({
     setAuditLog: jest.fn(),
+    setExecutionLabelNamespaceRegistrar: jest.fn(),
   })),
 }));
 jest.mock('./api/workflows_management_service');
@@ -20,6 +21,7 @@ import { actionsMock } from '@kbn/actions-plugin/server/mocks';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
 import { encryptedSavedObjectsMock } from '@kbn/encrypted-saved-objects-plugin/server/mocks';
 import { registerHitlLifecycleAuditor } from '@kbn/workflows-execution-engine/server';
+import { workflowsExecutionEngineMock } from '@kbn/workflows-execution-engine/server/mocks';
 import { workflowsExtensionsMock } from '@kbn/workflows-extensions/server/mocks';
 
 import { WorkflowsService } from './api/workflows_management_service';
@@ -69,6 +71,7 @@ describe('WorkflowsPlugin', () => {
       encryptedSavedObjects: encryptedSavedObjectsMock.createSetup(),
       spaces: { spacesService: { getActiveSpace: jest.fn() } } as any,
       workflowsExtensions: workflowsExtensionsMock.createSetup(),
+      workflowsExecutionEngine: workflowsExecutionEngineMock.createSetup(),
     });
 
     const start = await plugin.start(coreMock.createStart(), {
@@ -108,6 +111,7 @@ describe('WorkflowsPlugin', () => {
         encryptedSavedObjects,
         spaces: { spacesService: { getActiveSpace: jest.fn() } } as any,
         workflowsExtensions: workflowsExtensionsMock.createSetup(),
+        workflowsExecutionEngine: workflowsExecutionEngineMock.createSetup(),
       });
 
       const pageTypeCalls = coreSetup.savedObjects.registerType.mock.calls.filter(
@@ -132,6 +136,7 @@ describe('WorkflowsPlugin', () => {
       encryptedSavedObjects: encryptedSavedObjectsMock.createSetup(),
       spaces: { spacesService: { getActiveSpace: jest.fn() } } as any,
       workflowsExtensions: workflowsExtensionsMock.createSetup(),
+      workflowsExecutionEngine: workflowsExecutionEngineMock.createSetup(),
     });
     plugin.start(coreMock.createStart(), {
       taskManager: {} as any,
@@ -178,6 +183,7 @@ describe('WorkflowsPlugin', () => {
       encryptedSavedObjects: encryptedSavedObjectsMock.createSetup(),
       spaces: spaces as never,
       workflowsExtensions: workflowsExtensionsMock.createSetup(),
+      workflowsExecutionEngine: workflowsExecutionEngineMock.createSetup(),
     });
 
     const registerRouteHandlerContext = coreSetup.http.registerRouteHandlerContext as jest.Mock;
@@ -224,6 +230,7 @@ describe('WorkflowsPlugin', () => {
       encryptedSavedObjects: encryptedSavedObjectsMock.createSetup(),
       spaces: { spacesService: { getActiveSpace: jest.fn() } } as any,
       workflowsExtensions,
+      workflowsExecutionEngine: workflowsExecutionEngineMock.createSetup(),
     });
 
     const connectorEventRegistrations =
@@ -254,6 +261,7 @@ describe('WorkflowsPlugin', () => {
       encryptedSavedObjects: encryptedSavedObjectsMock.createSetup(),
       spaces: { spacesService: { getActiveSpace: jest.fn() } } as any,
       workflowsExtensions,
+      workflowsExecutionEngine: workflowsExecutionEngineMock.createSetup(),
     });
 
     expect(workflowsExtensions.registerTriggerDefinition).toHaveBeenCalledWith(

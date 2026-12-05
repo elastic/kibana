@@ -13,6 +13,7 @@ const ALL_LINK_IDS = [
   SecurityPageName.alertZeroHome,
   SecurityPageName.alertZeroEscalations,
   SecurityPageName.alertZeroWatches,
+  SecurityPageName.alertZeroHuntLibrary,
 ];
 
 describe('getAlertZeroDeepLinks', () => {
@@ -78,5 +79,14 @@ describe('getAlertZeroDeepLinks', () => {
     const ids = getAlertZeroDeepLinks(capabilities).map((link) => link.id);
 
     expect(ids).toContain(SecurityPageName.alertZeroEscalations);
+  });
+
+  it('lists the Hunt library for global search only, under the Watches section path', () => {
+    const link = getAlertZeroDeepLinks().find(
+      ({ id }) => id === SecurityPageName.alertZeroHuntLibrary
+    );
+
+    expect(link?.path).toBe('/watches/hunt_library');
+    expect(link?.visibleIn).toEqual(['globalSearch']);
   });
 });
