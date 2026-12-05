@@ -6,8 +6,11 @@
   "include": ["server/**/*"],
   "exclude": ["target/**/*"],
   "kbn_references": [
+    "@kbn/config-schema",
     "@kbn/core",
+    "@kbn/core-plugins-server",
     "@kbn/isomer",
-    "@kbn/isomer-components"
+    "@kbn/isomer-components",
+    "@kbn/setup-node-env"
   ]
 }

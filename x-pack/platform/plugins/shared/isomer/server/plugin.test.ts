@@ -17,10 +17,12 @@ jest.mock('@kbn/isomer', () => {
   return { ...actual, createKibanaIsomerRuntime: jest.fn(actual.createKibanaIsomerRuntime) };
 });
 
-const startPlugin = () => {
-  const plugin = new IsomerPlugin(coreMock.createPluginInitializerContext({}));
+const startPlugin = (serverDraw = false) => {
+  const plugin = new IsomerPlugin(
+    coreMock.createPluginInitializerContext({ charts: { serverDraw } })
+  );
   plugin.setup();
-  return plugin.start();
+  return { ...plugin.start(), stop: () => plugin.stop() };
 };
 
 const markdown: MarkdownNode = { type: 'markdown', text: 'There are **3** open alerts.' };
@@ -106,6 +108,20 @@ describe('IsomerPlugin', () => {
     expect(slack).toContain('Error rate');
     expect(slack).not.toContain('"image"');
   });
+
+  it('rejects getDrawing while server drawing is off', async () => {
+    await expect(startPlugin().getDrawing()).rejects.toThrow('Server drawing is off');
+  });
+
+  it('draws charts with Elastic Charts in the render process when server drawing is on', async () => {
+    const { getDrawing, stop } = startPlugin(true);
+    try {
+      const { drawHtml } = await getDrawing();
+      expect(await drawHtml(chartComposition)).toContain('class="echChart"');
+    } finally {
+      await stop();
+    }
+  }, 120_000);
 
   it("keeps the SDK's input budget, not the charts pack's", async () => {
     const runtime = await startPlugin().getRuntime();

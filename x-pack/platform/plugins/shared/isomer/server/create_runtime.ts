@@ -5,15 +5,15 @@
  * 2.0.
  */
 
-import { chartsPack } from '@elastic/isomer-primitives-charts';
+import { createChartsPack, type ChartsPackOptions } from '@elastic/isomer-primitives-charts';
 import { MAX_INPUT_CHARACTERS, MAX_INPUT_DEPTH, MAX_INPUT_VALUES } from '@elastic/isomer-sdk';
 import { createKibanaIsomerRuntime, type KibanaIsomerRuntime } from '@kbn/isomer';
 import { componentsPack } from '@kbn/isomer-components';
 
 /** Builds the plugin's runtime with the SDK's input budget, in place of the larger one the charts pack declares for dashboards. */
-export const createRuntime = (): KibanaIsomerRuntime =>
+export const createRuntime = (charts?: ChartsPackOptions): KibanaIsomerRuntime =>
   createKibanaIsomerRuntime({
-    packs: [componentsPack, chartsPack],
+    packs: [componentsPack, createChartsPack(charts)],
     inputBudget: {
       depth: MAX_INPUT_DEPTH,
       values: MAX_INPUT_VALUES,
