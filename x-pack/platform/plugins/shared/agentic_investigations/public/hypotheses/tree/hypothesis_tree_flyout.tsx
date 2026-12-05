@@ -705,7 +705,12 @@ export const HypothesisTreeFlyout = ({
         session="start"
         historyKey={CONVERSATION_DETAILS_FLYOUT_HISTORY_KEY}
         flyoutMenuProps={{ title: HYPOTHESIS_TREE_TITLE, hideTitle: true }}
-        type="push"
+        type="overlay"
+        // No mask, so the investigation and chat behind the tree stay readable and usable. Outside
+        // clicks must not close it: the tree shares a flyout session with the investigation, so
+        // closing it would close the investigation too.
+        ownFocus={false}
+        outsideClickCloses={false}
         size="m"
         resizable
       >
