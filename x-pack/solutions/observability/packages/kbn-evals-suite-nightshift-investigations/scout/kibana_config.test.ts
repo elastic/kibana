@@ -30,6 +30,7 @@ it('resolves credentials from the environment and preserves other preconfigured 
     NIGHTSHIFT_TRACING_EXPORTERS: JSON.stringify(exporters),
     NIGHTSHIFT_ES_URL: 'https://es.example.com',
     NIGHTSHIFT_ES_API_KEY: 'remote-key',
+    NIGHTSHIFT_GITHUB_TOKEN: 'github-token',
   };
   try {
     const config = getConfigFromFiles([
@@ -49,6 +50,11 @@ it('resolves credentials from the environment and preserves other preconfigured 
         config: { url: 'https://es.example.com', selectedActions: ['_test'] },
         secrets: { authType: 'api_key_header', Authorization: 'ApiKey remote-key' },
       },
+      github: expect.objectContaining({
+        name: 'github',
+        actionTypeId: '.github',
+        secrets: { authType: 'bearer', token: 'github-token' },
+      }),
     });
     expect(config.xpack.sandbox.api_key).toBe('sandbox-key');
     expect(config.xpack.sandbox.ssl).toEqual({
@@ -86,6 +92,7 @@ it.each(connectorSets.filter(([, connectorIds]) => connectorIds.length > 0))(
       ...originalEnv,
       NIGHTSHIFT_ES_URL: 'https://es.example.com',
       NIGHTSHIFT_ES_API_KEY: 'es-key',
+      NIGHTSHIFT_GITHUB_TOKEN: 'github-token',
     };
     try {
       const config = getConfigFromFiles([

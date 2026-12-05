@@ -1,7 +1,8 @@
-# The `default` connector set: one Elasticsearch connector to the cluster in the suite config's
-# `nightshift.telemetry` block. evals/investigation/connector_sets.ts lists this id and saves it on
-# the investigator. Credentials stay in the hook environment.
-# An External Elasticsearch (`.elasticsearch`) connector, as Nightshift onboarding creates for users.
+# The `default` connector set: the connectors the production Customer-0 investigator has for its
+# telemetry and its code. evals/investigation/connector_sets.ts lists these ids and saves them on the
+# investigator. Credentials stay in the hook environment.
+# An External Elasticsearch (`.elasticsearch`) connector to the cluster in the suite config's
+# `nightshift.telemetry` block, as Nightshift onboarding creates for users.
 xpack.actions.preconfigured.elasticsearch:
   name: elasticsearch
   actionTypeId: .elasticsearch
@@ -11,3 +12,33 @@ xpack.actions.preconfigured.elasticsearch:
   secrets:
     authType: api_key_header
     Authorization: "ApiKey ${NIGHTSHIFT_ES_API_KEY}"
+# A GitHub (`.github`) connector with the token in `nightshift.github.token`, exposing the same
+# read-only actions as Customer-0's. The sandbox reaches github.com through it, as in production.
+xpack.actions.preconfigured.github:
+  name: github
+  actionTypeId: .github
+  config:
+    serverUrl: https://api.githubcopilot.com/mcp/
+    selectedActions:
+      - getMe
+      - searchCode
+      - searchRepositories
+      - searchIssues
+      - searchPullRequests
+      - searchUsers
+      - listIssues
+      - listPullRequests
+      - listCommits
+      - listBranches
+      - listReleases
+      - listTags
+      - getCommit
+      - getLatestRelease
+      - pullRequestRead
+      - getFileContents
+      - getIssue
+      - getIssueComments
+      - listTools
+  secrets:
+    authType: bearer
+    token: ${NIGHTSHIFT_GITHUB_TOKEN}
