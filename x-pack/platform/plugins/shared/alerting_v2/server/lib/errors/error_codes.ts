@@ -480,33 +480,52 @@ export const ALERTING_LOG_CODES = {
    * `xpack.alerting_v2.dispatcher.run.timeout`) fired before the pipeline
    * completed. The pipeline was aborted cooperatively; the returned watermark
    * is safe. This is expected under sustained high load — it is not an error.
+   * The message names the interrupted step and the next scan window: when the
+   * step is `fetch_alerts`, the window was halved (`windowShrinkLevel`). The
+   * same message repeating at shrink level `MAX_WINDOW_SHRINK_LEVEL` means even
+   * the smallest scan does not fit in the deadline.
    */
   DISPATCHER_TICK_DEADLINE_EXCEEDED: 'DISPATCHER_TICK_DEADLINE_EXCEEDED',
   /**
-   * The watermark has not advanced for STUCK_TICK_LIMIT consecutive ticks.
-   * The dispatcher will write terminal `unmatched` records for the blocking
-   * alerts (which will NOT be dispatched) and force-advance the watermark.
+   * The watermark has not advanced for STUCK_TICK_LIMIT consecutive non-transient
+   * ticks with fetched alerts (e.g. a completed truncated or deferred scan whose
+   * truncation edge sits at or behind `eventWatermark`; never `aborted` or
+   * `commit_failed`). The dispatcher writes terminal `unmatched` dedup records
+   * for the fetched batch and advances to `max(truncationEdge, eventWatermark)`
+   * (or `windowEnd` when non-truncated).
    */
   DISPATCHER_WATERMARK_STUCK: 'DISPATCHER_WATERMARK_STUCK',
+  /**
+   * A transient-failure streak (`aborted` without progress, `commit_failed`, or an
+   * escape-hatch write failure, with no gap over TRANSIENT_STREAK_GAP_MINUTES) has
+   * lasted MAX_STALENESS_HORIZON_MS (24h) and the persisted eventWatermark lagged
+   * `startedAt` by more than that. `resolvedWatermark` was clamped forward to
+   * `startedAt − MAX_STALENESS_HORIZON_MS + OVERLAP_WINDOW_MINUTES` so
+   * `windowStart` equals `startedAt − 24h` (skipping unread rule events older
+   * than 24h while providing `OVERLAP_WINDOW_MINUTES` of retry hysteresis) and
+   * `stuckTicks` was reset to 0.
+   */
+  DISPATCHER_WATERMARK_STALENESS_SKIPPED: 'DISPATCHER_WATERMARK_STALENESS_SKIPPED',
   /**
    * The persisted eventWatermark is not a valid ISO date string. The dispatcher
    * will fall back to cold-start behaviour (scan from now − OVERLAP_WINDOW_MINUTES).
    */
   DISPATCHER_INVALID_WATERMARK: 'DISPATCHER_INVALID_WATERMARK',
   /**
-   * The escape hatch fired but no alerts were fetched for the window (the
-   * pipeline was aborted before or during FetchAlertsStep, or the scan query
-   * was rejected, e.g. `inline_stats_too_large`), and watermark lag is still
-   * within one max scan window. The watermark is held; the stuck counter is
-   * reset so the scan can recover without dropping the window. The message
-   * carries the tick's `halt_reason`.
+   * The escape hatch fired on a non-transient pre-fetch stall (e.g. the scan
+   * query was rejected with `inline_stats_too_large`; never `aborted` or
+   * `commit_failed`), and watermark lag is still within one max scan window.
+   * The watermark is held; the stuck counter is reset so the scan can recover
+   * without dropping the window. The message carries the tick's `halt_reason`.
    */
   DISPATCHER_ESCAPE_HATCH_PRE_FETCH_STUCK: 'DISPATCHER_ESCAPE_HATCH_PRE_FETCH_STUCK',
   /**
-   * The escape hatch fired with no fetched alerts and watermark lag already
-   * exceeds one max scan window. The window is force-advanced without knowing
-   * its alerts; unread events in that window are skipped so the dispatcher
-   * cannot stall indefinitely. The message carries the tick's `halt_reason`.
+   * The escape hatch fired on a non-transient pre-fetch stall (e.g.
+   * `inline_stats_too_large`; never `aborted` or `commit_failed`) and watermark
+   * lag already exceeds one max scan window. The window is force-advanced
+   * without knowing its alerts; unread events in that window are skipped so the
+   * dispatcher cannot stall indefinitely. The message carries the tick's
+   * `halt_reason`.
    */
   DISPATCHER_ESCAPE_HATCH_PRE_FETCH_FORCED_ADVANCE:
     'DISPATCHER_ESCAPE_HATCH_PRE_FETCH_FORCED_ADVANCE',

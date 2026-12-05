@@ -850,7 +850,7 @@ describe('DispatchStep', () => {
       loggerService
     );
 
-    expect(result).toEqual({ type: 'halt', reason: 'aborted' });
+    expect(result).toEqual({ type: 'halt', reason: 'aborted', progressed: false });
     expect(mockWfm.getWorkflowsByIdsForRequests).not.toHaveBeenCalled();
     expect(mockWfm.bulkScheduleWorkflow).not.toHaveBeenCalled();
     expect(mockStorageService.bulkIndexDocs).not.toHaveBeenCalled();
@@ -1111,7 +1111,7 @@ describe('DispatchStep', () => {
       loggerService
     );
 
-    expect(result).toEqual({ type: 'halt', reason: 'aborted' });
+    expect(result).toEqual({ type: 'halt', reason: 'aborted', progressed: true });
     expect(mockWfm.bulkScheduleWorkflow).toHaveBeenCalledTimes(1);
     expect(mockWfm.bulkScheduleWorkflow.mock.calls[0][0]).toHaveLength(DISPATCH_CHUNK_SIZE);
   });
@@ -1517,7 +1517,7 @@ describe('DispatchStep', () => {
           loggerService
         );
 
-        expect(result).toEqual({ type: 'halt', reason: 'aborted' });
+        expect(result).toEqual({ type: 'halt', reason: 'aborted', progressed: true });
         expect(mockWfm.bulkScheduleWorkflow).toHaveBeenCalledTimes(1);
         const docs = committedDocs();
         expect(docs.filter(({ action_type: type }) => type === 'notified')).toHaveLength(
@@ -1545,7 +1545,7 @@ describe('DispatchStep', () => {
           loggerService
         );
 
-        expect(result).toEqual({ type: 'halt', reason: 'aborted' });
+        expect(result).toEqual({ type: 'halt', reason: 'aborted', progressed: false });
         expect(mockWfm.bulkScheduleWorkflow).not.toHaveBeenCalled();
         expect(mockStorageService.bulkIndexDocs).toHaveBeenCalledTimes(1);
         expect(actionTypes(docsOfCommit(0))).toEqual(['suppress', 'unmatched']);

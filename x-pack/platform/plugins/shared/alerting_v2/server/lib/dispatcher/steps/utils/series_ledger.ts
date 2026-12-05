@@ -153,6 +153,11 @@ export class SeriesLedger {
     return this.concluded.size < this.toDispatch.size;
   }
 
+  /** Whether at least one toDispatch group was concluded this tick. */
+  public hasConcludedGroups(): boolean {
+    return this.concluded.size > 0;
+  }
+
   public concludedGroups(): ActionGroup[] {
     return [...this.concluded.values()];
   }

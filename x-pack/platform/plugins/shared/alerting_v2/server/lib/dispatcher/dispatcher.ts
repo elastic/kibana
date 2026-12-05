@@ -18,15 +18,20 @@ import {
 import type { StorageServiceContract } from '../services/storage_service/storage_service';
 import { StorageServiceInternalToken } from '../services/storage_service/tokens';
 import {
+  MAX_STALENESS_HORIZON_MS,
   MAX_WINDOW_MINUTES,
+  MAX_WINDOW_SHRINK_LEVEL,
   OVERLAP_WINDOW_MINUTES,
   PRE_FETCH_STUCK_ADVANCE_LAG_MS,
   SETTLE_BUFFER_SECONDS,
   STUCK_TICK_LIMIT,
+  TRANSIENT_STREAK_GAP_MS,
+  getScanWindowMs,
   getTickDeadlineMs,
 } from './constants';
 import { DispatcherPipeline, type DispatcherPipelineContract } from './execution_pipeline';
 import { AlertScan } from './state';
+import { FETCH_ALERTS_STEP_NAME } from './steps/fetch_alerts_step';
 import { toAction } from './steps/utils/action_documents';
 import type {
   DispatcherExecutionParams,
@@ -40,6 +45,62 @@ const NEVER_ABORTED = new AbortController().signal;
 
 const isValidDate = (d: Date | undefined): d is Date =>
   d instanceof Date && !Number.isNaN(d.getTime());
+
+// Growing back on a tick a later step aborted would retry the same watermark
+// with a larger window, so only a tick that runs to an outcome grows it. Later
+// steps scale with `dispatcher.run.alerts.max`, not with the window.
+const getNextWindowShrinkLevel = ({
+  windowShrinkLevel,
+  pipelineResult,
+  deadlineExceeded,
+}: {
+  windowShrinkLevel: number;
+  pipelineResult: DispatcherPipelineResult;
+  deadlineExceeded: boolean;
+}): number => {
+  const { haltReason, abortedStep, finalState } = pipelineResult;
+  if (haltReason === 'aborted' || haltReason === 'commit_failed') {
+    return deadlineExceeded && abortedStep === FETCH_ALERTS_STEP_NAME
+      ? Math.min(windowShrinkLevel + 1, MAX_WINDOW_SHRINK_LEVEL)
+      : windowShrinkLevel;
+  }
+  return finalState.scan !== undefined || haltReason === 'no_alerts'
+    ? Math.max(windowShrinkLevel - 1, 0)
+    : windowShrinkLevel;
+};
+
+interface TransientStreak {
+  since?: Date;
+  lastHaltAt?: Date;
+}
+
+// A gap longer than TRANSIENT_STREAK_GAP_MS since the last halt (an outage, a pause,
+// or thrown ticks) ends the streak, so only consecutive halts count toward the horizon.
+const resolveTransientStreak = ({
+  transientFailingSince,
+  lastTransientHaltAt,
+  startedAt,
+}: {
+  transientFailingSince?: Date;
+  lastTransientHaltAt?: Date;
+  startedAt: Date;
+}): TransientStreak => {
+  if (!isValidDate(transientFailingSince) || !isValidDate(lastTransientHaltAt)) {
+    return {};
+  }
+  if (startedAt.getTime() - lastTransientHaltAt.getTime() > TRANSIENT_STREAK_GAP_MS) {
+    return {};
+  }
+  return { since: transientFailingSince, lastHaltAt: lastTransientHaltAt };
+};
+
+const extendTransientStreak = (
+  streak: TransientStreak,
+  startedAt: Date
+): Pick<DispatcherExecutionResult, 'nextTransientFailingSince' | 'nextLastTransientHaltAt'> => ({
+  nextTransientFailingSince: streak.since ?? startedAt,
+  nextLastTransientHaltAt: new Date(),
+});
 
 // AbortSignal.timeout / AbortSignal.any are unavailable in the jsdom test env,
 // so the deadline is wired manually.
@@ -93,15 +154,32 @@ export class DispatcherService implements DispatcherServiceContract {
   public async run({
     eventWatermark,
     stuckTicks = 0,
+    backoffTicks = 0,
+    windowShrinkLevel = 0,
+    transientFailingSince,
+    lastTransientHaltAt,
     signal = NEVER_ABORTED,
     taskId,
   }: DispatcherExecutionParams): Promise<DispatcherExecutionResult> {
     const startedAt = new Date();
     const logger = this.parentLogger.withLabels({ task_id: taskId });
 
-    const resolvedWatermark = this.resolveWatermark({ eventWatermark, startedAt, logger });
-    const windowStart = new Date(resolvedWatermark.getTime() - OVERLAP_WINDOW_MINUTES * 60_000);
-    const maxEnd = new Date(windowStart.getTime() + MAX_WINDOW_MINUTES * 60_000);
+    const streak = resolveTransientStreak({
+      transientFailingSince,
+      lastTransientHaltAt,
+      startedAt,
+    });
+    const { watermark: resolvedWatermark, resetStuckTicks } = this.resolveWatermark({
+      eventWatermark,
+      streakSince: streak.since,
+      startedAt,
+      logger,
+    });
+    const baseStuckTicks = resetStuckTicks ? 0 : stuckTicks;
+    const currentShrinkLevel = Math.min(windowShrinkLevel, MAX_WINDOW_SHRINK_LEVEL);
+    const { overlapMs, spanMs } = getScanWindowMs(currentShrinkLevel);
+    const windowStart = new Date(resolvedWatermark.getTime() - overlapMs);
+    const maxEnd = new Date(windowStart.getTime() + spanMs);
     const settled = new Date(startedAt.getTime() - SETTLE_BUFFER_SECONDS * 1_000);
     const windowEnd = maxEnd < settled ? maxEnd : settled;
 
@@ -121,14 +199,23 @@ export class DispatcherService implements DispatcherServiceContract {
         signal: tickSignal,
       };
       const pipelineResult = await this.pipeline.execute(input, logger);
+      const deadlineHit = deadlineExceeded();
+      const nextWindowShrinkLevel = getNextWindowShrinkLevel({
+        windowShrinkLevel: currentShrinkLevel,
+        pipelineResult,
+        deadlineExceeded: deadlineHit,
+      });
 
       if (pipelineResult.haltReason === 'aborted') {
-        if (deadlineExceeded()) {
+        if (deadlineHit) {
           logger.warn({
             code: ALERTING_LOG_CODES.DISPATCHER_TICK_DEADLINE_EXCEEDED,
             message: () =>
-              `tick deadline (${this.tickDeadlineMs}ms) exceeded; pipeline stopped early. ` +
-              `Watermark is safe.`,
+              `tick deadline (${this.tickDeadlineMs}ms) exceeded ` +
+              `(step: ${pipelineResult.abortedStep ?? 'none in flight'}); pipeline stopped early. ` +
+              `Watermark is safe. Next scan window: ` +
+              `${getScanWindowMs(nextWindowShrinkLevel).spanMs}ms ` +
+              `(shrink level ${nextWindowShrinkLevel}/${MAX_WINDOW_SHRINK_LEVEL}).`,
           });
         } else {
           logger.debug({
@@ -139,7 +226,18 @@ export class DispatcherService implements DispatcherServiceContract {
 
       const nextWatermark = computeNextWatermark({ input, result: pipelineResult });
       const isStuck = nextWatermark.getTime() === resolvedWatermark.getTime();
-      const nextStuckTicks = isStuck ? stuckTicks + 1 : 0;
+      const isTransientHalt =
+        pipelineResult.haltReason === 'aborted' || pipelineResult.haltReason === 'commit_failed';
+      // An abort after some groups concluded means the dispatcher is behind, not that ES is
+      // degraded: backing off would only grow the backlog, so the next tick runs on schedule.
+      const isFailedTransientHalt = isTransientHalt && !pipelineResult.progressed;
+      const nextBackoffTicks = isFailedTransientHalt ? backoffTicks + 1 : 0;
+      // A non-transient stall never starts a streak but keeps one going, so an escape
+      // hatch whose write keeps failing stays bounded by the staleness horizon.
+      const keepsStreak =
+        isFailedTransientHalt || (isStuck && !isTransientHalt && streak.since !== undefined);
+      const nextStreak = keepsStreak ? extendTransientStreak(streak, startedAt) : {};
+      const nextStuckTicks = isTransientHalt ? baseStuckTicks : isStuck ? baseStuckTicks + 1 : 0;
       const scan = pipelineResult.finalState.scan ?? AlertScan.empty();
 
       logger.debug({
@@ -154,18 +252,33 @@ export class DispatcherService implements DispatcherServiceContract {
             `truncated=${scan.truncated}`,
             `alert_count=${scan.alerts.length}`,
             `stuck_ticks=${nextStuckTicks}`,
+            `backoff_ticks=${nextBackoffTicks}`,
+            `window_shrink_level=${nextWindowShrinkLevel}`,
+            `transient_failing_since=${
+              nextStreak.nextTransientFailingSince?.toISOString() ?? 'none'
+            }`,
           ].join(' ');
         },
       });
 
-      if (nextStuckTicks >= STUCK_TICK_LIMIT) {
-        return await this.escapeStuckWatermark({ input, pipelineResult, logger });
+      if (!isTransientHalt && nextStuckTicks >= STUCK_TICK_LIMIT) {
+        const escaped = await this.escapeStuckWatermark({
+          input,
+          pipelineResult,
+          backoffTicks,
+          streak,
+          logger,
+        });
+        return { ...escaped, nextWindowShrinkLevel };
       }
 
       return {
         startedAt,
         nextWatermark,
         nextStuckTicks,
+        nextBackoffTicks,
+        nextWindowShrinkLevel,
+        ...nextStreak,
         pipelineResult,
       };
     } finally {
@@ -175,15 +288,32 @@ export class DispatcherService implements DispatcherServiceContract {
 
   private resolveWatermark({
     eventWatermark,
+    streakSince,
     startedAt,
     logger,
   }: {
     eventWatermark: Date | undefined;
+    streakSince: Date | undefined;
     startedAt: Date;
     logger: LoggerServiceContract;
-  }): Date {
+  }): { watermark: Date; resetStuckTicks: boolean } {
     if (isValidDate(eventWatermark)) {
-      return eventWatermark;
+      const stalenessFloor = new Date(startedAt.getTime() - MAX_STALENESS_HORIZON_MS);
+      const streakExpired = streakSince !== undefined && streakSince <= stalenessFloor;
+      if (streakExpired && eventWatermark < stalenessFloor) {
+        // Set resolvedWatermark OVERLAP_WINDOW_MINUTES ahead of stalenessFloor so
+        // an unshrunk windowStart (resolvedWatermark - OVERLAP) equals startedAt - 24h
+        // and subsequent halted retry ticks have 10m of hysteresis without re-warning.
+        const clampedWatermark = new Date(
+          stalenessFloor.getTime() + OVERLAP_WINDOW_MINUTES * 60_000
+        );
+        logger.warn({
+          code: ALERTING_LOG_CODES.DISPATCHER_WATERMARK_STALENESS_SKIPPED,
+          message: `Transient failures for over 24h (since ${streakSince.toISOString()}); event watermark clamped to 24h floor, older rule events are skipped`,
+        });
+        return { watermark: clampedWatermark, resetStuckTicks: true };
+      }
+      return { watermark: eventWatermark, resetStuckTicks: false };
     }
 
     const seed = new Date(startedAt.getTime() - OVERLAP_WINDOW_MINUTES * 60_000);
@@ -195,7 +325,7 @@ export class DispatcherService implements DispatcherServiceContract {
           `eventWatermark is Invalid Date; falling back to cold start ` +
           `(${OVERLAP_WINDOW_MINUTES}m ago). Rule events older than that will not be dispatched.`,
       });
-      return seed;
+      return { watermark: seed, resetStuckTicks: true };
     }
 
     logger.info({
@@ -203,30 +333,34 @@ export class DispatcherService implements DispatcherServiceContract {
         `no persisted watermark; starting from ${OVERLAP_WINDOW_MINUTES}m ago. ` +
         `Rule events older than that will not be dispatched.`,
     });
-    return seed;
+    return { watermark: seed, resetStuckTicks: true };
   }
 
   /**
-   * The watermark has not advanced for STUCK_TICK_LIMIT consecutive ticks:
-   * force-record the blocking alerts as `unmatched` so the `.alert-actions`
+   * The watermark has not advanced for STUCK_TICK_LIMIT consecutive non-transient
+   * ticks: force-record the blocking alerts as `unmatched` so the `.alert-actions`
    * dedup mark moves past them, then advance the watermark.
    */
   private async escapeStuckWatermark({
     input,
     pipelineResult,
+    backoffTicks,
+    streak,
     logger,
   }: {
     input: DispatcherPipelineInput;
     pipelineResult: DispatcherPipelineResult;
+    backoffTicks: number;
+    streak: TransientStreak;
     logger: LoggerServiceContract;
-  }): Promise<DispatcherExecutionResult> {
+  }): Promise<Omit<DispatcherExecutionResult, 'nextWindowShrinkLevel'>> {
     const { startedAt, eventWatermark, windowEnd } = input;
     const blockingAlerts = pipelineResult.finalState.scan?.alerts ?? [];
     const lagMs = startedAt.getTime() - eventWatermark.getTime();
 
     if (blockingAlerts.length === 0) {
-      // No alerts were fetched (aborted before or during FetchAlertsStep, or
-      // the scan query was rejected): nothing to force-record, and advancing
+      // No alerts were fetched (for example, the scan query was rejected with
+      // `inline_stats_too_large`): nothing to force-record, and advancing
       // would silently drop the window. Hold while lag is within one max scan
       // window so the scan can recover and the overlap re-read still covers the
       // window; past that, skip the unread window rather than stall forever.
@@ -240,7 +374,13 @@ export class DispatcherService implements DispatcherServiceContract {
             `${windowEnd.toISOString()}; unread alerts in this window are skipped.`,
           error: new Error(`Pre-fetch watermark stuck at ${eventWatermark.toISOString()}`),
         });
-        return { startedAt, nextWatermark: windowEnd, nextStuckTicks: 0, pipelineResult };
+        return {
+          startedAt,
+          nextWatermark: windowEnd,
+          nextStuckTicks: 0,
+          nextBackoffTicks: 0,
+          pipelineResult,
+        };
       }
 
       logger.warn({
@@ -250,7 +390,13 @@ export class DispatcherService implements DispatcherServiceContract {
           `lag: ${lagMs}ms). Holding watermark at ${eventWatermark.toISOString()} ` +
           `and resetting stuck counter.`,
       });
-      return { startedAt, nextWatermark: eventWatermark, nextStuckTicks: 0, pipelineResult };
+      return {
+        startedAt,
+        nextWatermark: eventWatermark,
+        nextStuckTicks: 0,
+        nextBackoffTicks: 0,
+        pipelineResult,
+      };
     }
 
     // On a truncated batch, advance only to the truncation edge so the tail
@@ -261,9 +407,8 @@ export class DispatcherService implements DispatcherServiceContract {
     const truncated = pipelineResult.finalState.scan?.truncated ?? false;
     const lastAlert = blockingAlerts[blockingAlerts.length - 1];
     const escapeTarget = truncated ? new Date(lastAlert.last_event_timestamp) : windowEnd;
-    const clampedEscapeTarget = new Date(
-      Math.max(escapeTarget.getTime(), eventWatermark.getTime())
-    );
+    const clampedEscapeTarget =
+      isValidDate(escapeTarget) && escapeTarget > eventWatermark ? escapeTarget : eventWatermark;
 
     logger.error({
       code: ALERTING_LOG_CODES.DISPATCHER_WATERMARK_STUCK,
@@ -276,7 +421,7 @@ export class DispatcherService implements DispatcherServiceContract {
     });
 
     try {
-      await this.storageService.bulkIndexDocs({
+      const { errors } = await this.storageService.bulkIndexDocs({
         index: ALERT_ACTIONS_DATA_STREAM,
         docs: blockingAlerts.map((alert) =>
           toAction({
@@ -287,6 +432,9 @@ export class DispatcherService implements DispatcherServiceContract {
           })
         ),
       });
+      if (errors.length === blockingAlerts.length) {
+        throw new Error(`${errors[0].code}: ${errors[0].message}`);
+      }
     } catch (writeErr) {
       const err = isError(writeErr) ? writeErr : new Error(String(writeErr));
       logger.error({
@@ -296,15 +444,23 @@ export class DispatcherService implements DispatcherServiceContract {
           `escape hatch bulkIndexDocs failed; holding watermark so ` +
           `alerts will be retried. ${err.message}`,
       });
-      // Reset stuckTicks so the hatch does not re-fire (and re-attempt the bulk
-      // write) every tick while ES is unavailable.
-      return { startedAt, nextWatermark: eventWatermark, nextStuckTicks: 0, pipelineResult };
+      // Reset stuckTicks and back off so the hatch does not re-fire every 5s
+      // while ES is unavailable or rejecting bulk writes.
+      return {
+        startedAt,
+        nextWatermark: eventWatermark,
+        nextStuckTicks: 0,
+        nextBackoffTicks: backoffTicks + 1,
+        ...extendTransientStreak(streak, startedAt),
+        pipelineResult,
+      };
     }
 
     return {
       startedAt,
       nextWatermark: clampedEscapeTarget,
       nextStuckTicks: 0,
+      nextBackoffTicks: 0,
       pipelineResult,
     };
   }

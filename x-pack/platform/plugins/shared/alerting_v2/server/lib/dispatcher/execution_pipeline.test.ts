@@ -70,6 +70,7 @@ describe('DispatcherPipeline', () => {
 
       expect(result.completed).toBe(false);
       expect(result.haltReason).toBe('no_alerts');
+      expect(result.abortedStep).toBeUndefined();
       expect(executionOrder).toEqual(['step1', 'step2']);
       expect(step3.execute).not.toHaveBeenCalled();
     });
@@ -173,8 +174,52 @@ describe('DispatcherPipeline', () => {
 
       expect(result.completed).toBe(false);
       expect(result.haltReason).toBe('aborted');
+      expect(result.abortedStep).toBeUndefined();
       expect(step1.execute).toHaveBeenCalledTimes(1);
       expect(step2.execute).not.toHaveBeenCalled();
     });
+
+    it('reports the interrupted step as abortedStep when a step throws after the signal fired', async () => {
+      const controller = new AbortController();
+
+      const step1 = createMockDispatcherStep('step1', async () => ({ type: 'continue' }));
+      const step2 = createMockDispatcherStep('step2', async () => {
+        controller.abort();
+        throw new Error('Request aborted');
+      });
+      const step3 = createMockDispatcherStep('step3', async () => ({ type: 'continue' }));
+
+      const pipeline = new DispatcherPipeline([step1, step2, step3]);
+      const input = createDispatcherPipelineInput({ signal: controller.signal });
+
+      const result = await pipeline.execute(input, createLoggerService().loggerService);
+
+      expect(result.completed).toBe(false);
+      expect(result.haltReason).toBe('aborted');
+      expect(result.abortedStep).toBe('step2');
+      expect(step3.execute).not.toHaveBeenCalled();
+    });
+
+    it.each([undefined, true, false])(
+      'reports the halting step as abortedStep and forwards progressed (%s) when a step halts as aborted',
+      async (progressed) => {
+        const step1 = createMockDispatcherStep('step1', async () => ({ type: 'continue' }));
+        const step2 = createMockDispatcherStep('step2', async () => ({
+          type: 'halt',
+          reason: 'aborted',
+          progressed,
+        }));
+
+        const pipeline = new DispatcherPipeline([step1, step2]);
+        const result = await pipeline.execute(
+          createDispatcherPipelineInput(),
+          createLoggerService().loggerService
+        );
+
+        expect(result.haltReason).toBe('aborted');
+        expect(result.abortedStep).toBe('step2');
+        expect(result.progressed).toBe(progressed);
+      }
+    );
   });
 });
