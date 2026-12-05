@@ -255,7 +255,8 @@ export const registerInternalTools = async ({
     );
   }
 
-  // recall — searches the AI indices the prompt lists: the agent's own that resolved for the caller.
+  // recall — searches the AI indices the prompt lists (the agent's own that resolved for the
+  // caller) and the user's saved memories.
   const recallAiIndexIds = getResolvedAiIndices(aiIndexCatalog ?? []).map(({ id }) => id);
   if (memoryToolsEnabled && recallAiIndexIds.length > 0) {
     tools.push(createRecallTool({ contextEngine, aiIndexIds: recallAiIndexIds }));

@@ -15,9 +15,16 @@ jest.mock('@kbn/kibana-react-plugin/public', () => ({
   useKibana: jest.fn(),
 }));
 
-jest.mock('../../../..', () => ({
+jest.mock('../../../../hooks/use_request/epm', () => ({
+  ...jest.requireActual('../../../../hooks/use_request/epm'),
   useGetPackageInfoByKeyQuery: jest.fn(),
+}));
+jest.mock('../../../../components/cloud_connector/utils', () => ({
+  ...jest.requireActual('../../../../components/cloud_connector/utils'),
   getAnyCloudConnectorIacTemplateUrl: jest.fn(),
+}));
+jest.mock('../../../lazy_fleet_components', () => ({
+  ...jest.requireActual('../../../lazy_fleet_components'),
   // Render as a simple div so we can fire onReadyChange without real fleet internals
   LazyAwsIdentityFederationSetup: jest.fn(),
   LazyAwsStaticKeysForm: jest.fn(),
@@ -32,13 +39,13 @@ jest.mock('react-router-dom', () => ({
 }));
 
 import { useKibana } from '@kbn/kibana-react-plugin/public';
+import { useGetPackageInfoByKeyQuery } from '../../../../hooks/use_request/epm';
+import { getAnyCloudConnectorIacTemplateUrl } from '../../../../components/cloud_connector/utils';
 import {
-  useGetPackageInfoByKeyQuery,
-  getAnyCloudConnectorIacTemplateUrl,
   LazyAwsIdentityFederationSetup,
   LazyAwsStaticKeysForm,
-} from '../../../..';
-import type { RenderIacTemplateIntegration } from '../../../..';
+} from '../../../lazy_fleet_components';
+import type { RenderIacTemplateIntegration } from '../../../../../common/types/rest_spec/iac_provisioner';
 import { useOnboardingFlow } from '../../onboarding_flow_context';
 import { useLocation } from 'react-router-dom';
 
