@@ -1,0 +1,89 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { createSLOParamsSchema } from '@kbn/slo-schema';
+import { SecurityException } from '../../../errors';
+import { createSloClientMock, createSloToolDeps, createToolHandlerContext } from '../test_helpers';
+import { createSloCreateTool } from './tool';
+
+const input = {
+  name: 'checkout availability',
+  description: 'Checkout requests that succeed',
+  indicator: {
+    type: 'sli.kql.custom',
+    params: {
+      index: 'logs-*',
+      good: 'http.response.status_code < 500',
+      total: 'service.name: checkout',
+      timestampField: '@timestamp',
+    },
+  },
+  timeWindow: { duration: '30d', type: 'rolling' },
+  budgetingMethod: 'occurrences',
+  objective: { target: 0.99 },
+};
+
+describe('SLO create tool', () => {
+  it('accepts a valid SLO definition and rejects one without an indicator', () => {
+    const tool = createSloCreateTool(createSloToolDeps(createSloClientMock()));
+
+    expect(tool.schema.safeParse(input).success).toBe(true);
+    expect(tool.schema.safeParse({ ...input, indicator: undefined }).success).toBe(false);
+  });
+
+  it('creates the SLO', async () => {
+    const sloClient = createSloClientMock();
+    sloClient.create.mockResolvedValue({ id: 'my-slo-id' });
+    const tool = createSloCreateTool(createSloToolDeps(sloClient));
+    const params = createSLOParamsSchema.shape.body.parse(input);
+
+    const result = await tool.handler(params, createToolHandlerContext());
+
+    expect(sloClient.create).toHaveBeenCalledWith(params);
+    expect(result).toMatchObject({ results: [{ type: 'other', data: { id: 'my-slo-id' } }] });
+  });
+
+  it('returns an error result when the user cannot create SLOs', async () => {
+    const sloClient = createSloClientMock();
+    sloClient.create.mockRejectedValue(
+      new SecurityException('Missing the [slo_write] privilege for SLOs in space [default]')
+    );
+    const tool = createSloCreateTool(createSloToolDeps(sloClient));
+
+    const result = await tool.handler(
+      createSLOParamsSchema.shape.body.parse(input),
+      createToolHandlerContext()
+    );
+
+    expect(result).toMatchObject({
+      results: [
+        {
+          type: 'error',
+          data: {
+            message:
+              'Failed to create SLO: Missing the [slo_write] privilege for SLOs in space [default]',
+          },
+        },
+      ],
+    });
+  });
+
+  it('asks the user to confirm with the SLO name and indicator type', async () => {
+    const tool = createSloCreateTool(createSloToolDeps(createSloClientMock()));
+
+    expect(tool.confirmation?.askUser).toBe('always');
+    const confirmation = await tool.confirmation?.getConfirmation?.({
+      toolParams: createSLOParamsSchema.shape.body.parse(input),
+      context: createToolHandlerContext(),
+    });
+
+    expect(confirmation).toMatchObject({
+      title: 'Create SLO',
+      message: 'Create the SLO "checkout availability" with a sli.kql.custom indicator?',
+    });
+  });
+});

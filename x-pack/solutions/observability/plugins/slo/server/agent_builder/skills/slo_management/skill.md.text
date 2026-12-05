@@ -1,0 +1,38 @@
+# SLO management
+
+An SLO (Service Level Objective) measures a service level indicator (SLI) against an objective over a time window. Kibana computes the SLI and the error budget with transforms that start when the SLO is created.
+
+## Workflow
+
+1. Find existing SLOs with the list tool before creating one, so a duplicate is not created. Read one in full with the get tool.
+2. Create, update or delete only when the user explicitly asks for it. The user confirms each write; do not ask for a second confirmation in the chat.
+3. To create an SLO, gather the goal (what is measured, the target, the time window) and the data source (index pattern or APM service). Ask for what is missing instead of guessing an index or a field.
+4. To update an SLO, read it with the get tool first and send only the fields that change.
+5. When a tool returns an error, read its message: it names the invalid field. Fix that field and try again once; if it still fails, report the error to the user.
+
+## Definition fields
+
+- `name` and `description`: required. Write a short description of what the SLO measures.
+- `indicator`: the SLI. See the indicator types below.
+- `timeWindow`: `{ "type": "rolling", "duration": "7d" | "30d" | "90d" }`, or `{ "type": "calendarAligned", "duration": "1w" | "1M" }`.
+- `budgetingMethod`: `occurrences` counts good events over all events. `timeslices` counts good time slices over all slices and needs `objective.timesliceTarget` and `objective.timesliceWindow` (for example `"1m"` or `"5m"`).
+- `objective.target`: a ratio between 0 and 1, excluded, for example `0.995` for 99.5%.
+- `groupBy`: optional field, or list of fields, to compute one SLO instance per value, for example `service.name`. Leave it out for a single instance. Each value creates its own instance, so avoid fields with many values.
+- `tags`: optional list of strings.
+- `settings`: optional. `syncDelay` (default `1m`) and `frequency` (default `1m`) control the transforms. Leave them out unless the user asks.
+
+## Indicator types
+
+- `sli.kql.custom`: ratio of good documents over total documents, with KQL queries. Params: `index`, `timestampField`, `good`, `total`, optional `filter`. Example: `good: "http.response.status_code < 500"`, `total: ""` (all documents) or a query.
+- `sli.apm.transactionErrorRate` (APM availability): params `service`, `environment`, `transactionType`, `transactionName` (use `"*"` for all), `index` (the APM metrics index, for example `metrics-apm*`), optional `filter`.
+- `sli.apm.transactionDuration` (APM latency): same params as APM availability plus `threshold`, the latency in milliseconds a good transaction stays under.
+- `sli.metric.custom`: ratio of two metric equations. Params: `index`, `timestampField`, `good` and `total`, each with `metrics` (named `A`, `B`, ... with an `aggregation` of `sum` on a `field`, or `doc_count`, and an optional `filter`) and an `equation` such as `A` or `A / B`, optional `filter`.
+- `sli.metric.timeslice`: a metric compared to a threshold in each time slice; requires `budgetingMethod: "timeslices"`. Params: `index`, `timestampField`, `metric` with `metrics`, `equation`, `comparator` (`GT`, `GTE`, `LT`, `LTE`) and `threshold`, optional `filter`.
+- `sli.histogram.custom`: ratio over histogram fields. Params: `index`, `timestampField`, `good` and `total`, each with `field`, `aggregation` (`value_count` or `range` with `from` and `to`) and optional `filter`.
+- `sli.synthetics.availability`: Synthetics monitor availability. Params: `monitorIds`, `projects`, `tags` (lists of `{ "value", "label" }`; use `[{ "value": "*", "label": "All" }]` for all), `index` (`synthetics-*`), optional `filter`.
+
+## Answering
+
+- After a create, give the SLO id and name, and mention that the SLO data is computed in the background and appears after a few minutes.
+- After a delete, say what was removed. Deleting cannot be undone.
+- Present lists as a short table: name, indicator type, objective, time window.

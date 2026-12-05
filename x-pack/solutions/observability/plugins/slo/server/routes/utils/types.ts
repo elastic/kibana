@@ -30,6 +30,7 @@ import type { SLOGlobalSettingsRepository } from '../../services/global_settings
 import type { SLOSettingsRepository } from '../../services/slo_settings_repository';
 import type { SLOTemplateRepository } from '../../services/slo_template_repository';
 import type { SloTelemetryReporter } from '../../lib/telemetry';
+import type { SloClient } from '../../client';
 
 export type GetScopedClients = ({
   request,
@@ -70,6 +71,7 @@ export interface SLORoutesDependencies {
   };
   corePlugins: CoreSetup;
   getScopedClients: GetScopedClients;
+  getSloClient: (request: KibanaRequest) => Promise<SloClient>;
   resourceInstallState: Pick<ResourceInstallState, 'ensureInstalled'>;
   config: {
     isServerless: boolean;
