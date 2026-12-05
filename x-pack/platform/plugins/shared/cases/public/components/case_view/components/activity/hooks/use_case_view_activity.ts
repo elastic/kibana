@@ -35,6 +35,8 @@ export const useCaseViewActivity = ({ caseData }: { caseData: CaseUI }) => {
     page: 1,
     perPage: 10,
   });
+  // Expand all loads the whole feed instead of the first and last pages.
+  const [showAll, setShowAll] = useState(false);
 
   const { onUpdateField, isLoading, loadingKey } = useOnUpdateField({
     caseData,
@@ -80,6 +82,8 @@ export const useCaseViewActivity = ({ caseData }: { caseData: CaseUI }) => {
   return useMemo(
     () => ({
       userActivityQueryParams,
+      showAll,
+      setShowAll,
       onUpdateField,
       isLoadingDescription,
       isStatusLoading,
@@ -88,6 +92,7 @@ export const useCaseViewActivity = ({ caseData }: { caseData: CaseUI }) => {
     }),
     [
       userActivityQueryParams,
+      showAll,
       onUpdateField,
       isLoadingDescription,
       isStatusLoading,

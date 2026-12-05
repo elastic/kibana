@@ -76,6 +76,21 @@ describe('useLastPageUserActions', () => {
     );
   });
 
+  it('ignores cached data when disabled, since page 1 shares its query key with the infinite query', () => {
+    // The disabled query reads the infinite query's `{ pages, pageParams }` entry from the cache.
+    useFindCaseUserActionsMock.mockReturnValue({
+      isLoading: false,
+      data: { pages: [{ userActions: [{ id: 'infinite' }] }], pageParams: [1] },
+    });
+
+    const { result } = renderHook(() =>
+      useLastPageUserActions({ lastPage: 1, userActivityQueryParams, caseId: basicCase.id })
+    );
+
+    expect(result.current.lastPageUserActions).toEqual([]);
+    expect(result.current.lastPageAttachments).toEqual([]);
+  });
+
   it('does not report loading when disabled, even if the underlying query reports isLoading', async () => {
     // react-query v4 quirk: a disabled query with no data keeps reporting
     // `isLoading: true` forever. When there's no separate last page to fetch

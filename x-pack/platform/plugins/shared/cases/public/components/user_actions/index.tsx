@@ -48,6 +48,8 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     attachActionButton,
     userActivityQueryParams,
     userActionsStats,
+    showAll = false,
+    onShowAll,
   } = props;
   const { detailName: caseId } = useCaseViewParams();
 
@@ -60,11 +62,10 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     [caseUsers, caseData.createdBy]
   );
 
-  const { lastPage } = useLastPage({ userActivityQueryParams, userActionsStats });
+  const { lastPage } = useLastPage({ userActivityQueryParams, userActionsStats, showAll });
 
   const {
-    infiniteCaseUserActions,
-    infiniteLatestAttachments,
+    infinitePages,
     isLoadingInfiniteUserActions,
     hasNextPage,
     fetchNextPage,
@@ -74,6 +75,7 @@ export const UserActions = React.memo((props: UserActionsProps) => {
   } = useUserActionsPagination({
     userActivityQueryParams,
     caseId: caseData.id,
+    showAll,
   });
 
   const hasActiveFilter = hasActiveUserActivityFilter(userActivityQueryParams);
@@ -119,17 +121,13 @@ export const UserActions = React.memo((props: UserActionsProps) => {
     handleDeleteComment,
   });
 
-  const builtInfiniteActions = useBuildUserActions({
-    caseUserActions: infiniteCaseUserActions,
-    attachments: infiniteLatestAttachments,
-    ...builderContext,
-  });
+  const builtInfiniteActions = useBuildUserActions({ pages: infinitePages, ...builderContext });
 
-  const builtLastPageActions = useBuildUserActions({
-    caseUserActions: lastPageUserActions,
-    attachments: lastPageAttachments,
-    ...builderContext,
-  });
+  const lastPages = useMemo(
+    () => [{ userActions: lastPageUserActions, latestAttachments: lastPageAttachments }],
+    [lastPageUserActions, lastPageAttachments]
+  );
+  const builtLastPageActions = useBuildUserActions({ pages: lastPages, ...builderContext });
 
   const commentEditor = useMemo(
     () => (
@@ -208,6 +206,8 @@ export const UserActions = React.memo((props: UserActionsProps) => {
           commentRefs={commentRefs}
           handleManageQuote={handleManageQuote}
           actionsHandler={actionsHandler}
+          hasNextPage={hasNextPage}
+          onShowAll={onShowAll}
         />
       </EuiFlexItem>
     </EuiSkeletonText>

@@ -25,15 +25,16 @@ export const useInfiniteFindCaseUserActions = (
     authors?: string[];
     sources?: UserActionFindRequestSources[];
   },
-  isEnabled: boolean
+  isEnabled: boolean,
+  fetchAllPages: boolean = false
 ) => {
   const { showErrorToast } = useCasesToast();
   const abortCtrlRef = new AbortController();
 
-  // When a non-type filter is set, `useLastPage` doesn't fetch a
+  // When a non-type filter is set, or the whole feed is requested, `useLastPage` doesn't fetch a
   // separate last page (its totals aren't reliable for filtered results), so
   // the infinite query needs to fetch every page itself, including the last.
-  const shouldFetchAllPages = hasNonTypeActivityFilter(params);
+  const shouldFetchAllPages = fetchAllPages || hasNonTypeActivityFilter(params);
 
   return useInfiniteQuery<InternalFindCaseUserActions, ServerError>(
     casesQueriesKeys.caseUserActions(caseId, params),
@@ -42,6 +43,8 @@ export const useInfiniteFindCaseUserActions = (
     },
     {
       enabled: isEnabled,
+      // Expand all switches to a new page size: keep the rows on screen until the first page arrives.
+      keepPreviousData: fetchAllPages,
       onError: (error: ServerError) => {
         showErrorToast(error, { title: ERROR_TITLE });
       },

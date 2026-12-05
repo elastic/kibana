@@ -6,6 +6,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getScrollContainer, scrollTo } from '@kbn/core-chrome-layout';
 import { useCaseViewParams } from '../../common/navigation';
 import { useLensDraftComment } from '../markdown_editor/plugins/lens/use_lens_draft_comment';
 import { useUpdateComment } from '../../containers/use_update_comment';
@@ -14,6 +15,7 @@ import type { UserActionMarkdownRefObject } from './markdown_form';
 import type { UserActionBuilderArgs } from './types';
 import type { RelatedRemovalOptions } from '../../client/attachment_framework/types';
 import { NEW_COMMENT_ID } from './constants';
+import { getScrollContainerTop, whenActivitySettles } from './helpers';
 import { useDeleteComment } from '../../containers/use_delete_comment';
 import { useRefreshCaseViewPage } from '../case_view/use_on_refresh_case_view_page';
 
@@ -32,6 +34,8 @@ export type UseUserActionsHandler = Pick<
   handleSaveComment: (props: { id: string; version: string }, content: string) => void;
   handleManageQuote: (quote: string) => void;
   handleUpdate: () => void;
+  /** Set by a virtualized feed: scrolls an unmounted activity into range, true when it did. */
+  scrollToActivityRef: React.MutableRefObject<((id: string) => boolean) | undefined>;
 };
 
 const isAddCommentRef = (
@@ -118,16 +122,19 @@ export const useUserActionsHandler = (): UseUserActionsHandler => {
     [caseId, deleteComment]
   );
 
-  const handleOutlineComment = useCallback(
+  const outlineComment = useCallback(
     (id: string) => {
       const moveToTarget = document.getElementById(`${id}-permLink`);
       if (moveToTarget != null) {
         const yOffset = -120;
-        const y = moveToTarget.getBoundingClientRect().top + window.pageYOffset + yOffset;
-        window.scrollTo({
-          top: y,
-          behavior: 'smooth',
-        });
+        // The case page scrolls inside the chrome's app container, not the window.
+        const scrollContainer = getScrollContainer();
+        const y =
+          moveToTarget.getBoundingClientRect().top -
+          getScrollContainerTop(scrollContainer) +
+          scrollContainer.scrollTop +
+          yOffset;
+        scrollTo({ top: y, behavior: 'smooth' }, scrollContainer);
 
         if (id === 'add-comment') {
           moveToTarget.getElementsByTagName('textarea')[0].focus();
@@ -143,6 +150,20 @@ export const useUserActionsHandler = (): UseUserActionsHandler => {
       }, 2400);
     },
     [handlerTimeoutId]
+  );
+
+  const scrollToActivityRef = useRef<((id: string) => boolean) | undefined>();
+
+  const handleOutlineComment = useCallback(
+    (id: string) => {
+      // A virtualized feed may not have the row mounted: bring it into range, then outline it.
+      if (document.getElementById(`${id}-permLink`) == null && scrollToActivityRef.current?.(id)) {
+        whenActivitySettles(id, () => outlineComment(id));
+        return;
+      }
+      outlineComment(id);
+    },
+    [outlineComment]
   );
 
   const handleManageQuote = useCallback(
@@ -193,5 +214,6 @@ export const useUserActionsHandler = (): UseUserActionsHandler => {
     handleDeleteComment,
     handleManageQuote,
     handleUpdate: refreshCaseViewPage,
+    scrollToActivityRef,
   };
 };

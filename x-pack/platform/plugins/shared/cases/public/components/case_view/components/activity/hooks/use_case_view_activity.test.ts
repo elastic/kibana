@@ -42,6 +42,36 @@ describe('useCaseViewActivity', () => {
     });
   });
 
+  it('starts with the default paged feed and switches to the whole feed on request', () => {
+    const { result } = renderHook(() => useCaseViewActivity({ caseData }), { wrapper });
+
+    expect(result.current.showAll).toBe(false);
+
+    act(() => {
+      result.current.setShowAll(true);
+    });
+
+    expect(result.current.showAll).toBe(true);
+    expect(result.current.userActivityQueryParams.perPage).toBe(10);
+  });
+
+  it('keeps showing the whole feed when the filters change, so filtered results are complete', () => {
+    const { result } = renderHook(() => useCaseViewActivity({ caseData }), { wrapper });
+
+    act(() => {
+      result.current.setShowAll(true);
+    });
+    act(() => {
+      result.current.handleUserActivityParamsChanged({
+        ...result.current.userActivityQueryParams,
+        type: 'user',
+      });
+    });
+
+    expect(result.current.userActivityQueryParams.type).toBe('user');
+    expect(result.current.showAll).toBe(true);
+  });
+
   it('updates the field directly when changing to a non-closed status', () => {
     const { result } = renderHook(() => useCaseViewActivity({ caseData }), { wrapper });
 
