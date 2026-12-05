@@ -83,6 +83,9 @@ const dashboardUpdateDescription =
   '> This is a full replacement. Any panels not included in the request body are permanently\n' +
   '> removed. To make targeted changes, retrieve the current state first with\n' +
   '> GET /api/dashboards/{id}, apply your changes, and submit the full updated object.\n' +
+  '> Before you submit it, check `warnings` in the GET response. The GET response leaves out\n' +
+  '> panels that the API does not support, and leaves out or resets settings that fail\n' +
+  '> validation. Submitting that response removes those panels and settings from the dashboard.\n' +
   '\n' +
   'You can optionally include `access_control.access_mode` to change the dashboard access mode.\n' +
   'If the authenticated user is not authorized to change access mode for the target dashboard,\n' +

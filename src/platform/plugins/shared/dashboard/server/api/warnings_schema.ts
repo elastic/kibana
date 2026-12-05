@@ -51,7 +51,8 @@ const droppedDashboardProperty = z
   .meta({
     id: 'kbn-dashboard-dropped-property-warning',
     title: 'Dropped property',
-    description: 'A property that was excluded from the response because it failed validation.',
+    description:
+      'A dashboard property that failed validation. The response leaves out `time_range`, `refresh_interval`, and `project_routing`, and returns `title`, `description`, `tags`, and `options` with their default values.',
   });
 
 export const warningsSchema = z
@@ -59,5 +60,5 @@ export const warningsSchema = z
   .max(100)
   .meta({
     description:
-      'A list of warnings returned by the Dashboards API. Present only when one or more dashboard properties failed validation.',
+      'A list of warnings returned by the Dashboards API. Present only when the response leaves out one or more panels that the API does not support, or leaves out or resets one or more dashboard properties that failed validation.',
   });
