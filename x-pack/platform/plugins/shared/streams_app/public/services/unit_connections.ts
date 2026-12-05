@@ -1759,7 +1759,9 @@ const routeRuleLine = (
   if (
     !pipeline ||
     !pipelineUsesRoutes(pipeline.config) ||
-    !isEqual(targets, [{ kind: LINE_TARGET_KIND.destination, id: destinationId }])
+    !targets?.some(
+      (target) => target.kind === LINE_TARGET_KIND.destination && target.id === destinationId
+    )
   ) {
     return unit;
   }
