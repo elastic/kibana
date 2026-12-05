@@ -44,6 +44,7 @@ const createStartMock = () => {
     registerEncryptedSavedObjectsClient: jest.fn(),
     registerApiKeyInvalidateFn: jest.fn(),
     registerUiamApiKeyInvalidateFn: jest.fn(),
+    waitForTaskCompletion: jest.fn(),
   });
 
   return mock;

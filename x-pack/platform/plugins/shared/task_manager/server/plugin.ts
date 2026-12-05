@@ -70,6 +70,8 @@ import {
   TASK_MANAGER_INDEX,
 } from './constants';
 import { TaskManagerClaimNudgeService } from './claim_nudge/claim_nudge_service';
+import { createWaitForTaskCompletion } from './lib/wait_for_task_completion';
+import type { WaitForTaskCompletion } from './lib/wait_for_task_completion';
 import { AdHocTaskCounter } from './lib/adhoc_task_counter';
 import { setupIntervalLogging } from './lib/log_health_metrics';
 import type { Metrics } from './metrics';
@@ -132,6 +134,13 @@ export type TaskManagerStartContract = Pick<
     ) => void;
     registerApiKeyInvalidateFn: (fn?: ApiKeyInvalidationFn) => void;
     registerUiamApiKeyInvalidateFn: (fn?: UiamApiKeyInvalidationFn) => void;
+    /**
+     * Resolves `true` once the given (non-recurring) task has finished, by polling its document;
+     * `false` on timeout or abort of the optional `signal`. Says nothing about success or
+     * failure. See
+     * {@link WaitForTaskCompletion}.
+     */
+    waitForTaskCompletion: WaitForTaskCompletion;
   };
 
 export interface TaskManagerPluginsStart {
@@ -566,7 +575,8 @@ export class TaskManagerPlugin implements Plugin<
       fetch: (opts: SearchOpts): Promise<FetchResult> => taskStore.fetch(opts),
       aggregate: (opts: AggregationOpts): Promise<estypes.SearchResponse<ConcreteTaskInstance>> =>
         taskStore.aggregate(opts),
-      get: (id: string) => taskStore.get(id),
+      get: (...args) => taskStore.get(...args),
+      waitForTaskCompletion: createWaitForTaskCompletion({ taskStore, logger: this.logger }),
       bulkGet: (...args) => taskStore.bulkGet(...args),
       remove: (id: string) => taskStore.remove(id),
       bulkRemove: (ids: string[]) => taskStore.bulkRemove(ids),
