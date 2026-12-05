@@ -39,6 +39,8 @@ export interface LensConfigPanelBaseProps {
   indexPatternService?: IndexPatternServiceAPI;
   getUserMessages?: UserMessagesGetter;
   setIsInlineFlyoutVisible?: (status: boolean) => void;
+  /** The chart is being created from scratch, so required dimensions are not flagged until it is touched */
+  isNewPanel?: boolean;
   onlyAllowSwitchToSubtypes?: boolean;
   attributes?: TypedLensSerializedState['attributes'];
   /** Embeddable output observable, useful for dashboard flyout  */

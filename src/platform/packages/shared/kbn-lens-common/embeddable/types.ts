@@ -7,6 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+// claude --resume c8a78f2b-5bc6-4f31-b464-e598687b035b
+
 import type {
   AggregateQuery,
   ExecutionContextSearch,
@@ -267,7 +269,11 @@ export type LensSerializedSharedState = Simplify<
     LensPanelProps &
     SerializedTitles &
     SerializedDrilldowns &
-    Omit<LensSharedProps, 'noPadding'> & { isNewPanel?: boolean }
+    Omit<LensSharedProps, 'noPadding'> & {
+      isNewPanel?: boolean;
+      /** Kind of inline creation flow a new panel starts with. Defaults to ES|QL when omitted. */
+      newPanelType?: 'esql' | 'dsl';
+    }
 >;
 
 export type LensByValueSerializedState = Simplify<LensSerializedSharedState & LensByValueBase>;
@@ -418,6 +424,9 @@ export type LensInternalApi = Simplify<
       updateBlockingError: (newBlockingError: Error | undefined) => void;
       updateLoadError: (newLoadError: Error | undefined) => void;
       getDisplayOptions: () => VisualizationDisplayOptions;
+      /** Starter configuration picked from the empty panel, consumed by the open inline editor */
+      starterConfigRequest$: PublishingSubject<TypedLensSerializedState['attributes'] | undefined>;
+      requestStarterConfig: (attributes: TypedLensSerializedState['attributes']) => void;
       updateEditingState: (inProgress: boolean) => void;
       isEditingInProgress: () => boolean;
     }
