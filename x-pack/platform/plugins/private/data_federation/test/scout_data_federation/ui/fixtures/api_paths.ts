@@ -7,6 +7,7 @@
 
 const INTERNAL_API_BASE_PATH = '/internal/data_federation' as const;
 
+export const DATA_SOURCES_LIST_API_PATH = `${INTERNAL_API_BASE_PATH}/data_sources` as const;
 const DATA_SOURCE_BY_ID_ROUTE_PATH = `${INTERNAL_API_BASE_PATH}/data_sources/{id}` as const;
 const DATA_SET_BY_ID_ROUTE_PATH = `${INTERNAL_API_BASE_PATH}/dataset/{id}` as const;
 

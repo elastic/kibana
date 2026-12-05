@@ -9,7 +9,12 @@ import type { FunctionComponent } from 'react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useKibana } from '@kbn/kibana-react-plugin/public';
-import type { DataSetWithName, DataSourceWithSecrets, DataSource } from '../common';
+import type {
+  DataSetWithName,
+  DataSourceConnectionTestResult,
+  DataSourceWithSecrets,
+  DataSource,
+} from '../common';
 import { CreateDataSourceFlyout } from './create_data_source_flyout';
 import { dataSourceFromListItem } from './create_data_source_flyout/data_source_flyout_initial_values';
 import { ConfirmDeleteDataSourceModal } from './confirm_delete_data_source_modal';
@@ -19,6 +24,7 @@ import { getFlyoutSaveErrorMessage } from './get_flyout_save_error_message';
 import { mainTranslations } from './main_i18n';
 import type { DataFederationKibanaServices } from './types';
 import { getDatasourceCreateEvents, UI_COUNTER_EVENTS } from './ui_counters';
+import { useIsTestConnectionSupported } from './use_is_test_connection_supported';
 
 type DataSourceFlyoutState =
   | { mode: 'closed' }
@@ -49,6 +55,7 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
     services: { dataSourcesClient, toasts, reportUiCounter },
   } = useKibana<DataFederationKibanaServices>();
   const [selectedDataSources, setSelectedDataSources] = useState<DataSource[]>([]);
+  const isTestConnectionSupported = useIsTestConnectionSupported();
 
   const existingDataSourceNames = useMemo(() => dataSources.map((ds) => ds.name), [dataSources]);
 
@@ -202,6 +209,12 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
     [dataSourcesClient, flyout.mode, onClose, reportUiCounter]
   );
 
+  const onTestConnection = useCallback(
+    (dataSource: DataSourceWithSecrets): Promise<DataSourceConnectionTestResult> =>
+      dataSourcesClient.testConnection(dataSource),
+    [dataSourcesClient]
+  );
+
   return (
     <>
       <DataSourcesTable
@@ -225,6 +238,7 @@ export const DataSourcesTabContent: FunctionComponent<DataSourcesTabContentProps
           existingDataSourceNames={existingDataSourceNames}
           onClose={onClose}
           onSave={onSave}
+          onTestConnection={isTestConnectionSupported ? onTestConnection : undefined}
         />
       ) : null}
       {pendingDeleteDataSource ? (
