@@ -47416,8 +47416,6 @@
     "xpack.nightshift.onboarding.getStartedTitle": "Démarrer",
     "xpack.nightshift.onboarding.heroTitleAutomate": "Créer une première automatisation",
     "xpack.nightshift.onboarding.heroTitleInvestigate": "Essayez la première investigation",
-    "xpack.nightshift.onboarding.introDescription": "Nightshift explore votre télémétrie, et tout outil pour lequel vous lui fournissez des identifiants, afin de détecter les problèmes méritant une investigation. En quelques minutes, il vous suggère vos premières investigations en fonction des alertes, des erreurs et des modifications récentes qu'il détecte.",
-    "xpack.nightshift.onboarding.introTitle": "Elastic Nightshift est un collègue SRE toujours présent pour vous",
     "xpack.nightshift.onboarding.investigate.analyzingDescription": "L'agent d'investigation examine votre télémétrie et vos outils pour déterminer ce qu'il faut investiguer en premier. Cela prend quelques minutes.",
     "xpack.nightshift.onboarding.investigate.analyzingTitle": "Analyse de vos données",
     "xpack.nightshift.onboarding.investigate.customPlaceholder": "Par exemple : pourquoi la latence du processus de paiement a-t-elle connu un pic au cours de la dernière heure ?",
