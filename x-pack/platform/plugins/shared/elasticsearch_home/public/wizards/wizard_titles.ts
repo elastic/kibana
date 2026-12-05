@@ -14,6 +14,16 @@ export const SAMPLE_APP_WIZARD_TITLE = i18n.translate(
   }
 );
 
+export const SAMPLE_APP_PROJECT_DESCRIPTION = i18n.translate(
+  'xpack.elasticsearchHome.integratedHome.wizardCards.sampleAppProject',
+  { defaultMessage: 'Connect your project to a working app to explore search capabilities.' }
+);
+
+export const SAMPLE_APP_CLUSTER_DESCRIPTION = i18n.translate(
+  'xpack.elasticsearchHome.integratedHome.wizardCards.sampleAppCluster',
+  { defaultMessage: 'Connect your cluster to a working app to explore search capabilities.' }
+);
+
 export const GUIDED_API_WIZARD_TITLE = i18n.translate(
   'xpack.elasticsearchHome.wizards.guidedApi.title',
   {
