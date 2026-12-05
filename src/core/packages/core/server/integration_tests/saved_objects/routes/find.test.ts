@@ -18,6 +18,7 @@ import {
 } from '@kbn/core-usage-data-server-mocks';
 import type { SetupServerReturn } from '@kbn/core-test-helpers-test-utils';
 import { createHiddenTypeVariants, setupServer } from '@kbn/core-test-helpers-test-utils';
+import type { SavedObjectConfig } from '@kbn/core-saved-objects-base-server-internal';
 import { loggerMock } from '@kbn/logging-mocks';
 import {
   registerFindRoute,
@@ -50,7 +51,7 @@ describe('GET /api/saved_objects/_find', () => {
     page: 0,
   };
 
-  beforeEach(async () => {
+  const startServer = async (config: SavedObjectConfig) => {
     ({ server, createRouter, handlerContext } = await setupServer());
 
     handlerContext.savedObjects.typeRegistry.getType.mockImplementation((typename: string) => {
@@ -72,7 +73,6 @@ describe('GET /api/saved_objects/_find', () => {
     loggerWarnSpy = jest.spyOn(logger, 'warn').mockImplementation();
     registrationSpy = jest.spyOn(router, 'get');
 
-    const config = setupConfig();
     const access = 'public';
 
     registerFindRoute(router, {
@@ -84,7 +84,9 @@ describe('GET /api/saved_objects/_find', () => {
     });
 
     await server.start();
-  });
+  };
+
+  beforeEach(() => startServer(setupConfig()));
 
   afterEach(async () => {
     await server.stop();
@@ -525,6 +527,21 @@ describe('GET /api/saved_objects/_find', () => {
       'Invalid aggregation: aggregating on [foo.namespaces] is not supported by this API'
     );
     expect(savedObjectsClient.find).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { hits: { top_hits: { size: 1 } } },
+    { spaces: { terms: { field: 'foo.namespaces' } } },
+  ])('passes %j through when savedObjects.allowUnsafeFindAggregations is on', async (aggs) => {
+    await server.stop();
+    await startServer({ ...setupConfig(), allowUnsafeFindAggregations: true });
+
+    await supertest(server.listener)
+      .get(`/api/saved_objects/_find?type=foo&aggs=${encodeURIComponent(JSON.stringify(aggs))}`)
+      .set('x-elastic-internal-origin', 'kibana')
+      .expect(200);
+
+    expect(savedObjectsClient.find.mock.calls[0][0]).toEqual(expect.objectContaining({ aggs }));
   });
 
   it('logs a warning message when called', async () => {

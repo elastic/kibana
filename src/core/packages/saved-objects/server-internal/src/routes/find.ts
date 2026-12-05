@@ -50,7 +50,7 @@ export const registerFindRoute = (
       description: 'The boolean operator to use when combining multiple values.',
     },
   });
-  const { allowHttpApiAccess } = config;
+  const { allowHttpApiAccess, allowUnsafeFindAggregations } = config;
   router.get(
     {
       path: '/_find',
@@ -225,7 +225,9 @@ For transferring or backing up saved objects, prefer the export API (\`POST /api
           });
         }
       }
-      const unsupportedAggsReason = getUnsupportedFindAggsReason(aggs);
+      const unsupportedAggsReason = allowUnsafeFindAggregations
+        ? undefined
+        : getUnsupportedFindAggsReason(aggs);
       if (unsupportedAggsReason) {
         return response.badRequest({ body: { message: unsupportedAggsReason } });
       }

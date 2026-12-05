@@ -262,6 +262,13 @@ export class SavedObjectsService
 
     this.assertNoUnallowedWipTypes();
 
+    if (this.config.allowUnsafeFindAggregations) {
+      this.logger.warn(
+        `'savedObjects.allowUnsafeFindAggregations' is enabled: aggregations on ` +
+          `'GET /api/saved_objects/_find' can expose private space IDs and encrypted attributes.`
+      );
+    }
+
     const client = elasticsearch.client;
 
     const waitForMigrationCompletion = node.roles.backgroundTasks && !node.roles.ui;

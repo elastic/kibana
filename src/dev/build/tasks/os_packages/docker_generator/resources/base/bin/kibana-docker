@@ -153,6 +153,7 @@ kibana_vars=(
     savedObjects.maxImportExportSize
     savedObjects.maxImportPayloadBytes
     savedObjects.allowHttpApiAccess
+    savedObjects.allowUnsafeFindAggregations
     security.showInsecureClusterWarning
     server.basePath
     server.cdn.url

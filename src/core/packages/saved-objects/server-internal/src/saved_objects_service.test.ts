@@ -29,6 +29,7 @@ import { MAIN_SAVED_OBJECT_INDEX } from '@kbn/core-saved-objects-server';
 import { docLinksServiceMock } from '@kbn/core-doc-links-server-mocks';
 import { nodeServiceMock } from '@kbn/core-node-server-mocks';
 import { mockCoreContext } from '@kbn/core-base-server-mocks';
+import { loggerMock } from '@kbn/logging-mocks';
 import { httpServiceMock, httpServerMock } from '@kbn/core-http-server-mocks';
 import type {
   SavedObjectsClientFactoryProvider,
@@ -92,7 +93,13 @@ describe('SavedObjectsService', () => {
     skipMigration = true,
     env,
     accessControlEnabled,
-  }: { skipMigration?: boolean; env?: Env; accessControlEnabled?: boolean } = {}) => {
+    allowUnsafeFindAggregations = false,
+  }: {
+    skipMigration?: boolean;
+    env?: Env;
+    accessControlEnabled?: boolean;
+    allowUnsafeFindAggregations?: boolean;
+  } = {}) => {
     const configService = configServiceMock.create({ atPath: { skip: true } });
     configService.atPath.mockImplementation((path) => {
       if (path === 'migrations') {
@@ -102,6 +109,7 @@ describe('SavedObjectsService', () => {
         maxImportPayloadBytes: new ByteSizeValue(0),
         maxImportExportSize: 10000,
         enableAccessControl: accessControlEnabled ?? true, // default to true
+        allowUnsafeFindAggregations,
       });
     });
     return mockCoreContext.create({ configService, env });
@@ -480,6 +488,24 @@ describe('SavedObjectsService', () => {
         await soService.start(createStartDeps());
         expect(migratorInstanceMock.runMigrations).not.toHaveBeenCalled();
       });
+
+      it.each([true, false])(
+        'warns about savedObjects.allowUnsafeFindAggregations only when it is on (%s)',
+        async (allowUnsafeFindAggregations) => {
+          const logger = loggerMock.create();
+          const coreContext = { ...createCoreContext({ allowUnsafeFindAggregations }), logger };
+          const soService = new SavedObjectsService(coreContext);
+          await soService.setup(createSetupDeps());
+          await soService.start(createStartDeps());
+
+          const warnings = loggerMock
+            .collect(logger)
+            .warn.filter(([message]) =>
+              String(message).includes('savedObjects.allowUnsafeFindAggregations')
+            );
+          expect(warnings).toHaveLength(allowUnsafeFindAggregations ? 1 : 0);
+        }
+      );
 
       it('calls KibanaMigrator with correct version', async () => {
         const pkg = loadJsonFile<RawPackageInfo>(join(REPO_ROOT, 'package.json'));
