@@ -7,43 +7,45 @@
 
 import type { Logger, Plugin, PluginInitializerContext } from '@kbn/core/server';
 import type { KibanaIsomerRuntime } from '@kbn/isomer';
+import type { IsomerPluginConfig } from './config';
+import type { IsomerDrawing } from './drawing';
+import { createRenderHost, type RenderHost } from './render_host/client';
 
 export type IsomerPluginSetup = Record<string, never>;
 
 export interface IsomerPluginStart {
   /** Loads the shared runtime and primitive packs on first use. */
   getRuntime: () => Promise<KibanaIsomerRuntime>;
+  /**
+   * Resolves server drawing, in a forked render process. Rejects unless `xpack.isomer.charts.serverDraw` is on.
+   */
+  getDrawing: () => Promise<IsomerDrawing>;
 }
 
 const createRuntime = async (): Promise<KibanaIsomerRuntime> => {
-  const [
-    { createKibanaIsomerRuntime },
-    { componentsPack },
-    { chartsPack },
-    { MAX_INPUT_CHARACTERS, MAX_INPUT_DEPTH, MAX_INPUT_VALUES },
-  ] = await Promise.all([
-    import('@kbn/isomer'),
-    import('@kbn/isomer-components'),
-    import('@elastic/isomer-primitives-charts'),
-    import('@elastic/isomer-sdk'),
-  ]);
+  const [{ createKibanaIsomerRuntime }, { componentsPack }, { chartsPack }, { INPUT_BUDGET }] =
+    await Promise.all([
+      import('@kbn/isomer'),
+      import('@kbn/isomer-components'),
+      import('@elastic/isomer-primitives-charts'),
+      import('./input_budget'),
+    ]);
   return createKibanaIsomerRuntime({
     packs: [componentsPack, chartsPack],
-    // The charts pack declares a budget sized for dashboards; keep the SDK's until one is measured.
-    inputBudget: {
-      depth: MAX_INPUT_DEPTH,
-      values: MAX_INPUT_VALUES,
-      characters: MAX_INPUT_CHARACTERS,
-    },
+    inputBudget: INPUT_BUDGET,
   });
 };
 
 export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart> {
   private readonly logger: Logger;
+  private readonly renderHost?: RenderHost;
   private runtime?: Promise<KibanaIsomerRuntime>;
 
-  constructor(initializerContext: PluginInitializerContext) {
+  constructor(initializerContext: PluginInitializerContext<IsomerPluginConfig>) {
     this.logger = initializerContext.logger.get();
+    if (initializerContext.config.get().charts.serverDraw) {
+      this.renderHost = createRenderHost();
+    }
   }
 
   setup(): IsomerPluginSetup {
@@ -51,10 +53,20 @@ export class IsomerPlugin implements Plugin<IsomerPluginSetup, IsomerPluginStart
   }
 
   start(): IsomerPluginStart {
-    return { getRuntime: this.getRuntime };
+    return { getRuntime: this.getRuntime, getDrawing: this.getDrawing };
   }
 
-  stop() {}
+  async stop() {
+    await this.renderHost?.close();
+  }
+
+  private readonly getDrawing = async (): Promise<IsomerDrawing> => {
+    const { renderHost } = this;
+    if (!renderHost) {
+      throw new Error('Server drawing is off: set xpack.isomer.charts.serverDraw');
+    }
+    return { runtime: await this.getRuntime(), drawHtml: renderHost.drawHtml };
+  };
 
   private readonly getRuntime = (): Promise<KibanaIsomerRuntime> => {
     this.runtime ??= createRuntime().then(
