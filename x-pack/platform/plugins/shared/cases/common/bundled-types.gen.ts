@@ -1247,6 +1247,105 @@ export const Templates = lazySchema(() =>
 export type Templates = z.infer<typeof Templates>;
 
 /**
+  * The custom observable types. If you send this array, it replaces all existing custom types, and any type you leave out is deleted. To change how a type is auto-extracted, use `observableTypeSettings`.
+
+  */
+export const ObservableTypesRequest = lazySchema(() =>
+  z
+    .array(
+      z.object({
+        /**
+         * The observable type key.
+         */
+        key: z
+          .string()
+          .min(1)
+          .max(36)
+          .regex(/^[a-z0-9_-]+$/)
+          .describe('The observable type key.'),
+        /**
+         * The observable type label.
+         */
+        label: z.string().min(1).max(50).describe('The observable type label.'),
+      })
+    )
+    .max(10)
+);
+export type ObservableTypesRequest = z.infer<typeof ObservableTypesRequest>;
+
+/**
+  * The auto-extract settings for preset and custom observable types, one entry per type key. If you send this array, it replaces all existing settings, and any type you leave out reverts to its default settings. A create request without this array removes all existing settings. Only owners that support automatic observable extraction can set it.
+
+  */
+export const ObservableTypeSettingsRequest = lazySchema(() =>
+  z
+    .array(
+      z.object({
+        /**
+      * The key of a preset or custom observable type.
+
+      */
+        key: z
+          .string()
+          .min(1)
+          .max(36)
+          .regex(/^[a-z0-9_-]+$/)
+          .describe('The key of a preset or custom observable type.\n'),
+        /**
+      * The alert or event fields to auto-extract values from. For a preset type, list only the fields you change or add. Each field can be listed only once per type.
+
+      */
+        paths: z
+          .array(
+            z.object({
+              /**
+      * The alert or event field name, matched exactly against the flattened `_source`
+
+      */
+              path: z
+                .string()
+                .min(1)
+                .max(256)
+                .describe(
+                  'The alert or event field name, matched exactly against the flattened `_source`\n'
+                ),
+              /**
+               * When `false`, auto-extract skips this field.
+               */
+              enabled: z.boolean().describe('When `false`, auto-extract skips this field.'),
+              /**
+      * Values to skip. Matching is exact and case-sensitive.
+
+      */
+              excludedValues: z
+                .array(z.string().min(1).max(256))
+                .max(50)
+                .optional()
+                .describe('Values to skip. Matching is exact and case-sensitive.\n'),
+            })
+          )
+          .max(50)
+          .optional()
+          .describe(
+            'The alert or event fields to auto-extract values from. For a preset type, list only the fields you change or add. Each field can be listed only once per type.\n'
+          ),
+        /**
+      * An RE2 regular expression that values must match. Custom types only.
+
+      */
+        valuePattern: z
+          .string()
+          .min(1)
+          .max(256)
+          .optional()
+          .describe('An RE2 regular expression that values must match. Custom types only.\n'),
+      })
+    )
+    .max(19)
+);
+export type ObservableTypeSettingsRequest = z.infer<typeof ObservableTypeSettingsRequest>;
+
+/**
  * External connection details, such as the closure type and default connector for cases.
  */
 export const SetCaseConfigurationRequest = lazySchema(() =>
@@ -1351,6 +1450,8 @@ export const SetCaseConfigurationRequest = lazySchema(() =>
       .describe(
         "Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. When omitted, defaults to the owner's default: `true` for Security, `false` for Stack and Observability. Observable extraction is available only for Security cases. For Stack and Observability cases, a value that is not sent resolves to `false`, and setting it to `true` returns a 400 error.\n"
       ),
+    observableTypes: ObservableTypesRequest.optional(),
+    observableTypeSettings: ObservableTypeSettingsRequest.optional(),
     owner: Owner,
     templates: Templates.optional(),
     /**
@@ -1474,6 +1575,8 @@ export const UpdateCaseConfigurationRequest = lazySchema(() =>
       .describe(
         'Indicates whether observables (for example, IPs, hashes, and URLs) are automatically extracted from case comments and events. Observable extraction is available only for Security cases. For Stack and Observability cases, changing it to `true` returns a 400 error. A request that keeps an already stored `true` is accepted.\n'
       ),
+    observableTypes: ObservableTypesRequest.optional(),
+    observableTypeSettings: ObservableTypeSettingsRequest.optional(),
     templates: Templates.optional(),
     /**
       * Workflow tags that limit which workflows appear in Cases workflow selectors. An empty array shows all workflows.
