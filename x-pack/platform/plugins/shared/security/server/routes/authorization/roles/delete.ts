@@ -5,8 +5,8 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import { AuthzDisabled } from '@kbn/core-security-server';
+import { boundedString, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '../..';
 import { API_VERSIONS } from '../../../../common/constants';
@@ -32,11 +32,14 @@ export function defineDeleteRolesRoutes({ router }: RouteDefinitionParams) {
         version: API_VERSIONS.roles.public.v1,
         validate: {
           request: {
-            params: schema.object({
-              name: schema.string({
-                minLength: 1,
-                meta: { description: 'The role name.' },
-              }),
+            params: z.strictObject({
+              name: boundedString
+                .warn({
+                  minLength: 1,
+                  maxLength: 1024,
+                  label: 'security.delete_role.name',
+                })
+                .describe('The role name.'),
             }),
           },
           response: {

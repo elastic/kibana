@@ -7,11 +7,12 @@
 
 import Boom from '@hapi/boom';
 
-import type { Type } from '@kbn/config-schema';
 import type { RequestHandler, RouteValidatorConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
+import { z } from '@kbn/zod';
+import type { ZodType } from '@kbn/zod';
 
 import { defineUpdateApiKeyRoutes } from './update';
 import type { InternalAuthenticationServiceStart } from '../../authentication';
@@ -29,7 +30,7 @@ describe('Update API Key route', () => {
 
   let routeHandler: RequestHandler<any, any, any, any>;
 
-  let bodyValidation: Type<unknown>;
+  let bodyValidation: ZodType;
 
   let authc: DeeplyMockedKeys<InternalAuthenticationServiceStart>;
 
@@ -48,13 +49,18 @@ describe('Update API Key route', () => {
       )!;
     routeHandler = apiKeyRouteHandler;
     bodyValidation = (apiKeyRouteConfig.validate as RouteValidatorConfig<{}, {}, {}>)
-      .body as Type<unknown>;
+      .body as ZodType;
   });
 
   describe('payload validation', () => {
+    it('exposes all three variants as a JSON schema union', () => {
+      expect(z.toJSONSchema(bodyValidation)).toHaveProperty('anyOf', expect.any(Array));
+      expect(z.toJSONSchema(bodyValidation).anyOf).toHaveLength(3);
+    });
+
     it('accepts a REST API key payload', () => {
       expect(() =>
-        bodyValidation.validate({
+        bodyValidation.parse({
           id: 'test_id',
           expiration: '12d',
           role_descriptors: { role_1: {} },
@@ -65,7 +71,7 @@ describe('Update API Key route', () => {
 
     it('accepts a cross-cluster API key payload', () => {
       expect(() =>
-        bodyValidation.validate({
+        bodyValidation.parse({
           id: 'test_id',
           type: 'cross_cluster',
           access: {
@@ -76,39 +82,103 @@ describe('Update API Key route', () => {
       ).not.toThrow();
     });
 
+    it('preserves Kibana role descriptors and rejects overlapping spaces', () => {
+      const payload = {
+        id: 'test_id',
+        kibana_role_descriptors: {
+          role_1: {
+            elasticsearch: {
+              indices: [
+                {
+                  names: ['logs-*'],
+                  privileges: ['read'],
+                  field_security: { grant: ['message'] },
+                },
+              ],
+            },
+            kibana: [{ spaces: ['marketing'], feature: { dashboard: ['read'] } }],
+          },
+        },
+      };
+      expect(bodyValidation.parse(payload)).toEqual(payload);
+      expect(() =>
+        bodyValidation.parse({
+          ...payload,
+          kibana_role_descriptors: {
+            role_1: {
+              elasticsearch: {},
+              kibana: [
+                { spaces: ['marketing'], feature: { dashboard: ['read'] } },
+                { spaces: ['marketing'], feature: { dashboard: ['read'] } },
+              ],
+            },
+          },
+        })
+      ).toThrow();
+    });
+
+    it('defaults REST role descriptors and rejects unknown top-level fields', () => {
+      expect(bodyValidation.parse({ id: 'test_id' })).toEqual({
+        id: 'test_id',
+        role_descriptors: {},
+      });
+      expect(() => bodyValidation.parse({ id: 'test_id', unexpected: true })).toThrow();
+    });
+
+    it('accepts empty strings and rejects mixed REST role descriptor variants', () => {
+      expect(
+        bodyValidation.parse({ id: '', expiration: '', role_descriptors: { '': {} } })
+      ).toEqual({ id: '', expiration: '', role_descriptors: { '': {} } });
+      expect(() =>
+        bodyValidation.parse({
+          id: 'test_id',
+          role_descriptors: {},
+          kibana_role_descriptors: {},
+        })
+      ).toThrow();
+    });
+
+    it('preserves a null certificate identity when updating a cross-cluster key', () => {
+      const payload = {
+        id: 'test_id',
+        type: 'cross_cluster',
+        certificate_identity: null,
+        access: {},
+      };
+      expect(bodyValidation.parse(payload)).toEqual(payload);
+    });
+
     it('rejects an id longer than 256 characters', () => {
-      expect(() => bodyValidation.validate({ id: 'a'.repeat(257), role_descriptors: {} })).toThrow(
-        /value has length \[257\] but it must have a maximum length of \[256\]/
-      );
+      expect(() => bodyValidation.parse({ id: 'a'.repeat(257), role_descriptors: {} })).toThrow();
     });
 
     it('rejects an expiration longer than 64 characters', () => {
       expect(() =>
-        bodyValidation.validate({
+        bodyValidation.parse({
           id: 'test_id',
           expiration: '1'.repeat(65),
           role_descriptors: {},
         })
-      ).toThrow(/value has length \[65\] but it must have a maximum length of \[64\]/);
+      ).toThrow();
     });
 
     it('rejects a role descriptor name longer than 1024 characters', () => {
       expect(() =>
-        bodyValidation.validate({
+        bodyValidation.parse({
           id: 'test_id',
           role_descriptors: { ['r'.repeat(1025)]: {} },
         })
-      ).toThrow(/value has length \[1025\] but it must have a maximum length of \[1024\]/);
+      ).toThrow();
     });
 
     it('rejects a cross-cluster index name expression longer than 4096 characters', () => {
       expect(() =>
-        bodyValidation.validate({
+        bodyValidation.parse({
           id: 'test_id',
           type: 'cross_cluster',
           access: { search: [{ names: ['l'.repeat(4097)] }] },
         })
-      ).toThrow(/value has length \[4097\] but it must have a maximum length of \[4096\]/);
+      ).toThrow();
     });
   });
 

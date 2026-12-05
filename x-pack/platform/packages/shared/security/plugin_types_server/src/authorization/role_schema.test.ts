@@ -5,15 +5,62 @@
  * 2.0.
  */
 
+import { z } from '@kbn/zod';
+
 import { elasticsearchRoleSchema, getKibanaRoleSchema } from './role_schema';
+import {
+  crossClusterApiKeySchema,
+  getRestApiKeyWithKibanaPrivilegesSchema,
+  restApiKeySchema,
+  updateCrossClusterApiKeySchema,
+  updateRestApiKeySchema,
+} from '../authentication/api_keys/api_keys';
 
 describe('elasticsearchRoleSchema', () => {
+  test('defaults a missing Elasticsearch role to an empty object', () => {
+    expect(elasticsearchRoleSchema.parse(undefined)).toEqual({});
+  });
+  test('allows empty and long previously unbounded strings, and retains OpenAPI metadata', () => {
+    const role = { cluster: ['', 'x'.repeat(5000)], run_as: [''] };
+    expect(elasticsearchRoleSchema.parse(role)).toEqual(role);
+    const jsonSchema = z.toJSONSchema(elasticsearchRoleSchema);
+    expect(jsonSchema.$defs?.security_role_elasticsearch).toMatchObject({
+      description:
+        'The Elasticsearch cluster, index, and remote cluster security privileges for the role.',
+      properties: {
+        cluster: {
+          items: {
+            description:
+              'Cluster privileges that define the cluster level actions that users can perform.',
+          },
+        },
+      },
+    });
+  });
+
+  test('preserves allowed global role properties and rejects unknown properties elsewhere', () => {
+    const global = { role: { manage: { indices: [{ names: ['*'] }] } } };
+    expect(elasticsearchRoleSchema.parse({ global })).toEqual({ global });
+    expect(() => elasticsearchRoleSchema.parse({ unexpected: true })).toThrow();
+    expect(() => elasticsearchRoleSchema.parse({ global: { unexpected: true } })).toThrow();
+    expect(() =>
+      elasticsearchRoleSchema.parse({
+        indices: [{ names: ['index'], privileges: ['read'], field_security: { other: [] } }],
+      })
+    ).toThrow();
+    expect(elasticsearchRoleSchema.unwrap().meta()).toMatchObject({
+      id: 'security_role_elasticsearch',
+      description:
+        'The Elasticsearch cluster, index, and remote cluster security privileges for the role.',
+    });
+  });
+
   test('accepts more than 100 names in role privilege arrays', () => {
     const names = Array.from({ length: 657 }, (_unused, index) => `index-${index}`);
     const users = Array.from({ length: 657 }, (_unused, index) => `user-${index}`);
 
     expect(() =>
-      elasticsearchRoleSchema.validate({
+      elasticsearchRoleSchema.parse({
         indices: [{ names, privileges: ['read'] }],
         remote_indices: [{ clusters: ['remote'], names, privileges: ['read'] }],
         run_as: users,
@@ -80,10 +127,8 @@ describe('elasticsearchRoleSchema', () => {
   ])('$name accepts 1000 entries and rejects 1001', ({ role }) => {
     const values = Array.from({ length: 1001 }, (_unused, index) => `value-${index}`);
 
-    expect(() => elasticsearchRoleSchema.validate(role(values.slice(0, 1000)))).not.toThrow();
-    expect(() => elasticsearchRoleSchema.validate(role(values))).toThrow(
-      'array size is [1001], but cannot be greater than [1000]'
-    );
+    expect(() => elasticsearchRoleSchema.parse(role(values.slice(0, 1000)))).not.toThrow();
+    expect(() => elasticsearchRoleSchema.parse(role(values))).toThrow('Too big');
   });
 });
 
@@ -93,16 +138,52 @@ const basePrivilegeNamesMap = {
 };
 
 describe('getKibanaRoleSchema', () => {
+  test('defaults spaces to global and resolves privileges lazily by scope', () => {
+    const getBasePrivilegeNames = jest.fn(() => ({ global: ['manage'], space: ['read'] }));
+    const roleSchema = getKibanaRoleSchema(getBasePrivilegeNames);
+    expect(roleSchema.parse([{ feature: { foo: ['read'] } }])).toEqual([
+      { spaces: ['*'], feature: { foo: ['read'] } },
+    ]);
+    expect(getBasePrivilegeNames).not.toHaveBeenCalled();
+    expect(roleSchema.parse([{ base: ['manage'] }])).toEqual([{ spaces: ['*'], base: ['manage'] }]);
+    expect(roleSchema.parse([{ spaces: ['foo'], base: ['read'] }])).toEqual([
+      { spaces: ['foo'], base: ['read'] },
+    ]);
+    expect(() => roleSchema.parse([{ base: ['read'] }])).toThrow('unknown global privilege');
+    expect(() => roleSchema.parse([{ spaces: ['foo'], base: ['manage'] }])).toThrow(
+      'unknown space privilege'
+    );
+    expect(getBasePrivilegeNames).toHaveBeenCalledTimes(1);
+  });
+
+  test('validates spaces and mutually exclusive privilege definitions', () => {
+    const roleSchema = getKibanaRoleSchema(() => basePrivilegeNamesMap);
+    for (const role of [
+      [{ spaces: ['*', 'foo'], base: ['all'] }],
+      [{ spaces: ['INVALID'], base: ['all'] }],
+      [{ spaces: [''], base: ['all'] }],
+      [{ feature: { 'invalid name': ['read'] } }],
+      [{ feature: { '': ['read'] } }],
+      [{ feature: { foo: ['invalid privilege'] } }],
+      [{ base: [], feature: { foo: [] } }],
+      [{ base: ['all'], feature: { foo: [] } }],
+      [{ base: ['all'], unexpected: true }],
+    ]) {
+      expect(() => roleSchema.parse(role)).toThrow();
+    }
+    expect(roleSchema.parse([{ base: ['all'], feature: {} }])).toEqual([
+      { spaces: ['*'], base: ['all'], feature: {} },
+    ]);
+  });
+
   describe('input hardening', () => {
     test('feature privileges accept 1000 entries and reject 1001', () => {
       const values = Array.from({ length: 1001 }, (_unused, index) => `privilege-${index}`);
       const role = (privileges: string[]) => [{ feature: { foo: privileges } }];
       const roleSchema = getKibanaRoleSchema(() => basePrivilegeNamesMap);
 
-      expect(() => roleSchema.validate(role(values.slice(0, 1000)))).not.toThrow();
-      expect(() => roleSchema.validate(role(values))).toThrow(
-        'array size is [1001], but cannot be greater than [1000]'
-      );
+      expect(() => roleSchema.parse(role(values.slice(0, 1000)))).not.toThrow();
+      expect(() => roleSchema.parse(role(values))).toThrow('Too big');
     });
 
     test('resolves base privilege names at most once regardless of entry/privilege count', () => {
@@ -112,11 +193,94 @@ describe('getKibanaRoleSchema', () => {
         base: ['all', 'read'],
       }));
 
-      expect(() => getKibanaRoleSchema(getBasePrivilegeNames).validate(kibana)).not.toThrow();
+      expect(() => getKibanaRoleSchema(getBasePrivilegeNames).parse(kibana)).not.toThrow();
 
       // Without memoization this would be invoked once per base privilege entry (50 times here);
       // the expensive privilege-map resolution must happen at most once per schema.
       expect(getBasePrivilegeNames).toHaveBeenCalledTimes(1);
+    });
+
+    describe('API key schemas', () => {
+      test('preserve defaults and reject unknown top-level properties', () => {
+        expect(restApiKeySchema.parse({ name: '' })).toEqual({ name: '', role_descriptors: {} });
+        expect(updateRestApiKeySchema.parse({ id: 'id' })).toEqual({
+          id: 'id',
+          role_descriptors: {},
+        });
+        expect(() => restApiKeySchema.parse({ name: 'key', extra: true })).toThrow();
+        expect(() => restApiKeySchema.parse({ name: 'x'.repeat(257) })).toThrow();
+      });
+
+      test('preserves arbitrary role descriptors, metadata and access extensions', () => {
+        const metadata = { custom: { value: true } };
+        const roleDescriptors = { custom: { cluster: ['all'], future: true } };
+        expect(
+          restApiKeySchema.parse({ name: 'key', role_descriptors: roleDescriptors, metadata })
+        ).toEqual({
+          name: 'key',
+          role_descriptors: roleDescriptors,
+          metadata,
+        });
+        const access = {
+          search: [{ names: ['index'], query: { term: { foo: 'bar' } } }],
+          future: {},
+        };
+        expect(
+          crossClusterApiKeySchema.parse({ type: 'cross_cluster', name: 'key', access })
+        ).toEqual({
+          type: 'cross_cluster',
+          name: 'key',
+          access,
+        });
+        expect(
+          crossClusterApiKeySchema.parse({ type: 'cross_cluster', name: 'key' }).access
+        ).toEqual({});
+        expect(
+          updateCrossClusterApiKeySchema.parse({
+            type: 'cross_cluster',
+            id: 'id',
+            certificate_identity: null,
+            access,
+          }).certificate_identity
+        ).toBeNull();
+        expect(() =>
+          crossClusterApiKeySchema.parse({
+            type: 'cross_cluster',
+            name: 'key',
+            access: { search: [{ names: [], extra: true }] },
+          })
+        ).toThrow();
+      });
+
+      test('allows additional Elasticsearch role fields but rejects unknown nested fields', () => {
+        const roleSchema = getRestApiKeyWithKibanaPrivilegesSchema(() => basePrivilegeNamesMap);
+        const role = {
+          name: 'key',
+          kibana_role_descriptors: {
+            role: { elasticsearch: { custom: true }, kibana: [{ base: ['all'] }] },
+          },
+        };
+        expect(roleSchema.parse(role).kibana_role_descriptors.role.elasticsearch.custom).toBe(true);
+        expect(
+          roleSchema.parse({
+            name: 'key',
+            kibana_role_descriptors: { role: { kibana: [{ base: ['all'] }] } },
+          }).kibana_role_descriptors.role.elasticsearch
+        ).toEqual({});
+        expect(() =>
+          roleSchema.parse({
+            ...role,
+            kibana_role_descriptors: {
+              role: {
+                elasticsearch: {
+                  indices: [{ names: ['index'], privileges: ['read'], custom: true }],
+                },
+                kibana: [{ base: ['all'] }],
+              },
+            },
+          })
+        ).toThrow();
+      });
     });
 
     test('rejects more than 1000 Kibana privilege entries', () => {
@@ -125,10 +289,8 @@ describe('getKibanaRoleSchema', () => {
         base: ['all'],
       }));
 
-      expect(() =>
-        getKibanaRoleSchema(() => basePrivilegeNamesMap).validate(kibana)
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"array size is [1001], but cannot be greater than [1000]"`
+      expect(() => getKibanaRoleSchema(() => basePrivilegeNamesMap).parse(kibana)).toThrow(
+        'Too big'
       );
     });
 
@@ -138,46 +300,40 @@ describe('getKibanaRoleSchema', () => {
         base: ['all'],
       }));
 
-      expect(() => getKibanaRoleSchema(() => basePrivilegeNamesMap).validate(kibana)).not.toThrow();
+      expect(() => getKibanaRoleSchema(() => basePrivilegeNamesMap).parse(kibana)).not.toThrow();
     });
   });
 
   describe('space overlap', () => {
     test('rejects the same space claimed by two entries', () => {
       expect(() =>
-        getKibanaRoleSchema(() => basePrivilegeNamesMap).validate([
+        getKibanaRoleSchema(() => basePrivilegeNamesMap).parse([
           { feature: { foo: ['foo-privilege-1'] }, spaces: ['marketing'] },
           { feature: { bar: ['bar-privilege-1'] }, spaces: ['sales', 'marketing'] },
         ])
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"more than one privilege is applied to the following spaces: [marketing]"`
-      );
+      ).toThrow('more than one privilege is applied to the following spaces: [marketing]');
     });
 
     test('reports the first duplicate when two entries share multiple spaces', () => {
       expect(() =>
-        getKibanaRoleSchema(() => basePrivilegeNamesMap).validate([
+        getKibanaRoleSchema(() => basePrivilegeNamesMap).parse([
           { base: ['all'], spaces: ['alpha', 'beta'] },
           { base: ['read'], spaces: ['alpha', 'beta'] },
         ])
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"more than one privilege is applied to the following spaces: [alpha]"`
-      );
+      ).toThrow('more than one privilege is applied to the following spaces: [alpha]');
     });
 
     test('rejects duplicate space IDs within a single entry', () => {
       expect(() =>
-        getKibanaRoleSchema(() => basePrivilegeNamesMap).validate([
+        getKibanaRoleSchema(() => basePrivilegeNamesMap).parse([
           { base: ['all'], spaces: ['marketing', 'marketing'] },
         ])
-      ).toThrowErrorMatchingInlineSnapshot(
-        `"more than one privilege is applied to the following spaces: [marketing]"`
-      );
+      ).toThrow('more than one privilege is applied to the following spaces: [marketing]');
     });
 
     test('allows disjoint spaces across entries', () => {
       expect(() =>
-        getKibanaRoleSchema(() => basePrivilegeNamesMap).validate([
+        getKibanaRoleSchema(() => basePrivilegeNamesMap).parse([
           { base: ['all'], spaces: ['marketing'] },
           { base: ['read'], spaces: ['sales'] },
         ])

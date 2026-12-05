@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import { Type } from '@kbn/config-schema';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { elasticsearchServiceMock, httpServerMock } from '@kbn/core/server/mocks';
 import type { AccessPolicy } from '@kbn/ols';
+import { z } from '@kbn/zod';
 
 import { OLS_ROUTES_POLICY, olsRoutesMock } from './index.mock';
 import { defineSuggestPrincipalsRoute } from './suggest_principals';
@@ -97,38 +97,64 @@ describe('POST /internal/security/ols/{type}/_suggest_principals', () => {
         throw new Error('The route has no body validation.');
       }
       const { body } = validate;
-      if (!(body instanceof Type)) {
+      if (!(body instanceof z.ZodType)) {
         throw new Error('The body validation is not a schema.');
       }
       return body;
     };
 
     it('refuses a `name` with fewer than 3 characters', () => {
-      expect(() => getBodySchema().validate({ name: 'al' })).toThrowErrorMatchingInlineSnapshot(
-        `"[name]: value has length [2] but it must have a minimum length of [3]."`
-      );
+      expect(() => getBodySchema().parse({ name: 'al' })).toThrowErrorMatchingInlineSnapshot(`
+        "[
+          {
+            \\"origin\\": \\"string\\",
+            \\"code\\": \\"too_small\\",
+            \\"minimum\\": 3,
+            \\"inclusive\\": true,
+            \\"path\\": [
+              \\"name\\"
+            ],
+            \\"message\\": \\"Too small: expected string to have >=3 characters\\"
+          },
+          {
+            \\"code\\": \\"custom\\",
+            \\"path\\": [
+              \\"name\\"
+            ],
+            \\"message\\": \\"must have at least 3 characters, not counting spaces at its start and end\\"
+          }
+        ]"
+      `);
     });
 
     it('refuses a `name` with fewer than 3 characters that are not spaces', () => {
-      expect(() => getBodySchema().validate({ name: '   ' })).toThrowErrorMatchingInlineSnapshot(
-        `"[name]: must have at least 3 characters, not counting spaces at its start and end"`
-      );
-      expect(() => getBodySchema().validate({ name: ' al ' })).toThrow(
+      expect(() => getBodySchema().parse({ name: '   ' })).toThrowErrorMatchingInlineSnapshot(`
+        "[
+          {
+            \\"code\\": \\"custom\\",
+            \\"path\\": [
+              \\"name\\"
+            ],
+            \\"message\\": \\"must have at least 3 characters, not counting spaces at its start and end\\"
+          }
+        ]"
+      `);
+      expect(() => getBodySchema().parse({ name: ' al ' })).toThrow(
         'must have at least 3 characters'
       );
     });
 
     it('accepts a `name` with 3 characters and sets the default `size`', () => {
-      expect(getBodySchema().validate({ name: 'ali' })).toEqual({ name: 'ali', size: 20 });
+      expect(getBodySchema().parse({ name: 'ali' })).toEqual({ name: 'ali', size: 20 });
     });
 
     it('refuses a `size` out of range', () => {
-      expect(() => getBodySchema().validate({ name: 'ali', size: 0 })).toThrow(
-        '[size]: Value must be equal to or greater than [1].'
-      );
-      expect(() => getBodySchema().validate({ name: 'ali', size: 51 })).toThrow(
-        '[size]: Value must be equal to or lower than [50].'
-      );
+      expect(() => getBodySchema().parse({ name: 'ali', size: 0 })).toThrow();
+      expect(() => getBodySchema().parse({ name: 'ali', size: 51 })).toThrow();
+      expect(() => getBodySchema().parse({ name: 'ali', size: '' })).toThrow();
+      expect(() => getBodySchema().parse({ name: 'ali', size: null })).toThrow();
+      expect(() => getBodySchema().parse({ name: 'ali', unexpected: true })).toThrow();
+      expect(getBodySchema().parse({ name: 'ali', size: '2' })).toEqual({ name: 'ali', size: 2 });
     });
   });
 
