@@ -484,6 +484,7 @@
     {
       "id": "threat-intel-enrichment",
       "name": "Threat Intel Enrichment",
+      "slackChannel": "#security-generative-ai-evals",
       "configPath": "x-pack/solutions/security/packages/kbn-evals-suite-threat-intel-enrichment/playwright.config.ts",
       "tags": [
         "security",
