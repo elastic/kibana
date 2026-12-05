@@ -210,6 +210,11 @@ export const importRulesRoute = (
             importErrors.push(...result.errors);
           }
 
+          // One rules changed event for the import, with no ids.
+          if (successes.length > 0) {
+            detectionRulesClient.notifyRulesChanged('all');
+          }
+
           const parseErrors = parsedRuleErrors.map((error) =>
             createBulkErrorObject({
               statusCode: 400,

@@ -33,13 +33,20 @@ export const getShowingRulesParams = ({ page, perPage, total: totalRules }: Pagi
 
 export interface RulesTableUtilityBarProps {
   canBulkEdit: boolean;
+  canSelectAll?: boolean;
   onGetBulkItemsPopoverContent?: (closePopover: () => void) => EuiContextMenuPanelDescriptor[];
   onToggleSelectAll: () => void;
   isBulkActionInProgress?: boolean;
 }
 
 export const RulesTableUtilityBar = React.memo<RulesTableUtilityBarProps>(
-  ({ canBulkEdit, onGetBulkItemsPopoverContent, onToggleSelectAll, isBulkActionInProgress }) => {
+  ({
+    canBulkEdit,
+    canSelectAll = true,
+    onGetBulkItemsPopoverContent,
+    onToggleSelectAll,
+    isBulkActionInProgress,
+  }) => {
     const { startTransaction } = useStartTransaction();
     const rulesTableContext = useRulesTableContext();
     const { pagination, selectedRuleIds, isRefreshOn, isAllSelected, loadingRulesAction } =
@@ -84,7 +91,7 @@ export const RulesTableUtilityBar = React.memo<RulesTableUtilityBarProps>(
                 {i18n.SELECTED_RULES(selectedRulesCount)}
               </UtilityBarText>
 
-              {canBulkEdit && (
+              {canBulkEdit && canSelectAll && (
                 <UtilityBarAction
                   disabled={hasDisabledActions}
                   dataTestSubj="selectAllRules"

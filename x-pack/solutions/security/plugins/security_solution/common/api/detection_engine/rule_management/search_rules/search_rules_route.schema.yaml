@@ -55,7 +55,7 @@ paths:
                 aggregations:
                   $ref: '../granular_rules/granular_rules_contract.schema.yaml#/components/schemas/SearchRulesAggregations'
                 search:
-                  $ref: '../granular_rules/granular_rules_contract.schema.yaml#/components/schemas/GranularRulesSearch'
+                  $ref: '#/components/schemas/SearchRulesSearch'
                 sort_field:
                   $ref: '../find_rules/find_rules_route.schema.yaml#/components/schemas/FindRulesSortField'
                 sort_order:
@@ -148,6 +148,10 @@ paths:
                       $ref: '#/components/schemas/SearchRulesSearchAfterItem'
                   counts:
                     $ref: '../granular_rules/granular_rules_contract.schema.yaml#/components/schemas/FacetCounts'
+                  search_mode:
+                    $ref: '#/components/schemas/SearchRulesSearchMode'
+                  search_reason:
+                    $ref: '#/components/schemas/SearchRulesAiSearchReason'
                 required:
                   - page
                   - perPage
@@ -171,6 +175,48 @@ paths:
                     status_code: 400
 components:
   schemas:
+    SearchRulesSearchMode:
+      type: string
+      description: |
+        How `search.term` is interpreted. `legacy` is the keyword search. `ai` is the search by words
+        and meaning of installed rules: it returns at most 50 rules, best first, with no paging and no
+        sort. It ignores `page`, `per_page`, `sort_field`, `sort_order` and `search_after`. When it
+        cannot run, the keyword search runs with these values and the response says why. A missing
+        value means `legacy`.
+      enum:
+        - legacy
+        - ai
+
+    SearchRulesSearch:
+      type: object
+      additionalProperties: false
+      required:
+        - term
+      description: Free-text search combined with `filter`.
+      properties:
+        term:
+          type: string
+          maxLength: 10000
+        mode:
+          $ref: '#/components/schemas/SearchRulesSearchMode'
+
+    SearchRulesAiSearchReason:
+      type: string
+      description: |
+        Why a search with mode `ai` did not run as a full AI search. With `rerank_failed`, the AI
+        search ran with no score cut. With any other value, the keyword search ran.
+      enum:
+        - feature_flag_off
+        - license
+        - ai_features_off
+        - service_accounts_off
+        - models_missing
+        - not_enabled
+        - first_copy_incomplete
+        - too_many_filtered_rules
+        - index_failed
+        - rerank_failed
+
     SearchRulesValidationErrorResponse:
       type: object
       additionalProperties: false

@@ -55,6 +55,11 @@ export const createPrebuiltRules = (
       )}`
     );
 
+    // One rules changed event for the install, with no ids.
+    if (result.results.length > 0) {
+      detectionRulesClient.notifyRulesChanged('all');
+    }
+
     return result;
   });
 };

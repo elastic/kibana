@@ -45,5 +45,10 @@ export const upgradePrebuiltRules = async (
       `upgradePrebuiltRules: Upgrading prebuilt rules - done. Upgraded: ${result.results.length}. Failed to upgrade: ${result.errors.length}.`
     );
 
+    // One rules changed event for the upgrade, with no ids.
+    if (result.results.length > 0) {
+      detectionRulesClient.notifyRulesChanged('all');
+    }
+
     return result;
   });

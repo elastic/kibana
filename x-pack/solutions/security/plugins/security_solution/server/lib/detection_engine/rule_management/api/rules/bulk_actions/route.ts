@@ -40,6 +40,7 @@ import { buildMlAuthz } from '../../../../../machine_learning/authz';
 import { buildSiemResponse } from '../../../../routes/utils';
 import type { RuleAlertType, RuleParams } from '../../../../rule_schema';
 import { duplicateExceptions } from '../../../logic/actions/duplicate_exceptions';
+import type { RuleAiSearchService } from '../../../logic/search/ai_search';
 import { duplicateRule } from '../../../logic/actions/duplicate_rule';
 import { sendRuleDuplicateTelemetryEvent } from '../../../logic/detection_rules_client/rule_lifecycle_telemetry';
 import { bulkEditRules } from '../../../logic/bulk_actions/bulk_edit_rules';
@@ -177,7 +178,8 @@ const deleteOrphanedExceptions = async ({
 
 export const performBulkActionRoute = (
   router: SecuritySolutionPluginRouter,
-  ml: SetupPlugins['ml']
+  ml: SetupPlugins['ml'],
+  ruleAiSearch?: RuleAiSearchService
 ) => {
   router.versioned
     .post({
@@ -560,6 +562,23 @@ export const performBulkActionRoute = (
                 };
               });
             }
+          }
+
+          // One rules changed event for the action. Bulk delete sends its own event from the
+          // detection rules client. Manual runs and gap fills do not change rules.
+          if (!isDryRun) {
+            const changedRules =
+              body.action === BulkActionTypeEnum.enable ||
+              body.action === BulkActionTypeEnum.disable ||
+              body.action === BulkActionTypeEnum.edit
+                ? updated
+                : body.action === BulkActionTypeEnum.duplicate
+                  ? created
+                  : [];
+            ruleAiSearch?.notifyRulesChanged(
+              request,
+              changedRules.map(({ id }) => id)
+            );
           }
 
           if (abortController.signal.aborted === true) {

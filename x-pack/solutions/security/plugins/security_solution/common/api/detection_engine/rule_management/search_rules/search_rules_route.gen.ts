@@ -19,7 +19,6 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import {
   GranularRulesFilter,
   SearchRulesAggregations,
-  GranularRulesSearch,
   FacetCounts,
 } from '../granular_rules/granular_rules_contract.gen';
 import { FindRulesSortField } from '../find_rules/find_rules_route.gen';
@@ -27,6 +26,55 @@ import { SortOrder } from '../../model/sorting.gen';
 import { GapFillStatus } from '../../model/rule_schema/common_attributes.gen';
 import { RuleResponse } from '../../model/rule_schema/rule_schemas.gen';
 import { WarningSchema } from '../../model/warning_schema.gen';
+
+/**
+  * How `search.term` is interpreted. `legacy` is the keyword search. `ai` is the search by words
+and meaning of installed rules: it returns at most 50 rules, best first, with no paging and no
+sort. It ignores `page`, `per_page`, `sort_field`, `sort_order` and `search_after`. When it
+cannot run, the keyword search runs with these values and the response says why. A missing
+value means `legacy`.
+
+  */
+export const SearchRulesSearchMode = lazySchema(() => z.enum(['legacy', 'ai']));
+export type SearchRulesSearchMode = z.infer<typeof SearchRulesSearchMode>;
+export type SearchRulesSearchModeEnum = typeof SearchRulesSearchMode.enum;
+export const SearchRulesSearchModeEnum = SearchRulesSearchMode.enum;
+
+/**
+ * Free-text search combined with `filter`.
+ */
+export const SearchRulesSearch = lazySchema(() =>
+  z
+    .object({
+      term: z.string().max(10000),
+      mode: SearchRulesSearchMode.optional(),
+    })
+    .strict()
+);
+export type SearchRulesSearch = z.infer<typeof SearchRulesSearch>;
+
+/**
+  * Why a search with mode `ai` did not run as a full AI search. With `rerank_failed`, the AI
+search ran with no score cut. With any other value, the keyword search ran.
+
+  */
+export const SearchRulesAiSearchReason = lazySchema(() =>
+  z.enum([
+    'feature_flag_off',
+    'license',
+    'ai_features_off',
+    'service_accounts_off',
+    'models_missing',
+    'not_enabled',
+    'first_copy_incomplete',
+    'too_many_filtered_rules',
+    'index_failed',
+    'rerank_failed',
+  ])
+);
+export type SearchRulesAiSearchReason = z.infer<typeof SearchRulesAiSearchReason>;
+export type SearchRulesAiSearchReasonEnum = typeof SearchRulesAiSearchReason.enum;
+export const SearchRulesAiSearchReasonEnum = SearchRulesAiSearchReason.enum;
 
 export const SearchRulesValidationErrorResponse = lazySchema(() =>
   z
@@ -70,7 +118,7 @@ export const SearchRulesRequestBody = lazySchema(() =>
         'Structured KQL filter applied to detection rules (alert saved objects).'
       ),
       aggregations: SearchRulesAggregations.optional(),
-      search: GranularRulesSearch.optional(),
+      search: SearchRulesSearch.optional(),
       sort_field: FindRulesSortField.optional(),
       sort_order: SortOrder.optional(),
       /**
@@ -152,6 +200,8 @@ at or past the default 10,000-result max) or the request used `search_after`.
           'Sort values of the last hit on this page, for use as `search_after` on the next\nrequest. Only included when deep pagination applies (offset\nat or past the default 10,000-result max) or the request used `search_after`.\n'
         ),
       counts: FacetCounts.optional(),
+      search_mode: SearchRulesSearchMode.optional(),
+      search_reason: SearchRulesAiSearchReason.optional(),
     })
     .strict()
 );

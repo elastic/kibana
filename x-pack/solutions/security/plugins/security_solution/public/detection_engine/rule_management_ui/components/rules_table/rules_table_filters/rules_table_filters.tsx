@@ -5,9 +5,15 @@
  * 2.0.
  */
 
-import { EuiFilterButton, EuiFilterGroup, EuiFlexGroup, EuiFlexItem } from '@elastic/eui';
+import {
+  EuiFilterButton,
+  EuiFilterGroup,
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiSwitch,
+} from '@elastic/eui';
 import { isEqual } from 'lodash/fp';
-import React, { useCallback } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import type { GapFillStatus } from '@kbn/alerting-plugin/common';
 import styled from 'styled-components';
 import { useRuleManagementFilters } from '../../../../rule_management/logic/use_rule_management_filters';
@@ -18,6 +24,11 @@ import { useRulesTableContext } from '../rules_table/rules_table_context';
 import { AllRulesTabs } from '../constants';
 import { TagsFilterPopover } from './tags_filter_popover';
 import { RuleExecutionStatusSelector } from './rule_execution_status_selector';
+import {
+  useIsRuleAiSearchAvailable,
+  useRuleAiSearchStatus,
+} from '../ai_search/use_rule_ai_search_status';
+import * as aiSearchI18n from '../ai_search/translations';
 import { RuleSearchField } from './rule_search_field';
 import type { RuleExecutionStatus } from '../../../../../../common/api/detection_engine';
 import { GapFillStatusSelector } from './gap_fill_status_selector';
@@ -40,6 +51,16 @@ const RulesTableFiltersComponent = ({ selectedTab }: RulesTableFiltersProps) => 
     state: { filterOptions },
     actions: { setFilterOptions },
   } = useRulesTableContext();
+  // The AI option searches installed rules: it shows when the gate is open and the first copy of
+  // the space is complete.
+  const { data: aiSearchStatus } = useRuleAiSearchStatus();
+  const isAiSearchAvailable = useIsRuleAiSearchAvailable();
+  const showAiSearch = selectedTab === AllRulesTabs.management && isAiSearchAvailable;
+  useEffect(() => {
+    if (filterOptions.aiSearch && !showAiSearch && aiSearchStatus) {
+      setFilterOptions({ aiSearch: false });
+    }
+  }, [filterOptions.aiSearch, showAiSearch, aiSearchStatus, setFilterOptions]);
   const { data: ruleManagementFields } = useRuleManagementFilters();
   const allTags = ruleManagementFields?.aggregated_fields.tags ?? [];
   const rulesCustomCount = ruleManagementFields?.rules_summary.custom_count;
@@ -115,7 +136,22 @@ const RulesTableFiltersComponent = ({ selectedTab }: RulesTableFiltersProps) => 
 
   return (
     <FilterWrapper gutterSize="m" justifyContent="flexEnd" wrap>
-      <RuleSearchField initialValue={filterOptions.filter} onSearch={handleOnSearch} />
+      <RuleSearchField
+        initialValue={filterOptions.filter}
+        onSearch={handleOnSearch}
+        placeholder={filterOptions.aiSearch ? aiSearchI18n.AI_SEARCH_PLACEHOLDER : undefined}
+      />
+      {showAiSearch && (
+        <EuiFlexItem grow={false}>
+          <EuiSwitch
+            compressed
+            label={aiSearchI18n.AI_SEARCH_SWITCH}
+            checked={filterOptions.aiSearch === true}
+            onChange={(event) => setFilterOptions({ aiSearch: event.target.checked })}
+            data-test-subj="installedRulesAiSearchSwitch"
+          />
+        </EuiFlexItem>
+      )}
       <EuiFlexItem grow={false}>
         <EuiFilterGroup>
           <TagsFilterPopover

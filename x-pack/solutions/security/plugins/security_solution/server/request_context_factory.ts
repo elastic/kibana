@@ -24,6 +24,7 @@ import { AssetCriticalityDataClient } from './lib/entity_analytics/asset_critica
 import { RiskScoreDataClient } from './lib/entity_analytics/risk_score/risk_score_data_client';
 import { buildMlAuthz } from './lib/machine_learning/authz';
 import type { ProductFeaturesService } from './lib/product_features_service';
+import type { RuleAiSearchService } from './lib/detection_engine/rule_management/logic/search/ai_search';
 import type { SiemMigrationsService } from './lib/siem_migrations/siem_migrations_service';
 import { buildFrameworkRequest } from './lib/timeline/utils/common';
 import type {
@@ -59,6 +60,7 @@ interface ConstructorOptions {
   kibanaBranch: string;
   buildFlavor: BuildFlavor;
   productFeaturesService: ProductFeaturesService;
+  ruleAiSearch: RuleAiSearchService;
 }
 
 export class RequestContextFactory implements IRequestContextFactory {
@@ -207,6 +209,7 @@ export class RequestContextFactory implements IRequestContextFactory {
           license: licensing.license,
           analytics: core.analytics,
           logger: options.logger,
+          onRulesChanged: (ruleIds) => options.ruleAiSearch.notifyRulesChanged(request, ruleIds),
         });
       }),
 

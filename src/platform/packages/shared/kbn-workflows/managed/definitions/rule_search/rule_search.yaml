@@ -1,0 +1,29 @@
+# Installed per space, bound to the rule search service account, when an admin turns AI search
+# for installed detection rules on in the space. The first install starts off; Security Solution
+# turns it on after it checks the binding.
+version: '1'
+name: Index installed detection rules for AI search
+description: Keeps the AI search index of the installed detection rules of this space up to date.
+enabled: false
+settings:
+  # Replaced with the bound service account when the workflow is installed in a space.
+  run_as: __SERVICE_ACCOUNT_ID__
+  timeout: 10m
+  # One run at a time in a space. A run that starts while another runs waits for it.
+  concurrency:
+    key: 'installed-rule-search-{{ workflow.spaceId }}'
+    strategy: queue
+    max: 1
+triggers:
+  # A full compare: it repairs what an event missed.
+  - type: scheduled
+    with:
+      every: 15m
+  # A full compare, for the first copy and the Rebuild button.
+  - type: manual
+  # The rules of the event only. No rule ids means a full compare.
+  - type: security.rulesChanged
+steps:
+  # Reads the rules changed event from the run context when the event started the run.
+  - name: sync_rule_search
+    type: security.syncInstalledRuleSearch

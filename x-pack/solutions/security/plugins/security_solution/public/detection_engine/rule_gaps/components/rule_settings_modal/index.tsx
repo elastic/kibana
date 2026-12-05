@@ -34,14 +34,20 @@ import {
 } from '../../api/hooks/use_gap_auto_fill_scheduler';
 import * as i18n from '../../translations';
 import { useGapAutoFillSchedulerContext } from '../../context/gap_auto_fill_scheduler_context';
+import { RuleAiSearchSettings } from './ai_search_settings';
 import { GapAutoFillLogsFlyout } from '../gap_auto_fill_logs';
 
 export interface RuleSettingsModalProps {
   isOpen: boolean;
   onClose: () => void;
+  canConfigureAiSearch?: boolean;
 }
 
-export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, onClose }) => {
+export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({
+  isOpen,
+  onClose,
+  canConfigureAiSearch,
+}) => {
   const {
     canEditGapAutoFill,
     canAccessGapAutoFill,
@@ -113,7 +119,7 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
   const canSaveGapScope = gapReasonDetectionEnabled && canSaveAdvancedSettings;
   const isSaveDisabled = isSaving || (!canSaveAutoFill && !canSaveGapScope);
 
-  if (!canAccessGapAutoFill && !gapReasonDetectionEnabled) return null;
+  if (!canAccessGapAutoFill && !gapReasonDetectionEnabled && !canConfigureAiSearch) return null;
 
   return (
     <div>
@@ -204,6 +210,8 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
                 <EuiSpacer size="m" />
               </>
             )}
+
+            {canConfigureAiSearch && <RuleAiSearchSettings />}
           </EuiModalBody>
           <EuiModalFooter>
             <EuiButtonEmpty onClick={onClose}>{i18n.RULE_SETTINGS_MODAL_CANCEL}</EuiButtonEmpty>

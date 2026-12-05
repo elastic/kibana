@@ -73,6 +73,11 @@ interface DetectionRulesClientParams {
   license: ILicense;
   analytics?: AnalyticsServiceSetup;
   logger?: Logger;
+  /**
+   * Sends one rules changed event for an action that created, changed or deleted rules. It must
+   * not wait and must not throw.
+   */
+  onRulesChanged?: (ruleIds: readonly string[] | 'all') => void;
 }
 
 export const createDetectionRulesClient = ({
@@ -85,10 +90,20 @@ export const createDetectionRulesClient = ({
   license,
   analytics,
   logger,
+  onRulesChanged,
 }: DetectionRulesClientParams): IDetectionRulesClient => {
   const prebuiltRuleAssetClient = createPrebuiltRuleAssetsClient(savedObjectsClient);
 
+  const notifyRulesChanged = (ruleIds: readonly string[] | 'all'): void => {
+    try {
+      onRulesChanged?.(ruleIds);
+    } catch (error) {
+      logger?.warn(`Could not send the rules changed event: ${error.message}`);
+    }
+  };
+
   return {
+    notifyRulesChanged,
     getRuleCustomizationStatus() {
       /**
        * The prebuilt rules customization feature is gated by the license level.
@@ -109,7 +124,7 @@ export const createDetectionRulesClient = ({
     },
     async createCustomRule(args: CreateCustomRuleArgs): Promise<RuleResponse> {
       return withSecuritySpan('DetectionRulesClient.createCustomRule', async () => {
-        return createRule({
+        const rule = await createRule({
           actionsClient,
           rulesClient,
           rule: {
@@ -123,6 +138,8 @@ export const createDetectionRulesClient = ({
           mlAuthz,
           changeTracking: args.changeTracking,
         });
+        notifyRulesChanged([rule.id]);
+        return rule;
       });
     },
 
@@ -168,7 +185,7 @@ export const createDetectionRulesClient = ({
 
     async updateRule({ ruleUpdate, changeTracking }: UpdateRuleArgs): Promise<RuleResponse> {
       return withSecuritySpan('DetectionRulesClient.updateRule', async () => {
-        return updateRule({
+        const rule = await updateRule({
           actionsClient,
           rulesClient,
           prebuiltRuleAssetClient,
@@ -177,12 +194,14 @@ export const createDetectionRulesClient = ({
           ruleUpdate,
           changeTracking,
         });
+        notifyRulesChanged([rule.id]);
+        return rule;
       });
     },
 
     async patchRule({ rulePatch, changeTracking }: PatchRuleArgs): Promise<RuleResponse> {
       return withSecuritySpan('DetectionRulesClient.patchRule', async () => {
-        return patchRule({
+        const rule = await patchRule({
           actionsClient,
           rulesClient,
           prebuiltRuleAssetClient,
@@ -191,12 +210,15 @@ export const createDetectionRulesClient = ({
           rulePatch,
           changeTracking,
         });
+        notifyRulesChanged([rule.id]);
+        return rule;
       });
     },
 
     async deleteRule({ ruleId }: DeleteRuleArgs): Promise<void> {
       return withSecuritySpan('DetectionRulesClient.deleteRule', async () => {
-        return deleteRule({ rulesClient, ruleId });
+        await deleteRule({ rulesClient, ruleId });
+        notifyRulesChanged([ruleId]);
       });
     },
 
@@ -205,7 +227,9 @@ export const createDetectionRulesClient = ({
       changeTracking,
     }: BulkDeleteRulesArgs): Promise<BulkDeleteRulesReturn> {
       return withSecuritySpan('DetectionRulesClient.bulkDeleteRules', async () => {
-        return bulkDeleteRules({ rulesClient, rules, changeTracking });
+        const result = await bulkDeleteRules({ rulesClient, rules, changeTracking });
+        notifyRulesChanged(result.rules.map(({ id }) => id));
+        return result;
       });
     },
 
@@ -312,6 +336,7 @@ export const createDetectionRulesClient = ({
             );
           }
 
+          notifyRulesChanged([response.rule.id]);
           return response;
         } catch (err) {
           if (analytics) {
