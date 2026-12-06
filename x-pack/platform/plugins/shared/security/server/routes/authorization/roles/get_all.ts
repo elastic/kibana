@@ -7,8 +7,8 @@
 
 import type { estypes } from '@elastic/elasticsearch';
 
-import { schema } from '@kbn/config-schema';
 import { AuthzDisabled } from '@kbn/core-security-server';
+import { z } from '@kbn/zod';
 
 import { queryAllRoles } from './lib';
 import { getRolesResponseSchema } from './model';
@@ -18,6 +18,7 @@ import { isRoleHiddenOnServerless } from '../../../../common/model';
 import { compareRolesByName, transformElasticsearchRoleToRole } from '../../../authorization';
 import { wrapIntoCustomErrorResponse } from '../../../errors';
 import { createLicensedRouteHandler } from '../../licensed_route_handler';
+import { booleanSchema } from '../schemas';
 
 export function defineGetAllRolesRoutes({
   router,
@@ -76,26 +77,20 @@ export function defineGetAllRolesRoutes({
         },
         validate: {
           request: {
-            query: schema.maybe(
-              schema.object({
-                includeReservedRoles: schema.maybe(
-                  schema.boolean({
-                    meta: {
-                      description:
-                        'If true, include built-in roles on serverless. By default, serverless returns only custom roles. Other deployments always include built-in roles.',
-                    },
-                  })
-                ),
-                replaceDeprecatedPrivileges: schema.maybe(
-                  schema.boolean({
-                    meta: {
-                      description:
-                        'If `true` and the response contains any privileges that are associated with deprecated features, they are omitted in favor of details about the appropriate replacement feature privileges.',
-                    },
-                  })
-                ),
+            query: z
+              .strictObject({
+                includeReservedRoles: booleanSchema
+                  .optional()
+                  .describe(
+                    'If true, include built-in roles on serverless. By default, serverless returns only custom roles. Other deployments always include built-in roles.'
+                  ),
+                replaceDeprecatedPrivileges: booleanSchema
+                  .optional()
+                  .describe(
+                    'If `true` and the response contains any privileges that are associated with deprecated features, they are omitted in favor of details about the appropriate replacement feature privileges.'
+                  ),
               })
-            ),
+              .optional(),
           },
           response: {
             200: {

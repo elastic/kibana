@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { boundedString, z } from '@kbn/zod';
 
 import { elasticsearchRoleSchema, getKibanaRoleSchema } from '../../authorization';
 
@@ -20,138 +20,100 @@ const MAX_ROLE_DESCRIPTOR_NAME_LENGTH = 1024;
 /** Index names are capped at 255 bytes; leaves room for long `/regex/` patterns over them. */
 const MAX_INDEX_NAME_EXPRESSION_LENGTH = 4096;
 
-export const restApiKeySchema = schema.object({
-  type: schema.maybe(schema.literal('rest')),
-  name: schema.string({ maxLength: MAX_API_KEY_NAME_LENGTH }),
-  expiration: schema.maybe(schema.string({ maxLength: MAX_EXPIRATION_LENGTH })),
-  role_descriptors: schema.recordOf(
-    schema.string({ maxLength: MAX_ROLE_DESCRIPTOR_NAME_LENGTH }),
-    schema.object({}, { unknowns: 'allow' }),
-    {
-      defaultValue: {},
-    }
-  ),
-  metadata: schema.maybe(schema.object({}, { unknowns: 'allow' })),
+const roleDescriptorsSchema = z.record(
+  boundedString({ maxLength: MAX_ROLE_DESCRIPTOR_NAME_LENGTH }),
+  z.looseObject({})
+);
+const metadataSchema = z.looseObject({});
+const accessSchema = z
+  .looseObject({
+    search: z
+      .array(
+        z.strictObject({
+          names: z.array(boundedString({ maxLength: MAX_INDEX_NAME_EXPRESSION_LENGTH })).max(100),
+          query: z.any().optional(),
+          field_security: z.any().optional(),
+          allow_restricted_indices: z.boolean().optional(),
+        })
+      )
+      .max(100)
+      .optional(),
+    replication: z
+      .array(
+        z.strictObject({
+          names: z.array(boundedString({ maxLength: MAX_INDEX_NAME_EXPRESSION_LENGTH })).max(100),
+          allow_restricted_indices: z.boolean().optional(),
+        })
+      )
+      .max(100)
+      .optional(),
+  })
+  .prefault({});
+
+export const restApiKeySchema = z.strictObject({
+  type: z.literal('rest').optional(),
+  name: boundedString({ maxLength: MAX_API_KEY_NAME_LENGTH }),
+  expiration: boundedString({ maxLength: MAX_EXPIRATION_LENGTH }).optional(),
+  role_descriptors: roleDescriptorsSchema.default({}),
+  metadata: metadataSchema.optional(),
 });
 
 export const getRestApiKeyWithKibanaPrivilegesSchema = (
   getBasePrivilegeNames: Parameters<typeof getKibanaRoleSchema>[0]
 ) =>
-  schema.object({
-    type: schema.maybe(schema.literal('rest')),
-    name: schema.string({ maxLength: MAX_API_KEY_NAME_LENGTH }),
-    expiration: schema.maybe(schema.string({ maxLength: MAX_EXPIRATION_LENGTH })),
-    metadata: schema.maybe(schema.object({}, { unknowns: 'allow' })),
-    kibana_role_descriptors: schema.recordOf(
-      schema.string({ maxLength: MAX_ROLE_DESCRIPTOR_NAME_LENGTH }),
-      schema.object({
-        elasticsearch: elasticsearchRoleSchema.extends({}, { unknowns: 'allow' }),
+  z.strictObject({
+    type: z.literal('rest').optional(),
+    name: boundedString({ maxLength: MAX_API_KEY_NAME_LENGTH }),
+    expiration: boundedString({ maxLength: MAX_EXPIRATION_LENGTH }).optional(),
+    metadata: metadataSchema.optional(),
+    kibana_role_descriptors: z.record(
+      boundedString({ maxLength: MAX_ROLE_DESCRIPTOR_NAME_LENGTH }),
+      z.strictObject({
+        elasticsearch: z.looseObject(elasticsearchRoleSchema.unwrap().shape).prefault({}),
         kibana: getKibanaRoleSchema(getBasePrivilegeNames),
       })
     ),
   });
 
-export const crossClusterApiKeySchema = schema.object({
-  type: schema.literal('cross_cluster'),
-  name: schema.string({ maxLength: MAX_API_KEY_NAME_LENGTH }),
-  expiration: schema.maybe(schema.string({ maxLength: MAX_EXPIRATION_LENGTH })),
-  metadata: schema.maybe(schema.object({}, { unknowns: 'allow' })),
-  certificate_identity: schema.maybe(schema.string({ maxLength: 1024 })),
-  access: schema.object(
-    {
-      search: schema.maybe(
-        schema.arrayOf(
-          schema.object({
-            names: schema.arrayOf(schema.string({ maxLength: MAX_INDEX_NAME_EXPRESSION_LENGTH }), {
-              maxSize: 100,
-            }),
-            query: schema.maybe(schema.any()),
-            field_security: schema.maybe(schema.any()),
-            allow_restricted_indices: schema.maybe(schema.boolean()),
-          }),
-          { maxSize: 100 }
-        )
-      ),
-      replication: schema.maybe(
-        schema.arrayOf(
-          schema.object({
-            names: schema.arrayOf(schema.string({ maxLength: MAX_INDEX_NAME_EXPRESSION_LENGTH }), {
-              maxSize: 100,
-            }),
-            allow_restricted_indices: schema.maybe(schema.boolean()),
-          }),
-          { maxSize: 100 }
-        )
-      ),
-    },
-    { unknowns: 'allow' }
-  ),
+export const crossClusterApiKeySchema = z.strictObject({
+  type: z.literal('cross_cluster'),
+  name: boundedString({ maxLength: MAX_API_KEY_NAME_LENGTH }),
+  expiration: boundedString({ maxLength: MAX_EXPIRATION_LENGTH }).optional(),
+  metadata: metadataSchema.optional(),
+  certificate_identity: boundedString({ maxLength: 1024 }).optional(),
+  access: accessSchema,
 });
 
-export const updateRestApiKeySchema = schema.object({
-  id: schema.string({ maxLength: MAX_API_KEY_ID_LENGTH }),
-  type: schema.maybe(schema.literal('rest')),
-  expiration: schema.maybe(schema.string({ maxLength: MAX_EXPIRATION_LENGTH })),
-  role_descriptors: schema.recordOf(
-    schema.string({ maxLength: MAX_ROLE_DESCRIPTOR_NAME_LENGTH }),
-    schema.object({}, { unknowns: 'allow' }),
-    {
-      defaultValue: {},
-    }
-  ),
-  metadata: schema.maybe(schema.object({}, { unknowns: 'allow' })),
+export const updateRestApiKeySchema = z.strictObject({
+  id: boundedString({ maxLength: MAX_API_KEY_ID_LENGTH }),
+  type: z.literal('rest').optional(),
+  expiration: boundedString({ maxLength: MAX_EXPIRATION_LENGTH }).optional(),
+  role_descriptors: roleDescriptorsSchema.default({}),
+  metadata: metadataSchema.optional(),
 });
 
-export const updateCrossClusterApiKeySchema = schema.object({
-  id: schema.string({ maxLength: MAX_API_KEY_ID_LENGTH }),
-  type: schema.literal('cross_cluster'),
-  expiration: schema.maybe(schema.string({ maxLength: MAX_EXPIRATION_LENGTH })),
-  metadata: schema.maybe(schema.object({}, { unknowns: 'allow' })),
+export const updateCrossClusterApiKeySchema = z.strictObject({
+  id: boundedString({ maxLength: MAX_API_KEY_ID_LENGTH }),
+  type: z.literal('cross_cluster'),
+  expiration: boundedString({ maxLength: MAX_EXPIRATION_LENGTH }).optional(),
+  metadata: metadataSchema.optional(),
   // `null` explicitly clears a previously assigned certificate identity.
-  certificate_identity: schema.maybe(schema.nullable(schema.string({ maxLength: 1024 }))),
-  access: schema.object(
-    {
-      search: schema.maybe(
-        schema.arrayOf(
-          schema.object({
-            names: schema.arrayOf(schema.string({ maxLength: MAX_INDEX_NAME_EXPRESSION_LENGTH }), {
-              maxSize: 100,
-            }),
-            query: schema.maybe(schema.any()),
-            field_security: schema.maybe(schema.any()),
-            allow_restricted_indices: schema.maybe(schema.boolean()),
-          }),
-          { maxSize: 100 }
-        )
-      ),
-      replication: schema.maybe(
-        schema.arrayOf(
-          schema.object({
-            names: schema.arrayOf(schema.string({ maxLength: MAX_INDEX_NAME_EXPRESSION_LENGTH }), {
-              maxSize: 100,
-            }),
-            allow_restricted_indices: schema.maybe(schema.boolean()),
-          }),
-          { maxSize: 100 }
-        )
-      ),
-    },
-    { unknowns: 'allow' }
-  ),
+  certificate_identity: boundedString({ maxLength: 1024 }).nullable().optional(),
+  access: accessSchema,
 });
 
 export const getUpdateRestApiKeyWithKibanaPrivilegesSchema = (
   getBasePrivilegeNames: Parameters<typeof getKibanaRoleSchema>[0]
 ) =>
-  schema.object({
-    type: schema.maybe(schema.literal('rest')),
-    expiration: schema.maybe(schema.string({ maxLength: MAX_EXPIRATION_LENGTH })),
-    metadata: schema.maybe(schema.object({}, { unknowns: 'allow' })),
-    id: schema.string({ maxLength: MAX_API_KEY_ID_LENGTH }),
-    kibana_role_descriptors: schema.recordOf(
-      schema.string({ maxLength: MAX_ROLE_DESCRIPTOR_NAME_LENGTH }),
-      schema.object({
-        elasticsearch: elasticsearchRoleSchema.extends({}, { unknowns: 'allow' }),
+  z.strictObject({
+    type: z.literal('rest').optional(),
+    expiration: boundedString({ maxLength: MAX_EXPIRATION_LENGTH }).optional(),
+    metadata: metadataSchema.optional(),
+    id: boundedString({ maxLength: MAX_API_KEY_ID_LENGTH }),
+    kibana_role_descriptors: z.record(
+      boundedString({ maxLength: MAX_ROLE_DESCRIPTOR_NAME_LENGTH }),
+      z.strictObject({
+        elasticsearch: z.looseObject(elasticsearchRoleSchema.unwrap().shape).prefault({}),
         kibana: getKibanaRoleSchema(getBasePrivilegeNames),
       })
     ),

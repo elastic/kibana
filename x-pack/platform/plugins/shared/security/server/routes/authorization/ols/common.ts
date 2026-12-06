@@ -5,10 +5,10 @@
  * 2.0.
  */
 
-import { savedObjectType, schema } from '@kbn/config-schema';
 import type { IKibanaResponse, KibanaRequest, KibanaResponseFactory } from '@kbn/core/server';
 import { AuthzDisabled } from '@kbn/core-security-server';
 import type { AccessPolicy } from '@kbn/ols';
+import { savedObjectType, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '../..';
 import type { ScopedOlsServiceContract } from '../../../authorization/ols/scoped_ols_service';
@@ -25,7 +25,7 @@ export const OLS_ROUTE_SECURITY = { authz: AuthzDisabled.delegateToOls } as cons
 /**
  * The path parameters of a route for one object type.
  */
-export const typeParamsSchema = schema.object({ type: savedObjectType() });
+export const typeParamsSchema = z.strictObject({ type: savedObjectType() });
 
 /**
  * What {@link createOlsHandler} gives an OLS route handler.
