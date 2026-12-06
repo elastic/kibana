@@ -152,6 +152,15 @@ export const ConnectorIconsMap: Map<
     '.firecrawl',
     lazy(() => import(/* webpackChunkName: "connectorIconFirecrawl" */ './specs/firecrawl/icon')),
   ],
+  [
+    '.forescout_eyesight',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconforescouteyesight" */ './specs/forescout_eyesight/icon'
+        )
+    ),
+  ],
   ['.zoom', lazy(() => import(/* webpackChunkName: "connectorIconZoom" */ './specs/zoom/icon'))],
   [
     '.zendesk',
