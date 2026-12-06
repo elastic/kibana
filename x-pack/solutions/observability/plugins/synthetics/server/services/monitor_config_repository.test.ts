@@ -1162,6 +1162,64 @@ describe('MonitorConfigRepository', () => {
       expect(result).toEqual([...mockDecryptedMonitors, ...mockDecryptedMonitors]);
     });
 
+    it('supports multiple spaceIds (deduplicated) and collapses wildcard to ALL_SPACES_ID', async () => {
+      const pointInTimeFinderMock = {
+        find: jest.fn().mockImplementation(function* () {
+          yield { saved_objects: [] };
+        }),
+        close: jest.fn().mockResolvedValue(undefined),
+      } as any;
+
+      encryptedSavedObjectsClient.createPointInTimeFinderDecryptedAsInternalUser.mockReturnValue(
+        pointInTimeFinderMock
+      );
+
+      await repository.findDecryptedMonitors({ spaceIds: ['space1', 'space2', 'space1'] });
+
+      expect(
+        encryptedSavedObjectsClient.createPointInTimeFinderDecryptedAsInternalUser
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: syntheticsMonitorSavedObjectType,
+          namespaces: ['space1', 'space2'],
+        })
+      );
+
+      jest.clearAllMocks();
+      await repository.findDecryptedMonitors({ spaceIds: ['space1', '*'] });
+
+      expect(
+        encryptedSavedObjectsClient.createPointInTimeFinderDecryptedAsInternalUser
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: syntheticsMonitorSavedObjectType,
+          namespaces: ['*'],
+        })
+      );
+    });
+
+    it('does not mutate namespaces or spaces arrays in place during update', async () => {
+      const prevNamespaces = ['space-b', 'space-a'];
+      const nextSpaces = ['space-b', 'space-a'];
+      const previousMonitor = {
+        id: 'mon-1',
+        type: syntheticsMonitorSavedObjectType,
+        namespaces: prevNamespaces,
+        attributes: {},
+        references: [],
+      } as any;
+      soClient.update.mockResolvedValue({ id: 'mon-1' } as any);
+
+      await repository.update(
+        'mon-1',
+        { ...fullHttpMonitor, spaces: nextSpaces } as any,
+        previousMonitor
+      );
+
+      expect(prevNamespaces).toEqual(['space-b', 'space-a']);
+      expect(nextSpaces).toEqual(['space-b', 'space-a']);
+    });
+
     it('should handle finder.close errors', async () => {
       const spaceId = 'test-space';
 
