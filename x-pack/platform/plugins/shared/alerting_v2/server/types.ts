@@ -116,6 +116,16 @@ export interface AlertingServerStart {
   getAlertEventsClientWithRequest(request: KibanaRequest): Promise<AlertEventsClientApi>;
 
   /**
+   * Returns an AlertEventsClient that writes into `spaceId` instead of the request's space.
+   * The same caveat as {@link getAlertEventsClientWithRequest} applies: no privilege check runs,
+   * so callers must enforce one or deliberately write as the internal user.
+   */
+  getAlertEventsClientWithRequestInSpace(
+    request: KibanaRequest,
+    spaceId: SpaceId
+  ): Promise<AlertEventsClientApi>;
+
+  /**
    * Returns an AlertActionsClient for the request's space and user. Every method authorizes the
    * request user for the "Alerts: All" feature privilege (403 otherwise) and then writes as the
    * internal ES user, so the caller needs no index privileges on `.alert-actions` / `.rule-events`.
