@@ -257,6 +257,7 @@ export const runSessionsTask = async ({
   // A deleted index, or a new version, is rebuilt from the lookback, also after a failed run.
   let rebuild = state.version !== platform.version;
   let outcome: { state: SessionsTaskState; runAt?: Date };
+  let summarizingFailed = false;
   try {
     // Elasticsearch creates a week's index on the first write to it, so the template has to be
     // in place before any of them, or that index takes dynamic mappings and nothing repairs them
@@ -360,6 +361,7 @@ export const runSessionsTask = async ({
       ...(result.caughtUp ? {} : { runAt: new Date() }),
     };
   } catch (error) {
+    summarizingFailed = true;
     const message = describeError(error);
     const unauthorized = isResponseError(error) && error.statusCode === 401;
     logErrorChange(logger, platform, state, message);
@@ -389,7 +391,12 @@ export const runSessionsTask = async ({
   // Retention runs on the state the summaries already reached, in its own try: a failure here
   // must never reset the checkpoint, or every later run would restart the backfill from the
   // lookback. It only logs, as the summaries the run wrote are correct either way.
-  if (outcome.state.lastError || !isRetentionDue(state.lastRetentionAt, now)) {
+  //
+  // Summarizing that threw holds it off: the checkpoint stayed where it was, and a rebuild may
+  // have stopped partway, so a week that looks expired may be one the summaries have yet to
+  // reach. A reconcile pass that threw does not, though it sets `lastError` all the same: it
+  // rebuilds what the regular pass already summarized, and leaves its progress alone.
+  if (summarizingFailed || !isRetentionDue(state.lastRetentionAt, now)) {
     return outcome;
   }
   try {

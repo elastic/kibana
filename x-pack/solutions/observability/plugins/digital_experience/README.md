@@ -798,7 +798,10 @@ that session twice, and the next run to summarize it tries the delete again.
 Deleting then costs the same whatever a week holds: whole indices are dropped, so there is no
 delete-by-query, no tombstones and no merges to reclaim the space. Once an hour, after the
 summaries are written, a run drops the weeks it can. A failure only logs: the run's checkpoint
-survives and the next attempt waits for the hour.
+survives and the next attempt waits for the hour. A run whose summarizing threw drops nothing,
+as its checkpoint stayed put and a rebuild may have stopped partway, leaving a week that looks
+expired short of the summaries it should hold; a reconcile pass that threw is no reason to wait,
+since it rebuilds what the regular pass already summarized.
 
 A week balances the size of an index against how closely retention can be honoured. A summary is
 around 1.2 KB on disk, so a week holds about 26 GB at three million sessions a day, which suits the

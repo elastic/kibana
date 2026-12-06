@@ -628,6 +628,20 @@ describe('runSessionsTask', () => {
       );
     });
 
+    // The pass only rebuilds what the regular one summarized, so its failure keeps nothing from
+    // retention, even though both passes report through the same `lastError`.
+    it('drops the expired weeks when only the pass failed', async () => {
+      jest
+        .mocked(summarizeSessions)
+        .mockResolvedValueOnce(summarized)
+        .mockRejectedValueOnce(new Error('esql timed out'));
+
+      const { state } = await runMobile({ ...mobileState, lastRetentionAt: undefined });
+
+      expect(dropSessionsIndices).toHaveBeenCalled();
+      expect(state.lastRetentionAt).toBe(AT);
+    });
+
     it('never runs a pass for the browser sessions', async () => {
       await run(caughtUpState);
 
