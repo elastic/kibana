@@ -79,4 +79,68 @@ export interface ISavedObjectsEncryptionExtension {
    * @returns the set of encrypted attribute names, or undefined
    */
   getEncryptedAttributes: (type: string) => ReadonlySet<string> | undefined;
+
+  /**
+   * Given the attributes of a partial update, returns what the repository has to do to keep the
+   * object decryptable once those attributes are merged into the stored ones.
+   * @param type - the string name of the object type
+   * @param params - the attributes supplied to the update, the attributes of the object as they
+   * are stored, and the attributes of the object after the merge
+   * @returns whether the stored attributes must be decrypted and whether the merged attributes
+   * must be encrypted
+   */
+  getUpdateEncryptionRequirements: (
+    type: string,
+    params: SavedObjectsUpdateEncryptionParams
+  ) => SavedObjectsUpdateEncryptionRequirements;
+
+  /**
+   * Given a saved object descriptor and its stored attributes, returns the attributes with every
+   * encrypted attribute decrypted. Nothing is stripped.
+   * @param descriptor - an object containing a saved object id, type, and optional namespace.
+   * @param attributes - T, all attributes of the specified object as stored.
+   * @returns T, decrypted attributes
+   * @throws if any encrypted attribute cannot be decrypted
+   */
+  decryptAttributes: <T extends Record<string, unknown>>(
+    descriptor: EncryptedObjectDescriptor,
+    attributes: T
+  ) => Promise<T>;
 }
+
+/**
+ * The SavedObjectsUpdateEncryptionParams interface contains the attributes of a partial update
+ * that determine its {@link SavedObjectsUpdateEncryptionRequirements}.
+ */
+export interface SavedObjectsUpdateEncryptionParams {
+  /** The (NOT encrypted) attributes supplied to the update. */
+  updatedAttributes: Record<string, unknown>;
+  /** The attributes of the object as they are stored. The update must not have changed them. */
+  storedAttributes: Record<string, unknown>;
+  /** The attributes of the object after the supplied attributes are merged into the stored ones. */
+  mergedAttributes: Record<string, unknown>;
+}
+
+/**
+ * The SavedObjectsUpdateEncryptionRequirements type describes how the repository must handle
+ * encryption when it merges the attributes of a partial update into a stored object.
+ *
+ * The stored attributes are only ever decrypted to be encrypted again after the merge, so the type
+ * does not allow decryption without encryption: that would store the decrypted attributes.
+ */
+export type SavedObjectsUpdateEncryptionRequirements =
+  | {
+      /** The stored attributes are not decrypted. */
+      decryptCurrent: false;
+      /** The merged attributes are stored as they are, without encryption. */
+      encryptRequirement: 'none';
+    }
+  | {
+      /**
+       * Whether the stored encrypted attributes that the update does not supply must be decrypted,
+       * so that they are encrypted again after the merge. If `false`, they are stored as they are.
+       */
+      decryptCurrent: boolean;
+      /** The encrypted attributes must be encrypted against the merged attributes. */
+      encryptRequirement: 'post-merge';
+    };
