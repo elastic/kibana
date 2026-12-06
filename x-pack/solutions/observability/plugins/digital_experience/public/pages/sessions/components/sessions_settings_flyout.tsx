@@ -37,9 +37,9 @@ import {
   SESSIONS_MAX_CONCURRENCY,
   SESSIONS_MAX_RETENTION_DAYS,
   SESSIONS_MIN_RETENTION_DAYS,
+  sameSessionsRetention,
   timeValueSeconds,
   validateSessionsRetentionDays,
-  type SessionsRetention,
   type SessionsSettings,
   type SessionsSettingsResponse,
 } from '../../../../common/sessions';
@@ -124,20 +124,13 @@ const concurrencyOptions = ({ defaults }: SessionsSettingsResponse) =>
     };
   });
 
-/**
- * Retention settings that behave the same, so neither Save nor what is saved reads a difference
- * between them: with it off, how long sessions are kept has no say and the field is not shown.
- */
-const sameRetention = (one: SessionsRetention, other: SessionsRetention) =>
-  one.enabled === other.enabled && (!one.enabled || one.periodDays === other.periodDays);
-
 const toSavedSettings = (
   { frequency, concurrency, retention }: SessionsSettings,
   defaults: SessionsSettings
 ): Partial<SessionsSettings> => ({
   ...(sameFrequency(frequency, defaults.frequency) ? {} : { frequency }),
   ...(concurrency === defaults.concurrency ? {} : { concurrency }),
-  ...(sameRetention(retention, defaults.retention) ? {} : { retention }),
+  ...(sameSessionsRetention(retention, defaults.retention) ? {} : { retention }),
 });
 
 const CancelButton = ({ onClose }: { onClose: () => void }) => (
@@ -206,7 +199,7 @@ function SessionsSettingsForm({
   const isDirty =
     !sameFrequency(draft.frequency, settings.frequency) ||
     draft.concurrency !== settings.concurrency ||
-    !sameRetention(draft.retention, settings.retention);
+    !sameSessionsRetention(draft.retention, settings.retention);
   // Empty reads as NaN rather than 0, so the field can be cleared to type another number.
   const retentionDaysInvalid =
     draft.retention.enabled &&
@@ -214,7 +207,7 @@ function SessionsSettingsForm({
   const isDefault =
     sameFrequency(draft.frequency, defaults.frequency) &&
     draft.concurrency === defaults.concurrency &&
-    sameRetention(draft.retention, defaults.retention);
+    sameSessionsRetention(draft.retention, defaults.retention);
 
   const save = async () => {
     setSaving(true);

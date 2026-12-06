@@ -7,6 +7,7 @@
 
 import { PAGE_PATH_CASES } from './page_path_cases';
 import {
+  sameSessionsRetention,
   sessionsIndexFor,
   toPagePath,
   validateSessionsConcurrency,
@@ -63,5 +64,23 @@ describe('sessionsIndexFor', () => {
 
   it('pads months and days, so the names sort as the weeks run', () => {
     expect(sessionsIndexFor(BASE, '2026-01-05T00:00:00.000Z')).toBe(`${BASE}-2026.01.05`);
+  });
+});
+
+describe('sameSessionsRetention', () => {
+  const kept = (enabled: boolean, periodDays: number) => ({ enabled, periodDays });
+
+  it('reads a period that changed while sessions are deleted', () => {
+    expect(sameSessionsRetention(kept(true, 30), kept(true, 90))).toBe(false);
+    expect(sameSessionsRetention(kept(true, 30), kept(true, 30))).toBe(true);
+  });
+
+  // Nothing is deleted either way, so how long they would be kept has no say.
+  it('reads no change in a period that changed while they are not', () => {
+    expect(sameSessionsRetention(kept(false, 30), kept(false, 90))).toBe(true);
+  });
+
+  it('reads deleting them being turned on or off', () => {
+    expect(sameSessionsRetention(kept(false, 30), kept(true, 30))).toBe(false);
   });
 });

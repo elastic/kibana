@@ -16,6 +16,8 @@ import {
   SESSIONS_MAX_CONCURRENCY,
   SESSIONS_MAX_RETENTION_DAYS,
   SESSIONS_MIN_RETENTION_DAYS,
+  SESSIONS_RETENTION_TASK_ID,
+  sameSessionsRetention,
   validateSessionsFrequency,
   type SessionsSettings,
   type SessionsSettingsResponse,
@@ -47,6 +49,24 @@ const SETTINGS_IN_ALL_SPACES_MESSAGE = i18n.translate(
       'Reading or changing the session summaries settings requires the Manage session summaries privilege of Digital Experience in all spaces.',
   }
 );
+
+/**
+ * Runs the retention task now, so a period just changed, or retention just turned on, applies
+ * instead of waiting out the hour. A running task, or none, reads it at its next run.
+ */
+const runRetentionSoon = async (
+  taskManager: TaskManagerStartContract | undefined,
+  logger: Logger
+) => {
+  if (!taskManager) {
+    return;
+  }
+  try {
+    await taskManager.runSoon(SESSIONS_RETENTION_TASK_ID);
+  } catch (error) {
+    logger.debug(`Could not run the sessions retention task right away: ${describeError(error)}`);
+  }
+};
 
 /**
  * Runs every platform's task now, so each reads a changed frequency instead of waiting out the
@@ -185,6 +205,9 @@ const updateSettingsRoute = createDigitalExperienceServerRoute({
     );
     if (frequency !== before.frequency) {
       await runSoon(taskManager, logger);
+    }
+    if (!sameSessionsRetention(settings.retention, before.retention)) {
+      await runRetentionSoon(taskManager, logger);
     }
     return { settings, defaults };
   },

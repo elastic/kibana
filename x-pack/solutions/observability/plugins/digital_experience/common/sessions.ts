@@ -50,6 +50,13 @@ export const SESSIONS_RETENTION_TASK_ID = 'digital_experience:sessions-retention
 export const SESSIONS_RETENTION_INTERVAL = '1h';
 
 /**
+ * Whether two retention settings behave the same, so neither the task nor Save reads a change
+ * between them: with it off, how long sessions are kept has no say and the field is not shown.
+ */
+export const sameSessionsRetention = (one: SessionsRetention, other: SessionsRetention): boolean =>
+  one.enabled === other.enabled && (!one.enabled || one.periodDays === other.periodDays);
+
+/**
  * How often the mobile summaries are rebuilt for the last `MOBILE_SESSIONS_RECONCILE_HOURS`: the
  * SDKs buffer events on the device and send crashes on the next launch, so events can arrive long
  * after the regular pass summarized their time.

@@ -223,6 +223,34 @@ describe('sessions settings routes', () => {
       expect(services.taskManager?.runSoon).toHaveBeenCalledTimes(2);
     });
 
+    // Otherwise nothing is deleted until the hour is out, and turning it on looks like it did
+    // nothing at all.
+    it('runs the retention task when retention changed', async () => {
+      const { result, services } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        saved: { frequency: '1m' },
+        params: { body: { frequency: '1m', retention: { enabled: true, periodDays: 90 } } },
+      });
+
+      await result;
+
+      expect(services.taskManager?.runSoon).toHaveBeenCalledTimes(1);
+      expect(services.taskManager?.runSoon).toHaveBeenCalledWith(
+        'digital_experience:sessions-retention'
+      );
+    });
+
+    // The field is not shown while it is off, so the period says nothing about what is deleted.
+    it('leaves it alone when only the period of a retention that is off changed', async () => {
+      const { result, services } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
+        saved: { frequency: '1m', retention: { enabled: false, periodDays: 30 } },
+        params: { body: { frequency: '1m', retention: { enabled: false, periodDays: 90 } } },
+      });
+
+      await result;
+
+      expect(services.taskManager?.runSoon).not.toHaveBeenCalled();
+    });
+
     it('leaves the task to read a new concurrency at its next run', async () => {
       const { result, services } = runHandler(SESSIONS_SETTINGS_UPDATE_ENDPOINT, {
         saved: { frequency: '5m' },
