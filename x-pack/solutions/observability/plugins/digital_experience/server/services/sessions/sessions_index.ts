@@ -289,6 +289,34 @@ export const getSessionsIndices = async (
   return Object.keys(indices);
 };
 
+/**
+ * When the oldest of these weeks starts, in milliseconds since the epoch, or `null` when none of
+ * them holds this version's summaries. Retention moves it forward as it drops the weeks behind it.
+ */
+export const oldestSessionsWeek = (
+  indices: readonly string[],
+  indexBase: string
+): number | null => {
+  const current = INDEX_BASE.exec(indexBase);
+  if (!current) {
+    return null;
+  }
+  const [, name, version] = current;
+  let oldest: number | null = null;
+  for (const index of indices) {
+    const match = BUCKET_INDEX.exec(index);
+    if (!match || match[1] !== name || Number(match[2]) !== Number(version)) {
+      continue;
+    }
+    const [, , , year, month, day] = match;
+    const start = Date.UTC(Number(year), Number(month) - 1, Number(day));
+    if (oldest === null || start < oldest) {
+      oldest = start;
+    }
+  }
+  return oldest;
+};
+
 interface PlanParams {
   indices: readonly string[];
   indexBase: string;

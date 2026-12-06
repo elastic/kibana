@@ -57,6 +57,7 @@ const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   lastError: null,
   enabledBy: 'elastic',
   retentionDays: 30,
+  retentionError: null,
   canEnable: false,
   autoEnable: false,
   canManage: true,
@@ -901,6 +902,21 @@ describe('SessionsTab', () => {
 
     await waitFor(() => expect(searchParams(history).rangeFrom).toBe('now-15m'));
     expect(searchParams(history).page).toBe('2');
+  });
+
+  // The run itself is healthy, so no other callout says it, and a deployment that turned
+  // retention on to meet a policy is not meeting it.
+  it('says old sessions are not being deleted when the last deletion failed', async () => {
+    respondWith({
+      sessionsStatus: status({
+        retentionError: { message: 'security_exception', at: '2026-10-20T10:05:00.000Z' },
+      }),
+    });
+    renderTab();
+
+    expect(await screen.findByTestId('digitalExperienceSessionsRetentionError')).toHaveTextContent(
+      'Deleting them failed: security_exception'
+    );
   });
 
   it('says sessions are not kept that far back when the range starts before then', async () => {

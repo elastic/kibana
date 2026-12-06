@@ -27,6 +27,7 @@ import { ESQL_DEFAULT_MAX_ROWS } from './esql_max_rows';
 import {
   dropSessionsIndices,
   getSessionsIndices,
+  oldestSessionsWeek,
   putSessionsIndexTemplate,
   sessionsIndexTemplateExists,
 } from './sessions_index';
@@ -54,6 +55,7 @@ jest.mock('./summarize_sessions');
 const NOW = Date.parse('2026-11-10T12:00:00.000Z');
 const AT = new Date(NOW).toISOString();
 const WEEK_INDEX = `${SESSIONS_INDEX_BASE}-2026.11.09`;
+const WEEK_START = '2026-11-09T00:00:00.000Z';
 const MINUTE_MS = 60 * 1000;
 const minutesAgo = (minutes: number) => new Date(NOW - minutes * MINUTE_MS).toISOString();
 
@@ -113,6 +115,7 @@ describe('runSessionsTask', () => {
     logger = loggingSystemMock.createLogger();
     jest.mocked(sessionsIndexTemplateExists).mockResolvedValue(true);
     jest.mocked(getSessionsIndices).mockResolvedValue([WEEK_INDEX]);
+    jest.mocked(oldestSessionsWeek).mockReturnValue(Date.parse(WEEK_START));
     jest.mocked(dropSessionsIndices).mockResolvedValue([]);
     jest.mocked(summarizeSessions).mockResolvedValue(summarized);
   });
@@ -234,7 +237,8 @@ describe('runSessionsTask', () => {
           apiKeyInvalid: false,
           failedApiKeyId: null,
           lastRetentionAt: caughtUpState.lastRetentionAt,
-          retentionDays: 30,
+          lastRetentionError: null,
+          summariesFrom: WEEK_START,
         },
       });
     });
@@ -328,27 +332,35 @@ describe('runSessionsTask', () => {
       );
     });
 
-    // Readers bound what they ask the summaries for by it, however the run went.
-    it('records how long the summaries are kept, so readers know how far they reach', async () => {
+    // Readers bound what they ask the summaries for by it, so it follows the weeks that are
+    // there rather than the period that should have left them.
+    it('records where the summaries start, from the weeks it found', async () => {
       const { state } = await run({ ...caughtUpState, lastRetentionAt: undefined });
 
-      expect(state.retentionDays).toBe(RETENTION_ON.periodDays);
+      expect(state.summariesFrom).toBe(WEEK_START);
     });
 
-    it('records that nothing is deleted for age while retention is off', async () => {
-      const { state } = await run(caughtUpState, {
-        retention: { enabled: false, periodDays: 90 },
-      });
+    it('moves it past the weeks it has just dropped', async () => {
+      const older = `${SESSIONS_INDEX_BASE}-2026.11.02`;
+      jest.mocked(getSessionsIndices).mockResolvedValue([older, WEEK_INDEX]);
+      jest.mocked(dropSessionsIndices).mockResolvedValue([older]);
+      jest
+        .mocked(oldestSessionsWeek)
+        .mockImplementation((kept) =>
+          Date.parse(kept.includes(older) ? '2026-11-02T00:00:00.000Z' : WEEK_START)
+        );
 
-      expect(state.retentionDays).toBeNull();
+      const { state } = await run({ ...caughtUpState, lastRetentionAt: undefined });
+
+      expect(state.summariesFrom).toBe(WEEK_START);
     });
 
-    it('records it even when the run failed, as the policy stands either way', async () => {
+    it('keeps the last one when the run failed, which may not have listed the weeks', async () => {
       jest.mocked(summarizeSessions).mockRejectedValue(new Error('cluster_block_exception'));
 
-      const { state } = await run(caughtUpState);
+      const { state } = await run({ ...caughtUpState, summariesFrom: WEEK_START });
 
-      expect(state.retentionDays).toBe(RETENTION_ON.periodDays);
+      expect(state.summariesFrom).toBe(WEEK_START);
     });
 
     it('runs at most hourly', async () => {
@@ -364,6 +376,39 @@ describe('runSessionsTask', () => {
       const [summarize] = jest.mocked(summarizeSessions).mock.invocationCallOrder;
       const [drop] = jest.mocked(dropSessionsIndices).mock.invocationCallOrder;
       expect(summarize).toBeLessThan(drop);
+    });
+
+    // Nothing else reports it: the run wrote its summaries, so every reader sees them as usual.
+    it('records why dropping failed, for a deployment keeping to a policy', async () => {
+      jest.mocked(dropSessionsIndices).mockRejectedValue(new Error('security_exception'));
+
+      const { state } = await run({ ...caughtUpState, lastRetentionAt: undefined });
+
+      expect(state.lastRetentionError).toEqual({ message: 'security_exception', at: AT });
+      expect(state.lastError).toBeNull();
+    });
+
+    it('clears it once a deletion works', async () => {
+      const { state } = await run({
+        ...caughtUpState,
+        lastRetentionAt: undefined,
+        lastRetentionError: { message: 'security_exception', at: minutesAgo(70) },
+      });
+
+      expect(state.lastRetentionError).toBeNull();
+    });
+
+    it('leaves the last one alone while the next deletion is not due', async () => {
+      const lastRetentionError = { message: 'security_exception', at: minutesAgo(59) };
+
+      const { state } = await run({
+        ...caughtUpState,
+        lastRetentionAt: minutesAgo(59),
+        lastRetentionError,
+      });
+
+      expect(dropSessionsIndices).not.toHaveBeenCalled();
+      expect(state.lastRetentionError).toEqual(lastRetentionError);
     });
 
     // Keeping it in the state would send the next run back to the start of the lookback.
@@ -407,7 +452,6 @@ describe('runSessionsTask', () => {
           lastError: { message: 'esql timed out', at: AT },
           apiKeyInvalid: false,
           failedApiKeyId: null,
-          retentionDays: 30,
         },
       });
       expect(logger.warn).toHaveBeenCalledWith(
@@ -696,6 +740,8 @@ describe('registerSessionsTask', () => {
 
   beforeEach(() => {
     jest.mocked(getSessionsIndices).mockResolvedValue([WEEK_INDEX]);
+    jest.mocked(oldestSessionsWeek).mockReturnValue(Date.parse(WEEK_START));
+    jest.mocked(dropSessionsIndices).mockResolvedValue([]);
     jest.mocked(summarizeSessions).mockResolvedValue(summarized);
   });
 

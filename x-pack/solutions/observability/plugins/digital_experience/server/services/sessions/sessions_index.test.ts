@@ -22,6 +22,7 @@ import {
   createSessionsIndex,
   dropSessionsIndices,
   getSessionsIndices,
+  oldestSessionsWeek,
   planSessionsIndexDrops,
   putSessionsIndexTemplate,
   sessionsIndexMappings,
@@ -261,6 +262,33 @@ describe('sessions index', () => {
         },
         { signal }
       );
+    });
+  });
+
+  describe('oldestSessionsWeek', () => {
+    const oldest = (indices: string[]) => oldestSessionsWeek(indices, SESSIONS_INDEX_BASE);
+
+    it('is when the oldest week starts, whatever order they come in', () => {
+      expect(
+        oldest([`${SESSIONS_INDEX_BASE}-2026.10.26`, `${SESSIONS_INDEX_BASE}-2026.10.19`])
+      ).toBe(Date.UTC(2026, 9, 19));
+    });
+
+    it("skips another platform's weeks, another version's, and any other name", () => {
+      expect(
+        oldest([
+          'digital-experience-sessions-mobile-1-2020.01.06',
+          `digital-experience-sessions-browser-${SESSIONS_VERSION + 1}-2020.01.06`,
+          `${SESSIONS_INDEX_BASE}-backup`,
+          `${SESSIONS_INDEX_BASE}-2026.10.26`,
+        ])
+      ).toBe(Date.UTC(2026, 9, 26));
+    });
+
+    // The task then reaches as far back as it builds them, which is the lookback.
+    it('is null without a week of this version', () => {
+      expect(oldest([])).toBeNull();
+      expect(oldest([SESSIONS_INDEX_BASE])).toBeNull();
     });
   });
 

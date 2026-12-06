@@ -39,6 +39,7 @@ const missingStatusOf = ({ version }: SessionsPlatform): SessionsStatus => ({
   lastRunAt: null,
   lastSuccessAt: null,
   lastError: null,
+  retentionError: null,
   enabledBy: null,
   retentionDays: SESSIONS_LOOKBACK_DAYS,
   canEnable: false,
@@ -137,6 +138,11 @@ export const getSessionsStatus = async ({
   // only users who manage sessions are told why a run failed; the others just that one did.
   const lastError: SessionsRunError | null =
     recordedError && !canManage ? { ...recordedError, message: null } : recordedError;
+  const recordedRetentionError = state.lastRetentionError ?? null;
+  const retentionError: SessionsRunError | null =
+    recordedRetentionError && !canManage
+      ? { ...recordedRetentionError, message: null }
+      : recordedRetentionError;
   const lagging =
     !rebuilding &&
     lagSeconds !== null &&
@@ -148,6 +154,7 @@ export const getSessionsStatus = async ({
     rebuilding,
     apiKeyInvalid,
     lastError,
+    retentionError,
   };
 };
 

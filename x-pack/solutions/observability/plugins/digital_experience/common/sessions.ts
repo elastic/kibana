@@ -119,6 +119,19 @@ export const isWithinSessionsRetention = (
 ): boolean => rangeStart >= now - retentionDays * DAY_MS - RETENTION_SLACK_MS;
 
 /**
+ * The earliest a time range may start for the summaries to hold all of it: the lookback the task
+ * builds them from, or the start of the oldest week still kept, once retention has dropped the
+ * ones before it. Taken from the weeks that exist rather than from the period that should have
+ * left them, so raising the period or turning retention off reaches no further than the summaries
+ * do, and the weeks come back a day at a time as they are written.
+ */
+export const sessionsSummariesFrom = (
+  oldestWeekStart: number | null,
+  now: number = Date.now()
+): number =>
+  Math.max(oldestWeekStart ?? 0, now - SESSIONS_LOOKBACK_DAYS * DAY_MS - RETENTION_SLACK_MS);
+
+/**
  * Longest `session.id` that is summarized. The detail route takes ids up to this, so a longer one
  * would be listed and then fail to open; it also bounds what a summary query inlines.
  */
@@ -255,6 +268,11 @@ export interface SessionsStatus {
   lastSuccessAt: string | null;
   /** The last run's failure, until a run succeeds. */
   lastError: SessionsRunError | null;
+  /**
+   * Why the expired summaries were last left undeleted, until a deletion works. Apart from
+   * `lastError`, as the summaries are built and read as usual; only retention is not being met.
+   */
+  retentionError: SessionsRunError | null;
   /** Who last enabled sessions: the task runs with an API key granted on their behalf. */
   enabledBy: string | null;
   /** Sessions are kept for this many days, so older time ranges have none. */

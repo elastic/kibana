@@ -45,6 +45,7 @@ const status = (overrides: Partial<SessionsStatus> = {}): SessionsStatus => ({
   lastRunAt: '2026-10-20T10:06:00.000Z',
   lastSuccessAt: '2026-10-20T10:06:00.000Z',
   lastError: null,
+  retentionError: null,
   enabledBy: 'elastic',
   retentionDays: 30,
   canEnable: false,

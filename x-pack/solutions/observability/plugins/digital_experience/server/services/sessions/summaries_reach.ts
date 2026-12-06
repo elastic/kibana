@@ -7,7 +7,7 @@
 
 import type { Logger } from '@kbn/core/server';
 import type { TaskManagerStartContract } from '@kbn/task-manager-plugin/server';
-import { SESSIONS_LOOKBACK_DAYS, sessionsLagThresholdSeconds } from '../../../common/sessions';
+import { sessionsLagThresholdSeconds, sessionsSummariesFrom } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
 import { BROWSER_SESSIONS_PLATFORM } from './sessions_platforms';
 import { getSessionsTask } from './sessions_status';
@@ -20,10 +20,11 @@ export interface SummariesReach {
   /** How far behind now the summaries may be before they count as lagging, in milliseconds. */
   lagThresholdMs: number;
   /**
-   * How many days back the summaries reach: the lookback they are built from, or the shorter
-   * period retention keeps them for. A range that starts before it is left to the events.
+   * The earliest a range may start for the summaries to hold all of it, in milliseconds since the
+   * epoch: the lookback they are built from, or the oldest week still kept. A range that starts
+   * before it is left to the events.
    */
-  retainedDays: number;
+  from: number;
 }
 
 /**
@@ -48,11 +49,12 @@ export const getSummariesReach = async (
     if (Number.isNaN(until)) {
       return null;
     }
+    const oldestWeek = Date.parse(state.summariesFrom ?? '');
     return {
       until,
       lagThresholdMs: sessionsLagThresholdSeconds(task?.schedule?.interval) * 1000,
-      // The task never summarizes further back than the lookback, whatever retention keeps.
-      retainedDays: Math.min(SESSIONS_LOOKBACK_DAYS, state.retentionDays ?? SESSIONS_LOOKBACK_DAYS),
+      // The task never summarizes further back than the lookback, whatever weeks it still has.
+      from: sessionsSummariesFrom(Number.isNaN(oldestWeek) ? null : oldestWeek),
     };
   } catch (error) {
     logger.warn(`Could not read how far the session summaries reach: ${describeError(error)}`);

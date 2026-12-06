@@ -40,6 +40,7 @@ import {
   EnableSessionsPrompt,
   SessionsFreshness,
   SessionsRetentionCallout,
+  SessionsRetentionErrorCallout,
   SessionsStatusCallout,
 } from './components/sessions_status_prompts';
 import {
@@ -263,6 +264,7 @@ function SessionsList({
         </EuiFlexItem>
       </EuiFlexGroup>
       <EuiSpacer size="m" />
+      <SessionsRetentionErrorCallout status={status} />
       <SessionsRetentionCallout
         retentionDays={response?.retentionDays ?? status.retentionDays}
         rangeStart={rangeStart}

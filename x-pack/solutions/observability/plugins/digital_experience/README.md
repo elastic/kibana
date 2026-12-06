@@ -824,6 +824,10 @@ window in which the week can still be written to, so a session may be kept a few
 `periodDays`. The settings saved in the app override `kibana.yml`, as they do for the other
 sessions settings.
 
+A deletion that fails is reported on its own (`retentionError` on the status, a callout on the
+Sessions page), not as a failing run: the summaries were built and are read as usual, and the only
+thing wrong is that what should have been deleted is still there, which nothing else would say.
+
 Readers don't depend on how summaries are built. A new `SESSIONS_VERSION` makes the task rebuild
 every summary into that version's indices and drop every week of *older* versions, whose summaries
 readers would otherwise count twice; a newer version's indices are left alone, whether or not
@@ -904,9 +908,11 @@ task's checkpoint and lag threshold from `getSummariesReach`):
 
 - The range must be at least 6 hours long (`MIN_SUMMARIES_RANGE_MS`), past or up to now. Shorter
   ones almost always fail the bound below, and their events are cheap to read.
-- It must start within the days the summaries are kept (`retainedDays`): the 30-day lookback, or
-  the shorter period retention keeps them for, which the task records as it runs so that readers
-  take the rest from the events rather than reading weeks that have been dropped. The KPIs compare
+- It must start at or after where the summaries start (`from`): the 30-day lookback, or the start
+  of the oldest week still kept once retention has dropped the ones before it. The task records
+  that week as it runs, so readers follow the weeks that are there rather than the period that
+  should have left them: raising the period, or turning retention off, reaches no further than the
+  weeks already dropped, and grows back a day at a time as new ones are written. The KPIs compare
   the range with the period before (`summariesCover`), which must start within them too, so with
   the lookback the last 15 days is the longest range they answer; the panels below have no previous
   period (`summariesCoverPeriod`), so up to the last 30 days.

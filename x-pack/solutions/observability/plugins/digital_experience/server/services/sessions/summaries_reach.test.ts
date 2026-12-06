@@ -17,6 +17,10 @@ import { getSummariesReach } from './summaries_reach';
 
 const CHECKPOINT = '2026-11-20T15:28:00.000Z';
 const MINUTE = 60 * 1000;
+const DAY = 24 * 60 * MINUTE;
+const NOW = Date.UTC(2026, 10, 20, 16);
+/** Where the summaries start with every week the lookback covers, slack included. */
+const LOOKBACK_FROM = NOW - SESSIONS_LOOKBACK_DAYS * DAY - MINUTE;
 
 describe('getSummariesReach', () => {
   let taskManager: ReturnType<typeof taskManagerMock.createStart>;
@@ -28,8 +32,13 @@ describe('getSummariesReach', () => {
     );
 
   beforeEach(() => {
+    jest.spyOn(Date, 'now').mockReturnValue(NOW);
     taskManager = taskManagerMock.createStart();
     logger = loggingSystemMock.createLogger();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it('is the checkpoint of the browser summaries task, with the lag threshold of its schedule', async () => {
@@ -38,7 +47,7 @@ describe('getSummariesReach', () => {
     expect(await getSummariesReach(taskManager, logger)).toEqual({
       until: Date.parse(CHECKPOINT),
       lagThresholdMs: 5 * MINUTE,
-      retainedDays: SESSIONS_LOOKBACK_DAYS,
+      from: LOOKBACK_FROM,
     });
     expect(taskManager.get).toHaveBeenCalledWith(SESSIONS_TASK_ID);
   });
@@ -50,23 +59,31 @@ describe('getSummariesReach', () => {
     expect(await getSummariesReach(taskManager, logger)).toEqual({
       until: Date.parse(CHECKPOINT),
       lagThresholdMs: 16 * MINUTE,
-      retainedDays: SESSIONS_LOOKBACK_DAYS,
+      from: LOOKBACK_FROM,
     });
   });
 
-  // Retention shorter than the lookback leaves the rest of a range to the events.
-  it('reaches only as far back as retention keeps the summaries', async () => {
-    withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT, retentionDays: 7 });
+  // Retention drops the weeks behind it, so a range starting before the oldest one left, which
+  // holds no summaries any more, goes to the events.
+  it('reaches back to the oldest week the task still has', async () => {
+    const week = Date.UTC(2026, 10, 9);
+    withTask({
+      version: SESSIONS_VERSION,
+      checkpoint: CHECKPOINT,
+      summariesFrom: new Date(week).toISOString(),
+    });
 
-    expect(await getSummariesReach(taskManager, logger)).toMatchObject({ retainedDays: 7 });
+    expect(await getSummariesReach(taskManager, logger)).toMatchObject({ from: week });
   });
 
-  it('reaches the lookback when retention keeps them for longer, as the task builds no more', async () => {
-    withTask({ version: SESSIONS_VERSION, checkpoint: CHECKPOINT, retentionDays: 365 });
-
-    expect(await getSummariesReach(taskManager, logger)).toMatchObject({
-      retainedDays: SESSIONS_LOOKBACK_DAYS,
+  it('reaches the lookback when its weeks go further back, as the task builds no more', async () => {
+    withTask({
+      version: SESSIONS_VERSION,
+      checkpoint: CHECKPOINT,
+      summariesFrom: new Date(Date.UTC(2024, 0, 1)).toISOString(),
     });
+
+    expect(await getSummariesReach(taskManager, logger)).toMatchObject({ from: LOOKBACK_FROM });
   });
 
   it('is null for summaries of another version, which the next run rebuilds', async () => {

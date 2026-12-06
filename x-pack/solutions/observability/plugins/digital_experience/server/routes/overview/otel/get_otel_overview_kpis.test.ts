@@ -6,7 +6,6 @@
  */
 
 import { errors } from '@elastic/elasticsearch';
-import { SESSIONS_LOOKBACK_DAYS } from '../../../../common/sessions';
 import {
   createTracedEsClientMock,
   esqlResponse,
@@ -21,7 +20,8 @@ const DAY = 24 * HOUR;
 const reach = (until: number) => ({
   until,
   lagThresholdMs: 5 * MINUTE,
-  retainedDays: SESSIONS_LOOKBACK_DAYS,
+  // The ranges here are early in the epoch, so the summaries reach back past all of them.
+  from: 0,
 });
 
 // The ranges are early in the epoch: now must be within the summaries' retention of them.

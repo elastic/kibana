@@ -25,6 +25,7 @@ import { esqlMaxRows } from './esql_max_rows';
 import {
   dropSessionsIndices,
   getSessionsIndices,
+  oldestSessionsWeek,
   putSessionsIndexTemplate,
   sessionsIndexTemplateExists,
 } from './sessions_index';
@@ -78,10 +79,17 @@ const stateSchemaV1 = schema.object({
   /** When the expired summaries were last deleted, whether or not that worked. */
   lastRetentionAt: schema.maybe(schema.nullable(schema.string())),
   /**
-   * How many days of summaries the run keeps, or `null` while nothing is deleted for age. Readers
-   * bound the range the summaries can answer by it, as a shorter one leaves the rest to the events.
+   * Why the last deletion failed, until one works. Kept apart from `lastError`, as the summaries
+   * a run wrote are correct either way: only what should have been deleted is still there.
    */
-  retentionDays: schema.maybe(schema.nullable(schema.number())),
+  lastRetentionError: schema.maybe(
+    schema.nullable(schema.object({ message: schema.string(), at: schema.string() }))
+  ),
+  /**
+   * When the oldest week the run still has starts, or `null` before any is written. Readers bound
+   * the range the summaries can answer by it, leaving what the weeks no longer hold to the events.
+   */
+  summariesFrom: schema.maybe(schema.nullable(schema.string())),
 });
 
 /** The state of a platform's task that rebuilds its recent sessions, as the mobile one does. */
@@ -258,6 +266,7 @@ export const runSessionsTask = async ({
   let rebuild = state.version !== platform.version;
   let outcome: { state: SessionsTaskState; runAt?: Date };
   let summarizingFailed = false;
+  let indices: string[] = [];
   try {
     // Elasticsearch creates a week's index on the first write to it, so the template has to be
     // in place before any of them, or that index takes dynamic mappings and nothing repairs them
@@ -266,7 +275,7 @@ export const runSessionsTask = async ({
     if (rebuild || !(await sessionsIndexTemplateExists(internalClient, platform, signal))) {
       await putSessionsIndexTemplate(internalClient, platform, signal);
     }
-    const indices = await getSessionsIndices(esClient, platform, signal);
+    indices = await getSessionsIndices(esClient, platform, signal);
     // No index of this platform at all means the summaries were dropped, so there is nothing to
     // carry on from. A single week going missing does not: retention drops weeks by design.
     rebuild = rebuild || indices.length === 0;
@@ -355,6 +364,7 @@ export const runSessionsTask = async ({
         apiKeyInvalid: false,
         failedApiKeyId: null,
         lastRetentionAt: state.lastRetentionAt ?? null,
+        lastRetentionError: state.lastRetentionError ?? null,
         ...reconcileState,
       },
       // Behind: run again right away instead of waiting for the interval.
@@ -378,15 +388,20 @@ export const runSessionsTask = async ({
     };
   }
 
-  // What readers can ask the summaries for follows the policy, not the last deletion: a period
-  // just shortened leaves them the events until the weeks it expired are dropped.
-  outcome = {
-    ...outcome,
-    state: {
-      ...outcome.state,
-      retentionDays: retention.enabled ? retention.periodDays : null,
-    },
+  // What readers can ask the summaries for follows the weeks that are there, not the period that
+  // should have left them: a period raised, or retention turned off, reaches no further than the
+  // weeks already dropped, and grows back as new ones are written. A run that failed keeps what
+  // the last one recorded, as it may not have listed the indices at all.
+  const summariesFromOf = (kept: readonly string[]): string | null => {
+    const oldest = oldestSessionsWeek(kept, platform.indexBase);
+    return oldest === null ? null : new Date(oldest).toISOString();
   };
+  if (!summarizingFailed) {
+    outcome = {
+      ...outcome,
+      state: { ...outcome.state, summariesFrom: summariesFromOf(indices) },
+    };
+  }
 
   // Retention runs on the state the summaries already reached, in its own try: a failure here
   // must never reset the checkpoint, or every later run would restart the backfill from the
@@ -399,8 +414,12 @@ export const runSessionsTask = async ({
   if (summarizingFailed || !isRetentionDue(state.lastRetentionAt, now)) {
     return outcome;
   }
+  let dropped: string[] = [];
+  // Reported on its own, as a run that writes its summaries and fails to delete the expired ones
+  // is healthy to every reader and broken to anyone who turned retention on to meet a policy.
+  let retentionError: { message: string; at: string } | null = null;
   try {
-    const dropped = await dropSessionsIndices(
+    dropped = await dropSessionsIndices(
       esClient,
       platform,
       { now, retention, marginMs: platform.rebuildHours * HOUR_MS },
@@ -410,10 +429,23 @@ export const runSessionsTask = async ({
       logger.debug(`Dropped ${dropped.join(', ')} of the ${platform.label}.`);
     }
   } catch (error) {
-    logger.warn(`Dropping the expired ${platform.label} indices failed: ${describeError(error)}`);
+    const message = describeError(error);
+    retentionError = { message, at };
+    logger.warn(`Dropping the expired ${platform.label} indices failed: ${message}`);
   }
   // A failure waits for the interval instead of retrying every run.
-  return { ...outcome, state: { ...outcome.state, lastRetentionAt: at } };
+  return {
+    ...outcome,
+    state: {
+      ...outcome.state,
+      lastRetentionAt: at,
+      lastRetentionError: retentionError,
+      // The weeks just dropped are behind the summaries now, whatever this run found at its start.
+      ...(dropped.length > 0
+        ? { summariesFrom: summariesFromOf(indices.filter((index) => !dropped.includes(index))) }
+        : {}),
+    },
+  };
 };
 
 /**

@@ -77,6 +77,7 @@ const browserStatus: SessionsStatus = {
   lastRunAt: '2026-10-27T11:59:30.000Z',
   lastSuccessAt: '2026-10-27T11:59:30.000Z',
   lastError: null,
+  retentionError: null,
   enabledBy: 'ana',
   retentionDays: SESSIONS_LOOKBACK_DAYS,
   canEnable: false,

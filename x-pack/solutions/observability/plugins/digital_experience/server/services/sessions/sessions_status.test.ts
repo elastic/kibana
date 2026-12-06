@@ -58,6 +58,7 @@ const MISSING: SessionsStatus = {
   lastRunAt: null,
   lastSuccessAt: null,
   lastError: null,
+  retentionError: null,
   enabledBy: null,
   retentionDays: SESSIONS_LOOKBACK_DAYS,
   canEnable: false,
@@ -174,6 +175,7 @@ describe('getSessionsStatus', () => {
       lastRunAt: healthyState.lastRunAt,
       lastSuccessAt: healthyState.lastSuccessAt,
       lastError: null,
+      retentionError: null,
       enabledBy: 'ana',
       retentionDays: SESSIONS_LOOKBACK_DAYS,
       canEnable: false,
@@ -360,6 +362,30 @@ describe('getSessionsStatus', () => {
         })
       );
       expect(JSON.stringify(status)).not.toMatch(/\bana\b/);
+    });
+  });
+
+  // Nothing else says it: the summaries are built and read as usual, and only a deployment
+  // keeping to a policy is let down.
+  describe('a deletion that failed', () => {
+    const failedRetention: SessionsTaskState = {
+      ...healthyState,
+      lastRetentionError: { message: 'security_exception', at: secondsAgo(30) },
+    };
+
+    it('is reported apart from the run, which wrote its summaries', async () => {
+      expect(await statusOf(failedRetention)).toMatchObject({
+        health: 'healthy',
+        lastError: null,
+        retentionError: { message: 'security_exception', at: secondsAgo(30) },
+      });
+    });
+
+    // Elasticsearch names indices and roles in it, as it does when a run fails.
+    it('keeps the reason from users who do not manage sessions', async () => {
+      const { retentionError } = await statusOf(failedRetention, { canManage: false });
+
+      expect(retentionError).toEqual({ message: null, at: secondsAgo(30) });
     });
   });
 });

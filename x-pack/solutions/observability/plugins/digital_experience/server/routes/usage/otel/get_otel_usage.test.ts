@@ -103,7 +103,7 @@ describe('getOtelUsage', () => {
       summaries: {
         until: NOW - 2 * MINUTE,
         lagThresholdMs: 5 * MINUTE,
-        retainedDays: SESSIONS_LOOKBACK_DAYS,
+        from: NOW - SESSIONS_LOOKBACK_DAYS * DAY,
       },
     };
 
