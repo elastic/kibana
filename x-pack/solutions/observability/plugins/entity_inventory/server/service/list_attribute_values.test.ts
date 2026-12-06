@@ -196,8 +196,8 @@ describe('listAttributeValues', () => {
       const response = await listAttributeValues(dependencies, request());
 
       const [kubelet, state] = valuesQueries(esClient);
-      expect(kubelet.query).not.toContain('CASE(');
-      expect(state.query).toContain('CASE(');
+      expect(kubelet.query).not.toContain('?lk0');
+      expect(state.query).toContain('?lk0');
       expect(state.params).toContainEqual({ lk0: 'eu' });
       expect(state.params).toContainEqual({ lv0: 'Europe' });
       // The first source has no labels, so its `eu` stays as it is beside the labelled one.
