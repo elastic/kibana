@@ -308,9 +308,9 @@ export const combineEmulators = (
             anyHost.length > 0
               ? `${description}: no connector's specs name the host; ${anyHost.join(
                   ', '
-                )} match it on any host, so send the connector's credential, such as ${emulatorCredential(
-                  anyHost[0]
-                )}`
+                )} match it on any host, so send the credential of the connector it's for: ${anyHost
+                  .map(emulatorCredential)
+                  .join(', ')}`
               : `${description}: no connector's specs match the URL (connectors: ${connectors.join(
                   ', '
                 )})`,

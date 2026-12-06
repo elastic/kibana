@@ -190,7 +190,11 @@ describe('combineEmulators', () => {
       expect(untagged.status).toBe(404);
       expect(await untagged.json()).toEqual(
         expect.objectContaining({
-          detail: expect.stringContaining('self_hosted match it on any host'),
+          detail: expect.stringContaining(
+            `self_hosted match it on any host, so send the credential of the connector it's for: ${emulatorCredential(
+              'self_hosted'
+            )}`
+          ),
         })
       );
       expect((await fetch(url, bearer(emulatorCredential('self_hosted')))).status).toBe(204);
