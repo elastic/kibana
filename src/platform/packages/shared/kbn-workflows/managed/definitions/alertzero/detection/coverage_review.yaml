@@ -265,10 +265,12 @@ steps:
 
               **Detection gap**
               {% if steps.gap.output.technique != null and steps.gap.output.technique != '' %}ATT&CK technique: {{ steps.gap.output.technique }}
-              {% endif %}{{ steps.gap.output.description }}
+              {% endif %}{% if steps.gap.output.description contains '`' %}{{ steps.gap.output.description }}{% else %}{{ steps.gap.output.description | replace: '\\', '\\\\' | replace: '*', '\\*' | replace: '_', '\\_' }}{% endif %}
               {% if steps.gap.output.evidence != null and steps.gap.output.evidence != '' %}
               **Evidence**
-              {{ steps.gap.output.evidence }}
+              ~~~text
+              {{ steps.gap.output.evidence | replace: '~~~', '~ ~ ~' }}
+              ~~~
               {% endif %}
               **On approval**
               If you approve, the agent checks whether a rule already covers this gap. It then makes one proposal: enable a disabled rule, install a prebuilt rule, confirm an enabled rule, or draft a new rule. You must approve this second proposal before anything changes. If you dismiss, the gap is removed from future coverage checks.
@@ -609,7 +611,12 @@ steps:
 
   # Evidence shared by every proposal comment below. Links carry the space prefix:
   # the review runs in the space of the sweep that started it, and a link without
-  # it opens the default space.
+  # it opens the default space. The indicator content is fenced as in post_indicator,
+  # so its `*` and `#` lines render as text, not as emphasis and headings. The
+  # description is one line of prose, so its emphasis characters are escaped instead
+  # (`*.exe and *.bat` would render in italics); backslashes go first so a Windows
+  # path cannot cancel an escape. A description with backticks is already markdown,
+  # and escapes inside a code span would show, so it renders as written.
   - name: compose_evidence
     type: data.set
     with:
@@ -630,10 +637,12 @@ steps:
       gap_block: |-
         **Detection gap**
         {% if steps.gap.output.technique != null and steps.gap.output.technique != '' %}ATT&CK technique: {{ steps.gap.output.technique }}{% if steps.coverage_check.output.structured_output.technique_matches == false %} (does not match the content, so the check ignored it){% endif %}
-        {% endif %}{{ steps.gap.output.description }}
+        {% endif %}{% if steps.gap.output.description contains '`' %}{{ steps.gap.output.description }}{% else %}{{ steps.gap.output.description | replace: '\\', '\\\\' | replace: '*', '\\*' | replace: '_', '\\_' }}{% endif %}
         {% if steps.gap.output.evidence != null and steps.gap.output.evidence != '' %}
         **Evidence**
-        {{ steps.gap.output.evidence }}
+        ~~~text
+        {{ steps.gap.output.evidence | replace: '~~~', '~ ~ ~' }}
+        ~~~
         {% endif %}
 
   # Body shared by the four report proposals below: what the check found and that
