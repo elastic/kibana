@@ -85,11 +85,28 @@ describe('resolveAppendInsertTarget', () => {
     });
   });
 
-  it('returns undefined when there are no named steps (trigger-only)', () => {
+  it('prepends the first step when the workflow has a trigger but no steps', () => {
     const triggerOnly: InsertionPoints = {
       topLevelStepNodeIds: [],
       byNodeId: new Map([['trig', { step: { sourceNodeId: 'trig' } }]]),
     };
-    expect(resolveAppendInsertTarget(triggerOnly, undefined)).toBeUndefined();
+    expect(resolveAppendInsertTarget(triggerOnly, undefined)).toEqual({ mode: 'prepend-step' });
+    expect(resolveAppendInsertTarget(triggerOnly, 'trig')).toEqual({ mode: 'prepend-step' });
+  });
+
+  it('returns undefined when there is neither a trigger nor a step', () => {
+    const empty: InsertionPoints = { topLevelStepNodeIds: [], byNodeId: new Map() };
+    expect(resolveAppendInsertTarget(empty, undefined)).toBeUndefined();
+  });
+
+  it('never prepends in front of existing steps, even when none of them is terminal', () => {
+    const noTerminal: InsertionPoints = {
+      topLevelStepNodeIds: ['a'],
+      byNodeId: new Map([
+        ['trig', { step: { sourceNodeId: 'trig' } }],
+        ['a', { step: { sourceNodeId: 'a', stepName: 'step_a', isTerminal: false } }],
+      ]),
+    };
+    expect(resolveAppendInsertTarget(noTerminal, undefined)).toBeUndefined();
   });
 });
