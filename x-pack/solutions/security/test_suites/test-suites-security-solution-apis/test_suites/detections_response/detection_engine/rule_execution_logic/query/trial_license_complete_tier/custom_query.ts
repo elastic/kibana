@@ -74,7 +74,6 @@ import {
   stopAllManualRuns,
   waitForBackfillExecuted,
   setAdvancedSettings,
-  previewRuleUntilAlertNamespacesMatch,
 } from '../../../../utils';
 
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
@@ -103,7 +102,7 @@ export default ({ getService }: FtrProviderContext) => {
   const esArchiver = getService('esArchiver');
   const es = getService('es');
   const log = getService('log');
-  const retry = getService('retry');
+  const kibanaServer = getService('kibanaServer');
   const esDeleteAllIndices = getService('esDeleteAllIndices');
   const entityStoreV2 = EntityStoreV2EnrichmentSetup(getService);
   // TODO: add a new service for loading archiver files similar to "getService('es')"
@@ -2975,6 +2974,7 @@ export default ({ getService }: FtrProviderContext) => {
         await setAdvancedSettings(supertest, {
           [INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION]: ['namespace1', 'namespace2'],
         });
+        await kibanaServer.uiSettings.waitForEventualCacheRefresh();
 
         const rule: QueryRuleCreateProps = {
           ...getRuleForAlertTesting(['ecs_compliant']),
@@ -2983,12 +2983,14 @@ export default ({ getService }: FtrProviderContext) => {
           interval: '1h',
         };
 
-        const previewAlerts = await previewRuleUntilAlertNamespacesMatch({
+        const { previewId } = await previewRule({
           supertest,
-          es,
-          retry,
           rule,
-          expectedNamespaces: ['namespace1', 'namespace2'],
+        });
+        const previewAlerts = await getPreviewAlerts({
+          es,
+          previewId,
+          size: 10,
         });
 
         // Should only get alerts from namespace1 and namespace2, not namespace3
@@ -3042,6 +3044,7 @@ export default ({ getService }: FtrProviderContext) => {
         await setAdvancedSettings(supertest, {
           [INCLUDED_DATA_STREAM_NAMESPACES_FOR_RULE_EXECUTION]: [],
         });
+        await kibanaServer.uiSettings.waitForEventualCacheRefresh();
 
         const rule: QueryRuleCreateProps = {
           ...getRuleForAlertTesting(['ecs_compliant']),
@@ -3050,12 +3053,14 @@ export default ({ getService }: FtrProviderContext) => {
           interval: '1h',
         };
 
-        const previewAlerts = await previewRuleUntilAlertNamespacesMatch({
+        const { previewId } = await previewRule({
           supertest,
-          es,
-          retry,
           rule,
-          expectedNamespaces: ['namespace1', 'namespace2', 'namespace3'],
+        });
+        const previewAlerts = await getPreviewAlerts({
+          es,
+          previewId,
+          size: 10,
         });
 
         // Should get alerts from all namespaces when filter is not configured
