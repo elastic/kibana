@@ -20,6 +20,8 @@ import { runActivityReconciliation } from './activity_runner';
 import { runAttachmentsReconciliation } from './attachments_runner';
 import { runIncrementalIdBackfill } from '../incremental_id_backfill/runner';
 import { sweepDeletedSpaces } from './deleted_spaces_sweep';
+import { CASE_INDEX_NAME } from '../constants';
+import { reconcileObservablePreviews } from './observable_previews';
 
 /**
  * Task type registered with Task Manager. Namespaced with `cases.analyticsV2.`
@@ -101,7 +103,48 @@ interface ReconciliationTaskState {
    * Unset once a pass completes, so the next tick starts a fresh pass.
    */
   incremental_id_backfill_resume_after?: string;
+  observable_preview_resume_after?: string;
 }
+
+const maintainCasePreviews = async (
+  deps: Awaited<ReturnType<RegisterReconciliationTaskArgs['getRunnerDeps']>>,
+  logger: Logger,
+  signal: AbortSignal,
+  previous: ReconciliationTaskState,
+  next: ReconciliationTaskState
+) => {
+  let after = previous.observable_preview_resume_after;
+  if (typeof after === 'string') next.observable_preview_resume_after = after;
+  else after = undefined;
+  if (!deps.casesWriterEnabled || signal.aborted) return;
+  // Only interrupted first publications have this field. A concurrent publication
+  // changes the revision, so delete-by-query cannot remove a now-live document.
+  try {
+    const cleanup = await deps.esClient.deleteByQuery(
+      {
+        index: CASE_INDEX_NAME,
+        conflicts: 'proceed',
+        query: { range: { mirror_reserved_at: { lt: 'now-5m' } } },
+      },
+      { signal }
+    );
+    if (cleanup.timed_out || cleanup.failures?.length) {
+      logger.warn('cases-analyticsV2: incomplete cleanup of abandoned case reservations');
+    }
+  } catch (error) {
+    logger.warn('cases-analyticsV2: failed to clean up abandoned case reservations', { error });
+  }
+  const deadline = Date.now() + 20_000;
+  for (let pages = 0; pages < 10 && !signal.aborted && Date.now() < deadline; pages++) {
+    after = await reconcileObservablePreviews(deps.esClient, deps.writer, after, signal);
+    if (!after) {
+      delete next.observable_preview_resume_after;
+      return;
+    }
+    // Persist completed pages even if the following page fails.
+    next.observable_preview_resume_after = after;
+  }
+};
 
 /**
  * Registers the reconciliation task TYPE with Task Manager. Must be called
@@ -262,6 +305,17 @@ export function registerReconciliationTask({
             }
           }
 
+          let previewError: unknown;
+          try {
+            await maintainCasePreviews(deps, logger, signal, previousState, nextState);
+          } catch (error) {
+            previewError = error;
+            logger.warn(
+              'cases-analyticsV2: standalone preview repair will resume on the next tick',
+              { error }
+            );
+          }
+
           // Backstop for the incremental-id task's best-effort mirror, run
           // last so it never delays the cursor walks. Runs every tick: when
           // nothing is missing an id it's a single empty search. A pass that
@@ -313,7 +367,8 @@ export function registerReconciliationTask({
             activityError != null ||
             attachmentsError != null ||
             deletedSpacesError != null ||
-            incrementalIdBackfillError != null
+            incrementalIdBackfillError != null ||
+            previewError != null
           ) {
             // Surface the failure via Task Manager's `taskRunError` so
             // task metrics reflect the per-tick outcome. Return rather
@@ -326,6 +381,7 @@ export function registerReconciliationTask({
               attachments: attachmentsError,
               deletedSpaces: deletedSpacesError,
               incrementalIdBackfill: incrementalIdBackfillError,
+              observablePreviews: previewError,
             });
             return {
               state: nextState,
@@ -503,6 +559,7 @@ function composeReconciliationError(errors: {
   attachments?: unknown;
   deletedSpaces?: unknown;
   incrementalIdBackfill?: unknown;
+  observablePreviews?: unknown;
 }): Error {
   const failing: string[] = [];
   if (errors.cases != null) failing.push(`cases (${asMessage(errors.cases)})`);
@@ -513,6 +570,8 @@ function composeReconciliationError(errors: {
   if (errors.incrementalIdBackfill != null) {
     failing.push(`incremental id backfill (${asMessage(errors.incrementalIdBackfill)})`);
   }
+  if (errors.observablePreviews != null)
+    failing.push(`observable previews (${asMessage(errors.observablePreviews)})`);
   return new Error(`${failing.join(' AND ')} reconciliation failed`);
 }
 

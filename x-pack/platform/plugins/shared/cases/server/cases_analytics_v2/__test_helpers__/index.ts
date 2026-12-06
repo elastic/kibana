@@ -20,12 +20,13 @@ import type {
   SavedObjectsClientContract,
   SavedObjectsFindResponse,
 } from '@kbn/core/server';
-import type { savedObjectsClientMock } from '@kbn/core/server/mocks';
+import type { elasticsearchServiceMock, savedObjectsClientMock } from '@kbn/core/server/mocks';
 import type { DataView, DataViewSpec, RuntimeFieldSpec } from '@kbn/data-views-plugin/common';
 import type { DataViewsServerPluginStart } from '@kbn/data-views-plugin/server';
 import { stringify as stringifyYaml } from 'yaml';
 import {
   CASE_FIELD_DEFINITION_SAVED_OBJECT,
+  CASE_OBSERVABLE_SAVED_OBJECT,
   CASE_SAVED_OBJECT,
   CASE_TEMPLATE_SAVED_OBJECT,
   CASE_USER_ACTION_SAVED_OBJECT,
@@ -40,6 +41,39 @@ import type { CasesAnalyticsV2WriterContract } from '../writer';
 import type { CasesActivityV2WriterContract } from '../writer/activity';
 
 // ----- Saved-object factories -----
+
+export const makeObservablePreviewResponse = (scopes: Array<Record<string, string[]>> = [{}]) => ({
+  took: 1,
+  timed_out: false,
+  _shards: { total: 1, successful: 1, skipped: 0, failed: 0 },
+  hits: { hits: [] },
+  aggregations: Object.fromEntries(
+    scopes.map((byCase, index) => [
+      `scope${index}`,
+      {
+        refs: {
+          cases: {
+            caseIds: {
+              buckets: Object.entries(byCase).map(([key, values]) => ({
+                key,
+                reverse: {
+                  doc_count: values.length,
+                  oldest: {
+                    hits: {
+                      hits: values.map((value) => ({
+                        _source: { [CASE_OBSERVABLE_SAVED_OBJECT]: { type_key: 'domain', value } },
+                      })),
+                    },
+                  },
+                },
+              })),
+            },
+          },
+        },
+      },
+    ])
+  ),
+});
 
 /**
  * Build a `cases` SO with safe defaults. Override timestamps when
@@ -81,6 +115,31 @@ export const makeCase = (
       settings: { syncAlerts: false },
     } as unknown as CasePersistedAttributes,
   }) as SavedObject<CasePersistedAttributes>;
+
+/** Provides an existing mirror revision and realtime case lookups for writer fixtures. */
+export const stubExistingCaseMirrors = (
+  es: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>,
+  client: ReturnType<typeof savedObjectsClientMock.create>
+): void => {
+  es.mget.mockResponseImplementation((request) => ({
+    body: {
+      docs: (Array.isArray(request?.ids) ? request.ids : []).map((_id) => ({
+        _id,
+        _index: '.cases',
+        found: true,
+        _seq_no: 10,
+        _primary_term: 1,
+      })),
+    },
+  }));
+  client.bulkGet.mockImplementation(async (requests) => ({
+    saved_objects: requests.map(({ id, type, fields, namespaces }) =>
+      fields
+        ? { id, type, error: { statusCode: 404, error: 'Not Found', message: 'deleted' } }
+        : { ...makeCase(id), namespaces }
+    ),
+  }));
+};
 
 /**
  * Build a `cases-user-actions` SO with safe defaults, for the activity

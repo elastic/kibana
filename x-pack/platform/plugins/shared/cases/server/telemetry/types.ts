@@ -66,29 +66,6 @@ export interface AssigneesFilters {
   };
 }
 
-export interface ObservablesAggregationResult {
-  doc_count: number;
-  byDescription: {
-    buckets: Array<{
-      key: string;
-      doc_count: number;
-      byType: {
-        buckets: Array<{
-          key: string;
-          doc_count: number;
-        }>;
-      };
-    }>;
-  };
-}
-
-export interface TotalWithMaxObservablesAggregationResult {
-  buckets: Array<{
-    key: number;
-    doc_count: number;
-  }>;
-}
-
 export interface FileAttachmentAggsResult {
   averageSize: {
     value: number;
@@ -132,8 +109,6 @@ export type CaseAggregationResult = Record<
     counts: Buckets;
     totalAssignees: ValueCount;
     assigneeFilters: AssigneesFilters;
-    observables: ObservablesAggregationResult;
-    totalWithMaxObservables: TotalWithMaxObservablesAggregationResult;
   }
 > & {
   assigneeFilters: AssigneesFilters;
@@ -141,13 +116,11 @@ export type CaseAggregationResult = Record<
   syncAlerts: Buckets;
   extractObservables: Buckets;
   extractObservablesSource: Buckets;
-  observables: ObservablesAggregationResult;
   status: Buckets;
   users: Cardinality;
   tags: Cardinality;
   totalAssignees: ValueCount;
   totalsByOwner: Buckets;
-  totalWithMaxObservables: TotalWithMaxObservablesAggregationResult;
 };
 
 export interface Assignees {
@@ -196,12 +169,15 @@ export interface AttachmentFramework {
   };
 }
 
-export interface SolutionTelemetry extends Count, AttachmentFramework {
+export interface ObservableMetrics {
+  observables: ObservablesTelemetry;
+  totalWithMaxObservables: number;
+}
+
+export interface SolutionTelemetry extends Count, AttachmentFramework, Partial<ObservableMetrics> {
   assignees: Assignees;
   totalWithAlerts: number;
   status: Status;
-  observables: ObservablesTelemetry;
-  totalWithMaxObservables: number;
 }
 
 export interface Status {
@@ -353,27 +329,21 @@ export interface UserActionsSourceTelemetry {
 
 export interface CasesTelemetry {
   cases: {
-    all: Count &
-      AttachmentFramework & {
-        assignees: Assignees;
-        status: Status;
-        syncAlertsOn: number;
-        syncAlertsOff: number;
-        extractObservablesOn: number;
-        extractObservablesOff: number;
-        extractObservablesSourceExplicit: number;
-        extractObservablesSourceTemplate: number;
-        extractObservablesSourceSpaceDefault: number;
-        extractObservablesSourceRule: number;
-        observables: ObservablesTelemetry;
-        totalWithMaxObservables: number;
-        totalUsers: number;
-        totalParticipants: number;
-        totalTags: number;
-        totalWithAlerts: number;
-        totalWithConnectors: number;
-        latestDates: LatestDates;
-      };
+    all: SolutionTelemetry & {
+      syncAlertsOn: number;
+      syncAlertsOff: number;
+      extractObservablesOn: number;
+      extractObservablesOff: number;
+      extractObservablesSourceExplicit: number;
+      extractObservablesSourceTemplate: number;
+      extractObservablesSourceSpaceDefault: number;
+      extractObservablesSourceRule: number;
+      totalUsers: number;
+      totalParticipants: number;
+      totalTags: number;
+      totalWithConnectors: number;
+      latestDates: LatestDates;
+    };
     sec: SolutionTelemetry;
     obs: SolutionTelemetry;
     main: SolutionTelemetry;
