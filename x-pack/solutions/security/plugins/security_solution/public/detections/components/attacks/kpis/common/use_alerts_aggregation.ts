@@ -16,6 +16,8 @@ import type { AlertsQueryName } from '../../../../containers/detection_engine/al
 import { useQueryAlerts } from '../../../../containers/detection_engine/alerts/use_query';
 import { fetchQueryUnifiedAlerts } from '../../../../containers/detection_engine/alerts/api';
 import { useInspectButton } from '../../../alerts_kpis/common/hooks';
+import { useDataView } from '../../../../../data_view_manager/hooks/use_data_view';
+import { PageScope } from '../../../../../data_view_manager/constants';
 
 export interface UseAlertsAggregationProps {
   /** Optional array of filters to apply to the query */
@@ -47,13 +49,17 @@ export const useAlertsAggregation = <Aggs>({
 }: UseAlertsAggregationProps) => {
   const { from, to, deleteQuery, setQuery } = useGlobalTime();
   const { uiSettings } = useKibana().services;
+  const { dataView, status: dataViewStatus } = useDataView(PageScope.attacks);
+  // The data view starts as an empty placeholder, so a query sent before it loads is aborted and sent again.
+  const skip = dataViewStatus !== 'ready';
 
   const additionalFilters = useMemo(() => {
     try {
       const config = getEsQueryConfig(uiSettings);
       return [
         buildEsQuery(
-          undefined,
+          // filters on nested fields only match once wrapped in a nested query, which needs the field mappings
+          dataView,
           query != null ? [query] : [],
           filters?.filter((f) => f.meta.disabled === false) ?? [],
           config
@@ -62,7 +68,7 @@ export const useAlertsAggregation = <Aggs>({
     } catch (e) {
       return [];
     }
-  }, [query, filters, uiSettings]);
+  }, [dataView, query, filters, uiSettings]);
 
   // Get the alerts query
   const alertsQuery = useMemo(
@@ -89,7 +95,7 @@ export const useAlertsAggregation = <Aggs>({
   } = useQueryAlerts<{}, Aggs>({
     fetchMethod: fetchQueryUnifiedAlerts,
     query: alertsQuery,
-    skip: false,
+    skip,
     queryName,
   });
 
@@ -99,10 +105,10 @@ export const useAlertsAggregation = <Aggs>({
   }, [alertsQuery, setAlertsQuery]);
 
   const refetch = useCallback(() => {
-    if (refetchQuery) {
+    if (!skip && refetchQuery) {
       refetchQuery();
     }
-  }, [refetchQuery]);
+  }, [skip, refetchQuery]);
 
   useInspectButton({
     deleteQuery,

@@ -156,7 +156,7 @@ export const GroupedSubLevelComponent: React.FC<AlertsTableComponentProps> = ({
   const {
     services: { uiSettings },
   } = useKibana();
-  const { dataView } = useDataView(pageScope);
+  const { dataView, status: dataViewStatus } = useDataView(pageScope);
   const browserFields = useBrowserFields(dataView);
 
   const getGlobalQuery = useCallback(
@@ -197,7 +197,8 @@ export const GroupedSubLevelComponent: React.FC<AlertsTableComponentProps> = ({
     try {
       return [
         buildEsQuery(
-          undefined,
+          // filters on nested fields only match once wrapped in a nested query, which needs the field mappings
+          dataView,
           globalQuery != null ? [globalQuery] : [],
           [
             ...(globalFilters?.filter((f) => f.meta.disabled === false) ?? []),
@@ -210,7 +211,7 @@ export const GroupedSubLevelComponent: React.FC<AlertsTableComponentProps> = ({
     } catch (e) {
       return [];
     }
-  }, [defaultFilters, globalFilters, globalQuery, parentGroupingFilter, uiSettings]);
+  }, [dataView, defaultFilters, globalFilters, globalQuery, parentGroupingFilter, uiSettings]);
 
   // create a unique, but stable (across re-renders) value
   const uniqueValue = useMemo(() => `SuperUniqueValue-${uuidv4()}`, []);
@@ -272,7 +273,8 @@ export const GroupedSubLevelComponent: React.FC<AlertsTableComponentProps> = ({
     query: queryGroups,
     indexName: signalIndexName,
     queryName: ALERTS_QUERY_NAMES.ALERTS_GROUPING,
-    skip: isNoneGroup([selectedGroup]),
+    // The data view starts as an empty placeholder, so a query sent before it loads is aborted and sent again.
+    skip: isNoneGroup([selectedGroup]) || dataViewStatus !== 'ready',
   });
 
   const queriedGroup = useRef<string | null>(null);
