@@ -36,7 +36,7 @@ export const findAttachmentsRoute = createCasesRoute<
   },
   routerOptions: {
     access: 'public',
-    availability: { stability: 'tech_preview', since: '9.6.0' },
+    availability: { stability: 'stable', since: '9.6.0' },
     summary: `Find case attachments`,
     tags: ['oas-tag:cases'],
     description: 'Retrieves a paginated, optionally type-filtered list of attachments for a case.',

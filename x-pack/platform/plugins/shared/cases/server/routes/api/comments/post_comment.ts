@@ -7,6 +7,7 @@
 
 import { schema } from '@kbn/config-schema';
 import {
+  CASE_ATTACHMENTS_URL,
   CASE_COMMENTS_URL,
   LEGACY_ALERT_TYPE,
   LEGACY_EVENT_TYPE,
@@ -18,6 +19,7 @@ import type { AttachmentRequestV2 } from '../../../../common/types/api';
 import { DEFAULT_CASES_ROUTE_SECURITY } from '../constants';
 import { toLegacyCaseResponse, toUnifiedAttachmentRequest } from '../../../common/attachments';
 import { getAttachmentRequestType } from '../utils';
+import { getCommentsRouteDeprecation } from './deprecation';
 
 const LEGACY_TRIGGER_ATTACHMENT_TYPES: ReadonlySet<string> = new Set([
   LEGACY_ALERT_TYPE,
@@ -33,8 +35,10 @@ export const postCommentRoute = createCasesRoute({
       case_id: schema.string(),
     }),
   },
+  options: { deprecated: true },
   routerOptions: {
     access: 'public',
+    deprecated: getCommentsRouteDeprecation('POST', CASE_ATTACHMENTS_URL),
     summary: `Add a case comment or alert`,
     tags: ['oas-tag:cases'],
     description: 'Each case can have a maximum of 1,000 alerts.',

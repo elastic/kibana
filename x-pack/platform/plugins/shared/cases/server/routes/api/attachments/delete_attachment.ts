@@ -30,7 +30,7 @@ export const deleteAttachmentRoute = createCasesRoute({
   },
   routerOptions: {
     access: 'public',
-    availability: { stability: 'tech_preview', since: '9.6.0' },
+    availability: { stability: 'stable', since: '9.6.0' },
     summary: `Delete a case attachment`,
     tags: ['oas-tag:cases'],
   },
