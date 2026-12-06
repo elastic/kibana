@@ -7,7 +7,6 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { set } from 'lodash';
 import { z } from '@kbn/zod/v4';
 import * as connectorsSpecs from './all_specs';
 import type { ActionDefinition, ConnectorSpec } from './connector_spec';
@@ -20,7 +19,7 @@ import type { ActionDefinition, ConnectorSpec } from './connector_spec';
  */
 const FIELDS: ReadonlyArray<{
   readonly connector: string;
-  /** A path into the input, with `0` for an array's item. */
+  /** A path into the input, with `0` for an array's first item. */
   readonly field: string;
   /** The actions to check, where others of the connector give the same name to another field. */
   readonly actions?: readonly string[];
@@ -199,10 +198,18 @@ const hasField = (input: ActionDefinition['input'], field: string): boolean => {
   return found !== undefined;
 };
 
+const inputWith = (field: string, value: unknown): unknown =>
+  field
+    .split('.')
+    .reduceRight<unknown>(
+      (inner, segment) => (/^\d+$/.test(segment) ? [inner] : { [segment]: inner }),
+      value
+    );
+
 /** The issues an input raises at the field, leaving out those for the fields it doesn't give. */
 const issuesAt = (input: ActionDefinition['input'], field: string, value: unknown) =>
   input
-    ?.safeParse(set({}, field, value))
+    ?.safeParse(inputWith(field, value))
     .error?.issues.filter(({ path }) => path.join('.') === field) ?? [];
 
 describe('connector input formats', () => {
