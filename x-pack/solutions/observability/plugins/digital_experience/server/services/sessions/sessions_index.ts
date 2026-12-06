@@ -289,29 +289,6 @@ export const getSessionsIndices = async (
   return Object.keys(indices);
 };
 
-/**
- * Whether a platform's indices still hold the single index the summaries used before they were
- * split by week. Its summaries are in no week, and dropping it is the only way to stop readers
- * counting them twice, so the run that drops it has to rebuild them into the weeks first.
- */
-export const hasPreWeeklySessionsIndex = (
-  indices: readonly string[],
-  indexBase: string
-): boolean => {
-  const current = INDEX_BASE.exec(indexBase);
-  if (!current) {
-    return false;
-  }
-  const [, name, version] = current;
-  return indices.some((index) => {
-    if (BUCKET_INDEX.test(index)) {
-      return false;
-    }
-    const legacy = INDEX_BASE.exec(index);
-    return legacy?.[1] === name && Number(legacy[2]) <= Number(version);
-  });
-};
-
 interface PlanParams {
   indices: readonly string[];
   indexBase: string;
@@ -346,11 +323,9 @@ export const planSessionsIndexDrops = ({
   return indices.filter((index) => {
     const match = BUCKET_INDEX.exec(index);
     if (!match) {
-      // Before the summaries were split by week they went in one index per version, which readers
-      // still search: left behind it would count its sessions a second time. Only this plugin
-      // ever made that name, so dropping it takes nothing a deployment created itself.
-      const legacy = INDEX_BASE.exec(index);
-      return legacy?.[1] === name && Number(legacy[2]) <= Number(version);
+      // Not a week of summaries: the task only ever makes those, and dropping one is by name and
+      // final, so anything else sharing the prefix is left where a deployment put it.
+      return false;
     }
     if (match[1] !== name) {
       return false;

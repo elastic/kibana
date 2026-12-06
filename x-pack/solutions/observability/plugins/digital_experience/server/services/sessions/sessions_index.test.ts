@@ -22,7 +22,6 @@ import {
   createSessionsIndex,
   dropSessionsIndices,
   getSessionsIndices,
-  hasPreWeeklySessionsIndex,
   planSessionsIndexDrops,
   putSessionsIndexTemplate,
   sessionsIndexMappings,
@@ -301,17 +300,9 @@ describe('sessions index', () => {
       ).toEqual([]);
     });
 
-    // Readers search the whole pattern, so the one index the old layout used would double count.
-    it('drops the index the summaries used before they were split by week', () => {
-      expect(plan([SESSIONS_INDEX_BASE, `${SESSIONS_INDEX_BASE}-2026.10.26`])).toEqual([
-        SESSIONS_INDEX_BASE,
-      ]);
-    });
-
-    it("leaves a newer version's index from the old layout alone", () => {
-      const newer = `digital-experience-sessions-browser-${SESSIONS_VERSION + 1}`;
-
-      expect(plan([newer])).toEqual([]);
+    // The task only ever makes weeks, so a name without one is something a deployment put there.
+    it('leaves an index of this platform that names no week', () => {
+      expect(plan([SESSIONS_INDEX_BASE, `${SESSIONS_INDEX_BASE}-2026.10.26`])).toEqual([]);
     });
 
     it('keeps every week of this version while retention is off', () => {
@@ -324,33 +315,6 @@ describe('sessions index', () => {
       const partly = `${SESSIONS_INDEX_BASE}-2026.09.21`;
 
       expect(plan([expired, partly], RETENTION_ON)).toEqual([expired]);
-    });
-  });
-
-  describe('hasPreWeeklySessionsIndex', () => {
-    const has = (indices: string[]) => hasPreWeeklySessionsIndex(indices, SESSIONS_INDEX_BASE);
-
-    it('finds the single index the summaries used before they were split by week', () => {
-      expect(has([SESSIONS_INDEX_BASE, `${SESSIONS_INDEX_BASE}-2026.10.26`])).toBe(true);
-    });
-
-    it('finds an older version of it, whose summaries go the same way', () => {
-      expect(has(['digital-experience-sessions-browser-0'])).toBe(true);
-    });
-
-    it('is false for weeks alone, which retention drops by design', () => {
-      expect(has([`${SESSIONS_INDEX_BASE}-2026.10.26`, `${SESSIONS_INDEX_BASE}-2026.10.19`])).toBe(
-        false
-      );
-    });
-
-    it("is false for another platform's index and for a newer version's", () => {
-      expect(
-        has([
-          'digital-experience-sessions-mobile-1',
-          `digital-experience-sessions-browser-${SESSIONS_VERSION + 1}`,
-        ])
-      ).toBe(false);
     });
   });
 

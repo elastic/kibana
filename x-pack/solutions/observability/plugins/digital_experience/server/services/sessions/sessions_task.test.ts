@@ -27,7 +27,6 @@ import { ESQL_DEFAULT_MAX_ROWS } from './esql_max_rows';
 import {
   dropSessionsIndices,
   getSessionsIndices,
-  hasPreWeeklySessionsIndex,
   putSessionsIndexTemplate,
   sessionsIndexTemplateExists,
 } from './sessions_index';
@@ -114,7 +113,6 @@ describe('runSessionsTask', () => {
     logger = loggingSystemMock.createLogger();
     jest.mocked(sessionsIndexTemplateExists).mockResolvedValue(true);
     jest.mocked(getSessionsIndices).mockResolvedValue([WEEK_INDEX]);
-    jest.mocked(hasPreWeeklySessionsIndex).mockReturnValue(false);
     jest.mocked(dropSessionsIndices).mockResolvedValue([]);
     jest.mocked(summarizeSessions).mockResolvedValue(summarized);
   });
@@ -239,24 +237,6 @@ describe('runSessionsTask', () => {
           retentionDays: 30,
         },
       });
-    });
-
-    // The run drops that index at the end, and its summaries are in no week: without a rebuild
-    // every summary written before the checkpoint would go with it.
-    it('rebuilds from the lookback when the index of the old layout is still there', async () => {
-      const legacy = SESSIONS_INDEX_BASE;
-      jest.mocked(getSessionsIndices).mockResolvedValue([legacy]);
-      jest.mocked(hasPreWeeklySessionsIndex).mockReturnValue(true);
-
-      await run(caughtUpState);
-
-      expect(hasPreWeeklySessionsIndex).toHaveBeenCalledWith(
-        [legacy],
-        BROWSER_SESSIONS_PLATFORM.indexBase
-      );
-      expect(summarizeSessions).toHaveBeenCalledWith(
-        expect.objectContaining({ checkpoint: null, windowMs: INITIAL_WINDOW_MS })
-      );
     });
 
     // A single week going missing is retention doing its job; all of them going is data loss.
@@ -702,7 +682,6 @@ describe('registerSessionsTask', () => {
 
   beforeEach(() => {
     jest.mocked(getSessionsIndices).mockResolvedValue([WEEK_INDEX]);
-    jest.mocked(hasPreWeeklySessionsIndex).mockReturnValue(false);
     jest.mocked(summarizeSessions).mockResolvedValue(summarized);
   });
 
