@@ -19,6 +19,8 @@ import {
   formatFailedBranches,
   formatFailedBuilds,
   formatFullFailureMessage,
+  pipelineTargetEnvironment,
+  scopeEnvironment,
   targetEnvironment,
   formatFailureMessage,
   formatBranchRates,
@@ -209,6 +211,56 @@ describe('targetEnvironment', () => {
     // falls back to the location when either part is unknown
     expect(targetEnvironment({ mode: 'stateful-classic', type: 'unknown' })).toBe('unknown');
     expect(targetEnvironment({ mode: 'unknown', type: 'local' })).toBe('local');
+  });
+});
+
+describe('scopeEnvironment', () => {
+  it('names the Elasticsearch minor of an ES forward compatibility run scope, and no other scope', () => {
+    expect(scopeEnvironment('es-forward-compatibility-9.7')).toBe('Elasticsearch 9.7');
+    expect(scopeEnvironment('es-forward-compatibility')).toBeUndefined();
+    expect(scopeEnvironment('on-merge')).toBeUndefined();
+    expect(scopeEnvironment(undefined)).toBeUndefined();
+  });
+});
+
+describe('pipelineTargetEnvironment', () => {
+  const local = { mode: 'stateful-classic', type: 'local' };
+  const esForward = 'kibana-es-forward-compatibility-testing-9-dot-x';
+
+  it('notes how a pipeline judged on its own runs the tests, by its run scope when that tells more', () => {
+    expect(pipelineTargetEnvironment(local)).toBe('Local deployment');
+    expect(
+      pipelineTargetEnvironment({ ...local, pipeline: 'kibana-fips', scope: 'fips-daily' })
+    ).toBe('Local deployment (FIPS enabled)');
+    expect(
+      pipelineTargetEnvironment({
+        ...local,
+        pipeline: esForward,
+        scope: 'es-forward-compatibility-9.7',
+      })
+    ).toBe('Local deployment (Elasticsearch 9.7)');
+    // builds from before the scope named the minor
+    expect(
+      pipelineTargetEnvironment({
+        ...local,
+        pipeline: esForward,
+        scope: 'es-forward-compatibility',
+      })
+    ).toBe('Local deployment (Elasticsearch 9.x)');
+  });
+
+  it('names the Kibana branch an Elasticsearch version was tested with', () => {
+    const scoped = { ...local, pipeline: esForward, scope: 'es-forward-compatibility-9.7' };
+    expect(pipelineTargetEnvironment({ ...scoped, branch: '8.19' })).toBe(
+      'Local deployment (Kibana 8.19 with Elasticsearch 9.7)'
+    );
+    expect(
+      pipelineTargetEnvironment({ ...scoped, scope: 'es-forward-compatibility', branch: '8.19' })
+    ).toBe('Local deployment (Kibana 8.19 with Elasticsearch 9.x)');
+    // the branch tells nothing more about a FIPS run
+    expect(pipelineTargetEnvironment({ ...local, pipeline: 'kibana-fips', branch: 'main' })).toBe(
+      'Local deployment (FIPS enabled)'
+    );
   });
 });
 

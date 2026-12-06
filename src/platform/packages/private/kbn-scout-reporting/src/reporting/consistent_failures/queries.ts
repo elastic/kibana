@@ -19,6 +19,8 @@ import type { BuildRun } from './rule';
 export interface RecentRunsScope {
   pipeline: string;
   branch: string;
+  /** Read only the builds of this `SCOUT_TEST_RUN_SCOPE`; absent, all of them. */
+  runScope?: string;
   since: Date;
   /** Times the pipeline's jobs retry a test failure, `DEFAULT_JOB_RETRIES` unless given. */
   jobRetries?: number;
@@ -73,6 +75,10 @@ export const buildRecentRunsQuery = (
       `@timestamp >= ${quoteEsqlString(scope.since.toISOString())}`,
       `buildkite.pipeline.slug == ${quoteEsqlString(scope.pipeline)}`,
       `buildkite.branch == ${quoteEsqlString(scope.branch)}`,
+      // runs that record no scope stay in: they cannot be told apart
+      ...(scope.runScope
+        ? [`(test_run.scope == ${quoteEsqlString(scope.runScope)} OR test_run.scope IS NULL)`]
+        : []),
       model.runFilter,
       `test.id IN (${inList(testIds)})`,
     ].join(' AND ')}`,

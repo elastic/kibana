@@ -110,19 +110,42 @@ const PIPELINE_ENVIRONMENTS: Readonly<Record<string, string>> = {
   'kibana-fips': 'FIPS enabled',
 };
 
+/** The Elasticsearch versions of a pipeline that tests a Kibana branch against newer ones. */
+const PIPELINE_ES_VERSIONS: Readonly<Record<string, string>> = {
+  'kibana-es-forward-compatibility-testing-9-dot-x': 'Elasticsearch 9.x',
+};
+
+/** Run scope of an ES forward compatibility build, e.g. `es-forward-compatibility-9.7`. */
+const ES_FORWARD_SCOPE = /^es-forward-compatibility-(\d+\.\d+)$/;
+
+/** `Elasticsearch 9.7` for an ES forward compatibility run scope; undefined for any other. */
+export const scopeEnvironment = (scope: string | undefined): string | undefined => {
+  const esMinor = scope?.match(ES_FORWARD_SCOPE)?.[1];
+  return esMinor ? `Elasticsearch ${esMinor}` : undefined;
+};
+
 /**
  * `Local deployment (FIPS enabled)`: the environment of a target of a pipeline judged on its own,
  * whose local targets would otherwise read like those of the pipelines judged together. A Cloud
- * target already says where it ran.
+ * target already says where it ran. An Elasticsearch version comes with the Kibana `branch` it
+ * was tested with, when known: `Local deployment (Kibana 8.19 with Elasticsearch 9.7)`.
  */
 export const pipelineTargetEnvironment = (target: {
   mode: string;
   type: string;
   pipeline?: string;
+  scope?: string;
+  branch?: string;
 }): string => {
   const environment = targetEnvironment(target);
   if (target.pipeline === undefined) {
     return environment;
+  }
+  const esVersion = scopeEnvironment(target.scope) ?? PIPELINE_ES_VERSIONS[target.pipeline];
+  if (esVersion) {
+    return target.branch
+      ? `${environment} (Kibana ${target.branch} with ${esVersion})`
+      : `${environment} (${esVersion})`;
   }
   const note = PIPELINE_ENVIRONMENTS[target.pipeline];
   if (note) {
