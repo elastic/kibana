@@ -27,7 +27,11 @@ import type {
 } from '@elastic/elasticsearch/lib/api/types';
 import { ES_FIELD_TYPES } from '@kbn/field-types';
 import { getFieldsFromMappings } from '../../../../file_upload_manager';
-import { createSemanticTextCombinedField, getNameCollisionMsg } from './utils';
+import {
+  createSemanticTextCombinedField,
+  getDefaultInferenceEndpoint,
+  getNameCollisionMsg,
+} from './utils';
 import type { AddCombinedField } from './combined_fields_form';
 import { useFileUploadKibana } from '../../kibana_context';
 
@@ -72,7 +76,9 @@ export const SemanticTextForm: FC<Props> = ({ addCombinedField, hasNameCollision
           text: endpoint.inference_id,
         }));
         setInferenceEndpoints(inferenceEndpointOptions);
-        setSelectedInferenceEndpoint(inferenceEndpointOptions[0]?.value ?? undefined);
+        setSelectedInferenceEndpoint(
+          getDefaultInferenceEndpoint(response.map(({ inference_id: id }) => id))
+        );
       });
   }, [http]);
 

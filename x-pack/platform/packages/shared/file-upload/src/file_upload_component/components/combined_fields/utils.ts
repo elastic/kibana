@@ -10,10 +10,25 @@ import { cloneDeep } from 'lodash';
 import { v4 as uuidv4 } from 'uuid';
 import type { MappingTypeMapping } from '@elastic/elasticsearch/lib/api/types';
 import type { FindFileStructureResponse, IngestPipeline } from '@kbn/file-upload-common';
+import { defaultInferenceEndpoints } from '@kbn/inference-common';
 import type { CombinedField } from './types';
 
 const COMMON_LAT_NAMES = ['latitude', 'lat'];
 const COMMON_LON_NAMES = ['longitude', 'long', 'lon'];
+
+const DEFAULT_INFERENCE_ENDPOINTS_PRIORITY: readonly string[] = [
+  defaultInferenceEndpoints.JINAv5,
+  defaultInferenceEndpoints.ELSER_IN_EIS_INFERENCE_ID,
+  defaultInferenceEndpoints.ELSER,
+  defaultInferenceEndpoints.MULTILINGUAL_E5_SMALL,
+];
+
+/** Picks the highest priority preconfigured endpoint, falling back to the first available one. */
+export function getDefaultInferenceEndpoint(endpointIds: readonly string[]): string | undefined {
+  return (
+    DEFAULT_INFERENCE_ENDPOINTS_PRIORITY.find((id) => endpointIds.includes(id)) ?? endpointIds[0]
+  );
+}
 
 export function getDefaultCombinedFields(results: FindFileStructureResponse) {
   const combinedFields: CombinedField[] = [];

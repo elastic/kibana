@@ -9,6 +9,7 @@ import {
   addCombinedFieldsToMappings,
   addCombinedFieldsToPipeline,
   createGeoPointCombinedField,
+  getDefaultInferenceEndpoint,
   isWithinLatRange,
   isWithinLonRange,
   removeCombinedFieldsFromMappings,
@@ -233,4 +234,34 @@ test('isWithinLonRange', () => {
       },
     })
   ).toBe(true);
+});
+
+describe('getDefaultInferenceEndpoint', () => {
+  test('prefers Jina v5 when it is available', () => {
+    expect(
+      getDefaultInferenceEndpoint([
+        '.elser-2-elastic',
+        '.elser-2-elasticsearch',
+        '.jina-embeddings-v5-text-small',
+        '.multilingual-e5-small-elasticsearch',
+      ])
+    ).toBe('.jina-embeddings-v5-text-small');
+  });
+
+  test('prefers ELSER on ML nodes over E5 when EIS is not available', () => {
+    expect(
+      getDefaultInferenceEndpoint([
+        '.elser-2-elasticsearch',
+        '.multilingual-e5-small-elasticsearch',
+      ])
+    ).toBe('.elser-2-elasticsearch');
+  });
+
+  test('falls back to the first endpoint when no preconfigured endpoint is available', () => {
+    expect(getDefaultInferenceEndpoint(['my-openai', 'my-cohere'])).toBe('my-openai');
+  });
+
+  test('returns undefined when there are no endpoints', () => {
+    expect(getDefaultInferenceEndpoint([])).toBeUndefined();
+  });
 });
