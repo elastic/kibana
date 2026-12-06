@@ -6,6 +6,7 @@
  */
 
 import type {
+  Headers,
   KibanaResponseFactory,
   CustomHttpResponseOptions,
   HttpResponsePayload,
@@ -19,7 +20,7 @@ import type { ErrorCause } from '@elastic/elasticsearch/lib/api/types';
  * error if they use an unsupported status code, and the message map below stays
  * exhaustive.
  */
-export type AutomaticImportHttpErrorStatusCode = 400 | 401 | 403 | 404 | 409 | 500;
+export type AutomaticImportHttpErrorStatusCode = 400 | 401 | 403 | 404 | 409 | 499 | 500;
 
 const STATUS_CODE_TO_ERROR_MESSAGE: Record<AutomaticImportHttpErrorStatusCode, string> = {
   400: 'Bad Request',
@@ -27,6 +28,7 @@ const STATUS_CODE_TO_ERROR_MESSAGE: Record<AutomaticImportHttpErrorStatusCode, s
   403: 'Forbidden',
   404: 'Not Found',
   409: 'Conflict',
+  499: 'Client Closed Request',
   500: 'Internal Error',
 };
 
@@ -92,6 +94,16 @@ const getEsError = (err: unknown): ErrorCause | undefined => {
  * `security_exception`) when the given value is an Elasticsearch client error.
  */
 export const getEsErrorType = (err: unknown): string | undefined => getEsError(err)?.type;
+
+const MAX_SESSION_ID_LENGTH = 64;
+
+/** Returns the browser telemetry session ID sent in the `x-session-id` header, if any. */
+export const getSessionIdHeader = (headers: Headers): string | undefined => {
+  const sessionId = headers['x-session-id'];
+  return typeof sessionId === 'string' && sessionId.length > 0
+    ? sessionId.slice(0, MAX_SESSION_ID_LENGTH)
+    : undefined;
+};
 
 /**
  * Detects whether an error represents an Elasticsearch authorization failure.
