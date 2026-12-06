@@ -666,7 +666,7 @@ export class Server {
 
     const featureFlagsStart = this.featureFlags.start({ savedObjects: savedObjectsStart });
     this.eventLoopWatchdog.start({ featureFlags: featureFlagsStart });
-    const pubsubStart = this.pubsub.start();
+    const pubsubStart = this.pubsub.start({ elasticsearch: elasticsearchStart });
 
     const pricingStart = this.pricing.start();
 

@@ -7,5 +7,5 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-export { PubSubService } from './src/pubsub_service';
+export { PubSubService, type PubSubStartDeps } from './src/pubsub_service';
 export type { InternalPubSubSetup, InternalPubSubStart } from './src/internal_contracts';

@@ -79,6 +79,22 @@ export interface PubSubSubscription<TData> {
   /** Name of this consumer within the plugin. Core scopes it so another plugin cannot take it. */
   readonly consumer: string;
   readonly handler: PubSubHandler<TData>;
+  /**
+   * `'in-process'` (default) runs the handler on the publishing node, at most once.
+   * `'at-least-once'` needs a durable topic: the handler runs on one Kibana node, may see an event
+   * more than once, and a rejection is retried.
+   */
+  readonly delivery?: 'in-process' | 'at-least-once';
+}
+
+/**
+ * Options of {@link PubSubSetup.registerTopic}.
+ *
+ * @public
+ */
+export interface PubSubTopicOptions {
+  /** Stores each published event before `publish` resolves, so `at-least-once` consumers can read it. */
+  readonly durable?: boolean;
 }
 
 /**
@@ -92,7 +108,7 @@ export interface PubSubSetup {
    * Registers a topic during plugin setup.
    * Topic names are unique across Kibana; a second registration of the same name throws.
    */
-  registerTopic<TData>(topic: Topic<TData>): void;
+  registerTopic<TData>(topic: Topic<TData>, options?: PubSubTopicOptions): void;
 
   /**
    * Subscribes during plugin setup.

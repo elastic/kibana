@@ -17,5 +17,6 @@ export type {
   PubSubStart,
   PubSubPublishResult,
   PubSubSubscription,
+  PubSubTopicOptions,
   PubSubEventInit,
 } from './src/contracts';
