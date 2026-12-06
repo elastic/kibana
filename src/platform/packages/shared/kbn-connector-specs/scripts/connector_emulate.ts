@@ -380,7 +380,7 @@ run(
         [
           `Requests go to the connector whose credential they carry, such as ${emulatorCredential(
             names[0]
-          )} as an API key, token, Basic auth user or password, or OAuth client ID; other requests go to the first connector whose specs name the URL's host, else the first with a relative server that matches it.`,
+          )} as an API key, token, Basic auth user or password, or OAuth client ID; other requests go to the first connector whose specs name the URL's host. Connectors whose servers match any host, such as self-hosted products', need the credential.`,
           ...(shared.length === 0
             ? []
             : [
@@ -399,7 +399,8 @@ run(
 
       One emulator can serve several connectors, each with its own specs, overlay, fixtures and recordings. Each
       request goes to the connector named by its credential (emulate-<id>, e.g. emulate-outlook); without one, to the
-      first connector whose specs list the request's host, else the first whose relative server URL matches.
+      first connector whose specs list the request's host. Connectors whose servers match any host, such as
+      self-hosted products', need the credential when several are served.
 
       The contracts come from each connector's vendor_api folder, in
       src/platform/packages/shared/kbn-connector-specs/src/specs/<connector>/vendor_api: the vendor's OpenAPI specs in

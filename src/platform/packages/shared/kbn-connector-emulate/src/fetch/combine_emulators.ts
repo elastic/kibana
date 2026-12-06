@@ -143,9 +143,9 @@ const tagTokens = async (response: Response, tag: string): Promise<Response> => 
  * them all. Each connector keeps its own specs, overlay, fixtures and recordings. A request goes
  * to the connector whose `emulatorCredential` it carries, in a header, Basic auth, the query, the
  * body or a JWT assertion; the tokens that connector's token URLs issue carry the credential
- * too. Other requests go to the first connector whose specs name the URL's host, else the first
- * whose specs match it with a relative server, which matches any host. So connectors that share a
- * vendor host, or have relative servers, need the credential to get their own responses. Every call is recorded
+ * too. Other requests go to the first connector whose specs name the URL's host, or to the only
+ * connector when there is one. So connectors that share a vendor host, or have servers that match
+ * any host such as relative ones, need the credential to get their own responses. Every call is recorded
  * in `calls` with its `connector`. `onCall` gets the calls no emulator sees, which are requests no
  * connector matches; each emulator's own `onCall` gets the rest.
  */
@@ -284,10 +284,11 @@ export const combineEmulators = (
     const url = new URL(request.url);
     const description = `${request.method} ${url.origin}${url.pathname}`;
     const tagged = await findTagged(request.clone());
+    // Specs that match any host, as self-hosted products' do, would otherwise take requests for
+    // unrelated hosts, such as a browser's or Kibana's own, so only their credential routes there.
     const connector =
       tagged ??
       connectors.find((name) => emulators[name].namesHost(request.method, url)) ??
-      connectors.find((name) => emulators[name].answers(request.method, url)) ??
       (connectors.length === 1 ? connectors[0] : undefined);
 
     if (connector === undefined) {
@@ -299,12 +300,20 @@ export const combineEmulators = (
       };
       calls.push(call);
       onCall?.(call);
+      const anyHost = connectors.filter((name) => emulators[name].answers(request.method, url));
       return new Response(
         JSON.stringify({
           title: 'No matching operation',
-          detail: `${description}: no connector's specs match the URL (connectors: ${connectors.join(
-            ', '
-          )})`,
+          detail:
+            anyHost.length > 0
+              ? `${description}: no connector's specs name the host; ${anyHost.join(
+                  ', '
+                )} match it on any host, so send the connector's credential, such as ${emulatorCredential(
+                  anyHost[0]
+                )}`
+              : `${description}: no connector's specs match the URL (connectors: ${connectors.join(
+                  ', '
+                )})`,
         }),
         { status: 404, headers: JSON_HEADERS }
       );
