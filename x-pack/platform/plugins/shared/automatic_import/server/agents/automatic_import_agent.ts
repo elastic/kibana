@@ -23,7 +23,7 @@ const AGENT_RECURSION_LIMIT = 100;
  * @returns The automatic import agent
  */
 export const createAutomaticImportAgent = (params: AutomaticImportAgentParams) => {
-  const { model, subagents, samples, userContext } = params;
+  const { model, subagents, samples, userContext, formatHint } = params;
 
   const stateSchema = AutomaticImportAgentState;
 
@@ -32,6 +32,7 @@ export const createAutomaticImportAgent = (params: AutomaticImportAgentParams) =
     model,
     samples,
     userContext,
+    formatHint,
     recursionLimit: AGENT_RECURSION_LIMIT,
   });
 
