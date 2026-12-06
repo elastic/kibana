@@ -103,6 +103,7 @@
 
 **Network security**
 
+- [Cisco FTD](/reference/connectors-kibana/cisco-ftd-action-type.md): Block IP addresses and manage access rules, network objects, network groups and deployments on a Cisco FTD device managed by Firewall Device Manager.
 - [Fortinet FortiGate](/reference/connectors-kibana/fortigate-action-type.md): Block addresses, domains and URLs, quarantine hosts, and read firewall addresses, groups and policies on a FortiGate unit.
 
 **Threat intelligence**
