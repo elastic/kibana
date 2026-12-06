@@ -1,5 +1,23 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "maxResults"
+          },
+          "response": {
+            "itemsPath": "items",
+            "nextPath": "nextPageToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/b",
+        "source": "storage_v1"
+      }
+    ],
     "downloadObject": [
       {
         "method": "get",

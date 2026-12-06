@@ -182,14 +182,18 @@ export const CensysConnector: ConnectorSpec = {
       isTool: true,
       scope: 'read',
       description:
-        'Retrieve the full enrichment record for a single host by IP address. Returns services, ports, location, ASN, and last-scan metadata. This is the credit-consuming deep-dive lookup; prefer getHostEnrichment for high-volume alert triage.',
+        'Retrieve the full enrichment record for a single host by IP address. Returns services, ports, location, ASN, and last-scan metadata. This is the credit-consuming deep-dive lookup; prefer getHostEnrichment for high-volume alert triage. ' +
+        'Returns found: false, rather than failing, for a host Censys has no record of.',
       input: GetHostInputSchema,
       handler: async (ctx, input: GetHostInput) => {
         try {
           const url = `${CENSYS_API_BASE_URL}/v3/global/asset/host/${input.host}`;
           const response = await ctx.client.get(url, await buildRequestConfig(ctx));
-          return response.data;
+          return { found: true, ...response.data };
         } catch (error: unknown) {
+          if ((error as { response?: { status?: number } }).response?.status === 404) {
+            return { found: false, host: input.host };
+          }
           throwCensysError(error);
           throw error;
         }
@@ -436,7 +440,7 @@ export const CensysConnector: ConnectorSpec = {
         const organizationId = getOrganizationId(ctx);
         await ctx.client.get(
           `${CENSYS_API_BASE_URL}/v3/accounts/organizations/${encodeURIComponent(organizationId)}`,
-          await buildRequestConfig(ctx)
+          { headers: { 'User-Agent': await buildUserAgent() } }
         );
         return {};
       } catch (error) {

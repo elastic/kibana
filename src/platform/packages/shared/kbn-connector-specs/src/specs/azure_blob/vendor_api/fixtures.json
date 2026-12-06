@@ -1,4 +1,9 @@
 {
+  "_test": {
+    "config": {
+      "accountUrl": "https://myaccount.blob.core.windows.net"
+    }
+  },
   "getBlob": {
     "config": {
       "accountUrl": "https://myaccount.blob.core.windows.net"

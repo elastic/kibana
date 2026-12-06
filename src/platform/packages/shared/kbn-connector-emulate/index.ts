@@ -10,8 +10,8 @@
 export { createEmulatorFetch } from './src/fetch/create_emulator_fetch';
 export { combineEmulators, emulatorCredential } from './src/fetch/combine_emulators';
 export type { CombinedEmulator } from './src/fetch/combine_emulators';
-export { issueAccessToken, resolveTokenUrlAgainstServers } from './src/openapi/token_endpoints';
-export type { TokenUrlServer } from './src/openapi/token_endpoints';
+export { issueAccessToken, JWT_BEARER } from './src/openapi/token_endpoints';
+export type { OAuthEndpoints, TokenGrant, TokenUrl } from './src/openapi/token_endpoints';
 export { createCertificateAuthority } from './src/server/certificate_authority';
 export type { CertificateAuthority, CertificateKeyPair } from './src/server/certificate_authority';
 export { createEmulatorProxy } from './src/server/create_emulator_proxy';
@@ -94,6 +94,20 @@ export {
   isAglioReferenceFormat,
 } from './src/aglio';
 export type { AglioReferenceFormat, AglioReferenceOptions } from './src/aglio';
+export {
+  convertRaml2HtmlReference,
+  isRaml2HtmlReferenceFormat,
+  RAML2HTML_REFERENCE_FORMATS,
+} from './src/raml2html';
+export type { Raml2HtmlReferenceFormat, Raml2HtmlReferenceOptions } from './src/raml2html';
+export {
+  convertSlateReference,
+  isSlateReferenceFormat,
+  SLATE_REFERENCE_FORMATS,
+} from './src/slate';
+export type { SlateReferenceFormat, SlateReferenceOptions } from './src/slate';
+export { convertHtmlReference, HTML_REFERENCE_FORMATS, isHtmlReferenceFormat } from './src/html';
+export type { HtmlReferenceFormat, HtmlReferenceOptions } from './src/html';
 export {
   convertMarkdownReference,
   isMarkdownReferenceFormat,

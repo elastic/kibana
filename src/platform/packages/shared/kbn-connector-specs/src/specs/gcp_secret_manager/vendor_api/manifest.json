@@ -1,5 +1,23 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "pagination": {
+          "request": {
+            "cursorParam": "pageToken",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "secrets",
+            "nextPath": "nextPageToken"
+          },
+          "style": "cursor"
+        },
+        "path": "/v1/projects/{projectsId}/secrets",
+        "source": "v1"
+      }
+    ],
     "accessSecretVersion": [
       {
         "method": "get",

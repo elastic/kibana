@@ -22,6 +22,7 @@ import { z, lazySchema } from '@kbn/zod/v4';
 import { v4 as uuidv4 } from 'uuid';
 import { toConnectorSpecEvent, type ConnectorSpecEvents } from '../../connector_spec_events';
 import { MAX_HANDLE_EVENTS_CORRELATION_KEY_LENGTH } from '../../handle_events_result';
+import { isRecord } from '../../lib/is_record';
 
 const DeliveryHeadersSchema = lazySchema(() =>
   z.object({
@@ -116,12 +117,9 @@ const requiredActions: Partial<Record<GithubEventType, string>> = {
 const isGithubEventType = (eventType: string): eventType is GithubEventType =>
   Object.hasOwn(definitions, eventType);
 
-const isPlainObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
 // Form-encoded webhooks (GitHub's API default) send the event JSON as a `payload` string.
 const toDeliveryBody = (rawBody: unknown): Record<string, unknown> | undefined => {
-  if (!isPlainObject(rawBody)) {
+  if (!isRecord(rawBody)) {
     return undefined;
   }
   const { payload } = rawBody;
@@ -130,7 +128,7 @@ const toDeliveryBody = (rawBody: unknown): Record<string, unknown> | undefined =
   }
   try {
     const parsed: unknown = JSON.parse(payload);
-    return isPlainObject(parsed) ? parsed : undefined;
+    return isRecord(parsed) ? parsed : undefined;
   } catch {
     return undefined;
   }

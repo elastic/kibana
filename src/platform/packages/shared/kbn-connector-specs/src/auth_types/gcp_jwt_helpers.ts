@@ -7,9 +7,18 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-const GCP_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+import type { AxiosInstance } from 'axios';
+import type { AuthTypeTokenRequests } from '../connector_spec';
+
+export const GCP_TOKEN_URL = 'https://oauth2.googleapis.com/token';
 const JWT_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 const TOKEN_LIFETIME_SECONDS = 3600;
+
+/** The token requests of auth types that exchange a service account JWT with Google. */
+export const gcpTokenRequests = (): AuthTypeTokenRequests => ({
+  grants: [{ grantType: JWT_GRANT_TYPE }],
+  tokenUrl: GCP_TOKEN_URL,
+});
 
 export interface GcpServiceAccountKey {
   type: string;
@@ -135,27 +144,29 @@ export function parseServiceAccountKey(json: string): GcpServiceAccountKey {
   return parsed as unknown as GcpServiceAccountKey;
 }
 
+// Sent with the connector's axios client, so Kibana's proxy and TLS settings for connectors apply.
 async function exchangeJwtForToken(
   jwt: string,
-  fetchImpl: typeof fetch
+  client: AxiosInstance
 ): Promise<Record<string, unknown>> {
   const body = new URLSearchParams({
     grant_type: JWT_GRANT_TYPE,
     assertion: jwt,
   });
 
-  const response = await fetchImpl(GCP_TOKEN_URL, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
+  const { status, data: text } = await client.post<string>(GCP_TOKEN_URL, body.toString(), {
+    // The client may already send the connector's access token, which the token URL doesn't need.
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Authorization: false },
+    responseType: 'text',
+    transformResponse: (data: string) => data,
+    validateStatus: () => true,
   });
 
-  if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(`Failed to exchange JWT for token (${response.status}): ${errorBody}`);
+  if (status < 200 || status >= 300) {
+    throw new Error(`Failed to exchange JWT for token (${status}): ${text}`);
   }
 
-  return (await response.json()) as Record<string, unknown>;
+  return JSON.parse(text) as Record<string, unknown>;
 }
 
 /**
@@ -172,11 +183,11 @@ export async function getGcpAccessToken(
   clientEmail: string,
   privateKey: string,
   scope: string,
-  fetchImpl: typeof fetch = fetch
+  client: AxiosInstance
 ): Promise<GcpAccessToken> {
   const claims = buildJwtClaims(clientEmail, { scope });
   const jwt = await signJwt(privateKey, claims);
-  const data = await exchangeJwtForToken(jwt, fetchImpl);
+  const data = await exchangeJwtForToken(jwt, client);
 
   const accessToken = data.access_token;
   if (typeof accessToken !== 'string') {
@@ -209,11 +220,11 @@ export async function getGcpIdToken(
   clientEmail: string,
   privateKey: string,
   targetAudience: string,
-  fetchImpl: typeof fetch = fetch
+  client: AxiosInstance
 ): Promise<string> {
   const claims = buildJwtClaims(clientEmail, { targetAudience });
   const jwt = await signJwt(privateKey, claims);
-  const data = await exchangeJwtForToken(jwt, fetchImpl);
+  const data = await exchangeJwtForToken(jwt, client);
 
   const idToken = data.id_token as string | undefined;
   if (!idToken) {

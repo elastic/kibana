@@ -14,6 +14,7 @@ import type {
   ResponseFixture,
 } from '../engine/response_engine';
 import { isNamedOperationRef, toOperationKey } from '../engine/response_engine';
+import { isRecord } from '../openapi/schema_walk';
 import type { ContractCall, Emulator } from './create_emulator_fetch';
 import { createCaptureWindow } from './capture_call';
 import type { OperationDescription } from './describe_operation';
@@ -59,7 +60,7 @@ export interface CombinedEmulator extends Emulator {
 
 const CONNECTOR_NAME = /^[a-z0-9][a-z0-9_-]*$/;
 const TAG_PREFIX = 'emulate-';
-const TOKEN_FIELDS = ['access_token', 'refresh_token', 'id_token'] as const;
+const TOKEN_FIELDS: ReadonlySet<string> = new Set(['access_token', 'refresh_token', 'id_token']);
 // Bodies are scanned for tags; larger ones, such as file uploads, only by their start.
 const MAX_SCANNED_BODY = 1024 * 1024;
 const JWT = /\b[\w-]{8,}\.([\w-]{8,})\.[\w-]*/g;
@@ -112,16 +113,26 @@ const credentialTexts = async (request: Request): Promise<string[]> => {
   return texts;
 };
 
+// Tokens can be nested, as Slack's `authed_user.access_token` is.
+const tagTokenFields = (value: unknown, tag: string): void => {
+  if (!isRecord(value)) {
+    return;
+  }
+  for (const [field, nested] of Object.entries(value)) {
+    if (typeof nested === 'string' && TOKEN_FIELDS.has(field)) {
+      value[field] = `${tag}.${nested}`;
+    } else {
+      tagTokenFields(nested, tag);
+    }
+  }
+};
+
 const tagTokens = async (response: Response, tag: string): Promise<Response> => {
   if (!/json/.test(response.headers.get('content-type') ?? '')) {
     return response;
   }
-  const body = await response.json();
-  for (const field of TOKEN_FIELDS) {
-    if (typeof body?.[field] === 'string') {
-      body[field] = `${tag}.${body[field]}`;
-    }
-  }
+  const body: unknown = await response.json();
+  tagTokenFields(body, tag);
   const headers = new Headers(response.headers);
   headers.delete('content-length');
   return new Response(JSON.stringify(body), { status: response.status, headers });

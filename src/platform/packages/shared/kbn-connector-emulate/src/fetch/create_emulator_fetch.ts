@@ -41,12 +41,19 @@ import { loadContractOperations, loadValidContractOperations } from '../openapi'
 import type { OperationMatch } from '../openapi/match_operation';
 import { createOperationMatcher } from '../openapi/match_operation';
 import { createOpenApiAdapter } from '../openapi/openapi_adapter';
+import type { OAuthEndpoints, TokenEndpoints } from '../openapi/token_endpoints';
 import {
   findAuthorizationEndpoints,
   findTokenEndpoints,
+  listAuthorizationEndpoints,
+  listTokenEndpoints,
+  readsAsAuthorizationRequest,
+  readsAsTokenRequest,
   respondToAuthorizationRequest,
   respondToTokenRequest,
+  toGrantMap,
 } from '../openapi/token_endpoints';
+import { isJsonMediaType } from '../openapi/validate_content';
 import { insufficientScopeChallenge } from '../openapi/validate_security';
 import type { SmithyModel } from '../smithy';
 import { convertSmithy, isSmithyModel } from '../smithy';
@@ -193,6 +200,11 @@ export interface EmulatorOptions extends PaginationOptions {
     readonly method: string;
     readonly path: string;
   }>;
+  /**
+   * OAuth 2 token and authorization URLs the specs don't declare, such as those of the
+   * connector's auth types, answered like the specs' own.
+   */
+  readonly oauth?: OAuthEndpoints;
 }
 
 export interface Emulator {
@@ -261,13 +273,15 @@ const toContractRequest = async (request: Request): Promise<ContractRequest> => 
   // `request.body` undefined even when the request has one.
   const text = await request.text();
   let body: unknown = text || undefined;
+  let bodyError: string | undefined;
   if (text) {
     headers['content-length'] ??= String(Buffer.byteLength(text));
-    if (/json/.test(headers['content-type'] ?? '')) {
+    // NDJSON and JSON text sequences are several documents, so they stay text.
+    if (isJsonMediaType(headers['content-type'])) {
       try {
         body = JSON.parse(text);
-      } catch {
-        // Left as a string so validation reports it against the JSON schema.
+      } catch (error) {
+        bodyError = error instanceof Error ? error.message : String(error);
       }
     }
   }
@@ -277,6 +291,7 @@ const toContractRequest = async (request: Request): Promise<ContractRequest> => 
     query: toQuery(url.searchParams),
     headers,
     body,
+    ...(bodyError === undefined ? {} : { bodyError }),
   };
 };
 
@@ -401,13 +416,23 @@ const withoutNullBody = (response: ContractResponse): ContractResponse =>
 /** Keeps a call the mock recorded while answering one request. */
 type RecordCall = (call: ContractCall) => void;
 
+// JSON bodies are serialized whatever their value, so a JSON string or `null` stays JSON.
+const isJsonContent = (headers: ContractResponse['headers'] = {}): boolean =>
+  Object.entries(headers).some(
+    ([name, value]) => name.toLowerCase() === 'content-type' && isJsonMediaType(value)
+  );
+
 const toResponse = ({ statusCode, headers, body }: ContractResponse): Response => {
   const payload =
-    body === undefined || body === null || NULL_BODY_STATUSES.has(statusCode)
+    body === undefined || NULL_BODY_STATUSES.has(statusCode)
       ? null
-      : typeof body === 'string'
-        ? body
-        : JSON.stringify(body);
+      : isJsonContent(headers)
+        ? JSON.stringify(body)
+        : body === null
+          ? null
+          : typeof body === 'string'
+            ? body
+            : JSON.stringify(body);
   return new Response(payload, { status: statusCode, headers: { ...headers } });
 };
 
@@ -415,8 +440,9 @@ const toResponse = ({ statusCode, headers, body }: ContractResponse): Response =
  * Creates a `fetch` that answers requests in-process from a vendor spec. Unmatched requests
  * get 404, requests without the credentials the operation requires get 401, and requests that
  * break the spec get 422 listing the violations; every request is recorded in `calls`. The
- * token URLs of the specs' OAuth 2 flows issue stub tokens, GraphQL and MCP specs answer at
- * their endpoints, and Smithy models of AWS JSON RPC services answer at their regional hosts.
+ * token URLs of the specs' OAuth 2 flows and of `oauth` issue stub tokens, GraphQL and MCP specs
+ * answer at their endpoints, and Smithy models of AWS JSON RPC services answer at their regional
+ * hosts.
  * Axios clients can use it with `{ adapter: 'fetch', env: { fetch } }`.
  */
 export const createEmulatorFetch = ({
@@ -432,6 +458,7 @@ export const createEmulatorFetch = ({
   capture,
   preferredOperations = [],
   invalidSchemas = 'throw',
+  oauth = {},
 }: EmulatorOptions): Emulator => {
   const captureOptions = capture === true ? {} : capture || undefined;
   if (captureOptions) {
@@ -452,6 +479,13 @@ export const createEmulatorFetch = ({
   const protocols = toProtocolEndpoints(loadedProtocols);
   const tokenEndpoints = findTokenEndpoints(operations);
   const isAuthorizationUrl = findAuthorizationEndpoints(operations);
+  const listedTokenEndpoints = listTokenEndpoints(oauth.tokenUrls ?? []);
+  const isListedAuthorizationUrl = listAuthorizationEndpoints(oauth.authorizationUrls ?? []);
+  const unlistedGrants = toGrantMap(oauth.unlisted?.grants ?? []);
+  const isOAuthUrl = (method: string, url: URL, specTokenEndpoints: TokenEndpoints) =>
+    specTokenEndpoints(url) !== undefined ||
+    listedTokenEndpoints(url) !== undefined ||
+    (method.toLowerCase() === 'get' && isListedAuthorizationUrl(url));
   const engine = createResponseEngine(operations, {
     fixtures,
     recordings,
@@ -691,8 +725,22 @@ export const createEmulatorFetch = ({
       return response;
     }
     const routed = contract.route(request);
-    const grants = 'operation' in routed ? undefined : tokenEndpoints(request.url);
-    if (!('operation' in routed) && request.method === 'get' && isAuthorizationUrl(request.url)) {
+    const unrouted = !('operation' in routed);
+    // The connector's own OAuth URLs are what its auth layer calls, whatever operation a spec has
+    // there; user-entered ones are only known by how the request reads.
+    const grants =
+      listedTokenEndpoints(request.url) ??
+      (unrouted ? tokenEndpoints(request.url) : undefined) ??
+      (unrouted && unlistedGrants.size > 0 && readsAsTokenRequest(request)
+        ? unlistedGrants
+        : undefined);
+    const authorizationRequest =
+      request.method === 'get' &&
+      (isListedAuthorizationUrl(request.url) ||
+        (unrouted &&
+          (isAuthorizationUrl(request.url) ||
+            (oauth.unlisted?.authorization === true && readsAsAuthorizationRequest(request)))));
+    if (authorizationRequest) {
       const { response, violations } = respondToAuthorizationRequest(request);
       record({
         request: description,
@@ -716,7 +764,7 @@ export const createEmulatorFetch = ({
       });
       return response;
     }
-    if (!('operation' in routed)) {
+    if (unrouted) {
       record({
         request: description,
         status: routed.status,
@@ -785,17 +833,18 @@ export const createEmulatorFetch = ({
     const authorization = findAuthorizationEndpoints(operations, { include: serverNamesHost });
     return {
       route: createOperationMatcher(named),
-      oauth: (url: URL) => tokens(url) !== undefined || authorization(url),
+      namesOAuthUrl: (method: string, url: URL) =>
+        isOAuthUrl(method, url, tokens) || authorization(url),
     };
   });
 
   return {
     fetch: mockFetch,
     namesHost: (method, url) => {
-      const { route, oauth } = getWithHosts();
+      const { route, namesOAuthUrl } = getWithHosts();
       if (
         protocols.has(toEndpoint(url)) ||
-        oauth(url) ||
+        namesOAuthUrl(method, url) ||
         awsJsonServices.some((service) => service.matches(url))
       ) {
         return true;
@@ -806,7 +855,7 @@ export const createEmulatorFetch = ({
     answers: (method, url) => {
       if (
         protocols.has(toEndpoint(url)) ||
-        tokenEndpoints(url) !== undefined ||
+        isOAuthUrl(method, url, tokenEndpoints) ||
         (method.toLowerCase() === 'get' && isAuthorizationUrl(url)) ||
         awsJsonServices.some((service) => service.matches(url))
       ) {

@@ -11,6 +11,7 @@ import { lazySchema, z } from '@kbn/zod/v4';
 import type { AxiosInstance } from 'axios';
 import type { AuthContext, AuthTypeSpec, GetTokenOpts } from '../connector_spec';
 import * as i18n from './translations';
+import { stringDefault } from './string_default';
 
 export const OAUTH_CLIENT_CREDENTIALS_PRIVATE_KEY_JWT_ID =
   'oauth_client_credentials_private_key_jwt';
@@ -133,6 +134,10 @@ const resolveAccessToken = async (ctx: AuthContext, secret: AuthSchemaType): Pro
 export const OAuthClientCredentialsPrivateKeyJwt: AuthTypeSpec<AuthSchemaType> = {
   id: OAUTH_CLIENT_CREDENTIALS_PRIVATE_KEY_JWT_ID,
   schema: authSchema,
+  tokenRequests: (defaults) => ({
+    grants: [{ grantType: 'client_credentials' }],
+    tokenUrl: stringDefault(defaults, 'tokenUrl'),
+  }),
   configure: async (
     ctx: AuthContext,
     axiosInstance: AxiosInstance,

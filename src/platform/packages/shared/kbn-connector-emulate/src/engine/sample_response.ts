@@ -7,7 +7,8 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { Responder } from '../contract/types';
+import type { ContractRequest, Responder } from '../contract/types';
+import { isRecord } from '../openapi/schema_walk';
 import { validateValue } from '../openapi/schema_violations';
 import type {
   ContractOperation,
@@ -45,45 +46,101 @@ const toStatusCode = ({ code }: OperationResponse): number =>
 const baseType = (mediaType: string): string => mediaType.split(';')[0].trim().toLowerCase();
 const isJson = (mediaType: string): boolean => /[/+]json$/.test(baseType(mediaType));
 
-const parseAccept = (accept: string) =>
-  accept
-    .split(',')
-    .map((part) => {
-      const [range, ...parameters] = part.split(';').map((piece) => piece.trim());
-      const quality = parameters.find((parameter) => parameter.startsWith('q='));
-      return { range: range.toLowerCase(), q: quality ? Number(quality.slice(2)) : 1 };
-    })
-    .filter(({ range, q }) => range && q > 0)
-    .sort((a, b) => b.q - a.q);
+interface MediaRange {
+  readonly type: string;
+  readonly subtype: string;
+  readonly q: number;
+}
 
-const matchesRange = (range: string, mediaType: string): boolean => {
-  const type = baseType(mediaType);
-  return (
-    range === '*/*' ||
-    range === type ||
-    (range.endsWith('/*') && type.startsWith(range.slice(0, -1)))
-  );
+const parseAccept = (accept: string): MediaRange[] =>
+  accept.split(',').flatMap((part) => {
+    const [range, ...parameters] = part.split(';').map((piece) => piece.trim());
+    const [type, subtype] = range.toLowerCase().split('/');
+    if (!type || !subtype) {
+      return [];
+    }
+    const quality = parameters.find((parameter) => parameter.startsWith('q='));
+    const q = quality ? Number(quality.slice(2)) : 1;
+    return [{ type, subtype, q: Number.isFinite(q) ? q : 0 }];
+  });
+
+const covers = (range: MediaRange, type: string, subtype: string): boolean =>
+  (range.type === '*' || range.type === type) &&
+  (range.subtype === '*' || range.subtype === subtype);
+
+const specificity = ({ type, subtype }: MediaRange): number =>
+  Number(type !== '*') + Number(subtype !== '*');
+
+// RFC 9110 §12.5.1: a media type gets the quality of the most specific range that covers it, so
+// `application/json;q=0, */*` excludes JSON.
+const qualityOf = (ranges: readonly MediaRange[], mediaType: string): number => {
+  const [type, subtype = ''] = baseType(mediaType).split('/');
+  const [best] = ranges
+    .filter((range) => covers(range, type, subtype))
+    .sort((a, b) => specificity(b) - specificity(a));
+  return best?.q ?? 0;
+};
+
+// What a range such as `*/*` or `text/*` declared by the spec is sent as when the client accepts
+// nothing more specific.
+const WILDCARD_DEFAULTS: Readonly<Record<string, string>> = {
+  '*': 'application/json',
+  application: 'application/json',
+  text: 'text/plain',
+};
+
+// The concrete types a declared content can be sent as: itself, or for a declared range, the
+// concrete types the client accepts that it covers, then its default.
+const concreteTypes = (declared: string, ranges: readonly MediaRange[]): string[] => {
+  const [type, subtype = ''] = baseType(declared).split('/');
+  if (type !== '*' && subtype !== '*') {
+    return [declared];
+  }
+  const accepted = ranges
+    .filter((range) => specificity(range) === 2 && (type === '*' || range.type === type))
+    .map((range) => `${range.type}/${range.subtype}`);
+  const fallback = WILDCARD_DEFAULTS[type];
+  return fallback ? [...accepted, fallback] : accepted;
+};
+
+// OpenAPI: a concrete media type declared by the spec takes precedence over a range covering it.
+const declaredSpecificity = (mediaType: string): number => {
+  const [type, subtype = ''] = baseType(mediaType).split('/');
+  return specificity({ type, subtype, q: 1 });
 };
 
 /**
- * Picks the response content that best satisfies the `Accept` header, preferring JSON when
- * several match. A vendor JSON type such as `application/vnd.github+json` that the spec doesn't
- * declare gets its JSON content, as vendors answer those with `application/json`. Returns
- * undefined when the response has contents but none is acceptable.
+ * Picks the response content that best satisfies the `Accept` header: the highest quality, then
+ * JSON, then the most specific declaration, then the spec's order. Content the spec declares for a media range, such as `text/*`,
+ * is sent as a concrete type the client accepts. A vendor JSON type such as
+ * `application/vnd.github+json` that the spec doesn't declare gets its JSON content, as vendors
+ * answer those with `application/json`. Returns undefined when the response has contents but
+ * none is acceptable.
  */
 export const negotiateContent = (
   contents: readonly MediaTypeContent[],
   accept: string | undefined
 ): MediaTypeContent | undefined => {
-  const ranges = accept ? parseAccept(accept) : [{ range: '*/*', q: 1 }];
-  for (const { range } of ranges) {
-    const matching = contents.filter(({ mediaType }) => matchesRange(range, mediaType));
-    const match = matching.find(({ mediaType }) => isJson(mediaType)) ?? matching[0];
-    if (match) {
-      return match;
-    }
+  const ranges = accept ? parseAccept(accept) : [{ type: '*', subtype: '*', q: 1 }];
+  const candidates = contents
+    .flatMap((content, order) =>
+      concreteTypes(content.mediaType, ranges).map((mediaType) => ({
+        content: { ...content, mediaType },
+        q: qualityOf(ranges, mediaType),
+        json: isJson(mediaType),
+        declared: declaredSpecificity(content.mediaType),
+        order,
+      }))
+    )
+    .filter(({ q }) => q > 0)
+    .sort(
+      (a, b) =>
+        b.q - a.q || Number(b.json) - Number(a.json) || b.declared - a.declared || a.order - b.order
+    );
+  if (candidates.length > 0) {
+    return candidates[0].content;
   }
-  return ranges.some(({ range }) => range.endsWith('+json'))
+  return ranges.some(({ subtype, q }) => subtype.endsWith('+json') && q > 0)
     ? contents.find(({ mediaType }) => isJson(mediaType))
     : undefined;
 };
@@ -99,9 +156,60 @@ const conformingExamples = (operation: ContractOperation, { schema, examples }: 
       }).length === 0
   );
 
+// A path parameter arrives as a string, so it is also tried as the number or boolean it spells.
+const echoCandidates = (value: unknown, fromPath: boolean): unknown[] => {
+  if (!fromPath || typeof value !== 'string') {
+    return [value];
+  }
+  const candidates: unknown[] = [value];
+  if (value.trim() !== '' && Number.isFinite(Number(value))) {
+    candidates.push(Number(value));
+  }
+  if (value === 'true' || value === 'false') {
+    candidates.push(value === 'true');
+  }
+  return candidates;
+};
+
+/**
+ * The sampled body with each top-level property it has that the request names, as a path
+ * parameter or a top-level body property, set to the request's value, where that still conforms.
+ */
+const echoRequest = (
+  body: unknown,
+  { pathParameters = {}, body: requestBody }: ContractRequest,
+  conformsToBody: (value: unknown) => boolean
+): unknown => {
+  if (!isRecord(body)) {
+    return body;
+  }
+  const values = new Map<string, { value: unknown; fromPath: boolean }>();
+  if (isRecord(requestBody)) {
+    Object.entries(requestBody).forEach(([name, value]) =>
+      values.set(name, { value, fromPath: false })
+    );
+  }
+  Object.entries(pathParameters).forEach(([name, value]) =>
+    values.set(name, { value, fromPath: true })
+  );
+  let echoed: Record<string, unknown> = body;
+  for (const [name, { value, fromPath }] of values) {
+    if (Object.hasOwn(echoed, name) && value !== undefined) {
+      const fitting = echoCandidates(value, fromPath)
+        .map((candidate) => ({ ...echoed, [name]: candidate }))
+        .find(conformsToBody);
+      echoed = fitting ?? echoed;
+    }
+  }
+  return echoed;
+};
+
 const createSampleResponder =
   (boundary: boolean): Responder =>
-  (operation, { headers: { accept } }) => {
+  (operation, request) => {
+    const {
+      headers: { accept },
+    } = request;
     const {
       responses,
       spec: { document },
@@ -146,13 +254,22 @@ const createSampleResponder =
     }
     headers['content-type'] = content.mediaType;
     const examples = boundary ? [] : conformingExamples(operation, content);
-    const body = examples.length > 0 ? examples[0] : sample(content.schema, boundary);
+    if (examples.length > 0) {
+      return { statusCode, headers, body: examples[0] };
+    }
+    const sampled = sample(content.schema, boundary);
+    const { schema } = content;
+    const body =
+      boundary || !schema
+        ? sampled
+        : echoRequest(sampled, request, (value) => conforms(schema, value));
     return { statusCode, headers, body };
   };
 
 /**
  * Answers with the operation's success response (see `selectResponse`): the media type's first
- * example that matches its schema, otherwise a deterministic sample of the schema.
+ * example that matches its schema, otherwise a deterministic sample of the schema whose
+ * top-level properties take the request's values of the same name (see `echoRequest`).
  */
 export const sampleResponse: Responder = createSampleResponder(false);
 

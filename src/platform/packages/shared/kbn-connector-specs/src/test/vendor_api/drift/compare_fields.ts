@@ -8,7 +8,9 @@
  */
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
-import { isRecord } from '../values';
+import { resolveLocalRef } from '../spec/json_pointer';
+import { isSuccessStatus, operationAt } from '../spec/openapi_paths';
+import { isRecord } from '../../../lib/is_record';
 
 /** How a response field changed between two specs, e.g. `type string → boolean`. */
 export interface FieldChange {
@@ -21,21 +23,9 @@ type Schema = Record<string, unknown>;
 
 const MAX_DEPTH = 32;
 
-const resolvePointer = (document: OpenApiDocument, ref: string): unknown =>
-  ref
-    .replace(/^#\/?/, '')
-    .split('/')
-    .filter((segment) => segment !== '')
-    .map((segment) => decodeURIComponent(segment).replace(/~1/g, '/').replace(/~0/g, '~'))
-    .reduce<unknown>((node, segment) => (isRecord(node) ? node[segment] : undefined), document);
-
-const resolve = (document: OpenApiDocument, value: unknown, depth = 0): Schema | undefined => {
-  if (!isRecord(value) || depth > MAX_DEPTH) {
-    return undefined;
-  }
-  return typeof value.$ref === 'string' && value.$ref.startsWith('#')
-    ? resolve(document, resolvePointer(document, value.$ref), depth + 1)
-    : value;
+const resolve = (document: OpenApiDocument, value: unknown): Schema | undefined => {
+  const resolved = resolveLocalRef(document, value);
+  return isRecord(resolved) ? resolved : undefined;
 };
 
 // The concrete schemas a schema stands for: references resolved, combinators flattened.
@@ -50,29 +40,13 @@ const expand = (document: OpenApiDocument, value: unknown, depth = 0): Schema[] 
   return [schema, ...parts.flatMap((part) => expand(document, part, depth + 1))];
 };
 
-const operationOf = (
-  document: OpenApiDocument,
-  method: string,
-  path: string
-): Schema | undefined => {
-  for (const key of ['paths', 'x-ms-paths']) {
-    const paths = document[key];
-    const item = isRecord(paths) ? paths[path] : undefined;
-    const operation = isRecord(item) ? item[method.toLowerCase()] : undefined;
-    if (isRecord(operation)) {
-      return operation;
-    }
-  }
-  return undefined;
-};
-
 /** The schemas of an operation's successful JSON responses, not expanded. */
 const responseSchemas = (document: OpenApiDocument, method: string, path: string): Schema[] => {
-  const responses = operationOf(document, method, path)?.responses;
+  const responses = operationAt(document, method, path)?.responses;
   if (!isRecord(responses)) {
     return [];
   }
-  const success = Object.keys(responses).filter((status) => /^2(\d\d|XX)$/i.test(status));
+  const success = Object.keys(responses).filter(isSuccessStatus);
   return (success.length > 0 ? success : ['default']).flatMap((status) => {
     const content = resolve(document, responses[status])?.content;
     return isRecord(content)

@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/api/v1/session/userinfo",
+        "source": "v1"
+      }
+    ],
     "getApplication": [
       {
         "method": "get",
@@ -67,7 +74,7 @@
   "sources": {
     "v1": {
       "apiVersion": "version not set",
-      "fetchedAt": "2026-11-23T11:12:56.199Z",
+      "fetchedAt": "2026-12-03T14:57:36.456Z",
       "format": "swagger",
       "url": "https://raw.githubusercontent.com/argoproj/argo-cd/master/assets/swagger.json"
     }

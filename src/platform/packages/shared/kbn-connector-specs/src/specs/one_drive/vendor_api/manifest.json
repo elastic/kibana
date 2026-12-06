@@ -1,5 +1,12 @@
 {
   "operations": {
+    "_test": [
+      {
+        "method": "get",
+        "path": "/me",
+        "source": "v1"
+      }
+    ],
     "getDrive": [
       {
         "method": "get",

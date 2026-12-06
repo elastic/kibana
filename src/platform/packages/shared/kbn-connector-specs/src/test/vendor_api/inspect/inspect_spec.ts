@@ -8,21 +8,18 @@
  */
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
-import type { JsonObject } from '../json_pointer';
+import type { JsonObject } from '../spec/json_pointer';
 import {
   getAtTokens,
-  isJsonObject,
   localRefToPointer,
+  resolveLocalObject,
   resolvePathItem,
   toTokens,
-} from '../json_pointer';
+} from '../spec/json_pointer';
+import { HTTP_METHODS, pathItemEntries, pathItemOf } from '../spec/openapi_paths';
 import { assessPagination } from '../record/propose_pagination';
-
-const METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'] as const;
-
-// AutoRest's `x-ms-paths` holds operations whose keys add fixed query parameters, such as Azure
-// Blob Storage's `/?comp=list`. Azure's specs use it, and so do converted Smithy models.
-const PATH_MAPS = ['paths', 'x-ms-paths'] as const;
+import { operationLabel } from '../common/matched_operation';
+import { isRecord } from '../../../lib/is_record';
 
 const DESCRIPTION_LENGTH = 200;
 
@@ -51,23 +48,6 @@ export interface DescribeOperationOptions {
   readonly depth?: number;
 }
 
-const resolveLocal = (document: OpenApiDocument, value: unknown, seen = new Set<string>()) => {
-  if (!isJsonObject(value) || typeof value.$ref !== 'string' || seen.has(value.$ref)) {
-    return value;
-  }
-  const pointer = localRefToPointer(value.$ref);
-  if (pointer === undefined) {
-    return value;
-  }
-  seen.add(value.$ref);
-  return resolveLocal(document, getAtTokens(document, toTokens(pointer)), seen);
-};
-
-const resolveObject = (document: OpenApiDocument, value: unknown): JsonObject => {
-  const resolved = resolveLocal(document, value);
-  return isJsonObject(resolved) ? resolved : {};
-};
-
 const shorten = (text: unknown): string | undefined => {
   if (typeof text !== 'string') {
     return undefined;
@@ -91,14 +71,14 @@ const inlineSchema = (
   if (Array.isArray(schema)) {
     return schema.map((item) => inlineSchema(document, item, depth, seen));
   }
-  if (!isJsonObject(schema)) {
+  if (!isRecord(schema)) {
     return schema;
   }
   const { $ref, ...siblings } = schema;
   if (typeof $ref === 'string') {
     const pointer = localRefToPointer($ref);
     const target = pointer === undefined ? undefined : getAtTokens(document, toTokens(pointer));
-    if (depth <= 0 || seen.includes($ref) || !isJsonObject(target)) {
+    if (depth <= 0 || seen.includes($ref) || !isRecord(target)) {
       return schema;
     }
     const inlined = inlineSchema(document, target, depth - 1, [...seen, $ref]);
@@ -118,7 +98,7 @@ const inlineSchema = (
       result[key] = shorten(child);
     } else if (SCHEMA_LITERALS.has(key)) {
       result[key] = child;
-    } else if (SCHEMA_NAME_MAPS.has(key) && isJsonObject(child)) {
+    } else if (SCHEMA_NAME_MAPS.has(key) && isRecord(child)) {
       result[key] = Object.fromEntries(
         Object.entries(child).map(([name, value]) => [
           name,
@@ -133,11 +113,11 @@ const inlineSchema = (
 };
 
 const describeContent = (document: OpenApiDocument, content: unknown, depth: number) =>
-  isJsonObject(content)
+  isRecord(content)
     ? Object.fromEntries(
         Object.entries(content).map(([mediaType, value]) => [
           mediaType,
-          inlineSchema(document, resolveObject(document, value).schema, depth),
+          inlineSchema(document, resolveLocalObject(document, value).schema, depth),
         ])
       )
     : undefined;
@@ -158,7 +138,7 @@ const describeParameters = (
   const byKey = new Map<string, JsonObject>();
   for (const list of [pathItem.parameters, operation.parameters]) {
     for (const entry of Array.isArray(list) ? list : []) {
-      const parameter = resolveObject(document, entry);
+      const parameter = resolveLocalObject(document, entry);
       byKey.set(`${parameter.in}:${parameter.name}`, parameter);
     }
   }
@@ -186,9 +166,9 @@ const isSuccess = (status: string) => /^[23]/.test(status) || status === 'defaul
 
 const describeResponses = (document: OpenApiDocument, responses: unknown, depth: number) =>
   Object.fromEntries(
-    Object.entries(isJsonObject(responses) ? responses : {}).map(([status, value]) => {
-      const response = resolveObject(document, value);
-      const content = isJsonObject(response.content) ? response.content : {};
+    Object.entries(isRecord(responses) ? responses : {}).map(([status, value]) => {
+      const response = resolveLocalObject(document, value);
+      const content = isRecord(response.content) ? response.content : {};
       return [
         status,
         withoutUndefined({
@@ -206,25 +186,28 @@ const describeSecurity = (document: OpenApiDocument, operation: JsonObject) => {
   if (!Array.isArray(requirements)) {
     return undefined;
   }
-  const schemes = resolveObject(document, getAtTokens(document, ['components', 'securitySchemes']));
-  const used = new Set(requirements.flatMap((r) => (isJsonObject(r) ? Object.keys(r) : [])));
+  const schemes = resolveLocalObject(
+    document,
+    getAtTokens(document, ['components', 'securitySchemes'])
+  );
+  const used = new Set(requirements.flatMap((r) => (isRecord(r) ? Object.keys(r) : [])));
   return {
     // Alternatives: any one requirement object satisfies the operation.
     requirements,
     schemes: Object.fromEntries(
       [...used].map((name) => {
-        const scheme = resolveObject(document, schemes[name]);
+        const scheme = resolveLocalObject(document, schemes[name]);
         const { flows } = scheme;
         return [
           name,
           withoutUndefined({
             ...omit(scheme, ['description', 'flows']),
             // Scope descriptions are left out; the requirements name the scopes needed.
-            flows: isJsonObject(flows)
+            flows: isRecord(flows)
               ? Object.fromEntries(
                   Object.entries(flows).map(([flow, value]) => [
                     flow,
-                    omit(resolveObject(document, value), ['scopes']),
+                    omit(resolveLocalObject(document, value), ['scopes']),
                   ])
                 )
               : undefined,
@@ -237,14 +220,14 @@ const describeSecurity = (document: OpenApiDocument, operation: JsonObject) => {
 
 const describeServers = (servers: unknown) =>
   Array.isArray(servers)
-    ? servers.filter(isJsonObject).map(({ url, variables }) =>
+    ? servers.filter(isRecord).map(({ url, variables }) =>
         withoutUndefined({
           url,
-          variables: isJsonObject(variables)
+          variables: isRecord(variables)
             ? Object.fromEntries(
                 Object.entries(variables).map(([name, variable]) => [
                   name,
-                  isJsonObject(variable)
+                  isRecord(variable)
                     ? withoutUndefined({ default: variable.default, enum: variable.enum })
                     : variable,
                 ])
@@ -254,19 +237,13 @@ const describeServers = (servers: unknown) =>
       )
     : undefined;
 
-const pathItemEntries = (document: OpenApiDocument): Array<[string, unknown]> =>
-  PATH_MAPS.flatMap((pathMap) => {
-    const pathItems = document[pathMap];
-    return isJsonObject(pathItems) ? Object.entries(pathItems) : [];
-  });
-
 /** Lists every operation in an OpenAPI 3.x document, in document order. */
 export const listOperations = (document: OpenApiDocument): OperationSummary[] => {
   return pathItemEntries(document).flatMap(([path, value]) => {
-    const pathItem = resolveObject(document, resolvePathItem(document, value));
-    return METHODS.flatMap((method) => {
+    const pathItem = resolveLocalObject(document, resolvePathItem(document, value));
+    return HTTP_METHODS.flatMap((method) => {
       const operation = pathItem[method];
-      if (!isJsonObject(operation)) {
+      if (!isRecord(operation)) {
         return [];
       }
       const { operationId } = operation;
@@ -321,18 +298,15 @@ export const describeOperation = (
   { method, path }: { readonly method: string; readonly path: string },
   { depth = 4 }: DescribeOperationOptions = {}
 ): JsonObject | undefined => {
-  const pathItem = resolveObject(
-    document,
-    resolvePathItem(document, pathItemEntries(document).find(([key]) => key === path)?.[1])
-  );
+  const pathItem = pathItemOf(document, path) ?? {};
   const operation = pathItem[method];
-  if (!isJsonObject(operation)) {
+  if (!isRecord(operation)) {
     return undefined;
   }
-  const requestBody = resolveObject(document, operation.requestBody);
+  const requestBody = resolveLocalObject(document, operation.requestBody);
   const pagination = assessPagination(document as JsonObject, { method, path });
   return withoutUndefined({
-    operation: `${method.toUpperCase()} ${path}`,
+    operation: operationLabel({ method, path }),
     operationId: operation.operationId,
     summary: shorten(operation.summary),
     description: shorten(operation.description),

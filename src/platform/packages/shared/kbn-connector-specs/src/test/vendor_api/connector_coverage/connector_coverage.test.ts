@@ -15,12 +15,11 @@ import {
   getAvailability,
   getDirection,
   getEmulationBlocker,
-  getExemptApiType,
   getMockResponses,
   getOauthEmulation,
   getRecordedApiTypeActions,
 } from './connector_coverage';
-import type { VendorApiManifest } from '../manifest';
+import type { VendorApiManifest } from '../common/manifest';
 
 const spec = (id: string, actions: string[], events: string[] = []): ConnectorSpec =>
   ({
@@ -66,8 +65,7 @@ const manifest = (...formats: string[]): VendorApiManifest =>
   recorded({ sources: Object.fromEntries(formats.map((format, index) => [`v${index}`, format])) });
 
 const facts = (overrides: Partial<ConnectorArtifactFacts> = {}): ConnectorArtifactFacts => ({
-  authTypes: [{ type: 'bearer' }],
-  servedTokenUrls: [],
+  authTypes: [{ type: 'bearer', requestsTokens: false }],
   hasFixtures: false,
   hasRecordings: false,
   hasEmulatorResponses: false,
@@ -85,30 +83,6 @@ describe('getDirection', () => {
   });
 });
 
-describe('getExemptApiType', () => {
-  it.each([
-    ['MCP connector: all actions go through the hosted MCP server', 'mcp'],
-    ['Talks to Azure SQL Database through the mssql driver', 'database'],
-    ['GraphQL-only: every action POSTs a query to NerdGraph', 'graphql'],
-    ['JSON-RPC 2.0 API: every call is a POST to a single endpoint', 'jsonrpc'],
-    [
-      'Inbound webhook receiver. It makes no outbound requests to any vendor API.',
-      'not_an_api_client',
-    ],
-    ['Signs tokens locally. It sends no requests to a vendor API.', 'not_an_api_client'],
-    ['Generic connector: the caller picks the path', 'generic'],
-    ['Self-hosted Jenkins at a user-configured base URL', 'self_hosted'],
-    ['On-premises SharePoint Server REST API. Microsoft publishes no OpenAPI.', 'self_hosted'],
-    ['The endpoints were deprecated. The connector needs to migrate to /v3/.', 'spec_mismatch'],
-    ['AbuseIPDB publishes only HTML docs and no OpenAPI/Swagger', 'no_public_spec'],
-    ['No static, vendor-published OpenAPI for the core REST API', 'no_public_spec'],
-    ['The spec is served per tenant, behind authentication', 'no_public_spec'],
-    ['Something nobody wrote a rule for', 'other'],
-  ])('reads %s as %s', (reason, apiType) => {
-    expect(getExemptApiType(reason)).toBe(apiType);
-  });
-});
-
 describe('getRecordedApiTypeActions', () => {
   it('maps Markdown formats to markdown', () => {
     expect(
@@ -118,12 +92,24 @@ describe('getRecordedApiTypeActions', () => {
     ).toEqual({ markdown: 1 });
   });
 
-  it('maps Aglio HTML formats to html', () => {
+  it.each(['threatq-html', 'otx-html', 'abuseipdb-html'])('maps %s to html', (format) => {
     expect(
       getRecordedApiTypeActions(
-        recorded({ sources: { v1: 'threatq-html' }, operations: { search: ['v1'] } })
+        recorded({ sources: { v1: format }, operations: { search: ['v1'] } })
       )
     ).toEqual({ html: 1 });
+  });
+
+  it("leaves out the connector's test, which isn't an action", () => {
+    expect(
+      getRecordedApiTypeActions(
+        recorded({
+          sources: { v1: 'openapi' },
+          operations: { search: ['v1'], _test: ['v1'] },
+          unmatched: { _test: [mcpRequest] },
+        })
+      )
+    ).toEqual({ openapi: 1 });
   });
 
   it('counts an action once per kind of API, however many operations it calls', () => {
@@ -222,14 +208,18 @@ describe('buildCoverageDocument', () => {
     });
   });
 
-  it('keeps the reason of an exempt connector', () => {
-    expect(
-      buildCoverageDocument({
-        spec: spec('.sql', ['query']),
-        exemptionReason: 'Talks to the database through a driver',
-        facts: facts(),
-      })
-    ).toMatchObject({
+  it('takes the API type, category and reason of a permanent exemption', () => {
+    const document = buildCoverageDocument({
+      spec: spec('.sql', ['query']),
+      exemption: {
+        category: 'permanent',
+        apiType: 'database',
+        reason: 'Talks to the database through a driver',
+      },
+      facts: facts(),
+    });
+
+    expect(document).toMatchObject({
       connector_id: '.sql',
       direction: 'outbound',
       api_types: ['database'],
@@ -237,6 +227,28 @@ describe('buildCoverageDocument', () => {
       emulated: false,
       drift_protection: 'none',
       exemption_reason: 'Talks to the database through a driver',
+      exemption_category: 'permanent',
+    });
+    expect(document).not.toHaveProperty('exemption_blocked_by');
+  });
+
+  it('takes the API type from the exemption, not from its reason', () => {
+    expect(
+      buildCoverageDocument({
+        spec: spec('.box', ['search', 'download']),
+        exemption: {
+          category: 'temporary',
+          blockedBy: 303330,
+          apiType: 'mcp',
+          reason: 'Talks to the vendor through a driver of its own',
+        },
+        facts: facts(),
+      })
+    ).toMatchObject({
+      api_types: ['mcp'],
+      api_type_actions: { mcp: 2 },
+      exemption_category: 'temporary',
+      exemption_blocked_by: 303330,
     });
   });
 
@@ -253,27 +265,28 @@ describe('buildCoverageDocument', () => {
   });
 });
 
-const oauth = (tokenUrl?: string) => ({
-  type: 'oauth_authorization_code',
-  ...(tokenUrl ? { tokenUrl } : {}),
-});
+const oauth = { type: 'oauth_authorization_code', requestsTokens: true };
+const gcp = { type: 'gcp_service_account', requestsTokens: true };
+const staticCredential = (type: string) => ({ type, requestsTokens: false });
 
 describe('getAuthTypeFacts', () => {
-  it('reads string and object auth types, with a default token URL', () => {
+  it('reads string and object auth types, and whether each declares its token requests', () => {
     expect(
       getAuthTypeFacts({
         auth: {
           types: [
             'bearer',
             { type: 'oauth_authorization_code', defaults: { tokenUrl: 'https://a/token' } },
-            { type: 'oauth_client_credentials', defaults: {} },
+            { type: 'gcp_service_account', defaults: {} },
+            'ears',
           ],
         },
       } as unknown as ConnectorSpec)
     ).toEqual([
-      { type: 'bearer' },
-      { type: 'oauth_authorization_code', tokenUrl: 'https://a/token' },
-      { type: 'oauth_client_credentials' },
+      { type: 'bearer', requestsTokens: false },
+      { type: 'oauth_authorization_code', requestsTokens: true },
+      { type: 'gcp_service_account', requestsTokens: true },
+      { type: 'ears', requestsTokens: false },
     ]);
   });
 
@@ -283,67 +296,29 @@ describe('getAuthTypeFacts', () => {
 });
 
 describe('getOauthEmulation', () => {
-  const served = ['https://a/token'];
-
   it.each([
-    ['not_oauth', true, [{ type: 'bearer' }]],
-    ['served', true, [oauth('https://a/token')]],
-    ['token_url_not_served', true, [oauth('https://b/token')]],
-    ['token_url_user_set', true, [oauth()]],
-    ['no_vendor_spec', false, [oauth('https://a/token')]],
-    ['served', true, [oauth('https://b/token'), oauth('https://a/token')]],
-    ['token_url_not_served', true, [oauth(), oauth('https://b/token')]],
+    ['not_oauth', true, [staticCredential('bearer')]],
+    ['served', true, [oauth]],
+    ['served', true, [gcp]],
+    ['served', true, [staticCredential('bearer'), oauth]],
+    ['no_vendor_spec', false, [oauth]],
   ])('reports %s', (expected, emulated, authTypes) => {
-    expect(getOauthEmulation({ emulated, facts: { authTypes, servedTokenUrls: served } })).toBe(
-      expected
-    );
-  });
-
-  // The served URLs come from the resolver, which drops the query and fragment. Comparing them
-  // with a connector default that keeps one would report a served endpoint as not served.
-  it('matches a token URL that carries a query against the resolved one', () => {
-    expect(
-      getOauthEmulation({
-        emulated: true,
-        facts: {
-          authTypes: [oauth('https://a/token?tenant=example')],
-          servedTokenUrls: ['https://a/token'],
-        },
-      })
-    ).toBe('served');
-  });
-
-  it('still reports a different token URL as not served', () => {
-    expect(
-      getOauthEmulation({
-        emulated: true,
-        facts: {
-          authTypes: [oauth('https://b/token?tenant=example')],
-          servedTokenUrls: ['https://a/token'],
-        },
-      })
-    ).toBe('token_url_not_served');
+    expect(getOauthEmulation({ emulated, facts: { authTypes } })).toBe(expected);
   });
 });
 
 describe('getEmulationBlocker', () => {
-  const served = ['https://a/token'];
-  const blocker = (emulated: boolean, authTypes: ConnectorArtifactFacts['authTypes']) =>
-    getEmulationBlocker({ emulated, facts: { authTypes, servedTokenUrls: served } });
-
   it.each([
-    ['no_vendor_spec', false, [{ type: 'bearer' }]],
-    ['none', true, [{ type: 'bearer' }]],
-    ['none', true, [oauth('https://a/token')]],
-    ['none', true, [oauth(), { type: 'api_key_header' }]],
-    ['oauth_token_url_not_served', true, [oauth('https://b/token')]],
-    ['oauth_token_url_user_set', true, [oauth()]],
-    ['gcp_token_bypasses_proxy', true, [{ type: 'gcp_service_account' }]],
-    ['unchecked_auth', true, [{ type: 'ears' }]],
-    ['unchecked_auth', true, [{ type: 'aws_credentials' }]],
-    ['unchecked_auth', true, [{ type: 'ears' }, { type: 'gcp_service_account' }]],
+    ['no_vendor_spec', false, [staticCredential('bearer')]],
+    ['none', true, [staticCredential('bearer')]],
+    ['none', true, [oauth]],
+    ['none', true, [gcp]],
+    ['none', true, []],
+    ['none', true, [staticCredential('ears'), oauth]],
+    ['unchecked_auth', true, [staticCredential('ears')]],
+    ['unchecked_auth', true, [staticCredential('aws_credentials')]],
   ])('reports %s', (expected, emulated, authTypes) => {
-    expect(blocker(emulated, authTypes)).toBe(expected);
+    expect(getEmulationBlocker({ emulated, facts: { authTypes } })).toBe(expected);
   });
 });
 
@@ -374,8 +349,7 @@ describe('buildCoverageDocument facts', () => {
         spec: spec('.figma', ['getMe']),
         manifest: manifest('openapi'),
         facts: facts({
-          authTypes: [oauth('https://a/token'), { type: 'api_key_header' }],
-          servedTokenUrls: ['https://a/token'],
+          authTypes: [oauth, staticCredential('api_key_header')],
           hasFixtures: true,
           hasEmulatorResponses: true,
         }),
@@ -419,8 +393,13 @@ describe('buildCoverageDocument facts', () => {
     expect(
       buildCoverageDocument({
         spec: spec('.salesforce', ['query']),
-        exemptionReason: 'No static, vendor-published OpenAPI',
-        facts: facts({ authTypes: [oauth()] }),
+        exemption: {
+          category: 'temporary',
+          blockedBy: 303330,
+          apiType: 'no_public_spec',
+          reason: 'No static, vendor-published OpenAPI',
+        },
+        facts: facts({ authTypes: [oauth] }),
       })
     ).toMatchObject({
       emulatable: false,

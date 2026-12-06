@@ -61,7 +61,19 @@
           }
         }
       }
-    ]
+    ],
+    "responseChecks": {
+      "errors": {
+        "reason": "Closing the Real Time Response session afterwards is best-effort: a failed delete is only logged, because Falcon ends idle sessions itself and the command result is already in hand (see deleteSession in rtr.ts). Opening the session and running the command are still checked.",
+        "operations": [
+          {
+            "source": "falcon",
+            "method": "DELETE",
+            "path": "/real-time-response/entities/sessions/v1"
+          }
+        ]
+      }
+    }
   },
   "batchAdminExecuteRTR": {
     "input": {
@@ -125,7 +137,19 @@
           }
         }
       }
-    ]
+    ],
+    "responseChecks": {
+      "errors": {
+        "reason": "Closing the Real Time Response session afterwards is best-effort: a failed delete is only logged, because Falcon ends idle sessions itself and the command result is already in hand (see deleteSession in rtr.ts). Opening the session and running the command are still checked.",
+        "operations": [
+          {
+            "source": "falcon",
+            "method": "DELETE",
+            "path": "/real-time-response/entities/sessions/v1"
+          }
+        ]
+      }
+    }
   },
   "containHost": {
     "input": {
@@ -174,6 +198,26 @@
       ],
       "description": "contract mock",
       "comment": "contract mock"
+    }
+  },
+  "deleteRTRFile": {
+    "responseChecks": {
+      "errors": {
+        "reason": "A put file that no longer exists is already deleted, so a 404 returns outcome notFound instead of throwing (see deleteById in library_actions.ts).",
+        "statuses": [
+          404
+        ]
+      }
+    }
+  },
+  "deleteRTRScript": {
+    "responseChecks": {
+      "errors": {
+        "reason": "A script that no longer exists is already deleted, so a 404 returns outcome notFound instead of throwing (see deleteById in library_actions.ts).",
+        "statuses": [
+          404
+        ]
+      }
     }
   },
   "detonateFile": {
@@ -349,12 +393,36 @@
           }
         }
       }
-    ]
+    ],
+    "responseChecks": {
+      "errors": {
+        "reason": "Closing the Real Time Response session afterwards is best-effort: a failed delete is only logged, because Falcon ends idle sessions itself and the command result is already in hand (see deleteSession in rtr.ts). Opening the session and running the command are still checked.",
+        "operations": [
+          {
+            "source": "falcon",
+            "method": "DELETE",
+            "path": "/real-time-response/entities/sessions/v1"
+          }
+        ]
+      }
+    }
   },
   "findHostsByIndicator": {
     "input": {
       "type": "domain",
       "value": "example.com"
+    },
+    "responseChecks": {
+      "errors": {
+        "reason": "Falcon's device count is optional: when the lookup fails, the action falls back to the pagination total, or the page size when it is the only page, and otherwise reports device_count null (see findHostsByIndicator in alerts_iocs_actions.ts). The host lookup itself is still checked.",
+        "operations": [
+          {
+            "source": "falcon",
+            "method": "GET",
+            "path": "/iocs/aggregates/indicators/device-count/v1"
+          }
+        ]
+      }
     }
   },
   "getAgentDetails": {
@@ -425,6 +493,18 @@
   "rtrKillProcess": {
     "input": {
       "timeout": 1
+    },
+    "responseChecks": {
+      "errors": {
+        "reason": "Closing the Real Time Response session afterwards is best-effort: a failed delete is only logged, because Falcon ends idle sessions itself and the command result is already in hand (see deleteSession in rtr.ts). Opening the session and running the command are still checked.",
+        "operations": [
+          {
+            "source": "falcon",
+            "method": "DELETE",
+            "path": "/real-time-response/entities/sessions/v1"
+          }
+        ]
+      }
     }
   },
   "rtrListProcesses": {
@@ -447,6 +527,18 @@
     ],
     "input": {
       "timeout": 1
+    },
+    "responseChecks": {
+      "errors": {
+        "reason": "Closing the Real Time Response session afterwards is best-effort: a failed delete is only logged, because Falcon ends idle sessions itself and the command result is already in hand (see deleteSession in rtr.ts). Opening the session and running the command are still checked.",
+        "operations": [
+          {
+            "source": "falcon",
+            "method": "DELETE",
+            "path": "/real-time-response/entities/sessions/v1"
+          }
+        ]
+      }
     }
   },
   "rtrRetrieveFile": {
@@ -536,7 +628,19 @@
           }
         }
       }
-    ]
+    ],
+    "responseChecks": {
+      "errors": {
+        "reason": "Closing the Real Time Response session afterwards is best-effort: a failed delete is only logged, because Falcon ends idle sessions itself and the command result is already in hand (see deleteSession in rtr.ts). Opening the session and running the command are still checked.",
+        "operations": [
+          {
+            "source": "falcon",
+            "method": "DELETE",
+            "path": "/real-time-response/entities/sessions/v1"
+          }
+        ]
+      }
+    }
   },
   "startNgSiemSearch": {
     "input": {
