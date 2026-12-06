@@ -66,6 +66,14 @@ describe('BarDetails', () => {
     expect(flexGroup).toHaveStyle(`min-width: 0%`);
   });
 
+  it('keeps the details on a single line so a multi-word result cannot grow the row', () => {
+    const { container, getByText } = render(
+      <BarDetails item={{ ...mockItem, result: 'HTTP 2xx' }} left={10} />
+    );
+    expect(getByText('HTTP 2xx')).toBeInTheDocument();
+    expect(container.querySelector('.euiFlexGroup')).toHaveStyle('white-space: nowrap');
+  });
+
   it('applies 8px margin-right to the last EuiFlexItem', () => {
     const { container } = render(<BarDetails item={mockItem} left={10} />);
     const flexItems = container.querySelectorAll('.euiFlexGroup > .euiFlexItem');
