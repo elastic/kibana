@@ -7,7 +7,11 @@
 
 import {
   MAX_OBSERVABLE_DESCRIPTION_LENGTH,
+  MAX_OBSERVABLE_TYPE_KEY_LENGTH,
   MAX_OBSERVABLE_VALUE_LENGTH,
+  MAX_OBSERVABLES_CURSOR_LENGTH,
+  MAX_OBSERVABLES_FIND_PER_PAGE,
+  MAX_OBSERVABLES_FIND_TYPE_KEYS,
   MAX_OBSERVABLES_PER_CASE,
   OBSERVABLE_ID_MAX_LENGTH,
 } from '../../../constants';
@@ -17,6 +21,7 @@ import {
   BulkAddObservablesRequestSchema,
   BulkDeleteObservablesRequestSchema,
   BulkGetObservablesRequestSchema,
+  FindObservablesRequestSchema,
   UpdateObservableRequestSchema,
 } from './v1';
 
@@ -195,5 +200,40 @@ describe('BulkGetObservablesRequestSchema', () => {
     ).toContain(
       `The length of the observableId is too long. The maximum length is ${OBSERVABLE_ID_MAX_LENGTH}.`
     );
+  });
+});
+
+describe('FindObservablesRequestSchema', () => {
+  it('accepts an empty request and every parameter at its bound', () => {
+    expect(FindObservablesRequestSchema.safeParse({}).success).toBe(true);
+    expect(
+      FindObservablesRequestSchema.safeParse({
+        perPage: MAX_OBSERVABLES_FIND_PER_PAGE,
+        cursor: 'a'.repeat(MAX_OBSERVABLES_CURSOR_LENGTH),
+        sortField: 'typeKey',
+        sortOrder: 'asc',
+        typeKeys: new Array(MAX_OBSERVABLES_FIND_TYPE_KEYS).fill(
+          'a'.repeat(MAX_OBSERVABLE_TYPE_KEY_LENGTH)
+        ),
+        search: 'a'.repeat(MAX_OBSERVABLE_VALUE_LENGTH),
+      }).success
+    ).toBe(true);
+  });
+
+  it.each([
+    ['a page size of 0', { perPage: 0 }],
+    ['a page size over the maximum', { perPage: MAX_OBSERVABLES_FIND_PER_PAGE + 1 }],
+    ['a fractional page size', { perPage: 1.5 }],
+    ['a cursor over the maximum', { cursor: 'a'.repeat(MAX_OBSERVABLES_CURSOR_LENGTH + 1) }],
+    ['an unknown sort field', { sortField: 'description' }],
+    ['an unknown sort order', { sortOrder: 'up' }],
+    [
+      'too many type keys',
+      { typeKeys: new Array(MAX_OBSERVABLES_FIND_TYPE_KEYS + 1).fill('observable-type-ipv4') },
+    ],
+    ['a type key over the maximum', { typeKeys: ['a'.repeat(MAX_OBSERVABLE_TYPE_KEY_LENGTH + 1)] }],
+    ['a search over the maximum', { search: 'a'.repeat(MAX_OBSERVABLE_VALUE_LENGTH + 1) }],
+  ])('rejects %s', (_description, request) => {
+    expect(FindObservablesRequestSchema.safeParse(request).success).toBe(false);
   });
 });

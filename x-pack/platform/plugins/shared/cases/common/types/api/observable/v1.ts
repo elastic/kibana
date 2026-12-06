@@ -7,13 +7,17 @@
 import { z, lazySchema, unboundedString } from '@kbn/zod/v4';
 import {
   MAX_OBSERVABLE_DESCRIPTION_LENGTH,
+  MAX_OBSERVABLE_TYPE_KEY_LENGTH,
   MAX_OBSERVABLE_VALUE_LENGTH,
+  MAX_OBSERVABLES_CURSOR_LENGTH,
+  MAX_OBSERVABLES_FIND_PER_PAGE,
+  MAX_OBSERVABLES_FIND_TYPE_KEYS,
   MAX_OBSERVABLES_PER_CASE,
   MIN_BULK_DELETE_OBSERVABLE_IDS,
   OBSERVABLE_ID_MAX_LENGTH,
 } from '../../../constants';
 import { limitedArraySchema, limitedStringSchema } from '../../../schema';
-import { CaseObservableBaseSchema } from '../../domain/observable/v1';
+import { CaseObservableBaseSchema, CaseObservableSchema } from '../../domain/observable/v1';
 
 // The bounds apply to requests only: the domain schema must keep parsing stored observables that predate them.
 const BoundedObservableValueSchema = lazySchema(() => z.string().max(MAX_OBSERVABLE_VALUE_LENGTH));
@@ -81,6 +85,37 @@ export const BulkGetObservablesRequestSchema = lazySchema(() =>
   })
 );
 
+export const ObservableSortFieldSchema = lazySchema(() =>
+  z.enum(['createdAt', 'value', 'typeKey'])
+);
+
+export const FindObservablesRequestSchema = lazySchema(() =>
+  z.object({
+    perPage: z.number().int().min(1).max(MAX_OBSERVABLES_FIND_PER_PAGE).optional(),
+    /** The `cursor` of the previous page; leave it out for the first page. */
+    cursor: z.string().max(MAX_OBSERVABLES_CURSOR_LENGTH).optional(),
+    sortField: ObservableSortFieldSchema.optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    /** Only observables of these types; none or an empty list means every type. */
+    typeKeys: z
+      .array(z.string().max(MAX_OBSERVABLE_TYPE_KEY_LENGTH))
+      .max(MAX_OBSERVABLES_FIND_TYPE_KEYS)
+      .optional(),
+    /** Only observables whose value starts with it, ignoring case. */
+    search: z.string().max(MAX_OBSERVABLE_VALUE_LENGTH).optional(),
+  })
+);
+
+export const FindObservablesResponseSchema = lazySchema(() =>
+  z.object({
+    observables: z.array(CaseObservableSchema),
+    /** How many observables match the filters, across every page. */
+    total: z.number(),
+    /** Pass it back to get the next page; `null` on the last page. */
+    cursor: z.string().nullable(),
+  })
+);
+
 export type ObservablePost = z.infer<typeof ObservablePostSchema>;
 export type ObservablePatch = z.infer<typeof ObservablePatchSchema>;
 export type AddObservableRequest = z.infer<typeof AddObservableRequestSchema>;
@@ -88,3 +123,6 @@ export type UpdateObservableRequest = z.infer<typeof UpdateObservableRequestSche
 export type BulkAddObservablesRequest = z.infer<typeof BulkAddObservablesRequestSchema>;
 export type BulkDeleteObservablesRequest = z.infer<typeof BulkDeleteObservablesRequestSchema>;
 export type BulkGetObservablesRequest = z.infer<typeof BulkGetObservablesRequestSchema>;
+export type ObservableSortField = z.infer<typeof ObservableSortFieldSchema>;
+export type FindObservablesRequest = z.infer<typeof FindObservablesRequestSchema>;
+export type FindObservablesResponse = z.infer<typeof FindObservablesResponseSchema>;

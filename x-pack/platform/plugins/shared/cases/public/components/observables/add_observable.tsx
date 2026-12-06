@@ -53,6 +53,7 @@ const AddObservableComponent: React.FC<AddObservableProps> = ({ caseData }) => {
   return permissions.create && permissions.update ? (
     <EuiFlexItem grow={false}>
       <EuiButton
+        size="s"
         disabled={!isObservablesEnabled}
         title={isObservablesEnabled ? undefined : i18n.PLATINUM_NOTICE}
         data-test-subj="cases-observables-add"
