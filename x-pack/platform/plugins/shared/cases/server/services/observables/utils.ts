@@ -263,6 +263,36 @@ export const caseObservablesQuery = (
 });
 
 /**
+ * Matches the observables whose value starts with `prefix`, ignoring case. A value longer than the
+ * mapping's `ignore_above` is not indexed, so it never matches.
+ */
+export const valuePrefixQuery = (prefix: string): estypes.QueryDslQueryContainer => ({
+  prefix: { [observableField('value')]: { value: prefix, case_insensitive: true } },
+});
+
+export interface CaseIdsAggregations {
+  refs: { cases: { caseIds: { buckets: Array<{ key: string }> } } };
+}
+
+/**
+ * Groups the matching objects by case and keeps up to `size` case ids, the cases holding the most
+ * matches first.
+ */
+export const buildCaseIdsAggregations = (
+  size: number
+): Record<string, estypes.AggregationsAggregationContainer> => ({
+  refs: {
+    nested: { path: 'references' },
+    aggs: {
+      cases: {
+        filter: { term: { 'references.type': CASE_SAVED_OBJECT } },
+        aggs: { caseIds: { terms: { field: 'references.id', size } } },
+      },
+    },
+  },
+});
+
+/**
  * One clause per type key holding its values as a set, so the clause count follows the number of
  * types, not the number of observables, and stays far below Elasticsearch's clause limit.
  */
