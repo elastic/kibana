@@ -11,6 +11,7 @@ import type {
   ConversationEvent,
   ConversationRound,
   ConversationWithPermissions,
+  CurrentUser,
   EventActor,
   ThreadCreatedEvent,
   ThreadCreatedEventData,
@@ -20,9 +21,14 @@ import {
   TimelineEventType,
   canStartThreadAt,
   createBadRequestError,
+  isExecutionTerminatedEvent,
   isThreadStartedEvent,
+  isUserMessageEvent,
 } from '@kbn/agent-builder-common';
+import type { ThreadSummary } from '../../../../common/http_api/conversations';
 import { eventsToRounds } from './events_to_rounds';
+import { isReadByUser } from './read_by';
+import type { ConversationProperties } from './storage';
 
 /** When and by whom a thread event was written. */
 export interface ThreadEventEnvelope {
@@ -62,6 +68,15 @@ export const threadAccessControlError = (conversationId: string) =>
 export const threadMetadataError = (conversationId: string) =>
   createBadRequestError(
     `Conversation ${conversationId} is a thread: its template and metadata follow its parent`
+  );
+
+/** The most threads a parent lists, and so the most it can have. */
+export const THREADS_PER_PARENT_MAX = 100;
+
+/** A parent lists at most `THREADS_PER_PARENT_MAX` threads, so it cannot have more. */
+export const threadLimitError = (conversationId: string) =>
+  createBadRequestError(
+    `Conversation ${conversationId} already has ${THREADS_PER_PARENT_MAX} threads`
   );
 
 export interface ThreadCopy {
@@ -126,6 +141,10 @@ export const copyForThread = (parent: Conversation, cutEventId?: string): Thread
   };
 };
 
+/** A thread's own events, from `thread_started` on, without those copied from its parent. */
+const ownThreadEvents = (events: ConversationEvent[]): ConversationEvent[] =>
+  events.slice(Math.max(events.findIndex(isThreadStartedEvent), 0));
+
 /**
  * A thread as its readers see it: its own history from `thread_started` on, without the events
  * copied from the parent, their rounds or the compaction summary of them.
@@ -134,13 +153,12 @@ export const threadWithoutParentHistory = (
   thread: ConversationWithPermissions
 ): ConversationWithPermissions => {
   const events = thread.events ?? [];
-  const start = events.findIndex(isThreadStartedEvent);
+  const ownEvents = ownThreadEvents(events);
 
-  if (start <= 0) {
+  if (ownEvents.length === events.length) {
     return thread;
   }
 
-  const ownEvents = events.slice(start);
   const ownRoundIds = new Set(eventsToRounds(ownEvents).map(({ id }) => id));
   const { compaction_summary: _compactionSummary, ...state } = thread.state ?? {};
 
@@ -149,5 +167,52 @@ export const threadWithoutParentHistory = (
     events: ownEvents,
     rounds: thread.rounds.filter(({ id }) => ownRoundIds.has(id)),
     ...(thread.state ? { state } : {}),
+  };
+};
+
+/** `_source` allowlist of a thread summary: no step data, only what the first message and the count need. */
+export const THREAD_SUMMARY_SOURCE_FIELDS = [
+  'user_id',
+  'user_name',
+  'title',
+  'created_at',
+  'updated_at',
+  'status',
+  'read_by',
+  'events.id',
+  'events.type',
+  'events.created_at',
+  'events.actor',
+  'events.data.message',
+  'events.data.outcome.type',
+];
+
+const isMessage = (event: ConversationEvent): boolean =>
+  isUserMessageEvent(event) ||
+  (isExecutionTerminatedEvent(event) && event.data.outcome.type === 'responded');
+
+/** What a parent shows of a thread, read from the thread's own events after `thread_started`. */
+export const threadSummary = ({
+  id,
+  source,
+  user,
+}: {
+  id: string;
+  source: ConversationProperties;
+  user: CurrentUser;
+}): ThreadSummary => {
+  const ownEvents = ownThreadEvents(source.events ?? []);
+  const firstMessage = ownEvents.find(isUserMessageEvent);
+
+  return {
+    id,
+    title: source.title,
+    created_at: source.created_at,
+    updated_at: source.updated_at,
+    user: { id: source.user_id, username: source.user_name },
+    ...(firstMessage ? { user_message: firstMessage } : {}),
+    message_count: ownEvents.filter(isMessage).length,
+    ...(source.status ? { status: source.status } : {}),
+    read: isReadByUser(source.read_by, user),
   };
 };

@@ -19,6 +19,7 @@ import type { RouteDependencies } from '../types';
 import { getHandlerWrapper } from '../wrap_handler';
 import type {
   CreateThreadResponse,
+  ListThreadsResponse,
   MarkPinnedConversationResponse,
   MarkReadConversationResponse,
   RenameConversationResponse,
@@ -413,6 +414,32 @@ export function registerInternalConversationRoutes({
         );
 
         return response.ok<CreateThreadResponse>({ body: thread });
+      },
+      { featureFlag: AGENT_BUILDER_THREADS_SETTING_ID }
+    )
+  );
+
+  // list the threads of a conversation
+  router.get(
+    {
+      path: `${internalApiPath}/conversations/{parent_id}/threads`,
+      validate: {
+        params: schema.object({
+          parent_id: schema.string({ maxLength: CONVERSATION_ID_MAX_LENGTH }),
+        }),
+      },
+      options: { access: 'internal' },
+      security: {
+        authz: { requiredPrivileges: [apiPrivileges.readAgentBuilder] },
+      },
+    },
+    wrapHandler(
+      async (ctx, request, response) => {
+        const { conversations: conversationsService } = getInternalServices();
+        const client = await conversationsService.getScopedClient({ request });
+        const threads = await client.listThreads(request.params.parent_id);
+
+        return response.ok<ListThreadsResponse>({ body: threads });
       },
       { featureFlag: AGENT_BUILDER_THREADS_SETTING_ID }
     )

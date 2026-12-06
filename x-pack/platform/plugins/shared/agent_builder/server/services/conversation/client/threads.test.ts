@@ -12,7 +12,11 @@ import type {
   ConversationWithPermissions,
   TimelineEvent,
 } from '@kbn/agent-builder-common';
-import { EventActorType, TimelineEventType } from '@kbn/agent-builder-common';
+import {
+  ConversationRoundStatus,
+  EventActorType,
+  TimelineEventType,
+} from '@kbn/agent-builder-common';
 import {
   activityEventFixture,
   completedRoundTimeline,
@@ -23,7 +27,14 @@ import {
   userMessageEvent,
 } from '../../../test_utils/timeline';
 import { eventsToRounds } from './events_to_rounds';
-import { copyForThread, cutIndexForThread, threadWithoutParentHistory } from './threads';
+import type { ConversationProperties } from './storage';
+import {
+  copyForThread,
+  cutIndexForThread,
+  threadStartedEvent,
+  threadSummary,
+  threadWithoutParentHistory,
+} from './threads';
 
 const terminalOf = (events: TimelineEvent[], roundId: string) => {
   const terminal = events.find(
@@ -261,5 +272,70 @@ describe('threadWithoutParentHistory', () => {
     const conversation = withPermissions(conversationOf(twoRounds));
 
     expect(threadWithoutParentHistory(conversation)).toBe(conversation);
+  });
+});
+
+describe('threadSummary', () => {
+  const user = { id: 'user-1', username: 'user1', isAdmin: false };
+  const started = threadStartedEvent('thread-1', {
+    created_at: '2026-01-01T00:02:00.000Z',
+    actor: { type: EventActorType.user, id: 'user-1' },
+  });
+
+  const sourceOf = (
+    events: TimelineEvent[],
+    overrides: Partial<ConversationProperties> = {}
+  ): ConversationProperties =>
+    ({
+      user_id: 'user-1',
+      user_name: 'user1',
+      title: 'Side question',
+      created_at: '2026-01-01T00:02:00.000Z',
+      updated_at: '2026-01-01T00:03:00.000Z',
+      events,
+      ...overrides,
+    }) as ConversationProperties;
+
+  const summaryOfEvents = (events: TimelineEvent[], overrides?: Partial<ConversationProperties>) =>
+    threadSummary({ id: 'thread-1', source: sourceOf(events, overrides), user });
+
+  it('reads only the events after thread_started', () => {
+    const summary = summaryOfEvents([...twoRounds, started, ...completedRoundTimeline('r3')]);
+
+    expect(summary.user_message).toEqual(userMessageEvent('r3'));
+    expect(summary.message_count).toBe(2);
+  });
+
+  it('counts user messages and agent responses, not pauses', () => {
+    const summary = summaryOfEvents([
+      started,
+      ...completedRoundTimeline('r2'),
+      ...pausedRoundTimeline('r3'),
+    ]);
+
+    expect(summary.message_count).toBe(3);
+  });
+
+  it('shows no message for a thread nobody wrote in yet', () => {
+    const summary = summaryOfEvents([...twoRounds, started]);
+
+    expect(summary.user_message).toBeUndefined();
+    expect(summary.message_count).toBe(0);
+  });
+
+  it('passes the status through and derives read for the caller', () => {
+    const status = ConversationRoundStatus.completed;
+
+    expect(summaryOfEvents([started], { status, read_by: [{ userId: 'user-1' }] })).toEqual({
+      id: 'thread-1',
+      title: 'Side question',
+      created_at: '2026-01-01T00:02:00.000Z',
+      updated_at: '2026-01-01T00:03:00.000Z',
+      user: { id: 'user-1', username: 'user1' },
+      message_count: 0,
+      status,
+      read: true,
+    });
+    expect(summaryOfEvents([started], { read_by: [{ userId: 'other' }] }).read).toBe(false);
   });
 });
