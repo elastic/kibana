@@ -251,11 +251,11 @@ describe('ObservableService', () => {
 
   describe('bulkDelete', () => {
     it('does not call Elasticsearch with nothing to delete', async () => {
-      await expect(service.bulkDelete([])).resolves.toBeUndefined();
+      await expect(service.bulkDelete([])).resolves.toBe(0);
       expect(unsecuredSavedObjectsClient.bulkDelete).not.toHaveBeenCalled();
     });
 
-    it('deletes by id and ignores ids that are already gone', async () => {
+    it('deletes by id and counts only the ids it deleted, ignoring ones already gone', async () => {
       unsecuredSavedObjectsClient.bulkDelete.mockResolvedValueOnce({
         statuses: [
           { id: 'observable-1', type: CASE_OBSERVABLE_SAVED_OBJECT, success: true },
@@ -263,7 +263,9 @@ describe('ObservableService', () => {
         ],
       });
 
-      await service.bulkDelete([savedObject('observable-1'), savedObject('observable-2')]);
+      await expect(
+        service.bulkDelete([savedObject('observable-1'), savedObject('observable-2')])
+      ).resolves.toBe(1);
 
       expect(unsecuredSavedObjectsClient.bulkDelete).toHaveBeenCalledWith(
         [
