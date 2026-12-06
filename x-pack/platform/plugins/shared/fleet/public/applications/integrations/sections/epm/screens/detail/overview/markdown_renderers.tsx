@@ -52,6 +52,26 @@ const StyledH6 = styled.h5`
   scroll-margin-top: 105px;
 `;
 
+const getHeadingText = (children: React.ReactNode): string =>
+  React.Children.toArray(children)
+    .map((child) => {
+      if (typeof child === 'string' || typeof child === 'number') {
+        return String(child);
+      }
+      if (React.isValidElement(child)) {
+        return getHeadingText(child.props.children);
+      }
+      return '';
+    })
+    .join('');
+
+const getMarkdownAnchorId = (children: React.ReactNode): string =>
+  getHeadingText(children)
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\p{M}_\s-]/gu, '')
+    .replace(/\s+/g, '-');
+
 /*
   Refs passed from the parent component are needed to handle scrolling on selected header in the overviewPage
 */
@@ -59,6 +79,35 @@ export const markdownRenderers = (
   refs: MutableRefObject<Map<string, HTMLDivElement | null>>,
   transformImageUri?: (uri: string) => string
 ): Components => {
+  const setHeadingRef =
+    (id: string, children: React.ReactNode) => (element: HTMLDivElement | null) => {
+      refs.current.set(id, element);
+      const markdownAnchorId = getMarkdownAnchorId(children);
+      if (markdownAnchorId) {
+        refs.current.set(markdownAnchorId, element);
+      }
+    };
+
+  const handleSamePageAnchorClick = (
+    event: React.MouseEvent<HTMLAnchorElement>,
+    href: string | undefined
+  ) => {
+    if (!href?.startsWith('#')) {
+      return;
+    }
+    let target: HTMLDivElement | null | undefined;
+    try {
+      target = refs.current.get(decodeURIComponent(href.slice(1)));
+    } catch {
+      return;
+    }
+    if (!target) {
+      return;
+    }
+    event.preventDefault();
+    target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   return {
     table: ({ children }) => <EuiTable>{children}</EuiTable>,
     tr: ({ children }) => <EuiTableRow>{children}</EuiTableRow>,
@@ -70,40 +119,44 @@ export const markdownRenderers = (
         React.Children.toArray(children)[0]?.toString(),
         node?.position?.start.line
       );
-      return <StyledH3 ref={(element) => refs.current.set(`${id}`, element)}>{children}</StyledH3>;
+      return <StyledH3 ref={setHeadingRef(`${id}`, children)}>{children}</StyledH3>;
     },
     h2: ({ children, node }) => {
       const id = getAnchorId(
         React.Children.toArray(children)[0]?.toString(),
         node?.position?.start.line
       );
-      return <StyledH4 ref={(element) => refs.current.set(`${id}`, element)}>{children}</StyledH4>;
+      return <StyledH4 ref={setHeadingRef(`${id}`, children)}>{children}</StyledH4>;
     },
     h3: ({ children, node }) => {
       const id = getAnchorId(
         React.Children.toArray(children)[0]?.toString(),
         node?.position?.start.line
       );
-      return <StyledH5 ref={(element) => refs.current.set(`${id}`, element)}>{children}</StyledH5>;
+      return <StyledH5 ref={setHeadingRef(`${id}`, children)}>{children}</StyledH5>;
     },
     h4: ({ children, node }) => {
       const id = getAnchorId(
         React.Children.toArray(children)[0]?.toString(),
         node?.position?.start.line
       );
-      return <StyledH6 ref={(element) => refs.current.set(`${id}`, element)}>{children}</StyledH6>;
+      return <StyledH6 ref={setHeadingRef(`${id}`, children)}>{children}</StyledH6>;
     },
     h5: ({ children }) => <h6>{children}</h6>,
     h6: ({ children }) => <h6>{children}</h6>,
-    a: ({ children, href }) => (
-      <EuiLink
-        href={href}
-        target="_blank"
-        rel={`${REL_NOOPENER} ${REL_NOFOLLOW} ${REL_NOREFERRER}`}
-      >
-        {children}
-      </EuiLink>
-    ),
+    a: ({ children, href }) => {
+      const isSamePageAnchor = href?.startsWith('#');
+      return (
+        <EuiLink
+          href={href}
+          target={isSamePageAnchor ? undefined : '_blank'}
+          rel={`${REL_NOOPENER} ${REL_NOFOLLOW} ${REL_NOREFERRER}`}
+          onClick={(event) => handleSamePageAnchorClick(event, href)}
+        >
+          {children}
+        </EuiLink>
+      );
+    },
     code: ({ className, children }) => {
       const langMatch = /language-(\w+)/.exec(className || '');
 
