@@ -224,7 +224,7 @@ A failure names the action, the status or collection size, and what the handler 
 }
 ```
 
-An operation or status listed there that the check no longer reaches, as the action stopped calling the operation or the status isn't served, fails the contract test until it is removed.
+The failure suggests the narrowest opt-out that covers what it found: the operations and statuses it names, or the whole check for `boundary`, which can't be scoped. An operation or status listed there that the check no longer reaches, as the action stopped calling the operation or the status isn't served, fails the contract test until it is removed. So does a reason that opts out of a whole check: the check still runs, and once it finds nothing to opt out of, the reason has to go.
 
 ### `manifest.json`
 

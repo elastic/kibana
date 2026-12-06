@@ -22,6 +22,20 @@ export interface MatchedOperation {
 export const operationLabel = ({ source, method, path }: MatchedOperation): string =>
   `${source === undefined ? '' : `${source} `}${method.toUpperCase()} ${path}`;
 
+/** The operation an `operationLabel` names, its method lowercase; `undefined` for other text. */
+export const operationOfLabel = (label: string): MatchedOperation | undefined => {
+  const parts = label.split(' ');
+  if (parts.length < 2 || parts.length > 3) {
+    return undefined;
+  }
+  const [method, path] = parts.slice(-2);
+  return {
+    ...(parts.length === 3 ? { source: parts[0] } : {}),
+    method: method.toLowerCase(),
+    path,
+  };
+};
+
 /**
  * Whether two operations are the same, by method in any case and path template. A side without a
  * source matches the operation in every source.

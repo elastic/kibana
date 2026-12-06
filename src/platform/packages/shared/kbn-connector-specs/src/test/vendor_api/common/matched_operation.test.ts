@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { operationLabel, sameOperation } from './matched_operation';
+import { operationLabel, operationOfLabel, sameOperation } from './matched_operation';
 
 describe('operationLabel', () => {
   it('names the source when there is one', () => {
@@ -15,6 +15,24 @@ describe('operationLabel', () => {
       'v1 GET /items/{id}'
     );
     expect(operationLabel({ method: 'query', path: 'boards' })).toBe('QUERY boards');
+  });
+});
+
+describe('operationOfLabel', () => {
+  it('reads back the operation a label names', () => {
+    const operations = [
+      { source: 'v1', method: 'get', path: '/items/{id}' },
+      { method: 'post', path: '/items' },
+    ];
+
+    expect(operations.map((operation) => operationOfLabel(operationLabel(operation)))).toEqual(
+      operations
+    );
+  });
+
+  it('reads nothing from text that is not a label', () => {
+    expect(operationOfLabel('items')).toBeUndefined();
+    expect(operationOfLabel('a b c d')).toBeUndefined();
   });
 });
 

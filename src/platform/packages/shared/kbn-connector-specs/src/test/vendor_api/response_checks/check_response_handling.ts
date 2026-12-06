@@ -122,7 +122,8 @@ const capRequests = (respond?: Responder) => {
  * action needs them to run: then only the responses they don't cover are perturbed, and a check
  * with nothing left to perturb is reported as skipped.
  *
- * An action opts out of a mode with a reason in its fixture's `responseChecks`.
+ * An action opts out of a mode with a reason in its fixture's `responseChecks`, which is reported
+ * once the mode finds nothing to opt out of.
  */
 export const checkResponseHandling = (
   options: CheckResponseHandlingOptions
@@ -175,12 +176,19 @@ const runChecks = async ({
   const actions = recordedActionsOf(connector);
   for (const action of Object.keys(actions).sort()) {
     const fixture = fixtures[action] ?? {};
-    // A reason opts the action out of the check; `{ reason, operations }` only those operations.
-    const enabled = (mode: ResponseCheckMode) =>
-      modes.includes(mode) && typeof fixture.responseChecks?.[mode] !== 'string';
-    if (!ALL_MODES.some(enabled)) {
-      continue;
-    }
+    // A reason opts the action out of the whole check, which still runs, so that a reason the
+    // action no longer needs is reported; `{ reason, operations }` opts out of only those.
+    const run = async (
+      mode: ResponseCheckMode,
+      check: () => Promise<ResponseHandlingFinding[]>
+    ): Promise<void> => {
+      const found = await check();
+      if (typeof fixture.responseChecks?.[mode] !== 'string') {
+        findings.push(...found);
+      } else if (found.length === 0) {
+        findings.push({ kind: 'unused-opt-out', action, check: mode });
+      }
+    };
     const { inputs } = await generateFixtureInputs(actions[action], fixture.input);
     if (inputs.length === 0) {
       continue;
@@ -248,22 +256,26 @@ const runChecks = async ({
     };
     const underCheck: ActionUnderCheck = { action, inputs, open, baselineOf };
 
-    if (enabled('boundary')) {
-      findings.push(...(await checkBoundary(underCheck)));
+    if (modes.includes('boundary')) {
+      await run('boundary', () => checkBoundary(underCheck));
     }
-    if (!enabled('pagination') && !enabled('errors')) {
+    if (!modes.includes('pagination') && !modes.includes('errors')) {
       continue;
     }
     const discovered = await discoverOperations(underCheck);
     const optOuts = createOptOuts(action, fixture);
-    if (enabled('pagination')) {
-      findings.push(...(await checkPagination(underCheck, discovered, pagination, optOuts)));
-      findings.push(...optOuts.unused('pagination'));
+    if (modes.includes('pagination')) {
+      await run('pagination', async () => [
+        ...(await checkPagination(underCheck, discovered, pagination, optOuts)),
+        ...optOuts.unused('pagination'),
+      ]);
     }
-    if (enabled('errors')) {
+    if (modes.includes('errors')) {
       const { scope } = actions[action];
-      findings.push(...(await checkErrors(underCheck, discovered, scope, optOuts)));
-      findings.push(...optOuts.unused('errors'));
+      await run('errors', async () => [
+        ...(await checkErrors(underCheck, discovered, scope, optOuts)),
+        ...optOuts.unused('errors'),
+      ]);
     }
   }
   return findings;

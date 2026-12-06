@@ -61,6 +61,20 @@ describe('checkResponseHandling', () => {
     });
     expect(optedOut).toEqual([]);
   });
+  it('reports a check an action opts out of that finds nothing to opt out of', async () => {
+    const reason = 'No longer needed';
+    const stale = await check({
+      fixtures: {
+        getItem: { responseChecks: { boundary: reason, errors: reason } },
+        listAll: { responseChecks: { pagination: reason } },
+      },
+    });
+    expect(stale.filter(({ kind }) => kind === 'unused-opt-out')).toEqual([
+      { kind: 'unused-opt-out', action: 'getItem', check: 'boundary' },
+      { kind: 'unused-opt-out', action: 'getItem', check: 'errors' },
+      { kind: 'unused-opt-out', action: 'listAll', check: 'pagination' },
+    ]);
+  });
   it('runs an action under the first auth type it sends a request under', async () => {
     const needsBearer: ConnectorSpec = {
       ...connector,

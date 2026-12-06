@@ -7,8 +7,9 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { omit } from 'lodash';
+import { groupBy, omit, uniqBy } from 'lodash';
 import { toStableJson } from '../common/stable_json';
+import { operationOfLabel } from '../common/matched_operation';
 
 /** The response-side checks, each with its own opt-out in an action's `responseChecks`. */
 export type ResponseCheckMode = 'boundary' | 'pagination' | 'errors';
@@ -74,12 +75,13 @@ export type ResponseHandlingFinding =
   /**
    * An operation or status a `responseChecks` opt-out lists that its check no longer reaches: the
    * action doesn't call the operation, the operation isn't paginated, or the status isn't served.
+   * Without an `entry`, a reason that opts out of the whole check, which finds nothing to opt out.
    */
   | {
       readonly kind: 'unused-opt-out';
       readonly action: string;
-      readonly check: 'pagination' | 'errors';
-      readonly entry: string;
+      readonly check: ResponseCheckMode;
+      readonly entry?: string;
     };
 
 /** Whether a finding is a problem with the handler, rather than a check that couldn't run. */
@@ -118,7 +120,9 @@ const describeResponseFinding = (finding: ResponseHandlingFinding): string => {
     case 'error-swallowed':
       return `${action}: returned a result for HTTP ${finding.status} from ${finding.operation}`;
     case 'unused-opt-out':
-      return `${action}: "responseChecks.${finding.check}" in fixtures.json lists ${finding.entry}, which the ${finding.check} check doesn't reach; remove it`;
+      return finding.entry === undefined
+        ? `${action}: "responseChecks.${finding.check}" in fixtures.json opts out of the ${finding.check} check, which finds nothing to opt out of; remove it`
+        : `${action}: "responseChecks.${finding.check}" in fixtures.json lists ${finding.entry}, which the ${finding.check} check doesn't reach; remove it`;
   }
 };
 
@@ -180,6 +184,35 @@ const modeOf = (finding: ResponseHandlingFinding): ResponseCheckMode =>
         ? 'pagination'
         : 'errors';
 
+const REASON = '<why it differs on purpose>';
+
+/**
+ * The narrowest opt-out of one check that covers an action's findings: the operations and, for
+ * errors, the statuses they name, or the whole check when one of them names no operation, or the
+ * check is `boundary`, which can't be scoped.
+ */
+const optOutOf = (
+  mode: ResponseCheckMode,
+  findings: readonly ResponseHandlingFinding[]
+): string | Record<string, unknown> => {
+  const operations = findings.map((finding) =>
+    'operation' in finding && finding.operation !== undefined
+      ? operationOfLabel(finding.operation)
+      : undefined
+  );
+  if (mode === 'boundary' || operations.some((operation) => operation === undefined)) {
+    return REASON;
+  }
+  const statuses = findings.flatMap((finding) => ('status' in finding ? [finding.status] : []));
+  return {
+    reason: REASON,
+    operations: uniqBy(operations, (operation) => JSON.stringify(operation)),
+    ...(mode === 'errors' && statuses.length > 0
+      ? { statuses: [...new Set(statuses)].sort((a, b) => a - b) }
+      : {}),
+  };
+};
+
 /**
  * The failure message for a connector's findings: each problem, and how to fix it, either in the
  * handler or, when its behavior is deliberate, by opting the action out in its `fixtures.json`.
@@ -189,15 +222,15 @@ export const formatResponseFindings = (
   fixturesFile: string
 ): string => {
   const lines = describeResponseFindings(findings);
-  const optOuts = [
-    ...new Set(
-      findings
-        .filter(({ kind }) => kind !== 'unused-opt-out')
-        .map((finding) => `${finding.action} ${modeOf(finding)}`)
-    ),
-  ].map((entry) => {
-    const [action, mode] = entry.split(' ');
-    return `    "${action}": { "responseChecks": { "${mode}": "<why it differs on purpose>" } }`;
+  const byCheck = groupBy(
+    findings.filter(({ kind }) => kind !== 'unused-opt-out'),
+    (finding) => `${finding.action} ${modeOf(finding)}`
+  );
+  const optOuts = Object.entries(byCheck).map(([entry, grouped]) => {
+    const [action, mode] = entry.split(' ') as [string, ResponseCheckMode];
+    return `    "${action}": { "responseChecks": { "${mode}": ${JSON.stringify(
+      optOutOf(mode, grouped)
+    )} } }`;
   });
   return [
     `${lines.length} ${
@@ -208,8 +241,8 @@ export const formatResponseFindings = (
       ? []
       : [
           '',
-          'Fix the handler. If it behaves this way on purpose, opt the action out of that check with a',
-          `reason in ${fixturesFile}:`,
+          'Fix the handler. If it behaves this way on purpose, opt the action out of the operations and',
+          `statuses it handles so, with a reason, in ${fixturesFile}:`,
           ...optOuts,
         ]),
   ].join('\n');
