@@ -15,7 +15,14 @@ import { formatSchemaForLlm } from './tools';
 
 /** Minimal actions-client interface needed by the connector helpers below. */
 interface MinimalActionsClient {
-  getAll(): Promise<Array<{ id: string; name: string; actionTypeId: string }>>;
+  getAll(): Promise<
+    Array<{
+      id: string;
+      name: string;
+      actionTypeId: string;
+      isOutboundActionsEnabled?: boolean;
+    }>
+  >;
   get(opts: { id: string }): Promise<{
     id: string;
     name: string;
@@ -58,6 +65,7 @@ export const resolveAllowedConnectorIds = (
 /**
  * Returns connectors that have a ConnectorSpec and, when allowedIds is provided,
  * are within that set. Pass undefined to allow all connectors; pass [] to block all.
+ * Connectors with outbound actions turned off are not listed, because an agent cannot use them.
  */
 export const listAgentConnectors = async (
   actionsClient: MinimalActionsClient,
@@ -71,7 +79,9 @@ export const listAgentConnectors = async (
 
   return allConnectors.flatMap((c) => {
     const spec = specProvider.getSpec(c.actionTypeId);
-    return spec && (allowedSet === null || allowedSet.has(c.id))
+    return spec &&
+      (allowedSet === null || allowedSet.has(c.id)) &&
+      c.isOutboundActionsEnabled !== false
       ? [{ id: c.id, name: c.name, type: c.actionTypeId, description: spec.description ?? c.name }]
       : [];
   });
