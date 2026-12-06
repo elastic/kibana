@@ -7,9 +7,13 @@
 
 import Boom from '@hapi/boom';
 import type { ActionsAuthorization, ActionsClient } from '@kbn/actions-plugin/server';
+import type { KibanaRequest } from '@kbn/core/server';
 import type { ConnectorAdapterRegistry } from '../connector_adapters/connector_adapter_registry';
 import { getSystemActionKibanaPrivileges } from '../connector_adapters/get_system_action_kibana_privileges';
-import { bulkValidateConnectorAdapterActionParams } from '../connector_adapters/validate_rule_action_params';
+import {
+  bulkValidateConnectorAdapterActionParams,
+  bulkValidateConnectorAdapterActionParamsWithLookup,
+} from '../connector_adapters/validate_rule_action_params';
 import type { NormalizedSystemAction } from '../rules_client';
 import type { RuleSystemAction } from '../types';
 interface Params {
@@ -18,6 +22,7 @@ interface Params {
   connectorAdapterRegistry: ConnectorAdapterRegistry;
   systemActions: Array<RuleSystemAction | NormalizedSystemAction>;
   rule: { consumer: string; producer: string };
+  request: KibanaRequest;
 }
 
 export const validateAndAuthorizeSystemActions = async ({
@@ -25,6 +30,7 @@ export const validateAndAuthorizeSystemActions = async ({
   connectorAdapterRegistry,
   actionsAuthorization,
   rule,
+  request,
   systemActions = [],
 }: Params) => {
   if (systemActions.length === 0) {
@@ -92,4 +98,11 @@ export const validateAndAuthorizeSystemActions = async ({
   });
 
   await actionsAuthorization.ensureAuthorized({ operation: 'execute', additionalPrivileges });
+
+  // Lookup-based validation runs only once the caller is known to be authorized.
+  await bulkValidateConnectorAdapterActionParamsWithLookup({
+    connectorAdapterRegistry,
+    actions: systemActionsWithActionTypeId,
+    request,
+  });
 };

@@ -104,5 +104,7 @@ export function registerConnectorTypes({
     })
   );
 
-  alerting.registerConnectorAdapter(getCasesConnectorAdapter({ serverlessProjectType, logger }));
+  alerting.registerConnectorAdapter(
+    getCasesConnectorAdapter({ serverlessProjectType, logger, getCasesClient, isTemplatesEnabled })
+  );
 }

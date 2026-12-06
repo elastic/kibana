@@ -17,6 +17,7 @@ import {
   ABSOLUTE_MAX_CASES_PER_RUN,
   MAX_TEMPLATE_KEY_LENGTH,
   MAX_TEMPLATE_VERSION_STRING_LENGTH,
+  LATEST_TEMPLATE_VERSION,
 } from '../../../common/constants';
 
 const AlertSchema = schema.recordOf(schema.string(), schema.any(), {
@@ -38,6 +39,23 @@ const RuleSchema = schema.object({
   tags: schema.arrayOf(schema.string(), { defaultValue: [] }),
   ruleUrl: schema.nullable(schema.string()),
 });
+
+const PINNED_TEMPLATE_VERSION_REGEX = /^[1-9]\d*$/;
+
+/**
+ * Validated when a rule action is saved: either a pinned positive integer version or the
+ * `latest` sentinel. Execution keeps the lenient schema so previously stored values still run.
+ */
+const RuleActionTemplateVersionSchema = schema.nullable(
+  schema.string({
+    maxLength: MAX_TEMPLATE_VERSION_STRING_LENGTH,
+    validate: (value) => {
+      if (value !== LATEST_TEMPLATE_VERSION && !PINNED_TEMPLATE_VERSION_REGEX.test(value)) {
+        return `Template version must be a positive integer or "${LATEST_TEMPLATE_VERSION}"`;
+      }
+    },
+  })
+);
 
 const ReopenClosedCasesSchema = schema.boolean({ defaultValue: false });
 const TimeWindowSchema = schema.string({
@@ -239,9 +257,7 @@ export const CasesConnectorRuleActionParamsSchema = schema.object({
     reopenClosedCases: ReopenClosedCasesSchema,
     timeWindow: TimeWindowSchema,
     templateId: schema.nullable(schema.string({ maxLength: MAX_TEMPLATE_KEY_LENGTH })),
-    templateVersion: schema.nullable(
-      schema.string({ maxLength: MAX_TEMPLATE_VERSION_STRING_LENGTH })
-    ),
+    templateVersion: RuleActionTemplateVersionSchema,
     maximumCasesToOpen: schema.nullable(
       schema.number({
         min: 1,

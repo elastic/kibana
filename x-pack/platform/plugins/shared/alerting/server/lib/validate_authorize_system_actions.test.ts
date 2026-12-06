@@ -8,7 +8,9 @@
 import type { ActionsAuthorization, ActionsClient } from '@kbn/actions-plugin/server';
 import { createMockConnector } from '@kbn/actions-plugin/server/application/connector/mocks';
 import { actionsAuthorizationMock, actionsClientMock } from '@kbn/actions-plugin/server/mocks';
+import Boom from '@hapi/boom';
 import { schema } from '@kbn/config-schema';
+import { httpServerMock } from '@kbn/core-http-server-mocks';
 import { ConnectorAdapterRegistry } from '../connector_adapters/connector_adapter_registry';
 import type { ConnectorAdapter } from '../connector_adapters/types';
 import type { NormalizedSystemAction } from '../rules_client';
@@ -21,6 +23,8 @@ describe('validateAndAuthorizeSystemActions', () => {
     ruleActionParamsSchema: schema.object({ foo: schema.string() }),
     buildActionParams: jest.fn(),
   };
+
+  const request = httpServerMock.createKibanaRequest();
 
   let registry: ConnectorAdapterRegistry;
   let actionsClient: jest.Mocked<ActionsClient>;
@@ -48,6 +52,7 @@ describe('validateAndAuthorizeSystemActions', () => {
       actionsClient,
       actionsAuthorization,
       rule: { consumer: 'stackAlerts', producer: 'alerts' },
+      request,
     });
 
     expect(res).toBe(undefined);
@@ -100,6 +105,7 @@ describe('validateAndAuthorizeSystemActions', () => {
         actionsClient,
         actionsAuthorization,
         rule: { consumer: 'stackAlerts', producer: 'alerts' },
+        request,
       })
     ).rejects.toThrowErrorMatchingInlineSnapshot(`"Action not-exist is not a system action"`);
   });
@@ -142,6 +148,7 @@ describe('validateAndAuthorizeSystemActions', () => {
         actionsClient,
         actionsAuthorization,
         rule: { consumer: 'stackAlerts', producer: 'alerts' },
+        request,
       })
     ).rejects.toThrowErrorMatchingInlineSnapshot(`"Action not-exist is not a system action"`);
   });
@@ -183,6 +190,7 @@ describe('validateAndAuthorizeSystemActions', () => {
         actionsClient,
         actionsAuthorization,
         rule: { consumer: 'stackAlerts', producer: 'alerts' },
+        request,
       })
     ).rejects.toThrowErrorMatchingInlineSnapshot(
       `"Invalid system action params. System action type: .test - [foo]: expected value of type [string] but got [undefined]"`
@@ -232,6 +240,7 @@ describe('validateAndAuthorizeSystemActions', () => {
         actionsClient,
         actionsAuthorization,
         rule: { consumer: 'stackAlerts', producer: 'alerts' },
+        request,
       })
     ).rejects.toThrowErrorMatchingInlineSnapshot(
       `"Cannot use action system_action-id more than once for this rule"`
@@ -280,6 +289,7 @@ describe('validateAndAuthorizeSystemActions', () => {
       actionsClient,
       actionsAuthorization,
       rule: { consumer: 'stackAlerts', producer: 'alerts' },
+      request,
     });
 
     expect(res).toBe(undefined);
@@ -345,6 +355,7 @@ describe('validateAndAuthorizeSystemActions', () => {
       actionsClient,
       actionsAuthorization,
       rule: { consumer: 'stackAlerts', producer: 'alerts' },
+      request,
     });
 
     expect(res).toBe(undefined);
@@ -435,11 +446,104 @@ describe('validateAndAuthorizeSystemActions', () => {
       actionsClient,
       actionsAuthorization,
       rule: { consumer: 'stackAlerts', producer: 'alerts' },
+      request,
     });
 
     expect(actionsAuthorization.ensureAuthorized).toHaveBeenCalledWith({
       operation: 'execute',
       additionalPrivileges: ['my-priv-2:stackAlerts'],
+    });
+  });
+  describe('validateRuleActionParams', () => {
+    const systemActions: RuleSystemAction[] = [
+      { id: 'system_action-id', uuid: '123', params: { foo: 'test' }, actionTypeId: '.test' },
+    ];
+
+    beforeEach(() => {
+      actionsClient.isSystemAction.mockReturnValue(true);
+      actionsClient.listTypes.mockResolvedValue([]);
+    });
+
+    it('calls the adapter validator with the params and request after authorizing', async () => {
+      const validateRuleActionParams = jest.fn().mockResolvedValue(undefined);
+      registry.register({ ...connectorAdapter, validateRuleActionParams });
+
+      await validateAndAuthorizeSystemActions({
+        connectorAdapterRegistry: registry,
+        systemActions,
+        actionsClient,
+        actionsAuthorization,
+        rule: { consumer: 'stackAlerts', producer: 'alerts' },
+        request,
+      });
+
+      expect(validateRuleActionParams).toHaveBeenCalledWith({ params: { foo: 'test' }, request });
+      expect(actionsAuthorization.ensureAuthorized.mock.invocationCallOrder[0]).toBeLessThan(
+        validateRuleActionParams.mock.invocationCallOrder[0]
+      );
+    });
+
+    it('rejects the save with a bad request when the adapter validator throws', async () => {
+      registry.register({
+        ...connectorAdapter,
+        validateRuleActionParams: jest
+          .fn()
+          .mockRejectedValue(Boom.badRequest('referenced object is missing')),
+      });
+
+      await expect(
+        validateAndAuthorizeSystemActions({
+          connectorAdapterRegistry: registry,
+          systemActions,
+          actionsClient,
+          actionsAuthorization,
+          rule: { consumer: 'stackAlerts', producer: 'alerts' },
+          request,
+        })
+      ).rejects.toMatchObject({
+        message:
+          'Invalid system action params. System action type: .test - referenced object is missing',
+        output: { statusCode: 400 },
+      });
+    });
+
+    it.each([
+      ['an authorization error', Boom.forbidden('Unauthorized to get template')],
+      ['an unexpected error', new Error('Request timed out')],
+    ])('passes %s from the adapter validator through unchanged', async (_, error) => {
+      registry.register({
+        ...connectorAdapter,
+        validateRuleActionParams: jest.fn().mockRejectedValue(error),
+      });
+
+      await expect(
+        validateAndAuthorizeSystemActions({
+          connectorAdapterRegistry: registry,
+          systemActions,
+          actionsClient,
+          actionsAuthorization,
+          rule: { consumer: 'stackAlerts', producer: 'alerts' },
+          request,
+        })
+      ).rejects.toBe(error);
+    });
+
+    it('does not run the adapter validator when authorization fails', async () => {
+      const validateRuleActionParams = jest.fn();
+      registry.register({ ...connectorAdapter, validateRuleActionParams });
+      actionsAuthorization.ensureAuthorized.mockRejectedValue(new Error('Unauthorized'));
+
+      await expect(
+        validateAndAuthorizeSystemActions({
+          connectorAdapterRegistry: registry,
+          systemActions,
+          actionsClient,
+          actionsAuthorization,
+          rule: { consumer: 'stackAlerts', producer: 'alerts' },
+          request,
+        })
+      ).rejects.toThrow('Unauthorized');
+      expect(validateRuleActionParams).not.toHaveBeenCalled();
     });
   });
 });
