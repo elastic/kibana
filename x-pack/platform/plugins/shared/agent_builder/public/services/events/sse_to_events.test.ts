@@ -126,33 +126,6 @@ describe('sseToEvents', () => {
     expect(streamingEvent(state)?.data.message).toBe('Hello');
   });
 
-  it('ignores model reasoning chunks and appends a step for model reasoning, keeping later step ids in sequence', () => {
-    const state = fold(
-      executionStarted(),
-      {
-        type: ChatEventType.modelReasoningChunk,
-        data: { message_id: 'm1', text_chunk: 'Let me think.' },
-      } as ChatEvent,
-      {
-        type: ChatEventType.modelReasoning,
-        data: { message_id: 'm1', reasoning: 'Let me think.', tool_call_group_id: 'g1' },
-      } as ChatEvent,
-      toolCall('t1')
-    );
-
-    expect(ids(state)).toEqual([
-      `${EXECUTION_ID}::execution_started`,
-      executionStepEventId(ROUND_ID, 0, 0),
-      executionStepEventId(ROUND_ID, 0, 1),
-    ]);
-    expect(stepOf(state, executionStepEventId(ROUND_ID, 0, 0))).toEqual({
-      type: ConversationRoundStepType.modelReasoning,
-      reasoning: 'Let me think.',
-      tool_call_group_id: 'g1',
-    });
-    expect(stepAt(state, executionStepEventId(ROUND_ID, 0, 1))?.tool_call_id).toBe('t1');
-  });
-
   it('moves the answer written so far into a step when the run reads a message after it', () => {
     const interim = {
       type: ChatEventType.interimAnswer,
@@ -320,5 +293,112 @@ describe('sseToEvents', () => {
     } as ChatEvent);
 
     expect(after).toBe(before);
+  });
+});
+
+describe('sseToEvents — model reasoning', () => {
+  const reasoningChunk = (text: string, messageId = 'm1'): ChatEvent =>
+    ({
+      type: ChatEventType.modelReasoningChunk,
+      data: { message_id: messageId, text_chunk: text },
+    } as ChatEvent);
+
+  const modelReasoning = (reasoning: string, toolCallGroupId?: string): ChatEvent =>
+    ({
+      type: ChatEventType.modelReasoning,
+      data: { message_id: 'm1', reasoning, tool_call_group_id: toolCallGroupId },
+    } as ChatEvent);
+
+  it('folds reasoning chunks into the streaming event, keyed by the id the terminal will have', () => {
+    const state = fold(executionStarted(), reasoningChunk('Let me '), reasoningChunk('think.'));
+
+    expect(ids(state)).toEqual([
+      `${EXECUTION_ID}::execution_started`,
+      executionTerminatedEventId(ROUND_ID, 0),
+    ]);
+    expect(streamingEvent(state)?.data).toEqual({ message: '', reasoning: 'Let me think.' });
+  });
+
+  it('keeps the reasoning while the text of the same response streams', () => {
+    const state = fold(
+      executionStarted(),
+      reasoningChunk('Let me think.'),
+      chunk('I will search.')
+    );
+
+    expect(streamingEvent(state)?.data).toEqual({
+      message: 'I will search.',
+      reasoning: 'Let me think.',
+    });
+  });
+
+  it('starts the reasoning over when a chunk of another response arrives', () => {
+    const state = fold(
+      executionStarted(),
+      reasoningChunk('Orphaned by a retry.', 'm0'),
+      reasoningChunk('Let me think.', 'm1')
+    );
+
+    expect(streamingEvent(state)?.data.reasoning).toBe('Let me think.');
+  });
+
+  it('drops the streamed reasoning once the whole model reasoning becomes a step, keeping later step ids in sequence', () => {
+    const state = fold(
+      executionStarted(),
+      reasoningChunk('Let me think.'),
+      modelReasoning('Let me think.', 'g1'),
+      toolCall('t1')
+    );
+
+    expect(ids(state)).toEqual([
+      `${EXECUTION_ID}::execution_started`,
+      executionTerminatedEventId(ROUND_ID, 0),
+      executionStepEventId(ROUND_ID, 0, 0),
+      executionStepEventId(ROUND_ID, 0, 1),
+    ]);
+    expect(streamingEvent(state)?.data).toEqual({ message: '' });
+    expect(stepOf(state, executionStepEventId(ROUND_ID, 0, 0))).toEqual({
+      type: ConversationRoundStepType.modelReasoning,
+      reasoning: 'Let me think.',
+      tool_call_group_id: 'g1',
+    });
+    expect(stepAt(state, executionStepEventId(ROUND_ID, 0, 1))?.tool_call_id).toBe('t1');
+  });
+
+  it('appends the model reasoning step of a response that streamed no chunks', () => {
+    const state = fold(executionStarted(), modelReasoning('Let me think.'));
+
+    expect(ids(state)).toEqual([
+      `${EXECUTION_ID}::execution_started`,
+      executionStepEventId(ROUND_ID, 0, 0),
+    ]);
+    expect(streamingEvent(state)).toBeUndefined();
+  });
+
+  it('drops the streamed reasoning when the message completes without a model reasoning step', () => {
+    const state = fold(executionStarted(), reasoningChunk('Let me think.'), chunk('Hel'), {
+      type: ChatEventType.messageComplete,
+      data: { message_id: 'm1', message_content: 'Hello' },
+    } as ChatEvent);
+
+    expect(streamingEvent(state)?.data).toEqual({ message: 'Hello' });
+  });
+
+  it('drops the streamed reasoning with the rest of the run when the terminal arrives', () => {
+    const terminal = executionTerminated();
+    const state = fold(executionStarted(), reasoningChunk('Let me think.'), terminal);
+
+    expect(state.events).toEqual([executionStarted(), terminal]);
+    expect(state.reasoning).toBeUndefined();
+  });
+
+  it('starts a new execution without the reasoning of the last one', () => {
+    const state = fold(
+      executionStarted(),
+      reasoningChunk('Let me think.'),
+      executionStarted(RESUME_EXECUTION_ID)
+    );
+
+    expect(state.reasoning).toBeUndefined();
   });
 });

@@ -20,10 +20,13 @@ import type {
 import { StepItem } from './step_item';
 import { ToolCallGroup } from './steps/tool_call_group';
 import { ToolCallStep } from './steps/tool_call_step';
+import { StreamingModelReasoning } from './steps/streaming_model_reasoning';
 import { groupSteps } from './group_steps';
 
 interface EventStepsProps {
   steps: ConversationRoundStep[];
+  /** The model reasoning of the LLM response in progress; shown as a last row while it streams. */
+  modelReasoning?: string;
   conversationAttachments?: VersionedAttachment[];
   attachmentRefs?: AttachmentVersionRef[];
   conversationId?: string;
@@ -32,13 +35,14 @@ interface EventStepsProps {
 
 export const EventSteps: React.FC<EventStepsProps> = ({
   steps,
+  modelReasoning,
   conversationAttachments,
   attachmentRefs,
   conversationId,
   isAborted = false,
 }) => {
   const displayItems = groupSteps(steps);
-  if (displayItems.length === 0) return null;
+  if (displayItems.length === 0 && !modelReasoning) return null;
 
   return (
     <EuiFlexGroup direction="column" data-test-subj="agentBuilderThinkingPanel">
@@ -68,6 +72,17 @@ export const EventSteps: React.FC<EventStepsProps> = ({
               </EuiFlexItem>
             );
           })}
+          {modelReasoning && (
+            <EuiFlexItem grow={false} key="model-reasoning-streaming">
+              <StreamingModelReasoning
+                reasoning={modelReasoning}
+                steps={steps}
+                conversationAttachments={conversationAttachments}
+                attachmentRefs={attachmentRefs}
+                conversationId={conversationId}
+              />
+            </EuiFlexItem>
+          )}
         </EuiFlexGroup>
       </EuiFlexItem>
     </EuiFlexGroup>
