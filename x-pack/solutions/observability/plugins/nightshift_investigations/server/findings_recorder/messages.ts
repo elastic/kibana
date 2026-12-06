@@ -12,6 +12,7 @@ import {
   type ToolCallStep,
 } from '@kbn/agent-builder-common';
 import { MessageRole, type Message, type ToolCall } from '@kbn/inference-common';
+import { internalTools } from '@kbn/agent-builder-common';
 import { SANDBOX_BASH_TOOL_ID } from '../tools/sandbox_bash/tool';
 import { SANDBOX_STR_REPLACE_TOOL_ID } from '../tools/sandbox_bash/str_replace_tool';
 import { SANDBOX_VIEW_FILE_TOOL_ID } from '../tools/sandbox_bash/view_file_tool';
@@ -240,6 +241,8 @@ export const buildRecorderMessages = ({
  * as the agent used new tools would throw the cached conversation away each time.
  */
 const KNOWN_AGENT_TOOLS = [
+  internalTools.readFile,
+  internalTools.listFiles,
   SANDBOX_BASH_TOOL_ID,
   SANDBOX_STR_REPLACE_TOOL_ID,
   SANDBOX_VIEW_FILE_TOOL_ID,

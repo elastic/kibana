@@ -6,6 +6,7 @@
  */
 
 import type { Logger } from '@kbn/core/server';
+import { internalTools } from '@kbn/agent-builder-common';
 import type { AuditedSandboxSession } from '../sandbox_audit';
 import {
   WIKI_ENTITY_TYPE_BUCKETS,
@@ -15,7 +16,6 @@ import {
   type WikiPageSummary,
 } from '../../common/wiki';
 import type { WikiTelemetry } from '../telemetry';
-import { SANDBOX_VIEW_FILE_TOOL_ID } from '../tools/sandbox_bash/view_file_tool';
 import type { WikiPageStore } from './page_store';
 
 export const WIKI_WORKSPACE_ROOT = '/workspace/wiki';
@@ -24,7 +24,7 @@ const README_CONTENT = `# Knowledge Wiki
 
 A living wiki of durable, cross-linked knowledge. Read these pages before investigating.
 
-Start here, then open \`INDEX.md\` and follow links with \`${SANDBOX_VIEW_FILE_TOOL_ID}\`.
+Start here, then open \`INDEX.md\` and follow links with \`${internalTools.readFile}\`.
 Do not write Wiki pages yourself — a post-run optimizer updates the wiki from this investigation.
 
 Pages live under \`{type}/{slug}.md\`. Status is established, tentative, or archived.
@@ -38,7 +38,7 @@ const renderIndex = (pages: WikiPageSummary[]): string => {
   const lines = [
     '# Wiki index',
     '',
-    `Open a page with \`${SANDBOX_VIEW_FILE_TOOL_ID}\` using the path in parentheses.`,
+    `Open a page with \`${internalTools.readFile}\` using the path in parentheses.`,
     '',
   ];
 

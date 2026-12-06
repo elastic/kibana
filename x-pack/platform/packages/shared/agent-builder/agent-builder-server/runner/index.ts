@@ -84,5 +84,9 @@ export type {
   FileEntryContent,
 } from './filestore';
 export type { FileEntryAccessor } from './file_entry_accessor';
-export type { IFilesystemService } from './filesystem_service';
+export type {
+  ExternalWorkspaceEntry,
+  ExternalWorkspaceFs,
+  IFilesystemService,
+} from './filesystem_service';
 export type { IBashService, BashExecResult, BashExecOptions } from './bash_service';

@@ -66,4 +66,5 @@ export interface AgentsServiceStart {
   removeSkillRefsFromAgents: (params: SkillRefsParams) => Promise<AgentsUsingSkillsResult>;
   getAgentsUsingSkills: (params: SkillRefsParams) => Promise<AgentsUsingSkillsResult>;
   getAiIndexResolver: () => AiIndexResolver | undefined;
+  getAgentType?: (typeId: string) => AgentTypeDefinition | undefined;
 }

@@ -9,6 +9,7 @@ import { createListFilesTool } from './list_files';
 import { FilesystemService } from '../../filesystem/filesystem_service';
 import { WorkspaceVolume } from '../../filesystem/workspace_volume';
 import { MemoryVolume } from '../../runner/store/memory_volume';
+import type { ExternalWorkspaceFs } from '@kbn/agent-builder-server/runner';
 import type { IWorkspaceClient } from '../../../workspaces';
 
 const makeService = async () => {
@@ -135,5 +136,56 @@ describe('list_files', () => {
     const d2 = entries.find((e) => e.name === 'd2');
     expect(d2).toEqual({ name: 'd2', type: 'directory' });
     expect(d2?.children).toBeUndefined();
+  });
+
+  it('routes /tool_calls to RAM and /workspace to externalWorkspaceFs, merging at /', async () => {
+    const toolResultsSource = new MemoryVolume();
+    toolResultsSource.add({
+      type: 'file',
+      path: '/slack_1/result.json',
+      content: { plain_text: '{}', raw: {} },
+      metadata: { token_count: 1 },
+    });
+    const externalWorkspaceFs: jest.Mocked<ExternalWorkspaceFs> = {
+      readFile: jest.fn(),
+      listFiles: jest.fn().mockResolvedValue([
+        { name: 'connectors.md', type: 'file' },
+        { name: 'wiki', type: 'directory' },
+      ]),
+    };
+    const service = new FilesystemService({
+      externalWorkspaceFs,
+      toolResultsSource,
+      skillsSource: new MemoryVolume(),
+    });
+    await service.init();
+
+    const tool = createListFilesTool({ filesystemService: service });
+
+    const wsOut = (await tool.handler(
+      { path: '/workspace', depth: 1 },
+      {} as never
+    )) as StandardReturn;
+    expect(wsOut.results[0].data.entries).toEqual([
+      { name: 'connectors.md', type: 'file' },
+      { name: 'wiki', type: 'directory' },
+    ]);
+    expect(externalWorkspaceFs.listFiles).toHaveBeenCalledWith('/workspace', 1, {
+      toolCallId: undefined,
+    });
+
+    const tcOut = (await tool.handler(
+      { path: '/tool_calls', depth: 1 },
+      {} as never
+    )) as StandardReturn;
+    expect(tcOut.results[0].data.entries).toEqual([{ name: 'slack_1', type: 'directory' }]);
+
+    const rootOut = (await tool.handler({ path: '/', depth: 1 }, {} as never)) as StandardReturn;
+    expect(rootOut.results[0].data.entries).toEqual(
+      expect.arrayContaining([
+        { name: 'workspace', type: 'directory' },
+        { name: 'tool_calls', type: 'directory' },
+      ])
+    );
   });
 });

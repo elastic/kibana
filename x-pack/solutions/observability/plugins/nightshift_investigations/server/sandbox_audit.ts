@@ -9,9 +9,11 @@ import type { KibanaRequest, Logger } from '@kbn/core/server';
 import type { AuditLogger, CoreAuditService } from '@kbn/core-security-server';
 import type {
   FileMetadata,
+  ListDirectoryParams,
   ReadFileResult,
   RunCommandParams,
   RunCommandResult,
+  SandboxFileEntry,
   SandboxPluginStart,
   SandboxRpcInfo,
   SandboxRpcResult,
@@ -68,11 +70,13 @@ export interface AuditedSandboxSession {
    */
   readonly sessionKey: object;
   readonly isReset: boolean;
+  readonly generation?: number;
   runCommand(params: RunCommandParams): Promise<RunCommandResult>;
   readFiles(requests: Array<{ path: string; maxReadBytes?: number }>): Promise<ReadFileResult[]>;
   writeFiles(files: Array<{ path: string; content: Buffer }>): Promise<WriteFileResult[]>;
   mkdirs(paths: string[]): Promise<boolean[]>;
   statFiles(paths: string[]): Promise<FileMetadata[]>;
+  listDirectory?(params: ListDirectoryParams): Promise<SandboxFileEntry[]>;
 }
 
 /** The sandbox start contract of this plugin: every session it hands out is audited. */
@@ -216,11 +220,20 @@ export const auditedSandboxSession = ({
     get isReset() {
       return session.isReset;
     },
+    get generation() {
+      return session.generation;
+    },
     runCommand: (params) => audited(() => session.runCommand(params)),
     readFiles: (requests) => audited(() => session.readFiles(requests)),
     writeFiles: (files) => audited(() => session.writeFiles(files)),
     mkdirs: (paths) => audited(() => session.mkdirs(paths)),
     statFiles: (paths) => audited(() => session.statFiles(paths)),
+    ...(session.listDirectory
+      ? {
+          listDirectory: (params: ListDirectoryParams) =>
+            audited(() => session.listDirectory!(params)),
+        }
+      : {}),
   };
 };
 

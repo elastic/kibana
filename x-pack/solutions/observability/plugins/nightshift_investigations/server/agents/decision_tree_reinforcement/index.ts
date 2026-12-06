@@ -14,7 +14,6 @@ import {
   getNightshiftBoundHookWorkflowId,
 } from '@kbn/workflows/managed';
 import { NIGHTSHIFT_AGENT_CAPABILITIES } from '../investigation';
-import { SANDBOX_VIEW_FILE_TOOL_ID } from '../../tools/sandbox_bash/view_file_tool';
 import { SANDBOX_STR_REPLACE_TOOL_ID } from '../../tools/sandbox_bash/str_replace_tool';
 import { SANDBOX_WRITE_FILE_TOOL_ID } from '../../tools/sandbox_bash/write_file_tool';
 import {
@@ -31,11 +30,7 @@ export const NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_TYPE_ID =
  * Only the file tools, deliberately. The agent reasons from the transcript it is handed, so bash
  * and telemetry access would let it re-investigate instead of distilling what already happened.
  */
-const SANDBOX_FILE_TOOL_IDS = [
-  SANDBOX_VIEW_FILE_TOOL_ID,
-  SANDBOX_STR_REPLACE_TOOL_ID,
-  SANDBOX_WRITE_FILE_TOOL_ID,
-] as const;
+const SANDBOX_FILE_TOOL_IDS = [SANDBOX_STR_REPLACE_TOOL_ID, SANDBOX_WRITE_FILE_TOOL_ID] as const;
 
 export const DECISION_TREE_REINFORCEMENT_AGENT_NAME = 'Nightshift Decision Tree Reinforcement';
 export const DECISION_TREE_REINFORCEMENT_AGENT_DESCRIPTION =
@@ -71,7 +66,13 @@ const getBaseConfiguration = (hydrateWorkflowId: string): AgentBaseConfiguration
  * edits them with the sandbox file tools before `nightshift_submit_optimizer_result` validates
  * and persists the result. The learning tools are added per turn, on follow-up turns only.
  */
-export const getDecisionTreeReinforcementAgentType = (): AgentTypeDefinition => ({
+export interface DecisionTreeReinforcementAgentTypeOptions {
+  getExternalWorkspaceFs?: AgentTypeDefinition['getExternalWorkspaceFs'];
+}
+
+export const getDecisionTreeReinforcementAgentType = (
+  options: DecisionTreeReinforcementAgentTypeOptions = {}
+): AgentTypeDefinition => ({
   id: NIGHTSHIFT_DECISION_TREE_REINFORCEMENT_AGENT_TYPE_ID,
   name: DECISION_TREE_REINFORCEMENT_AGENT_NAME,
   description: DECISION_TREE_REINFORCEMENT_AGENT_DESCRIPTION,
@@ -84,10 +85,14 @@ export const getDecisionTreeReinforcementAgentType = (): AgentTypeDefinition => 
         ctx.spaceId
       )
     ),
+  ...(options.getExternalWorkspaceFs
+    ? { getExternalWorkspaceFs: options.getExternalWorkspaceFs }
+    : {}),
 });
 
 export const registerDecisionTreeReinforcementAgentType = (
-  agentBuilder: AgentBuilderPluginSetup
+  agentBuilder: AgentBuilderPluginSetup,
+  options?: DecisionTreeReinforcementAgentTypeOptions
 ): void => {
-  agentBuilder.agents.registerType(getDecisionTreeReinforcementAgentType());
+  agentBuilder.agents.registerType(getDecisionTreeReinforcementAgentType(options));
 };

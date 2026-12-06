@@ -399,6 +399,66 @@ function deserializeMkdirsResponse(buf: Buffer): boolean[] {
 }
 
 // ---------------------------------------------------------------------------
+// ListDirectory
+// ---------------------------------------------------------------------------
+
+export interface ListDirectoryParams {
+  path: string;
+  max_depth?: number;
+  pattern?: string;
+  files_only?: boolean;
+}
+
+export interface SandboxFileEntry {
+  path: string;
+  size_bytes: number;
+  modified_time_sec: number;
+  is_dir: boolean;
+}
+
+function serializeListDirectoryRequest(req: ListDirectoryParams): Buffer {
+  return Buffer.concat([
+    encodeStringField(1, req.path),
+    req.max_depth ? encodeVarintField(2, req.max_depth) : Buffer.alloc(0),
+    req.pattern ? encodeStringField(3, req.pattern) : Buffer.alloc(0),
+    req.files_only ? encodeVarintField(4, 1) : Buffer.alloc(0),
+  ]);
+}
+
+function decodeSandboxFileEntry(buf: Buffer): SandboxFileEntry {
+  const r: SandboxFileEntry = { path: '', size_bytes: 0, modified_time_sec: 0, is_dir: false };
+  let offset = 0;
+  while (offset < buf.length) {
+    const { value: tag, bytesRead: tb } = decodeVarint(buf, offset);
+    offset += tb;
+    const field = tag >>> 3;
+    const wireType = tag & 0x7;
+    if (wireType === 0) {
+      const { value, bytesRead: vb } = decodeVarint(buf, offset);
+      offset += vb;
+      if (field === 2) r.size_bytes = value;
+      else if (field === 3) r.modified_time_sec = value;
+      else if (field === 4) r.is_dir = value !== 0;
+    } else if (wireType === 2) {
+      const { value: len, bytesRead: lb } = decodeVarint(buf, offset);
+      offset += lb;
+      const payload = buf.slice(offset, offset + len);
+      offset += len;
+      if (field === 1) r.path = payload.toString('utf8');
+    } else if (wireType === 1) {
+      offset += 8;
+    } else if (wireType === 5) {
+      offset += 4;
+    }
+  }
+  return r;
+}
+
+function deserializeListDirectoryResponse(buf: Buffer): SandboxFileEntry[] {
+  return collectNestedBuffers(buf, 1).map(decodeSandboxFileEntry);
+}
+
+// ---------------------------------------------------------------------------
 // SandboxApiClient — one shared gRPC connection to sandbox-api.
 // Each method takes a conversationId injected as x-conversation-id metadata.
 // ---------------------------------------------------------------------------
@@ -451,6 +511,15 @@ const sandboxServiceDef: grpc.ServiceDefinition<any> = {
     responseSerialize: (res: Buffer) => res,
     responseDeserialize: (buf: Buffer) => deserializeMkdirsResponse(buf),
   },
+  listDirectory: {
+    path: '/sandbox.SandboxService/ListDirectory',
+    requestStream: false,
+    responseStream: false,
+    requestSerialize: (req: ListDirectoryParams) => serializeListDirectoryRequest(req),
+    requestDeserialize: (buf: Buffer) => buf,
+    responseSerialize: (res: Buffer) => res,
+    responseDeserialize: (buf: Buffer) => deserializeListDirectoryResponse(buf),
+  },
 };
 
 const SandboxServiceConstructor = grpc.makeClientConstructor(sandboxServiceDef, 'SandboxService');
@@ -470,7 +539,13 @@ const COMMAND_DEADLINE_MARGIN_MS = 10_000;
 const REQUEST_ID_HEADER = 'x-cloud-request-id';
 const MAX_REQUEST_ID_LENGTH = 128;
 
-type SandboxRpcMethod = 'runCommand' | 'statFiles' | 'readFiles' | 'writeFiles' | 'mkdirs';
+type SandboxRpcMethod =
+  | 'runCommand'
+  | 'statFiles'
+  | 'readFiles'
+  | 'writeFiles'
+  | 'mkdirs'
+  | 'listDirectory';
 
 type UnaryRpc<TRequest, TResponse> = (
   request: TRequest,
@@ -681,6 +756,13 @@ export class SandboxApiClient {
 
   async mkdirs(conversationId: string, paths: string[]): Promise<SandboxRpcResult<boolean[]>> {
     return this.invoke('mkdirs', paths, conversationId, FILE_RPC_DEADLINE_MS);
+  }
+
+  async listDirectory(
+    conversationId: string,
+    params: ListDirectoryParams
+  ): Promise<SandboxRpcResult<SandboxFileEntry[]>> {
+    return this.invoke('listDirectory', params, conversationId, FILE_RPC_DEADLINE_MS);
   }
 
   close(): void {

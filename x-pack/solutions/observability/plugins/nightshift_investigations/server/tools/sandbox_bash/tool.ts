@@ -7,7 +7,7 @@
 
 import { randomUUID } from 'crypto';
 import { z } from '@kbn/zod/v4';
-import { ToolType } from '@kbn/agent-builder-common';
+import { internalTools, ToolType } from '@kbn/agent-builder-common';
 import { ToolResultType } from '@kbn/agent-builder-common/tools/tool_result';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import type { Logger } from '@kbn/core/server';
@@ -16,8 +16,8 @@ import type { AuditedSandboxSession, NightshiftSandboxStart } from '../../sandbo
 import type { ResolveConnectorCredentials } from './connector_credentials';
 import { redactSecrets } from './connector_credentials';
 import { getConversationId, getSandboxCallContext, getSandboxCaller } from './tool_utils';
-import { SANDBOX_VIEW_FILE_TOOL_ID } from './view_file_tool';
 import type { SandboxWorkspaceManager } from './sandbox_workspace_manager';
+import type { SandboxStoreSync } from './sandbox_store_sync';
 import type { SandboxAllowlistClient } from '../../sandbox_allowlist';
 import { SANDBOX_BASH_TOOL_DESCRIPTION } from './agent_guidance';
 
@@ -53,7 +53,7 @@ const capOutput = async (
     .then(([result]) => result?.success === true)
     .catch(() => false);
   const pointer = saved
-    ? `full ${stream} saved to ${path}; grep it or open a line range with ${SANDBOX_VIEW_FILE_TOOL_ID}`
+    ? `full ${stream} saved to ${path}; grep it or open a line range with ${internalTools.readFile}`
     : `full ${stream} could not be saved; rerun with output redirected to a file and grep it`;
   const omitted = text.length - INLINE_HEAD_CHARS - INLINE_TAIL_CHARS;
 
@@ -105,12 +105,14 @@ const sandboxBashSchema = z.object({
 export const createSandboxBashTool = ({
   getSandboxStart,
   sandboxWorkspaceManager,
+  sandboxStoreSync,
   resolveConnectorCredentials,
   sandboxAllowlistClient,
   logger,
 }: {
   getSandboxStart: () => NightshiftSandboxStart | undefined;
   sandboxWorkspaceManager: SandboxWorkspaceManager;
+  sandboxStoreSync?: SandboxStoreSync;
   resolveConnectorCredentials?: ResolveConnectorCredentials;
   sandboxAllowlistClient?: Pick<SandboxAllowlistClient, 'getHostsForCommand'>;
   logger: Logger;
@@ -170,9 +172,16 @@ export const createSandboxBashTool = ({
 
     const callContext = getSandboxCallContext(context);
 
+    const wasReset = session.isReset;
     await sandboxWorkspaceManager.ensureWorkspaceReady({
       session,
       callContext,
+    });
+    await sandboxStoreSync?.syncBeforeExec({
+      session,
+      resultStore: context.resultStore,
+      skillsStore: context.skillsStore,
+      forceReset: wasReset,
     });
 
     // Connector credentials are resolved in Kibana and scoped to this one command's environment.
