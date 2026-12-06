@@ -344,16 +344,16 @@ describe('createStackConnectorFixture', () => {
     // (e.g. `.email`), they flow through the generic Actions path.
     const genAiConnector: StackConnectorDefinition = {
       type: 'stack_connector',
-      id: 'openrouter-anthropic-claude-sonnet-4-6',
-      name: 'OpenRouter anthropic/claude-sonnet-4.6',
+      id: 'llm-gateway-anthropic-claude-sonnet-4-6',
+      name: 'LLM Gateway anthropic/claude-sonnet-4.6',
       actionTypeId: '.gen-ai',
       config: {
         apiProvider: 'Other',
-        apiUrl: 'https://openrouter.ai/api/v1/chat/completions',
+        apiUrl: 'https://llm-gateway.example/v1/chat/completions',
         enableNativeFunctionCalling: true,
         defaultModel: 'anthropic/claude-sonnet-4.6',
       },
-      secrets: { apiKey: 'openrouter-key' },
+      secrets: { apiKey: 'llm-gateway-key' },
     };
 
     const genAiUuid = v5(genAiConnector.id, v5.DNS);
