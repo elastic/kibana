@@ -28,6 +28,25 @@ export const ALERT_ASSIGNEES_VALIDATION_ERROR = (duplicates: string) =>
       'Duplicate assignees { duplicates } were found in the add and remove parameters.',
   });
 
+export const ALERT_SELECTOR_VALIDATION_ERROR = i18n.translate(
+  'xpack.securitySolution.api.alertAssignees.selectorValidationError',
+  {
+    defaultMessage: 'Either ids or query must be provided and not both in the same request.',
+  }
+);
+
+export const ALERT_QUERY_TOO_DEEP_VALIDATION_ERROR = (maxDepth: number) =>
+  i18n.translate('xpack.securitySolution.api.alertAssignees.queryTooDeepValidationError', {
+    values: { maxDepth },
+    defaultMessage: 'The query is nested deeper than the limit of { maxDepth } levels.',
+  });
+
+export const ALERT_QUERY_TOO_LARGE_VALIDATION_ERROR = (maxBytes: number) =>
+  i18n.translate('xpack.securitySolution.api.alertAssignees.queryTooLargeValidationError', {
+    values: { maxBytes },
+    defaultMessage: 'The query is larger than the limit of { maxBytes } bytes.',
+  });
+
 export const ALERT_CLOSING_REASON_VALIDATION_ERROR = (reason: string) =>
   i18n.translate('xpack.securitySolution.api.alertStatus.reason.validationError', {
     values: { reason },

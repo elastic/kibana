@@ -19,7 +19,7 @@ import {
   waitForRuleSuccess,
 } from '@kbn/detections-response-ftr-services';
 import { createUserAndRole, deleteUserAndRole } from '../../../../../../config/services/common';
-import { setAlertAssignees } from '../../../../utils';
+import { setAlertAssignees, setAlertAssigneesByQuery } from '../../../../utils';
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
 import { EsArchivePathBuilder } from '../../../../../../es_archive_path_builder';
 
@@ -78,6 +78,26 @@ export default ({ getService }: FtrProviderContext) => {
               assigneesToAdd: ['user-1'],
               assigneesToRemove: [],
               ids: alertIds,
+            })
+          )
+          .expect(403);
+
+        await deleteUserAndRole(getService, userAndRole);
+      });
+
+      it('should not allow viewer user to assign alerts by query', async () => {
+        const userAndRole = ROLES.reader;
+        await createUserAndRole(getService, userAndRole);
+
+        await supertestWithoutAuth
+          .post(DETECTION_ENGINE_ALERT_ASSIGNEES_URL)
+          .set('kbn-xsrf', 'true')
+          .auth(userAndRole, 'changeme')
+          .send(
+            setAlertAssigneesByQuery({
+              assigneesToAdd: ['user-1'],
+              assigneesToRemove: [],
+              query: { match_all: {} },
             })
           )
           .expect(403);

@@ -5,6 +5,8 @@
  * 2.0.
  */
 
+import type { RouteValidationFunction } from '@kbn/core/server';
+import type { estypes } from '@elastic/elasticsearch';
 import { buildRouteValidationWithZod } from '@kbn/zod-helpers/v4';
 import {
   ALERTS_API_ALL,
@@ -19,6 +21,11 @@ import {
 } from '../../../../../common/constants';
 import { buildSiemResponse } from '../utils';
 import { validateAlertAssigneesArrays } from '../common/validators/validate_alert_arrays';
+import {
+  hasExactlyOneAlertSelector,
+  validateAlertQuery,
+} from '../common/validators/validate_alert_query';
+import { ALERT_SELECTOR_VALIDATION_ERROR } from './translations';
 import { updateAlertsAssignees } from '../common/operations/update_alerts_assignees';
 import { withSiemErrorHandling } from '../with_siem_error_handling';
 import type { SecuritySolutionEventBus } from '../../../../events/event_bus';
@@ -27,7 +34,18 @@ import {
   MAX_ASSIGNEE_UID_LENGTH,
   MAX_ASSIGNEES_PER_OPERATION,
 } from '../../../../../common/workflows/triggers';
-import { prefetchChangedListFieldIds } from '../common/operations/prefetch_previous_statuses';
+import {
+  prefetchChangedListFieldIds,
+  prefetchChangedListFieldIdsByQuery,
+} from '../common/operations/prefetch_previous_statuses';
+
+const validateWithZod = buildRouteValidationWithZod(SetAlertAssigneesRequestBody);
+
+// The generated union would accept a body with both keys and silently drop one of them.
+const validateBody: RouteValidationFunction<SetAlertAssigneesRequestBody> = (body, validation) =>
+  typeof body === 'object' && body !== null && !hasExactlyOneAlertSelector(body)
+    ? validation.badRequest(ALERT_SELECTOR_VALIDATION_ERROR)
+    : validateWithZod(body, validation);
 
 export const setAlertAssigneesRoute = (
   router: SecuritySolutionPluginRouter,
@@ -50,13 +68,19 @@ export const setAlertAssigneesRoute = (
         version: '2023-10-31',
         validate: {
           request: {
-            body: buildRouteValidationWithZod(SetAlertAssigneesRequestBody),
+            body: validateBody,
           },
         },
       },
       async (context, request, response) => {
         const siemResponse = buildSiemResponse(response);
-        const { ids, assignees } = request.body;
+        const { body } = request;
+        const { assignees } = body;
+
+        const queryError = 'query' in body ? validateAlertQuery(body.query) : undefined;
+        if (queryError) {
+          return siemResponse.error({ statusCode: 400, body: queryError });
+        }
 
         const validationErrors = validateAlertAssigneesArrays(assignees);
         if (validationErrors.length) {
@@ -88,36 +112,64 @@ export const setAlertAssigneesRoute = (
         let changedAlertIds: string[] = [];
         let assigneesActuallyAdded = cappedAssigneesToAdd;
         let assigneesActuallyRemoved = cappedAssigneesToRemove;
+        let prefetchTruncated = false;
         if (eventBus) {
           try {
             const esClient = (await context.core).elasticsearch.client.asCurrentUser;
-            ({
-              changedIds: changedAlertIds,
-              actualAdded: assigneesActuallyAdded,
-              actualRemoved: assigneesActuallyRemoved,
-            } = await prefetchChangedListFieldIds(
-              esClient,
-              index,
-              ids,
+            const prefetchArgs = [
               ALERT_WORKFLOW_ASSIGNEE_IDS,
               assignees.add,
               assignees.remove,
               cappedAssigneesToAdd,
-              cappedAssigneesToRemove
-            ));
+              cappedAssigneesToRemove,
+            ] as const;
+            const prefetched =
+              'ids' in body
+                ? {
+                    ...(await prefetchChangedListFieldIds(
+                      esClient,
+                      index,
+                      body.ids,
+                      ...prefetchArgs
+                    )),
+                    truncated: false,
+                  }
+                : await prefetchChangedListFieldIdsByQuery(
+                    esClient,
+                    index,
+                    body.query as estypes.QueryDslQueryContainer,
+                    ...prefetchArgs
+                  );
+            changedAlertIds = prefetched.changedIds;
+            assigneesActuallyAdded = prefetched.actualAdded;
+            assigneesActuallyRemoved = prefetched.actualRemoved;
+            prefetchTruncated = prefetched.truncated;
           } catch {
             // prefetch failure is non-blocking; changedAlertIds stays empty, suppressing the event
           }
         }
 
         return withSiemErrorHandling(response, async () => {
-          const result = await updateAlertsAssignees({ context, index, ids, assignees });
+          const result = await updateAlertsAssignees(
+            'ids' in body
+              ? { context, index, ids: body.ids, assignees }
+              : {
+                  context,
+                  index,
+                  query: body.query as estypes.QueryDslQueryContainer,
+                  conflicts: body.conflicts,
+                  assignees,
+                }
+          );
           if (eventBus && changedAlertIds.length > 0) {
             void eventBus.emitAlertAssigneesChanged(request, {
               alertIds: changedAlertIds.slice(0, MAX_ALERTS_PER_TRIGGER),
               assigneesAdded: assigneesActuallyAdded,
               assigneesRemoved: assigneesActuallyRemoved,
-              truncated: changedAlertIds.length > MAX_ALERTS_PER_TRIGGER || operationTruncated,
+              truncated:
+                changedAlertIds.length > MAX_ALERTS_PER_TRIGGER ||
+                operationTruncated ||
+                prefetchTruncated,
             });
           }
           return result;

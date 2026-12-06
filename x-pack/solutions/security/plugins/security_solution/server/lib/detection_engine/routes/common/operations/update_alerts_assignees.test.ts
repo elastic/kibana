@@ -92,6 +92,90 @@ describe('updateAlertsAssignees', () => {
     ).rejects.toThrow('Test error');
   });
 
+  describe('selecting alerts by query', () => {
+    const query = { bool: { filter: [{ term: { 'kibana.alert.workflow_status': 'open' } }] } };
+    const queryArgs = {
+      index: defaultArgs.index,
+      assignees: defaultArgs.assignees,
+      query,
+    };
+
+    it('filters on the query instead of on ids', async () => {
+      await updateAlertsAssignees({
+        ...queryArgs,
+        context: requestContextMock.convertContext(context),
+      });
+
+      expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ query: { bool: { filter: query } } })
+      );
+    });
+
+    it('aborts on version conflicts by default', async () => {
+      await updateAlertsAssignees({
+        ...queryArgs,
+        context: requestContextMock.convertContext(context),
+      });
+
+      expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ conflicts: 'abort' })
+      );
+    });
+
+    it('proceeds on version conflicts when asked to', async () => {
+      await updateAlertsAssignees({
+        ...queryArgs,
+        conflicts: 'proceed',
+        context: requestContextMock.convertContext(context),
+      });
+
+      expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ conflicts: 'proceed' })
+      );
+    });
+
+    it('does not set conflicts when selecting by ids', async () => {
+      // Encoding WHY: the ids request must stay exactly as it was before the query option.
+      await updateAlertsAssignees({
+        ...defaultArgs,
+        context: requestContextMock.convertContext(context),
+      });
+
+      const [request] = context.core.elasticsearch.client.asCurrentUser.updateByQuery.mock.calls[0];
+      expect(request).not.toHaveProperty('conflicts');
+    });
+
+    it('logs one alert_update intent event for the query', async () => {
+      const auditLogger = context.securitySolution.getAuditLogger();
+
+      await updateAlertsAssignees({
+        ...queryArgs,
+        context: requestContextMock.convertContext(context),
+      });
+
+      expect(auditLogger?.log).toHaveBeenCalledTimes(1);
+      expect(auditLogger?.log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: expect.stringContaining('User is updating alerts'),
+          event: expect.objectContaining({ action: 'alert_update', outcome: 'unknown' }),
+        })
+      );
+    });
+
+    it('rejects when updateByQuery throws', async () => {
+      context.core.elasticsearch.client.asCurrentUser.updateByQuery.mockRejectedValue(
+        new Error('Test error')
+      );
+
+      await expect(
+        updateAlertsAssignees({
+          ...queryArgs,
+          context: requestContextMock.convertContext(context),
+        })
+      ).rejects.toThrow('Test error');
+    });
+  });
+
   describe('audit events', () => {
     it('logs one alert_update intent event per id before updateByQuery', async () => {
       const auditLogger = context.securitySolution.getAuditLogger();
