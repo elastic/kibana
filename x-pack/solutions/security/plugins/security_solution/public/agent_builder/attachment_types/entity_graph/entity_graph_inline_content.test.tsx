@@ -81,6 +81,16 @@ describe('EntityGraphInlineContent', () => {
     );
   });
 
+  it('renders the entity alone for an attachment saved without sourceFields', () => {
+    renderInline(hostData);
+
+    const [request] = mockUseEntityGraphData.mock.calls[0];
+    expect(request.entityId).toBe('host:server1');
+    expect(request.entityRecord).toBeUndefined();
+    expect(screen.getByTestId('mockGraphPreview')).toHaveTextContent('nodes:0');
+    expect(screen.getByTestId('mockGraphPreview')).not.toHaveTextContent('error');
+  });
+
   it.each([
     ['loading', { isLoading: true, isError: false, data: undefined }, 'loading'],
     ['error', { isLoading: false, isError: true, data: undefined }, 'error'],

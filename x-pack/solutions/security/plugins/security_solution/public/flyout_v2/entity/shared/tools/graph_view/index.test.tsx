@@ -142,6 +142,22 @@ describe('<GraphView />', () => {
       );
     });
 
+    it('opens the full graph without a record when the entity is not in the store', () => {
+      jest.mocked(useEntityFromStore).mockReturnValue({
+        entityRecord: null,
+        isInitialLoading: false,
+      } as ReturnType<typeof useEntityFromStore>);
+
+      const { getByTestId } = renderForEntity('user:alice@local');
+
+      expect(getByTestId('mockGraphVisualization')).toBeInTheDocument();
+      const props = jest.mocked(GraphVisualization).mock.calls[0][0];
+      expect(props).toEqual(
+        expect.objectContaining({ mode: 'entity', entityId: 'user:alice@local' })
+      );
+      expect(props).toHaveProperty('entityRecord', undefined);
+    });
+
     it('does not render the graph until the record has loaded', () => {
       jest.mocked(useEntityFromStore).mockReturnValue({
         entityRecord: null,

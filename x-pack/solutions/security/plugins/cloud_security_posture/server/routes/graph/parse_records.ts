@@ -1428,8 +1428,6 @@ export const enrichEntityRecords = (
 ): EntityRecord[] => {
   return records.map((record) => {
     const enrichment = enrichmentMap.get(record.id);
-    // console.log('enrichment1 ', enrichment);
-    // console.log('record1 ', record);
     if (!enrichment) return record;
     return {
       ...record,
