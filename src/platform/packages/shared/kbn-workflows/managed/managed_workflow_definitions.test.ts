@@ -245,6 +245,9 @@ const templateRepresentativeValuesById: ManagedWorkflowTemplateValuesById = {
     timeZone: 'UTC',
     connectorId: 'email-connector-1',
     recipients: ['team@example.com'],
+    slack: { connectorId: 'slack-connector-1', connectorTypeId: '.slack2', channel: 'C0123456789' },
+    teams: { connectorId: 'teams-connector-1' },
+    onlyOnRegression: true,
   },
 };
 

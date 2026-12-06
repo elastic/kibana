@@ -21,9 +21,10 @@ import {
   MAX_REPORT_RECIPIENTS,
   MAX_SCHEDULED_REPORT_NAME_LENGTH,
   MAX_SCHEDULE_ID_LENGTH,
+  MAX_SLACK_CHANNEL_LENGTH,
   MAX_TIME_ZONE_LENGTH,
   MIN_REPORT_LOOKBACK_DAYS,
-  REPORT_EMAIL_CONNECTORS_ENDPOINT,
+  REPORT_DELIVERY_CONNECTORS_ENDPOINT,
   REPORT_FREQUENCIES,
   REPORT_TYPES,
   REPORT_WEEKDAYS,
@@ -34,7 +35,7 @@ import {
   SCHEDULED_REPORT_SET_ENABLED_ENDPOINT,
   SCHEDULED_REPORT_UPDATE_ENDPOINT,
   type DeleteScheduledReportResponse,
-  type EmailConnectorsResponse,
+  type DeliveryConnectorsResponse,
   type RunScheduledReportResponse,
   type ScheduledReport,
   type ScheduledReportsListResponse,
@@ -43,7 +44,7 @@ import {
 import {
   createScheduledReport,
   deleteScheduledReport,
-  listEmailConnectors,
+  listDeliveryConnectors,
   listScheduledReports,
   runScheduledReport,
   setScheduledReportEnabled,
@@ -52,7 +53,7 @@ import {
 import { createDigitalExperienceServerRoute } from '../create_digital_experience_server_route';
 
 export {
-  REPORT_EMAIL_CONNECTORS_ENDPOINT,
+  REPORT_DELIVERY_CONNECTORS_ENDPOINT,
   SCHEDULED_REPORTS_CREATE_ENDPOINT,
   SCHEDULED_REPORTS_LIST_ENDPOINT,
   SCHEDULED_REPORT_DELETE_ENDPOINT,
@@ -111,103 +112,126 @@ const updateSchedulePathParams = () =>
     scheduleId: z.string().min(1).max(MAX_SCHEDULE_ID_LENGTH),
   });
 
-const scheduledReportBody = () =>
-  z.object({
-    reportType: z.enum(REPORT_TYPES),
-    name: displayName({ maxLength: MAX_SCHEDULED_REPORT_NAME_LENGTH })
-      .trim()
-      .refine((value) => value.length > 0, { message: 'Name must not be blank' })
-      .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE }),
-    environment: environmentParam()
-      .refine((value) => value.trim().length > 0, { message: 'Environment must not be blank' })
-      .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE })
-      .optional(),
-    filters: z
-      .string()
-      .min(1)
-      .max(OVERVIEW_FILTERS_PARAM_MAX_LENGTH)
-      .refine((raw) => overviewFiltersParamIssue(raw) === undefined, {
-        error: ({ input }) => overviewFiltersParamIssue(String(input)),
-      })
-      .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE })
-      .optional(),
-    kuery: z
-      .string()
-      .trim()
-      .min(1)
-      .max(OVERVIEW_KUERY_MAX_LENGTH)
-      .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE })
-      .refine((raw) => !('issue' in translateKuery(raw)), {
-        error: ({ input }) => {
-          const result = translateKuery(String(input));
-          return 'issue' in result ? result.issue : 'Invalid KQL query';
-        },
-      })
-      .optional(),
-    lookbackDays: z.number().int().min(MIN_REPORT_LOOKBACK_DAYS).max(MAX_REPORT_LOOKBACK_DAYS),
-    schedule: z
-      .object({
-        frequency: z.enum(REPORT_FREQUENCIES),
-        weekday: z.enum(REPORT_WEEKDAYS).optional(),
-        monthday: z.number().int().min(1).max(28).optional(),
-        hour: z.number().int().min(0).max(23),
-        minute: z.number().int().min(0).max(59),
-        timeZone: z
-          .string()
-          .trim()
-          .min(1)
-          .max(MAX_TIME_ZONE_LENGTH)
-          .refine(isValidWorkflowTimeZone, { message: 'Invalid time zone' }),
-      })
-      .superRefine((schedule, ctx) => {
-        if (schedule.frequency === 'WEEKLY' && !schedule.weekday) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['weekday'],
-            message: 'Weekday is required for weekly schedules',
-          });
-        }
-        if (schedule.frequency === 'MONTHLY' && schedule.monthday === undefined) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['monthday'],
-            message: 'Day of month is required for monthly schedules',
-          });
-        }
-      }),
-    connectorId: savedObjectId()
-      .trim()
-      .refine((value) => value.length > 0, { message: 'Connector ID must not be blank' })
-      .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE }),
-    recipients: z
-      .array(
-        z
-          .string()
-          .trim()
-          .email()
-          .max(MAX_RECIPIENT_LENGTH)
-          .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE })
-      )
-      .min(1)
-      .max(MAX_REPORT_RECIPIENTS),
-    enabled: z.boolean(),
-  });
+const deliveryConnectorId = () =>
+  savedObjectId()
+    .trim()
+    .refine((value) => value.length > 0, { message: 'Connector ID must not be blank' })
+    .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE });
+
+const scheduledReportShape = () => ({
+  reportType: z.enum(REPORT_TYPES),
+  name: displayName({ maxLength: MAX_SCHEDULED_REPORT_NAME_LENGTH })
+    .trim()
+    .refine((value) => value.length > 0, { message: 'Name must not be blank' })
+    .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE }),
+  environment: environmentParam()
+    .refine((value) => value.trim().length > 0, { message: 'Environment must not be blank' })
+    .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE })
+    .optional(),
+  filters: z
+    .string()
+    .min(1)
+    .max(OVERVIEW_FILTERS_PARAM_MAX_LENGTH)
+    .refine((raw) => overviewFiltersParamIssue(raw) === undefined, {
+      error: ({ input }) => overviewFiltersParamIssue(String(input)),
+    })
+    .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE })
+    .optional(),
+  kuery: z
+    .string()
+    .trim()
+    .min(1)
+    .max(OVERVIEW_KUERY_MAX_LENGTH)
+    .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE })
+    .refine((raw) => !('issue' in translateKuery(raw)), {
+      error: ({ input }) => {
+        const result = translateKuery(String(input));
+        return 'issue' in result ? result.issue : 'Invalid KQL query';
+      },
+    })
+    .optional(),
+  lookbackDays: z.number().int().min(MIN_REPORT_LOOKBACK_DAYS).max(MAX_REPORT_LOOKBACK_DAYS),
+  schedule: z
+    .object({
+      frequency: z.enum(REPORT_FREQUENCIES),
+      weekday: z.enum(REPORT_WEEKDAYS).optional(),
+      monthday: z.number().int().min(1).max(28).optional(),
+      hour: z.number().int().min(0).max(23),
+      minute: z.number().int().min(0).max(59),
+      timeZone: z
+        .string()
+        .trim()
+        .min(1)
+        .max(MAX_TIME_ZONE_LENGTH)
+        .refine(isValidWorkflowTimeZone, { message: 'Invalid time zone' }),
+    })
+    .superRefine((schedule, ctx) => {
+      if (schedule.frequency === 'WEEKLY' && !schedule.weekday) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['weekday'],
+          message: 'Weekday is required for weekly schedules',
+        });
+      }
+      if (schedule.frequency === 'MONTHLY' && schedule.monthday === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['monthday'],
+          message: 'Day of month is required for monthly schedules',
+        });
+      }
+    }),
+  // The email connector and the recipients go together; the service checks that and that a report
+  // is delivered somewhere, so each channel stays optional here.
+  connectorId: deliveryConnectorId().optional(),
+  recipients: z
+    .array(
+      z
+        .string()
+        .trim()
+        .email()
+        .max(MAX_RECIPIENT_LENGTH)
+        .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE })
+    )
+    .max(MAX_REPORT_RECIPIENTS),
+  slack: z
+    .object({
+      connectorId: deliveryConnectorId(),
+      channel: z
+        .string()
+        .trim()
+        .min(1)
+        .max(MAX_SLACK_CHANNEL_LENGTH)
+        .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE })
+        .optional(),
+    })
+    .optional(),
+  teams: z.object({ connectorId: deliveryConnectorId() }).optional(),
+  onlyOnRegression: z.boolean().optional(),
+  enabled: z.boolean(),
+});
+
+const scheduledReportBody = () => z.object(scheduledReportShape());
 
 const scheduledReportUpdateBody = () =>
-  scheduledReportBody().extend({
+  z.object({
+    ...scheduledReportShape(),
     expectedVersion: z.number().int().nonnegative().optional(),
   });
 
 /** Routes for listing email connectors and managing scheduled scorecard reports. */
 export const scheduledReportsRouteRepository = {
   ...createDigitalExperienceServerRoute({
-    endpoint: REPORT_EMAIL_CONNECTORS_ENDPOINT,
+    endpoint: REPORT_DELIVERY_CONNECTORS_ENDPOINT,
     options: OPTIONS,
     security: {
       authz: { requiredPrivileges: [DIGITAL_EXPERIENCE_API_PRIVILEGES.manage] },
     },
-    handler: async ({ request, getScheduledReportsServices }): Promise<EmailConnectorsResponse> =>
-      listEmailConnectors({
+    handler: async ({
+      request,
+      getScheduledReportsServices,
+    }): Promise<DeliveryConnectorsResponse> =>
+      listDeliveryConnectors({
         services: await getScheduledReportsServices(),
         request,
       }),
