@@ -65,6 +65,32 @@ secrets redacted), `--skip-connector` (only the config, Kibana not running yet),
 `elastic:changeme`, then `elastic_serverless:changeme`), `--es-url` (default
 `http://localhost:9200`), `--kibana-config`.
 
+The script also runs the Relay dev container (`docker.elastic.co/cloud-ci/k8s-arch/relay-dev`, from
+elastic/relay-service) as `nightshift-relay-dev`, with the dev Relay cert from `@kbn/dev-utils`
+mounted, and sets `xpack.actions.relay.url: http://localhost:3000` in the block, unless
+`xpack.actions.relay` is already set elsewhere in the config. It needs Docker, and
+`docker login docker.elastic.co` for the image. A Slack stub runs on `:3100`
+(`GET :3100/_stub/messages` shows what the Relay posted). The container keeps its state in memory,
+so after restarting it, connect Slack again. When the Kibana on `--kibana-url` is a local Serverless
+project (start it first), the block also sets `xpack.actions.relay.uiam.enabled: true` with Kibana's
+observability UIAM certificate as `xpack.actions.relay.ssl`, and the container gets
+`RELAY_UIAM_URL=https://host.docker.internal:8443`; re-run after switching between stateful and
+Serverless. The container forwards its loopback Kibana port (`DEV_HOST_FORWARD_PORTS`, taken from
+`--kibana-url`) to the host, so the Relay reaches Kibana at the `localhost` URL Kibana reports.
+The container publishes its ports on loopback only; on native Linux it uses host networking instead.
+The setup skips the container and the Slack step when `xpack.actions.relay` is already set in
+`config/kibana.yml` or `kibana.dev.yml`, and `--remove` disconnects only the stub's workspace. Run
+`docker pull docker.elastic.co/cloud-ci/k8s-arch/relay-dev:latest` to update the image.
+`--skip-relay` leaves all of this out, and `--remove` stops the container.
+
+Once Kibana is up with the Relay, the script also connects the stub's Slack workspace (`T0STUB`:
+connect, approve through the stub, confirm) and binds its `#general` channel, through the same
+routes as the Nightshift settings page. Re-running changes nothing. A Relay with a real Slack app is
+left alone, and the step only warns when it fails. `#general` needs a `relay-dev` image whose stub
+ships that channel (relay-service `feat/slack-stub-ui` or later); with an older image the workspace
+connects and the script warns about the missing channel. `--remove` disconnects the workspace
+first.
+
 On a local Serverless observability project with UIAM, the same script works:
 
 ```bash
