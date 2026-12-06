@@ -6,6 +6,7 @@
  */
 
 import { API_HEADERS } from './api_calls/common';
+import { resetUserSettings } from './login';
 
 /**
  * Creates a space and sets it as the current one
@@ -33,6 +34,9 @@ export function activateSpace(spaceId: string): void {
     // choosing simplicity over errors transparency.
     failOnStatusCode: false,
   });
+
+  // space-scoped user settings survive between runs, so start the space from the defaults
+  resetUserSettings(spaceId);
 
   cy.setCurrentSpace(spaceId);
 }

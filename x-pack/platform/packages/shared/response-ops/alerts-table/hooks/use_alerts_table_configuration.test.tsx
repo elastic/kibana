@@ -104,6 +104,35 @@ describe('useAlertsTableConfiguration', () => {
     expect(mockStorageWrapper.set).toHaveBeenCalledWith('test-id', JSON.stringify(newConfig));
   });
 
+  it('should not commit a configuration that failed to save, so the same change can be retried', () => {
+    const { result } = renderHook(() =>
+      useAlertsTableConfiguration({
+        id: 'test-id',
+        configurationStorage: mockStorageWrapper,
+        notifications,
+      })
+    );
+    const newConfig = {
+      columns: [{ id: 'column1', initialWidth: 100 }],
+      visibleColumns: ['column1'],
+      sort: [],
+    };
+    mockStorageWrapper.set.mockImplementationOnce(() => {
+      throw new Error('storage failure');
+    });
+
+    act(() => {
+      result.current[1](newConfig);
+    });
+    expect(result.current[0]).toBeNull();
+
+    act(() => {
+      result.current[1](newConfig);
+    });
+    expect(result.current[0]).toEqual(newConfig);
+    expect(mockStorageWrapper.set).toHaveBeenCalledTimes(2);
+  });
+
   it('should remove unknown properties from the configuration when saving', () => {
     const { result } = renderHook(() =>
       useAlertsTableConfiguration({
