@@ -178704,6 +178704,9 @@ components:
                             description: Search term used to filter metrics in the metrics grid.
                             maxLength: 1000
                             type: string
+                          show_exemplars:
+                            description: Whether metric exemplars are drawn on the charts. If omitted, they are hidden.
+                            type: boolean
                           sort:
                             default: []
                             description: Sort configuration for the data table (field and direction).
@@ -180870,6 +180873,9 @@ components:
                     description: Search term used to filter metrics in the metrics grid.
                     maxLength: 1000
                     type: string
+                  show_exemplars:
+                    description: Whether metric exemplars are drawn on the charts. If omitted, they are hidden.
+                    type: boolean
                   sort:
                     default: []
                     description: Sort configuration for the data table (field and direction).
