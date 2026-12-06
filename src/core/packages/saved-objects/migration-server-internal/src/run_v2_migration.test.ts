@@ -29,6 +29,11 @@ import {
 } from './run_resilient_migrator.fixtures';
 import { getIndexDetails } from './core/get_index_details';
 import { isMemoryConstrained } from './low_memory';
+import { cleanupOutdatedIndices } from './cleanup_outdated_indices';
+
+jest.mock('./cleanup_outdated_indices', () => ({
+  cleanupOutdatedIndices: jest.fn(() => Promise.resolve([])),
+}));
 
 jest.mock('./low_memory', () => {
   const actual = jest.requireActual('./low_memory');
@@ -97,6 +102,9 @@ const mockGetIndexDetails = getIndexDetails as jest.MockedFunction<typeof getInd
 const mockIsMemoryConstrained = isMemoryConstrained as jest.MockedFunction<
   typeof isMemoryConstrained
 >;
+const mockCleanupOutdatedIndices = cleanupOutdatedIndices as jest.MockedFunction<
+  typeof cleanupOutdatedIndices
+>;
 
 describe('runV2Migration', () => {
   beforeEach(() => {
@@ -105,6 +113,7 @@ describe('runV2Migration', () => {
     mockRunResilientMigrator.mockResolvedValue(V2_SUCCESSFUL_MIGRATION_RESULT[0]);
     mockIsMemoryConstrained.mockReset();
     mockIsMemoryConstrained.mockReturnValue(false);
+    mockCleanupOutdatedIndices.mockClear();
   });
 
   it('rejects if prepare migrations has not been called on the documentMigrator', async () => {
@@ -137,6 +146,49 @@ describe('runV2Migration', () => {
         'Kibana 8.17.0 deployment detected. Please upgrade to Kibana 8.18.0 or newer before upgrading to 9.x series.'
       )
     );
+  });
+
+  describe('outdated indices cleanup', () => {
+    const withCleanup = (overrides: Partial<RunV2MigrationOpts> = {}) => {
+      const options = mockOptions();
+      const opts: RunV2MigrationOpts = {
+        ...options,
+        ...overrides,
+        migrationConfig: { ...options.migrationConfig, cleanupOutdatedIndices: true },
+      };
+      opts.documentMigrator.prepareMigrations();
+      return opts;
+    };
+
+    it('cleans up the indices of every migrator once all of them complete', async () => {
+      const options = withCleanup();
+      await runV2Migration(options);
+      expect(mockCleanupOutdatedIndices).toHaveBeenCalledTimes(1);
+      expect(mockCleanupOutdatedIndices).toHaveBeenCalledWith({
+        client: options.elasticsearchClient,
+        logger: options.logger,
+        indexPrefixes: ['.my_index', '.other_index', '.task_index'],
+        kibanaVersion: options.kibanaVersion,
+      });
+    });
+
+    it('does not clean up when the setting is disabled', async () => {
+      const options = mockOptions();
+      options.documentMigrator.prepareMigrations();
+      await runV2Migration(options);
+      expect(mockCleanupOutdatedIndices).not.toHaveBeenCalled();
+    });
+
+    it('does not clean up on nodes that wait for another instance to migrate', async () => {
+      await runV2Migration(withCleanup({ waitForMigrationCompletion: true }));
+      expect(mockCleanupOutdatedIndices).not.toHaveBeenCalled();
+    });
+
+    it('does not clean up when a migrator fails', async () => {
+      mockRunResilientMigrator.mockRejectedValueOnce(new Error('migration failed'));
+      await expect(runV2Migration(withCleanup())).rejects.toThrow('migration failed');
+      expect(mockCleanupOutdatedIndices).not.toHaveBeenCalled();
+    });
   });
 
   it('calls createIndexMap with the right params', async () => {
@@ -338,6 +390,7 @@ const mockOptions = (kibanaVersion = '8.2.3'): RunV2MigrationOpts => {
         runOnRoles: ['migrator'],
       },
       useCumulativeLogger: false,
+      cleanupOutdatedIndices: false,
     },
     elasticsearchClient: mockedClient,
     docLinks: docLinksServiceMock.createSetupContract(),
