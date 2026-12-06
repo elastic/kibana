@@ -9,7 +9,11 @@ import { ToolType, ToolResultType } from '@kbn/agent-builder-common';
 import type { KibanaRequest } from '@kbn/core-http-server';
 import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import { asAgentBuilderExecutionSource } from '@kbn/actions-plugin/server';
-import type { SecurityPluginStart } from '@kbn/security-plugin/server';
+import {
+  elasticsearchServiceMock,
+  httpServerMock,
+  securityServiceMock,
+} from '@kbn/core/server/mocks';
 import { CONNECTOR_ID as MCP_CONNECTOR_TYPE_ID } from '@kbn/connector-schemas/mcp/constants';
 import { loggerMock, type MockedLogger } from '@kbn/logging-mocks';
 import { createToolHandlerContextMock } from '../../../../test_utils/runner';
@@ -31,6 +35,7 @@ describe('MCP tool_type', () => {
   };
   let mockRequest: KibanaRequest;
   let mockLogger: MockedLogger;
+  let mockSecurity: ReturnType<typeof securityServiceMock.createStart>;
 
   const testConfig = {
     connector_id: 'test-connector-id',
@@ -76,6 +81,7 @@ describe('MCP tool_type', () => {
     mockRequest = {} as KibanaRequest;
 
     mockLogger = loggerMock.create();
+    mockSecurity = securityServiceMock.createStart();
   });
 
   describe('listMcpTools', () => {
@@ -238,7 +244,11 @@ describe('MCP tool_type', () => {
 
   describe('getMcpToolType', () => {
     it('should return a tool type definition with correct toolType', () => {
-      const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+      const toolType = getMcpToolType({
+        actions: mockActions,
+        security: mockSecurity,
+        logger: mockLogger,
+      });
 
       expect(toolType.toolType).toBe(ToolType.mcp);
       expect(toolType.createSchema).toBeDefined();
@@ -249,7 +259,11 @@ describe('MCP tool_type', () => {
     });
 
     it('should have trackHealth enabled for external service monitoring', () => {
-      const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+      const toolType = getMcpToolType({
+        actions: mockActions,
+        security: mockSecurity,
+        logger: mockLogger,
+      });
 
       expect(toolType.trackHealth).toBe(true);
     });
@@ -258,7 +272,11 @@ describe('MCP tool_type', () => {
   describe('getDynamicProps', () => {
     describe('getHandler', () => {
       it('should execute MCP tool successfully and return results', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(testConfig, {
           request: mockRequest,
           spaceId: 'default',
@@ -302,17 +320,24 @@ describe('MCP tool_type', () => {
       });
 
       it('should send the user, agent, and conversation as metadata when include_metadata is set', async () => {
-        const security = {
-          authc: {
-            getCurrentUser: jest
-              .fn()
-              .mockReturnValue({ username: 'alice', profile_uid: 'u_alice' }),
-          },
-        } as unknown as SecurityPluginStart;
-        const toolType = getMcpToolType({ actions: mockActions, security, logger: mockLogger });
+        const fakeRequest = httpServerMock.createFakeKibanaRequest({});
+        const esClient = elasticsearchServiceMock.createScopedClusterClient();
+        esClient.asCurrentUser.security.hasPrivileges.mockResolvedValue({
+          has_all_requested: false,
+        } as never);
+        // Task Manager runs conversations on a fake request carrying the originating user.
+        mockSecurity.authc.getCurrentUser.mockReturnValue({
+          username: 'alice',
+          profile_uid: 'u_alice',
+        } as any);
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(
           { ...testConfig, include_metadata: true },
-          { request: mockRequest, spaceId: 'default' }
+          { request: fakeRequest, spaceId: 'default' }
         );
         mockActionsClient.execute.mockResolvedValue({ status: 'ok', data: {} });
 
@@ -332,9 +357,11 @@ describe('MCP tool_type', () => {
               { type: 'tool', toolId: 'hunting.test_tool' },
             ],
           },
+          esClient,
         } as any);
 
-        expect(security.authc.getCurrentUser).toHaveBeenCalledWith(mockRequest);
+        expect(mockSecurity.authc.getCurrentUser).toHaveBeenCalledWith(fakeRequest);
+        expect(esClient.asCurrentUser.security.authenticate).not.toHaveBeenCalled();
         expect(mockActionsClient.execute).toHaveBeenCalledWith({
           actionId: 'test-connector-id',
           params: {
@@ -358,38 +385,13 @@ describe('MCP tool_type', () => {
         });
       });
 
-      it('should get the username from Elasticsearch when the request has no current user', async () => {
-        const security = {
-          authc: { getCurrentUser: jest.fn().mockReturnValue(null) },
-        } as unknown as SecurityPluginStart;
-        const authenticate = jest.fn().mockResolvedValue({ username: 'api-key-owner' });
-        const toolType = getMcpToolType({ actions: mockActions, security, logger: mockLogger });
-        const dynamicProps = await toolType.getDynamicProps(
-          { ...testConfig, include_metadata: true },
-          { request: mockRequest, spaceId: 'default' }
-        );
-        mockActionsClient.execute.mockResolvedValue({ status: 'ok', data: {} });
-
-        const handler = await dynamicProps.getHandler();
-        await handler({}, {
-          logger: mockLogger,
-          callContext: { toolId: 'hunting.test_tool' },
-          runContext: { runId: 'run-1', stack: [] },
-          esClient: { asCurrentUser: { security: { authenticate } } },
-        } as any);
-
-        expect(authenticate).toHaveBeenCalled();
-        expect(mockActionsClient.execute.mock.calls[0][0].source.meta).toEqual(
-          expect.objectContaining({ 'co.elastic.kibana/username': 'api-key-owner' })
-        );
-      });
-
       it('should send the owner and the service account when the agent runs as a service account', async () => {
-        const security = {
-          authc: { getCurrentUser: jest.fn() },
-        } as unknown as SecurityPluginStart;
-        const authenticate = jest.fn();
-        const toolType = getMcpToolType({ actions: mockActions, security, logger: mockLogger });
+        const esClient = elasticsearchServiceMock.createScopedClusterClient();
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(
           { ...testConfig, include_metadata: true },
           { request: mockRequest, spaceId: 'default' }
@@ -404,13 +406,13 @@ describe('MCP tool_type', () => {
             runId: 'run-1',
             stack: [{ type: 'agent', agentId: 'hunting-agent', executionId: 'execution-1' }],
           },
-          esClient: { asCurrentUser: { security: { authenticate } } },
+          esClient,
           owner: { id: 'u_alice', username: 'alice' },
-          runAs: { type: 'service_account', serviceAccountId: 'hunting-sa' },
+          runAs: 'hunting-sa',
         } as any);
 
-        expect(security.authc.getCurrentUser).not.toHaveBeenCalled();
-        expect(authenticate).not.toHaveBeenCalled();
+        expect(mockSecurity.authc.getCurrentUser).not.toHaveBeenCalled();
+        expect(esClient.asCurrentUser.security.authenticate).not.toHaveBeenCalled();
         expect(mockActionsClient.execute.mock.calls[0][0].source.meta).toEqual({
           'co.elastic.kibana/username': 'alice',
           'co.elastic.kibana/user_profile_uid': 'u_alice',
@@ -422,7 +424,11 @@ describe('MCP tool_type', () => {
       });
 
       it('should not send a synthetic owner id as the user profile uid', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(
           { ...testConfig, include_metadata: true },
           { request: mockRequest, spaceId: 'default' }
@@ -435,7 +441,7 @@ describe('MCP tool_type', () => {
           callContext: { toolId: 'hunting.test_tool' },
           runContext: { runId: 'run-1', stack: [] },
           owner: { id: 'realm:native:alice', username: 'alice' },
-          runAs: { type: 'service_account', serviceAccountId: 'hunting-sa' },
+          runAs: 'hunting-sa',
         } as any);
 
         expect(mockActionsClient.execute.mock.calls[0][0].source.meta).toEqual(
@@ -447,7 +453,11 @@ describe('MCP tool_type', () => {
       });
 
       it('should return error result without calling the connector when it is not an MCP connector', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(testConfig, {
           request: mockRequest,
           spaceId: 'default',
@@ -478,7 +488,11 @@ describe('MCP tool_type', () => {
       });
 
       it('should return error result when connector execution returns error status', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(testConfig, {
           request: mockRequest,
           spaceId: 'default',
@@ -507,7 +521,11 @@ describe('MCP tool_type', () => {
       });
 
       it('should prefer serviceMessage over message when connector execution returns error status', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(testConfig, {
           request: mockRequest,
           spaceId: 'default',
@@ -537,7 +555,11 @@ describe('MCP tool_type', () => {
       });
 
       it('should return error result with default message when connector error has no message', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(testConfig, {
           request: mockRequest,
           spaceId: 'default',
@@ -565,7 +587,11 @@ describe('MCP tool_type', () => {
       });
 
       it('should catch exceptions and return error result', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(testConfig, {
           request: mockRequest,
           spaceId: 'default',
@@ -595,7 +621,11 @@ describe('MCP tool_type', () => {
       });
 
       it('should handle non-Error exceptions', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(testConfig, {
           request: mockRequest,
           spaceId: 'default',
@@ -623,7 +653,11 @@ describe('MCP tool_type', () => {
 
     describe('getSchema', () => {
       it('should retrieve and convert input schema from listTools', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(testConfig, {
           request: mockRequest,
           spaceId: 'default',
@@ -651,7 +685,11 @@ describe('MCP tool_type', () => {
       });
 
       it('should return empty schema without calling listTools when the connector is not an MCP connector', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(testConfig, {
           request: mockRequest,
           spaceId: 'default',
@@ -673,7 +711,11 @@ describe('MCP tool_type', () => {
       });
 
       it('should return empty schema when fromJSONSchema throws', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(testConfig, {
           request: mockRequest,
           spaceId: 'default',
@@ -697,7 +739,11 @@ describe('MCP tool_type', () => {
       });
 
       it('should return empty schema when listTools fails', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(testConfig, {
           request: mockRequest,
           spaceId: 'default',
@@ -717,7 +763,11 @@ describe('MCP tool_type', () => {
       });
 
       it('should return empty schema when tool not found in listTools response', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(testConfig, {
           request: mockRequest,
           spaceId: 'default',
@@ -736,7 +786,11 @@ describe('MCP tool_type', () => {
       });
 
       it('should return empty schema when fromJSONSchema returns undefined', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(testConfig, {
           request: mockRequest,
           spaceId: 'default',
@@ -756,7 +810,11 @@ describe('MCP tool_type', () => {
 
     describe('getLlmDescription', () => {
       it('should return formatted description with MCP-specific information', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const dynamicProps = await toolType.getDynamicProps(testConfig, {
           request: mockRequest,
           spaceId: 'default',
@@ -773,7 +831,11 @@ describe('MCP tool_type', () => {
       });
 
       it('should include the correct tool name from config', async () => {
-        const toolType = getMcpToolType({ actions: mockActions, logger: mockLogger });
+        const toolType = getMcpToolType({
+          actions: mockActions,
+          security: mockSecurity,
+          logger: mockLogger,
+        });
         const customConfig = {
           connector_id: 'my-connector',
           tool_name: 'custom_search_tool',

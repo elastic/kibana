@@ -95,7 +95,7 @@ The user depends on how the run starts. For example, a manual run uses the user 
 
 The workflow ID doesn't prove that a saved version of the workflow ran. A test run can run unsaved changes with the same ID.
 
-{{kib}} sets these values. The workflow author can't change them. `includeMetadata` is `false` by default. It does nothing when the call comes from the `_execute` API.
+{{kib}} sets these values. The workflow author can't change them. `includeMetadata` is `false` by default. It does nothing when the call comes from the [`_execute` API](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-actions-connector-id-execute).
 
 ## Send Elastic Agent Builder call details to the MCP server [mcp-agent-builder-metadata]
 ```{applies_to}
@@ -103,7 +103,7 @@ stack: preview 9.6, ga 9.7+
 serverless: ga
 ```
 
-An Elastic Agent Builder MCP tool can send the same kind of information. When you create or edit the MCP tool, select **Send call details to the MCP server**. You can also select it when you import many tools from an MCP server. In the tools API, set `include_metadata: true` in the tool `configuration`.
+Elastic Agent Builder MCP tools call the MCP server through this connector, and by default the MCP server can't tell which user or agent made the call. To send this information, select **Send call details to the MCP server** when you [create or edit the MCP tool](docs-content://explore-analyze/ai-features/agent-builder/tools/mcp-tools.md#add-a-single-tool) or when you [bulk import MCP tools](docs-content://explore-analyze/ai-features/agent-builder/tools/mcp-tools.md#bulk-import-mcp-tools). With the [tools API](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-agent-builder-tools), set `include_metadata: true` in the tool `configuration`. This option is off by default.
 
 {{kib}} adds these keys to the `_meta` field of the MCP `tools/call` request:
 
@@ -116,10 +116,12 @@ An Elastic Agent Builder MCP tool can send the same kind of information. When yo
 | `co.elastic.kibana/agent_execution_id` | The ID of the agent execution. |
 | `co.elastic.kibana/run_as` | The ID of the service account that the agent runs as. Only for agents that run as a service account. |
 
+When you run the tool directly with the [Run a tool](https://www.elastic.co/docs/api/doc/kibana/operation/operation-post-agent-builder-tools-execute) API, no agent calls it, so {{kib}} leaves out the agent, conversation, and agent execution keys.
+
 For an agent that runs as a service account, the user is the identity that started the run, not the service account. The service account is in `co.elastic.kibana/run_as`.
 
 {{kib}} sets these values. The agent and the tool arguments can't change them.
 
 :::{note}
-The MCP server can trust these values only if {{kib}} is the only client that can call it. Put the credentials of the MCP server in a **Secret** HTTP header, not a **Config** header.
+For both workflows and Elastic Agent Builder, the MCP server can trust these values only if {{kib}} is the only client that can call it. Put the credentials of the MCP server in a **Secret** HTTP header, not a **Config** header.
 :::

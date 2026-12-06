@@ -15,7 +15,6 @@ import type { PromptRequest } from '@kbn/agent-builder-common/agents/prompts';
 import type { AgentExecutionMode, InteractivityConfig } from '@kbn/agent-builder-common';
 import type { AgentConfiguration, UserIdAndName } from '@kbn/agent-builder-common';
 import type { ExperimentalFeatures } from '../agents/provider';
-import type { ExecutionRunAs } from '../execution/types';
 import type {
   ToolEventEmitter,
   ModelProvider,
@@ -190,9 +189,9 @@ export interface ToolHandlerContext {
    */
   owner?: UserIdAndName;
   /**
-   * The service account the execution runs as. Absent when it runs with the caller's credentials.
+   * Service account the execution runs as. Absent when it runs with the caller's credentials.
    */
-  runAs?: ExecutionRunAs;
+  runAs?: string;
   /**
    * The experimental features enabled for the current run.
    */

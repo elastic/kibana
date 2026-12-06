@@ -20,11 +20,10 @@ import { asAgentBuilderExecutionSource } from '@kbn/actions-plugin/server';
 import { CONNECTOR_ID as MCP_CONNECTOR_TYPE_ID } from '@kbn/connector-schemas/mcp/constants';
 import type { ListToolsResponse, Tool } from '@kbn/mcp-client';
 import { fromJSONSchema } from '@kbn/zod/v4/from_json_schema';
-import type { IScopedClusterClient, Logger } from '@kbn/core/server';
-import type { SecurityPluginStart } from '@kbn/security-plugin/server';
+import type { IScopedClusterClient, Logger, SecurityServiceStart } from '@kbn/core/server';
 import type { RunContext } from '@kbn/agent-builder-server';
-import type { ExecutionRunAs } from '@kbn/agent-builder-server/execution';
 import { getAgentFromRunContext } from '@kbn/agent-builder-server';
+import { getUserFromRequest } from '../../../utils';
 import type { ToolTypeDefinition } from '../definitions';
 import { configurationSchema, configurationUpdateSchema } from './schemas';
 import { validateConfig } from './validate_configuration';
@@ -168,42 +167,27 @@ const getMcpToolExecutionSource = async ({
   owner,
   runAs,
 }: {
-  security: SecurityPluginStart | undefined;
+  security: SecurityServiceStart;
   request: KibanaRequest;
   esClient: IScopedClusterClient;
   toolId: string;
   runContext: RunContext;
   owner: UserIdAndName | undefined;
-  runAs: ExecutionRunAs | undefined;
+  runAs: string | undefined;
 }): Promise<McpToolExecutionSource> => {
-  const agent = getAgentFromRunContext(runContext);
-  const agentMeta = {
-    'co.elastic.kibana/agent_id': agent?.agentId,
-    'co.elastic.kibana/conversation_id': agent?.conversationId,
-    'co.elastic.kibana/agent_execution_id': agent?.executionId,
-  };
   // A bound execution's request is the service account's, so the user comes from the owner.
-  if (owner) {
-    return asAgentBuilderExecutionSource(
-      { toolId },
-      {
-        'co.elastic.kibana/username': owner.username,
-        'co.elastic.kibana/user_profile_uid': isUserProfileId(owner.id) ? owner.id : undefined,
-        ...agentMeta,
-        'co.elastic.kibana/run_as': runAs?.serviceAccountId,
-      }
-    );
-  }
-  const currentUser = security?.authc.getCurrentUser(request);
-  // Agent executions can run on a fake request that `getCurrentUser` can't resolve.
-  const username =
-    currentUser?.username ?? (await esClient.asCurrentUser.security.authenticate()).username;
+  const user =
+    owner ?? (await getUserFromRequest({ request, security, esClient: esClient.asCurrentUser }));
+  const agent = getAgentFromRunContext(runContext);
   return asAgentBuilderExecutionSource(
     { toolId },
     {
-      'co.elastic.kibana/username': username,
-      'co.elastic.kibana/user_profile_uid': currentUser?.profile_uid,
-      ...agentMeta,
+      'co.elastic.kibana/username': user.username,
+      'co.elastic.kibana/user_profile_uid': isUserProfileId(user.id) ? user.id : undefined,
+      'co.elastic.kibana/agent_id': agent?.agentId,
+      'co.elastic.kibana/conversation_id': agent?.conversationId,
+      'co.elastic.kibana/agent_execution_id': agent?.executionId,
+      'co.elastic.kibana/run_as': runAs,
     }
   );
 };
@@ -285,7 +269,7 @@ export const getMcpToolType = ({
   logger,
 }: {
   actions: ActionsPluginStart;
-  security?: SecurityPluginStart;
+  security: SecurityServiceStart;
   logger: Logger;
 }): ToolTypeDefinition<ToolType.mcp, McpToolConfig, z.ZodObject<any>> => {
   return {

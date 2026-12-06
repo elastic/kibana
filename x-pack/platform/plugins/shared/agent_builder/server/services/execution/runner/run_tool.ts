@@ -356,7 +356,7 @@ export const createToolHandlerContext = async <TParams = Record<string, unknown>
     interactivity: manager.deps.interactivity,
     parentExecutionId: manager.deps.parentExecutionId,
     owner: manager.deps.owner,
-    runAs: manager.deps.runAs,
+    runAs: manager.deps.runAs?.serviceAccountId,
     agentConfiguration: manager.deps.agentConfiguration,
     experimentalFeatures,
   };
