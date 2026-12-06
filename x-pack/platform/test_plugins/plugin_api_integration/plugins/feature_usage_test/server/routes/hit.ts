@@ -5,9 +5,19 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import type { IRouter, StartServicesAccessor } from '@kbn/core/server';
+import { boundedString, z } from '@kbn/zod';
 import type { FeatureUsageTestStartDependencies, FeatureUsageTestPluginStart } from '../plugin';
+
+const numberSchema = z
+  .union([
+    z.number(),
+    boundedString
+      .warn({ maxLength: 256, label: 'feature_usage_test.hit.usedAt' })
+      .regex(/^\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?\s*$/i)
+      .transform(Number),
+  ])
+  .pipe(z.number().min(Number.MIN_SAFE_INTEGER).max(Number.MAX_SAFE_INTEGER));
 
 export function registerFeatureHitRoute(
   router: IRouter,
@@ -26,9 +36,12 @@ export function registerFeatureHitRoute(
         },
       },
       validate: {
-        query: schema.object({
-          featureName: schema.string(),
-          usedAt: schema.maybe(schema.number()),
+        query: z.strictObject({
+          featureName: boundedString.warn({
+            maxLength: 1024,
+            label: 'feature_usage_test.hit.featureName',
+          }),
+          usedAt: numberSchema.optional(),
         }),
       },
     },
