@@ -16,7 +16,6 @@ import type { KueryNode } from '@kbn/es-query';
 import { nodeBuilder, fromKueryExpression, escapeKuery } from '@kbn/es-query';
 import { spaceIdToNamespace } from '@kbn/spaces-plugin/server/lib/utils/namespace';
 
-import { escapeQuotes } from '@kbn/es-query/src/kuery/utils/escape_kuery';
 import type { FileJSON } from '@kbn/shared-ux-file-types';
 import { FILE_SO_TYPE } from '@kbn/files-plugin/common/constants';
 
@@ -595,26 +594,6 @@ export const transformTemplateCustomFields = ({
   });
 };
 
-export const buildObservablesFieldsFilter = (observables: Record<string, string[]>) => {
-  // NOTE: empty observables mean that we should not construct the filter and it should lead
-  // to early return in the calling context (it is required).
-  if (!Object.keys(observables).length) {
-    return;
-  }
-
-  const filterExpressions = Object.keys(observables).flatMap((typeKey) => {
-    return Object.values(observables[typeKey]).map((observableValue) => {
-      return fromKueryExpression(
-        `cases.attributes.observables:{value: "${escapeQuotes(
-          observableValue
-        )}" AND typeKey: "${typeKey}"}`
-      );
-    });
-  });
-
-  return nodeBuilder.or(filterExpressions);
-};
-
 export const buildAttachmentRequestFromFileJSON = ({
   owner,
   fileMetadata,
@@ -637,3 +616,23 @@ export const buildAttachmentRequestFromFileJSON = ({
     ],
   },
 });
+
+/**
+ * The owners whose `cases-observables` objects a search for cases reads, so its cap does not fill
+ * with cases the user cannot see: the requested owners the user is authorized for, every authorized
+ * owner when none is requested, and every owner when authorization is off and none is requested.
+ */
+export const getObservableValueOwners = (
+  requestedOwners: string[],
+  authorizedOwners?: string[]
+): string[] | undefined => {
+  if (requestedOwners.length === 0) {
+    return authorizedOwners;
+  }
+
+  if (authorizedOwners == null) {
+    return requestedOwners;
+  }
+
+  return requestedOwners.filter((owner) => authorizedOwners.includes(owner));
+};

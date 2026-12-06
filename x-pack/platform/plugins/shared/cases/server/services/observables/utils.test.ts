@@ -8,11 +8,14 @@
 import { attributes } from './test_utils';
 import {
   buildSort,
+  caseFieldKeysQuery,
   compareSortValues,
   getSortFields,
   getSortValues,
   getTotal,
+  groupValuesByTypeKey,
   isSortValues,
+  observableKey,
   startsWithIgnoringCase,
   toObservable,
 } from './utils';
@@ -168,5 +171,64 @@ describe('startsWithIgnoringCase', () => {
     ['straße', 'STRAß', true],
   ])('%j starts with %j: %s', (value, prefix, expected) => {
     expect(startsWithIgnoringCase(value, prefix)).toBe(expected);
+  });
+});
+
+describe('observableKey', () => {
+  it('keeps type keys and values apart however they are written', () => {
+    expect(observableKey({ typeKey: 'a-b', value: 'c' })).not.toBe(
+      observableKey({ typeKey: 'a', value: 'b-c' })
+    );
+    expect(observableKey({ typeKey: 'a,b', value: 'c' })).not.toBe(
+      observableKey({ typeKey: 'a', value: 'b,c' })
+    );
+  });
+});
+
+describe('groupValuesByTypeKey', () => {
+  it('groups the values by type key in first-seen order, without repeats', () => {
+    expect(
+      groupValuesByTypeKey([
+        { typeKey: 'ipv4', value: '10.0.0.8' },
+        { typeKey: 'hostname', value: 'host-1' },
+        { typeKey: 'ipv4', value: '10.0.0.9' },
+        { typeKey: 'ipv4', value: '10.0.0.8' },
+      ])
+    ).toEqual(
+      new Map([
+        ['ipv4', ['10.0.0.8', '10.0.0.9']],
+        ['hostname', ['host-1']],
+      ])
+    );
+  });
+});
+
+describe('caseFieldKeysQuery', () => {
+  it("matches the keys inside the case's nested observables field, one clause per type key", () => {
+    expect(
+      caseFieldKeysQuery([
+        { typeKey: 'ipv4', value: '10.0.0.8' },
+        { typeKey: 'ipv4', value: '10.0.0.9' },
+      ])
+    ).toEqual({
+      nested: {
+        path: 'cases.observables',
+        query: {
+          bool: {
+            should: [
+              {
+                bool: {
+                  filter: [
+                    { term: { 'cases.observables.typeKey': 'ipv4' } },
+                    { terms: { 'cases.observables.value': ['10.0.0.8', '10.0.0.9'] } },
+                  ],
+                },
+              },
+            ],
+            minimum_should_match: 1,
+          },
+        },
+      },
+    });
   });
 });
