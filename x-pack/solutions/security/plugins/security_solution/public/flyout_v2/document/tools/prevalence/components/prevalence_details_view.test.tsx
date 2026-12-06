@@ -5,8 +5,10 @@
  * 2.0.
  */
 
-import { fireEvent, render } from '@testing-library/react';
+import { act, fireEvent, render } from '@testing-library/react';
 import React from 'react';
+import type { EuiBasicTableColumn, OnTimeChangeProps } from '@elastic/eui';
+import { useEntityStoreEuidApi } from '@kbn/entity-store/public';
 import { buildDataTableRecord, type EsHitRecord } from '@kbn/discover-utils';
 import {
   PrevalenceDetailsView,
@@ -30,6 +32,8 @@ import {
 } from '../test_ids';
 import type { CellActionRenderer } from '../../../../shared/components/cell_actions';
 import { getColumns } from '../utils/get_columns';
+import type { PrevalenceDetailsRow } from '../utils/get_columns';
+import { FLYOUT_STORAGE_KEYS } from '../../../main/constants/local_storage';
 import { usePrevalence } from '../hooks/use_prevalence';
 import { TestProviders } from '../../../../../common/mock';
 import { licenseService } from '../../../../../common/hooks/use_license';
@@ -40,6 +44,7 @@ jest.mock('../../../../../common/components/user_privileges');
 
 const mockedTelemetry = createTelemetryServiceMock();
 const mockStorage = jest.fn();
+const mockStorageSet = jest.fn();
 const mockUiSettingsGet = jest.fn();
 let mockServerless: unknown;
 jest.mock('../../../../../common/lib/kibana', () => {
@@ -47,7 +52,7 @@ jest.mock('../../../../../common/lib/kibana', () => {
     useKibana: () => ({
       services: {
         telemetry: mockedTelemetry,
-        storage: { get: mockStorage },
+        storage: { get: mockStorage, set: mockStorageSet },
         uiSettings: {
           get: mockUiSettingsGet,
         },
@@ -58,6 +63,23 @@ jest.mock('../../../../../common/lib/kibana', () => {
 });
 
 jest.mock('../hooks/use_prevalence');
+
+const mockDatePicker = jest.fn();
+jest.mock('@elastic/eui', () => {
+  const actual = jest.requireActual('@elastic/eui');
+  return {
+    ...actual,
+    EuiSuperDatePicker: (props: Record<string, unknown>) => {
+      mockDatePicker(props);
+      return <actual.EuiSuperDatePicker {...props} />;
+    },
+  };
+});
+
+jest.mock('@kbn/entity-store/public', () => ({
+  ...jest.requireActual('@kbn/entity-store/public'),
+  useEntityStoreEuidApi: jest.fn(() => null),
+}));
 
 const mockDispatch = jest.fn();
 jest.mock('react-redux-v7', () => {
@@ -421,5 +443,154 @@ describe('PrevalenceDetailsView', () => {
         interval: { from: 'now-7d', to: 'now-3d' },
       })
     );
+  });
+
+  describe('table rows and time range', () => {
+    const mockRowRender = jest.fn();
+    const captureColumns: Array<EuiBasicTableColumn<PrevalenceDetailsRow>> = [
+      {
+        field: 'field',
+        name: 'capture',
+        render: (_: string, row: PrevalenceDetailsRow) => {
+          mockRowRender(row);
+          return null;
+        },
+      },
+    ];
+    const hitWithEntities = buildDataTableRecord({
+      _id: 'event-id',
+      _index: 'indexName',
+      fields: { 'host.name': ['test host'], 'user.name': ['test user'] },
+    } as EsHitRecord);
+
+    const renderWithCapture = () =>
+      render(
+        <TestProviders>
+          <PrevalenceDetailsView
+            hit={hitWithEntities}
+            investigationFields={['host.name']}
+            scopeId={SCOPE_ID}
+            columns={captureColumns}
+          />
+        </TestProviders>
+      );
+    const lastRow = (): PrevalenceDetailsRow =>
+      mockRowRender.mock.calls[mockRowRender.mock.calls.length - 1][0];
+    const changeTime = (props: Partial<OnTimeChangeProps>) => {
+      const { onTimeChange } = mockDatePicker.mock.calls[mockDatePicker.mock.calls.length - 1][0];
+      act(() => {
+        onTimeChange({ isQuickSelection: false, isInvalid: false, ...props });
+      });
+    };
+
+    beforeEach(() => {
+      mockStorage.mockReturnValue(undefined);
+      (usePrevalence as jest.Mock).mockReturnValue({
+        loading: false,
+        error: false,
+        data: [mockPrevalenceReturnValue.data[0]],
+      });
+    });
+
+    it('decorates each row with the time range, license, scope, privileges and document', () => {
+      licenseServiceMock.isPlatinumPlus.mockReturnValue(false);
+      (useUserPrivileges as jest.Mock).mockReturnValue({ timelinePrivileges: { read: false } });
+
+      renderWithCapture();
+
+      expect(usePrevalence).toHaveBeenCalledWith(
+        expect.objectContaining({ hit: hitWithEntities, investigationFields: ['host.name'] })
+      );
+      expect(lastRow()).toEqual(
+        expect.objectContaining({
+          ...mockPrevalenceReturnValue.data[0],
+          from: expect.any(String),
+          to: expect.any(String),
+          isPlatinumPlus: false,
+          scopeId: SCOPE_ID,
+          canUseTimeline: false,
+          documentHit: hitWithEntities,
+        })
+      );
+      expect(Date.parse(lastRow().from)).toBeLessThan(Date.parse(lastRow().to));
+    });
+
+    it('does not render rows when the fetch errors out', () => {
+      (usePrevalence as jest.Mock).mockReturnValue({
+        loading: false,
+        error: true,
+        data: [mockPrevalenceReturnValue.data[0]],
+      });
+      renderWithCapture();
+      expect(mockRowRender).not.toHaveBeenCalled();
+    });
+
+    it('resolves the host and user entity identifiers of the document', () => {
+      const getEntityIdentifiersFromDocument = jest.fn((definition: string) => ({
+        [`${definition}.name`]: `test ${definition}`,
+      }));
+      (useEntityStoreEuidApi as jest.Mock).mockReturnValue({
+        euid: { getEntityIdentifiersFromDocument },
+        getBuiltInEntityDefinition: (type: string) => type,
+      });
+
+      renderWithCapture();
+
+      expect(getEntityIdentifiersFromDocument).toHaveBeenCalledWith(
+        'host',
+        hitWithEntities.flattened
+      );
+      expect(lastRow().documentHostEntityIdentifiers).toEqual({ 'host.name': 'test host' });
+      expect(lastRow().documentUserEntityIdentifiers).toEqual({ 'user.name': 'test user' });
+      (useEntityStoreEuidApi as jest.Mock).mockReturnValue(null);
+    });
+
+    it('leaves the entity identifiers unset when the entity store api is unavailable', () => {
+      renderWithCapture();
+      expect(lastRow().documentHostEntityIdentifiers).toBeUndefined();
+      expect(lastRow().documentUserEntityIdentifiers).toBeUndefined();
+    });
+
+    it('persists a valid time range, refetches with it and passes the absolute range to the rows', () => {
+      renderWithCapture();
+
+      changeTime({ start: '2024-01-01T00:00:00.000Z', end: '2024-01-02T00:00:00.000Z' });
+
+      expect(mockStorageSet).toHaveBeenCalledWith(FLYOUT_STORAGE_KEYS.PREVALENCE_TIME_RANGE, {
+        start: '2024-01-01T00:00:00.000Z',
+        end: '2024-01-02T00:00:00.000Z',
+      });
+      expect(usePrevalence).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          interval: { from: '2024-01-01T00:00:00.000Z', to: '2024-01-02T00:00:00.000Z' },
+        })
+      );
+      expect(lastRow().from).toBe('2024-01-01T00:00:00.000Z');
+      expect(lastRow().to).toBe('2024-01-02T00:00:00.000Z');
+    });
+
+    it('ignores an invalid time range', () => {
+      renderWithCapture();
+
+      changeTime({ start: 'now-1d', end: 'now', isInvalid: true });
+
+      expect(mockStorageSet).not.toHaveBeenCalled();
+      expect(usePrevalence).toHaveBeenLastCalledWith(
+        expect.objectContaining({ interval: { from: 'now-30d', to: 'now' } })
+      );
+    });
+
+    it('keeps the previous absolute range when the new values cannot be parsed', () => {
+      renderWithCapture();
+      const { from, to } = lastRow();
+
+      changeTime({ start: 'not-a-date', end: 'also-not-a-date' });
+
+      expect(usePrevalence).toHaveBeenLastCalledWith(
+        expect.objectContaining({ interval: { from: 'not-a-date', to: 'also-not-a-date' } })
+      );
+      expect(lastRow().from).toBe(from);
+      expect(lastRow().to).toBe(to);
+    });
   });
 });
