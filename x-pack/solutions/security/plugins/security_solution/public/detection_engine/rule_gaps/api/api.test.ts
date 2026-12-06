@@ -9,9 +9,15 @@ import moment from 'moment';
 
 import { INTERNAL_ALERTING_BACKFILL_SCHEDULE_API_PATH } from '@kbn/alerting-plugin/common';
 
+import { DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL } from '../../../../common/constants';
 import { KibanaServices } from '../../../common/lib/kibana';
 import { scheduleRuleRunMock } from '../logic/__mocks__/mock';
-import { scheduleRuleRun } from './api';
+import {
+  deleteGapAutoFillScheduler,
+  getGapAutoFillScheduler,
+  scheduleRuleRun,
+  upsertGapAutoFillScheduler,
+} from './api';
 
 const mockKibanaServices = KibanaServices.get as jest.Mock;
 jest.mock('../../../common/lib/kibana');
@@ -39,6 +45,42 @@ describe('Detections Rule Gaps API', () => {
           method: 'POST',
         })
       );
+    });
+  });
+  describe('gap auto fill scheduler', () => {
+    beforeEach(() => {
+      fetchMock.mockClear();
+      fetchMock.mockResolvedValue({ id: 'scheduler' });
+    });
+
+    test('getGapAutoFillScheduler calls the public Security route', async () => {
+      const abortCtrl = new AbortController();
+      await getGapAutoFillScheduler({ signal: abortCtrl.signal });
+
+      expect(fetchMock).toHaveBeenCalledWith(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL, {
+        method: 'GET',
+        version: '2023-10-31',
+        signal: abortCtrl.signal,
+      });
+    });
+
+    test('upsertGapAutoFillScheduler sends the body to the public Security route', async () => {
+      await upsertGapAutoFillScheduler({ enabled: true, excluded_reasons: [] });
+
+      expect(fetchMock).toHaveBeenCalledWith(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL, {
+        method: 'PUT',
+        version: '2023-10-31',
+        body: JSON.stringify({ enabled: true, excluded_reasons: [] }),
+      });
+    });
+
+    test('deleteGapAutoFillScheduler calls the public Security route', async () => {
+      await deleteGapAutoFillScheduler();
+
+      expect(fetchMock).toHaveBeenCalledWith(DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL, {
+        method: 'DELETE',
+        version: '2023-10-31',
+      });
     });
   });
 });

@@ -5,30 +5,26 @@
  * 2.0.
  */
 import { useQuery, useMutation, useQueryClient } from '@kbn/react-query';
-import type { GapAutoFillSchedulerResponseBodyV1 } from '@kbn/alerting-plugin/common/routes/gaps/apis/gap_auto_fill_scheduler';
-import { SECURITY_SOLUTION_RULE_TYPE_IDS } from '@kbn/securitysolution-rules';
-import { SERVER_APP_ID } from '@kbn/security-solution-features/constants';
 import { useSpaceId } from '../../../../common/hooks/use_space_id';
+import { DEFAULT_SPACE_ID } from '../../../../../common/constants';
+import type {
+  GapAutoFillScheduler,
+  UpsertGapAutoFillSchedulerRequestBodyInput,
+} from '../../../../../common/api/detection_engine/rule_gaps';
+import { getGapAutoFillSchedulerId } from '../../../../../common/detection_engine/rule_gaps/constants';
 import {
-  createGapAutoFillScheduler,
   getGapAutoFillScheduler,
   findGapAutoFillSchedulerLogs,
-  updateGapAutoFillScheduler,
+  upsertGapAutoFillScheduler,
 } from '../api';
-import type { GapAutoFillSchedulerResponse, GapAutoFillSchedulerBase } from '../../types';
-import {
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_GAP_FILL_RANGE,
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_INTERVAL,
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS,
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES,
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_SCOPE,
-  DEFAULT_GAP_AUTO_FILL_SCHEDULER_ID_PREFIX,
-  defaultRangeValue,
-} from '../../constants';
+import type { GapAutoFillSchedulerResponse } from '../../types';
+import { defaultRangeValue } from '../../constants';
 import { getGapRange } from './utils';
 
-const transformGapAutoFillSchedulerResponseBody = (
-  response: GapAutoFillSchedulerResponseBodyV1
+const GET_GAP_AUTO_FILL_SCHEDULER_QUERY_KEY = ['GET', 'gap_auto_fill_scheduler'];
+
+const transformGapAutoFillScheduler = (
+  response: GapAutoFillScheduler
 ): GapAutoFillSchedulerResponse => {
   return {
     id: response.id,
@@ -50,71 +46,42 @@ const transformGapAutoFillSchedulerResponseBody = (
   };
 };
 
-const getSchedulerId = (spaceId?: string) =>
-  spaceId ? `${DEFAULT_GAP_AUTO_FILL_SCHEDULER_ID_PREFIX}-${spaceId}` : 'default';
-
+/**
+ * Fetches the gap auto fill scheduler of the current space from the Security Solution
+ * public API. The query errors with a 404 while no scheduler exists yet.
+ */
 export const useGetGapAutoFillScheduler = (options?: { enabled?: boolean }) => {
   const enabled = options?.enabled ?? true;
-  const spaceId = useSpaceId();
-  const schedulerId = getSchedulerId(spaceId);
 
   return useQuery<GapAutoFillSchedulerResponse, Error>(
-    ['GET', 'gap_auto_fill_scheduler', schedulerId],
+    GET_GAP_AUTO_FILL_SCHEDULER_QUERY_KEY,
     async ({ signal }) => {
-      const response = await getGapAutoFillScheduler({ id: schedulerId, signal });
-      return transformGapAutoFillSchedulerResponseBody(response);
+      const response = await getGapAutoFillScheduler({ signal });
+      return transformGapAutoFillScheduler(response);
     },
     { enabled, refetchOnWindowFocus: false, retry: false }
   );
 };
 
-export const useCreateGapAutoFillScheduler = () => {
+/**
+ * Creates or updates the gap auto fill scheduler of the current space. The server derives
+ * the scheduler id, name, scope and rule types and defaults every omitted field.
+ */
+export const useUpsertGapAutoFillScheduler = () => {
   const queryClient = useQueryClient();
-  const spaceId = useSpaceId();
-  const schedulerId = getSchedulerId(spaceId);
 
   return useMutation(
-    async (params?: { excludedReasons?: string[] }) => {
-      const fullBody = {
-        id: schedulerId,
-        name: '',
-        enabled: true,
-        gapFillRange: DEFAULT_GAP_AUTO_FILL_SCHEDULER_GAP_FILL_RANGE,
-        ruleTypes: SECURITY_SOLUTION_RULE_TYPE_IDS.map((typeId) => ({
-          type: typeId,
-          consumer: SERVER_APP_ID,
-        })),
-        schedule: {
-          interval: DEFAULT_GAP_AUTO_FILL_SCHEDULER_INTERVAL,
-        },
-        maxBackfills: DEFAULT_GAP_AUTO_FILL_SCHEDULER_MAX_BACKFILLS,
-        numRetries: DEFAULT_GAP_AUTO_FILL_SCHEDULER_NUM_RETRIES,
-        scope: DEFAULT_GAP_AUTO_FILL_SCHEDULER_SCOPE,
-        excludedReasons: params?.excludedReasons,
-      };
-      const response = await createGapAutoFillScheduler(fullBody);
-      return transformGapAutoFillSchedulerResponseBody(response);
+    async (body: UpsertGapAutoFillSchedulerRequestBodyInput) => {
+      const response = await upsertGapAutoFillScheduler(body);
+      return transformGapAutoFillScheduler(response);
     },
     {
-      mutationKey: ['POST', 'gap_auto_fill_scheduler'],
+      mutationKey: ['PUT', 'gap_auto_fill_scheduler'],
       onSettled: () => {
-        queryClient.invalidateQueries(['GET', 'gap_auto_fill_scheduler', schedulerId]);
+        queryClient.invalidateQueries(GET_GAP_AUTO_FILL_SCHEDULER_QUERY_KEY);
       },
     }
   );
-};
-
-export const useUpdateGapAutoFillScheduler = () => {
-  const queryClient = useQueryClient();
-  const spaceId = useSpaceId();
-  const schedulerId = getSchedulerId(spaceId);
-
-  return useMutation((body: GapAutoFillSchedulerBase) => updateGapAutoFillScheduler(body), {
-    mutationKey: ['PUT', 'gap_auto_fill_scheduler', schedulerId],
-    onSettled: () => {
-      queryClient.invalidateQueries(['GET', 'gap_auto_fill_scheduler', schedulerId]);
-    },
-  });
 };
 
 export const useFindGapAutoFillSchedulerLogs = ({
@@ -135,7 +102,7 @@ export const useFindGapAutoFillSchedulerLogs = ({
   staleTime?: number;
 }) => {
   const spaceId = useSpaceId();
-  const schedulerId = getSchedulerId(spaceId);
+  const schedulerId = getGapAutoFillSchedulerId(spaceId ?? DEFAULT_SPACE_ID);
 
   return useQuery(
     [

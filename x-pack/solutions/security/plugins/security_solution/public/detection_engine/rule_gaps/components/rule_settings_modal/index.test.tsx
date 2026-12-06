@@ -17,10 +17,7 @@ import type { GapAutoFillSchedulerResponse } from '../../types';
 import { RuleSettingsModal } from '.';
 import * as i18n from '../../translations';
 import { useGapAutoFillSchedulerContext } from '../../context/gap_auto_fill_scheduler_context';
-import {
-  useCreateGapAutoFillScheduler,
-  useUpdateGapAutoFillScheduler,
-} from '../../api/hooks/use_gap_auto_fill_scheduler';
+import { useUpsertGapAutoFillScheduler } from '../../api/hooks/use_gap_auto_fill_scheduler';
 
 jest.mock('../../../../common/lib/kibana');
 jest.mock('../../../../common/hooks/use_app_toasts');
@@ -35,15 +32,13 @@ const mockUseKibana = useKibana as jest.Mock;
 const mockUseAppToasts = useAppToasts as jest.Mock;
 const mockUseIsExperimentalFeatureEnabled = useIsExperimentalFeatureEnabled as jest.Mock;
 const mockUseGapAutoFillSchedulerContext = useGapAutoFillSchedulerContext as jest.Mock;
-const mockUseCreateGapAutoFillScheduler = useCreateGapAutoFillScheduler as jest.Mock;
-const mockUseUpdateGapAutoFillScheduler = useUpdateGapAutoFillScheduler as jest.Mock;
+const mockUseUpsertGapAutoFillScheduler = useUpsertGapAutoFillScheduler as jest.Mock;
 
 describe('RuleSettingsModal', () => {
   const onClose = jest.fn();
   const addSuccess = jest.fn();
   const addError = jest.fn();
-  const createMutateAsync = jest.fn();
-  const updateMutateAsync = jest.fn();
+  const upsertMutateAsync = jest.fn();
   const uiSettingsGet = jest.fn();
   const uiSettingsSet = jest.fn();
 
@@ -76,22 +71,18 @@ describe('RuleSettingsModal', () => {
       scheduler,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
       totalErrors: 0,
     });
 
-    createMutateAsync.mockResolvedValue(undefined);
-    updateMutateAsync.mockResolvedValue(undefined);
+    upsertMutateAsync.mockResolvedValue(undefined);
     uiSettingsGet.mockReturnValue([gapReasonType.RULE_DISABLED]);
     uiSettingsSet.mockResolvedValue(true);
 
-    mockUseCreateGapAutoFillScheduler.mockReturnValue({
-      mutateAsync: createMutateAsync,
-      isLoading: false,
-    });
-    mockUseUpdateGapAutoFillScheduler.mockReturnValue({
-      mutateAsync: updateMutateAsync,
+    mockUseUpsertGapAutoFillScheduler.mockReturnValue({
+      mutateAsync: upsertMutateAsync,
       isLoading: false,
     });
 
@@ -112,19 +103,138 @@ describe('RuleSettingsModal', () => {
     fireEvent.click(screen.getByTestId('rule-settings-save'));
 
     await waitFor(() => {
-      expect(updateMutateAsync).toHaveBeenCalledWith({
-        ...scheduler,
+      expect(upsertMutateAsync).toHaveBeenCalledWith({
         enabled: false,
-        excludedReasons: [gapReasonType.RULE_DISABLED],
+        schedule: { interval: scheduler.schedule.interval },
+        gap_fill_range: scheduler.gapFillRange,
+        max_backfills: scheduler.maxBackfills,
+        num_retries: scheduler.numRetries,
+        excluded_reasons: [gapReasonType.RULE_DISABLED],
       });
     });
 
-    expect(createMutateAsync).not.toHaveBeenCalled();
+    expect(upsertMutateAsync).toHaveBeenCalledTimes(1);
     expect(uiSettingsSet).toHaveBeenCalledWith(EXCLUDED_GAP_REASONS_KEY, [
       gapReasonType.RULE_DISABLED,
     ]);
     expect(addSuccess).toHaveBeenCalledTimes(1);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('preserves excluded reasons the modal does not edit when saving', async () => {
+    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+      canAccessGapAutoFill: true,
+      canEditGapAutoFill: true,
+      hasEnterpriseLicense: true,
+      scheduler: {
+        ...scheduler,
+        excludedReasons: [
+          gapReasonType.RULE_DID_NOT_RUN,
+          gapReasonType.RULE_DID_NOT_RUN,
+          gapReasonType.RULE_DISABLED,
+        ],
+      },
+      isSchedulerLoading: false,
+      isSchedulerFetching: false,
+      hasSchedulerFetchError: false,
+      hasErrors: false,
+      latestErrorTimestamp: undefined,
+      totalErrors: 0,
+    });
+    uiSettingsGet.mockReturnValue([gapReasonType.RULE_DID_NOT_RUN, gapReasonType.RULE_DISABLED]);
+
+    render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
+
+    // Include gaps from disabled rules: only rule_disabled is removed, duplicates are collapsed
+    fireEvent.click(screen.getByTestId('include-disabled-gaps-checkbox'));
+    fireEvent.click(screen.getByTestId('rule-settings-save'));
+
+    await waitFor(() => {
+      expect(upsertMutateAsync).toHaveBeenCalledWith(
+        expect.objectContaining({ excluded_reasons: [gapReasonType.RULE_DID_NOT_RUN] })
+      );
+    });
+    expect(uiSettingsSet).toHaveBeenCalledWith(EXCLUDED_GAP_REASONS_KEY, [
+      gapReasonType.RULE_DID_NOT_RUN,
+    ]);
+  });
+
+  it('does not write the scheduler when it could not be fetched', async () => {
+    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+      canAccessGapAutoFill: true,
+      canEditGapAutoFill: true,
+      hasEnterpriseLicense: true,
+      scheduler: undefined,
+      isSchedulerLoading: false,
+      isSchedulerFetching: false,
+      hasSchedulerFetchError: true,
+      hasErrors: false,
+      latestErrorTimestamp: undefined,
+      totalErrors: 0,
+    });
+
+    render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
+
+    expect(screen.getByTestId('rule-settings-enable-switch')).toBeDisabled();
+    expect(screen.getByTestId('rule-settings-scheduler-unavailable')).toHaveTextContent(
+      'Save again once the settings have loaded'
+    );
+    fireEvent.click(screen.getByTestId('rule-settings-save'));
+
+    await waitFor(() => {
+      expect(addSuccess).toHaveBeenCalledTimes(1);
+    });
+    expect(upsertMutateAsync).not.toHaveBeenCalled();
+    expect(uiSettingsSet).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask read-only users to save again when the scheduler could not be fetched', () => {
+    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+      canAccessGapAutoFill: true,
+      canEditGapAutoFill: false,
+      hasEnterpriseLicense: true,
+      scheduler: undefined,
+      isSchedulerLoading: false,
+      isSchedulerFetching: false,
+      hasSchedulerFetchError: true,
+      hasErrors: false,
+      latestErrorTimestamp: undefined,
+      totalErrors: 0,
+    });
+
+    render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
+
+    const callout = screen.getByTestId('rule-settings-scheduler-unavailable');
+    expect(callout).not.toHaveTextContent('Save again');
+    expect(callout).toHaveTextContent('A user who can edit automatic gap filling');
+  });
+
+  it('shows only the unavailable title to users who can save nothing in the modal', () => {
+    mockUseGapAutoFillSchedulerContext.mockReturnValue({
+      canAccessGapAutoFill: true,
+      canEditGapAutoFill: false,
+      hasEnterpriseLicense: true,
+      scheduler: undefined,
+      isSchedulerLoading: false,
+      isSchedulerFetching: false,
+      hasSchedulerFetchError: true,
+      hasErrors: false,
+      latestErrorTimestamp: undefined,
+      totalErrors: 0,
+    });
+    mockUseKibana.mockReturnValue({
+      services: {
+        application: { capabilities: { advancedSettings: { save: false } } },
+        uiSettings: { get: uiSettingsGet, set: uiSettingsSet },
+      },
+    });
+
+    render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
+
+    const callout = screen.getByTestId('rule-settings-scheduler-unavailable');
+    expect(callout).toHaveTextContent('Automatic gap filling settings could not be loaded');
+    expect(callout).not.toHaveTextContent('save');
+    expect(screen.getByTestId('rule-settings-save')).toBeDisabled();
   });
 
   it('creates scheduler when enabled is turned on and no scheduler exists', async () => {
@@ -135,6 +245,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
       totalErrors: 0,
@@ -156,12 +267,13 @@ describe('RuleSettingsModal', () => {
     fireEvent.click(screen.getByTestId('rule-settings-save'));
 
     await waitFor(() => {
-      expect(createMutateAsync).toHaveBeenCalledWith({
-        excludedReasons: [gapReasonType.RULE_DISABLED],
+      expect(upsertMutateAsync).toHaveBeenCalledWith({
+        enabled: true,
+        excluded_reasons: [gapReasonType.RULE_DISABLED],
       });
     });
 
-    expect(updateMutateAsync).not.toHaveBeenCalled();
+    expect(upsertMutateAsync).toHaveBeenCalledTimes(1);
     expect(uiSettingsSet).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -174,6 +286,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
       totalErrors: 0,
@@ -197,14 +310,13 @@ describe('RuleSettingsModal', () => {
       expect(addSuccess).toHaveBeenCalledTimes(1);
     });
 
-    expect(createMutateAsync).not.toHaveBeenCalled();
-    expect(updateMutateAsync).not.toHaveBeenCalled();
+    expect(upsertMutateAsync).not.toHaveBeenCalled();
     expect(uiSettingsSet).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('shows error toast and does not close when scheduler update fails', async () => {
-    updateMutateAsync.mockRejectedValueOnce(new Error('update failed'));
+    upsertMutateAsync.mockRejectedValueOnce(new Error('update failed'));
 
     render(<RuleSettingsModal isOpen={true} onClose={onClose} />, { wrapper: TestProviders });
 
@@ -228,6 +340,7 @@ describe('RuleSettingsModal', () => {
       scheduler,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
       totalErrors: 0,
@@ -257,6 +370,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
       totalErrors: 0,
@@ -278,6 +392,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
       totalErrors: 0,
@@ -310,6 +425,7 @@ describe('RuleSettingsModal', () => {
       scheduler: undefined,
       isSchedulerLoading: false,
       isSchedulerFetching: false,
+      hasSchedulerFetchError: false,
       hasErrors: false,
       latestErrorTimestamp: undefined,
       totalErrors: 0,

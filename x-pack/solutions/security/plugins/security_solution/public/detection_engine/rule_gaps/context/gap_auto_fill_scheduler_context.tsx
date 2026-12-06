@@ -6,6 +6,7 @@
  */
 
 import React, { createContext, useContext, useMemo } from 'react';
+import { isHttpFetchError } from '@kbn/core-http-browser';
 import { GAP_AUTO_FILL_STATUS } from '@kbn/alerting-plugin/common';
 import { invariant } from '../../../../common/utils/invariant';
 import {
@@ -23,6 +24,11 @@ interface GapAutoFillSchedulerContextValue {
   scheduler: GapAutoFillSchedulerResponse | undefined;
   isSchedulerLoading: boolean;
   isSchedulerFetching: boolean;
+  /**
+   * True when the scheduler could not be fetched for a reason other than it not existing yet.
+   * While this is set the scheduler's state is unknown, so it must not be overwritten.
+   */
+  hasSchedulerFetchError: boolean;
 
   hasErrors: boolean;
   latestErrorTimestamp: string | undefined;
@@ -30,6 +36,9 @@ interface GapAutoFillSchedulerContextValue {
 }
 
 const GapAutoFillSchedulerContext = createContext<GapAutoFillSchedulerContextValue | null>(null);
+
+const isNotFoundError = (error: unknown): boolean =>
+  isHttpFetchError(error) && error.response?.status === 404;
 
 export const GapAutoFillSchedulerProvider = ({ children }: { children: React.ReactNode }) => {
   const { canAccessGapAutoFill, canEditGapAutoFill, hasEnterpriseLicense } =
@@ -40,6 +49,7 @@ export const GapAutoFillSchedulerProvider = ({ children }: { children: React.Rea
     data: scheduler,
     isLoading: isSchedulerLoading,
     isFetching: isSchedulerFetching,
+    error: schedulerError,
   } = useGetGapAutoFillScheduler({
     enabled: canAccessGapAutoFill,
   });
@@ -61,6 +71,7 @@ export const GapAutoFillSchedulerProvider = ({ children }: { children: React.Rea
     const latestErrorTimestamp = errorLogsData?.data?.[0]?.timestamp;
     const totalErrors = errorLogsData?.total ?? 0;
     const hasErrors = totalErrors > 0;
+    const hasSchedulerFetchError = schedulerError != null && !isNotFoundError(schedulerError);
 
     return {
       canAccessGapAutoFill,
@@ -70,6 +81,7 @@ export const GapAutoFillSchedulerProvider = ({ children }: { children: React.Rea
       scheduler,
       isSchedulerLoading,
       isSchedulerFetching,
+      hasSchedulerFetchError,
 
       hasErrors,
       latestErrorTimestamp,
@@ -82,6 +94,7 @@ export const GapAutoFillSchedulerProvider = ({ children }: { children: React.Rea
     scheduler,
     isSchedulerLoading,
     isSchedulerFetching,
+    schedulerError,
     errorLogsData,
   ]);
 

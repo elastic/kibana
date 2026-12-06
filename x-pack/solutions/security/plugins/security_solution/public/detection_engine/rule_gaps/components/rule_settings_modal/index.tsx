@@ -8,6 +8,7 @@ import React, { useState, useEffect } from 'react';
 import {
   EuiButton,
   EuiButtonEmpty,
+  EuiCallOut,
   EuiCheckbox,
   EuiFormRow,
   EuiModal,
@@ -28,10 +29,9 @@ import { useAppToasts } from '../../../../common/hooks/use_app_toasts';
 import { useKibana } from '../../../../common/lib/kibana';
 import { useIsExperimentalFeatureEnabled } from '../../../../common/hooks/use_experimental_features';
 import { EXCLUDED_GAP_REASONS_KEY } from '../../../../../common/constants';
-import {
-  useCreateGapAutoFillScheduler,
-  useUpdateGapAutoFillScheduler,
-} from '../../api/hooks/use_gap_auto_fill_scheduler';
+import type { GapReason } from '../../../../../common/api/detection_engine/rule_gaps';
+import { GapReasonEnum } from '../../../../../common/api/detection_engine/rule_gaps';
+import { useUpsertGapAutoFillScheduler } from '../../api/hooks/use_gap_auto_fill_scheduler';
 import * as i18n from '../../translations';
 import { useGapAutoFillSchedulerContext } from '../../context/gap_auto_fill_scheduler_context';
 import { GapAutoFillLogsFlyout } from '../gap_auto_fill_logs';
@@ -41,12 +41,30 @@ export interface RuleSettingsModalProps {
   onClose: () => void;
 }
 
+const isGapReason = (reason: string): reason is GapReason =>
+  (Object.values(GapReasonEnum) as string[]).includes(reason);
+
+/**
+ * This modal only edits the `rule_disabled` exclusion. Every other stored reason, such as
+ * `rule_did_not_run` configured through the API or advanced settings, is carried over as is.
+ */
+const buildExcludedReasons = <T extends string>(
+  current: readonly T[] | undefined,
+  includeDisabledGaps: boolean
+): Array<T | typeof gapReasonType.RULE_DISABLED> => {
+  const otherReasons = Array.from(
+    new Set((current ?? []).filter((reason) => reason !== gapReasonType.RULE_DISABLED))
+  );
+  return includeDisabledGaps ? otherReasons : [...otherReasons, gapReasonType.RULE_DISABLED];
+};
+
 export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, onClose }) => {
   const {
     canEditGapAutoFill,
     canAccessGapAutoFill,
     scheduler: gapAutoFillScheduler,
     isSchedulerLoading: isLoadingGapAutoFillScheduler,
+    hasSchedulerFetchError,
   } = useGapAutoFillSchedulerContext();
 
   const { services } = useKibana();
@@ -54,8 +72,7 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
   const canSaveAdvancedSettings = services.application.capabilities.advancedSettings?.save === true;
 
   const [isModalOpen, setIsModalOpen] = useState<boolean>(isOpen);
-  const createMutation = useCreateGapAutoFillScheduler();
-  const updateMutation = useUpdateGapAutoFillScheduler();
+  const upsertMutation = useUpsertGapAutoFillScheduler();
   const { addSuccess, addError } = useAppToasts();
 
   const [enabled, setEnabled] = useState<boolean>(false);
@@ -74,26 +91,43 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
     setIncludeDisabledGaps(!excludedReasons.includes(gapReasonType.RULE_DISABLED));
   }, [isOpen, gapAutoFillScheduler, services.uiSettings]);
 
-  const isSaving = createMutation.isLoading || updateMutation.isLoading;
+  const isSaving = upsertMutation.isLoading;
 
   const onSave = async () => {
     try {
-      const newExcludedReasons = includeDisabledGaps ? [] : [gapReasonType.RULE_DISABLED];
-
-      if (canAccessGapAutoFill && canEditGapAutoFill) {
+      // Only write the scheduler when its current state is known: after a failed fetch an
+      // upsert would silently replace an existing scheduler with defaults.
+      if (canAccessGapAutoFill && canEditGapAutoFill && !hasSchedulerFetchError) {
         if (gapAutoFillScheduler) {
-          await updateMutation.mutateAsync({
-            ...gapAutoFillScheduler,
+          // Preserve the stored schedule settings so toggling does not reset them to defaults
+          await upsertMutation.mutateAsync({
             enabled,
-            excludedReasons: newExcludedReasons,
+            schedule: { interval: gapAutoFillScheduler.schedule.interval },
+            gap_fill_range: gapAutoFillScheduler.gapFillRange,
+            max_backfills: gapAutoFillScheduler.maxBackfills,
+            num_retries: gapAutoFillScheduler.numRetries,
+            excluded_reasons: buildExcludedReasons(
+              gapAutoFillScheduler.excludedReasons.filter(isGapReason),
+              includeDisabledGaps
+            ),
           });
         } else if (enabled) {
-          await createMutation.mutateAsync({ excludedReasons: newExcludedReasons });
+          // No scheduler yet: the server fills in the Security Solution defaults
+          await upsertMutation.mutateAsync({
+            enabled,
+            excluded_reasons: buildExcludedReasons([], includeDisabledGaps),
+          });
         }
       }
 
       if (canSaveAdvancedSettings) {
-        await services.uiSettings?.set(EXCLUDED_GAP_REASONS_KEY, newExcludedReasons);
+        await services.uiSettings?.set(
+          EXCLUDED_GAP_REASONS_KEY,
+          buildExcludedReasons(
+            services.uiSettings.get<string[]>(EXCLUDED_GAP_REASONS_KEY),
+            includeDisabledGaps
+          )
+        );
       }
 
       addSuccess({
@@ -107,9 +141,14 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
   };
 
   const isFormElementDisabled =
-    isSaving || (canAccessGapAutoFill && (isLoadingGapAutoFillScheduler || !canEditGapAutoFill));
+    isSaving ||
+    (canAccessGapAutoFill &&
+      (isLoadingGapAutoFillScheduler || hasSchedulerFetchError || !canEditGapAutoFill));
   const canSaveAutoFill =
-    canAccessGapAutoFill && canEditGapAutoFill && !isLoadingGapAutoFillScheduler;
+    canAccessGapAutoFill &&
+    canEditGapAutoFill &&
+    !isLoadingGapAutoFillScheduler &&
+    !hasSchedulerFetchError;
   const canSaveGapScope = gapReasonDetectionEnabled && canSaveAdvancedSettings;
   const isSaveDisabled = isSaving || (!canSaveAutoFill && !canSaveGapScope);
 
@@ -167,6 +206,24 @@ export const RuleSettingsModal: React.FC<RuleSettingsModalProps> = ({ isOpen, on
                   <h3>{i18n.GAP_AUTO_FILL_HEADER}</h3>
                 </EuiTitle>
                 <EuiSpacer size="s" />
+                {hasSchedulerFetchError && (
+                  <>
+                    <EuiCallOut
+                      announceOnMount
+                      size="s"
+                      color="warning"
+                      title={i18n.GAP_AUTO_FILL_UNAVAILABLE_TITLE}
+                      data-test-subj="rule-settings-scheduler-unavailable"
+                    >
+                      {canEditGapAutoFill ? (
+                        <p>{i18n.GAP_AUTO_FILL_UNAVAILABLE_DESCRIPTION}</p>
+                      ) : canSaveGapScope ? (
+                        <p>{i18n.GAP_AUTO_FILL_UNAVAILABLE_DESCRIPTION_READ_ONLY}</p>
+                      ) : null}
+                    </EuiCallOut>
+                    <EuiSpacer size="s" />
+                  </>
+                )}
                 <EuiFormRow>
                   <EuiSwitch
                     data-test-subj="rule-settings-enable-switch"

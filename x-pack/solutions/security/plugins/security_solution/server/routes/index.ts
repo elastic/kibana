@@ -18,6 +18,7 @@ import { registerPrebuiltRulesRoutes } from '../lib/detection_engine/prebuilt_ru
 // eslint-disable-next-line no-restricted-imports
 import { registerLegacyRuleActionsRoutes } from '../lib/detection_engine/rule_actions_legacy';
 import { registerRuleExceptionsRoutes } from '../lib/detection_engine/rule_exceptions';
+import { registerRuleGapsRoutes } from '../lib/detection_engine/rule_gaps';
 import { registerRuleManagementRoutes } from '../lib/detection_engine/rule_management';
 import { registerRuleMonitoringRoutes } from '../lib/detection_engine/rule_monitoring';
 import { registerRulePreviewRoutes } from '../lib/detection_engine/rule_preview';
@@ -96,6 +97,7 @@ export const initRoutes = (
   registerManageExceptionsRoutes(router);
   registerRuleManagementRoutes(router, config, ml, logger);
   registerRuleMonitoringRoutes(router);
+  registerRuleGapsRoutes(router);
   registerRulePreviewRoutes(
     router,
     config,

@@ -22,18 +22,17 @@ import type { GetGapsSummaryByRuleIdsResponseBody } from '@kbn/alerting-plugin/c
 import type { GetRuleIdsWithGapResponseBody } from '@kbn/alerting-plugin/common/routes/gaps/apis/get_rules_with_gaps';
 import type { FindGapsResponseBody } from '@kbn/alerting-plugin/common/routes/gaps/apis/find';
 import type { FillGapByIdResponseV1 } from '@kbn/alerting-plugin/common/routes/gaps/apis/fill';
-import type {
-  GapAutoFillSchedulerResponseBodyV1,
-  GapAutoFillSchedulerLogsResponseBodyV1,
-} from '@kbn/alerting-plugin/common/routes/gaps/apis/gap_auto_fill_scheduler';
+import type { GapAutoFillSchedulerLogsResponseBodyV1 } from '@kbn/alerting-plugin/common/routes/gaps/apis/gap_auto_fill_scheduler';
 import dateMath from '@kbn/datemath';
 import { KibanaServices } from '../../../common/lib/kibana';
+import { DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL } from '../../../../common/constants';
 import type {
-  GapReasonType,
-  GapStatus,
-  ScheduleBackfillProps,
-  GapAutoFillSchedulerBase,
-} from '../types';
+  DeleteGapAutoFillSchedulerResponse,
+  GetGapAutoFillSchedulerResponse,
+  UpsertGapAutoFillSchedulerRequestBodyInput,
+  UpsertGapAutoFillSchedulerResponse,
+} from '../../../../common/api/detection_engine/rule_gaps';
+import type { GapReasonType, GapStatus, ScheduleBackfillProps } from '../types';
 
 /**
  * Schedule rules run over a specified time range
@@ -287,61 +286,51 @@ export const fillGapByIdForRule = async ({
     }
   );
 
+/**
+ * Get the gap auto fill scheduler of the current space.
+ * There is one scheduler per space, so no id is needed.
+ *
+ * @throws An error if response is not OK (404 when no scheduler exists yet)
+ */
 export const getGapAutoFillScheduler = async ({
-  id,
   signal,
 }: {
-  id: string;
   signal?: AbortSignal;
-}): Promise<GapAutoFillSchedulerResponseBodyV1> =>
-  KibanaServices.get().http.fetch<GapAutoFillSchedulerResponseBodyV1>(
-    `${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}/${id}`,
+} = {}): Promise<GetGapAutoFillSchedulerResponse> =>
+  KibanaServices.get().http.fetch<GetGapAutoFillSchedulerResponse>(
+    DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL,
     {
       method: 'GET',
+      version: '2023-10-31',
       signal,
     }
   );
 
-export const createGapAutoFillScheduler = async (
-  params: GapAutoFillSchedulerBase
-): Promise<GapAutoFillSchedulerResponseBodyV1> =>
-  KibanaServices.get().http.fetch<GapAutoFillSchedulerResponseBodyV1>(
-    INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH,
+/**
+ * Create or update the gap auto fill scheduler of the current space.
+ * Omitted optional fields take the Security Solution defaults on the server.
+ */
+export const upsertGapAutoFillScheduler = async (
+  body: UpsertGapAutoFillSchedulerRequestBodyInput
+): Promise<UpsertGapAutoFillSchedulerResponse> =>
+  KibanaServices.get().http.fetch<UpsertGapAutoFillSchedulerResponse>(
+    DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL,
     {
-      method: 'POST',
-      body: JSON.stringify({
-        id: params.id,
-        name: params.name,
-        scope: params.scope,
-        schedule: params.schedule,
-        rule_types: params.ruleTypes,
-        gap_fill_range: params.gapFillRange,
-        max_backfills: params.maxBackfills,
-        num_retries: params.numRetries,
-        enabled: params.enabled,
-        excluded_reasons: params.excludedReasons,
-      }),
+      method: 'PUT',
+      version: '2023-10-31',
+      body: JSON.stringify(body),
     }
   );
 
-export const updateGapAutoFillScheduler = async (
-  params: GapAutoFillSchedulerBase
-): Promise<GapAutoFillSchedulerResponseBodyV1> =>
-  KibanaServices.get().http.fetch<GapAutoFillSchedulerResponseBodyV1>(
-    `${INTERNAL_ALERTING_GAPS_AUTO_FILL_SCHEDULER_API_PATH}/${params.id}`,
+/**
+ * Delete the gap auto fill scheduler of the current space.
+ */
+export const deleteGapAutoFillScheduler = async (): Promise<DeleteGapAutoFillSchedulerResponse> =>
+  KibanaServices.get().http.fetch<DeleteGapAutoFillSchedulerResponse>(
+    DETECTION_ENGINE_GAP_AUTO_FILL_SCHEDULER_URL,
     {
-      method: 'PUT',
-      body: JSON.stringify({
-        name: params.name,
-        scope: params.scope,
-        schedule: params.schedule,
-        rule_types: params.ruleTypes,
-        gap_fill_range: params.gapFillRange,
-        max_backfills: params.maxBackfills,
-        num_retries: params.numRetries,
-        enabled: params.enabled,
-        excluded_reasons: params.excludedReasons,
-      }),
+      method: 'DELETE',
+      version: '2023-10-31',
     }
   );
 
