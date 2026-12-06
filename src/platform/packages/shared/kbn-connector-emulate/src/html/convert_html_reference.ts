@@ -14,6 +14,12 @@ import {
   convertAglioReference,
   isAglioReferenceFormat,
 } from '../aglio/convert_aglio_reference';
+import type { DuoReferenceFormat } from '../duo/convert_duo_reference';
+import {
+  convertDuoReference,
+  DUO_REFERENCE_FORMATS,
+  isDuoReferenceFormat,
+} from '../duo/convert_duo_reference';
 import type { Raml2HtmlReferenceFormat } from '../raml2html/convert_raml2html_reference';
 import {
   convertRaml2HtmlReference,
@@ -25,11 +31,13 @@ import { convertSlateReference, SLATE_REFERENCE_FORMATS } from '../slate/convert
 
 export type HtmlReferenceFormat =
   | AglioReferenceFormat
+  | DuoReferenceFormat
   | Raml2HtmlReferenceFormat
   | SlateReferenceFormat;
 
 export const HTML_REFERENCE_FORMATS: readonly HtmlReferenceFormat[] = [
   ...AGLIO_REFERENCE_FORMATS,
+  ...DUO_REFERENCE_FORMATS,
   ...RAML2HTML_REFERENCE_FORMATS,
   ...SLATE_REFERENCE_FORMATS,
 ];
@@ -47,7 +55,8 @@ export interface HtmlReferenceOptions {
 
 /**
  * Converts an API reference published as one static HTML page to an OpenAPI document, with the
- * converter for the generator that rendered it: Aglio, raml2html or Slate.
+ * converter for the generator that rendered it (Aglio, raml2html or Slate) or for the vendor that
+ * wrote it by hand (Duo).
  */
 export const convertHtmlReference = ({
   format,
@@ -56,6 +65,9 @@ export const convertHtmlReference = ({
 }: HtmlReferenceOptions): OpenApiDocument => {
   if (isAglioReferenceFormat(format)) {
     return convertAglioReference({ format, html, version });
+  }
+  if (isDuoReferenceFormat(format)) {
+    return convertDuoReference({ format, html, version });
   }
   if (isRaml2HtmlReferenceFormat(format)) {
     return convertRaml2HtmlReference({ format, html });

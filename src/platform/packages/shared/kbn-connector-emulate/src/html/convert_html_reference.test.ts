@@ -17,13 +17,19 @@ const EMPTY_PAGE = '<html><body></body></html>';
 
 describe('convertHtmlReference', () => {
   it('lists the formats of every generator', () => {
-    expect(HTML_REFERENCE_FORMATS).toEqual(['threatq-html', 'otx-html', 'abuseipdb-html']);
+    expect(HTML_REFERENCE_FORMATS).toEqual([
+      'threatq-html',
+      'duo-html',
+      'otx-html',
+      'abuseipdb-html',
+    ]);
     expect(isHtmlReferenceFormat('otx-html')).toBe(true);
     expect(isHtmlReferenceFormat('openapi')).toBe(false);
   });
 
   it.each([
     ['threatq-html', /Aglio API reference/],
+    ['duo-html', /Duo API reference/],
     ['otx-html', /raml2html API reference/],
     ['abuseipdb-html', /Slate API reference/],
   ] as const)('converts %s with its generator', (format, error) => {

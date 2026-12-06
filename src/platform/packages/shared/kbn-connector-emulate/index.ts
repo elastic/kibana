@@ -98,6 +98,8 @@ export {
   isAglioReferenceFormat,
 } from './src/aglio';
 export type { AglioReferenceFormat, AglioReferenceOptions } from './src/aglio';
+export { convertDuoReference, DUO_REFERENCE_FORMATS, isDuoReferenceFormat } from './src/duo';
+export type { DuoReferenceFormat, DuoReferenceOptions } from './src/duo';
 export {
   convertRaml2HtmlReference,
   isRaml2HtmlReferenceFormat,

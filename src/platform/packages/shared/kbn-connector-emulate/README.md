@@ -392,7 +392,17 @@ Pages rendered by [raml2html](https://github.com/raml2html/raml2html) from a RAM
 
 - `abuseipdb-html` ([docs.abuseipdb.com](https://docs.abuseipdb.com/)): the `*-endpoint` sections, served from `https://api.abuseipdb.com/api/v2` with a `Key` header.
 
-`convertHtmlReference({ format, html })` converts a page of any of these formats (`HTML_REFERENCE_FORMATS`) with its generator's converter.
+Duo writes its references by hand in one layout, which `convertDuoReference({ format, html })` converts to OpenAPI 3.0. Each endpoint is a `GET /admin/v1/users/[user_id]` block under its heading; the same blocks after a header such as "Example Request", or with a query, are example requests. Its section runs to the next heading of its level or above, or to another endpoint's heading, and gives:
+
+- its parameters, in the tables under "Parameters" (`Parameter`, `Paging Parameter`, `Query Parameter` or `Param`, then `Required?` and sometimes `Allow Multiple?`). A parameter is required when `Required?` says so outright, not "Required if …", and its table doesn't follow a bold label such as "Passcode", which names the value of another parameter it applies to. `alias1...4` stands for four parameters. GET and DELETE parameters are sent in the query, others in a form body, all as strings, and those that allow multiple values as arrays.
+- its statuses, under "Response Codes", together with those the page lists for every signed request.
+- its example responses, under "Example Response", without a leading status line, and with strings that wrap over lines joined. An endpoint that shows none and links to another ("Same as Retrieve User by ID") takes that one's examples.
+
+The successful response is inferred from the examples, with the envelope the page describes (`stat` of `"OK"` and a `response`), and every other status gets the failure envelope (`stat` of `"FAIL"`, an integer `code`, a `message` and an optional `message_detail`). The format (`DUO_REFERENCE_FORMATS`) is:
+
+- `duo-html` ([duo.com/docs/adminapi](https://duo.com/docs/adminapi), [duo.com/docs/authapi](https://duo.com/docs/authapi)): served from any customer's API hostname, with the HMAC signature as Basic auth.
+
+`convertHtmlReference({ format, html })` converts a page of any of these formats (`HTML_REFERENCE_FORMATS`) with its converter.
 
 AWS publishes its APIs as [Smithy](https://smithy.io) models ([`aws/api-models-aws`](https://github.com/aws/api-models-aws)), in the JSON AST that `isSmithyModel` recognizes. `convertSmithy(model)` converts an `aws.protocols#restJson1` service (such as EKS, Lambda and X-Ray) to OpenAPI 3.0; models with several services take `{ service }`.
 

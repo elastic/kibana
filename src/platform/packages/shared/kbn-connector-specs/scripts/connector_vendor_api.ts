@@ -455,8 +455,8 @@ run(
         --source     name=url of a vendor spec to add or move; repeatable. Loads every source.
         --format     name=format of a source that is a Markdown API reference, whose url is its
                      llms.txt index: databricks-markdown or brave-markdown. Or one that is an HTML
-                     page, whose url is that page: threatq-html (Aglio), otx-html (raml2html) or
-                     abuseipdb-html (Slate). Or graphql, whose url serves SDL
+                     page, whose url is that page: threatq-html (Aglio), otx-html (raml2html),
+                     abuseipdb-html (Slate) or duo-html (Duo's). Or graphql, whose url serves SDL
                      or an introspection result, or mcp, whose url serves a tools/list result.
                      Kept in manifest.json.
         --endpoint   name=url the connector calls for a graphql or mcp source; repeatable. Kept in

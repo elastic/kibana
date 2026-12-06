@@ -20,9 +20,15 @@ export const isMarkdownFormat = (
 
 /**
  * API references published as one static HTML page, by the vendor whose page it is: rendered by
- * Aglio (`threatq-html`), raml2html (`otx-html`) or Slate (`abuseipdb-html`).
+ * Aglio (`threatq-html`), raml2html (`otx-html`) or Slate (`abuseipdb-html`), or written by hand
+ * (`duo-html`).
  */
-export const htmlSourceFormatSchema = z.enum(['threatq-html', 'otx-html', 'abuseipdb-html']);
+export const htmlSourceFormatSchema = z.enum([
+  'threatq-html',
+  'otx-html',
+  'abuseipdb-html',
+  'duo-html',
+]);
 
 export const isHtmlFormat = (
   format: string | undefined
