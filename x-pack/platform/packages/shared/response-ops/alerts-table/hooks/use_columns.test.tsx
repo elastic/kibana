@@ -276,12 +276,7 @@ describe('useColumns', () => {
 
   describe('fields', () => {
     it('should not request the internal _source field because ES cannot fetch values for it', () => {
-      const columns = [
-        ...defaultColumns,
-        { id: '_id' },
-        { id: '_index' },
-        { id: '_source' },
-      ];
+      const columns = [...defaultColumns, { id: '_id' }, { id: '_index' }, { id: '_source' }];
       const { result } = renderHook(
         () =>
           useColumns({
