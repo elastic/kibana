@@ -11,8 +11,8 @@
   },
   ".bitdefender_gravityzone": {
     "category": "permanent",
-    "apiType": "no_public_spec",
-    "reason": "Bitdefender GravityZone publishes only HTML documentation (https://www.bitdefender.com/business/support/en/77209-125277-public-api.html) with no OpenAPI/Swagger spec available. Paths and method names are captured from the live API and HTML docs; examples are kept as unit-test fixtures in the spec folder."
+    "apiType": "jsonrpc",
+    "reason": "JSON-RPC 2.0 API: every call is a POST to one endpoint per service ({baseUrl}/api/v1.x/jsonrpc/{service}, such as network or incidents) and the method name is in the request body. Bitdefender publishes no OpenAPI/Swagger description, only HTML documentation (https://www.bitdefender.com/business/support/en/77209-125277-public-api.html), and OpenAPI path templates cannot distinguish the methods of a service."
   },
   ".cisco_duo": {
     "category": "permanent",
