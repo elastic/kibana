@@ -1,0 +1,98 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the "Elastic License
+ * 2.0", the "GNU Affero General Public License v3.0 only", and the "Server Side
+ * Public License v 1"; you may not use this file except in compliance with, at
+ * your election, the "Elastic License 2.0", the "GNU Affero General Public
+ * License v3.0 only", or the "Server Side Public License, v 1".
+ */
+
+/*
+ * React Flow 13 ships its styles in `@layer xyflow`. EUI's global reset is not in a layer, so it
+ * wins over every React Flow rule that sets margin, padding or border on a div, or styles a button.
+ * These rules restore React Flow's own values for those properties, outside any layer.
+ */
+.react-flow__panel {
+  margin: 15px;
+}
+
+.react-flow__attribution {
+  padding: 2px 3px;
+  margin: 0;
+}
+
+.react-flow__handle {
+  border: 1px solid var(--xy-handle-border-color, var(--xy-handle-border-color-default));
+}
+
+.react-flow__node-input,
+.react-flow__node-default,
+.react-flow__node-output,
+.react-flow__node-group {
+  padding: 10px;
+  border: var(--xy-node-border, var(--xy-node-border-default));
+}
+
+.react-flow__nodesselection-rect,
+.react-flow__selection {
+  border: var(--xy-selection-border, var(--xy-selection-border-default));
+}
+
+.react-flow__controls-button {
+  padding: 4px;
+  border: none;
+  background: var(
+    --xy-controls-button-background-color-props,
+    var(--xy-controls-button-background-color, var(--xy-controls-button-background-color-default))
+  );
+  border-bottom: 1px solid
+    var(
+      --xy-controls-button-border-color-props,
+      var(--xy-controls-button-border-color, var(--xy-controls-button-border-color-default))
+    );
+  color: var(
+    --xy-controls-button-color-props,
+    var(--xy-controls-button-color, var(--xy-controls-button-color-default))
+  );
+}
+
+.react-flow__controls-button:hover {
+  background: var(
+    --xy-controls-button-background-color-hover-props,
+    var(
+      --xy-controls-button-background-color-hover,
+      var(--xy-controls-button-background-color-hover-default)
+    )
+  );
+  color: var(
+    --xy-controls-button-color-hover-props,
+    var(--xy-controls-button-color-hover, var(--xy-controls-button-color-hover-default))
+  );
+}
+
+.react-flow__controls-button:last-child {
+  border-bottom: none;
+}
+
+.react-flow__controls.horizontal .react-flow__controls-button {
+  border-bottom: none;
+  border-right: 1px solid
+    var(
+      --xy-controls-button-border-color-props,
+      var(--xy-controls-button-border-color, var(--xy-controls-button-border-color-default))
+    );
+}
+
+.react-flow__controls.horizontal .react-flow__controls-button:last-child {
+  border-right: none;
+}
+
+.react-flow__resize-control.handle {
+  border: 1px solid #fff;
+}
+
+.react-flow__resize-control.line {
+  border-color: var(--xy-resize-background-color, var(--xy-resize-background-color-default));
+  border-width: 0;
+  border-style: solid;
+}

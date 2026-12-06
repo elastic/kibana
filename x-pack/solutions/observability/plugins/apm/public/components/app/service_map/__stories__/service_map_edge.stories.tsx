@@ -16,7 +16,7 @@ import {
   useNodesState,
   useEdgesState,
 } from '@xyflow/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { EuiText, EuiSpacer, EuiCallOut } from '@elastic/eui';
 import { ServiceNode } from '../../../shared/service_map/service_node';
 import { DependencyNode } from '../../../shared/service_map/dependency_node';

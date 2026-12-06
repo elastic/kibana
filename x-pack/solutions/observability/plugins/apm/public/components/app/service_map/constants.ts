@@ -27,6 +27,10 @@ export const GRAPH_MARGIN = 50;
 /** Padding around the graph when fitting the view (as a ratio) */
 export const FIT_VIEW_PADDING = 0.2;
 
+/** FIT_VIEW_PADDING as React Flow padding: a ratio p leaves p / (2 * (1 + p)) of the viewport on each side. */
+export const FIT_VIEW_PADDING_PERCENT =
+  `${(100 * FIT_VIEW_PADDING) / (2 * (1 + FIT_VIEW_PADDING))}%` as const;
+
 /** Minimum zoom level the user can pan/zoom to (also the floor fitView clamps to) */
 export const MIN_ZOOM = 0.2;
 

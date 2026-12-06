@@ -16,7 +16,7 @@ import {
 } from '@xyflow/react';
 import { useEuiTheme } from '@elastic/eui';
 import { css } from '@emotion/react';
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import type { ServiceMapAttachmentData } from '../../../common/agent_builder/attachments';
 import {
   getEdgeMetrics,
@@ -95,14 +95,14 @@ export function AgentServiceMap({ connections, nodeMetadata }: AgentServiceMapPr
           edges={edges}
           nodeTypes={nodeTypes}
           fitView
-          fitViewOptions={{ padding: 0.2 }}
+          fitViewOptions={{ padding: '8.3%' }}
           minZoom={0.1}
           maxZoom={3}
           nodesDraggable={false}
           nodesConnectable={false}
           elementsSelectable={false}
           proOptions={{ hideAttribution: true }}
-          colorMode={colorMode.toLowerCase() as ColorMode}
+          forceColorMode={colorMode.toLowerCase() as ColorMode}
         >
           <Background gap={24} size={1} color={euiTheme.colors.borderBaseSubdued} />
           <Controls showInteractive={false} />

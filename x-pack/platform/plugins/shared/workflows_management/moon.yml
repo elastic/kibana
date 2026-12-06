@@ -154,6 +154,7 @@ dependsOn:
   - '@kbn/recently-accessed'
   - '@kbn/crypto-browser'
   - '@kbn/usage-collection-plugin'
+  - '@kbn/xyflow-styles'
 tags:
   - plugin
   - prod

@@ -89,6 +89,7 @@
     "@kbn/core-chrome-browser-context-mocks",
     "@kbn/router-utils",
     "@kbn/test",
-    "@kbn/context-engine-common"
+    "@kbn/context-engine-common",
+    "@kbn/xyflow-styles"
   ]
 }

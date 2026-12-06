@@ -14,6 +14,12 @@ const SOURCE_NAME = 'OTLP';
 const DESTINATION_NAME = 'Elasticsearch';
 const SUPPORTED_TELEMETRY = ['logs', 'metrics', 'traces'];
 
+// React Flow's focusable wrapper around the destination node; the fixture has one destination.
+const DESTINATION_NODE_WRAPPER =
+  '.react-flow__node:has([data-test-subj="streamsCanvasDestinationNode"])';
+// The search field sits right above the map, so a few Tab presses reach the nodes.
+const MAX_TABS_FROM_SEARCH_TO_NODE = 20;
+
 /**
  * Unit writes go through the config distributor, which the test stack does not
  * run, so the map is served from a mocked unit instead. The map only renders
@@ -217,6 +223,28 @@ test.describe('Stream map', { tag: tags.serverless.observability.complete }, () 
     await expect(streams.canvasUndo).toBeEnabled();
     await page.keyboard.press('Control+z');
     await expect(streams.canvasUndo).toBeDisabled();
+  });
+
+  test('selects the Tab-focused node so arrow keys reposition it', async ({
+    page,
+    pageObjects: { streams },
+  }) => {
+    // Tabbing onto a node mirrors its keyboard focus into the canvas selection, so the
+    // arrow keys move it with no click and no Enter press.
+    await expect(streams.getCanvasDestinationNode(DESTINATION_NAME)).toBeVisible();
+    await streams.canvasSearch.focus();
+    await page.keyTo(DESTINATION_NODE_WRAPPER, 'Tab', MAX_TABS_FROM_SEARCH_TO_NODE);
+
+    const destinationNode = page.locator(DESTINATION_NODE_WRAPPER);
+    await expect(destinationNode).toHaveClass(/selected/);
+    const positionBefore = await destinationNode.boundingBox();
+    expect(positionBefore).not.toBeNull();
+
+    await page.keyboard.press('ArrowRight');
+
+    await expect
+      .poll(async () => (await destinationNode.boundingBox())?.x)
+      .toBeGreaterThan(positionBefore?.x ?? Number.POSITIVE_INFINITY);
   });
 
   test('warns before leaving the map with unsaved changes, but not for a flyout', async ({

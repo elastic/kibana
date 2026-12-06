@@ -17,7 +17,7 @@ import { ExecutionGraphEdge, ExecutionGraphNode } from './nodes';
 import { atomicNodes, mainScopeNodes, secondaryScopeNodes } from './nodes/types';
 import { convertWorkflowGraphToReactFlow } from './workflow_graph_layout';
 
-import '@xyflow/react/dist/style.css';
+import '@kbn/xyflow-styles';
 import { selectWorkflowGraph } from '../../entities/workflows/store';
 
 const nodeTypes = [...mainScopeNodes, ...secondaryScopeNodes, ...atomicNodes].reduce(
@@ -53,19 +53,20 @@ const ReactFlowWrapper: React.FC<{
   const onInit = React.useCallback((reactFlowInstance: any) => {
     // Fit view once the instance is ready
     setTimeout(() => {
-      reactFlowInstance.fitView({ padding: 0.1 });
+      reactFlowInstance.fitView({ padding: '4.5%' });
     }, 100);
   }, []);
 
   return (
     <ReactFlow
+      forceColorMode="light"
       nodes={nodes}
       edges={edges}
       nodeTypes={nodeTypesMap}
       edgeTypes={edgeTypesMap}
       onInit={onInit}
       fitView={isReady}
-      fitViewOptions={{ padding: 0.1 }}
+      fitViewOptions={{ padding: '4.5%' }}
     >
       <Background />
       <Controls />

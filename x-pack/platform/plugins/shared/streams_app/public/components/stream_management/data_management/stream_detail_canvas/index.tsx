@@ -21,7 +21,7 @@ import { useSelector } from '@xstate/react';
 import {
   useEdgesState,
   useNodesState,
-  type NodeChange,
+  type NodeChangeset,
   type NodeMouseHandler,
   type OnConnect,
   type OnConnectStart,
@@ -426,8 +426,8 @@ function StreamsCanvasInner() {
   const isPointerDraggingRef = useRef(false);
 
   const onNodesChange = useCallback(
-    (changes: Array<NodeChange<ClassicCanvasNode>>) => {
-      const positionChanges = changes.filter((change) => change.type === 'position');
+    (changes: NodeChangeset<ClassicCanvasNode>) => {
+      const positionChanges = changes.toArray().filter((change) => change.type === 'position');
       const isDragStart = positionChanges.some((change) => 'dragging' in change && change.dragging);
       const isDragEnd = positionChanges.some(
         (change) => 'dragging' in change && change.dragging === false

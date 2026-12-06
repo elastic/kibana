@@ -18,7 +18,14 @@ import {
 } from '@elastic/eui';
 import { css } from '@emotion/react';
 import { i18n } from '@kbn/i18n';
-import { type ReactFlowState, useStore, useReactFlow, type FitViewOptions } from '@xyflow/react';
+import {
+  type FitViewOptions,
+  type ReactFlowState,
+  type ViewportStore,
+  useOptionsStore,
+  useReactFlow,
+  useViewportStore,
+} from '@xyflow/react';
 import {
   GRAPH_CONTROLS_FIT_VIEW_ID,
   GRAPH_CONTROLS_CENTER_ID,
@@ -28,10 +35,9 @@ import {
 import fitToViewIcon from '../../assets/icons/fit_to_view.svg';
 import type { NodeViewModel } from '../types';
 
-const selector = (s: ReactFlowState) => ({
-  minZoomReached: s.transform[2] <= s.minZoom,
-  maxZoomReached: s.transform[2] >= s.maxZoom,
-});
+const selectZoom = (s: ViewportStore) => s.transform[2];
+const selectMinZoom = (s: ReactFlowState) => s.minZoom;
+const selectMaxZoom = (s: ReactFlowState) => s.maxZoom;
 
 export interface ControlsProps extends CommonProps {
   showZoom?: boolean;
@@ -79,7 +85,11 @@ export const Controls = ({
 }: ControlsProps) => {
   const { euiTheme } = useEuiTheme();
   const { zoomIn, zoomOut, fitView } = useReactFlow();
-  const { maxZoomReached, minZoomReached } = useStore(selector);
+  const zoom = useViewportStore(selectZoom);
+  const minZoom = useOptionsStore(selectMinZoom);
+  const maxZoom = useOptionsStore(selectMaxZoom);
+  const minZoomReached = zoom <= minZoom;
+  const maxZoomReached = zoom >= maxZoom;
 
   // Memoize a sanitized list of node ids filtering out undefined/null, empty and whitespace strings
   // Converts ['node1', 'node2'] into [{ id: 'node1' }, { id: 'node2' }]
