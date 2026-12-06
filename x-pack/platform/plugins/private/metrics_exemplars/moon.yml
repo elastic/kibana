@@ -23,7 +23,14 @@ dependsOn:
   - '@kbn/lens-common'
   - '@kbn/esql-language'
   - '@kbn/expressions-plugin'
-  - '@kbn/react-kibana-mount'
+  - '@kbn/flyout-template'
+  - '@kbn/unified-doc-viewer-plugin'
+  - '@kbn/unified-doc-viewer'
+  - '@kbn/object-utils'
+  - '@kbn/discover-utils'
+  - '@kbn/data-views-plugin'
+  - '@kbn/apm-sources-access-plugin'
+  - '@kbn/logs-data-access-plugin'
 tags:
   - plugin
   - prod
