@@ -5,6 +5,7 @@
  * 2.0.
  */
 
+import { EVAL_SANDBOX_HOST, EVAL_SANDBOX_PORT } from './constants';
 import { buildLocalDevSecret, createRedactor, parseLocalDevSecret } from './secrets';
 
 describe('local dev secrets', () => {
@@ -15,6 +16,16 @@ describe('local dev secrets', () => {
       host: 'sandbox-api.zt.qa.elastic.cloud',
       port: 443,
       apiKey: 'kibana-local-dev:pw-1234',
+    });
+  });
+
+  it('connects to the sandbox-api in code, not a url left in Vault', () => {
+    const secret = { sandbox: { url: 'retired-sandbox-api.example:9090', apiKey: 'user:pw' } };
+
+    expect(parseLocalDevSecret(secret, 'path')).toEqual({
+      host: EVAL_SANDBOX_HOST,
+      port: EVAL_SANDBOX_PORT,
+      apiKey: 'user:pw',
     });
   });
 

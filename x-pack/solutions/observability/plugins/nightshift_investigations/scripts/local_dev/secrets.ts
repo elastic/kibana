@@ -30,13 +30,10 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const nonEmptyString = (value: unknown): value is string =>
   typeof value === 'string' && value.trim().length > 0;
 
-/** Parses `host:port` or `https://host:port`, the forms the evals' `sandbox.url` uses. */
-export const parseSandboxUrl = (value: string): { host: string; port: number } => {
-  const url = new URL(value.includes('://') ? value : `https://${value}`);
-  return { host: url.hostname, port: url.port ? Number(url.port) : EVAL_SANDBOX_PORT };
-};
-
-/** The Vault value the rotate script writes: only the `sandbox` block, as in the eval secrets. */
+/**
+ * The Vault value the rotate script writes: only the `sandbox` key. The address is
+ * `EVAL_SANDBOX_HOST`/`EVAL_SANDBOX_PORT`, which River sessions use too.
+ */
 export const buildLocalDevSecret = ({
   username,
   password,
@@ -48,21 +45,23 @@ export const buildLocalDevSecret = ({
     'Shared sandbox credential for local Kibana development. Written by rotate_local_dev_sandbox_credential.js.',
   owner: 'nightshift',
   sandbox: {
-    url: `${EVAL_SANDBOX_HOST}:${EVAL_SANDBOX_PORT}`,
     apiKey: `${username}:${password}`,
   },
 });
 
-/** Reads the `sandbox` block. Messages name fields only, never values. */
+/**
+ * Reads the `sandbox` key and pairs it with the sandbox-api address in code. A `sandbox.url` left in
+ * Vault is ignored. Messages name fields only, never values.
+ */
 export const parseLocalDevSecret = (value: unknown, vaultPath: string): SandboxConnection => {
   const sandbox = isRecord(value) ? value.sandbox : undefined;
-  if (!isRecord(sandbox) || !nonEmptyString(sandbox.url) || !nonEmptyString(sandbox.apiKey)) {
-    throw new Error(`${vaultPath} has no sandbox.url and sandbox.apiKey`);
+  if (!isRecord(sandbox) || !nonEmptyString(sandbox.apiKey)) {
+    throw new Error(`${vaultPath} has no sandbox.apiKey`);
   }
   if (!sandbox.apiKey.includes(':')) {
     throw new Error(`sandbox.apiKey in ${vaultPath} is not <username>:<password>`);
   }
-  return { ...parseSandboxUrl(sandbox.url), apiKey: sandbox.apiKey };
+  return { host: EVAL_SANDBOX_HOST, port: EVAL_SANDBOX_PORT, apiKey: sandbox.apiKey };
 };
 
 /** Reads the `nightshiftOrcaEs` block of the Nightshift evals secret. */
