@@ -14,6 +14,7 @@ import { CLOUD_CONNECTOR_IAC_CHECK_TEST_SUBJECTS } from '../../../../common/serv
 import {
   IAC_PROVISIONER_KEY_CHECK_ACTION_EVENT,
   type IacKeyCheckAction,
+  type IacKeyCheckActionSurface,
 } from '../../../../common/telemetry/iac_provisioner_events';
 import type { RenderIacTemplateIntegration } from '../../../../common/types/rest_spec/iac_provisioner';
 import type { AccountType } from '../../../types';
@@ -63,12 +64,14 @@ export interface IacKeyCheckProps {
    * the details belong to this identity and this set.
    */
   onTemplateRecorded?: (iac: IacRenderedTemplate, launchedFor: IacTemplateLaunchedFor) => void;
+  /** The UI surface reported with the check's telemetry events. */
+  telemetrySurface?: IacKeyCheckActionSurface;
 }
 
 /**
  * Asks the server whether the connector's deployed template covers its saved policies plus
- * `integrations`, and offers the CloudFormation update when it does not. Only the AWS onboarding
- * renders it, so its telemetry reports the 'onboarding' surface.
+ * `integrations`, and offers the CloudFormation update when it does not. Its telemetry reports
+ * `telemetrySurface`: 'onboarding' unless the host says otherwise.
  */
 export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   cloudConnectorId,
@@ -79,6 +82,7 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
   onValidityChange,
   writeOnRender = true,
   onTemplateRecorded,
+  telemetrySurface = 'onboarding',
 }) => {
   const { isIacProvisionerEnabled } = useIacProvisioner();
   const { analytics, http } = useStartServices();
@@ -221,14 +225,14 @@ export const IacKeyCheck: React.FC<IacKeyCheckProps> = ({
     (action: IacKeyCheckAction) => {
       if (data?.reason) {
         analytics.reportEvent(IAC_PROVISIONER_KEY_CHECK_ACTION_EVENT.eventType, {
-          surface: 'onboarding',
+          surface: telemetrySurface,
           action,
           reason: data.reason,
           hasDeploymentId: Boolean(data.deploymentId),
         });
       }
     },
-    [analytics, data]
+    [analytics, data, telemetrySurface]
   );
 
   if (!data || data.matches) {

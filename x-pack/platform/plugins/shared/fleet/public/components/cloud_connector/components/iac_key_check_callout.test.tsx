@@ -64,7 +64,9 @@ describe('IacKeyCheckCallout', () => {
       />
     );
     expect(screen.getByText('CloudFormation stack update required')).toBeInTheDocument();
-    expect(screen.getByText(/generated without the permissions needed for/)).toBeInTheDocument();
+    // One message whether inputs were added or removed: the role must grant exactly what they need.
+    expect(screen.getByText(/needs have changed/)).toBeInTheDocument();
+    expect(screen.getByText(/grants only what the enabled inputs need/)).toBeInTheDocument();
     expect(screen.queryByText(/static/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/continue without updating/i)).not.toBeInTheDocument();
     expect(
