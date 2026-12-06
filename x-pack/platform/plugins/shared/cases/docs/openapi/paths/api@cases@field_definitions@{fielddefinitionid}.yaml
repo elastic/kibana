@@ -4,7 +4,7 @@ get:
   description: >
     Returns a single field definition by its ID. Requires the Cases feature to be enabled
     in the space.
-  x-state: Technical preview
+  x-state: Generally available; added in 9.5.0
   tags:
     - cases
   parameters:
@@ -59,7 +59,7 @@ put:
     custom field in the Cases configuration returns `409`; otherwise demotion is allowed.
     Requires the Cases feature to be enabled in the space. Use `dry_run=true` to validate the
     request without writing anything.
-  x-state: Technical preview
+  x-state: Generally available; added in 9.5.0
   tags:
     - cases
   parameters:
@@ -187,7 +187,7 @@ delete:
     Cases feature of the owning solution. A field definition cannot be deleted while it is referenced
     by an active template or linked to an active custom field in the Cases configuration.
     Requires the Cases feature to be enabled in the space.
-  x-state: Technical preview
+  x-state: Generally available; added in 9.5.0
   tags:
     - cases
   parameters:

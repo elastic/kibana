@@ -47,7 +47,7 @@ put:
     templates" sub-privilege for the Cases feature of the owning solution. Set `dry_run=true`
     to run the full validation without writing. Requires the Cases feature to be enabled in
     the space.
-  x-state: Technical preview
+  x-state: Generally available; added in 9.5.0
   tags:
     - cases
   parameters:
@@ -137,7 +137,7 @@ delete:
     reference; the template stops appearing in the case creation flow and in find responses.
     You must have the "Manage templates" sub-privilege for the Cases feature of the owning
     solution. Requires the Cases feature to be enabled in the space.
-  x-state: Technical preview
+  x-state: Generally available; added in 9.5.0
   tags:
     - cases
   parameters:

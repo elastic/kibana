@@ -1,6 +1,6 @@
 title: Case extended fields
 type: object
-x-state: Technical preview; added in 9.5.0
+x-state: Generally available; added in 9.5.0
 description: >
   Case field values keyed by storage key (for example, `priority_as_keyword`).
   Keys are validated against the fields exposed by the case's active template and global field library.
