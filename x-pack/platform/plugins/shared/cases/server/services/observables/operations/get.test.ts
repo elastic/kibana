@@ -130,10 +130,12 @@ describe('ObservableGetter', () => {
     ['getForCase', () => getter.getForCase(CASE_ID, []), { found: [], missingIds: [] }],
     ['findExisting', () => getter.findExisting(CASE_ID, []), []],
     ['getPreviews', () => getter.getPreviews([]), new Map()],
+    ['findIdsForCases', () => getter.findIdsForCases([], 1_000), []],
   ])('%s does not call Elasticsearch with nothing to look up', async (_method, run, expected) => {
     await expect(run()).resolves.toEqual(expected);
     expect(unsecuredSavedObjectsClient.bulkGet).not.toHaveBeenCalled();
     expect(unsecuredSavedObjectsClient.search).not.toHaveBeenCalled();
+    expect(unsecuredSavedObjectsClient.find).not.toHaveBeenCalled();
   });
 
   describe('getForCase', () => {
@@ -193,6 +195,50 @@ describe('ObservableGetter', () => {
         track_total_hits: true,
         query: { bool: { filter: [caseReferenceQuery([CASE_ID])] } },
       });
+    });
+  });
+
+  describe('findIdsForCases', () => {
+    it("returns the ids of up to `size` objects of the cases in the request's space", async () => {
+      unsecuredSavedObjectsClient.find.mockResolvedValueOnce({
+        saved_objects: [
+          { ...savedObject('observable-1'), score: 1 },
+          { ...savedObject('observable-2', 'case-2'), score: 1 },
+        ],
+        total: 2,
+        per_page: 1_000,
+        page: 1,
+      });
+
+      await expect(getter.findIdsForCases(['case-1', 'case-2'], 1_000)).resolves.toEqual([
+        'observable-1',
+        'observable-2',
+      ]);
+      expect(unsecuredSavedObjectsClient.find).toHaveBeenCalledWith({
+        type: CASE_OBSERVABLE_SAVED_OBJECT,
+        hasReference: [
+          { type: CASE_SAVED_OBJECT, id: 'case-1' },
+          { type: CASE_SAVED_OBJECT, id: 'case-2' },
+        ],
+        hasReferenceOperator: 'OR',
+        perPage: 1_000,
+        fields: ['type_key'],
+      });
+      expect(unsecuredSavedObjectsClient.search).not.toHaveBeenCalled();
+      expect(log.debug).toHaveBeenCalledWith(
+        'Attempting to find the ids of up to 1000 observables of 2 cases'
+      );
+    });
+
+    it('rejects and logs when the find fails', async () => {
+      const error = new Error('find failed');
+      unsecuredSavedObjectsClient.find.mockRejectedValueOnce(error);
+
+      await expect(getter.findIdsForCases([CASE_ID], 1_000)).rejects.toBe(error);
+      expect(log.error).toHaveBeenCalledWith(
+        'Failed to find the ids of up to 1000 observables of 1 cases: Error: find failed',
+        { error }
+      );
     });
   });
 
