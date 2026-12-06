@@ -74,6 +74,7 @@ import {
   stopAllManualRuns,
   waitForBackfillExecuted,
   setAdvancedSettings,
+  previewRuleUntilAlertNamespacesMatch,
 } from '../../../../utils';
 
 import type { FtrProviderContext } from '../../../../../../ftr_provider_context';
@@ -102,6 +103,7 @@ export default ({ getService }: FtrProviderContext) => {
   const esArchiver = getService('esArchiver');
   const es = getService('es');
   const log = getService('log');
+  const retry = getService('retry');
   const esDeleteAllIndices = getService('esDeleteAllIndices');
   const entityStoreV2 = EntityStoreV2EnrichmentSetup(getService);
   // TODO: add a new service for loading archiver files similar to "getService('es')"
@@ -2981,14 +2983,12 @@ export default ({ getService }: FtrProviderContext) => {
           interval: '1h',
         };
 
-        const { previewId } = await previewRule({
+        const previewAlerts = await previewRuleUntilAlertNamespacesMatch({
           supertest,
-          rule,
-        });
-        const previewAlerts = await getPreviewAlerts({
           es,
-          previewId,
-          size: 10,
+          retry,
+          rule,
+          expectedNamespaces: ['namespace1', 'namespace2'],
         });
 
         // Should only get alerts from namespace1 and namespace2, not namespace3
@@ -3050,14 +3050,12 @@ export default ({ getService }: FtrProviderContext) => {
           interval: '1h',
         };
 
-        const { previewId } = await previewRule({
+        const previewAlerts = await previewRuleUntilAlertNamespacesMatch({
           supertest,
-          rule,
-        });
-        const previewAlerts = await getPreviewAlerts({
           es,
-          previewId,
-          size: 10,
+          retry,
+          rule,
+          expectedNamespaces: ['namespace1', 'namespace2', 'namespace3'],
         });
 
         // Should get alerts from all namespaces when filter is not configured

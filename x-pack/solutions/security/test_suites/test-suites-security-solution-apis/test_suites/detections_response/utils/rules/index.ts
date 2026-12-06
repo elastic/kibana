@@ -44,6 +44,7 @@ export * from './get_rule_params';
 export * from './get_simple_rule_as_ndjson';
 export * from './preview_rule';
 export * from './preview_rule_with_exception_entries';
+export * from './preview_rule_until_alert_namespaces_match';
 export * from './patch_rule';
 export * from './rule_to_ndjson';
 export * from './run_soon_rule';
