@@ -12,10 +12,10 @@
  * `@kbn/discover-data-grid`, selected through the internal
  * `discover.kbnDataGridEnabled` feature flag.
  *
- * The new renderer is intentionally incomplete (no cell actions or details,
- * resizing, density, pin control, or scroll restoration yet), so this spec only
- * covers what the foundation owns: grid semantics, bounded virtualization,
- * keyboard navigation to off-screen rows and accessibility.
+ * The new renderer is intentionally incomplete (no cell actions or details, pin
+ * control, or scroll restoration yet), so this spec only covers what the
+ * foundation owns: grid semantics, bounded virtualization, keyboard navigation
+ * to off-screen rows and accessibility.
  *
  * These tests will be moved to the parallel datagrid tests when the feature flag is removed.
  */
