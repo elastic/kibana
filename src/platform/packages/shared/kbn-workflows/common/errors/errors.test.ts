@@ -9,6 +9,7 @@
 
 import { WorkflowDisabledError } from './workflow_disabled_error';
 import { WorkflowExecutionInvalidStatusError } from './workflow_execution_invalid_status_error';
+import { WorkflowExecutionNotAdmittedError } from './workflow_execution_not_admitted_error';
 import { WorkflowExecutionNotFoundError } from './workflow_execution_not_found_error';
 import { WorkflowInvalidError } from './workflow_invalid_error';
 import { WorkflowNotFoundError } from './workflow_not_found_error';
@@ -35,6 +36,11 @@ describe('workflow error classes', () => {
       create: () => new WorkflowDisabledError('wf-123'),
       expectedName: 'WorkflowDisabledError',
       expectedMessage: 'Workflow is disabled: wf-123. Enable the workflow to run it.',
+    },
+    {
+      create: () => new WorkflowExecutionNotAdmittedError('wf-123', 'Usage limit reached', 'g1'),
+      expectedName: 'WorkflowExecutionNotAdmittedError',
+      expectedMessage: 'Usage limit reached',
     },
     {
       create: () => new WorkflowInvalidError('wf-123'),

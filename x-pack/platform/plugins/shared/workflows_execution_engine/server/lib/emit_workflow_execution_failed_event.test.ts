@@ -85,4 +85,21 @@ describe('emitWorkflowExecutionFailedEventIfFailed', () => {
     expect(logger.warn).not.toHaveBeenCalled();
     expect(emitEvent).not.toHaveBeenCalled();
   });
+
+  it('neither logs nor emits for a run the system cancelled, such as a loop stopped by an execution guard', async () => {
+    const { logger, emitEvent, params } = setup(
+      ExecutionStatus.CANCELLED,
+      buildExecution({
+        status: ExecutionStatus.CANCELLED,
+        cancelRequested: true,
+        cancellationReason: 'Usage limit reached',
+        cancelledBy: 'system',
+      })
+    );
+
+    await emitWorkflowExecutionFailedEventIfFailed(params);
+
+    expect(logger.warn).not.toHaveBeenCalled();
+    expect(emitEvent).not.toHaveBeenCalled();
+  });
 });

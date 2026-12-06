@@ -58,22 +58,22 @@ describe('EnterWhileNodeImpl', () => {
       (stepExecutionRuntime.getCurrentStepState as jest.Mock).mockReturnValue(undefined);
     });
 
-    it('should start the step', () => {
-      underTest.run();
+    it('should start the step', async () => {
+      await underTest.run();
 
       expect(stepExecutionRuntime.startStep).toHaveBeenCalledWith();
     });
 
-    it('should set input with the condition', () => {
-      underTest.run();
+    it('should set input with the condition', async () => {
+      await underTest.run();
 
       expect(stepExecutionRuntime.setInput).toHaveBeenCalledWith({
         condition: 'steps.testStep.inner_step.output.status : "success"',
       });
     });
 
-    it('should initialize while state with iteration 0', () => {
-      underTest.run();
+    it('should initialize while state with iteration 0', async () => {
+      await underTest.run();
 
       expect(stepExecutionRuntime.setCurrentStepState).toHaveBeenCalledTimes(1);
       expect(stepExecutionRuntime.setCurrentStepState).toHaveBeenCalledWith({
@@ -81,20 +81,20 @@ describe('EnterWhileNodeImpl', () => {
       });
     });
 
-    it('should enter the iteration scope', () => {
-      underTest.run();
+    it('should enter the iteration scope', async () => {
+      await underTest.run();
 
       expect(workflowExecutionRuntimeManager.enterScope).toHaveBeenCalledWith('0');
     });
 
-    it('should navigate to the next node (body)', () => {
-      underTest.run();
+    it('should navigate to the next node (body)', async () => {
+      await underTest.run();
 
       expect(workflowExecutionRuntimeManager.navigateToNextNode).toHaveBeenCalled();
     });
 
-    it('should log a debug message', () => {
-      underTest.run();
+    it('should log a debug message', async () => {
+      await underTest.run();
 
       expect(workflowLogger.logDebug).toHaveBeenCalledWith(
         'While step "testStep" starting first iteration.',
@@ -110,8 +110,8 @@ describe('EnterWhileNodeImpl', () => {
       });
     });
 
-    it('should advance iteration counter', () => {
-      underTest.run();
+    it('should advance iteration counter', async () => {
+      await underTest.run();
 
       expect(stepExecutionRuntime.setCurrentStepState).toHaveBeenCalledTimes(1);
       expect(stepExecutionRuntime.setCurrentStepState).toHaveBeenCalledWith({
@@ -119,36 +119,36 @@ describe('EnterWhileNodeImpl', () => {
       });
     });
 
-    it('should enter new scope with the iteration index', () => {
-      underTest.run();
+    it('should enter new scope with the iteration index', async () => {
+      await underTest.run();
 
       expect(workflowExecutionRuntimeManager.enterScope).toHaveBeenCalledWith('1');
     });
 
-    it('should enter scope only once', () => {
-      underTest.run();
+    it('should enter scope only once', async () => {
+      await underTest.run();
 
       expect(workflowExecutionRuntimeManager.enterScope).toHaveBeenCalledTimes(1);
     });
 
-    it('should not start the step again', () => {
-      underTest.run();
+    it('should not start the step again', async () => {
+      await underTest.run();
 
       expect(stepExecutionRuntime.startStep).not.toHaveBeenCalled();
     });
 
-    it('should navigate to the next node (body)', () => {
-      underTest.run();
+    it('should navigate to the next node (body)', async () => {
+      await underTest.run();
 
       expect(workflowExecutionRuntimeManager.navigateToNextNode).toHaveBeenCalled();
     });
 
-    it('should handle higher iteration counts', () => {
+    it('should handle higher iteration counts', async () => {
       (stepExecutionRuntime.getCurrentStepState as jest.Mock).mockReturnValue({
         iteration: 4,
       });
 
-      underTest.run();
+      await underTest.run();
 
       expect(stepExecutionRuntime.setCurrentStepState).toHaveBeenCalledWith({
         iteration: 5,

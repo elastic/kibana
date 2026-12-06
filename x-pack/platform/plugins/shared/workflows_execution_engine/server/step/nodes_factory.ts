@@ -94,6 +94,7 @@ import { createAwaitExecutionsStepDefinition } from './workflow_await_executions
 import { WorkflowExecuteStepImpl } from './workflow_execute_step/workflow_execute_step_impl';
 import { WorkflowOutputStepImpl } from './workflow_output_step/workflow_output_step_impl';
 import type { ConnectorExecutor } from '../connector_executor';
+import type { LoopBoundaryGuard } from '../execution_guards/loop_boundary_guard';
 import type { StepExecutionRuntime } from '../workflow_context_manager/step_execution_runtime';
 import type { StepExecutionRuntimeFactory } from '../workflow_context_manager/step_execution_runtime_factory';
 import type { StepIoService } from '../workflow_context_manager/step_io_service';
@@ -115,7 +116,8 @@ export class NodesFactory {
     private workflowExecutionState: Pick<
       WorkflowExecutionState,
       'getStepExecutionsByStepId' | 'getAllStepExecutions' | 'getStepExecution'
-    >
+    >,
+    private loopBoundaryGuard?: LoopBoundaryGuard
   ) {}
 
   public create(stepExecutionRuntime: StepExecutionRuntime): NodeImplementation {
@@ -201,7 +203,8 @@ export class NodesFactory {
           node as EnterForeachNode,
           this.workflowRuntime,
           stepExecutionRuntime,
-          stepLogger
+          stepLogger,
+          this.loopBoundaryGuard
         );
       case 'enter-foreach-iteration':
         return new EnterForeachIterationNodeImpl(
@@ -224,7 +227,8 @@ export class NodesFactory {
           node as EnterWhileNode,
           this.workflowRuntime,
           stepExecutionRuntime,
-          stepLogger
+          stepLogger,
+          this.loopBoundaryGuard
         );
       case 'exit-while':
         return new ExitWhileNodeImpl(

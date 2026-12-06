@@ -21,7 +21,11 @@ import type { IWorkflowEventLogger } from '../../../workflow_event_logger';
 import { buildChildFastResumeContext } from '../../../workflow_task_manager/workflow_task_manager';
 import { buildChildEventChainContext } from '../build_child_event_chain_context';
 import { buildChildLineageContext } from '../build_child_lineage_context';
-import { buildChildFailureError, readChildExecutionOutput } from '../child_execution_result';
+import {
+  buildChildFailureError,
+  buildSkippedChildOutput,
+  readChildExecutionOutput,
+} from '../child_execution_result';
 import type { StrategyResult } from '../types';
 
 export type { StrategyResult } from '../types';
@@ -113,7 +117,7 @@ export class WorkflowExecuteSyncStrategy {
     try {
       const workflowExecution = this.stepExecutionRuntime.workflowExecution;
       const isTestRun = !!this.stepExecutionRuntime.workflowExecution.isTestRun;
-      const { workflowExecutionId } = await this.workflowsExecutionEngine.executeWorkflow(
+      const response = await this.workflowsExecutionEngine.executeWorkflow(
         toWorkflowExecutionEngineModel(workflow, { isTestRun, isEphemeral: false }),
         {
           spaceId,
@@ -132,6 +136,17 @@ export class WorkflowExecuteSyncStrategy {
         },
         request
       );
+      const { workflowExecutionId, skippedReason } = response;
+
+      if (skippedReason !== undefined) {
+        this.workflowLogger.logInfo(
+          `Sub-workflow execution ${workflowExecutionId} was skipped: ${skippedReason}`
+        );
+        return {
+          status: 'skipped',
+          output: buildSkippedChildOutput(workflow.id, workflowExecutionId, skippedReason, true),
+        };
+      }
 
       this.workflowLogger.logInfo(
         `Started sync sub-workflow execution: ${workflowExecutionId}, entering wait state`

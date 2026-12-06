@@ -336,6 +336,36 @@ describe('WorkflowExecuteSyncStrategy', () => {
       expect(mockStepRuntime.tryEnterWaitUntil).toHaveBeenCalled();
     });
 
+    it('returns skipped with the reason, without waiting, when an execution guard refused the child', async () => {
+      mockEngine.executeWorkflow.mockResolvedValue({
+        workflowExecutionId: 'child-exec-1',
+        skippedReason: 'Usage limit reached',
+      });
+
+      const result = await strategy.execute(
+        createMockWorkflow(),
+        {},
+        'default',
+        mockRequest,
+        0,
+        false,
+        'sync-step-1'
+      );
+
+      expect(result).toEqual({
+        status: 'skipped',
+        output: {
+          workflowId: 'child-workflow-id',
+          executionId: 'child-exec-1',
+          awaited: true,
+          status: 'skipped',
+          reason: 'Usage limit reached',
+        },
+      });
+      expect(mockStepRuntime.tryEnterWaitUntil).not.toHaveBeenCalled();
+      expect(mockStepRuntime.setCurrentStepState).not.toHaveBeenCalled();
+    });
+
     it('should return failed when engine throws', async () => {
       mockEngine.executeWorkflow.mockRejectedValue(new Error('Engine failed'));
 

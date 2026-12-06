@@ -8,6 +8,7 @@
 import type { EnterForeachNode } from '@kbn/workflows/graph';
 import type { ForeachStepState } from './types';
 import { ITERATION_STEP_TYPE, iterationStepIdFromIndex } from './utils';
+import type { LoopBoundaryGuard } from '../../execution_guards/loop_boundary_guard';
 import { isTemplateExpression } from '../../utils';
 import type { StepExecutionRuntime } from '../../workflow_context_manager/step_execution_runtime';
 import type { WorkflowExecutionRuntimeManager } from '../../workflow_context_manager/workflow_execution_runtime_manager';
@@ -19,14 +20,15 @@ export class EnterForeachNodeImpl implements NodeImplementation {
     private node: EnterForeachNode,
     private wfExecutionRuntimeManager: WorkflowExecutionRuntimeManager,
     private stepExecutionRuntime: StepExecutionRuntime,
-    private workflowLogger: IWorkflowEventLogger
+    private workflowLogger: IWorkflowEventLogger,
+    private loopBoundaryGuard?: LoopBoundaryGuard
   ) {}
 
   public async run(): Promise<void> {
     if (!this.stepExecutionRuntime.getCurrentStepState()) {
       await this.enterForeach();
     } else {
-      this.advanceIteration();
+      await this.advanceIteration();
     }
   }
 
@@ -91,7 +93,7 @@ export class EnterForeachNodeImpl implements NodeImplementation {
     this.wfExecutionRuntimeManager.navigateToNextNode();
   }
 
-  private advanceIteration(): void {
+  private async advanceIteration(): Promise<void> {
     const currentForeachState = this.stepExecutionRuntime.getCurrentStepState() as
       | ForeachStepState
       | undefined;
@@ -107,6 +109,29 @@ export class EnterForeachNodeImpl implements NodeImplementation {
     if (index >= currentForeachState.total) {
       this.wfExecutionRuntimeManager.navigateToNode(this.node.exitNodeId);
       return;
+    }
+
+    // `index` iterations are done; this is the boundary before iteration `index + 1`.
+    if (this.loopBoundaryGuard) {
+      const refusal = await this.loopBoundaryGuard.check({
+        execution: this.wfExecutionRuntimeManager.getWorkflowExecution(),
+        stepId: this.node.stepId,
+        loopType: 'foreach',
+        iteration: index,
+      });
+      if (refusal) {
+        this.workflowLogger.logInfo(
+          `Foreach step "${this.node.stepId}" stopped before iteration ${
+            index + 1
+          }: ${refusal.reason}`,
+          { workflow: { step_id: this.node.stepId } }
+        );
+        await this.wfExecutionRuntimeManager.cancelBySystem(
+          refusal.reason,
+          this.stepExecutionRuntime
+        );
+        return;
+      }
     }
 
     const newForeachState: ForeachStepState = { index, total: currentForeachState.total };

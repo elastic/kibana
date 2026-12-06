@@ -11,6 +11,7 @@ import type { IRouter } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { WorkflowsManagementApiActions } from '@kbn/workflows';
 import {
+  WorkflowExecutionNotAdmittedError,
   WorkflowExecutionNotFoundError,
   WorkflowNotFoundError,
 } from '@kbn/workflows/common/errors';
@@ -304,6 +305,28 @@ describe('Execution Routes', () => {
         },
       });
       expect(mockResponse.customError).not.toHaveBeenCalled();
+    });
+
+    it('should return 429 with the reason when an execution guard refuses the run (R2.AC4)', async () => {
+      mockApi.getWorkflow.mockResolvedValue(mockWorkflow);
+      mockApi.runWorkflowWithAlertPreprocessing.mockRejectedValue(
+        new WorkflowExecutionNotAdmittedError('wf-1', 'Usage limit reached', 'context-engine')
+      );
+      const h = handler('POST', path)!;
+      const request = { params: { id: 'wf-1' }, body: { inputs: {} } };
+
+      const result = await h(mockContext, request as any, mockResponse as any);
+
+      expect(mockResponse.customError).toHaveBeenCalledWith({
+        statusCode: 429,
+        body: { message: 'Usage limit reached' },
+      });
+      expect(result).toMatchObject({
+        type: 'customError',
+        body: { message: 'Usage limit reached' },
+      });
+      expect(mockResponse.ok).not.toHaveBeenCalled();
+      expect(mockLogger.error).not.toHaveBeenCalled();
     });
 
     it('should return custom error when api.runWorkflowWithAlertPreprocessing throws', async () => {

@@ -8,7 +8,10 @@
 import { errors } from '@elastic/elasticsearch';
 import Boom from '@hapi/boom';
 import { httpServerMock, loggingSystemMock } from '@kbn/core/server/mocks';
-import { WorkflowDisabledError } from '@kbn/workflows/common/errors';
+import {
+  WorkflowDisabledError,
+  WorkflowExecutionNotAdmittedError,
+} from '@kbn/workflows/common/errors';
 import { WorkflowValidationError } from '@kbn/workflows-yaml';
 import { handleRouteError } from './route_error_handlers';
 import {
@@ -135,6 +138,24 @@ describe('handleRouteError', () => {
     expect(response.badRequest).toHaveBeenCalledWith({
       body: { message: 'Workflow validation failed' },
     });
+  });
+
+  it('returns 429 with the guard reason when an execution guard refused the run, without logging', () => {
+    const response = httpServerMock.createResponseFactory();
+    const logger = loggingSystemMock.createLogger();
+    const notAdmitted = new WorkflowExecutionNotAdmittedError('wf-1', 'Usage limit reached', 'g1');
+
+    handleRouteError(response, notAdmitted, {
+      logger,
+      logContext: { route: 'POST /api/workflows/workflow/{id}/run', workflowId: 'wf-1' },
+    });
+
+    expect(response.customError).toHaveBeenCalledWith({
+      statusCode: 429,
+      body: { message: 'Usage limit reached' },
+    });
+    expect(logger.error).not.toHaveBeenCalled();
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 
   it('returns bad request for disabled workflow errors without logging', () => {

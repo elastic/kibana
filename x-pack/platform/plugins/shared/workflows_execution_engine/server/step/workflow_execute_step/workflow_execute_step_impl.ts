@@ -101,7 +101,7 @@ export class WorkflowExecuteStepImpl implements NodeImplementation, CancellableN
   }
 
   /**
-   * Applies strategy result to step and workflow runtime (completed/failed → finish or fail step
+   * Applies strategy result to step and workflow runtime (completed/failed/skipped → finish, fail or skip the step
    * and navigate; waiting/cancelled → no navigation).
    */
   private handleResult(result: StrategyResult): void {
@@ -111,6 +111,9 @@ export class WorkflowExecuteStepImpl implements NodeImplementation, CancellableN
       workflowExecutionRuntime.navigateToNextNode();
     } else if (result.status === 'failed') {
       stepExecutionRuntime.failStep(result.error as Error);
+      workflowExecutionRuntime.navigateToNextNode();
+    } else if (result.status === 'skipped') {
+      stepExecutionRuntime.skipStep(result.output);
       workflowExecutionRuntime.navigateToNextNode();
     }
     // result.status === 'waiting' | 'cancelled': no navigation

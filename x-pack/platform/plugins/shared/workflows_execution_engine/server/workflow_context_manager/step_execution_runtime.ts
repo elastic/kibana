@@ -307,6 +307,45 @@ export class StepExecutionRuntime {
   }
 
   /**
+   * Marks the step as SKIPPED with an output. A skipped step is not a failure: the workflow continues.
+   */
+  public skipStep(stepOutput?: unknown): void {
+    const startedStepExecution = this.workflowExecutionState.getStepExecution(this.stepExecutionId);
+    const finishedAt = new Date().toISOString();
+    const executionTimeMs = startedStepExecution?.startedAt
+      ? new Date(finishedAt).getTime() - new Date(startedStepExecution.startedAt).getTime()
+      : undefined;
+
+    this.workflowExecutionState.upsertStep({
+      id: this.stepExecutionId,
+      status: ExecutionStatus.SKIPPED,
+      finishedAt,
+      ...(executionTimeMs !== undefined ? { executionTimeMs } : {}),
+    });
+    this.stepIoService.write({
+      executionId: this.stepExecutionId,
+      contextId: this.stepIoContextId(),
+      type: 'output',
+      value: (stepOutput ?? null) as JsonValue | null,
+    });
+    this.stepLogger?.logInfo(`Step '${this.node.stepId}' skipped`, {
+      workflow: { step_id: this.node.stepId, step_execution_id: this.stepExecutionId },
+      event: {
+        action: 'step-complete',
+        category: ['workflow', 'step'],
+        outcome: 'success',
+      },
+      tags: ['workflow', 'step', 'complete', 'skipped'],
+      labels: {
+        step_type: this.node.stepType,
+        step_name: this.node.stepId,
+        step_id: this.node.stepId,
+        execution_time_ms: executionTimeMs,
+      },
+    });
+  }
+
+  /**
    * Marks the step as FAILED.
    *
    * Same lifecycle/IO split as {@link finishStep}: status / error /

@@ -20,6 +20,7 @@ import type {
   WorkflowsExtensionsServerPluginSetup,
   WorkflowsExtensionsServerPluginStart,
 } from '@kbn/workflows-extensions/server';
+import type { ExecutionGuard } from './execution_guards/types';
 import type {
   StepExecutionsDataClient,
   WorkflowExecutionsDataClient,
@@ -41,6 +42,12 @@ export type {
 
 export interface ExecuteWorkflowResponse {
   workflowExecutionId: string;
+  /**
+   * Set when an execution guard refused the run and it was persisted as `skipped` instead of started.
+   * Only runs that nobody waits on interactively (for example a child run) are skipped; a manual or
+   * API run is refused with a `WorkflowExecutionNotAdmittedError`.
+   */
+  skippedReason?: string;
 }
 
 export interface ExecuteWorkflowStepResponse {
@@ -53,8 +60,13 @@ export interface ResumeWorkflowExecutionResponse {
 }
 
 export interface WorkflowsExecutionEnginePluginSetup {
-  // No setup contract exposed yet. Extend this interface when other plugins need to configure the engine during setup.
-  [key: string]: unknown;
+  /**
+   * Register an execution guard that can refuse a workflow run before it starts and stop a
+   * running foreach or while loop at an iteration boundary. Call during setup.
+   *
+   * @throws Error if a guard with the same id is already registered
+   */
+  registerExecutionGuard(guard: ExecutionGuard): void;
 }
 
 export interface TriggerEventsContract {
