@@ -142,7 +142,13 @@ export const sessionsSummariesFrom = (
   oldestWeekStart: number | null,
   now: number = Date.now()
 ): number =>
-  Math.max(oldestWeekStart ?? 0, now - SESSIONS_LOOKBACK_DAYS * DAY_MS - RETENTION_SLACK_MS);
+  Math.max(
+    // A range counts every session that ends in it, which can have started a session's length
+    // before it, in the week behind this one. That week is gone, so the oldest one kept answers
+    // for a range only once a session that long could no longer reach back past it.
+    oldestWeekStart === null ? 0 : oldestWeekStart + SESSIONS_MAX_SESSION_MS,
+    now - SESSIONS_LOOKBACK_DAYS * DAY_MS - RETENTION_SLACK_MS
+  );
 
 /**
  * Longest `session.id` that is summarized. The detail route takes ids up to this, so a longer one

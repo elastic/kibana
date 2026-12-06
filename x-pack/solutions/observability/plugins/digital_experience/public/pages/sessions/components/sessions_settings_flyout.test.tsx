@@ -214,6 +214,28 @@ describe('SessionsSettingsFlyout', () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
+  // The field is gone once it is off, so a period half-typed would leave nothing to correct.
+  it('puts the period in force back when deleting old sessions is turned off half-way', async () => {
+    const retention = { enabled: true, periodDays: 60 };
+    respondWith(loaded({ retention }));
+    renderFlyout();
+
+    await frequencySelect();
+    fireEvent.change(retentionDays()!, { target: { value: '' } });
+    expect(saveButton()).toBeDisabled();
+
+    fireEvent.click(retentionSwitch());
+
+    expect(retentionDays()).toBeNull();
+    expect(saveButton()).toBeEnabled();
+    fireEvent.click(saveButton());
+
+    // Back to what kibana.yml says, which is off, so nothing of retention is saved.
+    await waitFor(() =>
+      expect(mockFetch).toHaveBeenCalledWith(PUT_ENDPOINT, { params: { body: {} } })
+    );
+  });
+
   it('goes back to the default settings', async () => {
     respondWith(loaded({ frequency: '15m', concurrency: 6 }));
     const { onSaved } = renderFlyout();

@@ -315,7 +315,14 @@ function SessionsSettingsForm({
               onChange={(event) =>
                 setDraft({
                   ...draft,
-                  retention: { ...draft.retention, enabled: event.target.checked },
+                  retention: {
+                    enabled: event.target.checked,
+                    // A period left half-typed is not shown once this is off, and what is saved
+                    // still has to be a number, so it goes back to the one in force.
+                    periodDays: Number.isNaN(draft.retention.periodDays)
+                      ? settings.retention.periodDays
+                      : draft.retention.periodDays,
+                  },
                 })
               }
             />

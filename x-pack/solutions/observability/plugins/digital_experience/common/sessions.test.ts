@@ -9,6 +9,7 @@ import { PAGE_PATH_CASES } from './page_path_cases';
 import {
   sameSessionsRetention,
   sessionsIndexFor,
+  sessionsSummariesFrom,
   toPagePath,
   validateSessionsConcurrency,
   validateSessionsFrequency,
@@ -64,6 +65,26 @@ describe('sessionsIndexFor', () => {
 
   it('pads months and days, so the names sort as the weeks run', () => {
     expect(sessionsIndexFor(BASE, '2026-01-05T00:00:00.000Z')).toBe(`${BASE}-2026.01.05`);
+  });
+});
+
+describe('sessionsSummariesFrom', () => {
+  const NOW = Date.UTC(2026, 10, 20, 16);
+  const DAY = 24 * 60 * 60 * 1000;
+
+  it('is the lookback, slack included, without a week of its own', () => {
+    expect(sessionsSummariesFrom(null, NOW)).toBe(NOW - 30 * DAY - 60 * 1000);
+  });
+
+  // A session of the longest kind, starting in the week behind it, would end inside this one.
+  it("is a session's length after the oldest week starts, as the one behind it is gone", () => {
+    const week = Date.UTC(2026, 10, 9);
+
+    expect(sessionsSummariesFrom(week, NOW)).toBe(week + 24 * 60 * 60 * 1000);
+  });
+
+  it('never reaches further back than the lookback, however old the weeks kept', () => {
+    expect(sessionsSummariesFrom(Date.UTC(2024, 0, 1), NOW)).toBe(NOW - 30 * DAY - 60 * 1000);
   });
 });
 

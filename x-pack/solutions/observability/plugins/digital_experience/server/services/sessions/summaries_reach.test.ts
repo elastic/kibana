@@ -10,6 +10,7 @@ import { loggingSystemMock } from '@kbn/core/server/mocks';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
   SESSIONS_LOOKBACK_DAYS,
+  SESSIONS_MAX_SESSION_MS,
   SESSIONS_TASK_ID,
   SESSIONS_VERSION,
 } from '../../../common/sessions';
@@ -64,7 +65,8 @@ describe('getSummariesReach', () => {
   });
 
   // Retention drops the weeks behind it, so a range starting before the oldest one left, which
-  // holds no summaries any more, goes to the events.
+  // holds no summaries any more, goes to the events. A session's length after it starts, as a
+  // session that long could have started in the week that has gone and ended in this one.
   it('reaches back to the oldest week the task still has', async () => {
     const week = Date.UTC(2026, 10, 9);
     withTask({
@@ -73,7 +75,9 @@ describe('getSummariesReach', () => {
       summariesFrom: new Date(week).toISOString(),
     });
 
-    expect(await getSummariesReach(taskManager, logger)).toMatchObject({ from: week });
+    expect(await getSummariesReach(taskManager, logger)).toMatchObject({
+      from: week + SESSIONS_MAX_SESSION_MS,
+    });
   });
 
   it('reaches the lookback when its weeks go further back, as the task builds no more', async () => {
