@@ -103,6 +103,7 @@
 
 **Network security**
 
+- [Cisco Secure Firewall Management Center](/reference/connectors-kibana/cisco-fmc-action-type.md): Block addresses with network groups and access rules, review staged changes, and deploy them to managed firewalls.
 - [Fortinet FortiGate](/reference/connectors-kibana/fortigate-action-type.md): Block addresses, domains and URLs, quarantine hosts, and read firewall addresses, groups and policies on a FortiGate unit.
 
 **Threat intelligence**
