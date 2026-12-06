@@ -21,6 +21,7 @@ export type {
   TailSamplingConfig,
   TailSamplingProcessor,
   TailSamplingDiagnostic,
+  TailSamplingPolicyState,
   TailSamplingResponse,
   ValidateTailSamplingResponse,
 } from './types';

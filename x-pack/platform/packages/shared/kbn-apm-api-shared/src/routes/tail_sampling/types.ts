@@ -77,6 +77,15 @@ export interface TailSamplingDiagnostic {
   policyIndex?: number;
 }
 
+/**
+ * Whether the control API has accepted the stored config.
+ * - 'pending': saved in Kibana, the control API call has not succeeded yet.
+ * - 'synced': the control API accepted the config.
+ * - 'failed': the control API call failed and needs attention. The saved config is still the
+ *   one the user sent, but it may not be applied.
+ */
+export type TailSamplingPolicyState = 'pending' | 'synced' | 'failed';
+
 export interface TailSamplingResponse {
   // False until a config has been saved once. The page shows its empty state.
   saved: boolean;
@@ -84,6 +93,9 @@ export interface TailSamplingResponse {
   processor: TailSamplingProcessor;
   config: TailSamplingConfig;
   hash: string | null;
+  // Left out until a config has been saved. A newer Kibana may add states, so the page
+  // should treat an unrecognized value like 'pending'.
+  policyState?: TailSamplingPolicyState;
   // Version of the stored document. Send it back on save to detect concurrent edits.
   version?: string;
   updatedBy?: string;
