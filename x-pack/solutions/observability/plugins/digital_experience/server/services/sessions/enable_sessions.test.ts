@@ -14,6 +14,9 @@ import {
   MOBILE_SESSIONS_INDEX_BASE,
   MOBILE_SESSIONS_INDEX_TEMPLATE_NAME,
   MOBILE_SESSIONS_TASK_ID,
+  SESSIONS_RETENTION_INTERVAL,
+  SESSIONS_RETENTION_TASK_ID,
+  SESSIONS_RETENTION_TASK_TYPE,
   MOBILE_SESSIONS_TASK_TYPE,
   SESSIONS_INDEX_BASE,
   sessionsIndexFor,
@@ -111,9 +114,18 @@ describe('enableSessions', () => {
       }),
       { request, regenerateApiKey: true, includeRunningTasks: true }
     );
+    // One task deletes for every platform, with a key of its own.
+    expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: SESSIONS_RETENTION_TASK_ID,
+        taskType: SESSIONS_RETENTION_TASK_TYPE,
+        schedule: { interval: SESSIONS_RETENTION_INTERVAL },
+      }),
+      { request, regenerateApiKey: true, includeRunningTasks: true }
+    );
     // A no-op unless sessions were turned off.
     expect(taskManager.bulkEnable).toHaveBeenCalledWith(
-      [SESSIONS_TASK_ID, MOBILE_SESSIONS_TASK_ID],
+      [SESSIONS_TASK_ID, MOBILE_SESSIONS_TASK_ID, SESSIONS_RETENTION_TASK_ID],
       false,
       { request }
     );
@@ -168,14 +180,17 @@ describe('enableSessions', () => {
       { index: sessionsIndexFor(MOBILE_SESSIONS_INDEX_BASE, Date.now()) },
       expect.anything()
     );
-    expect(taskManager.ensureScheduled).toHaveBeenCalledTimes(1);
+    // The platform asked for, and the retention task, which serves every platform.
+    expect(taskManager.ensureScheduled).toHaveBeenCalledTimes(2);
     expect(taskManager.ensureScheduled).toHaveBeenCalledWith(
       expect.objectContaining({ id: MOBILE_SESSIONS_TASK_ID }),
       expect.anything()
     );
-    expect(taskManager.bulkEnable).toHaveBeenCalledWith([MOBILE_SESSIONS_TASK_ID], false, {
-      request,
-    });
+    expect(taskManager.bulkEnable).toHaveBeenCalledWith(
+      [MOBILE_SESSIONS_TASK_ID, SESSIONS_RETENTION_TASK_ID],
+      false,
+      { request }
+    );
     expect(taskManager.runSoon).toHaveBeenCalledTimes(1);
   });
 

@@ -796,12 +796,18 @@ the window: the summaries themselves were written, a copy left behind only makes
 that session twice, and the next run to summarize it tries the delete again.
 
 Deleting then costs the same whatever a week holds: whole indices are dropped, so there is no
-delete-by-query, no tombstones and no merges to reclaim the space. Once an hour, after the
-summaries are written, a run drops the weeks it can. A failure only logs: the run's checkpoint
-survives and the next attempt waits for the hour. A run whose summarizing threw drops nothing,
-as its checkpoint stayed put and a rebuild may have stopped partway, leaving a week that looks
-expired short of the summaries it should hold; a reconcile pass that threw is no reason to wait,
-since it rebuilds what the regular pass already summarized.
+delete-by-query, no tombstones and no merges to reclaim the space. A task of its own does it
+(`sessions_retention_task.ts`), hourly, for every platform: deleting fails for its own reasons
+and wants its own schedule, and a run that cannot delete says nothing about the summaries, which
+are built and read as usual meanwhile. It runs with an API key of its own, granted when sessions
+are enabled, since Kibana's own user may not touch indices outside the ones it owns and these are
+not among them.
+
+A platform is left alone until its summaries are current, meaning its task is on this version and
+caught up, so a week the dates call expired is never dropped while the summaries task has yet to
+fill it. Having dropped a week, the retention task runs that platform's summaries task right away,
+so how far back readers may ask (`summariesFrom`) stops naming a week that has gone, rather than
+waiting out the summaries task's own interval.
 
 A week balances the size of an index against how closely retention can be honoured. A summary is
 around 1.2 KB on disk, so a week holds about 26 GB at three million sessions a day, which suits the
@@ -825,8 +831,10 @@ window in which the week can still be written to, so a session may be kept a few
 sessions settings.
 
 A deletion that fails is reported on its own (`retentionError` on the status, a callout on the
-Sessions page), not as a failing run: the summaries were built and are read as usual, and the only
-thing wrong is that what should have been deleted is still there, which nothing else would say.
+Sessions page), never as a failing run: the summaries were built and are read as usual, and the
+only thing wrong is that what should have been deleted is still there, which nothing else would
+say. The status reads it from the retention task, so a key of its own that Elasticsearch rejects
+stops deletion without stopping anything else.
 
 Readers don't depend on how summaries are built. A new `SESSIONS_VERSION` makes the task rebuild
 every summary into that version's indices and drop every week of *older* versions, whose summaries

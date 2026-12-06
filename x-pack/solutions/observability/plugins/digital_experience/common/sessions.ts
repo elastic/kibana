@@ -43,6 +43,12 @@ export const MOBILE_SESSIONS_INDEX_TEMPLATE_NAME = MOBILE_SESSIONS_BASE_NAME;
 export const MOBILE_SESSIONS_TASK_TYPE = 'digital_experience:mobile-sessions-summaries';
 export const MOBILE_SESSIONS_TASK_ID = 'digital_experience:mobile-sessions-summaries';
 
+/** One task deletes what every platform has kept long enough, apart from the ones building it. */
+export const SESSIONS_RETENTION_TASK_TYPE = 'digital_experience:sessions-retention';
+export const SESSIONS_RETENTION_TASK_ID = 'digital_experience:sessions-retention';
+/** Dropping a week is cheap and never urgent, and a week expires at the same hour for hours. */
+export const SESSIONS_RETENTION_INTERVAL = '1h';
+
 /**
  * How often the mobile summaries are rebuilt for the last `MOBILE_SESSIONS_RECONCILE_HOURS`: the
  * SDKs buffer events on the device and send crashes on the next launch, so events can arrive long

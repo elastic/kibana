@@ -17,13 +17,11 @@ import type {
 import {
   MOBILE_SESSIONS_RECONCILE_HOURS,
   MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES,
-  type SessionsRetention,
   type SessionsSettings,
 } from '../../../common/sessions';
 import { describeError } from '../../lib/helpers/errors';
 import { esqlMaxRows } from './esql_max_rows';
 import {
-  dropSessionsIndices,
   getSessionsIndices,
   oldestSessionsWeek,
   putSessionsIndexTemplate,
@@ -46,8 +44,6 @@ const RUN_BUDGET_MS = 45 * 1000;
 const RUN_TIME_LIMIT_MS = 4 * 60 * 1000;
 
 /** The expired summaries are deleted at most this often, not on every run. */
-const HOUR_MS = 60 * 60 * 1000;
-const RETENTION_INTERVAL_MS = HOUR_MS;
 
 export const RECONCILE_INTERVAL_MS = MOBILE_SESSIONS_RECONCILE_INTERVAL_MINUTES * 60 * 1000;
 export const RECONCILE_MS = MOBILE_SESSIONS_RECONCILE_HOURS * 60 * 60 * 1000;
@@ -76,15 +72,6 @@ const stateSchemaV1 = schema.object({
    * by enabling sessions again isn't taken for invalid while a run of the old one finishes.
    */
   failedApiKeyId: schema.maybe(schema.nullable(schema.string())),
-  /** When the expired summaries were last deleted, whether or not that worked. */
-  lastRetentionAt: schema.maybe(schema.nullable(schema.string())),
-  /**
-   * Why the last deletion failed, until one works. Kept apart from `lastError`, as the summaries
-   * a run wrote are correct either way: only what should have been deleted is still there.
-   */
-  lastRetentionError: schema.maybe(
-    schema.nullable(schema.object({ message: schema.string(), at: schema.string() }))
-  ),
   /**
    * When the oldest week the run still has starts, or `null` before any is written. Readers bound
    * the range the summaries can answer by it, leaving what the weeks no longer hold to the events.
@@ -121,7 +108,6 @@ export interface RunSessionsTaskParams {
   logger: Logger;
   now: number;
   concurrency: number;
-  retention: SessionsRetention;
 }
 
 const API_KEY_ID = /^[\w-]{1,128}$/;
@@ -138,12 +124,6 @@ export const apiKeyIdOf = (request: KibanaRequest): string | null => {
   }
   const { id, secret } = decodeStoredApiKey(header.credentials);
   return secret && API_KEY_ID.test(id) ? id : null;
-};
-
-/** Whether the expired summaries are due to be deleted; an unreadable time counts as never. */
-const isRetentionDue = (lastRetentionAt: string | null | undefined, now: number): boolean => {
-  const last = lastRetentionAt ? Date.parse(lastRetentionAt) : NaN;
-  return Number.isNaN(last) || now - last >= RETENTION_INTERVAL_MS;
 };
 
 const logErrorChange = (
@@ -239,7 +219,6 @@ export const runSessionsTask = async ({
   logger,
   now,
   concurrency,
-  retention,
 }: RunSessionsTaskParams): Promise<{ state: SessionsTaskState; runAt?: Date }> => {
   const at = new Date(now).toISOString();
   if (!esClient) {
@@ -363,8 +342,6 @@ export const runSessionsTask = async ({
         lastError: reconcileError ? { message: reconcileError, at } : null,
         apiKeyInvalid: false,
         failedApiKeyId: null,
-        lastRetentionAt: state.lastRetentionAt ?? null,
-        lastRetentionError: state.lastRetentionError ?? null,
         ...reconcileState,
       },
       // Behind: run again right away instead of waiting for the interval.
@@ -391,59 +368,17 @@ export const runSessionsTask = async ({
   // What readers can ask the summaries for follows the weeks that are there, not the period that
   // should have left them: a period raised, or retention turned off, reaches no further than the
   // weeks already dropped, and grows back as new ones are written. A run that failed keeps what
-  // the last one recorded, as it may not have listed the indices at all.
-  const summariesFromOf = (kept: readonly string[]): string | null => {
-    const oldest = oldestSessionsWeek(kept, platform.indexBase);
-    return oldest === null ? null : new Date(oldest).toISOString();
-  };
-  if (!summarizingFailed) {
-    outcome = {
-      ...outcome,
-      state: { ...outcome.state, summariesFrom: summariesFromOf(indices) },
-    };
-  }
-
-  // Retention runs on the state the summaries already reached, in its own try: a failure here
-  // must never reset the checkpoint, or every later run would restart the backfill from the
-  // lookback. It only logs, as the summaries the run wrote are correct either way.
-  //
-  // Summarizing that threw holds it off: the checkpoint stayed where it was, and a rebuild may
-  // have stopped partway, so a week that looks expired may be one the summaries have yet to
-  // reach. A reconcile pass that threw does not, though it sets `lastError` all the same: it
-  // rebuilds what the regular pass already summarized, and leaves its progress alone.
-  if (summarizingFailed || !isRetentionDue(state.lastRetentionAt, now)) {
+  // the last one recorded, as it may not have listed the indices at all. The retention task runs
+  // this one as soon as it drops a week, so the bound never names one that has gone.
+  if (summarizingFailed) {
     return outcome;
   }
-  let dropped: string[] = [];
-  // Reported on its own, as a run that writes its summaries and fails to delete the expired ones
-  // is healthy to every reader and broken to anyone who turned retention on to meet a policy.
-  let retentionError: { message: string; at: string } | null = null;
-  try {
-    dropped = await dropSessionsIndices(
-      esClient,
-      platform,
-      { now, retention, marginMs: platform.rebuildHours * HOUR_MS },
-      signal
-    );
-    if (dropped.length > 0) {
-      logger.debug(`Dropped ${dropped.join(', ')} of the ${platform.label}.`);
-    }
-  } catch (error) {
-    const message = describeError(error);
-    retentionError = { message, at };
-    logger.warn(`Dropping the expired ${platform.label} indices failed: ${message}`);
-  }
-  // A failure waits for the interval instead of retrying every run.
+  const oldest = oldestSessionsWeek(indices, platform.indexBase);
   return {
     ...outcome,
     state: {
       ...outcome.state,
-      lastRetentionAt: at,
-      lastRetentionError: retentionError,
-      // The weeks just dropped are behind the summaries now, whatever this run found at its start.
-      ...(dropped.length > 0
-        ? { summariesFrom: summariesFromOf(indices.filter((index) => !dropped.includes(index))) }
-        : {}),
+      summariesFrom: oldest === null ? null : new Date(oldest).toISOString(),
     },
   };
 };
@@ -527,7 +462,7 @@ export const registerSessionsTask = ({
       createTaskRunner: ({ taskInstance, signal, fakeRequest }) => ({
         run: async () => {
           const [coreStart] = await core.getStartServices();
-          const { frequency, concurrency, retention } = await getSettings();
+          const { frequency, concurrency } = await getSettings();
           const result = await runSessionsTask({
             platform,
             state: taskInstance.state,
@@ -540,7 +475,6 @@ export const registerSessionsTask = ({
             logger,
             now: Date.now(),
             concurrency,
-            retention,
           });
           return withConfiguredInterval(result, taskInstance.schedule?.interval, frequency);
         },

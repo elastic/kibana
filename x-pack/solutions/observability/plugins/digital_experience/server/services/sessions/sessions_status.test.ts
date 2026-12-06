@@ -14,6 +14,7 @@ import {
   SESSIONS_LOOKBACK_DAYS,
   SESSIONS_TASK_ID,
   SESSIONS_VERSION,
+  type SessionsRunError,
   type SessionsStatus,
 } from '../../../common/sessions';
 import { BROWSER_SESSIONS_PLATFORM } from './sessions_platforms';
@@ -78,7 +79,11 @@ describe('getSessionsStatus', () => {
   /** The status as a user who can set sessions up reads it, with the details. */
   const statusOf = (
     state: SessionsTaskState,
-    { frequency, canManage = true }: { frequency?: string; canManage?: boolean } = {}
+    {
+      frequency,
+      canManage = true,
+      retentionError,
+    }: { frequency?: string; canManage?: boolean; retentionError?: SessionsRunError | null } = {}
   ) => {
     mockTask(state);
     return getSessionsStatus({
@@ -87,6 +92,7 @@ describe('getSessionsStatus', () => {
       settings: { ...settings, ...(frequency ? { frequency } : {}) },
       canManage,
       now: NOW,
+      retentionError,
     });
   };
 
@@ -368,22 +374,22 @@ describe('getSessionsStatus', () => {
   // Nothing else says it: the summaries are built and read as usual, and only a deployment
   // keeping to a policy is let down.
   describe('a deletion that failed', () => {
-    const failedRetention: SessionsTaskState = {
-      ...healthyState,
-      lastRetentionError: { message: 'security_exception', at: secondsAgo(30) },
-    };
+    const failed = { message: 'security_exception', at: secondsAgo(30) };
 
     it('is reported apart from the run, which wrote its summaries', async () => {
-      expect(await statusOf(failedRetention)).toMatchObject({
+      expect(await statusOf(healthyState, { retentionError: failed })).toMatchObject({
         health: 'healthy',
         lastError: null,
-        retentionError: { message: 'security_exception', at: secondsAgo(30) },
+        retentionError: failed,
       });
     });
 
     // Elasticsearch names indices and roles in it, as it does when a run fails.
     it('keeps the reason from users who do not manage sessions', async () => {
-      const { retentionError } = await statusOf(failedRetention, { canManage: false });
+      const { retentionError } = await statusOf(healthyState, {
+        retentionError: failed,
+        canManage: false,
+      });
 
       expect(retentionError).toEqual({ message: null, at: secondsAgo(30) });
     });

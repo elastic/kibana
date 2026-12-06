@@ -25,7 +25,6 @@ import {
 } from '../../../common/sessions';
 import { ESQL_DEFAULT_MAX_ROWS } from './esql_max_rows';
 import {
-  dropSessionsIndices,
   getSessionsIndices,
   oldestSessionsWeek,
   putSessionsIndexTemplate,
@@ -69,7 +68,6 @@ const caughtUpState: SessionsTaskState = {
   lastSuccessAt: minutesAgo(1),
   lastError: null,
   apiKeyInvalid: false,
-  lastRetentionAt: minutesAgo(10),
 };
 
 const summarized = {
@@ -105,7 +103,6 @@ describe('runSessionsTask', () => {
       logger,
       now: NOW,
       concurrency: 2,
-      retention: { enabled: true, periodDays: 30 },
       ...overrides,
     });
 
@@ -116,7 +113,6 @@ describe('runSessionsTask', () => {
     jest.mocked(sessionsIndexTemplateExists).mockResolvedValue(true);
     jest.mocked(getSessionsIndices).mockResolvedValue([WEEK_INDEX]);
     jest.mocked(oldestSessionsWeek).mockReturnValue(Date.parse(WEEK_START));
-    jest.mocked(dropSessionsIndices).mockResolvedValue([]);
     jest.mocked(summarizeSessions).mockResolvedValue(summarized);
   });
 
@@ -236,8 +232,6 @@ describe('runSessionsTask', () => {
           lastError: null,
           apiKeyInvalid: false,
           failedApiKeyId: null,
-          lastRetentionAt: caughtUpState.lastRetentionAt,
-          lastRetentionError: null,
           summariesFrom: WEEK_START,
         },
       });
@@ -296,63 +290,27 @@ describe('runSessionsTask', () => {
     });
   });
 
-  describe('retention', () => {
-    const RETENTION_ON = { enabled: true, periodDays: 30 };
-
-    it.each([
-      ['never ran', undefined],
-      ['last ran an hour ago', minutesAgo(60)],
-    ])('drops the expired weeks when it %s', async (_name, lastRetentionAt) => {
-      const { state } = await run({ ...caughtUpState, lastRetentionAt });
-
-      expect(dropSessionsIndices).toHaveBeenCalledWith(
-        esClient,
-        BROWSER_SESSIONS_PLATFORM,
-        {
-          now: NOW,
-          retention: RETENTION_ON,
-          marginMs: BROWSER_SESSIONS_PLATFORM.rebuildHours * 60 * 60 * 1000,
-        },
-        signal
-      );
-      expect(state.lastRetentionAt).toBe(AT);
-    });
-
-    // Nothing is deleted until a deployment says so, whatever is in the index.
-    it('still runs with retention off, so an older version is cleaned up either way', async () => {
-      const retention = { enabled: false, periodDays: 30 };
-
-      await run({ ...caughtUpState, lastRetentionAt: undefined }, { retention });
-
-      expect(dropSessionsIndices).toHaveBeenCalledWith(
-        esClient,
-        BROWSER_SESSIONS_PLATFORM,
-        expect.objectContaining({ retention }),
-        signal
-      );
-    });
-
+  describe('where the summaries start', () => {
     // Readers bound what they ask the summaries for by it, so it follows the weeks that are
-    // there rather than the period that should have left them.
-    it('records where the summaries start, from the weeks it found', async () => {
-      const { state } = await run({ ...caughtUpState, lastRetentionAt: undefined });
+    // there rather than the period that should have left them. The retention task runs this one
+    // as soon as it drops a week, so the bound never names a week that has gone.
+    it('records it from the weeks the run found', async () => {
+      const { state } = await run(caughtUpState);
 
+      expect(oldestSessionsWeek).toHaveBeenCalledWith(
+        [WEEK_INDEX],
+        BROWSER_SESSIONS_PLATFORM.indexBase
+      );
       expect(state.summariesFrom).toBe(WEEK_START);
     });
 
-    it('moves it past the weeks it has just dropped', async () => {
-      const older = `${SESSIONS_INDEX_BASE}-2026.11.02`;
-      jest.mocked(getSessionsIndices).mockResolvedValue([older, WEEK_INDEX]);
-      jest.mocked(dropSessionsIndices).mockResolvedValue([older]);
-      jest
-        .mocked(oldestSessionsWeek)
-        .mockImplementation((kept) =>
-          Date.parse(kept.includes(older) ? '2026-11-02T00:00:00.000Z' : WEEK_START)
-        );
+    it('has none before a week is written', async () => {
+      jest.mocked(getSessionsIndices).mockResolvedValue([]);
+      jest.mocked(oldestSessionsWeek).mockReturnValue(null);
 
-      const { state } = await run({ ...caughtUpState, lastRetentionAt: undefined });
+      const { state } = await run(caughtUpState);
 
-      expect(state.summariesFrom).toBe(WEEK_START);
+      expect(state.summariesFrom).toBeNull();
     });
 
     it('keeps the last one when the run failed, which may not have listed the weeks', async () => {
@@ -361,83 +319,6 @@ describe('runSessionsTask', () => {
       const { state } = await run({ ...caughtUpState, summariesFrom: WEEK_START });
 
       expect(state.summariesFrom).toBe(WEEK_START);
-    });
-
-    it('runs at most hourly', async () => {
-      const { state } = await run({ ...caughtUpState, lastRetentionAt: minutesAgo(59) });
-
-      expect(dropSessionsIndices).not.toHaveBeenCalled();
-      expect(state.lastRetentionAt).toBe(minutesAgo(59));
-    });
-
-    it('drops after the summaries are written', async () => {
-      await run({ ...caughtUpState, lastRetentionAt: undefined });
-
-      const [summarize] = jest.mocked(summarizeSessions).mock.invocationCallOrder;
-      const [drop] = jest.mocked(dropSessionsIndices).mock.invocationCallOrder;
-      expect(summarize).toBeLessThan(drop);
-    });
-
-    // Nothing else reports it: the run wrote its summaries, so every reader sees them as usual.
-    it('records why dropping failed, for a deployment keeping to a policy', async () => {
-      jest.mocked(dropSessionsIndices).mockRejectedValue(new Error('security_exception'));
-
-      const { state } = await run({ ...caughtUpState, lastRetentionAt: undefined });
-
-      expect(state.lastRetentionError).toEqual({ message: 'security_exception', at: AT });
-      expect(state.lastError).toBeNull();
-    });
-
-    it('clears it once a deletion works', async () => {
-      const { state } = await run({
-        ...caughtUpState,
-        lastRetentionAt: undefined,
-        lastRetentionError: { message: 'security_exception', at: minutesAgo(70) },
-      });
-
-      expect(state.lastRetentionError).toBeNull();
-    });
-
-    it('leaves the last one alone while the next deletion is not due', async () => {
-      const lastRetentionError = { message: 'security_exception', at: minutesAgo(59) };
-
-      const { state } = await run({
-        ...caughtUpState,
-        lastRetentionAt: minutesAgo(59),
-        lastRetentionError,
-      });
-
-      expect(dropSessionsIndices).not.toHaveBeenCalled();
-      expect(state.lastRetentionError).toEqual(lastRetentionError);
-    });
-
-    // Keeping it in the state would send the next run back to the start of the lookback.
-    it('keeps the checkpoint and only logs when dropping fails', async () => {
-      jest.mocked(dropSessionsIndices).mockRejectedValue(new Error('index_not_found_exception'));
-
-      const { state } = await run({ ...caughtUpState, lastRetentionAt: undefined });
-
-      expect(state).toMatchObject({
-        version: SESSIONS_VERSION,
-        checkpoint: summarized.checkpoint,
-        caughtUp: true,
-        lastSuccessAt: AT,
-        lastError: null,
-        // Waits for the interval rather than retrying on every run.
-        lastRetentionAt: AT,
-      });
-      expect(logger.warn).toHaveBeenCalledWith(
-        `Dropping the expired ${BROWSER_SESSIONS_PLATFORM.label} indices failed: index_not_found_exception`
-      );
-    });
-
-    it('does not drop after a failed run, which has nothing to keep it from', async () => {
-      jest.mocked(summarizeSessions).mockRejectedValue(new Error('esql timed out'));
-
-      const { state } = await run({ ...caughtUpState, lastRetentionAt: undefined });
-
-      expect(dropSessionsIndices).not.toHaveBeenCalled();
-      expect(state.lastRetentionAt).toBeUndefined();
     });
   });
 
@@ -491,7 +372,6 @@ describe('runSessionsTask', () => {
       const { state } = await run(caughtUpState);
 
       expect(summarizeSessions).not.toHaveBeenCalled();
-      expect(dropSessionsIndices).not.toHaveBeenCalled();
       expect(state.lastError?.message).toBe('cluster_block_exception');
     });
 
@@ -672,20 +552,6 @@ describe('runSessionsTask', () => {
       );
     });
 
-    // The pass only rebuilds what the regular one summarized, so its failure keeps nothing from
-    // retention, even though both passes report through the same `lastError`.
-    it('drops the expired weeks when only the pass failed', async () => {
-      jest
-        .mocked(summarizeSessions)
-        .mockResolvedValueOnce(summarized)
-        .mockRejectedValueOnce(new Error('esql timed out'));
-
-      const { state } = await runMobile({ ...mobileState, lastRetentionAt: undefined });
-
-      expect(dropSessionsIndices).toHaveBeenCalled();
-      expect(state.lastRetentionAt).toBe(AT);
-    });
-
     it('never runs a pass for the browser sessions', async () => {
       await run(caughtUpState);
 
@@ -741,7 +607,6 @@ describe('registerSessionsTask', () => {
   beforeEach(() => {
     jest.mocked(getSessionsIndices).mockResolvedValue([WEEK_INDEX]);
     jest.mocked(oldestSessionsWeek).mockReturnValue(Date.parse(WEEK_START));
-    jest.mocked(dropSessionsIndices).mockResolvedValue([]);
     jest.mocked(summarizeSessions).mockResolvedValue(summarized);
   });
 
