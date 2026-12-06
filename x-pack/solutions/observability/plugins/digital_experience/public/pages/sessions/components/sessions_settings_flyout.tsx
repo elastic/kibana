@@ -38,6 +38,7 @@ import {
   SESSIONS_MAX_RETENTION_DAYS,
   SESSIONS_MIN_RETENTION_DAYS,
   timeValueSeconds,
+  validateSessionsRetentionDays,
   type SessionsRetention,
   type SessionsSettings,
   type SessionsSettingsResponse,
@@ -123,9 +124,12 @@ const concurrencyOptions = ({ defaults }: SessionsSettingsResponse) =>
     };
   });
 
-/** What to save: kibana.yml's settings are left out, so they keep following kibana.yml. */
+/**
+ * Retention settings that behave the same, so neither Save nor what is saved reads a difference
+ * between them: with it off, how long sessions are kept has no say and the field is not shown.
+ */
 const sameRetention = (one: SessionsRetention, other: SessionsRetention) =>
-  one.enabled === other.enabled && one.periodDays === other.periodDays;
+  one.enabled === other.enabled && (!one.enabled || one.periodDays === other.periodDays);
 
 const toSavedSettings = (
   { frequency, concurrency, retention }: SessionsSettings,
@@ -203,6 +207,10 @@ function SessionsSettingsForm({
     !sameFrequency(draft.frequency, settings.frequency) ||
     draft.concurrency !== settings.concurrency ||
     !sameRetention(draft.retention, settings.retention);
+  // Empty reads as NaN rather than 0, so the field can be cleared to type another number.
+  const retentionDaysInvalid =
+    draft.retention.enabled &&
+    validateSessionsRetentionDays(draft.retention.periodDays) !== undefined;
   const isDefault =
     sameFrequency(draft.frequency, defaults.frequency) &&
     draft.concurrency === defaults.concurrency &&
@@ -302,7 +310,7 @@ function SessionsSettingsForm({
             })}
             helpText={i18n.translate('xpack.digitalExperience.sessions.settings.retentionHelp', {
               defaultMessage:
-                'Off by default, so summaries are kept for as long as the index allows. Turn it on to delete the sessions that ended longest ago.',
+                'Off by default, so sessions are kept until you turn this on. Turn it on to delete the sessions that ended longest ago.',
             })}
           >
             <EuiSwitch
@@ -334,19 +342,31 @@ function SessionsSettingsForm({
                     'Sessions are deleted a week at a time, so a session may be kept a few days longer than this.',
                 }
               )}
+              isInvalid={retentionDaysInvalid}
+              error={i18n.translate(
+                'xpack.digitalExperience.sessions.settings.retentionDaysError',
+                {
+                  defaultMessage: 'Enter a whole number of days between {min} and {max}.',
+                  values: { min: SESSIONS_MIN_RETENTION_DAYS, max: SESSIONS_MAX_RETENTION_DAYS },
+                }
+              )}
             >
               <EuiFieldNumber
                 data-test-subj="digitalExperienceSessionsSettingsRetentionDays"
                 min={SESSIONS_MIN_RETENTION_DAYS}
                 max={SESSIONS_MAX_RETENTION_DAYS}
-                value={draft.retention.periodDays}
+                isInvalid={retentionDaysInvalid}
+                value={Number.isNaN(draft.retention.periodDays) ? '' : draft.retention.periodDays}
                 append={i18n.translate('xpack.digitalExperience.sessions.settings.retentionDays', {
                   defaultMessage: 'days',
                 })}
                 onChange={(event) =>
                   setDraft({
                     ...draft,
-                    retention: { ...draft.retention, periodDays: Number(event.target.value) },
+                    retention: {
+                      ...draft.retention,
+                      periodDays: event.target.value === '' ? NaN : Number(event.target.value),
+                    },
                   })
                 }
               />
@@ -380,7 +400,7 @@ function SessionsSettingsForm({
           <EuiFlexItem grow={false}>
             <EuiButton
               fill
-              isDisabled={!isDirty}
+              isDisabled={!isDirty || retentionDaysInvalid}
               isLoading={saving}
               onClick={save}
               data-test-subj="digitalExperienceSessionsSettingsSave"

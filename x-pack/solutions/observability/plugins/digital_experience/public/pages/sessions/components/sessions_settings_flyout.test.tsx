@@ -179,6 +179,41 @@ describe('SessionsSettingsFlyout', () => {
     expect(mockFetch).toHaveBeenCalledWith(PUT_ENDPOINT, { params: { body: { retention } } });
   });
 
+  it('refuses a period that is not a whole number of days in range, before the route does', async () => {
+    respondWith(loaded());
+    renderFlyout();
+
+    await frequencySelect();
+    fireEvent.click(retentionSwitch());
+    fireEvent.change(retentionDays()!, { target: { value: '' } });
+
+    expect(screen.getByText('Enter a whole number of days between 1 and 365.')).toBeInTheDocument();
+    expect(saveButton()).toBeDisabled();
+
+    fireEvent.change(retentionDays()!, { target: { value: '400' } });
+    expect(saveButton()).toBeDisabled();
+
+    fireEvent.change(retentionDays()!, { target: { value: '90' } });
+    expect(saveButton()).toBeEnabled();
+  });
+
+  // The field is not shown while it is off, so nothing the user can see has changed.
+  it('has nothing to save when a period was typed and deleting old sessions turned off again', async () => {
+    respondWith(loaded());
+    const { onSaved } = renderFlyout();
+
+    await frequencySelect();
+    fireEvent.click(retentionSwitch());
+    fireEvent.change(retentionDays()!, { target: { value: '60' } });
+    expect(saveButton()).toBeEnabled();
+
+    fireEvent.click(retentionSwitch());
+
+    expect(retentionDays()).toBeNull();
+    expect(saveButton()).toBeDisabled();
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
   it('goes back to the default settings', async () => {
     respondWith(loaded({ frequency: '15m', concurrency: 6 }));
     const { onSaved } = renderFlyout();
