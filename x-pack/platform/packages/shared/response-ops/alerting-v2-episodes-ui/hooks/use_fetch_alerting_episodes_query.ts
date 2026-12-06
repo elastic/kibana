@@ -6,7 +6,7 @@
  */
 
 import { useMemo } from 'react';
-import { useQuery } from '@kbn/react-query';
+import { useQuery, useQueryClient } from '@kbn/react-query';
 import type { ExpressionsStart } from '@kbn/expressions-plugin/public';
 import type { HttpStart } from '@kbn/core-http-browser';
 import type { NotificationsStart } from '@kbn/core-notifications-browser';
@@ -31,6 +31,7 @@ import {
   type EpisodeSourceError,
 } from '../utils/fetch_from_sources';
 import { useToastSourceErrors } from './use_toast_source_errors';
+import { fetchTagRuleIds } from '../utils/fetch_tag_rule_ids';
 import {
   buildSeverityRegistry,
   toSeverityRegistryMap,
@@ -73,6 +74,7 @@ export const useFetchAlertingEpisodesQuery = ({
   const queryV2Source = useQueryV2Source();
   const spaceId = useSpaceId(services.spaces);
   const dataView = useAlertingEpisodesDataView({ services });
+  const queryClient = useQueryClient();
 
   const severityRankResolver = useMemo(() => {
     const entries = buildSeverityRegistry(additionalEpisodesDataSource?.severityExtensions);
@@ -108,16 +110,24 @@ export const useFetchAlertingEpisodesQuery = ({
         additionalSource: additionalEpisodesDataSource,
       });
       const { v2, additional, errors } = await fetchFromV2AndSource({
-        v2: () =>
-          fetchAlertingEpisodes({
+        v2: async () => {
+          const tagRuleIds = await fetchTagRuleIds({
+            queryClient,
+            spaceId,
+            tags: filterState?.tags,
+            http: services.http,
+          });
+          return fetchAlertingEpisodes({
             spaceId,
             abortSignal,
             pageSize,
             services,
             filterState,
+            filterOptions: { tagRuleIds },
             sortState,
             timeRange,
-          }),
+          });
+        },
         source: sourceQueries.additionalSource,
         fromSource: (source) =>
           source

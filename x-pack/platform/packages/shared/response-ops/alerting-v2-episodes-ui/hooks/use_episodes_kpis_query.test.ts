@@ -21,6 +21,8 @@ import { createTestEpisodeSource } from '../types/episode_data_source.mock';
 import type { EpisodeSourceKpis } from '../types/episode_data_source';
 import { EpisodeDataSourceProvider } from '../context/episode_data_source_context';
 import { useSpaceId } from './use_space_id';
+import { EPISODE_SOURCE_FILTER_CLASSIC } from '@kbn/alerting-v2-common-queries';
+import { CLASSIC_EPISODE_SOURCE_ID } from '../classic_alerts/constants';
 
 jest.mock('../utils/execute_esql_query');
 jest.mock('./use_space_id');
@@ -195,7 +197,60 @@ describe('useEpisodesKpisQuery', () => {
     );
 
     await waitFor(() => expect(mockExecuteEsqlQuery).toHaveBeenCalled());
-    expect(mockBuildEpisodesKpisQuery).toHaveBeenCalledWith('default', 'specific-user-uid', {});
+    expect(mockBuildEpisodesKpisQuery).toHaveBeenCalledWith(
+      'default',
+      'specific-user-uid',
+      {},
+      {
+        tagRuleIds: [],
+      }
+    );
+    expect(mockServices.http.post).not.toHaveBeenCalled();
+  });
+
+  it('widens the selected tags with the rules that carry them', async () => {
+    mockExecuteEsqlQuery.mockResolvedValue([mockKpisRow]);
+    mockServices.http.post.mockResolvedValueOnce({ ids: ['rule-1'] });
+
+    renderHook(
+      () =>
+        useEpisodesKpisQuery({
+          services: mockServices,
+          filterState: { tags: ['prod'] },
+          timeRange: mockTimeRange,
+        }),
+      { wrapper: createWrapper() }
+    );
+
+    await waitFor(() => expect(mockExecuteEsqlQuery).toHaveBeenCalled());
+    expect(mockServices.http.post).toHaveBeenCalledTimes(1);
+    expect(mockBuildEpisodesKpisQuery).toHaveBeenCalledWith(
+      'default',
+      expect.anything(),
+      { tags: ['prod'] },
+      { tagRuleIds: ['rule-1'] }
+    );
+  });
+
+  it('does not resolve rule tags when the source filter excludes Universal alerts', async () => {
+    const source = createTestEpisodeSource({
+      id: CLASSIC_EPISODE_SOURCE_ID,
+      fetchKpis: jest.fn().mockResolvedValue(mockKpisRow),
+    });
+
+    renderHook(
+      () =>
+        useEpisodesKpisQuery({
+          services: mockServices,
+          filterState: { tags: ['prod'], sources: [EPISODE_SOURCE_FILTER_CLASSIC] },
+          timeRange: mockTimeRange,
+        }),
+      { wrapper: createWrapper(source) }
+    );
+
+    await waitFor(() => expect(source.fetchKpis).toHaveBeenCalled());
+    expect(mockServices.http.post).not.toHaveBeenCalled();
+    expect(mockExecuteEsqlQuery).not.toHaveBeenCalled();
   });
 
   it('still fetches KPIs when the user has no profile', async () => {

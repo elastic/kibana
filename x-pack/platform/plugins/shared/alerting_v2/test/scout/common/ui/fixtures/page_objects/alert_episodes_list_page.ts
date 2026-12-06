@@ -53,7 +53,7 @@ export class AlertEpisodesListPage {
     this.histogramPanel = this.page.testSubj.locator('episodesHistogramPanel');
     this.histogramChart = this.page.testSubj.locator('unifiedHistogramChart');
     this.tagsFilterButton = this.page.testSubj.locator('episodesFilterBar-tags-button');
-    this.tagsFilterSearch = this.page.getByPlaceholder('Search alert tags…');
+    this.tagsFilterSearch = this.page.getByPlaceholder('Search alert and rule tags…');
     this.searchInput = this.page.testSubj.locator('episodesFilterBar-search');
     this.openInDiscoverRowControl = this.page.testSubj.locator(
       `unifiedDataTable_rowControl_${OPEN_IN_DISCOVER_EPISODE_ACTION_ID}`
@@ -90,5 +90,16 @@ export class AlertEpisodesListPage {
 
   tagFilterOption(tag: string): Locator {
     return this.page.testSubj.locator(`episodesFilterBar-tags-popover-option-${tag}`);
+  }
+
+  /** Searches the tags filter for `tag` and selects it once the option shows up. */
+  async selectTagFilterOption(tag: string): Promise<void> {
+    await this.searchTagsFilter(tag);
+    await this.tagFilterOption(tag).click();
+  }
+
+  async closeTagsFilter(): Promise<void> {
+    await this.page.keyboard.press('Escape');
+    await this.tagsFilterSearch.waitFor({ state: 'hidden' });
   }
 }

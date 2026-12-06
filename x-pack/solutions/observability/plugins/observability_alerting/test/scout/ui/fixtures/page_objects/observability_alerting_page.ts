@@ -110,7 +110,7 @@ export class ObservabilityAlertingPage {
     this.episodesItemCount = this.page.testSubj.locator('alertEpisodesItemCount');
     this.tagsFilterButton = this.page.testSubj.locator('episodesFilterBar-tags-button');
     this.tagsFilterListbox = this.page.getByRole('listbox', { name: 'Filter options' });
-    this.tagsFilterSearch = this.page.getByPlaceholder('Search alert tags…');
+    this.tagsFilterSearch = this.page.getByPlaceholder('Search alert and rule tags…');
     this.v1RulesTab = this.page.testSubj.locator('v1RulesTab');
     this.v2RulesTab = this.page.testSubj.locator('v2RulesTab');
     this.inboxPage = this.page.testSubj.locator('alertingV2AlertsListPage');
