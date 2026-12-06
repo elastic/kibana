@@ -48,7 +48,7 @@ export const SemanticTextForm: FC<Props> = ({ addCombinedField, hasNameCollision
 
   const fieldOptions = useMemo(
     () =>
-      getFieldsFromMappings(mappings, [ES_FIELD_TYPES.KEYWORD, ES_FIELD_TYPES.TEXT]).map(
+      getFieldsFromMappings(mappings, [ES_FIELD_TYPES.TEXT]).map(
         ({ name }) => {
           return { value: name, text: name };
         }
