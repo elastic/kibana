@@ -44,6 +44,7 @@ import {
   isDeveloperModeTab,
 } from '../pages/detection/detection_tabs';
 import { KNOWLEDGE_TAB_IDS } from '../pages/knowledge/knowledge_tabs';
+import { DefaultConnectorOnlyBanner } from '../pages/landing/default_connector_only_banner';
 import { useOnboardingVisibility } from '../pages/landing/onboarding/use_onboarding_visibility';
 
 /** Onboarding has a second column for the "Get started" card. */
@@ -391,10 +392,13 @@ export function NightshiftPage(): React.ReactElement | null {
               <EuiLoadingSpinner size="xl" />
             </EuiFlexGroup>
           ) : (
-            <SetupNightshiftOnboarding
-              onFinish={finishOnboarding}
-              introBannerDismissal={introBannerDismissal}
-            />
+            <>
+              <DefaultConnectorOnlyBanner />
+              <SetupNightshiftOnboarding
+                onFinish={finishOnboarding}
+                introBannerDismissal={introBannerDismissal}
+              />
+            </>
           )}
         </EuiPageTemplate.Section>
       </ObservabilityPageTemplate>
@@ -534,12 +538,15 @@ export function NightshiftPage(): React.ReactElement | null {
                 <Route path="/automations" component={AutomationsPage} />
               </Routes>
             ) : isOnboarding ? (
-              <NightshiftOnboarding
-                latestInvestigation={onboarding.latestInvestigation}
-                automationsHref={canUseAutomations ? automationsHref : undefined}
-                onFinish={finishOnboarding}
-                introBannerDismissal={introBannerDismissal}
-              />
+              <>
+                <DefaultConnectorOnlyBanner />
+                <NightshiftOnboarding
+                  latestInvestigation={onboarding.latestInvestigation}
+                  automationsHref={canUseAutomations ? automationsHref : undefined}
+                  onFinish={finishOnboarding}
+                  introBannerDismissal={introBannerDismissal}
+                />
+              </>
             ) : onboarding.isLoading ? (
               <EuiFlexGroup justifyContent="center" data-test-subj="nightshiftOnboardingLoading">
                 <EuiLoadingSpinner size="xl" />
