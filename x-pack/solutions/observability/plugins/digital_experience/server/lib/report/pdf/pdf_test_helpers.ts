@@ -1,0 +1,29 @@
+/*
+ * Copyright Elasticsearch B.V. and/or licensed to Elasticsearch B.V. under one
+ * or more contributor license agreements. Licensed under the Elastic License
+ * 2.0; you may not use this file except in compliance with the Elastic License
+ * 2.0.
+ */
+
+import { decodePDFRawStream, PDFDocument, PDFRawStream } from 'pdf-lib';
+
+/** The drawing operators of a page of a PDF, as text. */
+export const contentOfPage = async (pdf: Uint8Array, pageIndex: number): Promise<string> => {
+  const document = await PDFDocument.load(pdf);
+  const contents = document.getPages()[pageIndex].node.Contents();
+  const streams = contents && 'asArray' in contents ? contents.asArray() : [contents];
+  return streams
+    .map((ref) => document.context.lookup(ref))
+    .filter((stream): stream is PDFRawStream => stream instanceof PDFRawStream)
+    .map((stream) => Buffer.from(decodePDFRawStream(stream).decode()).toString('latin1'))
+    .join('\n');
+};
+
+/**
+ * How the PDF's standard fonts write a text of Latin-1 in a page's content: as the hex of its
+ * characters, `Name` as `4E616D65`.
+ */
+export const asDrawn = (text: string): string =>
+  Array.from(text)
+    .map((character) => (character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(2, '0'))
+    .join('');

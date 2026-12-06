@@ -11,7 +11,9 @@ import type { StyledRenderContext } from '@elastic/isomer-sdk';
 import { isomerDistillery, isomerRenderOptions } from './distillery';
 import { collectRootStyles } from './root_styles';
 
-export type IsomerStyleContext = Required<Pick<StyledRenderContext, 'resolveClassName'>>;
+export type IsomerStyleContext = Required<
+  Pick<StyledRenderContext<StyleHandle>, 'resolveClassName'>
+>;
 
 /**
  * Either a caller-owned `sink`, with its own `render` and `warn`, or a `root` whose one shared
@@ -35,10 +37,7 @@ const liveContext = ({ render, ...options }: LiveCollectionOptions): IsomerStyle
     render: { ...isomerRenderOptions(render?.scheme), ...render },
   });
   collectRootStyles(collector);
-  return {
-    // Primitives pass Distillate handles, which the SDK types as its narrower `StyleHandle`.
-    resolveClassName: (...handles) => resolveClassName(...(handles as unknown as StyleHandle[])),
-  };
+  return { resolveClassName };
 };
 
 const sinkFor = (root: Document | ShadowRoot) =>
