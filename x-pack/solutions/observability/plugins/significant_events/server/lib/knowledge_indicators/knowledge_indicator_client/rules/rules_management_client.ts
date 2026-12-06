@@ -87,6 +87,12 @@ export interface IRulesManagementClient {
    */
   findSourceIdsWithOwnedRules(): Promise<string[]>;
 
+  /**
+   * The given source ids that own at least one rule (either ownership tag) whose enabled flag is
+   * `enabled`, so the reconcile only toggles the rules of sources that are out of line.
+   */
+  findSourceIdsWithRulesInState(sourceIds: readonly string[], enabled: boolean): Promise<string[]>;
+
   /** Every rule id carrying a tag that starts with `prefix`, in the client's space. */
   findRuleIdsByTagPrefix(prefix: RuleOwnershipTagPrefix): Promise<string[]>;
 }

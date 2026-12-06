@@ -263,6 +263,11 @@ export class KnowledgeIndicatorClient {
     return this.orchestrator.findSourceIdsWithOwnedRules();
   }
 
+  /** The given source ids that own at least one rule whose enabled flag is `enabled`. */
+  findSourceIdsWithRulesInState(sourceIds: readonly string[], enabled: boolean): Promise<string[]> {
+    return this.orchestrator.findSourceIdsWithRulesInState(sourceIds, enabled);
+  }
+
   findOwnedRuleIds(sourceId: string): Promise<string[]> {
     return this.orchestrator.findOwnedRuleIds(sourceId);
   }
