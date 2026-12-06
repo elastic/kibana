@@ -9,7 +9,7 @@ import { httpServerMock } from '@kbn/core/server/mocks';
 import { loggerMock } from '@kbn/logging-mocks';
 import { ExecutionStatus } from '@kbn/workflows';
 import {
-  NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+  NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
   NIGHTSHIFT_INVESTIGATION_WORKFLOW_ID,
 } from '@kbn/workflows/managed';
 import { reportUnsuccessfulInvestigation } from '../lib/report_unsuccessful_investigation';
@@ -28,7 +28,7 @@ const setup = () => {
   const management = {
     getWorkflow: jest.fn().mockResolvedValue({
       id: 'sweep-ops',
-      originManagedWorkflowId: NIGHTSHIFT_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+      originManagedWorkflowId: NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
       createdAt: '2026-10-29T00:00:00.000Z',
     }),
     getWorkflowExecutions: jest.fn().mockResolvedValue({ results: [] }),

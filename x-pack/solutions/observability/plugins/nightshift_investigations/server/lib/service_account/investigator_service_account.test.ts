@@ -8,7 +8,10 @@
 import Boom from '@hapi/boom';
 import type { CoreStart, KibanaRequest } from '@kbn/core/server';
 import { loggingSystemMock } from '@kbn/core/server/mocks';
-import { NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID } from '@kbn/workflows/managed';
+import {
+  NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID,
+  NIGHTSHIFT_BOUND_INVESTIGATION_WORKFLOW_ID,
+} from '@kbn/workflows/managed';
 import type { WorkflowsExtensionsServerPluginStart } from '@kbn/workflows-extensions/server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { SpacesPluginStart } from '@kbn/spaces-plugin/server';
@@ -353,12 +356,18 @@ describe('createInvestigatorServiceAccountService', () => {
     expect(setServiceAccount).toHaveBeenCalledTimes(1);
   });
 
-  it('turns a disabled entry point back on', async () => {
+  it('turns a disabled entry point back on, and the failure sweep that installs disabled', async () => {
     const { service, updateWorkflow } = setup({ enabled: false });
 
     await expect(service.enable(request, SPACE_ID, IDS)).resolves.toMatchObject({ enabled: true });
     expect(updateWorkflow).toHaveBeenCalledWith(
       ENTRY_POINT_ID,
+      { enabled: true },
+      SPACE_ID,
+      request
+    );
+    expect(updateWorkflow).toHaveBeenCalledWith(
+      `${NIGHTSHIFT_BOUND_INVESTIGATION_FAILURE_SWEEP_WORKFLOW_ID}-${SPACE_ID}`,
       { enabled: true },
       SPACE_ID,
       request
