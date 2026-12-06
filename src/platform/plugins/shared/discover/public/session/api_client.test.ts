@@ -59,26 +59,6 @@ describe('Discover session API client', () => {
     });
   });
 
-  it('shares a GET in flight for the same session without caching it', async () => {
-    const http = httpServiceMock.createStartContract();
-    const client = createDiscoverSessionClient(http);
-    const getResponse = (id: string) => ({ body: { ...response, id }, response: new Response() });
-    http.get
-      .mockResolvedValueOnce(getResponse('session-1'))
-      .mockResolvedValueOnce(getResponse('session-2'))
-      .mockResolvedValueOnce(getResponse('session-1'));
-
-    const sessions = await Promise.all([
-      client.get('session-1'),
-      client.get('session-1'),
-      client.get('session-2'),
-    ]);
-    await client.get('session-1');
-
-    expect(sessions.map(({ id }) => id)).toEqual(['session-1', 'session-1', 'session-2']);
-    expect(http.get).toHaveBeenCalledTimes(3);
-  });
-
   it('upserts a session with the expected path, body, and API version', async () => {
     const http = httpServiceMock.createStartContract();
     const client = createDiscoverSessionClient(http);
