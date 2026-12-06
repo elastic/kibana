@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { boundedString, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import { wrapIntoCustomErrorResponse } from '../../errors';
@@ -22,7 +22,7 @@ export function defineDisableUserRoutes({ router }: RouteDefinitionParams) {
         },
       },
       validate: {
-        params: schema.object({ username: schema.string({ minLength: 1, maxLength: 1024 }) }),
+        params: z.strictObject({ username: boundedString({ minLength: 1, maxLength: 1024 }) }),
       },
     },
     createLicensedRouteHandler(async (context, request, response) => {

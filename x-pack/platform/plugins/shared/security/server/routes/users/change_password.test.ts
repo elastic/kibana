@@ -7,12 +7,12 @@
 
 import { errors } from '@elastic/elasticsearch';
 
-import type { ObjectType } from '@kbn/config-schema';
 import type { Headers, RequestHandler, RouteConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
 import type { PublicMethodsOf } from '@kbn/utility-types';
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
+import type { z } from '@kbn/zod';
 
 import { defineChangeUserPasswordRoutes } from './change_password';
 import { mockAuthenticatedUser } from '../../../common/model/authenticated_user.mock';
@@ -73,31 +73,21 @@ describe('Change password', () => {
   it('correctly defines route.', async () => {
     expect(routeConfig.path).toBe('/internal/security/users/{username}/password');
 
-    const paramsSchema = (routeConfig.validate as any).params as ObjectType;
-    expect(() => paramsSchema.validate({})).toThrowErrorMatchingInlineSnapshot(
-      `"[username]: expected value of type [string] but got [undefined]"`
-    );
-    expect(() => paramsSchema.validate({ username: '' })).toThrowErrorMatchingInlineSnapshot(
-      `"[username]: value has length [0] but it must have a minimum length of [1]."`
-    );
-    expect(() =>
-      paramsSchema.validate({ username: 'a'.repeat(1025) })
-    ).toThrowErrorMatchingInlineSnapshot(
-      `"[username]: value has length [1025] but it must have a maximum length of [1024]."`
-    );
+    const paramsSchema = (routeConfig.validate as any).params as z.ZodType;
+    expect(() => paramsSchema.parse({})).toThrow();
+    expect(() => paramsSchema.parse({ username: '' })).toThrow();
+    expect(() => paramsSchema.parse({ username: 'a'.repeat(1025) })).toThrow();
+    expect(paramsSchema.parse({ username: 'a'.repeat(1024) })).toEqual({
+      username: 'a'.repeat(1024),
+    });
+    expect(() => paramsSchema.parse({ username: 'user', extra: true })).toThrow();
 
-    const bodySchema = (routeConfig.validate as any).body as ObjectType;
-    expect(() => bodySchema.validate({})).toThrowErrorMatchingInlineSnapshot(
-      `"[newPassword]: expected value of type [string] but got [undefined]"`
-    );
-    expect(() => bodySchema.validate({ newPassword: '' })).toThrowErrorMatchingInlineSnapshot(
-      `"[newPassword]: value has length [0] but it must have a minimum length of [1]."`
-    );
-    expect(() =>
-      bodySchema.validate({ newPassword: '123456', password: '' })
-    ).toThrowErrorMatchingInlineSnapshot(
-      `"[password]: value has length [0] but it must have a minimum length of [1]."`
-    );
+    const bodySchema = (routeConfig.validate as any).body as z.ZodType;
+    expect(() => bodySchema.parse({})).toThrow();
+    expect(() => bodySchema.parse({ newPassword: '' })).toThrow();
+    expect(() => bodySchema.parse({ newPassword: '123456', password: '' })).toThrow();
+    expect(bodySchema.parse({ newPassword: '123456' })).toEqual({ newPassword: '123456' });
+    expect(() => bodySchema.parse({ newPassword: '123456', extra: true })).toThrow();
   });
 
   describe('own password', () => {

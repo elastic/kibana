@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
+import { boundedString, z } from '@kbn/zod';
 
 import type { RouteDefinitionParams } from '..';
 import type { GetUserProfileResponse, UserProfileWithSecurity } from '../../../common';
@@ -28,7 +28,13 @@ export function defineGetCurrentUserProfileRoute({
         },
       },
       validate: {
-        query: schema.object({ dataPath: schema.maybe(schema.string()) }),
+        query: z
+          .strictObject({
+            dataPath: boundedString
+              .warn({ maxLength: 1024, label: 'security.profileDataPath' })
+              .optional(),
+          })
+          .default({}),
       },
     },
     createLicensedRouteHandler(async (context, request, response) => {
