@@ -14,11 +14,6 @@
     "apiType": "jsonrpc",
     "reason": "JSON-RPC 2.0 API: every call is a POST to one endpoint per service ({baseUrl}/api/v1.x/jsonrpc/{service}, such as network or incidents) and the method name is in the request body. Bitdefender publishes no OpenAPI/Swagger description, only HTML documentation (https://www.bitdefender.com/business/support/en/77209-125277-public-api.html), and OpenAPI path templates cannot distinguish the methods of a service."
   },
-  ".cisco_duo": {
-    "category": "permanent",
-    "apiType": "no_public_spec",
-    "reason": "Duo publishes no machine-readable OpenAPI/Swagger spec. The Admin API and Auth API are documented in HTML only (https://duo.com/docs/adminapi, https://duo.com/docs/authapi). There is no vendor-published spec file to record against."
-  },
   ".dynatrace": {
     "category": "temporary",
     "blockedBy": 303330,
