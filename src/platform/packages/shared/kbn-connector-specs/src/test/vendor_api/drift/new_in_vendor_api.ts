@@ -12,9 +12,6 @@ import { within } from './field_path';
 import { usesCoordinate } from './resolve_graphql_field_use';
 import type { ParsedAddition } from './oasdiff_text';
 import { additionOf } from './oasdiff_text';
-
-export type { AdditionKind } from './oasdiff_text';
-
 /** Something the vendor added to an operation the actions call. */
 export interface Addition extends ParsedAddition {
   readonly source: string;

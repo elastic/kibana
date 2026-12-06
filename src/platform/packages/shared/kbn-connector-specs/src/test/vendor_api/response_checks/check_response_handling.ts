@@ -41,7 +41,6 @@ const ALL_MODES: readonly ResponseCheckMode[] = ['boundary', 'pagination', 'erro
 export interface CheckResponseHandlingOptions {
   readonly connector: ConnectorSpec;
   /** The vendor specs by source name, as in the manifest's `sources`. */
-
   readonly specs: Readonly<Record<string, OpenApiDocument | GraphQLSpec | McpSpec>>;
   readonly fixtures?: VendorApiFixtures;
   /** The paginated operations, from the manifest's `pagination` descriptors. */

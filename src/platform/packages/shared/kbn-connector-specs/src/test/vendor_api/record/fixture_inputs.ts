@@ -24,7 +24,6 @@ import { errorMessage } from '../common/values';
 export interface BrokenAuthType {
   readonly message: string;
   /** The schemas the spec got wrong, when that is why the auth type couldn't be used. */
-
   readonly schemas?: readonly InvalidSchemaFailure[];
 }
 

@@ -12,7 +12,7 @@
  * spec corrections that no longer apply to it.
  */
 
-import type { OperationLocation } from '../detect_drift';
+import type { OperationLocation } from '../locate_operation';
 import type { ConnectorDrift, StaleCorrection } from '../drift_types';
 import { operationLabel } from '../../common/matched_operation';
 import { OVERLAY } from '../../common/vendor_api_files';

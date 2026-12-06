@@ -36,9 +36,6 @@ import {
   movesOf,
 } from './check_sources';
 import { describeAction, describeStaleCorrection } from './describe_action';
-
-export type { OperationLocation } from './locate_operation';
-
 /** What every comparison of one connector shares. */
 interface DriftContext extends Pick<DetectDriftOptions, 'connector' | 'folder' | 'now' | 'log'> {
   readonly manifest: VendorApiManifest;

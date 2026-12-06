@@ -49,7 +49,6 @@ export interface RecordActionsOptions extends Omit<
   'specs' | 'fixtures' | 'recordings' | 'trackFields'
 > {
   /** The vendor specs by source name, as in the manifest's `sources`. */
-
   readonly specs: Readonly<Record<string, OpenApiDocument | GraphQLSpec | McpSpec>>;
   readonly fixtures?: VendorApiFixtures;
   /** Records which response fields each action reads, copies and returns. */

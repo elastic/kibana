@@ -19,7 +19,6 @@ import type { ActionsRecording } from './record_actions';
 export interface UpdateVendorApiOptions {
   readonly connector: ConnectorSpec;
   /** The connector's `vendor_api` folder. */
-
   readonly directory: string;
   /** Sources to add or point elsewhere, by name; the manifest's are kept otherwise. */
   readonly sources?: Readonly<Record<string, string>>;

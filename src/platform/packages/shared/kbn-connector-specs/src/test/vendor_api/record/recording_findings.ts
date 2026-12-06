@@ -22,7 +22,6 @@ const SAFE_METHODS = new Set(['get', 'head', 'options']);
 
 export interface RequestedPath {
   /** Lowercase. */
-
   readonly method: string;
   readonly path: string;
 }

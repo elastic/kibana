@@ -27,7 +27,6 @@ type Json = Record<string, unknown>;
 
 export interface SnapshotDocuments {
   /** The snapshot as committed. */
-
   readonly committed?: unknown;
   /** The snapshot regenerated from the latest vendor spec. */
   readonly current?: unknown;

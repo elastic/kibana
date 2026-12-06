@@ -25,11 +25,14 @@ const sourceFiles = (directory: string): string[] =>
 
 interface Convention {
   readonly rule: string;
+  /** Matched against each whole file, so that it can span lines. */
   readonly pattern: RegExp;
   /** The file that defines the shared helper, relative to `vendor_api`. */
-  readonly definedIn: string;
+  readonly definedIn?: string;
   /** Whether connector specs and other package code must use the helper too. */
   readonly packageWide?: boolean;
+  /** Files the rule doesn't apply to. */
+  readonly exempt?: (file: string) => boolean;
 }
 
 const CONVENTIONS: readonly Convention[] = [
@@ -59,7 +62,19 @@ const CONVENTIONS: readonly Convention[] = [
     pattern: /'(manifest\.json|fixtures\.json|overlay\.yaml)'/,
     definedIn: 'common/vendor_api_files.ts',
   },
+  {
+    rule: 'import from the module that defines it, as only an index re-exports',
+    pattern: /^export (type )?(\{[^}]*\}|\*( as \w+)?) from /m,
+    exempt: (file) => path.basename(file) === 'index.ts',
+  },
+  {
+    rule: 'keep a doc comment next to what it documents',
+    pattern: /^[ \t]+\/\*\*((?!\*\/)[\s\S])*\*\/[ \t]*\n[ \t]*\n/m,
+  },
 ];
+
+const lineAt = (source: string, offset: number): number =>
+  source.slice(0, offset).split('\n').length;
 
 describe('vendor API tooling conventions', () => {
   const files = [...sourceFiles(VENDOR_API), ...sourceFiles(SCRIPTS)];
@@ -77,18 +92,17 @@ describe('vendor API tooling conventions', () => {
 
   it.each(CONVENTIONS.map((convention) => [convention.rule, convention] as const))(
     '%s',
-    (rule, { pattern, definedIn, packageWide }) => {
-      const helper = path.join(VENDOR_API, definedIn);
+    (rule, { pattern, definedIn, packageWide, exempt }) => {
+      const helper = definedIn === undefined ? undefined : path.join(VENDOR_API, definedIn);
+      const everywhere = new RegExp(pattern.source, `${pattern.flags}g`);
       const violations = (packageWide ? packageFiles : files)
-        .filter((file) => file !== helper)
-        .flatMap((file) =>
-          fs
-            .readFileSync(file, 'utf8')
-            .split('\n')
-            .flatMap((line, index) =>
-              pattern.test(line) ? [`${path.relative(SRC, file)}:${index + 1}`] : []
-            )
-        );
+        .filter((file) => file !== helper && !exempt?.(file))
+        .flatMap((file) => {
+          const source = fs.readFileSync(file, 'utf8');
+          return [...source.matchAll(everywhere)].map(
+            ({ index }) => `${path.relative(SRC, file)}:${lineAt(source, index)}`
+          );
+        });
 
       expect(violations).toEqual([]);
     }

@@ -21,7 +21,6 @@ import { otherProblem } from '../common/drift_problem';
 
 export interface ResponseProblems {
   /** Every problem, including the checks failing to run at all. */
-
   readonly all: readonly string[];
   readonly byAction: Readonly<Record<string, readonly string[]>>;
   /** What identifies each problem, for a later run to leave out as known. */

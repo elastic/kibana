@@ -29,9 +29,6 @@ import { summaryOf } from './issue_summary';
 import { additionsSectionOf, correctionsSection } from './issue_vendor_sections';
 import { moveCommand, newerVersionMarkers, newerVersionsOf } from './newer_version_issue';
 import { specChanges } from './spec_changes';
-
-export { specChanges } from './spec_changes';
-
 // GitHub rejects issue bodies longer than 65536 characters.
 const MAX_BODY_LENGTH = 60000;
 

@@ -31,7 +31,6 @@ const NO_ENDPOINT = '—';
 interface EndpointRow {
   readonly endpoint: string;
   /** The source, named when the same endpoint changed in more than one. */
-
   readonly source?: string;
   readonly actions: readonly string[];
   readonly areas: readonly ChangeArea[];
