@@ -11,6 +11,8 @@ import {
   DEADLINE_READ_GRACE_POLLS,
   MAX_WAIT_MS,
   POLL_POLICY,
+  RESULTS_GRACE_MS,
+  RESULTS_GRACE_POLL_MS,
   TARGET_AGENT_LIMIT,
 } from '../../../../common/workflows/contract/budget';
 import {
@@ -404,7 +406,13 @@ describe('osquery.runQuery step', () => {
 
       const { output } = (await result) as { output: Record<string, unknown> };
 
-      expect(output).toMatchObject({ status: 'success', row_count: 20, truncated: true });
+      // 5 of the 20 counted rows exist and the count stopped moving: the result is not complete.
+      expect(output).toMatchObject({
+        status: 'partial',
+        row_count: 20,
+        truncated: true,
+        error_code: 'RESULTS_UNREADABLE',
+      });
       expect(output.rows).toHaveLength(5);
     });
 
@@ -447,7 +455,10 @@ describe('osquery.runQuery step', () => {
         [RESULTS]: resultsRoute(0),
       });
 
-      expect(await result).toEqual({ state: expect.any(Object) });
+      const reading = await result;
+
+      expect(reading).toEqual({ state: expect.any(Object) });
+      expect(reading).not.toHaveProperty('nextPollDelayMs');
     });
 
     it('keeps polling when the count read fails', async () => {
@@ -459,57 +470,205 @@ describe('osquery.runQuery step', () => {
       expect(await result).toEqual({ state: expect.any(Object) });
     });
 
-    it('skips the count once the deadline passed and returns the rows that exist', async () => {
-      const results = resultsRoute(5);
-      const { result } = poll(
-        {
-          [DETAILS]: () => ({ data: { queries: [counters({ docs: 20 })] } }),
-          [RESULTS]: results,
-        },
-        { deadline: new Date(Date.now() - 1000).toISOString() }
-      );
+    describe('after the deadline', () => {
+      /** A deadline that passed `agoMs` ago. The grace after it lasts RESULTS_GRACE_MS. */
+      const deadlineAgo = (agoMs: number) => new Date(Date.now() - agoMs).toISOString();
+      const pastGrace = () => deadlineAgo(RESULTS_GRACE_MS + 1000);
+      const insideGrace = () => deadlineAgo(1000);
 
-      const { output } = (await result) as { output: { rows: unknown[]; truncated: boolean } };
+      it('keeps waiting for result documents inside the grace and asks for the next poll', async () => {
+        const results = resultsRoute(0);
+        const { result } = poll(
+          {
+            [DETAILS]: () => ({ data: { queries: [counters({ docs: 5 })] } }),
+            [RESULTS]: results,
+          },
+          { deadline: insideGrace() }
+        );
 
-      expect(output.rows).toHaveLength(5);
-      expect(output.truncated).toBe(true);
-      expect(pageSizes(results)).toEqual([200]);
-    });
+        expect(await result).toEqual({
+          state: expect.any(Object),
+          nextPollDelayMs: RESULTS_GRACE_POLL_MS,
+        });
+        // Only counted, not read.
+        expect(pageSizes(results)).toEqual([1]);
+      });
 
-    it('finishes without rows once the deadline passed, with truncated true', async () => {
-      const { result } = poll(
-        {
-          [DETAILS]: () => ({ data: { queries: [counters({ docs: 20 })] } }),
-          [RESULTS]: () => ({ data: { edges: [] } }),
-        },
-        { deadline: new Date(Date.now() - 1000).toISOString() }
-      );
+      it('schedules the last poll of the grace shortly after its end', async () => {
+        const { result } = poll(
+          {
+            [DETAILS]: () => ({ data: { queries: [counters({ docs: 5 })] } }),
+            [RESULTS]: resultsRoute(0),
+          },
+          { deadline: deadlineAgo(RESULTS_GRACE_MS - 1000) }
+        );
 
-      const { output } = (await result) as { output: Record<string, unknown> };
+        const { nextPollDelayMs } = (await result) as { nextPollDelayMs: number };
 
-      // Every agent answered, so the status is `success`; the rows that never became searchable
-      // before the deadline show up as `truncated`.
-      expect(output).toMatchObject({ status: 'success', rows: [], row_count: 20, truncated: true });
-    });
+        // About 1 s of grace left plus the 250 ms margin, never the full poll step.
+        expect(nextPollDelayMs).toBeGreaterThan(1000);
+        expect(nextPollDelayMs).toBeLessThanOrEqual(1250);
+      });
 
-    it('reports RESULTS_UNREADABLE when the rows cannot be read once the deadline passed', async () => {
-      const { result } = poll(
-        {
-          [DETAILS]: () => ({ data: { queries: [counters({ docs: 20 })] } }),
-          [RESULTS]: () => apiError(500),
-        },
-        { deadline: new Date(Date.now() - 1000).toISOString() }
-      );
+      it('returns every row, as success, when the rows became searchable inside the grace', async () => {
+        const { result } = poll(
+          {
+            [DETAILS]: () => ({ data: { queries: [counters({ docs: 5 })] } }),
+            [RESULTS]: resultsRoute(5),
+          },
+          { deadline: insideGrace() }
+        );
 
-      const { output } = (await result) as { output: Record<string, unknown> };
+        const { output } = (await result) as { output: Record<string, unknown> };
 
-      // Told apart from rows cut short by `max_rows` or the byte budget, which carry no error_code.
-      expect(output).toMatchObject({
-        status: 'success',
-        rows: [],
-        row_count: 20,
-        truncated: true,
-        error_code: 'RESULTS_UNREADABLE',
+        expect(output).toMatchObject({ status: 'success', row_count: 5, truncated: false });
+        expect(output.rows).toHaveLength(5);
+        expect(output).not.toHaveProperty('error_code');
+      });
+
+      it('ends the grace early once the searchable count stopped moving', async () => {
+        const { result } = poll(
+          {
+            [DETAILS]: () => ({ data: { queries: [counters({ docs: 20 })] } }),
+            [RESULTS]: resultsRoute(5),
+          },
+          {
+            deadline: insideGrace(),
+            queries: [{ ...baseState.queries[0], indexed: 5, stalled_polls: 2 }],
+          }
+        );
+
+        const { output } = (await result) as { output: Record<string, unknown> };
+
+        expect(output).toMatchObject({
+          status: 'partial',
+          row_count: 20,
+          truncated: true,
+          error_code: 'RESULTS_UNREADABLE',
+        });
+        expect(output.rows).toHaveLength(5);
+      });
+
+      it('retries a failed count read inside the grace', async () => {
+        const { result } = poll(
+          {
+            [DETAILS]: () => ({ data: { queries: [counters({ docs: 20 })] } }),
+            [RESULTS]: () => apiError(502),
+          },
+          { deadline: insideGrace() }
+        );
+
+        expect(await result).toEqual({
+          state: expect.any(Object),
+          nextPollDelayMs: RESULTS_GRACE_POLL_MS,
+        });
+      });
+
+      it('skips the count once the grace is over and returns the rows that exist as partial', async () => {
+        const results = resultsRoute(5);
+        const { result } = poll(
+          {
+            [DETAILS]: () => ({ data: { queries: [counters({ docs: 20 })] } }),
+            [RESULTS]: results,
+          },
+          { deadline: pastGrace() }
+        );
+
+        const { output } = (await result) as { output: Record<string, unknown> };
+
+        expect(output.rows).toHaveLength(5);
+        expect(output).toMatchObject({
+          status: 'partial',
+          truncated: true,
+          error_code: 'RESULTS_UNREADABLE',
+        });
+        expect(pageSizes(results)).toEqual([200]);
+      });
+
+      it('reports partial and RESULTS_UNREADABLE when no row ever became searchable', async () => {
+        const { result } = poll(
+          {
+            [DETAILS]: () => ({ data: { queries: [counters({ docs: 20 })] } }),
+            [RESULTS]: () => ({ data: { edges: [] } }),
+          },
+          { deadline: pastGrace() }
+        );
+
+        const { output } = (await result) as { output: Record<string, unknown> };
+
+        // The agents counted 20 rows and none could be read: not a complete result.
+        expect(output).toMatchObject({
+          status: 'partial',
+          rows: [],
+          row_count: 20,
+          truncated: true,
+          error_code: 'RESULTS_UNREADABLE',
+        });
+      });
+
+      it('reports RESULTS_UNREADABLE when the rows cannot be read once the grace is over', async () => {
+        const { result } = poll(
+          {
+            [DETAILS]: () => ({ data: { queries: [counters({ docs: 20 })] } }),
+            [RESULTS]: () => apiError(500),
+          },
+          { deadline: pastGrace() }
+        );
+
+        const { output } = (await result) as { output: Record<string, unknown> };
+
+        expect(output).toMatchObject({
+          status: 'partial',
+          rows: [],
+          row_count: 20,
+          truncated: true,
+          error_code: 'RESULTS_UNREADABLE',
+        });
+      });
+
+      it('reports timed_out without the incomplete marker when no agent responded', async () => {
+        const { result } = poll(
+          {
+            [DETAILS]: () => ({
+              data: { queries: [counters({ docs: 0, responded: 0, successful: 0, pending: 1 })] },
+            }),
+          },
+          { deadline: insideGrace() }
+        );
+
+        const { output } = (await result) as { output: Record<string, unknown> };
+
+        expect(output).toMatchObject({ status: 'timed_out' });
+        expect(output).not.toHaveProperty('error_code');
+      });
+
+      it('does not wait when every counted row is already searchable at the deadline', async () => {
+        const results = resultsRoute(5);
+        const { result } = poll(
+          {
+            [DETAILS]: () => ({ data: { queries: [counters({ docs: 5 })] } }),
+            [RESULTS]: results,
+          },
+          { deadline: insideGrace() }
+        );
+
+        expect(await result).toHaveProperty('output');
+      });
+
+      it('does not mark rows cut by max_rows as incomplete', async () => {
+        const { result } = poll(
+          {
+            [DETAILS]: () => ({ data: { queries: [counters({ docs: 103 })] } }),
+            [RESULTS]: resultsRoute(103),
+          },
+          { deadline: pastGrace(), max_rows: 50 }
+        );
+
+        const { output } = (await result) as { output: Record<string, unknown> };
+
+        expect(output).toMatchObject({ status: 'success', row_count: 103, truncated: true });
+        expect(output.rows).toHaveLength(50);
+        expect(output).not.toHaveProperty('error_code');
       });
     });
 
@@ -691,7 +850,12 @@ describe('osquery.runQuery step', () => {
         const { output } = (await result) as { output: { rows: unknown[]; truncated: boolean } };
 
         expect(output.rows).toHaveLength(200);
-        expect(output).toMatchObject({ status: 'success', row_count: 400, truncated: true });
+        expect(output).toMatchObject({
+          status: 'partial',
+          row_count: 400,
+          truncated: true,
+          error_code: 'RESULTS_UNREADABLE',
+        });
       });
     });
 
