@@ -49,7 +49,7 @@ The tooling in this folder:
 - **The vendor's spec is wrong:** correct it in the connector's `overlay.yaml` rather than in the snapshot.
 - **A connector can't have a vendor spec:** add it to `vendor_api_exemptions.json` with a category, API type and reason.
 
-## Contract Tests
+## Contract context
 
 `createContractContext` (in `src/test/vendor_api/contract`) runs actions offline against the vendor's OpenAPI spec, using [`@kbn/connector-emulate`](../../../../kbn-connector-emulate/README.md). The handler gets a real axios client, authenticated by the connector's own auth type, whose requests are validated and answered by the mock:
 
@@ -328,7 +328,7 @@ node scripts/connector_vendor_api --connector monday_com \
 - A `read` action may call GraphQL queries and MCP tools annotated `readOnlyHint`. Anything else needs a `{ "name": "..." }` entry in the action's `queries` in `fixtures.json`, which says it changes no vendor state.
 - `--drift` classifies changes to the operations the connector calls, as `oasdiff` does for OpenAPI. A response that widens is breaking, as a connector reading it may not handle the new value: for GraphQL a new value of an enum a response can hold, or a new union member (`findSchemaChanges`), and for MCP a new output enum value. New optional input is non-breaking, as is a new value of an enum only requests send. An MCP tool losing its `readOnlyHint` is breaking, as read actions may only call read-only tools. Any other change to an MCP schema, such as a tighter bound, is treated as breaking.
 
-### Drift detection
+## Drift detection
 
 `--drift` compares a connector's committed artifacts with the vendor's latest specs, without writing them:
 
@@ -358,7 +358,7 @@ Each connector whose outcome is `issue`, or whose vendor names a newer version t
 
 The `kibana / connector vendor API drift` Buildkite pipeline (`.buildkite/pipelines/connector_vendor_api_drift.yml`) runs both weekly, creates the `connector-validation` label if it's missing, shows the coverage in the build annotation, and refreshes the artifacts of the `refresh` connectors in a single bot PR, moving the `adopt` sources with `--source`, which it closes once there is nothing left to refresh. A connector whose move fails is refreshed at the version it has, and one whose refresh fails is left out; `--refresh-pr-body` then writes the PR's description from the drift report with them as `--not-moved` and `--left-out`, so it describes what the PR commits. A failing coverage report fails the step, but only after the drift check and the refresh have run. Start a build by hand to check now; set `CONNECTOR_VENDOR_API_CONNECTOR` on the build to check one connector, which leaves the refresh PR alone. `CONNECTOR_VENDOR_API_GITHUB_REPO` in its resource definition switches it from a dry run (empty) to a sandbox repository or to `elastic/kibana`.
 
-#### How a run decides
+### How a run decides
 
 These diagrams follow the code: the Buildkite step (`.buildkite/scripts/steps/connector_vendor_api_drift.sh`), then `detectDrift` (`drift/detect_drift.ts`) and `surfaceDrift` (`drift/surface_drift.ts`) for each connector.
 
@@ -557,7 +557,7 @@ After every entry, each open issue of a connector that no longer has a `vendor_a
 node scripts/connector_vendor_api --coverage
 ```
 
-### States
+## States
 
 Every state a connector, a vendor spec source or a drift run can be in. [How a run decides](#how-a-run-decides) shows when each one is reached.
 
@@ -638,7 +638,7 @@ A newer version doesn't change the outcome, which is about the latest specs. One
 
 The summary's `refresh` list has every connector whose outcome is `refresh`, including those that also get an issue for a newer version, and those that move to a newer version, whose sources and URLs `adopt` lists.
 
-### Running a connector in Kibana against its contract mock
+## Running a connector in Kibana against its contract mock
 
 `node scripts/connector_emulate` serves connectors' contract mocks through an [`@kbn/connector-emulate` proxy](../../../../kbn-connector-emulate/README.md#server-mode), so a running Kibana can execute them without vendor credentials or network access:
 
@@ -686,7 +686,7 @@ On startup it prints:
 
 The CA is kept in `--ca-dir` (default `data/connector_emulate`), created on first use, so Kibana keeps trusting it when the emulator restarts. Every request is logged with its status, where its response came from (`[fixture]` or `[recording]`), and the violations of failed ones.
 
-#### Several connectors in one Kibana
+### Several connectors in one Kibana
 
 One emulator can serve several connectors, so one Kibana runs all their tests:
 
