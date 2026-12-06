@@ -11,5 +11,7 @@ export { withConverseSpan } from './with_converse_span';
 export { withAgentBuilderContext, SPACE_ID_BAGGAGE_KEY } from './agent_builder_context';
 export { loadTracingPrivacySettings } from './privacy_settings';
 export type { TracingPrivacySettings } from './privacy_settings';
+export { loadTracedUserProfile } from './traced_user_profile';
+export type { TracedUserProfile } from './traced_user_profile';
 export { getCurrentTraceId } from './get_current_trace_id';
 export { OpikDistributedTracingSpanProcessor } from './opik_distributed_tracing';

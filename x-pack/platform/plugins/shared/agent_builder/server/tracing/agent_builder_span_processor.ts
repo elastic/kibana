@@ -78,11 +78,16 @@ function hashSensitiveAttributes(attributes: Record<string, unknown>): Record<st
 }
 
 /**
- * Replaces real `user.id` with SemConv `user.hash` and strips `user.name`
- * when user-identity attributes are disabled.
+ * Replaces real `user.id` with SemConv `user.hash` and strips `user.name`,
+ * `user.email` and `user.full_name` when user-identity attributes are disabled.
  */
 function anonymizeUserData(attributes: Record<string, unknown>): Record<string, unknown> {
-  const { [UserAttributes.UserName]: _userName, ...result } = attributes;
+  const {
+    [UserAttributes.UserName]: _userName,
+    [UserAttributes.UserEmail]: _userEmail,
+    [UserAttributes.UserFullName]: _userFullName,
+    ...result
+  } = attributes;
 
   const userId = result[UserAttributes.UserId];
   if (userId != null) {
