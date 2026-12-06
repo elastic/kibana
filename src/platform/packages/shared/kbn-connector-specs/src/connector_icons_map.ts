@@ -543,6 +543,12 @@ export const ConnectorIconsMap: Map<
     lazy(() => import(/* webpackChunkName: "connectorIconpingone" */ './specs/pingone/icon')),
   ],
   [
+    '.forescout_dex',
+    lazy(
+      () => import(/* webpackChunkName: "connectorIconforescoutdex" */ './specs/forescout_dex/icon')
+    ),
+  ],
+  [
     '.fortigate',
     lazy(() => import(/* webpackChunkName: "connectorIconFortigate" */ './specs/fortigate/icon')),
   ],
