@@ -214,7 +214,7 @@ const isRetryable = ({ status, error }: BulkItem): boolean =>
 /**
  * Whether a delete had nothing to clear. A session that straddles a week clears the copy stranded
  * under the later week, which no session may have started yet: its index is then missing, and
- * there was never a copy. A delete that fails for any other reason is worth another run.
+ * there was never a copy.
  */
 const isNothingToClear = ({ error }: BulkItem): boolean =>
   error?.type === 'index_not_found_exception';
@@ -257,12 +257,7 @@ const writeSessions = async (
   if (!response.errors) {
     return written.summaries;
   }
-  const failures = response.items.flatMap((item) => {
-    if (item.index?.error) {
-      return [item.index];
-    }
-    return item.delete?.error && !isNothingToClear(item.delete) ? [item.delete] : [];
-  });
+  const failures = response.items.flatMap((item) => (item.index?.error ? [item.index] : []));
   const retryable = failures.find(isRetryable);
   if (retryable) {
     const { type, reason } = retryable.error ?? {};
@@ -275,6 +270,24 @@ const writeSessions = async (
       `Elasticsearch rejected ${failures.length} session ${
         failures.length === 1 ? 'summary, which is' : 'summaries, which are'
       } left out: ${type ?? 'unknown'}: ${reason ?? ''}`
+    );
+  }
+  // Clearing a stranded copy is the only part of a bulk that may fail without failing the window.
+  // The summaries themselves were written, the copy only makes readers count that session twice,
+  // and the next run to summarize it tries the delete again. A key granted before the delete was
+  // added has no privilege for it, so a window that waited for one would never pass at all.
+  const stranded = response.items.flatMap((item) =>
+    item.delete?.error && !isNothingToClear(item.delete) ? [item.delete] : []
+  );
+  const [uncleared] = stranded;
+  if (uncleared) {
+    const { type, reason } = uncleared.error ?? {};
+    logger.warn(
+      `Could not clear ${stranded.length} stranded session ${
+        stranded.length === 1 ? 'summary' : 'summaries'
+      }, which readers count twice until those sessions are summarized again: ${
+        type ?? 'unknown'
+      }: ${reason ?? ''}`
     );
   }
   return written.summaries;

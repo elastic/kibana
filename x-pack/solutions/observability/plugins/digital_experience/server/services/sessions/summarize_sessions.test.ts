@@ -804,17 +804,25 @@ describe('summarizeSessions', () => {
     expect(ownLogger.warn).not.toHaveBeenCalled();
   });
 
-  it('fails the window when clearing a stranded copy fails for any other reason', async () => {
+  // A key granted before the delete was added answers 403, and no retry ever gets past it: the
+  // window has to carry on, leaving a copy the next run to summarize that session clears.
+  it('keeps the summaries when clearing a stranded copy fails, and says so', async () => {
     const esClient = setUp();
+    const ownLogger = loggingSystemMock.createLogger();
     const items: BulkAnswer['items'] = [
       { delete: { status: 403, error: { type: 'security_exception', reason: 'no delete' } } },
+      { index: { status: 201 } },
       { index: { status: 201 } },
     ];
     answerBulks(esClient, async () => ({ errors: true, items }));
 
-    await expect(run(esClient)).rejects.toThrow(
-      'Writing session summaries failed: security_exception: no delete'
+    await expect(run(esClient, { logger: ownLogger })).resolves.toEqual(
+      expect.objectContaining({ caughtUp: true, sessions: 2 })
     );
+    expect(ownLogger.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Could not clear 1 stranded session summary')
+    );
+    expect(ownLogger.warn).toHaveBeenCalledWith(expect.stringContaining('security_exception'));
   });
 
   it('fails the window when a 400 is the index, not the documents', async () => {

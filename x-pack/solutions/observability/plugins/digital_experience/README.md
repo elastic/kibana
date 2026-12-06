@@ -791,7 +791,9 @@ The week comes from the session's start rather than from the time of the write, 
 session as its events arrive always lands on the same document in the same index. A session's
 start is the earliest event seen so far, so a late earlier event can move it back over a Monday;
 only a session whose events straddle the boundary can have left a copy under the later week, and
-those carry a delete for it alongside the write.
+those carry a delete for it alongside the write. A delete that fails only logs, and never fails
+the window: the summaries themselves were written, a copy left behind only makes readers count
+that session twice, and the next run to summarize it tries the delete again.
 
 Deleting then costs the same whatever a week holds: whole indices are dropped, so there is no
 delete-by-query, no tombstones and no merges to reclaim the space. Once an hour, after the
