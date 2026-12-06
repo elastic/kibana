@@ -39,7 +39,7 @@ import {
   SOURCE_NAME_PATTERN,
 } from '../src/test/vendor_api/common/manifest';
 import { createSpecCache } from '../src/test/vendor_api/spec/spec_cache';
-import { surfaceDrift } from '../src/test/vendor_api/drift/surface_drift';
+import { renderRefreshPrBody, surfaceDrift } from '../src/test/vendor_api/drift/surface_drift';
 import { updateVendorApi } from '../src/test/vendor_api/record/update_vendor_api';
 import { errorMessage } from '../src/test/vendor_api/common/values';
 import { hasManifest, MANIFEST } from '../src/test/vendor_api/common/vendor_api_files';
@@ -202,6 +202,26 @@ run(
       await fs.mkdir(path.dirname(reportPath), { recursive: true });
       await fs.writeFile(reportPath, serializeCoverage(documents, { asJson }));
       log.success(`Wrote the coverage of ${documents.length} connector(s) to ${reportPath}`);
+      return;
+    }
+
+    const refreshPrBodyPath = flagsReader.string('refresh-pr-body');
+    const notMoved = flagsReader.arrayOfStrings('not-moved') ?? [];
+    const leftOut = flagsReader.arrayOfStrings('left-out') ?? [];
+    if (refreshPrBodyPath === undefined && notMoved.length + leftOut.length > 0) {
+      throw createFlagError('--not-moved and --left-out only apply to --refresh-pr-body');
+    }
+    if (refreshPrBodyPath !== undefined) {
+      const reportPath = path.resolve(flagsReader.string('report') ?? DRIFT_REPORT);
+      const report: DriftReportEntry[] = JSON.parse(await fs.readFile(reportPath, 'utf8'));
+      const body = renderRefreshPrBody(report, process.env.BUILDKITE_BUILD_URL, {
+        notMoved: new Set(notMoved),
+        leftOut: new Set(leftOut),
+      });
+      const bodyPath = path.resolve(refreshPrBodyPath);
+      await fs.mkdir(path.dirname(bodyPath), { recursive: true });
+      await fs.writeFile(bodyPath, body);
+      log.success(`Wrote the refresh PR description to ${bodyPath}`);
       return;
     }
 
@@ -424,11 +444,14 @@ run(
         'report',
         'github-repo',
         'summary',
+        'refresh-pr-body',
+        'not-moved',
+        'left-out',
       ],
       boolean: ['refresh', 'check', 'inspect', 'drift', 'surface', 'coverage', 'json', 'dry-run'],
       help: `
         --connector  Connector metadata.id, for example datadog or .datadog (required unless --inspect,
-                     --drift, --surface or --coverage)
+                     --drift, --surface, --coverage or --refresh-pr-body)
         --source     name=url of a vendor spec to add or move; repeatable. Loads every source.
         --format     name=format of a source that is a Markdown API reference, whose url is its
                      llms.txt index: databricks-markdown or brave-markdown. Or one that is an HTML
@@ -475,6 +498,12 @@ run(
         --dry-run    With --surface, read the issues but only log what would be written
         --summary    With --surface, where to write the summary
                      (default target/connector_vendor_api/drift_summary.json)
+        --refresh-pr-body  Write the refresh PR's description for the --report to this file, as
+                     the refresh went
+        --not-moved  With --refresh-pr-body, a connector whose move to a newer version failed,
+                     so the PR refreshes the version it has; repeatable
+        --left-out   With --refresh-pr-body, a connector whose refresh failed, which the PR leaves
+                     out; repeatable
       `,
     },
   }
