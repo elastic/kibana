@@ -7,13 +7,13 @@
 
 import Boom from '@hapi/boom';
 
-import type { ObjectType } from '@kbn/config-schema';
 import type { RequestHandler, RouteConfig } from '@kbn/core/server';
 import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
 import type { UiamOAuthType } from '@kbn/core-security-server';
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
 
+import type { updateConnectionBodySchema } from './schemas';
 import { defineUpdateOAuthConnectionRoute } from './update_connection';
 import type { InternalAuthenticationServiceStart } from '../../authentication';
 import { authenticationServiceMock } from '../../authentication/authentication_service.mock';
@@ -76,14 +76,15 @@ describe('Update OAuth Connection route', () => {
   });
 
   describe('name length validation aligned with UIAM (128)', () => {
-    const getBodySchema = () => (routeConfig.validate as any).body as ObjectType;
+    const getBodySchema = () =>
+      (routeConfig.validate as any).body as typeof updateConnectionBodySchema;
 
     it('accepts a name at the 128-character limit', () => {
-      expect(() => getBodySchema().validate({ name: 'a'.repeat(128) })).not.toThrow();
+      expect(() => getBodySchema().parse({ name: 'a'.repeat(128) })).not.toThrow();
     });
 
     it('rejects a name over the 128-character limit', () => {
-      expect(() => getBodySchema().validate({ name: 'a'.repeat(129) })).toThrow(/name/);
+      expect(() => getBodySchema().parse({ name: 'a'.repeat(129) })).toThrow(/name/);
     });
   });
 

@@ -12,8 +12,13 @@ import { kibanaResponseFactory } from '@kbn/core/server';
 import { coreMock, httpServerMock } from '@kbn/core/server/mocks';
 import type { UiamOAuthType } from '@kbn/core-security-server';
 import type { DeeplyMockedKeys } from '@kbn/utility-types-jest';
+import type { ZodType } from '@kbn/zod';
 
 import { defineBulkDeleteOAuthConnectionsRoute } from './bulk_delete_connections';
+import {
+  OAUTH_MAX_BULK_CONNECTIONS,
+  OAUTH_MAX_STRING_FIELD_LENGTH,
+} from '../../../common/oauth/constants';
 import type { InternalAuthenticationServiceStart } from '../../authentication';
 import { authenticationServiceMock } from '../../authentication/authentication_service.mock';
 import { routeDefinitionParamsMock } from '../index.mock';
@@ -41,6 +46,7 @@ describe('Bulk delete OAuth connections route', () => {
     });
 
   let routeHandler: RequestHandler<any, any, any, any>;
+  let bodySchema: ZodType;
   let authc: DeeplyMockedKeys<InternalAuthenticationServiceStart>;
   let oauthMock: jest.Mocked<UiamOAuthType>;
 
@@ -52,10 +58,33 @@ describe('Bulk delete OAuth connections route', () => {
 
     defineBulkDeleteOAuthConnectionsRoute(mockRouteDefinitionParams);
 
-    const [, handler] = mockRouteDefinitionParams.router.post.mock.calls.find(
+    const [config, handler] = mockRouteDefinitionParams.router.post.mock.calls.find(
       ([{ path }]) => path === '/internal/security/oauth/connections/_bulk_delete'
     )!;
     routeHandler = handler;
+    bodySchema = (config.validate as { body: ZodType }).body;
+  });
+
+  it('validates bulk target limits and rejects unknown fields', () => {
+    const target = { client_id: 'client', connection_id: 'connection' };
+    expect(
+      bodySchema.safeParse({ connections: Array(OAUTH_MAX_BULK_CONNECTIONS).fill(target) }).success
+    ).toBe(true);
+    expect(bodySchema.safeParse({ connections: [] }).success).toBe(false);
+    expect(
+      bodySchema.safeParse({ connections: Array(OAUTH_MAX_BULK_CONNECTIONS + 1).fill(target) })
+        .success
+    ).toBe(false);
+    expect(bodySchema.safeParse({ connections: [{ ...target, client_id: '' }] }).success).toBe(
+      false
+    );
+    expect(
+      bodySchema.safeParse({
+        connections: [{ ...target, connection_id: 'a'.repeat(OAUTH_MAX_STRING_FIELD_LENGTH + 1) }],
+      }).success
+    ).toBe(false);
+    expect(bodySchema.safeParse({ connections: [{ ...target, extra: true }] }).success).toBe(false);
+    expect(bodySchema.safeParse({ connections: [target], extra: true }).success).toBe(false);
   });
 
   it('returns a per-item deleted result when all items succeed', async () => {
