@@ -5,8 +5,9 @@
  * 2.0.
  */
 
-import { schema } from '@kbn/config-schema';
 import type { CoreSetup, IRouter, SavedObject } from '@kbn/core/server';
+import { z } from '@kbn/zod/v4';
+import { BooleanFromString } from '@kbn/zod-helpers/v4';
 
 import type { PluginsSetup, PluginsStart } from '.';
 
@@ -58,7 +59,7 @@ export function registerHiddenSORoutes(
           reason: 'This route is opted out from authorization',
         },
       },
-      validate: { query: schema.object({ type: schema.string() }) },
+      validate: { query: z.object({ type: z.string() }) },
     },
     async (context, request, response) => {
       const [, { encryptedSavedObjects }] = await core.getStartServices();
@@ -103,26 +104,22 @@ export function registerHiddenSORoutes(
         },
       },
       validate: {
-        query: schema.object({
-          per_page: schema.number({ min: 0, defaultValue: 20 }),
-          page: schema.number({ min: 0, defaultValue: 1 }),
-          type: schema.oneOf([schema.string(), schema.arrayOf(schema.string())]),
-          search: schema.maybe(schema.string()),
-          default_search_operator: schema.oneOf([schema.literal('OR'), schema.literal('AND')], {
-            defaultValue: 'OR',
-          }),
-          search_fields: schema.maybe(
-            schema.oneOf([schema.string(), schema.arrayOf(schema.string())])
-          ),
-          sort_field: schema.maybe(schema.string()),
-          has_reference: schema.maybe(
-            schema.object({
-              type: schema.string(),
-              id: schema.string(),
+        query: z.object({
+          per_page: z.coerce.number().min(0).default(20),
+          page: z.coerce.number().min(0).default(1),
+          type: z.union([z.string(), z.array(z.string())]),
+          search: z.string().optional(),
+          default_search_operator: z.enum(['OR', 'AND']).default('OR'),
+          search_fields: z.union([z.string(), z.array(z.string())]).optional(),
+          sort_field: z.string().optional(),
+          has_reference: z
+            .object({
+              type: z.string(),
+              id: z.string(),
             })
-          ),
-          fields: schema.maybe(schema.oneOf([schema.string(), schema.arrayOf(schema.string())])),
-          filter: schema.maybe(schema.string()),
+            .optional(),
+          fields: z.union([z.string(), z.array(z.string())]).optional(),
+          filter: z.string().optional(),
         }),
       },
     },
@@ -179,25 +176,25 @@ export function registerHiddenSORoutes(
         },
       },
       validate: {
-        params: schema.object({
-          type: schema.string(),
-          id: schema.maybe(schema.string()),
+        params: z.object({
+          type: z.string(),
+          id: z.string().optional(),
         }),
-        query: schema.object({
-          overwrite: schema.boolean({ defaultValue: false }),
+        query: z.object({
+          overwrite: BooleanFromString.default(false),
         }),
-        body: schema.object({
-          attributes: schema.recordOf(schema.string(), schema.any()),
-          migrationVersion: schema.maybe(schema.recordOf(schema.string(), schema.string())),
-          references: schema.maybe(
-            schema.arrayOf(
-              schema.object({
-                name: schema.string(),
-                type: schema.string(),
-                id: schema.string(),
+        body: z.object({
+          attributes: z.record(z.string(), z.any()),
+          migrationVersion: z.record(z.string(), z.string()).optional(),
+          references: z
+            .array(
+              z.object({
+                name: z.string(),
+                type: z.string(),
+                id: z.string(),
               })
             )
-          ),
+            .optional(),
         }),
       },
     },
@@ -224,22 +221,22 @@ export function registerHiddenSORoutes(
         },
       },
       validate: {
-        params: schema.object({
-          type: schema.string(),
-          id: schema.string(),
+        params: z.object({
+          type: z.string(),
+          id: z.string(),
         }),
-        body: schema.object({
-          attributes: schema.recordOf(schema.string(), schema.any()),
-          version: schema.maybe(schema.string()),
-          references: schema.maybe(
-            schema.arrayOf(
-              schema.object({
-                name: schema.string(),
-                type: schema.string(),
-                id: schema.string(),
+        body: z.object({
+          attributes: z.record(z.string(), z.any()),
+          version: z.string().optional(),
+          references: z
+            .array(
+              z.object({
+                name: z.string(),
+                type: z.string(),
+                id: z.string(),
               })
             )
-          ),
+            .optional(),
         }),
       },
     },
@@ -265,11 +262,11 @@ export function registerHiddenSORoutes(
         },
       },
       validate: {
-        body: schema.arrayOf(
-          schema.object({
-            type: schema.string(),
-            id: schema.string(),
-            fields: schema.maybe(schema.arrayOf(schema.string())),
+        body: z.array(
+          z.object({
+            type: z.string(),
+            id: z.string(),
+            fields: z.array(z.string()).optional(),
           })
         ),
       },
@@ -293,22 +290,22 @@ export function registerHiddenSORoutes(
         },
       },
       validate: {
-        body: schema.arrayOf(
-          schema.object({
-            type: schema.string(),
-            id: schema.maybe(schema.string()),
-            attributes: schema.recordOf(schema.string(), schema.any()),
-            version: schema.maybe(schema.string()),
-            migrationVersion: schema.maybe(schema.recordOf(schema.string(), schema.string())),
-            references: schema.maybe(
-              schema.arrayOf(
-                schema.object({
-                  name: schema.string(),
-                  type: schema.string(),
-                  id: schema.string(),
+        body: z.array(
+          z.object({
+            type: z.string(),
+            id: z.string().optional(),
+            attributes: z.record(z.string(), z.any()),
+            version: z.string().optional(),
+            migrationVersion: z.record(z.string(), z.string()).optional(),
+            references: z
+              .array(
+                z.object({
+                  name: z.string(),
+                  type: z.string(),
+                  id: z.string(),
                 })
               )
-            ),
+              .optional(),
           })
         ),
       },
