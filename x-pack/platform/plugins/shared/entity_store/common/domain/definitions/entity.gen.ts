@@ -271,6 +271,12 @@ export const EntityField = lazySchema(() =>
            */
           owns: EntityRelationship.optional().describe('Entities owned by this entity.'),
           /**
+           * Entities this entity confers access to (for example, a group that grants a cloud role).
+           */
+          grants: EntityRelationship.optional().describe(
+            'Entities this entity confers access to (for example, a group that grants a cloud role).'
+          ),
+          /**
            * Entities supervised by this entity.
            */
           supervises: EntityRelationship.optional().describe('Entities supervised by this entity.'),
