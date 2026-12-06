@@ -14,6 +14,19 @@ import type { AuthContext } from '../connector_spec';
 import { configureAxiosInstanceWithSsl } from '../lib/configure_axios_instance_with_ssl';
 import type { PemCaTlsFields } from './pem_ca_tls_schema';
 
+const PEM_BLOCK = /-----BEGIN ([A-Z0-9 ]+)-----([\s\S]*?)-----END \1-----/g;
+
+/**
+ * Restores PEM line breaks that the single-line secret input of the connector form drops.
+ */
+export const normalizePem = (value: string): string => {
+  const blocks = Array.from(value.matchAll(PEM_BLOCK), ([, label, body]) => {
+    const lines = body.replace(/\s+/g, '').match(/.{1,64}/g) ?? [];
+    return [`-----BEGIN ${label}-----`, ...lines, `-----END ${label}-----`].join('\n');
+  });
+  return blocks.length > 0 ? blocks.join('\n') : value;
+};
+
 /**
  * Applies an optional pasted PEM CA / verification mode to the axios instance.
  * The CA is provided as PEM text (not a base64-encoded file upload), so it is
@@ -26,7 +39,7 @@ export const configurePemCaTls = (
 ): AxiosInstance => {
   const sslOverrides: SSLSettings = {
     ...(isString(secret.verificationMode) ? { verificationMode: secret.verificationMode } : {}),
-    ...(isString(secret.caCert) ? { ca: Buffer.from(secret.caCert, 'utf8') } : {}),
+    ...(isString(secret.caCert) ? { ca: Buffer.from(normalizePem(secret.caCert), 'utf8') } : {}),
   };
 
   return configureAxiosInstanceWithSsl(ctx, axiosInstance, sslOverrides);
