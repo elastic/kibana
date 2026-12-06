@@ -241,6 +241,7 @@ run(
 
     const emulators: Record<string, Emulator> = {};
     const originsByConnector = new Map<string, string[]>();
+    const authorizationCodeConnectors: string[] = [];
     const sources: string[] = [];
 
     let fixtureCount = 0;
@@ -249,6 +250,9 @@ run(
     for (const [index, { connector, directory }] of found.entries()) {
       const name = names[index];
       const oauth = connectorOAuthEndpoints(connector);
+      if ((oauth.authorizationUrls ?? []).length > 0 || oauth.unlisted?.authorization === true) {
+        authorizationCodeConnectors.push(name);
+      }
 
       const { specs, pagination } = await loadVendorSpecs({
         directory,
@@ -373,6 +377,21 @@ run(
     log.info(
       `For vendor hosts that come from connector config, start Kibana with NODE_EXTRA_CA_CERTS=${certFile} instead of the customHostSettings; it trusts the CA for every host. If config/kibana.dev.yml already sets xpack.actions.customHostSettings, add these entries to that list.`
     );
+
+    if (authorizationCodeConnectors.length > 0) {
+      log.info(
+        [
+          `${authorizationCodeConnectors.join(
+            ', '
+          )} can sign in through the browser (OAuth authorization code), which also needs:`,
+          '- server.publicBaseUrl in config/kibana.dev.yml, such as http://localhost:5601 with any base path, which Kibana builds the OAuth redirect URI from;',
+          `- a browser that sends its requests through the emulator, so the vendor's authorize page is the emulator's: for example a throwaway Chrome profile started with --proxy-server=${proxyUrl.href.replace(
+            /\/$/,
+            ''
+          )} --ignore-certificate-errors --user-data-dir=<empty directory>. Browsers don't proxy localhost, so Kibana stays reachable.`,
+        ].join('\n')
+      );
+    }
 
     if (!single) {
       const shared = sharedOrigins(originsByConnector);

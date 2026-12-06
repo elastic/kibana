@@ -680,6 +680,7 @@ A `--fixtures` file names each operation by the spec's path template, relative t
 On startup it prints:
 
 - the Kibana settings to use: `xpack.actions.proxyUrl` pointing at the proxy, and `xpack.actions.customHostSettings` entries that trust its CA for the vendor hosts in the specs. Vendor hosts that come from connector config, such as a tenant's subdomain, need `NODE_EXTRA_CA_CERTS=data/connector_emulate/ca.crt` instead, which trusts the CA for every host;
+- for connectors that sign in through the browser (OAuth authorization code), what that also needs: `server.publicBaseUrl`, which Kibana builds the OAuth redirect URI from and without which it refuses to start the flow, and a browser that sends its requests through the proxy, such as a throwaway Chrome profile started with `--proxy-server=http://127.0.0.1:<port> --ignore-certificate-errors --user-data-dir=<empty directory>`, so the vendor's authorize page is the emulator's. Browsers don't proxy `localhost`, so Kibana stays reachable;
 - the [control endpoints](../../../../kbn-connector-emulate/README.md#control-endpoints), through which tests read and reset the calls;
 - the MCP server for agents, at `/_mock/mcp`.
 
