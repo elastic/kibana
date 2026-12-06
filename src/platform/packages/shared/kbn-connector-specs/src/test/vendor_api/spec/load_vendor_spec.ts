@@ -8,14 +8,10 @@
  */
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
-import {
-  convertDiscovery,
-  convertHtmlReference,
-  convertSmithy,
-  convertSwagger2,
-  isDiscoveryDocument,
-  isSmithyModel,
-} from '@kbn/connector-emulate';
+import { convertDiscovery, isDiscoveryDocument } from '../convert/discovery/convert_discovery';
+import { convertHtmlReference } from '../convert/html';
+import { convertSmithy, isSmithyModel } from '../convert/smithy';
+import { convertSwagger2 } from '../convert/swagger2/convert_swagger2';
 import { bundleSpec } from './bundle_spec';
 import { loadMarkdownReference } from './load_markdown_reference';
 import type { ManifestSource } from '../common/manifest';

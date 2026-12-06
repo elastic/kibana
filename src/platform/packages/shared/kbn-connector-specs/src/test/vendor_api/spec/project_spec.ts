@@ -8,7 +8,8 @@
  */
 
 import type { OpenApiDocument } from '@kbn/connector-emulate';
-import { AWS_JSON_EXTENSION, convertSwagger2 } from '@kbn/connector-emulate';
+import { AWS_JSON_EXTENSION } from '@kbn/connector-emulate';
+import { convertSwagger2 } from '../convert/swagger2/convert_swagger2';
 import type { JsonObject } from './json_pointer';
 import { PATH_MAPS } from './openapi_paths';
 import {

@@ -55,10 +55,8 @@ import {
 } from '../openapi/token_endpoints';
 import { isJsonMediaType } from '../openapi/validate_content';
 import { insufficientScopeChallenge } from '../openapi/validate_security';
-import type { SmithyModel } from '../smithy';
-import { convertSmithy, isSmithyModel } from '../smithy';
-import type { AwsJsonRejection, AwsJsonService } from '../smithy/aws_json';
-import { createAwsJsonService, isAwsJsonDocument } from '../smithy/aws_json';
+import type { AwsJsonRejection, AwsJsonService } from '../aws/aws_json';
+import { createAwsJsonService, isAwsJsonDocument } from '../aws/aws_json';
 import { serializeXmlBody } from '../xml/serialize_xml_body';
 import type { OperationDescription } from './describe_operation';
 import { describeOperation } from './describe_operation';
@@ -131,10 +129,10 @@ export interface ContractCall {
 }
 
 /**
- * An OpenAPI document; a spec of a protocol with its own endpoints, GraphQL or MCP; or a Smithy
- * model of an AWS service that uses restJson1 (converted to OpenAPI), awsJson1_0 or awsJson1_1.
+ * An OpenAPI 3.x document, including one of an AWS JSON RPC service marked with `x-amz-json`; or
+ * a spec of a protocol with its own endpoints, GraphQL or MCP.
  */
-export type EmulatorSpec = OpenApiDocument | GraphQLSpec | McpSpec | SmithyModel;
+export type EmulatorSpec = OpenApiDocument | GraphQLSpec | McpSpec;
 
 /**
  * What to do with operations whose schemas have defects that break validation: fail to load
@@ -332,16 +330,7 @@ const loadSpec = (
   return spec;
 };
 
-// Converted once per model, so that mocks created from it share the loaded operations too.
-const smithyDocuments = new WeakMap<SmithyModel, OpenApiDocument>();
-
-const toSmithyDocument = (model: SmithyModel): OpenApiDocument => {
-  const document = smithyDocuments.get(model) ?? convertSmithy(model);
-  smithyDocuments.set(model, document);
-  return document;
-};
-
-// Created once per document, which converted models and awsJson snapshots both are.
+// Created once per document, so that mocks created from it share the service.
 const awsJsonServiceByDocument = new WeakMap<OpenApiDocument, AwsJsonService>();
 
 const toAwsJsonService = (document: OpenApiDocument): AwsJsonService => {
@@ -355,7 +344,7 @@ const toDocument = (spec: EmulatorSpec): OpenApiDocument | undefined => {
   if (isGraphQLSpec(spec) || isMcpSpec(spec)) {
     return undefined;
   }
-  return isSmithyModel(spec) ? toSmithyDocument(spec) : spec;
+  return spec;
 };
 
 const loadSpecs = (
@@ -373,7 +362,7 @@ const loadSpecs = (
   };
 };
 
-// AWS JSON RPC services, from Smithy models or from the documents converted from them.
+// AWS JSON RPC services, from the documents marked with `x-amz-json`.
 const loadAwsJsonServices = (specs: EmulatorOptions['specs']): AwsJsonService[] =>
   toNamedSpecs(specs).flatMap(([, spec]) => {
     const document = toDocument(spec);
@@ -441,7 +430,7 @@ const toResponse = ({ statusCode, headers, body }: ContractResponse): Response =
  * get 404, requests without the credentials the operation requires get 401, and requests that
  * break the spec get 422 listing the violations; every request is recorded in `calls`. The
  * token URLs of the specs' OAuth 2 flows and of `oauth` issue stub tokens, GraphQL and MCP specs
- * answer at their endpoints, and Smithy models of AWS JSON RPC services answer at their regional
+ * answer at their endpoints, and documents of AWS JSON RPC services answer at their regional
  * hosts.
  * Axios clients can use it with `{ adapter: 'fetch', env: { fetch } }`.
  */

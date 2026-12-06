@@ -10,7 +10,6 @@
 import { createHash } from 'crypto';
 
 import type { ContractRequest, ContractResponse } from '../contract/types';
-import { AUTHORIZATION_URL as GOOGLE_AUTHORIZATION_URL } from './convert_discovery';
 import { compileUrlMatcher } from './match_operation';
 import { isRecord } from './schema_walk';
 import { isJsonMediaType } from './validate_content';
@@ -419,8 +418,12 @@ export const readsAsAuthorizationRequest = ({ method, url }: ContractRequest): b
   method === 'get' &&
   ['response_type', 'client_id', 'redirect_uri'].every((name) => url.searchParams.has(name));
 
-// Google's current authorization URL, which its connectors use. Discovery documents don't name
-// one, so specs converted from them, and the snapshots cut from those, declare the original.
+/**
+ * Google's original authorization URL. Discovery documents don't name one, so specs converted
+ * from them declare this one, and are also answered at the current one its connectors use.
+ */
+export const GOOGLE_AUTHORIZATION_URL = 'https://accounts.google.com/o/oauth2/auth';
+
 const GOOGLE_V2_AUTHORIZATION_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 
 /**

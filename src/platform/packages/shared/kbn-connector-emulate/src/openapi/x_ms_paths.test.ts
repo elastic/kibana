@@ -13,12 +13,13 @@ import { createOperationMatcher } from './match_operation';
 
 const ok = (description: string) => ({ '200': { description } });
 
-const container = { name: 'containerName', in: 'path', required: true, type: 'string' };
+const string = { type: 'string' };
+const container = { name: 'containerName', in: 'path', required: true, schema: string };
 const blobName = {
   name: 'blob',
   in: 'path',
   required: true,
-  type: 'string',
+  schema: string,
   'x-ms-skip-url-encoding': true,
 };
 // Azure declares the parameters its keys fix as required, with the one value they allow.
@@ -26,23 +27,22 @@ const only = (name: string, value: string, location = 'query') => ({
   name,
   in: location,
   required: true,
-  type: 'string',
-  enum: [value],
+  schema: { type: 'string', enum: [value] },
 });
 
 // Shaped like Azure Blob Storage's data-plane spec, which has all its operations in `x-ms-paths`.
 // Bare tokens in its keys (`&flat`, `&acquire`, `?BlockBlob`) only tell keys apart for AutoRest;
 // the requests the service takes carry the operation's discriminators as declared parameters.
 const blob = {
-  swagger: '2.0',
+  openapi: '3.0.3',
   info: { title: 'Blob', version: '2021-12-02' },
-  host: 'account.blob.core.windows.net',
+  servers: [{ url: 'https://account.blob.core.windows.net' }],
   paths: {},
   'x-ms-paths': {
     '/?comp=list': {
       get: {
         operationId: 'Service_ListContainersSegment',
-        parameters: [only('comp', 'list'), { name: 'prefix', in: 'query', type: 'string' }],
+        parameters: [only('comp', 'list'), { name: 'prefix', in: 'query', schema: string }],
         responses: ok('containers'),
       },
     },
@@ -82,7 +82,7 @@ const blob = {
           container,
           only('restype', 'container'),
           only('comp', 'list'),
-          { name: 'delimiter', in: 'query', required: true, type: 'string' },
+          { name: 'delimiter', in: 'query', required: true, schema: string },
         ],
         responses: ok('blobs by prefix'),
       },
@@ -107,7 +107,7 @@ const blob = {
           only('comp', 'lease'),
           only('restype', 'container'),
           only('x-ms-lease-action', 'release', 'header'),
-          { name: 'x-ms-lease-id', in: 'header', required: true, type: 'string' },
+          { name: 'x-ms-lease-id', in: 'header', required: true, schema: string },
         ],
         responses: ok('released'),
       },
@@ -133,7 +133,12 @@ const blob = {
           container,
           blobName,
           only('x-ms-blob-type', 'PageBlob', 'header'),
-          { name: 'x-ms-blob-content-length', in: 'header', required: true, type: 'integer' },
+          {
+            name: 'x-ms-blob-content-length',
+            in: 'header',
+            required: true,
+            schema: { type: 'integer' },
+          },
         ],
         responses: ok('page blob'),
       },
@@ -450,7 +455,7 @@ describe('x-ms-paths', () => {
     });
   });
 
-  it('loads x-ms-paths of OpenAPI 3 documents', () => {
+  it('loads x-ms-paths after paths', () => {
     const operations = loadContractOperations({
       openapi: '3.0.3',
       info: { title: 'Blob', version: '1' },
