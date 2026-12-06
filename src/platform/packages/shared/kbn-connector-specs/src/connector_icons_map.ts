@@ -550,4 +550,13 @@ export const ConnectorIconsMap: Map<
     '.onelogin',
     lazy(() => import(/* webpackChunkName: "connectorIconOnelogin" */ './specs/onelogin/icon')),
   ],
+  [
+    '.abnormal_security',
+    lazy(
+      () =>
+        import(
+          /* webpackChunkName: "connectorIconAbnormalSecurity" */ './specs/abnormal_security/icon'
+        )
+    ),
+  ],
 ]);

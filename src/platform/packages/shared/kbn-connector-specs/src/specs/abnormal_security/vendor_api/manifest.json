@@ -1,0 +1,158 @@
+{
+  "operations": {
+    "getAbuseCampaign": [
+      {
+        "method": "get",
+        "path": "/abusecampaigns/{campaign_id}",
+        "source": "abnormal"
+      }
+    ],
+    "getCase": [
+      {
+        "method": "get",
+        "path": "/cases/{case_id}",
+        "source": "abnormal"
+      }
+    ],
+    "getCaseActionStatus": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/cases/{case_id}/actions/{action_id}",
+        "source": "abnormal"
+      }
+    ],
+    "getCaseAnalysis": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/cases/{case_id}/analysis",
+        "source": "abnormal"
+      }
+    ],
+    "getThreat": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/threats/{threat_id}",
+        "source": "abnormal"
+      }
+    ],
+    "getThreatActionStatus": [
+      {
+        "method": "get",
+        "pagination": "none",
+        "path": "/threats/{threat_id}/actions/{action_id}",
+        "source": "abnormal"
+      }
+    ],
+    "getVendorCase": [
+      {
+        "method": "get",
+        "path": "/vendor-cases/{case_id}",
+        "source": "abnormal"
+      }
+    ],
+    "listAbuseCampaigns": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "pageParam": "pageNumber",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "campaigns"
+          },
+          "style": "page"
+        },
+        "path": "/abusecampaigns",
+        "source": "abnormal"
+      }
+    ],
+    "listCases": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "pageParam": "pageNumber",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "cases"
+          },
+          "style": "page"
+        },
+        "path": "/cases",
+        "source": "abnormal"
+      }
+    ],
+    "listThreats": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "pageParam": "pageNumber",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "threats"
+          },
+          "style": "page"
+        },
+        "path": "/threats",
+        "source": "abnormal"
+      }
+    ],
+    "listVendorCases": [
+      {
+        "method": "get",
+        "pagination": {
+          "defaultSize": 100,
+          "request": {
+            "pageParam": "pageNumber",
+            "sizeParam": "pageSize"
+          },
+          "response": {
+            "itemsPath": "vendorCases"
+          },
+          "style": "page"
+        },
+        "path": "/vendor-cases",
+        "source": "abnormal"
+      }
+    ],
+    "remediateThreat": [
+      {
+        "method": "post",
+        "path": "/threats/{threat_id}",
+        "source": "abnormal"
+      }
+    ],
+    "submitFalseNegativeReport": [
+      {
+        "method": "post",
+        "path": "/detection360/reports",
+        "source": "abnormal"
+      }
+    ],
+    "updateCaseStatus": [
+      {
+        "method": "post",
+        "path": "/cases/{case_id}",
+        "source": "abnormal"
+      }
+    ]
+  },
+  "sources": {
+    "abnormal": {
+      "apiVersion": "1.9.0",
+      "fetchedAt": "2026-12-05T12:06:02.000Z",
+      "format": "openapi",
+      "url": "https://api.swaggerhub.com/apis/abnormal-security/abx/1.9.0"
+    }
+  }
+}
