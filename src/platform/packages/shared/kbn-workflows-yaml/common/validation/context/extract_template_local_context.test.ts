@@ -338,13 +338,24 @@ describe('resolveAssignChain', () => {
 });
 
 describe('isLiquidRangeLiteral', () => {
-  it.each(['(1..3)', '( 1 .. 3 )', '(10..20)'])('returns true for %s', (value) => {
+  it.each([
+    '(1..3)',
+    '( 1 .. 3 )',
+    '(10..20)',
+    '(1..n)',
+    '(0..last_index)',
+    '(last_index..0)',
+    '(0..item.count)',
+  ])('returns true for %s', (value) => {
     expect(isLiquidRangeLiteral(value)).toBe(true);
   });
 
-  it.each(['consts.items', 'rows', '(1..n)'])('returns false for %s', (value) => {
-    expect(isLiquidRangeLiteral(value)).toBe(false);
-  });
+  it.each(['consts.items', 'rows', '(1..)', '(..3)', '1..3', '(1..n | plus: 1)'])(
+    'returns false for %s',
+    (value) => {
+      expect(isLiquidRangeLiteral(value)).toBe(false);
+    }
+  );
 });
 
 describe('template index cache', () => {

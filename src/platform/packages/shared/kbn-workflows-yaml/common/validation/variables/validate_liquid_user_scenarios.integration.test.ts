@@ -128,6 +128,32 @@ steps:
     });
   });
 
+  it('passes validation for a range whose end is an assigned variable', () => {
+    assertScenarioPassesValidation({
+      yaml: `name: Variable range loop
+enabled: false
+triggers:
+  - type: manual
+steps:
+  - name: count
+    type: console
+    with:
+      message: >-
+        {% assign last_index = label.size | minus: 1 %}
+        {% for i in (0..last_index) %}
+        Page {{ i }}
+        {% endfor %}`,
+      definition: {
+        version: '1',
+        name: 'Variable range loop',
+        enabled: false,
+        triggers: [{ type: 'manual' }],
+        steps: [{ name: 'count', type: 'console', with: { message: 'x' } }],
+      },
+      variableKeys: ['i'],
+    });
+  });
+
   it('reports variable error for invalid property on assign-aliased loop variable', () => {
     const yaml = `name: Local assigned collection typo
 enabled: false
