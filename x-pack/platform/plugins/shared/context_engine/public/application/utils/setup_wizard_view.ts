@@ -14,7 +14,8 @@ export interface SetupWizardProgress {
   readonly aiIndex: GetAiIndexResponse;
   /** The AI index response leaves the dreaming config out, so it comes from its own route. */
   readonly dreaming: AiIndexDreamingConfig | undefined;
-  readonly memoryCount: number;
+  /** The current user's agent saved a session memory for this AI index. */
+  readonly hasSessionMemory: boolean;
   readonly isMemoryEnabled: boolean;
 }
 

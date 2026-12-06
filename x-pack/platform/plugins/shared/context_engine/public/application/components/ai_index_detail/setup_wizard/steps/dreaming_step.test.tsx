@@ -86,7 +86,7 @@ const pickTemplate = (id: string) =>
 const progress: SetupWizardProgress = {
   aiIndex: testAiIndex,
   dreaming: undefined,
-  memoryCount: 0,
+  hasSessionMemory: false,
   isMemoryEnabled: true,
 };
 
