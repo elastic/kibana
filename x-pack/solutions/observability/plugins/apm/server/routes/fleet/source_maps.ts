@@ -15,6 +15,11 @@ import { getPackagePolicyWithSourceMap } from './get_package_policy_decorators';
 
 const doUnzip = promisify(unzip);
 
+// Source maps are compressed by Kibana from the parsed upload, so the decoded size is bounded by
+// `server.maxPayload`. That setting is operator-tunable, so cap the inflated size on read as well
+// to avoid exhausting the heap when many artifacts are decompressed at once.
+export const MAX_UNZIPPED_ARTIFACT_SIZE_BYTES = 20 * 1024 * 1024;
+
 export type ArtifactSourceMap = Omit<Artifact, 'body'> & {
   body: ApmSourceMapArtifactBody;
 };
@@ -22,7 +27,9 @@ export type ArtifactSourceMap = Omit<Artifact, 'body'> & {
 export type FleetPluginStart = NonNullable<APMPluginStartDependencies['fleet']>;
 
 export async function getUnzippedArtifactBody(artifactBody: string) {
-  const unzippedBody = await doUnzip(Buffer.from(artifactBody, 'base64'));
+  const unzippedBody = await doUnzip(Buffer.from(artifactBody, 'base64'), {
+    maxOutputLength: MAX_UNZIPPED_ARTIFACT_SIZE_BYTES,
+  });
   return JSON.parse(unzippedBody.toString()) as ApmSourceMapArtifactBody;
 }
 

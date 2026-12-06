@@ -15,9 +15,10 @@ get:
         type: number
     - name: perPage
       in: query
-      description: Number of records per page
+      description: Number of records per page (maximum 100)
       schema:
         type: number
+        maximum: 100
   responses:
     '200':
       description: Successful response

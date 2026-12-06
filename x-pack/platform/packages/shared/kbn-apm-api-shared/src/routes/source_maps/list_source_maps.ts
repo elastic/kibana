@@ -26,14 +26,16 @@ export interface ListSourceMapArtifactsResponse {
   }>;
   total: number;
 }
+export const MAX_SOURCE_MAPS_PER_PAGE = 100;
+
 export const listSourceMapsRoute = defineRoute<ListSourceMapArtifactsResponse | undefined>()({
   endpoint: 'GET /api/apm/sourcemaps 2023-10-31',
   params: lazySchema(() =>
     z.object({
       query: z
         .object({
-          page: z.coerce.number().optional(),
-          perPage: z.coerce.number().optional(),
+          page: z.coerce.number().int().min(1).optional(),
+          perPage: z.coerce.number().int().min(1).max(MAX_SOURCE_MAPS_PER_PAGE).optional(),
         })
         .optional(),
     })
