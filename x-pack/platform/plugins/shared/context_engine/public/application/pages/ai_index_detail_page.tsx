@@ -40,6 +40,7 @@ import { SETUP_WIZARD_STEPS, SetupWizard } from '../components/ai_index_detail/s
 import { ListKiPanel } from '../components/ki';
 import { useAiIndex } from '../hooks/use_ai_index';
 import { useAiIndexDestLinks } from '../hooks/use_ai_index_dest_links';
+import { useAiIndexSpend } from '../hooks/use_ai_index_spend';
 import { useAiIndexOverviewSections } from '../hooks/use_ai_index_overview_sections';
 import { useContextEngineBreadcrumbs } from '../hooks/use_context_engine_breadcrumbs';
 import { useKibanaUrl } from '../hooks/use_kibana_url';
@@ -158,15 +159,20 @@ export const AiIndexDetailPage = () => {
   const hasKnowledgeIndicators = hasLoadedKiSummary && !kiSummaryError && summary.total > 0;
   const showKnowledgeIndicatorsTabInHeader = isKnowledgeIndicatorsTab || hasKnowledgeIndicators;
 
-  const { hideEditControls, showNoDocsOverview, showAutomationsPanel } = useAiIndexOverviewSections(
-    {
+  // Only the Overview shows the spend panel, so no other tab keeps the spend query polling.
+  const isOverviewTab = !isSourcesTab && !isKnowledgeIndicatorsTab && !isSettingsTab;
+  const { spend } = useAiIndexSpend(aiIndex?.id, { enabled: isOverviewTab });
+  const hasRetainedSpend =
+    (spend?.workflows.length ?? 0) > 0 || spend?.other_workflows !== undefined;
+  const { hideEditControls, showNoDocsOverview, showAutomationsPanel, showSpendPanel } =
+    useAiIndexOverviewSections({
+      hasRetainedSpend,
       aiIndex,
       isLoading,
       hasKnowledgeIndicators,
       // A failed count does not mean the AI index is empty.
       isKnowledgeIndicatorsLoading: isKiSummaryPending || kiSummaryError !== undefined,
-    }
-  );
+    });
   const pageTitle = aiIndex?.id ?? id ?? '';
   const backHref = createContextEngineUrl(CONTEXT_ENGINE_PATHS.landing);
   const sources = useMemo(() => aiIndex?.sources ?? [], [aiIndex?.sources]);
@@ -339,6 +345,13 @@ export const AiIndexDetailPage = () => {
         <FailedAutomationRunsCallout aiIndexId={aiIndex.id} workflowIds={visibleWorkflowIds} />
       )}
       <ConnectAgentPanel prompt={onboardingPrompt} />
+      {/* Spend that was already recorded stays visible, below the setup prompt. */}
+      {hasRetainedSpend && (
+        <>
+          <EuiSpacer size="l" />
+          <SpendPanel aiIndexId={aiIndex?.id} />
+        </>
+      )}
     </>
   );
 
@@ -384,7 +397,7 @@ export const AiIndexDetailPage = () => {
           hideEditControls ? undefined : <ManageAutomationsLink aiIndexId={resolvedAiIndexId} />
         }
       />
-      {showAutomationsPanel && (
+      {showSpendPanel && (
         <>
           <EuiSpacer size="l" />
           <SpendPanel aiIndexId={aiIndex?.id} />

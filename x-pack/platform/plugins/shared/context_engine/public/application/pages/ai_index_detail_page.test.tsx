@@ -19,7 +19,15 @@ import { I18nProvider } from '@kbn/i18n-react';
 import { KibanaContextProvider } from '@kbn/kibana-react-plugin/public';
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
 import { Route, Router } from '@kbn/shared-ux-router';
-import { createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { ExecutionStatus } from '@kbn/workflows';
 import { createMemoryHistory } from 'history';
 import React from 'react';
@@ -165,8 +173,14 @@ const mockUseSetupWizardEnabled = jest.mocked(useSetupWizardEnabled);
 const mockUseAiIndexDreaming = jest.mocked(useAiIndexDreaming);
 const preferenceDreaming = { enabled: true, facts: [{ type: 'preference' }] };
 
+const noSpendYet = () => ({ spend: undefined, isLoading: true, error: undefined });
+const mockUseAiIndexSpend = jest.fn(
+  (_aiIndexId?: string, _options?: { enabled?: boolean }): ReturnType<typeof noSpendYet> =>
+    noSpendYet()
+);
 jest.mock('../hooks/use_ai_index_spend', () => ({
-  useAiIndexSpend: () => ({ spend: undefined, isLoading: true, error: undefined }),
+  useAiIndexSpend: (aiIndexId?: string, options?: { enabled?: boolean }) =>
+    mockUseAiIndexSpend(aiIndexId, options),
 }));
 
 const aiIndex: GetAiIndexResponse = {
@@ -316,8 +330,34 @@ describe('AiIndexDetailPage', () => {
 
   afterEach(() => {
     jest.clearAllMocks();
+    mockUseAiIndexSpend.mockImplementation(noSpendYet);
     mockUseListKi.mockImplementation(() => defaultListKiMock);
     window.localStorage.clear();
+  });
+
+  describe('spend query', () => {
+    it('runs on the Overview and not on the Sources tab', async () => {
+      const services = createServices();
+      services.http.get.mockResolvedValue(aiIndex);
+
+      renderWithProviders(services);
+      await screen.findByTestId('contextOverviewStatCards');
+      await waitFor(() =>
+        expect(mockUseAiIndexSpend).toHaveBeenCalledWith(aiIndex.id, { enabled: true })
+      );
+      cleanup();
+      mockUseAiIndexSpend.mockClear();
+
+      renderWithProviders(services, undefined, getAiIndexSourcesPath(aiIndex.id));
+      await waitFor(() =>
+        expect(mockUseAiIndexSpend).toHaveBeenCalledWith(aiIndex.id, { enabled: false })
+      );
+      // A call with a loaded index id enables the query unless it explicitly passes enabled: false.
+      const enabledCalls = mockUseAiIndexSpend.mock.calls.filter(
+        ([id, options]) => id === aiIndex.id && options?.enabled !== false
+      );
+      expect(enabledCalls).toEqual([]);
+    });
   });
 
   describe('setup wizard', () => {
@@ -1741,6 +1781,42 @@ describe('AiIndexDetailPage', () => {
       await waitForAiIndexDetailLoaded();
 
       expectOnlySetupOnOverview();
+    });
+
+    it('shows the spend panel under the setup prompt when there is spend', async () => {
+      withEmptyKi();
+      const services = createServices();
+      services.http.get.mockResolvedValue({ ...aiIndex, sources: [] });
+      const zero = {
+        tokens: { input_tokens: 0, output_tokens: 0, cached_tokens: 0 },
+        cost_usd: 0,
+        unpriced_tokens: 0,
+      };
+      mockUseAiIndexSpend.mockReturnValue({
+        spend: {
+          ai_index_id: aiIndex.id,
+          period: { start: '2026-12-01T00:00:00.000Z', end: '2027-01-01T00:00:00.000Z' },
+          pricing: { source: 'elastic_price_catalog' },
+          ai_index: { ...zero, tokens: { ...zero.tokens, input_tokens: 10 } },
+          workflows: [
+            {
+              workflow_id: 'wf-gone',
+              removed: true,
+              spend: { ...zero, tokens: { ...zero.tokens, input_tokens: 10 } },
+            },
+          ],
+          token_usage_dashboard_readable: false,
+        },
+        isLoading: false,
+        error: undefined,
+      } as never);
+
+      renderWithProviders(services);
+
+      await waitForAiIndexDetailLoaded();
+      expect(await screen.findByTestId('contextAiIndexSpendPanel')).toBeInTheDocument();
+      expect(screen.getByTestId('contextOnboardingConnectAgentPanel')).toBeInTheDocument();
+      expect(screen.queryByTestId('contextOverviewStatCards')).not.toBeInTheDocument();
     });
 
     it('shows the AI index created callout above the onboarding panel', async () => {

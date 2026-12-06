@@ -5,6 +5,9 @@
  * 2.0.
  */
 
+/** Id of the Kibana-wide token usage dashboard the inference plugin installs. */
+export const TOKEN_USAGE_DASHBOARD_ID = 'kibana-inference-token-usage';
+
 export interface TokenTotals {
   input_tokens: number;
   output_tokens: number;
@@ -35,12 +38,36 @@ export interface PricingInfo {
   stale?: boolean;
 }
 
-export interface AiIndexSpendResponse {
+/** Spend of one automation workflow of an AI index. */
+export interface WorkflowSpend {
+  workflow_id: string;
+  /** The workflow's name, read for the caller when the spend is loaded. Unset when it has none. */
+  workflow_name?: string;
+  /** The workflow is no longer attached to the AI index; its spend from while it was attached remains. */
+  removed: boolean;
+  spend: SpendTotals;
+}
+
+export interface AiIndexSpend {
   ai_index_id: string;
   period: SpendPeriod;
   pricing: PricingInfo;
   ai_index: SpendTotals;
-  space: SpendTotals;
+  /** One entry per workflow that spent tokens in the period; adds up to `ai_index`. The response omits the ones the caller cannot read. */
+  workflows: WorkflowSpend[];
+}
+
+/** Spend of the workflows the caller cannot read, folded into one row so the rows still add up. */
+export interface OtherWorkflowsSpend {
+  count: number;
+  spend: SpendTotals;
+}
+
+export interface AiIndexSpendResponse extends AiIndexSpend {
+  /** Set when the caller cannot read some of the workflows that spent tokens. */
+  other_workflows?: OtherWorkflowsSpend;
+  /** The current user can read the Kibana-wide token usage dashboard in this space. */
+  token_usage_dashboard_readable: boolean;
 }
 
 export interface SpaceSpendResponse {

@@ -12,6 +12,8 @@ interface UseAiIndexOverviewSectionsParams {
   isLoading: boolean;
   hasKnowledgeIndicators: boolean;
   isKnowledgeIndicatorsLoading: boolean;
+  /** Automations that were removed still have spend in the current period. */
+  hasRetainedSpend?: boolean;
 }
 
 export interface AiIndexOverviewSections {
@@ -19,6 +21,7 @@ export interface AiIndexOverviewSections {
   /** Not managed, loaded and 0 knowledge documents. */
   showNoDocsOverview: boolean;
   showAutomationsPanel: boolean;
+  showSpendPanel: boolean;
 }
 
 /** Progressive disclosure for Overview tab sections on the AI index detail page. */
@@ -27,15 +30,19 @@ export const useAiIndexOverviewSections = ({
   isLoading,
   hasKnowledgeIndicators,
   isKnowledgeIndicatorsLoading,
+  hasRetainedSpend = false,
 }: UseAiIndexOverviewSectionsParams): AiIndexOverviewSections => {
   const isManaged = aiIndex?.managed === true;
   const hasSources = (aiIndex?.sources.length ?? 0) > 0;
   const hasAutomations = (aiIndex?.automations.length ?? 0) > 0;
 
+  const showAutomationsPanel = isManaged || isLoading || hasSources || hasAutomations;
+
   return {
     hideEditControls: isLoading || isManaged,
     showNoDocsOverview:
       !isManaged && !isLoading && !isKnowledgeIndicatorsLoading && !hasKnowledgeIndicators,
-    showAutomationsPanel: isManaged || isLoading || hasSources || hasAutomations,
+    showAutomationsPanel,
+    showSpendPanel: showAutomationsPanel || hasRetainedSpend,
   };
 };

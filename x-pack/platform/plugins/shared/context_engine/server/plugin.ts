@@ -30,6 +30,7 @@ import type {
   ContextEngineSetupDependencies,
   ContextEngineStartDependencies,
   DeleteWorkflowsApi,
+  ReadWorkflowsApi,
   GetAiIndexDataReadServiceParams,
 } from './types';
 import type { KiVerifierWorkflowRunner } from './ki_verification';
@@ -116,6 +117,7 @@ export class ContextEnginePlugin implements Plugin<
   private analyticsService?: ContextEngineAnalyticsService;
   private workflowsManagementApiPromise: Promise<
     | (DeleteWorkflowsApi &
+        ReadWorkflowsApi &
         KiVerifierWorkflowRunner &
         DreamingWorkflowsApi &
         AutomationWorkflowsApi)
@@ -451,6 +453,7 @@ export class ContextEnginePlugin implements Plugin<
         const [, startDeps] = await coreSetup.getStartServices();
         return startDeps.spaces;
       },
+      getWorkflowsManagement: () => this.workflowsManagementApiPromise,
     });
 
     registerAutomationSuggestionRoutes({
@@ -487,6 +490,7 @@ export class ContextEnginePlugin implements Plugin<
         .onSetup<{
           workflowsManagement: {
             management: DeleteWorkflowsApi &
+              ReadWorkflowsApi &
               KiVerifierWorkflowRunner &
               DreamingWorkflowsApi &
               AutomationWorkflowsApi;
