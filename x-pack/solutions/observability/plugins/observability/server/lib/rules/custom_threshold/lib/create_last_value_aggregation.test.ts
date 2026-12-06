@@ -5,7 +5,24 @@
  * 2.0.
  */
 
-import { createLastValueAggBucket } from './create_last_value_aggregation';
+import {
+  createLastValueAggBucket,
+  createLastValueAggBucketSelector,
+} from './create_last_value_aggregation';
+
+describe('createLastValueAggBucketSelector', () => {
+  it('keeps the bucket only when the filter matched a document carrying the field', () => {
+    const selector = createLastValueAggBucketSelector('aggregatedValue_A');
+
+    expect(Object.keys(selector)).toEqual(['_aggregatedValue_A_has_value']);
+    expect(selector._aggregatedValue_A_has_value).toEqual({
+      bucket_selector: {
+        buckets_path: { count: '_aggregatedValue_A>_count' },
+        script: 'params.count > 0',
+      },
+    });
+  });
+});
 
 describe('createLastValueAggBucket', () => {
   it('only requires the field to exist when there is no metric filter', () => {

@@ -41,7 +41,8 @@ interface AggregatedValue {
 interface Aggs {
   currentPeriod: {
     buckets: {
-      all: {
+      // Missing when a last value selector removed it because no document carried the field
+      all?: {
         doc_count: number;
         aggregatedValue?: AggregatedValue;
       };
@@ -208,7 +209,7 @@ export const getData = async (
           containerContext,
         } = bucket;
 
-        const { aggregatedValue } = currentPeriod.buckets.all;
+        const aggregatedValue = currentPeriod.buckets.all?.aggregatedValue;
 
         const containerList = containerContext ? createContainerList(containerContext) : undefined;
 
@@ -268,7 +269,7 @@ export const getData = async (
     if (aggs.all?.buckets.all) {
       const { currentPeriod, shouldWarn, shouldTrigger } = aggs.all.buckets.all;
 
-      const { aggregatedValue } = currentPeriod.buckets.all;
+      const aggregatedValue = currentPeriod.buckets.all?.aggregatedValue;
       const value = aggregatedValue ? aggregatedValue.value : null;
       return {
         [UNGROUPED_FACTORY_KEY]: {
@@ -310,7 +311,8 @@ export const getData = async (
   try {
     body = await esClient.search<undefined, ResponseAggregations>(request);
   } catch (error) {
-    if (isLastValueNoDataError(error)) {
+    // A grouped search must never collapse into the ungrouped no-data response, so it rethrows and the run keeps its alerts
+    if (!groupBy && isLastValueNoDataError(error)) {
       logger.debug(`Swallowed ES bucket_script error for last_value no-data condition: ${error}`);
       return createNoDataResponse();
     }

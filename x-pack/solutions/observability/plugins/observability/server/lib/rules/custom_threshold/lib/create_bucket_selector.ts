@@ -7,8 +7,12 @@
 
 import { convertToBuiltInComparators } from '../../../../../common';
 import type { CustomMetricExpressionParams } from '../../../../../common/custom_threshold_rule/types';
+import { Aggregators } from '../../../../../common/custom_threshold_rule/types';
 import { createConditionScript } from './create_condition_script';
-import { createLastPeriod } from './wrap_in_period';
+import { createCurrentPeriodDocCount, createLastPeriod } from './wrap_in_period';
+
+const hasLastValueMetric = ({ metrics }: CustomMetricExpressionParams) =>
+  metrics.some(({ aggType, field }) => aggType === Aggregators.LAST_VALUE && Boolean(field));
 
 const EMPTY_SHOULD_WARN = {
   bucket_script: {
@@ -22,7 +26,8 @@ export const createBucketSelector = (
   alertOnGroupDisappear: boolean = false,
   timeFieldName: string,
   groupBy?: string | string[],
-  lastPeriodEnd?: number
+  lastPeriodEnd?: number,
+  currentTimeFrame?: { start: number; end: number }
 ) => {
   const hasGroupBy = !!groupBy;
   const hasWarn = condition.warningThreshold != null && condition.warningComparator != null;
@@ -62,11 +67,22 @@ export const createBucketSelector = (
   if (hasGroupBy && alertOnGroupDisappear && lastPeriodEnd) {
     const wrappedPeriod = createLastPeriod(lastPeriodEnd, condition, timeFieldName);
     aggs.lastPeriod = wrappedPeriod.lastPeriod;
+
+    // A last value selector can remove the current period bucket, so count its documents separately
+    let currentPeriodCountPath = "currentPeriod['all']>_count";
+    if (currentTimeFrame && hasLastValueMetric(condition)) {
+      aggs.currentPeriodDocs = createCurrentPeriodDocCount(
+        currentTimeFrame,
+        timeFieldName
+      ).currentPeriodDocs;
+      currentPeriodCountPath = 'currentPeriodDocs>_count';
+    }
+
     aggs.missingGroup = {
       bucket_script: {
         buckets_path: {
           lastPeriod: 'lastPeriod>_count',
-          currentPeriod: "currentPeriod['all']>_count",
+          currentPeriod: currentPeriodCountPath,
         },
         script: 'params.lastPeriod > 0 && params.currentPeriod < 1 ? 1 : 0',
       },
@@ -75,7 +91,7 @@ export const createBucketSelector = (
       bucket_script: {
         buckets_path: {
           lastPeriod: 'lastPeriod>_count',
-          currentPeriod: "currentPeriod['all']>_count",
+          currentPeriod: currentPeriodCountPath,
         },
         script: 'params.lastPeriod < 1 && params.currentPeriod > 0 ? 1 : 0',
       },

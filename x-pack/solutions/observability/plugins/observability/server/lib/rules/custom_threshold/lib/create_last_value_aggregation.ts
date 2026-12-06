@@ -20,6 +20,20 @@ export const createLastValueAggBucketScript = (key: string, field?: string) => {
   };
 };
 
+/** Drops the current period bucket when no document carries the field, so the bucket script never reads an empty top_metrics result. */
+export const createLastValueAggBucketSelector = (key: string) => {
+  return {
+    [`_${key}_has_value`]: {
+      bucket_selector: {
+        buckets_path: {
+          count: `_${key}>_count`,
+        },
+        script: 'params.count > 0',
+      },
+    },
+  };
+};
+
 export const createLastValueAggBucket = (
   key: string,
   timeFieldName: string,

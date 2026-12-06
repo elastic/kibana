@@ -108,6 +108,7 @@
     "@kbn/core-ui-settings-server-mocks",
     "@kbn/es-types",
     "@kbn/logging-mocks",
+    "@kbn/core-test-helpers-kbn-server",
     "@kbn/alerting-types",
     "@kbn/response-ops-alerts-table",
     "@kbn/response-ops-alerts-apis",
