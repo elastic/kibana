@@ -12,7 +12,11 @@ import {
   httpServerMock,
   loggingSystemMock,
 } from '@kbn/core/server/mocks';
-import { TaskCost, type TaskDefinitionRegistry } from '@kbn/task-manager-plugin/server';
+import {
+  TaskCost,
+  TaskPriority,
+  type TaskDefinitionRegistry,
+} from '@kbn/task-manager-plugin/server';
 import { taskManagerMock } from '@kbn/task-manager-plugin/server/mocks';
 import {
   MOBILE_SESSIONS_VERSION,
@@ -75,13 +79,17 @@ describe('runSessionsRetentionTask', () => {
           : mobile && ({ enabled, state: mobile } as never)
       );
 
-  const run = (state: SessionsRetentionTaskState = {}, retention = RETENTION) =>
+  const run = (
+    state: SessionsRetentionTaskState = {},
+    retention = RETENTION,
+    ownSignal: AbortSignal = signal
+  ) =>
     runSessionsRetentionTask({
       state,
       esClient,
       apiKeyId: 'key-1',
       taskManager,
-      signal,
+      signal: ownSignal,
       logger,
       now: NOW,
       retention,
@@ -202,6 +210,31 @@ describe('runSessionsRetentionTask', () => {
     expect(state.lastError).toBeNull();
   });
 
+  // The weeks it left are still expired and the next run drops them, so a deployment would be
+  // told retention had failed when nothing is wrong with it.
+  it('stops without reporting a failure when it is aborted', async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    const { state } = await run({}, RETENTION, controller.signal);
+
+    expect(dropSessionsIndices).not.toHaveBeenCalled();
+    expect(state).toEqual({ lastRunAt: AT });
+  });
+
+  it('reports no failure when the abort lands while a request is in flight', async () => {
+    const controller = new AbortController();
+    jest.mocked(dropSessionsIndices).mockImplementation(async () => {
+      controller.abort();
+      throw new Error('The operation was aborted');
+    });
+
+    const { state } = await run({}, RETENTION, controller.signal);
+
+    expect(state.lastError).toBeUndefined();
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
   it('records why deleting failed, and says so once', async () => {
     jest.mocked(dropSessionsIndices).mockRejectedValue(new Error('index_not_found_exception'));
 
@@ -277,15 +310,16 @@ describe('registerSessionsRetentionTask', () => {
     jest.resetAllMocks();
   });
 
-  // Only index deletes, whatever a week holds, so it never takes a large task's capacity.
-  it('registers an ordinary task of its own type', () => {
+  // A few requests, deferred under load: a week that has already expired can wait.
+  it('registers an ordinary task of its own type, deferred under load', () => {
     const { definition } = setUp();
 
     expect(definition).toEqual(
       expect.objectContaining({
         title: 'Digital Experience session summaries retention',
         cost: TaskCost.Normal,
-        timeout: '5m',
+        priority: TaskPriority.Maintenance,
+        timeout: '2m',
       })
     );
   });

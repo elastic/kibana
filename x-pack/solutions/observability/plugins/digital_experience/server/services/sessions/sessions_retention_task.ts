@@ -8,7 +8,7 @@
 import { schema, type TypeOf } from '@kbn/config-schema';
 import type { CoreSetup, ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
 import { isResponseError } from '@kbn/es-errors';
-import { TaskCost } from '@kbn/task-manager-plugin/server';
+import { TaskCost, TaskPriority } from '@kbn/task-manager-plugin/server';
 import type {
   TaskManagerSetupContract,
   TaskManagerStartContract,
@@ -111,6 +111,11 @@ export const runSessionsRetentionTask = async ({
   }
   try {
     for (const platform of SESSIONS_PLATFORMS) {
+      // Kibana is shutting down, or the run took too long. The weeks left are still expired, and
+      // the next run drops them: reporting it would tell a deployment retention had failed.
+      if (signal.aborted) {
+        return { state: { ...state, lastRunAt: at } };
+      }
       const task = await getSessionsTask(taskManager, platform);
       if (!summariesAreCurrent(task, platform)) {
         continue;
@@ -137,6 +142,9 @@ export const runSessionsRetentionTask = async ({
       }
     }
   } catch (error) {
+    if (signal.aborted) {
+      return { state: { ...state, lastRunAt: at } };
+    }
     return failed(describeError(error), isResponseError(error) && error.statusCode === 401);
   }
   if (state.lastError) {
@@ -178,9 +186,14 @@ export const registerSessionsRetentionTask = ({
       title: 'Digital Experience session summaries retention',
       description:
         'Deletes the session summaries past the retention period, and the weeks an older version left behind.',
-      // Only index deletes, which are quick whatever a week holds; this stops one stuck on a node.
-      timeout: '5m',
+      // Listing the weeks and deleting a few of them; this only stops a run stuck on one of
+      // those calls, rather than holding a slot in the pool for the five minutes the default gives.
+      timeout: '2m',
+      // A handful of requests and the index names they answer with, so an ordinary task. Deferred
+      // under load rather than taking a slot from the tasks a reader is waiting on: an hour late
+      // is nothing to a week that has already expired.
       cost: TaskCost.Normal,
+      priority: TaskPriority.Maintenance,
       stateSchemaByVersion: { 1: { schema: stateSchemaV1, up: (state) => state } },
       createTaskRunner: ({ taskInstance, signal, fakeRequest }) => ({
         run: async () => {
