@@ -118,7 +118,7 @@
   "sources": {
     "v1": {
       "apiVersion": "1.0.0",
-      "fetchedAt": "2026-11-23T11:13:14.429Z",
+      "fetchedAt": "2026-11-30T11:15:43.565Z",
       "format": "openapi",
       "url": "https://us.posthog.com/api/schema/"
     }

@@ -3216,6 +3216,16 @@
           "commit_id": {
             "type": "string"
           },
+          "copilot_code_review_severity": {
+            "enum": [
+              "low",
+              "medium",
+              "high",
+              null
+            ],
+            "nullable": true,
+            "type": "string"
+          },
           "copilot_code_review_sources": {
             "items": {
               "properties": {

@@ -1428,6 +1428,9 @@
           "creator_name": {
             "type": "string"
           },
+          "customer_version_label": {
+            "type": "string"
+          },
           "enable_photon": {
             "type": "boolean"
           },
@@ -1675,6 +1678,10 @@
           },
           "jdbc_url": {
             "type": "string"
+          },
+          "max_dbu": {
+            "format": "int32",
+            "type": "integer"
           },
           "max_num_clusters": {
             "format": "int32",

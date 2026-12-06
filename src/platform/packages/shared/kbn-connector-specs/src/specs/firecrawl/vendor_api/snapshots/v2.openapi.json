@@ -2332,6 +2332,7 @@
                         "availability": {
                           "properties": {
                             "inStock": {
+                              "nullable": true,
                               "type": "boolean"
                             },
                             "text": {
@@ -2342,6 +2343,18 @@
                             "inStock"
                           ],
                           "type": "object"
+                        },
+                        "condition": {
+                          "enum": [
+                            "new",
+                            "used",
+                            "refurbished",
+                            "damaged"
+                          ],
+                          "type": "string"
+                        },
+                        "gtin": {
+                          "type": "string"
                         },
                         "id": {
                           "type": "string"
@@ -2362,6 +2375,9 @@
                             "type": "object"
                           },
                           "type": "array"
+                        },
+                        "mpn": {
+                          "type": "string"
                         },
                         "price": {
                           "properties": {
