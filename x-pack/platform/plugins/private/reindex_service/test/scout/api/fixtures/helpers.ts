@@ -151,6 +151,29 @@ export const cleanupReindexOperations = async (sysEsClient: EsClient) => {
 };
 
 /**
+ * Delete the persisted reindex-operation saved objects for the given source indices only, so a
+ * suite's cleanup leaves other suites' operations on the shared servers untouched.
+ */
+export const cleanupReindexOperationsForIndices = async (
+  sysEsClient: EsClient,
+  indexNames: string[]
+) => {
+  await sysEsClient.deleteByQuery({
+    index: '.kibana',
+    refresh: true,
+    conflicts: 'proceed',
+    query: {
+      bool: {
+        filter: [
+          { term: { type: REINDEX_OP_TYPE } },
+          { terms: { [`${REINDEX_OP_TYPE}.indexName`]: indexNames } },
+        ],
+      },
+    },
+  });
+};
+
+/**
  * Poll the reindex status endpoint until the operation is no longer in progress and is
  * unlocked, then return the final operation state. Bounded by a deadline so a stuck
  * operation fails the test instead of hanging forever (the FTR helper used `while (true)`).

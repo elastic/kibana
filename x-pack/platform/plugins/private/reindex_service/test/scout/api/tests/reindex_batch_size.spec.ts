@@ -13,7 +13,7 @@ import { ReindexStatus } from '@kbn/upgrade-assistant-pkg-common';
 import { apiTest, testData } from '../fixtures';
 import {
   cleanupIndices,
-  cleanupReindexOperations,
+  cleanupReindexOperationsForIndices,
   createSystemIndicesEsClient,
   waitForReindexToComplete,
 } from '../fixtures/helpers';
@@ -21,8 +21,16 @@ import {
 const { API_BASE_PATH, COMMON_HEADERS } = testData;
 
 const LARGE_DOCS_INDEX = 'batch-size-large-docs';
+const LARGE_DOCS_REINDEXED_INDEX = `reindexed-v9-${LARGE_DOCS_INDEX}`;
 const SMALL_DOCS_INDEX = 'batch-size-small-docs';
-const INDEX_CLEANUP_PATTERNS = [`${LARGE_DOCS_INDEX}*`, `${SMALL_DOCS_INDEX}*`, 'reindexed-v*'];
+const SMALL_DOCS_REINDEXED_INDEX = `reindexed-v9-${SMALL_DOCS_INDEX}`;
+const SOURCE_INDICES = [LARGE_DOCS_INDEX, SMALL_DOCS_INDEX];
+const SUITE_INDICES = [
+  LARGE_DOCS_INDEX,
+  LARGE_DOCS_REINDEXED_INDEX,
+  SMALL_DOCS_INDEX,
+  SMALL_DOCS_REINDEXED_INDEX,
+];
 
 // Mirrors the server-side constants in `server/src/lib/reindex_service.ts`.
 const DEFAULT_REINDEX_BATCH_SIZE = 1000;
@@ -100,13 +108,13 @@ apiTest.describe('Reindex service API batch size', { tag: tags.stateful.classic 
     headers = { ...COMMON_HEADERS, ...adminCredentials.apiKeyHeader };
     sysEsClient = await createSystemIndicesEsClient(esClient, config);
 
-    await cleanupReindexOperations(sysEsClient);
-    await cleanupIndices(esClient, INDEX_CLEANUP_PATTERNS);
+    await cleanupReindexOperationsForIndices(sysEsClient, SOURCE_INDICES);
+    await cleanupIndices(esClient, SUITE_INDICES);
   });
 
   apiTest.afterEach(async ({ esClient }) => {
-    await cleanupReindexOperations(sysEsClient);
-    await cleanupIndices(esClient, INDEX_CLEANUP_PATTERNS);
+    await cleanupReindexOperationsForIndices(sysEsClient, SOURCE_INDICES);
+    await cleanupIndices(esClient, SUITE_INDICES);
   });
 
   apiTest.afterAll(async () => {
@@ -121,7 +129,7 @@ apiTest.describe('Reindex service API batch size', { tag: tags.stateful.classic 
       expect(expectedBatchSize).toBeGreaterThan(1);
       expect(expectedBatchSize).toBeLessThan(LARGE_DOC_COUNT);
 
-      const newIndexName = `reindexed-v9-${LARGE_DOCS_INDEX}`;
+      const newIndexName = LARGE_DOCS_REINDEXED_INDEX;
       const response = await apiClient.post(API_BASE_PATH, {
         headers,
         body: { indexName: LARGE_DOCS_INDEX, newIndexName },
@@ -147,7 +155,7 @@ apiTest.describe('Reindex service API batch size', { tag: tags.stateful.classic 
         DEFAULT_REINDEX_BATCH_SIZE
       );
 
-      const newIndexName = `reindexed-v9-${SMALL_DOCS_INDEX}`;
+      const newIndexName = SMALL_DOCS_REINDEXED_INDEX;
       const response = await apiClient.post(API_BASE_PATH, {
         headers,
         body: { indexName: SMALL_DOCS_INDEX, newIndexName },
