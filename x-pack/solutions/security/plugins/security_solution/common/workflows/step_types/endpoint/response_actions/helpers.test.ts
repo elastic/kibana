@@ -5,7 +5,7 @@
  * 2.0.
  */
 
-import type { ActionDetails } from '../../../endpoint/types/actions';
+import type { ActionDetails } from '../../../../endpoint/types/actions';
 import { RESPONSE_ACTION_STEP_WAIT_TIMEOUT_LIMITS } from './constants';
 import {
   deriveStepStatus,
