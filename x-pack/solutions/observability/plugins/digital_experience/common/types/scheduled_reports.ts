@@ -33,11 +33,18 @@ export const REPORT_DELIVERY_CHANNELS = ['email', 'slack', 'teams'] as const;
 export type ReportDeliveryChannel = (typeof REPORT_DELIVERY_CHANNELS)[number];
 
 export const EMAIL_CONNECTOR_TYPE_ID = '.email' as const;
+export const SLACK_V2_CONNECTOR_TYPE_ID = '.slack2' as const;
+export const SLACK_API_CONNECTOR_TYPE_ID = '.slack_api' as const;
+export const SLACK_WEBHOOK_CONNECTOR_TYPE_ID = '.slack' as const;
 /**
  * The Slack connector types a report can post to. Slack (v2) attaches the PDF; the legacy Slack API
  * and webhook connectors post the summary with a link to the live scorecard.
  */
-export const SLACK_CONNECTOR_TYPE_IDS = ['.slack2', '.slack_api', '.slack'] as const;
+export const SLACK_CONNECTOR_TYPE_IDS = [
+  SLACK_V2_CONNECTOR_TYPE_ID,
+  SLACK_API_CONNECTOR_TYPE_ID,
+  SLACK_WEBHOOK_CONNECTOR_TYPE_ID,
+] as const;
 export type SlackConnectorTypeId = (typeof SLACK_CONNECTOR_TYPE_IDS)[number];
 export const TEAMS_CONNECTOR_TYPE_ID = '.teams' as const;
 
@@ -50,6 +57,15 @@ export const MAX_SCHEDULED_REPORT_NAME_LENGTH = 200;
 export const MAX_TIME_ZONE_LENGTH = 64;
 export const MAX_RECIPIENT_LENGTH = 320;
 export const MAX_SLACK_CHANNEL_LENGTH = 200;
+
+/** A Slack conversation ID, like `C0123456789`. */
+const SLACK_CHANNEL_ID_PATTERN = /^[A-Z][A-Z0-9]{8,}$/;
+/** A Slack channel name, like `#web-performance`. */
+const SLACK_CHANNEL_NAME_PATTERN = /^#\S+$/;
+export const isSlackChannelId = (channel: string): boolean =>
+  SLACK_CHANNEL_ID_PATTERN.test(channel);
+export const isSlackChannelName = (channel: string): boolean =>
+  SLACK_CHANNEL_NAME_PATTERN.test(channel);
 export const MAX_SCHEDULE_ID_LENGTH = 200;
 
 export interface ScheduledReportSchedule {
@@ -78,8 +94,8 @@ export interface ScheduledReportInput {
   schedule: ScheduledReportSchedule;
   /** The email connector. A report is emailed when this is set along with `recipients`. */
   connectorId?: string;
-  /** Email addresses to send the report to; empty when it is not emailed. */
-  recipients: string[];
+  /** Email addresses to send the report to; none when it is not emailed. */
+  recipients?: string[];
   /** Posts the summary, and the PDF where the connector can attach one, to Slack. */
   slack?: ScheduledReportSlackInput;
   /** Posts the summary and a link to the live scorecard to Microsoft Teams. */
@@ -129,6 +145,8 @@ export interface ScheduledReportTeams extends ScheduledReportTeamsInput {
 export interface ScheduledReport extends ScheduledReportInput {
   id: string;
   serviceName: string;
+  /** Email addresses the report is sent to; empty when it is not emailed. */
+  recipients: string[];
   /** Workflow document version for optimistic concurrency on edit. */
   version?: number;
   /** Display name of the email connector when it exists in the current space. */

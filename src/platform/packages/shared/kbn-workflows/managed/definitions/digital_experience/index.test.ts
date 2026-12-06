@@ -264,7 +264,8 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
         slack: { ...SLACK_V2, channel: '#general', attachesPdf: false },
       });
 
-      expect(parsed.steps.slice(2)).toEqual([
+      expect(stepNames(parsed)).toEqual(['scorecard', 'send_slack_message']);
+      expect(parsed.steps.slice(1)).toEqual([
         {
           name: 'send_slack_message',
           type: 'slack2.sendMessage',
@@ -294,7 +295,7 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
         slack: { connectorId: 'slack-api-1', connectorTypeId: '.slack_api', channel: '#web-perf' },
       });
 
-      expect(byId.steps[2]).toEqual({
+      expect(byId.steps[1]).toEqual({
         name: 'send_slack',
         type: 'slack_api.postMessage',
         if: '${{ steps.scorecard.output.should_send == true }}',
@@ -304,7 +305,7 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
           text: '{{ steps.scorecard.output.slack_summary }}',
         },
       });
-      expect(byName.steps[2].with).toEqual({
+      expect(byName.steps[1].with).toEqual({
         channelNames: ['#web-perf'],
         text: '{{ steps.scorecard.output.slack_summary }}',
       });
@@ -317,7 +318,7 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
         slack: { connectorId: 'slack-webhook-1', connectorTypeId: '.slack' },
       });
 
-      expect(parsed.steps.slice(2)).toEqual([
+      expect(parsed.steps.slice(1)).toEqual([
         {
           name: 'send_slack',
           type: 'slack',
@@ -338,7 +339,7 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
       expect(parsed.description).toBe(
         'Sends the Digital Experience scorecard of checkout-web by Microsoft Teams'
       );
-      expect(parsed.steps.slice(2)).toEqual([
+      expect(parsed.steps.slice(1)).toEqual([
         {
           name: 'send_teams',
           type: 'teams',
@@ -368,7 +369,44 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
     it('sends no email when there is a connector but no recipient', () => {
       const parsed = render({ recipients: [], teams: { connectorId: 'teams-connector-1' } });
 
-      expect(stepNames(parsed)).toEqual(['scorecard', 'scorecard_pdf', 'send_teams']);
+      expect(stepNames(parsed)).toEqual(['scorecard', 'send_teams']);
+    });
+
+    describe('the PDF step', () => {
+      const noEmail = { connectorId: undefined, recipients: undefined } as const;
+
+      it.each([
+        ['an email', {}],
+        ['a Slack (v2) connector that uploads it', { ...noEmail, slack: SLACK_V2 }],
+      ])('is rendered for %s', (_, values) => {
+        expect(stepNames(render(values))).toContain('scorecard_pdf');
+      });
+
+      it.each([
+        [
+          'a Slack (v2) connector of the Elastic Slack app',
+          { slack: { ...SLACK_V2, attachesPdf: false as const } },
+        ],
+        [
+          'a Slack API connector',
+          { slack: { connectorId: 'slack-api-1', connectorTypeId: '.slack_api' as const } },
+        ],
+        [
+          'a Slack webhook connector',
+          { slack: { connectorId: 'slack-webhook-1', connectorTypeId: '.slack' as const } },
+        ],
+        ['Microsoft Teams', { teams: { connectorId: 'teams-connector-1' } }],
+      ])('is left out when %s is the only channel, as nothing reads it', (_, values) => {
+        expect(stepNames(render({ ...noEmail, ...values }))).not.toContain('scorecard_pdf');
+      });
+
+      it('is rendered once, before the steps that read it', () => {
+        const parsed = render({ slack: SLACK_V2, teams: { connectorId: 'teams-connector-1' } });
+
+        expect(stepNames(parsed).filter((name) => name === 'scorecard_pdf')).toHaveLength(1);
+        expect(stepNames(parsed).indexOf('scorecard_pdf')).toBe(1);
+        expect(parsed.steps[1].with.time_zone).toBe('UTC');
+      });
     });
 
     it('keeps a channel with YAML special characters in its own scalar', () => {

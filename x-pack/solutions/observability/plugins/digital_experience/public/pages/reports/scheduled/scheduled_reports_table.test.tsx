@@ -66,8 +66,11 @@ const patchReport = jest.fn();
 const removeReport = jest.fn();
 const actions = { setEnabled: jest.fn(), run: jest.fn(), remove: jest.fn() };
 
+const addWarningToast = jest.fn();
+
 const setCapabilities = (canManage: boolean, canExecuteActions = canManage) => {
   jest.mocked(useKibanaServices).mockReturnValue({
+    notifications: { toasts: { addWarning: addWarningToast } },
     application: {
       capabilities: {
         [DIGITAL_EXPERIENCE_FEATURE_ID]: {
@@ -361,29 +364,43 @@ describe('ScheduledReports', () => {
       expect(setScheduleParam).not.toHaveBeenCalled();
     });
 
-    it('opens nothing for a report that is gone, and still drops the param', () => {
+    it('opens nothing for a report that is gone, says so, and still drops the param', () => {
       mockScheduleParam('system-digital-experience-scorecard-report-deleted');
 
       renderTable();
 
       expect(screen.queryByTestId('mockScheduleFlyout')).not.toBeInTheDocument();
+      expect(addWarningToast).toHaveBeenCalledWith(expect.stringContaining('no longer exists'));
       expect(setScheduleParam).toHaveBeenCalledWith(undefined);
     });
 
-    it('does not open the flyout for someone who cannot schedule reports', () => {
+    it('does not open the flyout for someone who cannot schedule reports, and says why', () => {
       setCapabilities(false);
       mockScheduleParam(REPORT.id);
 
       renderTable();
 
       expect(screen.queryByTestId('mockScheduleFlyout')).not.toBeInTheDocument();
+      expect(addWarningToast).toHaveBeenCalledWith(
+        expect.stringContaining('do not have permission')
+      );
       expect(setScheduleParam).toHaveBeenCalledWith(undefined);
+    });
+
+    it('does not warn when the report opens', async () => {
+      mockScheduleParam(REPORT.id);
+
+      renderTable();
+
+      expect(await screen.findByText(`edit:${REPORT.id}`)).toBeInTheDocument();
+      expect(addWarningToast).not.toHaveBeenCalled();
     });
 
     it('leaves the table alone without the param', () => {
       renderTable();
 
       expect(screen.queryByTestId('mockScheduleFlyout')).not.toBeInTheDocument();
+      expect(addWarningToast).not.toHaveBeenCalled();
       expect(setScheduleParam).not.toHaveBeenCalled();
     });
   });

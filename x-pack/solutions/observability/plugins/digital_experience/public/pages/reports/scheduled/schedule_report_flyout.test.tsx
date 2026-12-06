@@ -60,6 +60,13 @@ const noConnectors = (...connectorTypeIds: string[]): DeliveryChannelConnectors 
   connectors: [],
 });
 
+// No channel has a connector, so a new schedule stays on email, its default channel.
+const NO_CONNECTORS_ANYWHERE = {
+  email: noConnectors('.email'),
+  slack: noConnectors('.slack2'),
+  teams: noConnectors('.teams'),
+};
+
 const mockConnectors = (
   overrides: {
     available?: boolean;
@@ -103,19 +110,21 @@ const mockConnectors = (
   });
 };
 
+const flyoutElement = (props: Partial<ScheduleReportFlyoutProps> = {}) => (
+  <I18nProvider>
+    <EuiProvider>
+      <ScheduleReportFlyout
+        serviceName="shop"
+        environments={['production', 'staging']}
+        onClose={jest.fn()}
+        {...props}
+      />
+    </EuiProvider>
+  </I18nProvider>
+);
+
 const renderFlyout = (props: Partial<ScheduleReportFlyoutProps> = {}) =>
-  render(
-    <I18nProvider>
-      <EuiProvider>
-        <ScheduleReportFlyout
-          serviceName="shop"
-          environments={['production', 'staging']}
-          onClose={jest.fn()}
-          {...props}
-        />
-      </EuiProvider>
-    </I18nProvider>
-  );
+  render(flyoutElement(props));
 
 describe('ScheduleReportFlyout', () => {
   beforeEach(() => {
@@ -219,7 +228,7 @@ describe('ScheduleReportFlyout', () => {
   });
 
   it('shows a warning callout and disables Save when no email connectors exist', () => {
-    mockConnectors({ channels: { email: noConnectors('.email') } });
+    mockConnectors({ channels: NO_CONNECTORS_ANYWHERE });
 
     renderFlyout();
 
@@ -231,7 +240,9 @@ describe('ScheduleReportFlyout', () => {
   });
 
   it('shows a disabled-type warning without the Connectors link when .email is disabled', () => {
-    mockConnectors({ channels: { email: noConnectors() } });
+    mockConnectors({
+      channels: { email: noConnectors(), slack: noConnectors(), teams: noConnectors() },
+    });
 
     renderFlyout();
 
@@ -541,6 +552,63 @@ describe('ScheduleReportFlyout', () => {
       expect(screen.queryByTestId('digitalExperienceScheduleReportRecipients')).toBeNull();
     });
 
+    describe('the channel a new schedule starts on', () => {
+      it('is the first channel with a connector when email has none, so Save is not held back', () => {
+        mockConnectors({ channels: { email: noConnectors('.email') } });
+
+        renderFlyout();
+
+        expect(channelButton('email')).toHaveAttribute('aria-pressed', 'false');
+        expect(channelButton('slack')).toHaveAttribute('aria-pressed', 'true');
+        expect(channelButton('teams')).toHaveAttribute('aria-pressed', 'false');
+        expect(
+          screen.queryByTestId('digitalExperienceScheduleReportNoConnectors')
+        ).not.toBeInTheDocument();
+        expect(screen.getByTestId('digitalExperienceScheduleReportSave')).toBeEnabled();
+      });
+
+      it('is Teams when it is the only channel with a connector', () => {
+        mockConnectors({
+          channels: { email: noConnectors('.email'), slack: noConnectors('.slack2') },
+        });
+
+        renderFlyout();
+
+        expect(channelButton('email')).toHaveAttribute('aria-pressed', 'false');
+        expect(channelButton('slack')).toHaveAttribute('aria-pressed', 'false');
+        expect(channelButton('teams')).toHaveAttribute('aria-pressed', 'true');
+      });
+
+      it('stays email when email has a connector', () => {
+        renderFlyout();
+
+        expect(channelButton('email')).toHaveAttribute('aria-pressed', 'true');
+        expect(channelButton('slack')).toHaveAttribute('aria-pressed', 'false');
+      });
+
+      it('does not undo a choice made before the connectors loaded', () => {
+        mockConnectors({ isLoading: true, channels: NO_CONNECTORS_ANYWHERE });
+        const { rerender } = renderFlyout();
+        fireEvent.click(channelButton('teams'));
+
+        mockConnectors({ channels: { email: noConnectors('.email') } });
+        rerender(flyoutElement());
+
+        expect(channelButton('email')).toHaveAttribute('aria-pressed', 'true');
+        expect(channelButton('teams')).toHaveAttribute('aria-pressed', 'true');
+        expect(channelButton('slack')).toHaveAttribute('aria-pressed', 'false');
+      });
+
+      it('is left as it was when an existing schedule is edited', () => {
+        mockConnectors({ channels: { email: noConnectors('.email') } });
+
+        renderFlyout({ report: EXISTING_REPORT });
+
+        expect(channelButton('email')).toHaveAttribute('aria-pressed', 'true');
+        expect(channelButton('slack')).toHaveAttribute('aria-pressed', 'false');
+      });
+    });
+
     it('schedules a report to Slack (v2) by channel ID, which attaches the PDF', async () => {
       fetchMock.mockResolvedValue(EXISTING_REPORT);
       renderFlyout();
@@ -558,10 +626,10 @@ describe('ScheduleReportFlyout', () => {
       const { body } = fetchMock.mock.calls[0][1].params;
       expect(body).toEqual(
         expect.objectContaining({
-          recipients: [],
           slack: { connectorId: 'slack2-1', channel: 'C0123456789' },
         })
       );
+      expect(body).not.toHaveProperty('recipients');
       expect(body).not.toHaveProperty('connectorId');
       expect(body).not.toHaveProperty('teams');
     });
@@ -687,6 +755,55 @@ describe('ScheduleReportFlyout', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it('requires a Slack (v2) channel to be an ID, whatever else it looks like', () => {
+      renderFlyout();
+      fireEvent.click(channelButton('email'));
+      fireEvent.click(channelButton('slack'));
+
+      fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackChannel'), {
+        target: { value: 'web-performance' },
+      });
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+      expect(
+        screen.getByText('Use the ID of the channel, like C0123456789, instead of its name.')
+      ).toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('requires a Slack API channel to be an ID or a #name, which are sent differently', async () => {
+      fetchMock.mockResolvedValue(EXISTING_REPORT);
+      renderFlyout();
+      fireEvent.click(channelButton('email'));
+      fireEvent.click(channelButton('slack'));
+      fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackConnector'), {
+        target: { value: 'slack-api-1' },
+      });
+
+      fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackChannel'), {
+        target: { value: 'web-performance' },
+      });
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+      expect(
+        screen.getByText(
+          'Use the ID of the channel, like C0123456789, or its name starting with #, like #web-performance.'
+        )
+      ).toBeInTheDocument();
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackChannel'), {
+        target: { value: 'C0123456789' },
+      });
+      fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(fetchMock.mock.calls[0][1].params.body.slack).toEqual({
+        connectorId: 'slack-api-1',
+        channel: 'C0123456789',
+      });
+    });
+
     it('schedules a report to Microsoft Teams, which gets a link and no file', async () => {
       fetchMock.mockResolvedValue(EXISTING_REPORT);
       renderFlyout();
@@ -699,9 +816,9 @@ describe('ScheduleReportFlyout', () => {
       fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
 
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-      expect(fetchMock.mock.calls[0][1].params.body).toEqual(
-        expect.objectContaining({ recipients: [], teams: { connectorId: 'teams-1' } })
-      );
+      const { body } = fetchMock.mock.calls[0][1].params;
+      expect(body).toEqual(expect.objectContaining({ teams: { connectorId: 'teams-1' } }));
+      expect(body).not.toHaveProperty('recipients');
     });
 
     it('schedules a report to email, Slack and Teams together', async () => {
@@ -972,7 +1089,7 @@ describe('ScheduleReportFlyout', () => {
 
     it('sends the user to Stack Management when it cannot create connectors', () => {
       mockServices({ canCreate: false });
-      mockConnectors({ channels: { email: noConnectors('.email') } });
+      mockConnectors({ channels: NO_CONNECTORS_ANYWHERE });
       renderFlyout();
 
       expect(
@@ -998,7 +1115,7 @@ describe('ScheduleReportFlyout', () => {
 
     it('sends the user to Stack Management when the Triggers Actions UI plugin is missing', () => {
       mockServices({ withPlugin: false });
-      mockConnectors({ channels: { email: noConnectors('.email') } });
+      mockConnectors({ channels: NO_CONNECTORS_ANYWHERE });
       renderFlyout();
 
       expect(

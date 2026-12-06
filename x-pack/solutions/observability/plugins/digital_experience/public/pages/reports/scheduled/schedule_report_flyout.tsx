@@ -61,6 +61,9 @@ import {
   REPORT_WEEKDAYS,
   SCHEDULED_REPORTS_CREATE_ENDPOINT,
   SCHEDULED_REPORT_UPDATE_ENDPOINT,
+  SLACK_API_CONNECTOR_TYPE_ID,
+  isSlackChannelId,
+  isSlackChannelName,
   type DeliveryChannelConnectors,
   type DeliveryConnectorOption,
   type ReportDeliveryChannel,
@@ -232,6 +235,11 @@ export function ScheduleReportFlyout({
   const [channels, setChannels] = useState<ReportDeliveryChannel[]>(() =>
     report ? getReportChannels(report) : ['email']
   );
+  const [channelsChanged, setChannelsChanged] = useState(false);
+  const handleChannelsChange = (next: ReportDeliveryChannel[]) => {
+    setChannelsChanged(true);
+    setChannels(next);
+  };
   const [connectorId, setConnectorId] = useState<string>(() => report?.connectorId ?? '');
   const [recipients, setRecipients] = useState<string[]>(() => report?.recipients ?? []);
   const [recipientInput, setRecipientInput] = useState('');
@@ -289,6 +297,17 @@ export function ScheduleReportFlyout({
   const firstEmailConnectorId = firstConnectorIds.email;
   const firstSlackConnectorId = firstConnectorIds.slack;
   const firstTeamsConnectorId = firstConnectorIds.teams;
+  // A new schedule starts on email. Where only another channel has a connector, start on that one,
+  // so Save is not disabled until email is unchecked.
+  const firstUsableChannel = REPORT_DELIVERY_CHANNELS.find((channel) =>
+    isChannelUsable(channelConnectors[channel])
+  );
+  useEffect(() => {
+    if (isEditing || channelsChanged || !firstUsableChannel || firstUsableChannel === 'email') {
+      return;
+    }
+    setChannels((current) => (current.includes('email') ? [firstUsableChannel] : current));
+  }, [isEditing, channelsChanged, firstUsableChannel]);
   useEffect(() => {
     if (!isEditing && !connectorId && firstEmailConnectorId) {
       setConnectorId(firstEmailConnectorId);
@@ -483,9 +502,19 @@ export function ScheduleReportFlyout({
         defaultMessage: "Must not contain template delimiters ('{{' or '{%').",
       });
     }
-    if (slackAttachesPdf && trimmed.startsWith('#')) {
+    if (slackAttachesPdf && !isSlackChannelId(trimmed)) {
       return i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelIdOnly', {
         defaultMessage: 'Use the ID of the channel, like C0123456789, instead of its name.',
+      });
+    }
+    if (
+      selectedSlackConnectorTypeId === SLACK_API_CONNECTOR_TYPE_ID &&
+      !isSlackChannelId(trimmed) &&
+      !isSlackChannelName(trimmed)
+    ) {
+      return i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelIdOrName', {
+        defaultMessage:
+          'Use the ID of the channel, like C0123456789, or its name starting with #, like #web-performance.',
       });
     }
     return undefined;
@@ -688,8 +717,7 @@ export function ScheduleReportFlyout({
         minute,
         timeZone,
       },
-      ...(emailChosen ? { connectorId } : {}),
-      recipients: effectiveRecipients ?? [],
+      ...(emailChosen ? { connectorId, recipients: effectiveRecipients ?? [] } : {}),
       ...(slackChosen
         ? {
             slack: {
@@ -1220,7 +1248,7 @@ export function ScheduleReportFlyout({
             <>
               <DeliveryChannelPicker
                 selected={channels}
-                onChange={setChannels}
+                onChange={handleChannelsChange}
                 error={channelsError}
               />
 
@@ -1335,7 +1363,7 @@ export function ScheduleReportFlyout({
               'xpack.digitalExperience.reports.scheduleForm.onlyOnRegressionHelp',
               {
                 defaultMessage:
-                  'Skips a scheduled run in which no measure got worse than in the previous period. A report you run yourself is always sent, and a skipped run still shows as completed.',
+                  'Skips a scheduled run in which nothing got worse than in the previous period. A report you run yourself is always sent, and a skipped run still shows as completed.',
               }
             )}
           >

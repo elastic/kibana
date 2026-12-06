@@ -11,6 +11,8 @@ import { i18n } from '@kbn/i18n';
 import {
   MAX_SLACK_CHANNEL_LENGTH,
   REPORT_DELIVERY_CHANNELS,
+  SLACK_V2_CONNECTOR_TYPE_ID,
+  SLACK_WEBHOOK_CONNECTOR_TYPE_ID,
   type DeliveryConnectorOption,
   type ReportDeliveryChannel,
   type SlackConnectorTypeId,
@@ -73,7 +75,7 @@ type SlackConnectorInfo = Pick<DeliveryConnectorOption, 'connectorTypeId' | 'can
 
 /** Whether a Slack connector uploads the PDF: the legacy connectors and the Elastic Slack app do not. */
 export const slackConnectorAttachesPdf = (connector?: SlackConnectorInfo): boolean =>
-  connector?.connectorTypeId === '.slack2' && connector.canAttachFiles !== false;
+  connector?.connectorTypeId === SLACK_V2_CONNECTOR_TYPE_ID && connector.canAttachFiles !== false;
 
 /** What the connector of a channel does with the report, so the user knows whether the PDF arrives. */
 export const describeChannelDelivery = (
@@ -92,7 +94,7 @@ export const describeChannelDelivery = (
         defaultMessage: 'Posts the summary and attaches the PDF.',
       });
     }
-    if (connector?.connectorTypeId === '.slack2') {
+    if (connector?.connectorTypeId === SLACK_V2_CONNECTOR_TYPE_ID) {
       return i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackAppDelivery', {
         defaultMessage:
           'Posts the summary with a link to the scorecard in Kibana. A connector that uses the Elastic Slack app cannot attach the PDF; use a Slack v2 connector with its own token to send it.',
@@ -110,7 +112,7 @@ export const describeChannelDelivery = (
 
 /** Whether a Slack connector posts to a channel the report names, rather than the one of its webhook. */
 export const slackConnectorTakesChannel = (connectorTypeId: string | undefined): boolean =>
-  connectorTypeId !== undefined && connectorTypeId !== '.slack';
+  connectorTypeId !== undefined && connectorTypeId !== SLACK_WEBHOOK_CONNECTOR_TYPE_ID;
 
 /** The Slack channel to post to, which only the connectors that are not a webhook take. */
 export function SlackChannelField({
@@ -142,7 +144,7 @@ export function SlackChannelField({
       </EuiText>
     );
   }
-  const postsToAppChannel = connectorTypeId === '.slack2' && !attachesPdf;
+  const postsToAppChannel = connectorTypeId === SLACK_V2_CONNECTOR_TYPE_ID && !attachesPdf;
   return (
     <EuiFormRow
       label={i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelLabel', {

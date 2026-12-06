@@ -193,7 +193,8 @@ const scheduledReportShape = () => ({
         .max(MAX_RECIPIENT_LENGTH)
         .refine(hasNoLiquidDelimiters, { message: LIQUID_DELIMITER_MESSAGE })
     )
-    .max(MAX_REPORT_RECIPIENTS),
+    .max(MAX_REPORT_RECIPIENTS)
+    .optional(),
   slack: z
     .object({
       connectorId: deliveryConnectorId(),

@@ -190,6 +190,8 @@ describe('scheduledReportsRouteRepository', () => {
     expect(
       parse({ ...withoutEmail, recipients: [], slack: { connectorId: 'slack-1' } }).success
     ).toBe(true);
+    // A report that is not emailed needs no recipients list at all.
+    expect(parse({ ...withoutEmail, teams: { connectorId: 'teams-1' } }).success).toBe(true);
     expect(
       parse({ ...withoutEmail, recipients: [], teams: { connectorId: 'teams-1' } }).success
     ).toBe(true);

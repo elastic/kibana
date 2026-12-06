@@ -756,6 +756,43 @@ describe('scheduled_reports_service', () => {
         expect(apiMissing.created).toMatchObject({ output: { statusCode: 400 } });
       });
 
+      it('rejects a Slack channel that is neither an ID nor, where it is taken, a #name', async () => {
+        const idMessage = 'Use the ID of the Slack channel, like C0123456789, instead of its name.';
+        const idOrNameMessage =
+          'Use the ID of the Slack channel, like C0123456789, or its name starting with #, like #web-performance.';
+
+        for (const channel of ['web-performance', 'C1', 'c0123456789']) {
+          const v2 = await createWith(slackOnly({ connectorId: 'slack2-1', channel }));
+          expect(v2.created).toMatchObject({ output: { statusCode: 400 }, message: idMessage });
+        }
+        for (const channel of ['web-performance', '#', '# web', 'c0123456789']) {
+          const api = await createWith(slackOnly({ connectorId: 'slack-api-1', channel }));
+          expect(api.created).toMatchObject({
+            output: { statusCode: 400 },
+            message: idOrNameMessage,
+          });
+          expect(api.requestManagedWorkflows.install).not.toHaveBeenCalled();
+        }
+
+        const byId = await createWith(
+          slackOnly({ connectorId: 'slack-api-1', channel: 'C0123456789' })
+        );
+        expect(byId.created.slack).toMatchObject({ channel: 'C0123456789' });
+      });
+
+      it('needs no recipients list when nothing is emailed', async () => {
+        const { created } = await createWith(
+          makeInput({
+            connectorId: undefined,
+            recipients: undefined,
+            slack: { connectorId: 'slack2-1', channel: 'C0123456789' },
+          })
+        );
+
+        expect(created.recipients).toEqual([]);
+        expect(created.slack).toMatchObject({ channel: 'C0123456789' });
+      });
+
       describe.each([
         // A saved connector returns its plain config from `getAll`.
         ['a saved connector', { inMemory: false }],

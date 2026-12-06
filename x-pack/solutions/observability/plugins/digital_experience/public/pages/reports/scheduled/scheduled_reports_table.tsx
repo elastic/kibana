@@ -195,7 +195,10 @@ type FlyoutState = { mode: 'create' } | { mode: 'edit'; report: ScheduledReport 
 
 /** Lists and manages the scheduled reports of one application. */
 export function ScheduledReports({ serviceName }: { serviceName: string }) {
-  const { application } = useKibanaServices();
+  const {
+    application,
+    notifications: { toasts },
+  } = useKibanaServices();
   const { formatDate } = useFormatters();
   const canManage = canManageReports(application.capabilities);
   const canSchedule = canScheduleReports(application.capabilities);
@@ -242,9 +245,21 @@ export function ScheduledReports({ serviceName }: { serviceName: string }) {
     const linked = reports?.find(({ id }) => id === scheduleParam);
     if (linked && canSchedule) {
       setFlyout({ mode: 'edit', report: linked });
+    } else if (available) {
+      // Someone who follows the link from a message should learn why no flyout opened.
+      toasts.addWarning(
+        linked
+          ? i18n.translate('xpack.digitalExperience.reports.scheduled.linkedReportNotEditable', {
+              defaultMessage: 'You do not have permission to edit scheduled reports.',
+            })
+          : i18n.translate('xpack.digitalExperience.reports.scheduled.linkedReportNotFound', {
+              defaultMessage:
+                'The scheduled report from the link no longer exists. It may have been deleted.',
+            })
+      );
     }
     setScheduleParam(undefined);
-  }, [scheduleParam, isLoading, error, reports, canSchedule, setScheduleParam]);
+  }, [scheduleParam, isLoading, error, available, reports, canSchedule, toasts, setScheduleParam]);
 
   const runRowAction = async (id: string, operation: () => Promise<void>) => {
     setPendingIds((prev) => new Set(prev).add(id));

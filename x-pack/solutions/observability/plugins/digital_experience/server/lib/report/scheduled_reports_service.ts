@@ -40,6 +40,7 @@ import type {
   DeliveryChannelConnectors,
   DeliveryConnectorOption,
   DeliveryConnectorsResponse,
+  ReportDeliveryChannel,
   ReportType,
   RunScheduledReportResponse,
   ScheduledReport,
@@ -55,8 +56,13 @@ import {
   DEFAULT_REPORT_LOOKBACK_DAYS,
   EMAIL_CONNECTOR_TYPE_ID,
   MAX_SCHEDULED_REPORTS_PER_APPLICATION,
+  SLACK_API_CONNECTOR_TYPE_ID,
   SLACK_CONNECTOR_TYPE_IDS,
+  SLACK_V2_CONNECTOR_TYPE_ID,
+  SLACK_WEBHOOK_CONNECTOR_TYPE_ID,
   TEAMS_CONNECTOR_TYPE_ID,
+  isSlackChannelId,
+  isSlackChannelName,
 } from '../../../common/types/scheduled_reports';
 import { encodeOverviewFilters, readOverviewFilters } from '../../../common/overview_filters_param';
 import { describeError } from '../helpers/errors';
@@ -120,7 +126,7 @@ const normalizeKuery = (value: unknown): string | undefined => {
   return trimmed.length > 0 ? trimmed : undefined;
 };
 
-const normalizeRecipients = (recipients: string[]): string[] =>
+const normalizeRecipients = (recipients: string[] = []): string[] =>
   Array.from(new Set(recipients.map((entry) => entry.trim())));
 
 const disabledRunError = () =>
@@ -295,7 +301,7 @@ const toTemplateValues = (
             connectorTypeId: delivery.slack.connectorTypeId,
             ...(delivery.slack.canAttachFiles === false ? { attachesPdf: false as const } : {}),
             // The webhook connector posts to the channel of its webhook.
-            ...(slackChannel && delivery.slack.connectorTypeId !== '.slack'
+            ...(slackChannel && delivery.slack.connectorTypeId !== SLACK_WEBHOOK_CONNECTOR_TYPE_ID
               ? { channel: slackChannel }
               : {}),
           },
@@ -472,7 +478,7 @@ const CHANNEL_CONNECTOR_TYPE_IDS = {
 const usesElasticSlackApp = (
   actionTypeId: string,
   config: Record<string, unknown> | undefined
-): boolean => actionTypeId === '.slack2' && config?.authType === RELAY_AUTH_ID;
+): boolean => actionTypeId === SLACK_V2_CONNECTOR_TYPE_ID && config?.authType === RELAY_AUTH_ID;
 
 const fetchDeliveryConnectors = async (
   actions: ActionsPluginStart,
@@ -548,6 +554,23 @@ const toDeliveryConnectorNames = ({ email, slack, teams }: ResolvedDelivery): Ma
 const isSlackConnectorTypeId = (typeId: string): typeId is SlackConnectorTypeId =>
   SLACK_CONNECTOR_TYPE_IDS.some((slackTypeId) => slackTypeId === typeId);
 
+const getChannelName = (channel: ReportDeliveryChannel): string => {
+  switch (channel) {
+    case 'email':
+      return i18n.translate('xpack.digitalExperience.api.emailChannelName', {
+        defaultMessage: 'Email',
+      });
+    case 'slack':
+      return i18n.translate('xpack.digitalExperience.api.slackChannelName', {
+        defaultMessage: 'Slack',
+      });
+    case 'teams':
+      return i18n.translate('xpack.digitalExperience.api.teamsChannelName', {
+        defaultMessage: 'Microsoft Teams',
+      });
+  }
+};
+
 const deliveryChannelDisabledError = (channelName: string) =>
   badRequest(
     i18n.translate('xpack.digitalExperience.api.scheduledReportChannelDisabled', {
@@ -579,26 +602,44 @@ const findDeliveryConnector = (
   return matched;
 };
 
-// A Slack (v2) channel is named by its ID: uploading the PDF cannot resolve a name. The Elastic Slack
-// app does not upload it and posts to a channel connected to it, by its name or its ID.
+// A Slack (v2) channel is named by its ID: uploading the PDF cannot resolve a name. The Slack API
+// connector takes an ID or a `#name`, which it sends in different fields. The Elastic Slack app does
+// not upload the PDF and posts to a channel connected to it, by its name or its ID.
 const assertValidSlackChannel = (
   { connectorTypeId, canAttachFiles }: DeliveryConnectorOption,
   channel?: string
 ): void => {
-  if (connectorTypeId === '.slack') {
+  if (connectorTypeId === SLACK_WEBHOOK_CONNECTOR_TYPE_ID) {
     return;
   }
-  if (!channel?.trim()) {
+  const trimmed = channel?.trim();
+  if (!trimmed) {
     throw badRequest(
       i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelRequired', {
         defaultMessage: 'Enter the Slack channel to post to.',
       })
     );
   }
-  if (connectorTypeId === '.slack2' && canAttachFiles !== false && channel.trim().startsWith('#')) {
+  if (
+    connectorTypeId === SLACK_V2_CONNECTOR_TYPE_ID &&
+    canAttachFiles !== false &&
+    !isSlackChannelId(trimmed)
+  ) {
     throw badRequest(
       i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelId', {
         defaultMessage: 'Use the ID of the Slack channel, like C0123456789, instead of its name.',
+      })
+    );
+  }
+  if (
+    connectorTypeId === SLACK_API_CONNECTOR_TYPE_ID &&
+    !isSlackChannelId(trimmed) &&
+    !isSlackChannelName(trimmed)
+  ) {
+    throw badRequest(
+      i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelIdOrName', {
+        defaultMessage:
+          'Use the ID of the Slack channel, like C0123456789, or its name starting with #, like #web-performance.',
       })
     );
   }
@@ -638,12 +679,20 @@ const resolveDelivery = async ({
 
   if (input.connectorId) {
     assertAllowedRecipients(active.validateEmailAddresses, recipients);
-    delivery.email = findDeliveryConnector(channels.email, input.connectorId, 'Email');
+    delivery.email = findDeliveryConnector(
+      channels.email,
+      input.connectorId,
+      getChannelName('email')
+    );
   }
   if (input.slack) {
-    const connector = findDeliveryConnector(channels.slack, input.slack.connectorId, 'Slack');
+    const connector = findDeliveryConnector(
+      channels.slack,
+      input.slack.connectorId,
+      getChannelName('slack')
+    );
     if (!isSlackConnectorTypeId(connector.connectorTypeId)) {
-      throw deliveryConnectorNotFoundError('Slack');
+      throw deliveryConnectorNotFoundError(getChannelName('slack'));
     }
     assertValidSlackChannel(connector, input.slack.channel);
     delivery.slack = { ...connector, connectorTypeId: connector.connectorTypeId };
@@ -652,7 +701,7 @@ const resolveDelivery = async ({
     delivery.teams = findDeliveryConnector(
       channels.teams,
       input.teams.connectorId,
-      'Microsoft Teams'
+      getChannelName('teams')
     );
   }
 

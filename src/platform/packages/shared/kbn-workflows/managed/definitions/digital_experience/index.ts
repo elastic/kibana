@@ -118,13 +118,21 @@ const SLACK_DELIVERY_FILES = {
   '.slack': 'delivery_slack_webhook.yaml',
 } as const satisfies Record<DigitalExperienceReportSlackConnectorType, string>;
 
-const getSlackDeliveryFile = ({
+// Only a Slack (v2) connector with a token of its own uploads the PDF; the others post the summary.
+const slackAttachesPdf = ({
   connectorTypeId,
   attachesPdf,
-}: DigitalExperienceReportSlackDelivery): string =>
-  connectorTypeId === '.slack2' && attachesPdf === false
+}: DigitalExperienceReportSlackDelivery): boolean =>
+  connectorTypeId === '.slack2' && attachesPdf !== false;
+
+// The PDF is rendered only for the channels that read it, as its base64 is kept in the execution.
+const readsPdf = (sendsEmail: boolean, slack?: DigitalExperienceReportSlackDelivery): boolean =>
+  sendsEmail || (slack !== undefined && slackAttachesPdf(slack));
+
+const getSlackDeliveryFile = (slack: DigitalExperienceReportSlackDelivery): string =>
+  slack.connectorTypeId === '.slack2' && !slackAttachesPdf(slack)
     ? 'delivery_slack_v2_message.yaml'
-    : SLACK_DELIVERY_FILES[connectorTypeId];
+    : SLACK_DELIVERY_FILES[slack.connectorTypeId];
 
 const joinWithAnd = (items: string[]): string =>
   items.length <= 1 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
@@ -189,6 +197,9 @@ const renderScorecardReportYaml = ({
       __ONLY_ON_REGRESSION__: onlyOnRegression,
       __TIME_ZONE__: timeZone,
     }),
+    ...(readsPdf(sendsEmail, slack)
+      ? [render('scorecard_pdf.yaml', { __TIME_ZONE__: timeZone })]
+      : []),
     // A channel's steps run in the order of this list: email, Slack, then Teams.
     ...(sendsEmail
       ? [

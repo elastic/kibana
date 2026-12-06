@@ -11,10 +11,15 @@ import { getEbtProps } from '@kbn/ebt-click';
 import { i18n } from '@kbn/i18n';
 import type { ActionConnector } from '@kbn/triggers-actions-ui-plugin/public';
 import { KbnWarningCallout } from '@kbn/ui-callout';
-import type {
-  DeliveryChannelConnectors,
-  DeliveryConnectorOption,
-  ReportDeliveryChannel,
+import {
+  EMAIL_CONNECTOR_TYPE_ID,
+  SLACK_API_CONNECTOR_TYPE_ID,
+  SLACK_V2_CONNECTOR_TYPE_ID,
+  SLACK_WEBHOOK_CONNECTOR_TYPE_ID,
+  TEAMS_CONNECTOR_TYPE_ID,
+  type DeliveryChannelConnectors,
+  type DeliveryConnectorOption,
+  type ReportDeliveryChannel,
 } from '../../../../common/types/scheduled_reports';
 import { canCreateConnectors } from '../../../capabilities';
 import { DIGITAL_EXPERIENCE_EBT_ACTIONS, REPORTS_EBT_ELEMENTS } from '../../../ebt_constants';
@@ -174,36 +179,54 @@ const TEST_SUBJECTS: Record<
 
 /** What each connector type is called where the user picks one, as Slack has three that differ. */
 const CONNECTOR_TYPE_LABELS: Record<string, string> = {
-  '.slack2': i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackV2Type', {
-    defaultMessage: 'Slack v2',
-  }),
-  '.slack_api': i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackApiType', {
-    defaultMessage: 'Slack API',
-  }),
-  '.slack': i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackWebhookType', {
-    defaultMessage: 'Slack webhook',
-  }),
+  [SLACK_V2_CONNECTOR_TYPE_ID]: i18n.translate(
+    'xpack.digitalExperience.reports.scheduleForm.slackV2Type',
+    {
+      defaultMessage: 'Slack v2',
+    }
+  ),
+  [SLACK_API_CONNECTOR_TYPE_ID]: i18n.translate(
+    'xpack.digitalExperience.reports.scheduleForm.slackApiType',
+    {
+      defaultMessage: 'Slack API',
+    }
+  ),
+  [SLACK_WEBHOOK_CONNECTOR_TYPE_ID]: i18n.translate(
+    'xpack.digitalExperience.reports.scheduleForm.slackWebhookType',
+    {
+      defaultMessage: 'Slack webhook',
+    }
+  ),
 };
 
 /** The label of the entry that creates a connector of a type, which a Slack type needs to name. */
 const CREATE_CONNECTOR_LABELS: Record<string, string> = {
-  '.email': i18n.translate('xpack.digitalExperience.reports.scheduleForm.createEmailConnector', {
-    defaultMessage: 'Create a new email connector',
-  }),
-  '.slack2': i18n.translate('xpack.digitalExperience.reports.scheduleForm.createSlackV2Connector', {
-    defaultMessage: 'Create a new Slack v2 connector',
-  }),
-  '.slack_api': i18n.translate(
+  [EMAIL_CONNECTOR_TYPE_ID]: i18n.translate(
+    'xpack.digitalExperience.reports.scheduleForm.createEmailConnector',
+    {
+      defaultMessage: 'Create a new email connector',
+    }
+  ),
+  [SLACK_V2_CONNECTOR_TYPE_ID]: i18n.translate(
+    'xpack.digitalExperience.reports.scheduleForm.createSlackV2Connector',
+    {
+      defaultMessage: 'Create a new Slack v2 connector',
+    }
+  ),
+  [SLACK_API_CONNECTOR_TYPE_ID]: i18n.translate(
     'xpack.digitalExperience.reports.scheduleForm.createSlackApiConnector',
     { defaultMessage: 'Create a new Slack API connector' }
   ),
-  '.slack': i18n.translate(
+  [SLACK_WEBHOOK_CONNECTOR_TYPE_ID]: i18n.translate(
     'xpack.digitalExperience.reports.scheduleForm.createSlackWebhookConnector',
     { defaultMessage: 'Create a new Slack webhook connector' }
   ),
-  '.teams': i18n.translate('xpack.digitalExperience.reports.scheduleForm.createTeamsConnector', {
-    defaultMessage: 'Create a new Microsoft Teams connector',
-  }),
+  [TEAMS_CONNECTOR_TYPE_ID]: i18n.translate(
+    'xpack.digitalExperience.reports.scheduleForm.createTeamsConnector',
+    {
+      defaultMessage: 'Create a new Microsoft Teams connector',
+    }
+  ),
 };
 
 /** Prefix of the value of an entry that creates a connector, which cannot be the ID of one. */
