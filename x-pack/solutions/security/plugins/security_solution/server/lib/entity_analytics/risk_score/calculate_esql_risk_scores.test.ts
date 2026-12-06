@@ -6,9 +6,11 @@
  */
 
 import { EntityType } from '../../../../common/search_strategy';
+import { JOINED_ROW_COLUMNS, STORE_COLUMNS } from './maintainer/steps/base_score_rows.mock';
 import {
   buildEuidRuntimeMappingWithStoredFieldFastPath,
   getBaseScoreESQL,
+  getBaseScoreWithStoreJoinESQL,
   getEuidCompositeQuery,
   getResolutionCompositeQuery,
   getResolutionScoreESQLByIds,
@@ -336,6 +338,63 @@ describe('Calculate risk scores with ESQL', () => {
       for (const query of queries) {
         expect(query).toContain('risk_inputs = TOP(risk_score, 10, "desc", input)');
       }
+    });
+
+    describe('getBaseScoreWithStoreJoinESQL', () => {
+      const entityStoreIndex = '.entities.v2.latest.default-00001';
+      const bounds = { lower: 'host:abel', upper: 'host:zuzanna' };
+      const alertsIndex = '.alerts-security.alerts-default';
+      const buildJoinedQuery = () =>
+        getBaseScoreWithStoreJoinESQL(
+          EntityType.host,
+          bounds,
+          10000,
+          3500,
+          alertsIndex,
+          entityStoreIndex
+        );
+      const queryLines = (query: string) =>
+        query
+          .split('\n')
+          .map((line) => line.trim())
+          .filter(Boolean);
+
+      it('leaves the query of getBaseScoreESQL without a join', () => {
+        const query = getBaseScoreESQL(EntityType.host, bounds, 10000, 3500, alertsIndex);
+
+        expect(query).not.toContain('LOOKUP JOIN');
+        expect(query).not.toContain('KEEP');
+        expect(query).not.toContain('RENAME entity_id');
+        expect(query.trimEnd()).toMatch(/\| LIMIT 3500$/);
+      });
+
+      it('joins the entity store on entity.id as the last step, after the page LIMIT', () => {
+        const lines = queryLines(buildJoinedQuery());
+
+        const limitAt = lines.indexOf('| LIMIT 3500');
+        expect(lines.slice(limitAt)).toStrictEqual([
+          '| LIMIT 3500',
+          '| RENAME entity_id AS entity.id',
+          `| LOOKUP JOIN ${entityStoreIndex} ON entity.id`,
+          `| KEEP ${JOINED_ROW_COLUMNS.join(', ')}`,
+        ]);
+      });
+
+      it('keeps the STATS aliases in order, followed by the renamed group key', () => {
+        const query = buildJoinedQuery();
+        const [keepLine] = queryLines(query).filter((line) => line.startsWith('| KEEP'));
+        const keptColumns = keepLine.replace('| KEEP ', '').split(', ');
+        const storeColumns: readonly string[] = STORE_COLUMNS;
+        const stats = query.slice(query.indexOf('| STATS'), query.indexOf('| SORT'));
+        const statsAliases = queryLines(stats).flatMap((line) => /^(\w+) = /.exec(line)?.[1] ?? []);
+
+        expect(stats).toMatch(/BY entity_id\s*$/);
+        expect(query).toContain('| RENAME entity_id AS entity.id');
+        expect(keptColumns.filter((column) => !storeColumns.includes(column))).toStrictEqual([
+          ...statsAliases,
+          'entity.id',
+        ]);
+      });
     });
   });
 

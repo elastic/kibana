@@ -86,6 +86,25 @@ describe('crashEvents', () => {
   it('lets the timestamp filter reach a day past the range, for crashes sent on the next launch', () => {
     expect(CRASH_DELAY_MS).toBe(24 * 60 * 60 * 1000);
   });
+
+  it.each([false, true])(
+    'reads the freezes when asked, dated when they were sent, as none is sent late (includeSentLate: %s)',
+    (includeSentLate) => {
+      const freezes = crashEvents(
+        { serviceName: 'ride-ios', release: '8.5.0', start: START, end: END },
+        { kind: 'freezes', includeSentLate }
+      ).print('basic');
+
+      expect(freezes).toContain('FROM logs-*.otel-* |');
+      expect(freezes).toContain(
+        '| WHERE TO_STRING(`attributes.elastic.error.kind`) IN ("anr", "hang") | EVAL crash_time = @timestamp |'
+      );
+      expect(freezes).not.toContain('event_name IN');
+      expect(freezes).not.toContain('observed_timestamp');
+      // Filtered by release as the crashes are
+      expect(freezes).toContain('WHERE crash_release == ?release');
+    }
+  );
 });
 
 describe('withCrashFingerprint', () => {
@@ -134,6 +153,19 @@ describe('withCrashGroupStats', () => {
 
   it('ranks by affected users, so a crash loop on one device does not lead', () => {
     expect(query).toContain('| SORT users DESC, events DESC | LIMIT 100');
+  });
+
+  it('reads the top frame of freeze groups only, from the frames they are grouped on', () => {
+    const freezes = withCrashGroupStats(
+      withCrashFingerprint(
+        crashEvents({ serviceName: 'ride-ios', start: START, end: END }, { kind: 'freezes' })
+      ),
+      'freezes'
+    ).print('basic');
+
+    expect(query).not.toContain('top_frame');
+    expect(freezes).toContain('top_frame = LAST(REPLACE(CASE(');
+    expect(freezes).toContain('"(?s)^[ \\\\t]*(?:at |\\\\d+ )?([^\\\\n]*).*$", "$1"), crash_time)');
   });
 });
 
@@ -198,9 +230,9 @@ describe('crash group detail', () => {
     expect(params).toEqual(expect.arrayContaining([{ fingerprint: 'ingest-fingerprint' }]));
   });
 
-  it('reads the crash that happened last with its stack trace and session', () => {
+  it("reads the crash that happened last with its stack trace and session, and a freeze's duration, threshold and fatal", () => {
     expect(withLatestCrash(groupCrashes()).print('basic')).toContain(
-      '| SORT crash_time DESC | LIMIT 1 | EVAL exception_type = `attributes.exception.type`, message = `attributes.exception.message`, stacktrace = `attributes.exception.stacktrace`, release = crash_release, os_version = crash_os_version, device_model = COALESCE(CASE(`resource.attributes.device.model.name` != "", `resource.attributes.device.model.name`, NULL), CASE(`resource.attributes.device.model.identifier` != "", `resource.attributes.device.model.identifier`, NULL)), session_id = CASE(`attributes.session.id` != "", `attributes.session.id`, NULL), stored_fingerprint = `attributes.elastic.error.grouping_key`, reported_at = @timestamp | KEEP crash_time, reported_at, exception_type, message, stacktrace, release, os_version, device_model, session_id, stored_fingerprint'
+      '| SORT crash_time DESC | LIMIT 1 | EVAL exception_type = `attributes.exception.type`, message = `attributes.exception.message`, stacktrace = `attributes.exception.stacktrace`, release = crash_release, os_version = crash_os_version, device_model = COALESCE(CASE(`resource.attributes.device.model.name` != "", `resource.attributes.device.model.name`, NULL), CASE(`resource.attributes.device.model.identifier` != "", `resource.attributes.device.model.identifier`, NULL)), session_id = CASE(`attributes.session.id` != "", `attributes.session.id`, NULL), stored_fingerprint = `attributes.elastic.error.grouping_key`, duration_ms = TO_DOUBLE(`attributes.elastic.error.duration`), threshold = TO_DOUBLE(`attributes.elastic.error.threshold`), fatal = TO_BOOLEAN(`attributes.elastic.error.fatal`), reported_at = @timestamp | KEEP crash_time, reported_at, exception_type, message, stacktrace, release, os_version, device_model, session_id, stored_fingerprint, duration_ms, threshold, fatal'
     );
   });
 
@@ -211,7 +243,7 @@ describe('crash group detail', () => {
     );
     // The frames too, as a `|` in them can make another type's crash hash the same.
     expect(printed).toContain(', computed_frames = CASE(');
-    expect(printed).toMatch(/KEEP .*, stored_fingerprint, computed_fingerprint, computed_frames$/);
+    expect(printed).toMatch(/KEEP .*, fatal, computed_fingerprint, computed_frames$/);
   });
 
   it('counts the crashes per release, OS version and device model, with the total for "Other"', () => {

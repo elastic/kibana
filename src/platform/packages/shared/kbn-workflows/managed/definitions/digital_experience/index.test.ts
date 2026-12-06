@@ -38,6 +38,8 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
       consts: {
         service_name: 'checkout-web',
         environment: 'ENVIRONMENT_ALL',
+        filters: '',
+        kuery: '',
         email_subject: 'Weekly scorecard: checkout-web',
       },
       triggers: [
@@ -63,9 +65,16 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
           with: {
             service_name: '{{ consts.service_name }}',
             environment: '{{ consts.environment }}',
+            filters: '{{ consts.filters }}',
+            kuery: '{{ consts.kuery }}',
             lookback_days: 7,
             time_zone: 'UTC',
           },
+        },
+        {
+          name: 'scorecard_pdf',
+          type: 'digital-experience.renderScorecardPdf',
+          with: { report: '${{ steps.scorecard.output.report }}', time_zone: 'UTC' },
         },
         {
           name: 'send_email',
@@ -75,6 +84,7 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
             to: ['team@example.com'],
             subject: '{{ consts.email_subject }}',
             message: '{{ steps.scorecard.output.summary }}',
+            attachments: ['${{ steps.scorecard_pdf.output }}'],
           },
         },
       ],
@@ -170,9 +180,27 @@ describe('DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW', () => {
     expect(parsed.consts).toEqual({
       service_name: 'app: "{{ evil }}"',
       environment: 'env: {% if true %}x{% endif %}',
+      filters: '',
+      kuery: '',
       email_subject: 'Report: {{ env }} "prod"',
     });
     expect(parsed.triggers[0].with.rrule.freq).toBe('WEEKLY\nsteps: []');
-    expect(parsed.steps).toHaveLength(2);
+    expect(parsed.steps).toHaveLength(3);
+  });
+
+  it('passes filters and kuery via consts when provided', () => {
+    const parsed = parse(
+      DIGITAL_EXPERIENCE_SCORECARD_REPORT_WORKFLOW.yamlTemplate({
+        ...baseValues,
+        filters:
+          '!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))',
+        kuery: 'user_agent.name : "Chrome"',
+      })
+    );
+
+    expect(parsed.consts.filters).toBe(
+      '!((meta:(alias:!n,disabled:!f,key:device,negate:!f,params:(query:Mobile),type:phrase)))'
+    );
+    expect(parsed.consts.kuery).toBe('user_agent.name : "Chrome"');
   });
 });

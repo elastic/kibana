@@ -10,6 +10,7 @@ import type { Logger } from '@kbn/logging';
 import type { BuiltinToolDefinition } from '@kbn/agent-builder-server';
 import type { WorkflowsServerPluginSetup } from '@kbn/workflows-management-plugin/server';
 import type { SecurityPluginStart } from '@kbn/security-plugin-types-server';
+import type { PluginStartContract as ActionsPluginStart } from '@kbn/actions-plugin/server';
 import type { PluginConfig } from './config';
 import type {
   PluginSetupDependencies,
@@ -46,6 +47,7 @@ export class AgentBuilderWorkflowsPlugin implements Plugin<
   private readonly logger: Logger;
   private api: WorkflowsManagementApi | null = null;
   private security?: SecurityPluginStart;
+  private actions?: ActionsPluginStart;
 
   constructor(context: PluginInitializerContext<PluginConfig>) {
     this.logger = context.logger.get();
@@ -60,6 +62,7 @@ export class AgentBuilderWorkflowsPlugin implements Plugin<
     this.api = api;
 
     const getSecurity = () => this.security;
+    const getActions = () => this.actions;
 
     const aiTelemetryClient = new WorkflowsAiTelemetryClient(coreSetup.analytics, this.logger);
 
@@ -70,7 +73,7 @@ export class AgentBuilderWorkflowsPlugin implements Plugin<
     registerGetTriggerDefinitionsTool(agentBuilder, api);
     registerGetConnectorsTool(agentBuilder, api);
     registerGetExamplesTool(agentBuilder);
-    registerWorkflowExecuteStepTool(agentBuilder, api, getSecurity);
+    registerWorkflowExecuteStepTool(agentBuilder, api, getSecurity, getActions);
 
     // Workflow attachment types
     registerWorkflowYamlAttachment(agentBuilder, api, getSecurity);
@@ -88,7 +91,7 @@ export class AgentBuilderWorkflowsPlugin implements Plugin<
       resumeWorkflowExecutionTool({ workflowsManagement, getSecurity }),
       listWorkflowExecutionsTool({ workflowsManagement, getSecurity }),
       generateWorkflowTool({ workflowsManagement, aiTelemetryClient }),
-      executeWorkflowTool({ workflowsManagement, getSecurity, logger: this.logger }),
+      executeWorkflowTool({ workflowsManagement, getSecurity, getActions, logger: this.logger }),
     ];
     platformTools.forEach((tool) => agentBuilder.tools.register(tool));
 
@@ -100,6 +103,7 @@ export class AgentBuilderWorkflowsPlugin implements Plugin<
     startDeps: PluginStartDependencies
   ): AgentBuilderWorkflowsPluginStart {
     this.security = startDeps.security;
+    this.actions = startDeps.actions;
     if (this.api) {
       this.api.setSmlClient(startDeps.agentBuilderSml, this.logger.get('sml'));
     }

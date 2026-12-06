@@ -61,6 +61,7 @@ import { AiIndexService } from './ai_indices/service';
 import { AiIndexRegistry } from './ai_indices/registry';
 import { ImprovementsService } from './improvements/service';
 import { installImprovementsIndexTemplate } from './improvements/storage';
+import { createRecallReranker } from './recall/reranker';
 import { createRecallService } from './recall/service';
 import type { RecallClientDeps } from './recall_client/client';
 import { createRecallClient } from './recall_client/client';
@@ -598,6 +599,7 @@ export class ContextEnginePlugin implements Plugin<
       recallService: createRecallService({
         sessionMemoryService: sessionMemory,
         sessionEventsService: sessionEvents,
+        reranker: createRecallReranker(this.esClient),
       }),
       getAiIndexDataReadService: createAiIndexDataReadService,
     };
