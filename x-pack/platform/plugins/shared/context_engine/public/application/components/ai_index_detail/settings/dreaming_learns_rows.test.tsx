@@ -48,8 +48,19 @@ describe('DreamingLearnsRows', () => {
     renderRows(<Editable initial={SUPPORT} />);
 
     expect(screen.getByRole('heading', { name: 'What dreaming learns' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Also learn entities' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Also learn entities and relationships' })
+    ).toBeInTheDocument();
     expect(screen.getByTestId('contextDreamingConfigFacts')).toBeInTheDocument();
+  });
+
+  it('shows short section descriptions and no helper text under the entities toggle', () => {
+    renderRows(<Editable initial={SUPPORT} />);
+
+    expect(screen.getByText('Statements worth remembering.')).toBeInTheDocument();
+    expect(screen.getByText('The key nouns of your domain.')).toBeInTheDocument();
+    expect(screen.getByText('Links between entities.')).toBeInTheDocument();
+    expect(screen.queryByText(/Entities are the things your memories are about/)).toBeNull();
   });
 
   it('hides entity and relationship sections when entities are off', () => {

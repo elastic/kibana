@@ -161,7 +161,7 @@ const DreamingTemplateSetup = ({ aiIndexId }: { aiIndexId: string }) => {
                 <p>
                   {i18n.translate('xpack.contextEngine.dreamingTemplate.lead', {
                     defaultMessage:
-                      'Start from the example closest to your agent, or from scratch. Dreaming turns this AI index’s memories and conversations into the facts below, and, once you turn them on, entities.',
+                      'Start from your agent’s use case or from scratch. Dreaming turns agent memories and conversations into facts, entities, and relationships.',
                   })}
                 </p>
               </EuiText>
