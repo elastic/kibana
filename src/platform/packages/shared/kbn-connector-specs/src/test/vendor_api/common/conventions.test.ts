@@ -38,7 +38,9 @@ interface Convention {
 const CONVENTIONS: readonly Convention[] = [
   {
     rule: 'use isRecord',
-    pattern: /=== 'object' && \w+ !== null && !Array\.isArray\(/,
+    // Either order, with or without a null check, over as many lines as the expression takes.
+    pattern:
+      /typeof ([\w.$]+) ={2,3} ['"]object['"][^;{}]*?!Array\.isArray\(\1\)|!Array\.isArray\(([\w.$]+)\)[^;{}]*?typeof \2 ={2,3} ['"]object['"]/,
     definedIn: '../../lib/is_record.ts',
     packageWide: true,
   },
