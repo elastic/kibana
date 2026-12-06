@@ -13,7 +13,7 @@ import { ReindexStep } from '../../../../common';
 import { apiTest, testData } from '../fixtures';
 import {
   cleanupIndices,
-  cleanupReindexOperations,
+  cleanupReindexOperationsForIndices,
   createPausedReindexOperation,
   createSystemIndicesEsClient,
   createTaskResult,
@@ -22,9 +22,10 @@ import {
   waitForReindexToComplete,
 } from '../fixtures/helpers';
 
-const { API_BASE_PATH, COMMON_HEADERS, SOURCE_INDEX, REINDEXED_INDEX } = testData;
+const { API_BASE_PATH, COMMON_HEADERS } = testData;
 
-const INDEX_CLEANUP_PATTERNS = ['dummydata*', 'reindexed-v8-dummydata*'];
+const SOURCE_INDEX = 'task-failure-dummydata';
+const REINDEXED_INDEX = `reindexed-v8-${SOURCE_INDEX}`;
 
 // The node ID must not belong to the cluster so `GET _tasks/<id>` reads the seeded `.tasks` doc.
 const TASK_NODE_ID = 'scout-reindex-missing-node';
@@ -116,13 +117,13 @@ apiTest.describe(
       headers = { ...COMMON_HEADERS, ...adminCredentials.apiKeyHeader };
       sysEsClient = await createSystemIndicesEsClient(esClient, config);
 
-      await cleanupReindexOperations(sysEsClient);
+      await cleanupReindexOperationsForIndices(sysEsClient, [SOURCE_INDEX]);
       await deleteTaskResult(sysEsClient, TASK_ID);
-      await cleanupIndices(esClient, INDEX_CLEANUP_PATTERNS);
+      await cleanupIndices(esClient, [SOURCE_INDEX, REINDEXED_INDEX]);
     });
 
     apiTest.beforeEach(async ({ esClient }) => {
-      await loadDummydata(esClient);
+      await loadDummydata(esClient, SOURCE_INDEX);
 
       // Reproduce the cluster state of an operation waiting on its `_reindex` task: the source index
       // is write-blocked and the (still empty) destination index exists.
@@ -134,9 +135,9 @@ apiTest.describe(
     });
 
     apiTest.afterEach(async ({ esClient }) => {
-      await cleanupReindexOperations(sysEsClient);
+      await cleanupReindexOperationsForIndices(sysEsClient, [SOURCE_INDEX]);
       await deleteTaskResult(sysEsClient, TASK_ID);
-      await cleanupIndices(esClient, INDEX_CLEANUP_PATTERNS);
+      await cleanupIndices(esClient, [SOURCE_INDEX, REINDEXED_INDEX]);
     });
 
     apiTest.afterAll(async () => {

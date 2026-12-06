@@ -100,13 +100,13 @@ const DUMMY_DOCS = [
 ];
 
 /**
- * (Re)create the `dummydata` source index with a known set of documents. Replaces the
+ * (Re)create a source index (`dummydata` by default) with a known set of documents. Replaces the
  * archive `esArchiver.load` the FTR suite used before each test.
  */
-export const loadDummydata = async (esClient: EsClient) => {
-  await cleanupIndices(esClient, [SOURCE_INDEX]);
+export const loadDummydata = async (esClient: EsClient, indexName: string = SOURCE_INDEX) => {
+  await cleanupIndices(esClient, [indexName]);
   await esClient.bulk({
-    index: SOURCE_INDEX,
+    index: indexName,
     refresh: 'wait_for',
     operations: DUMMY_DOCS.flatMap((doc) => [{ index: {} }, doc]),
   });
@@ -116,11 +116,12 @@ export const loadDummydata = async (esClient: EsClient) => {
  * Delete the concrete indices matching the given names/patterns. Resolves patterns to
  * concrete indices first (skipping aliases) so teardown works whether or not a `deleteOldIndex`
  * reindex has turned `dummydata` into an alias — deleting a backing index also removes its
- * aliases, while a direct delete of an alias name would error.
+ * aliases, while a direct delete of an alias name would error. Missing names are skipped so the
+ * remaining ones are still deleted.
  */
 export const cleanupIndices = async (esClient: EsClient, patterns: string[]) => {
   const resolved = await esClient.indices.resolveIndex(
-    { name: patterns.join(','), expand_wildcards: 'all' },
+    { name: patterns.join(','), expand_wildcards: 'all', ignore_unavailable: true },
     { ignore: [404] }
   );
 
@@ -145,6 +146,29 @@ export const cleanupReindexOperations = async (sysEsClient: EsClient) => {
     query: {
       term: {
         type: REINDEX_OP_TYPE,
+      },
+    },
+  });
+};
+
+/**
+ * Delete the persisted reindex-operation saved objects for the given source indices only, so a
+ * suite's cleanup leaves other suites' operations on the shared servers untouched.
+ */
+export const cleanupReindexOperationsForIndices = async (
+  sysEsClient: EsClient,
+  indexNames: string[]
+) => {
+  await sysEsClient.deleteByQuery({
+    index: '.kibana',
+    refresh: true,
+    conflicts: 'proceed',
+    query: {
+      bool: {
+        filter: [
+          { term: { type: REINDEX_OP_TYPE } },
+          { terms: { [`${REINDEX_OP_TYPE}.indexName`]: indexNames } },
+        ],
       },
     },
   });
