@@ -1,39 +1,4 @@
 {
-  "_test": {
-    "responseChecks": {
-      "boundary": "The handler validates what Mattermost returns before passing it on and throws \"malformed <type> response\" for an id that is empty or longer than 200 characters or an integer that is negative (see requiredResponseId and optionalResponseInteger in mattermost.ts). Mattermost's spec bounds none of these, so the boundary samples hit the validation on purpose."
-    }
-  },
-  "addUserToChannel": {
-    "responseChecks": {
-      "boundary": "The handler validates what Mattermost returns before passing it on and throws \"malformed <type> response\" for an id that is empty or longer than 200 characters or an integer that is negative (see requiredResponseId and optionalResponseInteger in mattermost.ts). Mattermost's spec bounds none of these, so the boundary samples hit the validation on purpose."
-    }
-  },
-  "createChannel": {
-    "responseChecks": {
-      "boundary": "The handler validates what Mattermost returns before passing it on and throws \"malformed <type> response\" for an id that is empty or longer than 200 characters or an integer that is negative (see requiredResponseId and optionalResponseInteger in mattermost.ts). Mattermost's spec bounds none of these, so the boundary samples hit the validation on purpose."
-    }
-  },
-  "createDirectChannel": {
-    "responseChecks": {
-      "boundary": "The handler validates what Mattermost returns before passing it on and throws \"malformed <type> response\" for an id that is empty or longer than 200 characters or an integer that is negative (see requiredResponseId and optionalResponseInteger in mattermost.ts). Mattermost's spec bounds none of these, so the boundary samples hit the validation on purpose."
-    }
-  },
-  "createEphemeralPost": {
-    "responseChecks": {
-      "boundary": "The handler validates what Mattermost returns before passing it on and throws \"malformed <type> response\" for an id that is empty or longer than 200 characters or an integer that is negative (see requiredResponseId and optionalResponseInteger in mattermost.ts). Mattermost's spec bounds none of these, so the boundary samples hit the validation on purpose."
-    }
-  },
-  "createPost": {
-    "responseChecks": {
-      "boundary": "The handler validates what Mattermost returns before passing it on and throws \"malformed <type> response\" for an id that is empty or longer than 200 characters or an integer that is negative (see requiredResponseId and optionalResponseInteger in mattermost.ts). Mattermost's spec bounds none of these, so the boundary samples hit the validation on purpose."
-    }
-  },
-  "findUserByEmail": {
-    "responseChecks": {
-      "boundary": "The handler validates what Mattermost returns before passing it on and throws \"malformed <type> response\" for an id that is empty or longer than 200 characters or an integer that is negative (see requiredResponseId and optionalResponseInteger in mattermost.ts). Mattermost's spec bounds none of these, so the boundary samples hit the validation on purpose."
-    }
-  },
   "getThread": {
     "input": [
       {
@@ -133,21 +98,6 @@
       }
     ]
   },
-  "getUserById": {
-    "responseChecks": {
-      "boundary": "The handler validates what Mattermost returns before passing it on and throws \"malformed <type> response\" for an id that is empty or longer than 200 characters or an integer that is negative (see requiredResponseId and optionalResponseInteger in mattermost.ts). Mattermost's spec bounds none of these, so the boundary samples hit the validation on purpose."
-    }
-  },
-  "listChannelMembers": {
-    "responseChecks": {
-      "boundary": "The handler validates what Mattermost returns before passing it on and throws \"malformed <type> response\" for an id that is empty or longer than 200 characters or an integer that is negative (see requiredResponseId and optionalResponseInteger in mattermost.ts). Mattermost's spec bounds none of these, so the boundary samples hit the validation on purpose."
-    }
-  },
-  "listChannels": {
-    "responseChecks": {
-      "boundary": "The handler validates what Mattermost returns before passing it on and throws \"malformed <type> response\" for an id that is empty or longer than 200 characters or an integer that is negative (see requiredResponseId and optionalResponseInteger in mattermost.ts). Mattermost's spec bounds none of these, so the boundary samples hit the validation on purpose."
-    }
-  },
   "listPosts": {
     "responses": [
       {
@@ -199,16 +149,6 @@
       }
     ]
   },
-  "listTeams": {
-    "responseChecks": {
-      "boundary": "The handler validates what Mattermost returns before passing it on and throws \"malformed <type> response\" for an id that is empty or longer than 200 characters or an integer that is negative (see requiredResponseId and optionalResponseInteger in mattermost.ts). Mattermost's spec bounds none of these, so the boundary samples hit the validation on purpose."
-    }
-  },
-  "restoreChannel": {
-    "responseChecks": {
-      "boundary": "The handler validates what Mattermost returns before passing it on and throws \"malformed <type> response\" for an id that is empty or longer than 200 characters or an integer that is negative (see requiredResponseId and optionalResponseInteger in mattermost.ts). Mattermost's spec bounds none of these, so the boundary samples hit the validation on purpose."
-    }
-  },
   "searchChannels": {
     "queries": [
       {
@@ -216,10 +156,7 @@
         "method": "POST",
         "path": "/api/v4/teams/{team_id}/channels/search"
       }
-    ],
-    "responseChecks": {
-      "boundary": "The handler validates what Mattermost returns before passing it on and throws \"malformed <type> response\" for an id that is empty or longer than 200 characters or an integer that is negative (see requiredResponseId and optionalResponseInteger in mattermost.ts). Mattermost's spec bounds none of these, so the boundary samples hit the validation on purpose."
-    }
+    ]
   },
   "searchPosts": {
     "queries": [
