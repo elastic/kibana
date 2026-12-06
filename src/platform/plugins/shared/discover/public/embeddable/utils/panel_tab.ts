@@ -7,7 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import { isUndefined, omitBy, pick } from 'lodash';
+import { isEqual, isUndefined, omitBy, pick } from 'lodash';
 import { AS_CODE_DATA_VIEW_REFERENCE_TYPE } from '@kbn/as-code-data-views-schema';
 import {
   discoverSessionApiEmbeddableByReferenceConfigSchema,
@@ -215,6 +215,17 @@ export const areTableSettingOverridesEqual = (
     applyTableSettingOverrides(tab, otherOverrides),
     TABLE_SETTING_DEFAULTS
   );
+
+/** Compares two by-value tabs by the table they show, where empty and missing settings are equal. */
+export const arePanelTabsEqual = (
+  tab: DiscoverSessionApiEmbeddableTab,
+  otherTab: DiscoverSessionApiEmbeddableTab
+): boolean => isEqual(withTableSettingDefaults(tab), withTableSettingDefaults(otherTab));
+
+const withTableSettingDefaults = (tab: DiscoverSessionApiEmbeddableTab) => ({
+  ...TABLE_SETTING_DEFAULTS,
+  ...omitBy(tab, isUndefined),
+});
 
 const withInlineDataViewId = (
   searchSource: SerializedSearchSourceFields,
