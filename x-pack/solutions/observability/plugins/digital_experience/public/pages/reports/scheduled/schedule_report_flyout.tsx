@@ -62,6 +62,7 @@ import {
   SCHEDULED_REPORTS_CREATE_ENDPOINT,
   SCHEDULED_REPORT_UPDATE_ENDPOINT,
   SLACK_API_CONNECTOR_TYPE_ID,
+  isSlackChannelAllowed,
   isSlackChannelId,
   isSlackChannelName,
   type DeliveryChannelConnectors,
@@ -123,6 +124,11 @@ export interface ScheduleReportFlyoutProps {
 }
 
 const LIQUID_DELIMITER = /\{\{|\{%/;
+
+const SLACK_CHANNEL_NOT_ALLOWED = i18n.translate(
+  'xpack.digitalExperience.reports.scheduleForm.slackChannelNotAllowed',
+  { defaultMessage: 'Choose one of the channels this connector is allowed to post to.' }
+);
 
 const validateKueryValue = (raw: string): string | undefined => {
   const trimmed = raw.trim();
@@ -492,6 +498,10 @@ export function ScheduleReportFlyout({
     if (!slackTakesChannel) {
       return undefined;
     }
+    // A connector with an allowed list is picked from, so an empty choice asks for one of them.
+    if (!trimmed && selectedSlackConnector?.allowedChannels?.length) {
+      return SLACK_CHANNEL_NOT_ALLOWED;
+    }
     if (!trimmed) {
       return i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelRequired', {
         defaultMessage: 'Enter the Slack channel to post to.',
@@ -516,6 +526,9 @@ export function ScheduleReportFlyout({
         defaultMessage:
           'Use the ID of the channel, like C0123456789, or its name starting with #, like #web-performance.',
       });
+    }
+    if (!isSlackChannelAllowed(trimmed, selectedSlackConnector?.allowedChannels)) {
+      return SLACK_CHANNEL_NOT_ALLOWED;
     }
     return undefined;
   };
@@ -1327,6 +1340,7 @@ export function ScheduleReportFlyout({
                       <SlackChannelField
                         connectorTypeId={selectedSlackConnectorTypeId}
                         attachesPdf={slackAttachesPdf}
+                        allowedChannels={selectedSlackConnector?.allowedChannels}
                         value={slackChannel}
                         onChange={setSlackChannel}
                         error={slackChannelError}

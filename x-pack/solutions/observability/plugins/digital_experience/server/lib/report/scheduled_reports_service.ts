@@ -50,6 +50,7 @@ import type {
   ScheduledReportUpdateInput,
   ScheduledReportsListResponse,
   SetScheduledReportEnabledResponse,
+  SlackAllowedChannel,
   SlackConnectorTypeId,
 } from '../../../common/types/scheduled_reports';
 import {
@@ -61,6 +62,7 @@ import {
   SLACK_V2_CONNECTOR_TYPE_ID,
   SLACK_WEBHOOK_CONNECTOR_TYPE_ID,
   TEAMS_CONNECTOR_TYPE_ID,
+  isSlackChannelAllowed,
   isSlackChannelId,
   isSlackChannelName,
 } from '../../../common/types/scheduled_reports';
@@ -480,6 +482,30 @@ const usesElasticSlackApp = (
   config: Record<string, unknown> | undefined
 ): boolean => actionTypeId === SLACK_V2_CONNECTOR_TYPE_ID && config?.authType === RELAY_AUTH_ID;
 
+// The Slack API connector can restrict the channels it posts to, in its plain config, and rejects any
+// other at run time. It is read here so a schedule to a channel outside the list is refused when it
+// is saved instead of failing on every run. A missing or empty list means no restriction.
+const getSlackAllowedChannels = (
+  actionTypeId: string,
+  config: Record<string, unknown> | undefined
+): SlackAllowedChannel[] | undefined => {
+  const allowed = config?.allowedChannels;
+  if (actionTypeId !== SLACK_API_CONNECTOR_TYPE_ID || !Array.isArray(allowed)) {
+    return undefined;
+  }
+  const channels = allowed.flatMap((entry: unknown): SlackAllowedChannel[] => {
+    if (typeof entry !== 'object' || entry === null || !('name' in entry)) {
+      return [];
+    }
+    const { name } = entry;
+    const id = 'id' in entry ? entry.id : undefined;
+    return typeof name === 'string' && name.length > 0
+      ? [{ name, ...(typeof id === 'string' && id.length > 0 ? { id } : {}) }]
+      : [];
+  });
+  return channels.length > 0 ? channels : undefined;
+};
+
 const fetchDeliveryConnectors = async (
   actions: ActionsPluginStart,
   request: KibanaRequest
@@ -509,16 +535,21 @@ const fetchDeliveryConnectors = async (
         ({ actionTypeId }) =>
           channelTypeIds.includes(actionTypeId) && enabledTypeIds.has(actionTypeId)
       )
-      .map(({ id, name, actionTypeId, isPreconfigured, isDeprecated, config }) => ({
-        id,
-        name,
-        connectorTypeId: actionTypeId,
-        ...(usesElasticSlackApp(actionTypeId, config ?? inMemoryConfigs.get(id))
-          ? { canAttachFiles: false as const }
-          : {}),
-        ...(isPreconfigured !== undefined ? { isPreconfigured } : {}),
-        ...(isDeprecated !== undefined ? { isDeprecated } : {}),
-      })),
+      .map(({ id, name, actionTypeId, isPreconfigured, isDeprecated, config }) => {
+        const connectorConfig = config ?? inMemoryConfigs.get(id);
+        const allowedChannels = getSlackAllowedChannels(actionTypeId, connectorConfig);
+        return {
+          id,
+          name,
+          connectorTypeId: actionTypeId,
+          ...(usesElasticSlackApp(actionTypeId, connectorConfig)
+            ? { canAttachFiles: false as const }
+            : {}),
+          ...(allowedChannels ? { allowedChannels } : {}),
+          ...(isPreconfigured !== undefined ? { isPreconfigured } : {}),
+          ...(isDeprecated !== undefined ? { isDeprecated } : {}),
+        };
+      }),
   });
 
   return {
@@ -603,10 +634,11 @@ const findDeliveryConnector = (
 };
 
 // A Slack (v2) channel is named by its ID: uploading the PDF cannot resolve a name. The Slack API
-// connector takes an ID or a `#name`, which it sends in different fields. The Elastic Slack app does
-// not upload the PDF and posts to a channel connected to it, by its name or its ID.
+// connector takes an ID or a `#name`, which it sends in different fields, and only posts to the
+// channels of its allowed list when it has one. The Elastic Slack app does not upload the PDF and
+// posts to a channel connected to it, by its name or its ID.
 const assertValidSlackChannel = (
-  { connectorTypeId, canAttachFiles }: DeliveryConnectorOption,
+  { connectorTypeId, canAttachFiles, allowedChannels }: DeliveryConnectorOption,
   channel?: string
 ): void => {
   if (connectorTypeId === SLACK_WEBHOOK_CONNECTOR_TYPE_ID) {
@@ -640,6 +672,17 @@ const assertValidSlackChannel = (
       i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelIdOrName', {
         defaultMessage:
           'Use the ID of the Slack channel, like C0123456789, or its name starting with #, like #web-performance.',
+      })
+    );
+  }
+  if (
+    connectorTypeId === SLACK_API_CONNECTOR_TYPE_ID &&
+    !isSlackChannelAllowed(trimmed, allowedChannels)
+  ) {
+    throw badRequest(
+      i18n.translate('xpack.digitalExperience.api.scheduledReportSlackChannelNotAllowed', {
+        defaultMessage:
+          'The Slack connector only posts to the channels in its allowed list. Choose one of them.',
       })
     );
   }

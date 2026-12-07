@@ -6,15 +6,19 @@
  */
 
 import React from 'react';
-import { EuiButtonGroup, EuiFieldText, EuiFormRow, EuiText } from '@elastic/eui';
+import { EuiButtonGroup, EuiFieldText, EuiFormRow, EuiSelect, EuiText } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import {
   MAX_SLACK_CHANNEL_LENGTH,
   REPORT_DELIVERY_CHANNELS,
   SLACK_V2_CONNECTOR_TYPE_ID,
   SLACK_WEBHOOK_CONNECTOR_TYPE_ID,
+  findAllowedSlackChannel,
+  getAllowedSlackChannelLabel,
+  getAllowedSlackChannelValue,
   type DeliveryConnectorOption,
   type ReportDeliveryChannel,
+  type SlackAllowedChannel,
   type SlackConnectorTypeId,
 } from '../../../../common/types/scheduled_reports';
 import { getChannelLabel } from './delivery_channels';
@@ -110,14 +114,23 @@ export const describeChannelDelivery = (
   return undefined;
 };
 
+const SLACK_CHANNEL_LABEL = i18n.translate(
+  'xpack.digitalExperience.reports.scheduleForm.slackChannelLabel',
+  { defaultMessage: 'Slack channel' }
+);
+
 /** Whether a Slack connector posts to a channel the report names, rather than the one of its webhook. */
 export const slackConnectorTakesChannel = (connectorTypeId: string | undefined): boolean =>
   connectorTypeId !== undefined && connectorTypeId !== SLACK_WEBHOOK_CONNECTOR_TYPE_ID;
 
-/** The Slack channel to post to, which only the connectors that are not a webhook take. */
+/**
+ * The Slack channel to post to, which only the connectors that are not a webhook take. A connector
+ * with an allowed list posts to those channels only, so they are what the user picks from.
+ */
 export function SlackChannelField({
   connectorTypeId,
   attachesPdf,
+  allowedChannels,
   value,
   onChange,
   error,
@@ -125,6 +138,8 @@ export function SlackChannelField({
   connectorTypeId: SlackConnectorTypeId | string;
   /** Whether the connector uploads the PDF, which needs the ID of the channel. */
   attachesPdf: boolean;
+  /** The channels the connector is restricted to, which are offered in place of a text field. */
+  allowedChannels?: readonly SlackAllowedChannel[];
   value: string;
   onChange: (channel: string) => void;
   error?: string;
@@ -145,11 +160,47 @@ export function SlackChannelField({
     );
   }
   const postsToAppChannel = connectorTypeId === SLACK_V2_CONNECTOR_TYPE_ID && !attachesPdf;
+  if (allowedChannels && allowedChannels.length > 0) {
+    // A saved channel that names an allowed one another way, like its name where the list has its ID,
+    // shows as that one.
+    const selected = findAllowedSlackChannel(value.trim(), allowedChannels);
+    return (
+      <EuiFormRow
+        label={SLACK_CHANNEL_LABEL}
+        helpText={i18n.translate(
+          'xpack.digitalExperience.reports.scheduleForm.slackAllowedChannelsHelp',
+          { defaultMessage: 'The channels this connector is allowed to post to.' }
+        )}
+        isInvalid={Boolean(error)}
+        error={error}
+        fullWidth
+      >
+        <EuiSelect
+          fullWidth
+          options={[
+            {
+              value: '',
+              text: i18n.translate(
+                'xpack.digitalExperience.reports.scheduleForm.selectSlackChannel',
+                { defaultMessage: 'Select a channel' }
+              ),
+            },
+            ...allowedChannels.map((channel) => ({
+              value: getAllowedSlackChannelValue(channel),
+              text: getAllowedSlackChannelLabel(channel),
+            })),
+          ]}
+          value={selected ? getAllowedSlackChannelValue(selected) : ''}
+          isInvalid={Boolean(error)}
+          onChange={(event) => onChange(event.target.value)}
+          data-test-subj="digitalExperienceScheduleReportSlackChannel"
+        />
+      </EuiFormRow>
+    );
+  }
   return (
     <EuiFormRow
-      label={i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelLabel', {
-        defaultMessage: 'Slack channel',
-      })}
+      label={SLACK_CHANNEL_LABEL}
       helpText={
         attachesPdf
           ? i18n.translate('xpack.digitalExperience.reports.scheduleForm.slackChannelIdHelp', {

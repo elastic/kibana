@@ -818,6 +818,135 @@ describe('ScheduleReportFlyout', () => {
       });
     });
 
+    describe('a Slack API connector with an allowed list', () => {
+      const ALLOWED_CHANNELS = [{ id: 'C0123456789', name: 'web-performance' }, { name: 'ops' }];
+      const withAllowedList = () =>
+        mockConnectors({
+          channels: {
+            slack: {
+              enabled: true,
+              connectorTypeIds: ['.slack_api'],
+              connectors: [
+                {
+                  id: 'slack-api-limited',
+                  name: 'Limited bot',
+                  connectorTypeId: '.slack_api',
+                  allowedChannels: ALLOWED_CHANNELS,
+                },
+                { id: 'slack-api-open', name: 'Open bot', connectorTypeId: '.slack_api' },
+              ],
+            },
+          },
+        });
+      const channelOptions = () =>
+        Array.from(
+          (screen.getByTestId('digitalExperienceScheduleReportSlackChannel') as HTMLSelectElement)
+            .options
+        ).map(({ text, value }) => [text, value]);
+
+      it('offers its channels in place of a text field, and posts to the one picked', async () => {
+        withAllowedList();
+        fetchMock.mockResolvedValue(EXISTING_REPORT);
+        renderFlyout();
+        fireEvent.click(channelButton('email'));
+        fireEvent.click(channelButton('slack'));
+
+        expect(channelOptions()).toEqual([
+          ['Select a channel', ''],
+          ['#web-performance', 'C0123456789'],
+          ['#ops', '#ops'],
+        ]);
+        expect(
+          screen.getByText('The channels this connector is allowed to post to.')
+        ).toBeVisible();
+
+        fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackChannel'), {
+          target: { value: '#ops' },
+        });
+        fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+        await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+        expect(fetchMock.mock.calls[0][1].params.body.slack).toEqual({
+          connectorId: 'slack-api-limited',
+          channel: '#ops',
+        });
+      });
+
+      it('asks for one of them before saving', () => {
+        withAllowedList();
+        renderFlyout();
+        fireEvent.click(channelButton('email'));
+        fireEvent.click(channelButton('slack'));
+
+        fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+        expect(
+          screen.getByText('Choose one of the channels this connector is allowed to post to.')
+        ).toBeInTheDocument();
+        expect(fetchMock).not.toHaveBeenCalled();
+      });
+
+      it('does not accept a channel left from a connector that has no list', async () => {
+        withAllowedList();
+        renderFlyout();
+        fireEvent.click(channelButton('email'));
+        fireEvent.click(channelButton('slack'));
+        await chooseConnector(
+          'digitalExperienceScheduleReportSlackConnector',
+          'option-slack-api-open'
+        );
+        fireEvent.change(screen.getByTestId('digitalExperienceScheduleReportSlackChannel'), {
+          target: { value: '#general' },
+        });
+
+        await chooseConnector(
+          'digitalExperienceScheduleReportSlackConnector',
+          'option-slack-api-limited'
+        );
+        fireEvent.click(screen.getByTestId('digitalExperienceScheduleReportSave'));
+
+        expect(screen.getByTestId('digitalExperienceScheduleReportSlackChannel')).toHaveValue('');
+        expect(
+          screen.getByText('Choose one of the channels this connector is allowed to post to.')
+        ).toBeInTheDocument();
+        expect(fetchMock).not.toHaveBeenCalled();
+      });
+
+      it('shows a channel saved by its name as the allowed channel with that name', () => {
+        withAllowedList();
+        renderFlyout({
+          report: {
+            ...EXISTING_REPORT,
+            slack: {
+              connectorId: 'slack-api-limited',
+              connectorTypeId: '.slack_api',
+              channel: '#web-performance',
+            },
+          },
+        });
+
+        expect(screen.getByTestId('digitalExperienceScheduleReportSlackChannel')).toHaveValue(
+          'C0123456789'
+        );
+      });
+
+      it('keeps a text field for a connector without a list', async () => {
+        withAllowedList();
+        renderFlyout();
+        fireEvent.click(channelButton('email'));
+        fireEvent.click(channelButton('slack'));
+
+        await chooseConnector(
+          'digitalExperienceScheduleReportSlackConnector',
+          'option-slack-api-open'
+        );
+
+        expect(screen.getByTestId('digitalExperienceScheduleReportSlackChannel').tagName).toBe(
+          'INPUT'
+        );
+      });
+    });
+
     it('schedules a report to Microsoft Teams, which gets a link and no file', async () => {
       fetchMock.mockResolvedValue(EXISTING_REPORT);
       renderFlyout();

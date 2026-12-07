@@ -867,6 +867,124 @@ describe('scheduled_reports_service', () => {
         });
       });
 
+      describe.each([
+        // A saved connector returns its plain config from `getAll`.
+        ['a saved connector', { inMemory: false }],
+        // An in-memory connector keeps its config out of `getAll` unless it exposes it.
+        ['an in-memory connector that does not expose its config', { inMemory: true }],
+      ])('a Slack API connector with an allowed list, as %s', (_name, { inMemory }) => {
+        const createWithAllowed = async (
+          channel: string,
+          allowedChannels: unknown = [
+            { id: 'C0123456789', name: 'web-performance' },
+            { name: 'ops' },
+          ]
+        ) => {
+          const config = { allowedChannels };
+          const ctx = makeServices({
+            inMemoryConnectors: inMemory ? [{ id: 'slack-api-limited', config }] : [],
+          });
+          const connectors = await ctx.actionsClient.getAll();
+          ctx.actionsClient.getAll.mockResolvedValue([
+            ...connectors,
+            {
+              id: 'slack-api-limited',
+              name: 'Limited Slack API',
+              actionTypeId: '.slack_api',
+              ...(inMemory ? {} : { config }),
+              isPreconfigured: inMemory,
+            },
+          ]);
+          ctx.managedWorkflows.getInstalledWorkflowState.mockImplementation(
+            async (workflowId: string) => makeState(workflowId)
+          );
+          const created = await createScheduledReport({
+            services: ctx.services,
+            request: makeRequest(),
+            serviceName: 'shop',
+            input: slackOnly({ connectorId: 'slack-api-limited', channel }),
+            logger,
+          }).catch((error) => error);
+          return { ...ctx, created };
+        };
+
+        it('posts to an allowed channel, by its ID or by its name with or without the #', async () => {
+          for (const channel of ['C0123456789', '#web-performance', '#ops']) {
+            const { created } = await createWithAllowed(channel);
+
+            expect(created.slack).toMatchObject({ connectorId: 'slack-api-limited', channel });
+          }
+        });
+
+        it('rejects a channel outside the list, which the connector refuses at run time', async () => {
+          for (const channel of ['C9999999999', '#general', '#web']) {
+            const { created, requestManagedWorkflows } = await createWithAllowed(channel);
+
+            expect(created).toMatchObject({
+              output: { statusCode: 400 },
+              message:
+                'The Slack connector only posts to the channels in its allowed list. Choose one of them.',
+            });
+            expect(requestManagedWorkflows.install).not.toHaveBeenCalled();
+          }
+        });
+
+        it('checks an ID only when the list has IDs, as the connector does', async () => {
+          const namesOnly = [{ name: 'web-performance' }, { name: 'ops' }];
+
+          const byId = await createWithAllowed('C9999999999', namesOnly);
+          const byName = await createWithAllowed('#general', namesOnly);
+
+          expect(byId.created.slack).toMatchObject({ channel: 'C9999999999' });
+          expect(byName.created).toMatchObject({ output: { statusCode: 400 } });
+        });
+
+        it('ignores a list that is empty or malformed', async () => {
+          for (const allowedChannels of [
+            [],
+            'general',
+            [{ id: 'C0123456789' }, null, { name: '' }],
+          ]) {
+            const { created } = await createWithAllowed('#general', allowedChannels);
+
+            expect(created.slack).toMatchObject({ channel: '#general' });
+          }
+        });
+
+        it('offers the list with the connector', async () => {
+          const { services, actionsClient } = makeServices({
+            inMemoryConnectors: inMemory
+              ? [{ id: 'slack-api-limited', config: { allowedChannels: [{ name: 'ops' }] } }]
+              : [],
+          });
+          const connectors = await actionsClient.getAll();
+          actionsClient.getAll.mockResolvedValue([
+            ...connectors,
+            {
+              id: 'slack-api-limited',
+              name: 'Limited Slack API',
+              actionTypeId: '.slack_api',
+              ...(inMemory ? {} : { config: { allowedChannels: [{ name: 'ops' }] } }),
+              isPreconfigured: inMemory,
+            },
+          ]);
+
+          const { slack } = await listDeliveryConnectors({ services, request: makeRequest() });
+
+          expect(slack.connectors.find(({ id }) => id === 'slack-api-limited')).toEqual({
+            id: 'slack-api-limited',
+            name: 'Limited Slack API',
+            connectorTypeId: '.slack_api',
+            allowedChannels: [{ name: 'ops' }],
+            isPreconfigured: inMemory,
+          });
+          // A connector without a list, and a connector of another type, carry none.
+          expect(slack.connectors.find(({ id }) => id === 'slack-api-1')).not.toHaveProperty(
+            'allowedChannels'
+          );
+        });
+      });
+
       it('posts to Microsoft Teams', async () => {
         const { created, requestManagedWorkflows, ensureAuthorized } = await createWith(
           makeInput({ connectorId: undefined, recipients: [], teams: { connectorId: 'teams-1' } })

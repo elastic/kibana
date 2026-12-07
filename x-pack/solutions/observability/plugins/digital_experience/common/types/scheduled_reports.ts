@@ -66,6 +66,50 @@ export const isSlackChannelId = (channel: string): boolean =>
   SLACK_CHANNEL_ID_PATTERN.test(channel);
 export const isSlackChannelName = (channel: string): boolean =>
   SLACK_CHANNEL_NAME_PATTERN.test(channel);
+
+/** A channel in the `allowedChannels` of a Slack API connector, by ID, name or both. */
+export interface SlackAllowedChannel {
+  id?: string;
+  name: string;
+}
+
+const withoutHash = (name: string): string => name.replace(/^#/, '');
+
+/** An allowed channel as the user knows it, by its name starting with `#`. */
+export const getAllowedSlackChannelLabel = ({ name }: SlackAllowedChannel): string =>
+  `#${withoutHash(name)}`;
+
+/** The channel to send for an allowed one: its ID when it has one, else its name as `#name`. */
+export const getAllowedSlackChannelValue = (channel: SlackAllowedChannel): string =>
+  channel.id ?? getAllowedSlackChannelLabel(channel);
+
+/** The allowed channel a channel value refers to: by name when it starts with `#`, else by ID. */
+export const findAllowedSlackChannel = (
+  channel: string,
+  allowedChannels: readonly SlackAllowedChannel[]
+): SlackAllowedChannel | undefined =>
+  allowedChannels.find(({ id, name }) =>
+    channel.startsWith('#') ? withoutHash(name) === withoutHash(channel) : id === channel
+  );
+
+/**
+ * Whether a Slack API connector posts to a channel. It posts anywhere without an allowed list, and
+ * otherwise checks a channel the way it does when it posts: a name against the names of the list,
+ * and an ID against its IDs, when it has any.
+ */
+export const isSlackChannelAllowed = (
+  channel: string,
+  allowedChannels?: readonly SlackAllowedChannel[]
+): boolean => {
+  if (!allowedChannels?.length) {
+    return true;
+  }
+  if (!channel.startsWith('#') && allowedChannels.every(({ id }) => id === undefined)) {
+    return true;
+  }
+  return findAllowedSlackChannel(channel, allowedChannels) !== undefined;
+};
+
 export const MAX_SCHEDULE_ID_LENGTH = 200;
 
 export interface ScheduledReportSchedule {
@@ -166,6 +210,11 @@ export interface DeliveryConnectorOption {
    * Slack app, which only posts messages. Unset for the others.
    */
   canAttachFiles?: false;
+  /**
+   * The channels a Slack API connector is restricted to, which it rejects any other channel of at
+   * run time. Unset when the connector has no such list.
+   */
+  allowedChannels?: SlackAllowedChannel[];
   isPreconfigured?: boolean;
   isDeprecated?: boolean;
 }
