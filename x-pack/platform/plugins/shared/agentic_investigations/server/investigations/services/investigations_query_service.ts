@@ -708,12 +708,20 @@ export const toMetadata = (
   const summary = optionalText(metadata?.summary);
   const verdict = optionalText(metadata?.verdict);
   const assignees = optionalTextList(metadata?.assignees);
+  const tags = optionalTextList(metadata?.tags);
+  const agentTags = optionalTextList(metadata?.agent_tags);
+  const userTags = optionalTextList(metadata?.user_tags);
+  const removedTags = optionalTextList(metadata?.removed_tags);
   return {
     status: metadata?.status === 'closed' ? 'closed' : 'open',
     ...(isInvestigationSeverity(severity) && { severity }),
     ...(summary !== undefined && { summary }),
     ...(verdict !== undefined && { verdict }),
     ...(assignees !== undefined && { assignees }),
+    ...(tags !== undefined && { tags }),
+    ...(agentTags !== undefined && { agent_tags: agentTags }),
+    ...(userTags !== undefined && { user_tags: userTags }),
+    ...(removedTags !== undefined && { removed_tags: removedTags }),
   };
 };
 

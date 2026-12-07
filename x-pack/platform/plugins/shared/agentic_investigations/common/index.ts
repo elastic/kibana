@@ -164,6 +164,22 @@ export type {
 } from './investigations/privileges';
 
 export { isInvestigationSeverity } from './investigations/severity';
+export {
+  DEFAULT_TAG_ALIASES,
+  DEFAULT_TAG_KEYS,
+  DEFAULT_TAG_VOCABULARY,
+  MAX_TAGS_PER_INVESTIGATION,
+  MAX_TAG_VALUE_LENGTH,
+  computeEffectiveTags,
+  groupTagsByKey,
+  matchesTagFilter,
+  normalizeTag,
+  normalizeTags,
+  tagInputSchema,
+  tagKey,
+  tagValue,
+} from './investigations/tags';
+export type { NormalizeTagResult, NormalizeTagsResult, TagVocabulary } from './investigations/tags';
 export { isInvestigationTitlePending } from './investigations/title';
 export {
   INVESTIGATION_RUN_FAILED_EVENT_TYPE,

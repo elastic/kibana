@@ -117,6 +117,14 @@ export interface InvestigationMetadata {
   verdict?: string;
   /** User profile uids of the assignees. Absent when nobody is assigned. */
   assignees?: string[];
+  /** Effective tags people see and filter by (`key:value`). See `./tags`. */
+  tags?: string[];
+  /** Tags Nightshift inferred. */
+  agent_tags?: string[];
+  /** Tags a person added. */
+  user_tags?: string[];
+  /** Tags a person removed; the agent must not re-add them. */
+  removed_tags?: string[];
 }
 
 /** What the investigation is about, one entry per subject. */
