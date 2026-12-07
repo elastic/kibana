@@ -16,7 +16,8 @@ import type { BaseMetadata } from './connector_spec_ui';
 import { getMeta } from './connector_spec_ui';
 
 // Single-line inputs drop line breaks, so a pasted PEM block is stored as text Node can't parse.
-const MULTILINE_WIDGETS: ReadonlySet<unknown> = new Set(['textarea', 'fileUpload']);
+// PEM fields take the file instead, the same way for every auth type.
+const PEM_WIDGET = 'fileUpload';
 const PEM_LABEL = /\bPEM\b/;
 
 // Metadata can sit on the field or on what it wraps, as with `.meta({...}).optional()`.
@@ -30,13 +31,13 @@ const fieldMeta = (field: z.ZodType): BaseMetadata => {
   return { ...inner, ...getMeta(field) };
 };
 
-const findSingleLinePemFields = (schema: z.ZodType, path: string): string[] => {
+const findPemFieldsWithoutFileUpload = (schema: z.ZodType, path: string): string[] => {
   if (!(schema instanceof z.ZodObject)) {
     return [];
   }
   return Object.entries(schema.shape as Record<string, z.ZodType>).flatMap(([key, field]) => {
     const { label, widget } = fieldMeta(field);
-    return typeof label === 'string' && PEM_LABEL.test(label) && !MULTILINE_WIDGETS.has(widget)
+    return typeof label === 'string' && PEM_LABEL.test(label) && widget !== PEM_WIDGET
       ? [`${path}.${key} ("${label}") has widget ${String(widget ?? 'default')}`]
       : [];
   });
@@ -47,18 +48,20 @@ describe('fields that hold PEM text', () => {
     Object.entries(authTypeSpecs).filter(
       ([, spec]) => typeof spec === 'object' && spec !== null && 'schema' in spec
     )
-  )('auth type %s uses a multi-line widget for them', (name, spec) => {
-    expect(findSingleLinePemFields((spec as { schema: z.ZodType }).schema, name)).toEqual([]);
+  )('auth type %s uses a file upload for them', (name, spec) => {
+    expect(findPemFieldsWithoutFileUpload((spec as { schema: z.ZodType }).schema, name)).toEqual(
+      []
+    );
   });
 
   it.each(Object.entries(connectorsSpecs) as Array<[string, ConnectorSpec]>)(
-    'connector %s uses a multi-line widget for them',
+    'connector %s uses a file upload for them',
     (name, { schema, auth }) => {
       const found = [
-        ...(schema ? findSingleLinePemFields(schema, `${name}.config`) : []),
+        ...(schema ? findPemFieldsWithoutFileUpload(schema, `${name}.config`) : []),
         ...(auth?.types ?? []).flatMap((entry) => {
           const type = typeof entry === 'string' ? entry : entry.type;
-          return findSingleLinePemFields(
+          return findPemFieldsWithoutFileUpload(
             getSchemaForAuthType(entry).schema,
             `${name}.auth.${type}`
           );
@@ -68,13 +71,13 @@ describe('fields that hold PEM text', () => {
     }
   );
 
-  it('reports a PEM field with a single-line widget', () => {
+  it('reports a PEM field without a file upload', () => {
     const schema = z.object({
       caCert: z.string().meta({ label: 'CA certificate (PEM)', sensitive: true }),
       key: z.string().meta({ label: 'Private key (PEM)', widget: 'fileUpload' }),
     });
 
-    expect(findSingleLinePemFields(schema, 'auth')).toEqual([
+    expect(findPemFieldsWithoutFileUpload(schema, 'auth')).toEqual([
       'auth.caCert ("CA certificate (PEM)") has widget default',
     ]);
   });

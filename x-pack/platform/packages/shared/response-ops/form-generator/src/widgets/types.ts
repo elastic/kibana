@@ -18,7 +18,6 @@ export enum WidgetType {
   Hidden = 'hidden',
   Object = 'object',
   FileUpload = 'fileUpload',
-  Textarea = 'textarea',
 }
 
 export interface BaseWidgetProps<
