@@ -6,6 +6,10 @@
  * your election, the "Elastic License 2.0", the "GNU Affero General Public
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
+import React from 'react';
+import { render, screen } from '@testing-library/react';
+import type { EuiTableFieldDataColumnType } from '@elastic/eui';
+import type { QueryHistoryItem } from '../history_local_storage';
 import { getTableColumns } from './query_list_columns';
 
 describe('getTableColumns', () => {
@@ -121,5 +125,38 @@ describe('getTableColumns', () => {
         width: 'auto',
       },
     ]);
+  });
+
+  describe('the status icon', () => {
+    const statusSubjects = [
+      'ESQLEditor-queryHistory-success',
+      'ESQLEditor-queryHistory-error',
+      'ESQLEditor-queryHistory-warning',
+    ];
+
+    const renderStatus = (status: QueryHistoryItem['status']) => {
+      const [statusColumn] = getTableColumns(900, false, []);
+      const item: QueryHistoryItem = { queryString: 'FROM logs', timeRan: '', status };
+      const { render: renderCell } = statusColumn as EuiTableFieldDataColumnType<QueryHistoryItem>;
+      render(<>{renderCell?.(status, item)}</>);
+    };
+
+    const cases: Array<[QueryHistoryItem['status'], string]> = [
+      ['success', 'ESQLEditor-queryHistory-success'],
+      ['error', 'ESQLEditor-queryHistory-error'],
+      ['warning', 'ESQLEditor-queryHistory-warning'],
+      // Entries saved without a status, or with one we do not know, count as successful
+      [undefined, 'ESQLEditor-queryHistory-success'],
+      ['constructor' as QueryHistoryItem['status'], 'ESQLEditor-queryHistory-success'],
+    ];
+
+    it.each(cases)('shows one icon for the status %s', (status, expectedSubject) => {
+      renderStatus(status);
+
+      expect(screen.getByTestId(expectedSubject)).toBeInTheDocument();
+      for (const subject of statusSubjects.filter((candidate) => candidate !== expectedSubject)) {
+        expect(screen.queryByTestId(subject)).not.toBeInTheDocument();
+      }
+    });
   });
 });

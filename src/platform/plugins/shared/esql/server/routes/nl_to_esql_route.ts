@@ -17,6 +17,7 @@ import {
   inferenceUnavailableResponse,
   noConnectorResponse,
 } from './ai_route_utils';
+import { routeSecurity } from './route_security';
 
 const MAX_NL_INSTRUCTION_LENGTH = 2000;
 
@@ -65,12 +66,7 @@ export const registerNLtoESQLRoute = (
           isCompletion: schema.maybe(schema.boolean()),
         }),
       },
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
     },
     async (requestHandlerContext, request, response) => {
       const logger = context.logger.get();

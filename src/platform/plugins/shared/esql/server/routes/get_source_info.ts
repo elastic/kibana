@@ -19,6 +19,7 @@ import { getTime, getEsQueryConfig } from '@kbn/data-plugin/common';
 import type { ESQLColumn, ESQLSearchResponse } from '@kbn/es-types';
 import { getErrorStatusCode, recordRouteFailure, recordRouteSuccess } from '../metrics';
 import { getMaxNestingDepth, MAX_NESTING_DEPTH } from './get_timefield';
+import { routeSecurity } from './route_security';
 
 const DATE_FORMAT_TZ_SETTING = 'dateFormat:tz';
 const QUERY_ERROR_STATUS_CODES = new Set([400, 404]);
@@ -46,12 +47,7 @@ export const registerGetSourceInfoRoute = (
   router.post(
     {
       path: SOURCE_INFO_ROUTE,
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
       validate: {
         body: schema.object({
           query: schema.string({ maxLength: 1000000 }),

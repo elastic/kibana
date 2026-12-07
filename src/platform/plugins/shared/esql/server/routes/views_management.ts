@@ -11,6 +11,7 @@ import { schema } from '@kbn/config-schema';
 import type { IRouter, Logger, PluginInitializerContext } from '@kbn/core/server';
 import { VIEWS_BULK_DELETE_ROUTE, VIEWS_ROUTE } from '@kbn/esql-types';
 import { getErrorStatusCode, recordRouteFailure, recordRouteSuccess } from '../metrics';
+import { routeSecurity } from './route_security';
 
 const MAX_VIEW_NAME_LENGTH = 255;
 const MAX_VIEW_QUERY_LENGTH = 100_000;
@@ -33,13 +34,6 @@ const viewNameSchema = schema.string({
   minLength: 1,
   maxLength: MAX_VIEW_NAME_LENGTH,
 });
-
-const routeSecurity = {
-  authz: {
-    enabled: false,
-    reason: 'This route delegates authorization to the scoped ES client',
-  },
-} as const;
 
 const reportRouteError = (route: string, action: string, error: unknown, logger: Logger) => {
   const statusCode = getErrorStatusCode(error);

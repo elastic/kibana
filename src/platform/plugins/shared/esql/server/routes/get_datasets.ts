@@ -10,6 +10,7 @@
 import type { IRouter, PluginInitializerContext } from '@kbn/core/server';
 import { DATASETS_ROUTE } from '@kbn/esql-types';
 import { EsqlService } from '@kbn/esql-server-utils';
+import { routeSecurity } from './route_security';
 // TODO: Re-enable when datasets are available in Tech preview
 // import { getErrorStatusCode, recordRouteFailure, recordRouteSuccess } from '../metrics';
 
@@ -18,12 +19,7 @@ export const registerGetDatasetsRoute = (router: IRouter, { logger }: PluginInit
     {
       path: DATASETS_ROUTE,
       validate: {},
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
     },
     async (requestHandlerContext, _request, response) => {
       try {

@@ -17,6 +17,7 @@ import {
   LOOKUP_INDEX_UPDATE_MAPPINGS_ROUTE,
 } from '@kbn/esql-types';
 import { getErrorStatusCode, recordRouteFailure, recordRouteSuccess } from '../metrics';
+import { routeSecurity } from './route_security';
 
 export const registerLookupIndexRoutes = (
   router: IRouter,
@@ -35,12 +36,7 @@ export const registerLookupIndexRoutes = (
           operations: schema.arrayOf(schema.any(), { maxSize: 1000 }),
         }),
       },
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
       options: {
         description: 'Updates an index with bulk operations',
       },
@@ -82,12 +78,7 @@ export const registerLookupIndexRoutes = (
           indexName: schema.string({ maxLength: 255 }),
         }),
       },
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
       options: {
         description: 'Creates an index with lookup mode',
       },
@@ -131,12 +122,7 @@ export const registerLookupIndexRoutes = (
           indexName: schema.string({ maxLength: 255 }),
         }),
       },
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
       options: {
         description: 'Recreates an index with lookup mode, used to reset the mapping of the index.',
       },
@@ -183,12 +169,7 @@ export const registerLookupIndexRoutes = (
         // indexName may hold a comma-separated list of index names.
         query: schema.object({ indexName: schema.maybe(schema.string({ maxLength: 1000 })) }),
       },
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
       options: {
         description: 'Checks if the user has privileges to create, read and write to an index',
       },

@@ -15,6 +15,7 @@
 ## Server routes
 
 - One file per route group in `server/routes/`, registered in `server/routes/index.ts`. Path constants live in `@kbn/esql-types` so the client and the server share them.
+- Routes opt out of route-level authorization with the shared `routeSecurity` (`server/routes/route_security.ts`). Do not paste the `authz` block into a route.
 - Data access goes through the scoped client (`asCurrentUser`) and the route's `authz` reason says so. `asInternalUser` appears only as `internalEsClient` in the AI routes. Do not use it elsewhere without asking.
 - Reuse `server/routes/ai_route_utils.ts` in AI routes (`inferenceUnavailableResponse`, `noConnectorResponse`, `failureResponse`, `getChatModelForRequest`). Do not rewrite those responses inline: the client recognizes the no-connector error by its code.
 - Count requests with `recordRouteSuccess` and `recordRouteFailure` from `server/metrics.ts`, not by calling the counter directly.

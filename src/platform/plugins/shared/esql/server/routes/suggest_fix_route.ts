@@ -17,6 +17,7 @@ import {
   inferenceUnavailableResponse,
   noConnectorResponse,
 } from './ai_route_utils';
+import { routeSecurity } from './route_security';
 
 const buildSuggestFixContext = (queryString: string, errorMessage: string): string =>
   [
@@ -48,12 +49,7 @@ export const registerSuggestFixRoute = (
           errorCode: schema.maybe(schema.nullable(schema.string({ maxLength: 1000 }))),
         }),
       },
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
     },
     async (requestHandlerContext, request, response) => {
       const logger = context.logger.get();

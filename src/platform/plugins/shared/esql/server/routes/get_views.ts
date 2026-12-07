@@ -12,6 +12,7 @@ import type { IRouter, PluginInitializerContext } from '@kbn/core/server';
 import { VIEWS_ROUTE } from '@kbn/esql-types';
 import { EsqlService } from '@kbn/esql-server-utils';
 import { getErrorStatusCode, recordRouteFailure, recordRouteSuccess } from '../metrics';
+import { routeSecurity } from './route_security';
 
 const getErrorBodyMessage = (error: unknown): string | undefined => {
   if (typeof error !== 'object' || error === null || !('body' in error)) {
@@ -45,12 +46,7 @@ export const registerGetViewsRoute = (router: IRouter, { logger }: PluginInitial
           strict: schema.boolean({ defaultValue: false }),
         }),
       },
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
     },
     async (requestHandlerContext, request, response) => {
       try {

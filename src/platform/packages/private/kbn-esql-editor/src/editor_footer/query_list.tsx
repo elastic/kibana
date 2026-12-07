@@ -26,7 +26,8 @@ import { type QueryHistoryItem, getTrimmedQuery } from '../history_local_storage
 import { getReducedSpaceStyling } from './history_starred_queries_helpers';
 import type { EsqlStarredQueriesService, StarredQueryItem } from './esql_starred_queries_service';
 import { DiscardStarredQueryModal } from './discard_starred_query';
-import { CreateViewModal, createViewLabel } from '../save_as_view/create_view_modal';
+import { CreateViewModal } from '../save_as_view/create_view_modal';
+import { createViewLabel } from '../save_as_view/create_view_i18n';
 import { ViewCreatedSource } from '../telemetry/telemetry_service';
 import { useCanCreateView } from '../save_as_view/use_can_create_view';
 import { useApplySavedView } from '../save_as_view/use_apply_saved_view';

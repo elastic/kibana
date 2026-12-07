@@ -13,6 +13,7 @@ import { getRequestAbortedSignal } from '@kbn/data-plugin/server';
 import { isRequestAbortedError } from '@kbn/es-errors';
 import { SOURCES_AUTOCOMPLETE_ROUTE } from '@kbn/esql-types';
 import { EsqlService } from '@kbn/esql-server-utils';
+import { routeSecurity } from './route_security';
 
 export const registerGetSourcesRoute = (router: IRouter, { logger }: PluginInitializerContext) => {
   router.get(
@@ -31,12 +32,7 @@ export const registerGetSourcesRoute = (router: IRouter, { logger }: PluginIniti
           projectRouting: schema.maybe(schema.string({ maxLength: 1024 })),
         }),
       },
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
     },
     async (requestHandlerContext, request, response) => {
       const signal = getRequestAbortedSignal(request.events.aborted$);

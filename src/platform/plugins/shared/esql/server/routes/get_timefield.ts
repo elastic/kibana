@@ -20,6 +20,7 @@ import { getNamedSubqueries, getReferencedNamedSubqueries } from '@kbn/esql-lang
 import { TIMEFIELD_ROUTE } from '@kbn/esql-types';
 import { EsqlService } from '@kbn/esql-server-utils';
 import { getErrorStatusCode, recordRouteFailure, recordRouteSuccess } from '../metrics';
+import { routeSecurity } from './route_security';
 
 const ES_TIMESTAMP_FIELD_NAME = '@timestamp';
 
@@ -236,12 +237,7 @@ export const registerGetTimeFieldRoute = (
   router.post(
     {
       path: TIMEFIELD_ROUTE,
-      security: {
-        authz: {
-          enabled: false,
-          reason: 'This route delegates authorization to the scoped ES client',
-        },
-      },
+      security: routeSecurity,
       validate: {
         body: schema.object({
           query: schema.string({ maxLength: 1000000 }),

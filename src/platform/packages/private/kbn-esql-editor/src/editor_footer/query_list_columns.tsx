@@ -16,6 +16,38 @@ import { type QueryHistoryItem, dateFormat } from '../history_local_storage';
 import { swapArrayElements } from './history_starred_queries_helpers';
 import { QueryColumn } from './query_column';
 
+const queryFailedLabel = i18n.translate('esqlEditor.query.querieshistory.error', {
+  defaultMessage: 'Query failed',
+});
+
+const statusIcons = {
+  success: {
+    type: 'checkCircleFill',
+    content: i18n.translate('esqlEditor.query.querieshistory.success', {
+      defaultMessage: 'Query ran successfully',
+    }),
+    testSubj: 'ESQLEditor-queryHistory-success',
+  },
+  error: {
+    type: 'error',
+    content: queryFailedLabel,
+    testSubj: 'ESQLEditor-queryHistory-error',
+  },
+  warning: {
+    type: 'warning',
+    content: queryFailedLabel,
+    testSubj: 'ESQLEditor-queryHistory-warning',
+  },
+} as const;
+
+// Anything but an error or a warning, such as an entry saved without a status, counts as a success.
+const getStatusIcon = (status: QueryHistoryItem['status']) =>
+  status === 'error'
+    ? statusIcons.error
+    : status === 'warning'
+      ? statusIcons.warning
+      : statusIcons.success;
+
 export const getTableColumns = (
   width: number,
   isOnReducedSpaceLayout: boolean,
@@ -31,54 +63,17 @@ export const getTableColumns = (
       sortable: false,
       'data-test-subj': 'status',
       render: (status: QueryHistoryItem['status']) => {
-        switch (status) {
-          case 'success':
-          default:
-            return (
-              <EuiIconTip
-                position="top"
-                content={i18n.translate('esqlEditor.query.querieshistory.success', {
-                  defaultMessage: 'Query ran successfully',
-                })}
-                type="checkCircleFill"
-                color="text"
-                size="m"
-                iconProps={{
-                  'data-test-subj': 'ESQLEditor-queryHistory-success',
-                }}
-              />
-            );
-          case 'error':
-            return (
-              <EuiIconTip
-                position="top"
-                content={i18n.translate('esqlEditor.query.querieshistory.error', {
-                  defaultMessage: 'Query failed',
-                })}
-                type="error"
-                color="text"
-                size="m"
-                iconProps={{
-                  'data-test-subj': 'ESQLEditor-queryHistory-error',
-                }}
-              />
-            );
-          case 'warning':
-            return (
-              <EuiIconTip
-                position="top"
-                content={i18n.translate('esqlEditor.query.querieshistory.error', {
-                  defaultMessage: 'Query failed',
-                })}
-                type="warning"
-                color="text"
-                size="m"
-                iconProps={{
-                  'data-test-subj': 'ESQLEditor-queryHistory-warning',
-                }}
-              />
-            );
-        }
+        const { type, content, testSubj } = getStatusIcon(status);
+        return (
+          <EuiIconTip
+            position="top"
+            content={content}
+            type={type}
+            color="text"
+            size="m"
+            iconProps={{ 'data-test-subj': testSubj }}
+          />
+        );
       },
       width: isOnReducedSpaceLayout ? 'auto' : '55px',
       css: { height: '100%' }, // Vertically align icon
