@@ -43,7 +43,11 @@ export class DeferredDataClientBundle implements DataClientBundle {
 
   constructor(private readonly deps: DeferredDataClientBundleDeps) {
     this.source = deps.source;
-    this.io = new ExecutionsIoEntityLifecycle(deps);
+    this.io = new ExecutionsIoEntityLifecycle({
+      ...deps,
+      // Temporary. After this branch is in serverless, remove this injection.
+      stepExecutionsDataClient: () => this.createStepDataClient(),
+    });
     this.dataClientBundle = this.createDataClientBundle(deps.source);
     this.ready = this.createReady();
   }

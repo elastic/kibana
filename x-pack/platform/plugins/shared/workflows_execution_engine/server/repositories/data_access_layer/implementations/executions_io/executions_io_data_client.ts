@@ -17,6 +17,7 @@ import type {
   BulkItemResult,
   BulkResponse,
   GetExecutionsByIdsResponse,
+  StepExecutionsDataClient,
 } from '../../types';
 import type { DataStreamMetadataManager } from '../data_stream/data_stream_metadata_manager';
 
@@ -39,6 +40,7 @@ export interface ExecutionsIoDataClientDeps {
   esClient: ElasticsearchClient;
   metadataManager: DataStreamMetadataManager;
   logger: Logger;
+  stepExecutionsDataClient: Pick<StepExecutionsDataClient, 'bulk'>;
 }
 
 /** Optional `_source` filter for {@link ExecutionsIoClient.getByIds}. */
@@ -67,10 +69,9 @@ interface LegacyExecutionIoSource {
 type IoHit = GetExecutionsByIdsResponse<EsExecutionIo>['items'][number];
 
 /**
- * Reads and writes workflow and step IO on the executions IO data stream.
- * `getByIds` checks the two newest backing indexes, searches the IO data stream
- * for anything older, then the legacy plain execution indexes. A create the write
- * index rejects because the id already exists updates `value` and `size` there.
+ * Reads workflow and step IO from the executions IO data stream, then the legacy
+ * plain execution indexes. `bulkCreate` upserts input and output on the step execution
+ * until the next serverless release.
  */
 export class ExecutionsIoDataClient implements ExecutionsIoClient {
   constructor(private readonly deps: ExecutionsIoDataClientDeps) {}
@@ -103,9 +104,8 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
   }
 
   /**
-   * Creates IO documents on the data stream.
-   * A write-index conflict is updated in the backing index that holds the id.
-   * Other documents in the request are still created. Per-item errors stay on the response.
+   * Upserts input and output on the step execution.
+   * Per-item errors stay on the response.
    */
   public async bulkCreate(request: ExecutionsIoBulkCreateRequest): Promise<BulkResponse> {
     if (request.documents.length === 0) {
@@ -118,7 +118,31 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
       id: executionIoId(document.type, document.executionId),
       '@timestamp': document['@timestamp'] || timestamp,
     }));
+    const writtenById = new Map<string, BulkItemResponse>();
 
+    // Temporary. After this branch is in serverless, remove this upsert.
+    const stepResponse = await this.deps.stepExecutionsDataClient.bulk({
+      refresh: request.refresh,
+      items: documents.map((document) => ({
+        operation: 'upsert',
+        document:
+          document.type === 'input'
+            ? { id: document.executionId, input: document.value ?? null }
+            : { id: document.executionId, output: document.value ?? null },
+      })),
+    });
+    documents.forEach((document, index) => {
+      const item = stepResponse.items[index];
+      if (item) {
+        writtenById.set(document.id, { ...item, id: document.id });
+      }
+    });
+
+    // Next serverless release: delete the step upsert above and uncomment this create.
+    // A rolling upgrade still runs nodes from the previous version, and those nodes read
+    // input and output from the step document. Writing only to this data stream leaves
+    // the templates blank, with no error.
+    /*
     const response = await this.deps.esClient.bulk<EsExecutionIo>({
       refresh: request.refresh,
       operations: documents.flatMap((document) => [
@@ -132,7 +156,6 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
       ]),
     });
 
-    const writtenById = new Map<string, BulkItemResponse>();
     documents.forEach((document, index) => {
       writtenById.set(document.id, toBulkItemResponse(document.id, response.items[index]));
     });
@@ -141,6 +164,7 @@ export class ExecutionsIoDataClient implements ExecutionsIoClient {
     // existing IO document until those writes move to step state.
     // https://github.com/elastic/security-team/issues/20687
     await this.updateConflictingDocs(documents, writtenById, request.refresh);
+    */
 
     const items = documents.map(
       (document): BulkItemResponse =>

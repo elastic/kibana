@@ -10,6 +10,7 @@ import { loggerMock } from '@kbn/logging-mocks';
 
 import { EXECUTION_IO_FALLBACK_INDEXES, WORKFLOWS_EXECUTIONS_IO_DATA_STREAM } from './constants';
 import { ExecutionsIoDataClient } from './executions_io_data_client';
+import type { StepExecutionsDataClient } from '../../types';
 import type { DataStreamMetadataManager } from '../data_stream/data_stream_metadata_manager';
 
 const NEWER_INDEX = '.ds-workflows-executions-io-000002';
@@ -18,11 +19,15 @@ const OLDER_INDEX = '.ds-workflows-executions-io-000001';
 describe('ExecutionsIoDataClient', () => {
   const logger = loggerMock.create();
   let esClient: ReturnType<typeof elasticsearchServiceMock.createElasticsearchClient>;
+  let stepExecutionsDataClient: { bulk: jest.Mock };
   let client: ExecutionsIoDataClient;
 
   beforeEach(() => {
     logger.warn.mockClear();
     esClient = elasticsearchServiceMock.createElasticsearchClient();
+    stepExecutionsDataClient = {
+      bulk: jest.fn().mockResolvedValue({ items: [], errors: false }),
+    };
     const metadataManager = {
       getMeta: () => ({
         retentionTime: undefined,
@@ -30,7 +35,15 @@ describe('ExecutionsIoDataClient', () => {
         writableIndex: NEWER_INDEX,
       }),
     } as unknown as DataStreamMetadataManager;
-    client = new ExecutionsIoDataClient({ esClient, metadataManager, logger });
+    client = new ExecutionsIoDataClient({
+      esClient,
+      metadataManager,
+      logger,
+      stepExecutionsDataClient: stepExecutionsDataClient as unknown as Pick<
+        StepExecutionsDataClient,
+        'bulk'
+      >,
+    });
     esClient.search.mockResolvedValue({ hits: { hits: [] } } as never);
     esClient.mget.mockImplementation((params) =>
       Promise.resolve({
@@ -393,310 +406,32 @@ describe('ExecutionsIoDataClient', () => {
     expect(esClient.bulk).not.toHaveBeenCalled();
   });
 
-  it('creates documents on the IO data stream', async () => {
-    esClient.bulk.mockResolvedValue({
+  it('upserts input and output through the step execution client', async () => {
+    stepExecutionsDataClient.bulk.mockResolvedValue({
       errors: false,
-      took: 1,
       items: [
-        {
-          create: {
-            _id: 'input:step-1',
-            _index: NEWER_INDEX,
-            result: 'created',
-            status: 201,
-            _seq_no: 1,
-            _primary_term: 1,
-          },
-        },
+        { id: 'step-1', result: 'updated' },
+        { id: 'step-2', result: 'updated' },
       ],
-    } as never);
+    });
 
     const result = await client.bulkCreate({
       refresh: 'wait_for',
       documents: [
-        {
-          executionId: 'step-1',
-          type: 'input',
-          value: { a: 1 },
-          size: 8,
-          '@timestamp': '2026-01-01T00:00:00.000Z',
-        },
+        { executionId: 'step-1', type: 'input', value: { a: 1 }, size: 8 },
+        { executionId: 'step-2', type: 'output', value: { b: 2 }, size: 4 },
       ],
     });
 
-    expect(esClient.mget).not.toHaveBeenCalled();
-    expect(esClient.search).not.toHaveBeenCalled();
-    expect(esClient.bulk).toHaveBeenCalledWith({
+    expect(esClient.bulk).not.toHaveBeenCalled();
+    expect(stepExecutionsDataClient.bulk).toHaveBeenCalledWith({
       refresh: 'wait_for',
-      operations: [
-        {
-          create: {
-            _index: WORKFLOWS_EXECUTIONS_IO_DATA_STREAM,
-            _id: 'input:step-1',
-          },
-        },
-        {
-          id: 'input:step-1',
-          executionId: 'step-1',
-          type: 'input',
-          value: { a: 1 },
-          size: 8,
-          '@timestamp': '2026-01-01T00:00:00.000Z',
-        },
-      ],
-    });
-    expect(result).toEqual({
-      errors: false,
       items: [
-        {
-          id: 'input:step-1',
-          index: NEWER_INDEX,
-          error: undefined,
-          seqNo: 1,
-          primaryTerm: 1,
-          result: 'created',
-        },
-      ],
-    });
-  });
-
-  it('updates a document after the write index rejects the create', async () => {
-    esClient.bulk
-      .mockResolvedValueOnce({
-        errors: true,
-        items: [
-          {
-            create: {
-              _id: 'output:step-1',
-              _index: NEWER_INDEX,
-              status: 409,
-              error: {
-                type: 'version_conflict_engine_exception',
-                reason: 'document already exists',
-              },
-            },
-          },
-        ],
-      } as never)
-      .mockResolvedValueOnce({
-        errors: false,
-        items: [
-          {
-            update: {
-              _id: 'output:step-1',
-              _index: NEWER_INDEX,
-              result: 'updated',
-              status: 200,
-            },
-          },
-        ],
-      } as never);
-
-    const result = await client.bulkCreate({
-      documents: [
-        {
-          executionId: 'step-1',
-          type: 'output',
-          value: { done: true },
-          size: 2,
-          '@timestamp': '2026-01-01T00:00:00.000Z',
-        },
-      ],
-    });
-
-    expect(esClient.mget).not.toHaveBeenCalled();
-    expect(esClient.search).not.toHaveBeenCalled();
-    expect(esClient.bulk).toHaveBeenCalledTimes(2);
-    expect(esClient.bulk).toHaveBeenNthCalledWith(2, {
-      refresh: undefined,
-      operations: [
-        {
-          update: {
-            _index: NEWER_INDEX,
-            _id: 'output:step-1',
-            retry_on_conflict: 3,
-          },
-        },
-        {
-          script: {
-            source: 'ctx._source.value = params.value; ctx._source.size = params.size;',
-            params: { value: { done: true }, size: 2 },
-          },
-        },
+        { operation: 'upsert', document: { id: 'step-1', input: { a: 1 } } },
+        { operation: 'upsert', document: { id: 'step-2', output: { b: 2 } } },
       ],
     });
     expect(result.errors).toBe(false);
-    expect(result.items[0]).toEqual(
-      expect.objectContaining({ id: 'output:step-1', index: NEWER_INDEX, result: 'updated' })
-    );
-  });
-
-  it('creates a new document and updates one the write index rejected', async () => {
-    esClient.bulk
-      .mockResolvedValueOnce({
-        errors: true,
-        items: [
-          {
-            create: {
-              _id: 'output:step-1',
-              _index: NEWER_INDEX,
-              status: 409,
-              error: {
-                type: 'version_conflict_engine_exception',
-                reason: 'document already exists',
-              },
-            },
-          },
-          {
-            create: {
-              _id: 'input:step-2',
-              _index: NEWER_INDEX,
-              result: 'created',
-              status: 201,
-              _seq_no: 1,
-              _primary_term: 1,
-            },
-          },
-        ],
-      } as never)
-      .mockResolvedValueOnce({
-        errors: false,
-        items: [
-          {
-            update: {
-              _id: 'output:step-1',
-              _index: NEWER_INDEX,
-              result: 'updated',
-              status: 200,
-              _seq_no: 9,
-              _primary_term: 1,
-            },
-          },
-        ],
-      } as never);
-
-    const result = await client.bulkCreate({
-      documents: [
-        {
-          executionId: 'step-1',
-          type: 'output',
-          value: { done: true },
-          size: 2,
-          '@timestamp': '2026-01-01T00:00:00.000Z',
-        },
-        {
-          executionId: 'step-2',
-          type: 'input',
-          value: { a: 1 },
-          size: 4,
-          '@timestamp': '2026-01-01T00:00:00.000Z',
-        },
-      ],
-    });
-
-    expect(esClient.mget).not.toHaveBeenCalled();
-    expect(esClient.search).not.toHaveBeenCalled();
-    expect(esClient.bulk).toHaveBeenNthCalledWith(
-      1,
-      expect.objectContaining({
-        operations: [
-          {
-            create: {
-              _index: WORKFLOWS_EXECUTIONS_IO_DATA_STREAM,
-              _id: 'output:step-1',
-            },
-          },
-          expect.objectContaining({ id: 'output:step-1', type: 'output' }),
-          {
-            create: {
-              _index: WORKFLOWS_EXECUTIONS_IO_DATA_STREAM,
-              _id: 'input:step-2',
-            },
-          },
-          expect.objectContaining({ id: 'input:step-2', type: 'input', value: { a: 1 } }),
-        ],
-      })
-    );
-    expect(result.errors).toBe(false);
-    expect(result.items).toEqual([
-      expect.objectContaining({ id: 'output:step-1', result: 'updated', index: NEWER_INDEX }),
-      expect.objectContaining({ id: 'input:step-2', result: 'created', index: NEWER_INDEX }),
-    ]);
-  });
-
-  it('keeps a non-conflict create error instead of updating', async () => {
-    esClient.bulk.mockResolvedValue({
-      errors: true,
-      items: [
-        {
-          create: {
-            _id: 'output:step-1',
-            _index: NEWER_INDEX,
-            status: 400,
-            error: { type: 'mapper_parsing_exception', reason: 'failed to parse' },
-          },
-        },
-      ],
-    } as never);
-
-    const result = await client.bulkCreate({
-      documents: [
-        {
-          executionId: 'step-1',
-          type: 'output',
-          value: { done: true },
-          size: 2,
-          '@timestamp': '2026-01-01T00:00:00.000Z',
-        },
-      ],
-    });
-
-    expect(esClient.bulk).toHaveBeenCalledTimes(1);
-    expect(esClient.mget).not.toHaveBeenCalled();
-    expect(result.errors).toBe(true);
-    expect(result.items[0].error?.type).toBe('mapper_parsing_exception');
-  });
-
-  it('stamps @timestamp when the document does not have one', async () => {
-    jest.useFakeTimers();
-    jest.setSystemTime(new Date('2026-03-03T00:00:00.000Z'));
-    try {
-      esClient.bulk.mockResolvedValue({
-        errors: false,
-        took: 1,
-        items: [
-          {
-            create: {
-              _id: 'output:step-1',
-              _index: NEWER_INDEX,
-              result: 'created',
-              status: 201,
-            },
-          },
-        ],
-      } as never);
-
-      await client.bulkCreate({
-        documents: [
-          {
-            executionId: 'step-1',
-            type: 'output',
-            value: { done: true },
-            size: 2,
-          },
-        ],
-      });
-
-      expect(esClient.bulk.mock.calls[0][0].operations?.[1]).toEqual({
-        id: 'output:step-1',
-        executionId: 'step-1',
-        type: 'output',
-        value: { done: true },
-        size: 2,
-        '@timestamp': '2026-03-03T00:00:00.000Z',
-      });
-    } finally {
-      jest.useRealTimers();
-    }
+    expect(result.items.map((item) => item.id)).toEqual(['input:step-1', 'output:step-2']);
   });
 });

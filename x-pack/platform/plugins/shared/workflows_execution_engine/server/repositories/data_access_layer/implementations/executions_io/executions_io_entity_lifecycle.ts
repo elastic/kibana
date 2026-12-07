@@ -20,7 +20,11 @@ import { ExecutionsIoDataClient } from './executions_io_data_client';
 import type { ExecutionsIoClient } from './executions_io_data_client';
 import { registerExecutionsIoDataStream } from './executions_io_data_stream';
 import { createRetryingEsClient } from '../../../../lib/create_retrying_es_client';
-import type { CreateDataClientDeps, EntityLifecycle } from '../../types';
+import type {
+  CreateDataClientDeps,
+  EntityLifecycle,
+  StepExecutionsDataClient,
+} from '../../types';
 import { DataStreamMetadataManager } from '../data_stream/data_stream_metadata_manager';
 
 /**
@@ -32,7 +36,11 @@ export class ExecutionsIoEntityLifecycle implements EntityLifecycle<ExecutionsIo
   private esClient!: ElasticsearchClient;
   private metadataManager: DataStreamMetadataManager | undefined;
 
-  constructor(private readonly deps: CreateDataClientDeps) {}
+  constructor(
+    private readonly deps: CreateDataClientDeps & {
+      stepExecutionsDataClient: () => Pick<StepExecutionsDataClient, 'bulk'>;
+    }
+  ) {}
 
   async initSetup(coreSetup: CoreSetup): Promise<void> {
     registerExecutionsIoDataStream(coreSetup, this.deps.dataRetention);
@@ -68,6 +76,7 @@ export class ExecutionsIoEntityLifecycle implements EntityLifecycle<ExecutionsIo
       esClient: this.esClient,
       metadataManager: this.metadataManager,
       logger: this.deps.logger,
+      stepExecutionsDataClient: this.deps.stepExecutionsDataClient(),
     });
   }
 }
