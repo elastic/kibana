@@ -77,7 +77,7 @@ describe('generateVisualizationEsql', () => {
     expect(result).toEqual({ error: 'No queries generated' });
   });
 
-  it('forwards the current-user client, shared instructions, and time range', async () => {
+  it('forwards the current-user client, shared instructions, time range and view resolution', async () => {
     mockedGenerateEsql.mockResolvedValue({ query: 'FROM logs-*' } as Awaited<
       ReturnType<typeof generateEsql>
     >);
@@ -93,6 +93,7 @@ describe('generateVisualizationEsql', () => {
         additionalInstructions: 'esql-instructions',
         timeRange: { from: 'now-7d', to: 'now' },
         execute: 'schema',
+        includeViews: true,
       })
     );
   });
