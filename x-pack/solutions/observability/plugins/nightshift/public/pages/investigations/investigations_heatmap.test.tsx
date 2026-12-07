@@ -66,7 +66,7 @@ describe('InvestigationsHeatmap', () => {
     const { rerender } = renderHeatmap({ onSelect });
     const cells = screen
       .getAllByRole('button')
-      .filter((button) => !(button as HTMLButtonElement).disabled);
+      .filter((button) => button.getAttribute('aria-disabled') !== 'true');
 
     fireEvent.click(cells[0]);
     expect(onSelect).toHaveBeenCalledWith(
@@ -83,6 +83,30 @@ describe('InvestigationsHeatmap', () => {
     );
     fireEvent.click(screen.getAllByRole('button', { pressed: true })[0]);
     expect(onSelect).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('shows the time bucket total and its severity counts on hover', async () => {
+    renderHeatmap();
+    const critical = screen
+      .getAllByRole('button')
+      .find(
+        (button) =>
+          button.getAttribute('aria-label')?.startsWith('critical') &&
+          button.getAttribute('aria-disabled') !== 'true'
+      )!;
+
+    fireEvent.mouseOver(critical);
+
+    const tooltip = await screen.findByTestId('nightshiftHeatmapTooltip');
+    expect(tooltip).toHaveTextContent('2 investigations');
+    expect(tooltip).toHaveTextContent('Critical');
+    expect(tooltip).toHaveTextContent('2');
+  });
+
+  it('does not print a total at the end of each row', () => {
+    renderHeatmap();
+
+    expect(screen.queryByText('2')).not.toBeInTheDocument();
   });
 
   it('says so when nothing was opened in the range', () => {

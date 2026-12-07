@@ -6,7 +6,14 @@
  */
 
 import { css } from '@emotion/react';
-import { EuiFlexGroup, EuiFlexItem, EuiPanel, EuiText, useEuiTheme } from '@elastic/eui';
+import {
+  EuiFlexGroup,
+  EuiFlexItem,
+  EuiPanel,
+  EuiText,
+  EuiToolTip,
+  useEuiTheme,
+} from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import React, { useMemo } from 'react';
 import { SIGNIFICANT_EVENT_SEVERITY } from '../../components/ui/severity_badge';
@@ -16,6 +23,14 @@ import {
   type HeatmapSeries,
   type HeatmapSeverity,
 } from './investigations_heatmap_series';
+
+const TOOLTIP_SEVERITY_ORDER: readonly HeatmapSeverity[] = [
+  'low',
+  'medium',
+  'high',
+  'critical',
+  'none',
+];
 
 const ROW_LABEL_WIDTH = 168;
 const CELL_GAP = 3;
@@ -103,7 +118,99 @@ export const InvestigationsHeatmap = ({
           25 + (75 * count) / Math.max(series.maxCount, 1)
         )}%, ${euiTheme.colors.lightestShade})`;
 
-  const columns = `${ROW_LABEL_WIDTH}px repeat(${series.buckets.length}, minmax(0, 1fr)) 72px`;
+  // Hovering any square in a column explains the whole time bucket: its total and severity mix.
+  const columnTotals = useMemo(
+    () =>
+      series.buckets.map((_, columnIndex) => {
+        const bySeverity: Record<HeatmapSeverity, number> = {
+          critical: 0,
+          high: 0,
+          medium: 0,
+          low: 0,
+          none: 0,
+        };
+        for (const row of series.cells) {
+          for (const severity of HEATMAP_SEVERITY_ROWS) {
+            bySeverity[severity] += row[columnIndex].bySeverity[severity];
+          }
+        }
+        return {
+          bySeverity,
+          total: HEATMAP_SEVERITY_ROWS.reduce((sum, severity) => sum + bySeverity[severity], 0),
+        };
+      }),
+    [series.buckets, series.cells]
+  );
+
+  const tooltipFor = (columnIndex: number, start: number, end: number) => {
+    const { bySeverity, total } = columnTotals[columnIndex];
+    return (
+      <div
+        data-test-subj="nightshiftHeatmapTooltip"
+        css={css`
+          min-inline-size: 168px;
+          padding: ${euiTheme.size.xs};
+        `}
+      >
+        <EuiText size="s" color="ghost">
+          <strong>{formatBucket(start, end, series.bucketMs)}</strong>
+        </EuiText>
+        <EuiText size="s" color="ghost">
+          {i18n.translate('xpack.nightshift.investigationsHeatmap.tooltipTotal', {
+            defaultMessage: '{total, plural, one {# investigation} other {# investigations}}',
+            values: { total },
+          })}
+        </EuiText>
+        {total > 0 ? (
+          <div
+            css={css`
+              margin-top: ${euiTheme.size.s};
+            `}
+          >
+            {TOOLTIP_SEVERITY_ORDER.filter((severity) => bySeverity[severity] > 0).map(
+              (severity) => (
+                <EuiFlexGroup
+                  key={severity}
+                  gutterSize="s"
+                  alignItems="center"
+                  justifyContent="spaceBetween"
+                  responsive={false}
+                >
+                  <EuiFlexItem grow={false}>
+                    <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false}>
+                      <EuiFlexItem grow={false}>
+                        <span
+                          css={css`
+                            display: block;
+                            inline-size: 14px;
+                            block-size: 14px;
+                            border-radius: ${euiTheme.border.radius.small};
+                            background: ${baseColorFor(severity)};
+                          `}
+                        />
+                      </EuiFlexItem>
+                      <EuiFlexItem grow={false}>
+                        <EuiText size="s" color="ghost">
+                          {severityLabel(severity)}
+                        </EuiText>
+                      </EuiFlexItem>
+                    </EuiFlexGroup>
+                  </EuiFlexItem>
+                  <EuiFlexItem grow={false}>
+                    <EuiText size="s" color="ghost">
+                      {bySeverity[severity]}
+                    </EuiText>
+                  </EuiFlexItem>
+                </EuiFlexGroup>
+              )
+            )}
+          </div>
+        ) : null}
+      </div>
+    );
+  };
+
+  const columns = `${ROW_LABEL_WIDTH}px repeat(${series.buckets.length}, minmax(0, 1fr))`;
 
   return (
     <EuiPanel hasBorder paddingSize="m" data-test-subj="nightshiftInvestigationsHeatmap">
@@ -112,7 +219,7 @@ export const InvestigationsHeatmap = ({
           <EuiText size="s">
             <strong>
               {i18n.translate('xpack.nightshift.investigationsHeatmap.title', {
-                defaultMessage: 'Investigations opened',
+                defaultMessage: 'New investigations',
               })}
             </strong>
           </EuiText>
@@ -149,43 +256,45 @@ export const InvestigationsHeatmap = ({
               >
                 {severityLabel(row.key as HeatmapSeverity)}
               </EuiText>
-              {series.cells[rowIndex].map((cell) => {
+              {series.cells[rowIndex].map((cell, columnIndex) => {
                 const isSelected =
                   selected?.rowKey === cell.rowKey &&
                   selected.start === cell.start &&
                   selected.end === cell.end;
                 return (
-                  <button
+                  <EuiToolTip
                     key={cell.start}
-                    type="button"
-                    title={describeCell(cell, series.bucketMs)}
-                    aria-label={describeCell(cell, series.bucketMs)}
-                    aria-pressed={isSelected}
-                    disabled={cell.count === 0}
-                    data-test-subj={`nightshiftHeatmapCell-${rowIndex}-${cell.start}`}
-                    onClick={() =>
-                      onSelect(
-                        isSelected
-                          ? undefined
-                          : { rowKey: cell.rowKey, start: cell.start, end: cell.end }
-                      )
-                    }
-                    css={css`
-                      block-size: 22px;
-                      border: 0;
-                      padding: 0;
-                      border-radius: ${euiTheme.border.radius.small};
-                      background: ${colorFor(row.key as HeatmapSeverity, cell.count)};
-                      cursor: ${cell.count === 0 ? 'default' : 'pointer'};
-                      outline: ${isSelected ? `2px solid ${euiTheme.colors.textParagraph}` : 'none'};
-                      outline-offset: 1px;
-                    `}
-                  />
+                    position="top"
+                    content={tooltipFor(columnIndex, cell.start, cell.end)}
+                  >
+                    <button
+                      type="button"
+                      aria-label={describeCell(cell, series.bucketMs)}
+                      aria-pressed={isSelected}
+                      aria-disabled={cell.count === 0}
+                      data-test-subj={`nightshiftHeatmapCell-${rowIndex}-${cell.start}`}
+                      onClick={() =>
+                        cell.count > 0 &&
+                        onSelect(
+                          isSelected
+                            ? undefined
+                            : { rowKey: cell.rowKey, start: cell.start, end: cell.end }
+                        )
+                      }
+                      css={css`
+                        block-size: 22px;
+                        border: 0;
+                        padding: 0;
+                        border-radius: ${euiTheme.border.radius.small};
+                        background: ${colorFor(row.key as HeatmapSeverity, cell.count)};
+                        cursor: ${cell.count === 0 ? 'default' : 'pointer'};
+                        outline: ${isSelected ? `2px solid ${euiTheme.colors.textParagraph}` : 'none'};
+                        outline-offset: 1px;
+                      `}
+                    />
+                  </EuiToolTip>
                 );
               })}
-              <EuiText size="xs" color="subdued" textAlign="right">
-                {row.total}
-              </EuiText>
             </React.Fragment>
           ))}
           <div />
@@ -202,7 +311,6 @@ export const InvestigationsHeatmap = ({
               {label}
             </EuiText>
           ))}
-          <div />
         </div>
       )}
 
