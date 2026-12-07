@@ -15,14 +15,14 @@ import { EndpointHostNotFoundError } from '../../metadata';
 import { catchAndWrapError } from '../../../utils/wrap_errors';
 import type { EndpointAppContextService } from '../../../endpoint_app_context_services';
 
-export interface GetExportProvidersForAgentOptions {
+interface GetExportProvidersForAgentOptions {
   endpointService: EndpointAppContextService;
   spaceId: string;
   /** Fleet agent id of the host */
   agentId: string;
 }
 
-/** The export providers in the Elastic Defend policy Fleet has assigned to the agent, resolved like action dispatch does. */
+/** The export providers in the agent's Elastic Defend policy, found through the agent's Fleet assignment as action dispatch does. */
 export const getExportProvidersForAgent = async ({
   endpointService,
   spaceId,
