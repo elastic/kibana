@@ -8,7 +8,10 @@
 import { schema } from '@kbn/config-schema';
 
 import { isValidNamespace, validateNoPathTraversalIdSchema } from '../../services';
-import { MAX_REUSABLE_AGENT_POLICIES_PER_PACKAGE_POLICY } from '../../constants/package_policy';
+import {
+  MAX_REUSABLE_AGENT_POLICIES_PER_PACKAGE_POLICY,
+  PACKAGE_POLICY_VARIABLE_STRING_ARRAY_MAX_SIZE,
+} from '../../constants/package_policy';
 
 export const PackagePolicyNamespaceSchema = schema.string({
   validate: (value) => {
@@ -400,7 +403,7 @@ export const SimplifiedVarsSchema = schema.recordOf(
       schema.string(),
       schema.number(),
       schema.boolean(),
-      schema.arrayOf(schema.string(), { maxSize: 100 }),
+      schema.arrayOf(schema.string(), { maxSize: PACKAGE_POLICY_VARIABLE_STRING_ARRAY_MAX_SIZE }),
       schema.arrayOf(schema.number(), { maxSize: 100 }),
       // Secrets
       schema.object({
