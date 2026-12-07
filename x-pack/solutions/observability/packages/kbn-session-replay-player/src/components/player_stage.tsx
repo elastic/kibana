@@ -7,12 +7,12 @@
 
 import React, { useState } from 'react';
 import type { ReactNode } from 'react';
+import { useResizeObserver } from '@elastic/eui';
 import { useMemoCss } from '@kbn/css-utils/public/use_memo_css';
 import { computeStageFit, stageTransform } from '../model/stage_fit';
 import type { Size } from '../model/stage_fit';
 import { STAGE_ARIA_LABEL } from '../translations';
 import { stageStyles } from './stage_styles';
-import { useElementSize } from './use_element_size';
 
 export interface PlayerStageProps {
   /** Size of the recorded viewport; the page is shown unscaled until it is known. */
@@ -42,7 +42,7 @@ export const PlayerStage = ({
 }: PlayerStageProps) => {
   const styles = useMemoCss(stageStyles);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
-  const containerSize = useElementSize(container);
+  const containerSize = useResizeObserver(container);
   const fit = viewport ? computeStageFit({ container: containerSize, viewport }) : undefined;
 
   return (
