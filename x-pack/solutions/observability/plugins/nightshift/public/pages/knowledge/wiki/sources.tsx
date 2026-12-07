@@ -11,7 +11,6 @@ import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
 import { ConnectorIconsMap } from '@kbn/connector-specs/icons';
 import { useKibana } from '../../../hooks/use_kibana';
-import { FilterPopover } from '../../../components/ui/filter_popover';
 import { useFetchSandboxConnectors } from '../../../data/sandbox_connectors/use_fetch_sandbox_connectors';
 
 export interface ResolvedSource {
@@ -167,76 +166,5 @@ export const SourceBadges = ({ sources }: { sources: string[] }) => {
         );
       })}
     </>
-  );
-};
-
-/** The Source filter: every source the entries name, with how many entries cite each. */
-export const SourceFilter = ({
-  nodes,
-  selected,
-  onChange,
-}: {
-  nodes: Array<{ sources?: string[] }>;
-  selected: string[];
-  onChange: (sources: string[]) => void;
-}) => {
-  const resolve = useSourceResolver();
-  const counts: Record<string, number> = {};
-  for (const node of nodes) {
-    for (const source of node.sources ?? []) {
-      counts[source] = (counts[source] ?? 0) + 1;
-    }
-  }
-  for (const source of selected) {
-    counts[source] = counts[source] ?? 0;
-  }
-  const options = Object.keys(counts).sort((a, b) => counts[b] - counts[a] || a.localeCompare(b));
-  // Nothing to filter by until the stores record where entries came from.
-  if (options.length === 0) {
-    return null;
-  }
-  return (
-    <FilterPopover<string>
-      label={i18n.translate('xpack.nightshift.knowledge.filter.source', {
-        defaultMessage: 'Source',
-      })}
-      options={options}
-      selected={selected}
-      counts={counts}
-      getLabel={(id) => resolve(id).name}
-      getPrepend={(id) => <EuiIcon type={resolve(id).icon} aria-hidden />}
-      onChange={onChange}
-      testSubject="nightshiftKnowledgeSource"
-    />
-  );
-};
-
-/** The Team filter: a team, the services it owns and everything linked to them. */
-export const TeamFilter = ({
-  teams,
-  counts,
-  selected,
-  onChange,
-}: {
-  teams: Array<{ slug: string; name: string }>;
-  counts: Record<string, number>;
-  selected: string[];
-  onChange: (slugs: string[]) => void;
-}) => {
-  const names = new Map(teams.map((team) => [team.slug, team.name]));
-  const options = [...teams].sort((a, b) => a.name.localeCompare(b.name)).map((team) => team.slug);
-  return (
-    <FilterPopover<string>
-      label={i18n.translate('xpack.nightshift.knowledge.filter.team', {
-        defaultMessage: 'Team',
-      })}
-      options={options}
-      selected={selected}
-      counts={counts}
-      getLabel={(slug) => names.get(slug) ?? slug}
-      getPrepend={() => <EuiIcon type="users" aria-hidden />}
-      onChange={onChange}
-      testSubject="nightshiftKnowledgeTeam"
-    />
   );
 };

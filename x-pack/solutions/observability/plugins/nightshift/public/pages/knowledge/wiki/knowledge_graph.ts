@@ -41,6 +41,10 @@ export interface KnowledgeNode {
    * `pagerduty-import`. Undefined until the store records it.
    */
   sources?: string[];
+  /** Memory tags, without the store's own `memory` tag. */
+  tags?: string[];
+  /** People who said a wiki page is correct, newest last. */
+  confirmedBy?: Array<{ user: string; at: string }>;
   /** Later runs that confirmed a wiki page. */
   corroborations?: number;
   /** The memory store's own scores, in [0, 1]. */
@@ -219,6 +223,7 @@ export const buildKnowledgeGraph = ({
       pageId: page.id,
       corroborations: page.corroborations,
       sources: sourcesOf(page),
+      confirmedBy: page.confirmed_by?.length ? page.confirmed_by : undefined,
       description: page.description,
       updatedAt: page.updated_at,
       conversationId: page.conversation_id ?? page.authored_by?.[0],
@@ -283,6 +288,7 @@ export const buildKnowledgeGraph = ({
       cluster: KNOWLEDGE_CLUSTER,
       memoryId: memory.id,
       sources: sourcesOf(memory),
+      tags: (memory.tags ?? []).filter((tag) => tag !== 'memory'),
       memoryConfidence: memory.confidence,
       memoryUsefulness: memory.usefulness,
       description: excerptOf(memory.context),

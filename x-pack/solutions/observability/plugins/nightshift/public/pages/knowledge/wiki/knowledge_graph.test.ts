@@ -16,9 +16,7 @@ import {
   teamNodeId,
 } from './knowledge_graph';
 import { layoutKnowledgeGraph } from './graph_layout';
-import { buildNudges } from './confirm_strip';
 import { memoryNodeId, treeNodeId } from './knowledge_graph';
-import { buildRecent } from './recent_feed';
 import type { DecisionTreeSummary } from '../decision_trees/types';
 import type { MemorySummary } from '../memory/types';
 import type { WikiPageSummary } from './types';
@@ -140,25 +138,6 @@ describe('buildKnowledgeGraph', () => {
     expect(layoutKnowledgeGraph(graph).positions).toEqual(layout.positions);
   });
 
-  it('asks about owners of busy services before suggested teams', () => {
-    const busyGraph = buildKnowledgeGraph({
-      teams,
-      pages: [],
-      serviceCounts: [{ service: 'ingress-proxy', count: 3 }],
-    });
-    const nudges = buildNudges(busyGraph, teams);
-    expect(nudges[0]).toMatchObject({ type: 'owner', service: 'Ingress Proxy' });
-    expect(nudges.map((nudge) => nudge.type)).toContain('team');
-  });
-
-  it('lists ownership changes and wiki writes newest first', () => {
-    const recent = buildRecent(graph, teams);
-    expect(recent[0]).toMatchObject({ title: 'SRE', change: 'confirmed shipping', by: 'ana' });
-    expect(recent.find((entry) => entry.title === 'Shipping latency')?.conversationId).toBe(
-      'conv-1'
-    );
-  });
-
   describe('memory pages and decision trees', () => {
     const memory = (id: string, title: string, context?: string) =>
       ({
@@ -225,22 +204,9 @@ describe('buildKnowledgeGraph', () => {
       );
     });
 
-    it('finds them by kind words and nudges only the tentative trees', () => {
+    it('finds them by kind words', () => {
       const node = withKnowledge.byId.get(treeNodeId('shipping-get-quote-failure-alert'))!;
       expect(matchesQuery(node, 'runbook shipping')).toBe(true);
-      const nudges = buildNudges(withKnowledge, teams);
-      const pageNudges = nudges.filter((nudge) => nudge.type === 'page');
-      expect(pageNudges.map((nudge) => nudge.type === 'page' && nudge.node.id)).toEqual([
-        treeNodeId('shipping-get-quote-failure-alert'),
-      ]);
-    });
-
-    it('lists them in the recent feed', () => {
-      const recent = buildRecent(withKnowledge, teams);
-      expect(recent.find((entry) => entry.nodeId === memoryNodeId('m1'))?.conversationId).toBe(
-        'conv-9'
-      );
-      expect(recent[0].kind).toBe('decision_tree');
     });
   });
 });

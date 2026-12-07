@@ -10,13 +10,15 @@ import {
   EuiBadge,
   EuiButtonGroup,
   EuiEmptyPrompt,
-  EuiFieldSearch,
   EuiFlexGroup,
   EuiFlexItem,
   EuiLoadingSpinner,
+  EuiNotificationBadge,
   EuiPanel,
   EuiSpacer,
-  useEuiTheme,
+  EuiTab,
+  EuiTabs,
+  type IconType,
 } from '@elastic/eui';
 import { css } from '@emotion/css';
 import { useHistory, useLocation } from 'react-router-dom';
@@ -33,9 +35,6 @@ import {
   UNOWNED_CLUSTER,
   buildKnowledgeGraph,
   filterGraph,
-  relatedScope,
-  teamScope,
-  matchesQuery,
   memoryNodeId,
   pageNodeId,
   serviceNodeId,
@@ -46,15 +45,33 @@ import {
 } from './knowledge_graph';
 import { layoutKnowledgeGraph } from './graph_layout';
 import { KnowledgeMap } from './knowledge_map';
-import { ConfirmStrip } from './confirm_strip';
-import { RecentFeed } from './recent_feed';
 import { useAskNightshift, useAskNightshiftMessage } from './use_ask_nightshift';
-import { KnowledgeFilters, TypeChips } from './knowledge_filters';
-import { KnowledgeList, buildRows, sortByUpdated } from './knowledge_list';
+import { KnowledgeList } from './knowledge_list';
 import { EntryFlyout } from './entry_flyout';
-import { SourceFilter, TeamFilter } from './sources';
-import { KIND_ICONS } from './kind_style';
-import { CONFIDENCE_LEVELS, confidenceOf, type ConfidenceLevel } from './confidence';
+import { KIND_ICONS, useKindColors } from './kind_style';
+import { getKindLabel, getKindSingularLabel } from './kind_labels';
+import { CONFIDENCE_LEVELS, getConfidenceLabel, type ConfidenceLevel } from './confidence';
+import {
+  FILTER_KEYS,
+  buildFacetIndex,
+  createFacets,
+  hasKnowledge,
+  hasRunbook,
+  isNew,
+  needsReview,
+  tabNodes,
+  type Breakdown,
+  type Dimension,
+  type FilterKey,
+  type FilterValues,
+  type WikiTabId,
+} from './facets';
+import { WikiFilters } from './toolbar';
+import { CompositionStrip, SummaryLine, type Tile } from './overview_bar';
+import { SearchPills } from './search_bar';
+import { buildVocabulary } from './suggestions';
+import { useSourceResolver } from './sources';
+import { TeamGroupedList } from './team_grouped_list';
 
 type WikiView = 'map' | 'list';
 
@@ -67,18 +84,26 @@ const CLEAR_ARTICLE = Object.fromEntries(ARTICLE_KEYS.map((key) => [key, undefin
   undefined
 >;
 
+/**
+ * Where each filter lives in the URL. `team` and `service` open entries, so the Team and Service
+ * filters have keys of their own.
+ */
+export const FILTER_URL_KEYS: Record<FilterKey, string> = {
+  type: 'type',
+  team: 'teamFilter',
+  service: 'svc',
+  owner: 'owner',
+  source: 'source',
+  confidence: 'confidence',
+  status: 'status',
+  tag: 'tag',
+  title: 'title',
+  text: 'q',
+};
+
 type UrlChanges = Record<string, string | string[] | undefined>;
 
 const VIEW_OPTIONS = [
-  {
-    id: 'map',
-    label: i18n.translate('xpack.nightshift.knowledge.view.map', { defaultMessage: 'View map' }),
-    iconType: 'graphApp',
-    toolTipContent: i18n.translate('xpack.nightshift.knowledge.view.mapTooltip', {
-      defaultMessage: 'View map',
-    }),
-    'data-test-subj': 'nightshiftKnowledgeViewMap',
-  },
   {
     id: 'list',
     label: i18n.translate('xpack.nightshift.knowledge.view.list', { defaultMessage: 'View list' }),
@@ -87,6 +112,15 @@ const VIEW_OPTIONS = [
       defaultMessage: 'View list',
     }),
     'data-test-subj': 'nightshiftKnowledgeViewList',
+  },
+  {
+    id: 'map',
+    label: i18n.translate('xpack.nightshift.knowledge.view.map', { defaultMessage: 'View map' }),
+    iconType: 'graphApp',
+    toolTipContent: i18n.translate('xpack.nightshift.knowledge.view.mapTooltip', {
+      defaultMessage: 'View map',
+    }),
+    'data-test-subj': 'nightshiftKnowledgeViewMap',
   },
 ];
 
@@ -104,8 +138,23 @@ export const articleChanges = (node: KnowledgeNode): UrlChanges =>
             ? { page: node.pageId }
             : {};
 
+export const filtersFromParams = (params: URLSearchParams): FilterValues => {
+  const filters: FilterValues = {};
+  for (const key of FILTER_KEYS) {
+    const values = params.getAll(FILTER_URL_KEYS[key]).filter((value) => value.length > 0);
+    if (values.length > 0) {
+      filters[key] = values;
+    }
+  }
+  return filters;
+};
+
+const filterChanges = (filters: FilterValues): UrlChanges =>
+  Object.fromEntries(FILTER_KEYS.map((key) => [FILTER_URL_KEYS[key], filters[key] ?? []]));
+
+const EMPTY_BREAKDOWN: Breakdown = { count: 0, high: 0, medium: 0, low: 0 };
+
 export function WikiTab() {
-  const { euiTheme } = useEuiTheme();
   const { nightshift } = useKibana().services.application.capabilities;
   const { canManage } = getNightshiftCapabilities(nightshift);
   const history = useHistory();
@@ -117,30 +166,23 @@ export function WikiTab() {
   const memoryParam = params.get('memory') ?? undefined;
   const treeParam = params.get('tree') ?? undefined;
   const selectedId = params.get('node') ?? undefined;
-  // `team` opens a team's entry, so the Team filter has its own key.
-  const teamFilter = useMemo(() => params.getAll('teamFilter'), [params]);
-  const sourceFilter = useMemo(() => params.getAll('source'), [params]);
   const relatedTo = params.get('related') ?? undefined;
-  const kinds = useMemo(
-    () => params.getAll('type').filter((kind): kind is KnowledgeNodeKind => kind in KIND_ICONS),
-    [params]
-  );
-  const levels = useMemo(
-    () =>
-      params
-        .getAll('confidence')
-        .filter((level): level is ConfidenceLevel =>
-          CONFIDENCE_LEVELS.includes(level as ConfidenceLevel)
-        ),
-    [params]
-  );
-  // A first visit gets the map; picking a type means you are looking for entries, so the list.
-  const viewParam = params.get('view');
-  const view: WikiView =
-    viewParam === 'map' || viewParam === 'list' ? viewParam : kinds.length > 0 ? 'list' : 'map';
+  const showEmpty = params.get('empty') === '1';
+  const gap = params.get('gap') === 'runbook' ? 'runbook' : undefined;
+  const filters = useMemo(() => filtersFromParams(params), [params]);
+  const tabParam = params.get('tab');
+  const tab: WikiTabId = tabParam === 'review' || tabParam === 'new' ? tabParam : 'all';
+  const byParam = params.get('by');
+  const dimension: Dimension =
+    byParam === 'team' || byParam === 'service' || byParam === 'confidence' || byParam === 'source'
+      ? byParam
+      : 'type';
+  const view: WikiView = params.get('view') === 'map' ? 'map' : 'list';
 
-  const [query, setQuery] = useState('');
   const [focusKey, setFocusKey] = useState(0);
+  const [now] = useState(() => Date.now());
+  const colors = useKindColors();
+  const resolveSource = useSourceResolver();
 
   const { data, isLoading, isError } = useWikiPages();
   const { data: ownership } = useTeams();
@@ -157,80 +199,25 @@ export function WikiTab() {
     () => buildKnowledgeGraph({ pages, teams, serviceCounts, memories, trees }),
     [pages, teams, serviceCounts, memories, trees]
   );
-  // Counts for the Type filter and chips stay within the confidence filter and the search.
-  // Team, Related to and Source narrow what the wiki is about; the other filters count within it.
-  const teamCounts = useMemo(
-    () => Object.fromEntries(teams.map((team) => [team.slug, teamScope(graph, team.slug).size])),
-    [graph, teams]
+  const index = useMemo(() => buildFacetIndex(graph, teams), [graph, teams]);
+  const facets = useMemo(
+    () => createFacets(graph, index, filters, { related: relatedTo, showEmpty, gap }),
+    [graph, index, filters, relatedTo, showEmpty, gap]
   );
-  const scopeGraph = useMemo(() => {
-    let scope: Set<string> | undefined;
-    if (teamFilter.length > 0) {
-      scope = new Set(teamFilter.flatMap((slug) => [...teamScope(graph, slug)]));
-    }
-    if (relatedTo && graph.byId.has(relatedTo)) {
-      const related = relatedScope(graph, relatedTo);
-      scope = scope ? new Set([...scope].filter((id) => related.has(id))) : related;
-    }
-    const inSource = (node: KnowledgeNode) =>
-      sourceFilter.length === 0 || (node.sources ?? []).some((id) => sourceFilter.includes(id));
-    return scope || sourceFilter.length
-      ? filterGraph(graph, (node) => (!scope || scope.has(node.id)) && inSource(node))
-      : graph;
-  }, [graph, teamFilter, relatedTo, sourceFilter]);
-  const levelGraph = useMemo(
-    () =>
-      levels.length
-        ? filterGraph(scopeGraph, (node) => levels.includes(confidenceOf(node).level))
-        : scopeGraph,
-    [scopeGraph, levels]
-  );
-  const filtered = useMemo(
-    () =>
-      kinds.length ? filterGraph(levelGraph, (node) => kinds.includes(node.kind)) : levelGraph,
-    [levelGraph, kinds]
-  );
-  const layout = useMemo(() => layoutKnowledgeGraph(filtered), [filtered]);
-
-  const results = useMemo(
-    () =>
-      query.trim()
-        ? filtered.nodes
-            .filter((node) => matchesQuery(node, query))
-            .sort(
-              (a, b) =>
-                Number(b.kind === 'team') - Number(a.kind === 'team') ||
-                b.investigations - a.investigations ||
-                a.label.localeCompare(b.label)
-            )
-        : undefined,
-    [filtered, query]
-  );
-  const matches = useMemo(
-    () => (results ? new Set(results.map((node) => node.id)) : undefined),
-    [results]
-  );
-  const chipNodes = useMemo(
-    () =>
-      query.trim()
-        ? levelGraph.nodes.filter((node) => matchesQuery(node, query))
-        : levelGraph.nodes,
-    [levelGraph, query]
-  );
-  const listNodes = results ?? filtered.nodes;
-  const resultsGraph = useMemo(
-    () => (matches ? filterGraph(filtered, (node) => matches.has(node.id)) : filtered),
-    [filtered, matches]
-  );
-  // Prev/next in the flyout walks the list in the order the list shows it by default.
-  const listOrder = useMemo(
-    () => sortByUpdated(buildRows(graph, listNodes)).map((row) => row.node),
-    [graph, listNodes]
+  const results = useMemo(() => tabNodes(facets.matching, tab, now), [facets, tab, now]);
+  const resultsGraph = useMemo(() => {
+    const ids = new Set(results.map((node) => node.id));
+    return filterGraph(graph, (node) => ids.has(node.id));
+  }, [graph, results]);
+  const layout = useMemo(() => layoutKnowledgeGraph(resultsGraph), [resultsGraph]);
+  const vocabulary = useMemo(
+    () => buildVocabulary(graph, teams, (id) => resolveSource(id).name),
+    [graph, teams, resolveSource]
   );
 
-  /** Changes some URL keys and keeps the rest, so filters and view survive opening an entry. */
+  /** Changes some URL keys and keeps the rest; every change is a history entry. */
   const navigate = useCallback(
-    (changes: UrlChanges, push = false) => {
+    (changes: UrlChanges) => {
       const next = new URLSearchParams(search);
       for (const [key, value] of Object.entries(changes)) {
         next.delete(key);
@@ -238,47 +225,39 @@ export function WikiTab() {
           next.append(key, item);
         }
       }
-      const location = { search: next.toString() };
-      if (push) {
-        history.push(location);
-      } else {
-        history.replace(location);
-      }
+      history.push({ search: next.toString() });
     },
     [history, search]
   );
+  const setFilters = useCallback((next: FilterValues) => navigate(filterChanges(next)), [navigate]);
+  const setFilter = (key: FilterKey, values: string[]) => setFilters({ ...filters, [key]: values });
+  const toggleFilter = (key: FilterKey, value: string) => {
+    const current = filters[key] ?? [];
+    setFilter(
+      key,
+      current.includes(value) ? current.filter((item) => item !== value) : [...current, value]
+    );
+  };
 
   const open = useCallback(
     (node: KnowledgeNode) =>
-      navigate({ ...CLEAR_ARTICLE, node: undefined, ...articleChanges(node) }, true),
-    [navigate]
+      navigate({
+        ...CLEAR_ARTICLE,
+        node: view === 'map' ? node.id : undefined,
+        ...articleChanges(node),
+      }),
+    [navigate, view]
   );
-  /** Opens the entry and, on the map, also selects and centres it beside the flyout. */
-  const openFromAnywhere = useCallback(
+  const openFromMap = useCallback(
     (id: string) => {
       const node = graph.byId.get(id);
-      if (!node) {
-        return;
+      if (node) {
+        open(node);
+        setFocusKey((key) => key + 1);
       }
-      navigate(
-        { ...CLEAR_ARTICLE, node: view === 'map' ? id : undefined, ...articleChanges(node) },
-        true
-      );
-      setFocusKey((key) => key + 1);
     },
-    [graph, navigate, view]
+    [graph, open]
   );
-
-  const setKinds = (next: KnowledgeNodeKind[]) => navigate({ type: next }, true);
-  const toggleKind = (kind: KnowledgeNodeKind) =>
-    navigate(
-      {
-        type: kinds.includes(kind) ? kinds.filter((k) => k !== kind) : [...kinds, kind],
-        // The chips sit over the current view; keep it rather than switching to the list.
-        view,
-      },
-      true
-    );
 
   const articleNodeId = serviceParam
     ? serviceNodeId(serviceParam)
@@ -291,7 +270,6 @@ export function WikiTab() {
           : pageParam
             ? pageNodeId(pageParam)
             : undefined;
-  const isArticle = articleNodeId !== undefined;
 
   if (isLoading) {
     return <EuiLoadingSpinner size="xl" data-test-subj="nightshiftWikiLoading" />;
@@ -315,7 +293,7 @@ export function WikiTab() {
 
   const selected = selectedId ? graph.byId.get(selectedId) : undefined;
   const relatedNode = relatedTo ? graph.byId.get(relatedTo) : undefined;
-  // A link to a service or team the wiki has never written about still opens an entry for it.
+  // A link to a service the wiki has never written about still opens an entry for it.
   const articleNode: KnowledgeNode | undefined = articleNodeId
     ? (graph.byId.get(articleNodeId) ??
       graph.nodes.find((node) => node.pageId !== undefined && node.pageId === pageParam) ??
@@ -331,57 +309,156 @@ export function WikiTab() {
           }
         : undefined))
     : undefined;
-  const articleIndex = articleNode ? listOrder.findIndex((node) => node.id === articleNode.id) : -1;
+
+  // Counts for the dropdowns and the strip, each within the other filters.
+  const kindOptions = [...new Set(graph.nodes.map((node) => node.kind))];
+  const serviceOptions = [
+    ...new Set(
+      graph.nodes
+        .filter((node) => node.kind === 'service' && (showEmpty || hasKnowledge(graph, node)))
+        .map((node) => node.service ?? node.label)
+    ),
+  ];
+  const sourceOptions = [...new Set(graph.nodes.flatMap((node) => node.sources ?? []))];
+
+  const labelOf = (key: FilterKey, value: string): string => {
+    switch (key) {
+      case 'type':
+        return getKindSingularLabel(value as KnowledgeNodeKind);
+      case 'team':
+      case 'owner':
+        return teams.find((team) => team.slug === value)?.name ?? value;
+      case 'confidence':
+        return CONFIDENCE_LEVELS.includes(value as ConfidenceLevel)
+          ? getConfidenceLabel(value as ConfidenceLevel)
+          : value;
+      case 'source':
+        return resolveSource(value).name;
+      default:
+        return value;
+    }
+  };
+  const iconOf = (key: FilterKey, value: string): { icon?: IconType; color?: string } => {
+    switch (key) {
+      case 'type':
+        return value in KIND_ICONS
+          ? {
+              icon: KIND_ICONS[value as KnowledgeNodeKind],
+              color: colors[value as KnowledgeNodeKind],
+            }
+          : {};
+      case 'team':
+      case 'owner':
+        return { icon: KIND_ICONS.team, color: colors.team };
+      case 'service':
+        return { icon: KIND_ICONS.service, color: colors.service };
+      case 'source':
+        return { icon: resolveSource(value).icon };
+      case 'text':
+      case 'title':
+        return { icon: 'search' };
+      default:
+        return {};
+    }
+  };
+
+  const tileValues: Record<Dimension, string[]> = {
+    type: kindOptions,
+    team: teams.map((team) => team.slug),
+    service: serviceOptions,
+    confidence: [...CONFIDENCE_LEVELS],
+    source: sourceOptions,
+  };
+  const breakdown = facets.breakdownFor(dimension);
+  const tiles: Tile[] = tileValues[dimension].map((value) => {
+    const icon = iconOf(dimension, value);
+    return {
+      value,
+      label:
+        dimension === 'type' ? getKindLabel(value as KnowledgeNodeKind) : labelOf(dimension, value),
+      icon: icon.icon,
+      iconColor: icon.color,
+      breakdown: breakdown.get(value) ?? EMPTY_BREAKDOWN,
+    };
+  });
+
+  // The summary line describes what the tab shows.
+  const levelTotals = results.reduce(
+    (totals, node) => {
+      totals[index.levelOf.get(node.id) ?? 'low'] += 1;
+      return totals;
+    },
+    { high: 0, medium: 0, low: 0 }
+  );
+  const servicesShown = results.filter((node) => node.kind === 'service');
+  const runbookGaps = servicesShown.filter(
+    (node) => !hasRunbook(graph, node) && hasKnowledge(graph, node)
+  ).length;
+  const pickedTeam =
+    filters.team?.length === 1 ? teams.find((team) => team.slug === filters.team![0]) : undefined;
+
+  const tabs: Array<{ id: WikiTabId; label: string; count: number }> = [
+    {
+      id: 'all',
+      label: i18n.translate('xpack.nightshift.knowledge.tabs.all', { defaultMessage: 'All' }),
+      count: facets.matching.length,
+    },
+    {
+      id: 'review',
+      label: i18n.translate('xpack.nightshift.knowledge.tabs.review', {
+        defaultMessage: 'Needs review',
+      }),
+      count: facets.matching.filter(needsReview).length,
+    },
+    {
+      id: 'new',
+      label: i18n.translate('xpack.nightshift.knowledge.tabs.new', {
+        defaultMessage: 'New this week',
+      }),
+      count: facets.matching.filter((node) => isNew(node, now)).length,
+    },
+  ];
 
   return (
     <div data-test-subj="nightshiftWikiTab">
       <EuiFlexGroup gutterSize="s" alignItems="center" responsive={false} wrap>
         <EuiFlexItem
           className={css`
-            min-width: 240px;
+            min-width: 320px;
           `}
         >
-          <EuiFieldSearch
-            fullWidth
-            value={query}
-            placeholder={i18n.translate('xpack.nightshift.knowledge.searchPlaceholder', {
-              defaultMessage: 'Search teams, services, alerts, runbooks…',
-            })}
-            onChange={(event) => setQuery(event.target.value)}
-            // Only Enter jumps to the best match; EuiFieldSearch's onSearch also fires on blur,
-            // which would override a result the user clicked.
-            onKeyDown={(event) => {
-              if (event.key !== 'Enter') {
-                return;
-              }
-              const first = results?.[0];
-              if (first) {
-                openFromAnywhere(first.id);
-              }
-            }}
-            data-test-subj="nightshiftKnowledgeSearch"
+          <SearchPills
+            filters={filters}
+            vocabulary={vocabulary}
+            countWith={facets.countWith}
+            labelOf={labelOf}
+            iconOf={iconOf}
+            onChange={setFilters}
           />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
-          <KnowledgeFilters
-            nodes={scopeGraph.nodes}
-            kinds={kinds}
-            levels={levels}
-            onKindsChange={setKinds}
-            onLevelsChange={(next) => navigate({ confidence: next }, true)}
-          >
-            <TeamFilter
-              teams={teams}
-              counts={teamCounts}
-              selected={teamFilter}
-              onChange={(next) => navigate({ teamFilter: next }, true)}
-            />
-            <SourceFilter
-              nodes={graph.nodes}
-              selected={sourceFilter}
-              onChange={(next) => navigate({ source: next }, true)}
-            />
-          </KnowledgeFilters>
+          <WikiFilters
+            teams={teams}
+            team={filters.team?.[0]}
+            kinds={(filters.type ?? []) as KnowledgeNodeKind[]}
+            levels={(filters.confidence ?? []) as ConfidenceLevel[]}
+            sources={filters.source ?? []}
+            services={filters.service ?? []}
+            serviceOptions={serviceOptions}
+            serviceCounts={facets.countsFor('service')}
+            kindOptions={kindOptions}
+            sourceOptions={sourceOptions}
+            teamCounts={facets.countsFor('team')}
+            kindCounts={facets.countsFor('type')}
+            levelCounts={facets.countsFor('confidence')}
+            sourceCounts={facets.countsFor('source')}
+            allTeamsCount={facets.countWithout('team')}
+            onTeamChange={(team) => setFilter('team', team ? [team] : [])}
+            onServicesChange={(next) => setFilter('service', next)}
+            onKindsChange={(next) => setFilter('type', next)}
+            onLevelsChange={(next) => setFilter('confidence', next)}
+            onSourcesChange={(next) => setFilter('source', next)}
+          />
         </EuiFlexItem>
         <EuiFlexItem grow={false}>
           <EuiButtonGroup
@@ -392,19 +469,19 @@ export function WikiTab() {
             })}
             idSelected={view}
             options={VIEW_OPTIONS}
-            onChange={(id) => navigate({ view: id }, true)}
+            onChange={(id) => navigate({ view: id === 'map' ? 'map' : undefined })}
             data-test-subj="nightshiftKnowledgeView"
           />
         </EuiFlexItem>
       </EuiFlexGroup>
-      <EuiSpacer size="s" />
       {relatedNode ? (
         <>
+          <EuiSpacer size="s" />
           <EuiBadge
             color="primary"
             iconType="cross"
             iconSide="right"
-            iconOnClick={() => navigate({ related: undefined }, true)}
+            iconOnClick={() => navigate({ related: undefined })}
             iconOnClickAriaLabel={i18n.translate('xpack.nightshift.knowledge.related.remove', {
               defaultMessage: 'Stop showing only what relates to {title}',
               values: { title: relatedNode.label },
@@ -416,73 +493,91 @@ export function WikiTab() {
               values: { title: relatedNode.label },
             })}
           </EuiBadge>
-          <EuiSpacer size="s" />
         </>
       ) : null}
-      <TypeChips nodes={chipNodes} kinds={kinds} onToggle={toggleKind} />
-      <EuiSpacer size="m" />
-      <ConfirmStrip
-        graph={resultsGraph}
-        teams={teams}
-        canManage={canManage}
-        onSelect={openFromAnywhere}
-        onShowAll={() => navigate({ confidence: ['low', 'medium'] }, true)}
-        onAsk={ask}
-        onAskMessage={askMessage}
+      <EuiSpacer size="s" />
+      <SummaryLine
+        services={servicesShown.length}
+        entries={results.length - servicesShown.length}
+        breakdown={levelTotals}
+        runbookGaps={runbookGaps}
+        isGapActive={gap !== undefined}
+        showEmpty={showEmpty}
+        onShowGaps={() => navigate({ gap: gap ? undefined : 'runbook' })}
+        onShowEmptyChange={(show) => navigate({ empty: show ? '1' : undefined })}
       />
       <EuiSpacer size="s" />
-      {view === 'list' ? (
-        <EuiPanel hasBorder hasShadow={false} paddingSize="m">
-          <KnowledgeList graph={graph} nodes={listNodes} onOpen={open} />
-        </EuiPanel>
-      ) : (
-        <>
-          <EuiPanel hasBorder hasShadow={false} paddingSize="none">
-            <KnowledgeMap
-              // A new set of filters is a new picture: fit it again from scratch.
-              key={`${kinds.join(',')}|${levels.join(',')}|${teamFilter.join(',')}|${sourceFilter.join(',')}|${relatedTo ?? ''}`}
-              graph={filtered}
-              layout={layout}
-              hidden={EMPTY}
-              matches={matches}
-              selectedId={articleNode?.id ?? selected?.id}
-              focusKey={focusKey}
-              onSelect={(id) => (id ? openFromAnywhere(id) : undefined)}
-              height={MAP_HEIGHT}
-            />
-          </EuiPanel>
-          <EuiSpacer size="m" />
-          <EuiPanel
-            hasBorder
-            hasShadow={false}
-            paddingSize="m"
-            className={css`
-              background: ${euiTheme.colors.backgroundBasePlain};
-            `}
+      <CompositionStrip
+        dimension={dimension}
+        tiles={tiles}
+        selected={filters[dimension] ?? []}
+        total={facets.matching.length}
+        onToggle={(value) => toggleFilter(dimension, value)}
+        onDimensionChange={(next) => navigate({ by: next === 'type' ? undefined : next })}
+      />
+      <EuiSpacer size="s" />
+      <EuiTabs size="s" bottomBorder>
+        {tabs.map((item) => (
+          <EuiTab
+            key={item.id}
+            isSelected={tab === item.id}
+            onClick={() => navigate({ tab: item.id === 'all' ? undefined : item.id })}
+            append={
+              <EuiNotificationBadge color="subdued" size="s">
+                {item.count}
+              </EuiNotificationBadge>
+            }
+            data-test-subj={`nightshiftKnowledgeTab-${item.id}`}
           >
-            <RecentFeed graph={filtered} teams={teams} onSelect={openFromAnywhere} />
-          </EuiPanel>
-        </>
+            {item.label}
+          </EuiTab>
+        ))}
+      </EuiTabs>
+      <EuiSpacer size="s" />
+      {view === 'map' ? (
+        <EuiPanel hasBorder hasShadow={false} paddingSize="none">
+          <KnowledgeMap
+            // A new set of results is a new picture: fit it again from scratch.
+            key={`${tab}|${JSON.stringify(filters)}|${relatedTo ?? ''}|${showEmpty}|${gap ?? ''}`}
+            graph={resultsGraph}
+            layout={layout}
+            hidden={EMPTY}
+            selectedId={articleNode?.id ?? selected?.id}
+            focusKey={focusKey}
+            onSelect={(id) => (id ? openFromMap(id) : undefined)}
+            height={MAP_HEIGHT}
+          />
+        </EuiPanel>
+      ) : pickedTeam && tab === 'all' ? (
+        <TeamGroupedList
+          graph={graph}
+          team={pickedTeam}
+          nodes={results}
+          onOpen={open}
+          onAskMessage={askMessage}
+        />
+      ) : (
+        <EuiPanel hasBorder hasShadow={false} paddingSize="s">
+          <KnowledgeList
+            graph={graph}
+            nodes={results}
+            onOpen={open}
+            mode={tab}
+            teams={teams}
+            canManage={canManage}
+            onAsk={ask}
+          />
+        </EuiPanel>
       )}
-      {isArticle ? (
+      {articleNodeId !== undefined ? (
         <EntryFlyout
           graph={graph}
           node={articleNode}
-          previous={articleIndex > 0 ? listOrder[articleIndex - 1] : undefined}
-          next={
-            articleIndex >= 0 && articleIndex < listOrder.length - 1
-              ? listOrder[articleIndex + 1]
-              : undefined
-          }
-          onClose={() => navigate({ ...CLEAR_ARTICLE, node: undefined }, true)}
-          onOpenKind={(kind) =>
-            navigate({ ...CLEAR_ARTICLE, node: undefined, type: [kind], view: 'list' }, true)
-          }
+          onClose={() => navigate({ ...CLEAR_ARTICLE, node: undefined })}
           onOpen={open}
           onAsk={ask}
-          onShowRelated={(node) =>
-            navigate({ related: node.id, view: view === 'map' ? 'map' : 'list' }, true)
-          }
+          onAskMessage={askMessage}
+          onShowRelated={(node) => navigate({ related: node.id })}
         />
       ) : null}
     </div>

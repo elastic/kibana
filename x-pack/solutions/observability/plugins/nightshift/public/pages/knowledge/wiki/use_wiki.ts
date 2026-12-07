@@ -115,3 +115,29 @@ export const useRestoreWikiPage = () =>
       defaultMessage: 'Could not restore Wiki page',
     })
   );
+
+/** "This is correct": records the signed-in person on the page. Idempotent. */
+export const useConfirmWikiPage = () =>
+  useWikiMutation(
+    (client, { id }: { id: string }) =>
+      client.fetch('POST /internal/nightshift/wiki/pages/{id}/_confirm', {
+        signal: null,
+        params: { path: { id } },
+      }),
+    i18n.translate('xpack.nightshift.knowledge.wiki.confirmErrorTitle', {
+      defaultMessage: 'Could not confirm the page',
+    })
+  );
+
+/** Withdraws the signed-in person's confirmation. Idempotent. */
+export const useWithdrawWikiConfirmation = () =>
+  useWikiMutation(
+    (client, { id }: { id: string }) =>
+      client.fetch('DELETE /internal/nightshift/wiki/pages/{id}/_confirm', {
+        signal: null,
+        params: { path: { id } },
+      }),
+    i18n.translate('xpack.nightshift.knowledge.wiki.withdrawErrorTitle', {
+      defaultMessage: 'Could not withdraw the confirmation',
+    })
+  );

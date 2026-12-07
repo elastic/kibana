@@ -10,15 +10,27 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { EuiProvider } from '@elastic/eui';
 import { I18nProvider } from '@kbn/i18n-react';
 import type { Team } from '@kbn/nightshift-investigations-plugin/common';
-import {
-  buildKnowledgeGraph,
-  pageNodeId,
-  serviceNodeId,
-  type KnowledgeNodeKind,
-} from './knowledge_graph';
+import { buildKnowledgeGraph, pageNodeId, serviceNodeId } from './knowledge_graph';
 import { KnowledgeList } from './knowledge_list';
-import { KnowledgeFilters } from './knowledge_filters';
+import { FacetFilter, FILTER_POPOVER_WIDTH } from './toolbar';
 import type { WikiPageSummary } from './types';
+
+const mockConfirmService = jest.fn();
+jest.mock('../../../data/ownership/use_ownership', () => ({
+  useOwnershipActions: () => ({
+    confirmService: { mutate: mockConfirmService },
+    updateTeam: { mutate: jest.fn() },
+  }),
+}));
+jest.mock('../../../hooks/use_kibana', () => ({
+  useKibana: () => ({
+    services: {
+      application: {
+        getUrlForApp: (_app: string, { path }: { path: string }) => `/app/nightshift${path}`,
+      },
+    },
+  }),
+}));
 
 const wrap = (ui: React.ReactElement) =>
   render(
@@ -34,7 +46,10 @@ const teams: Team[] = [
     status: 'confirmed',
     aliases: [],
     history: [],
-    services: [{ name: 'shipping', status: 'confirmed' }],
+    services: [
+      { name: 'shipping', status: 'confirmed' },
+      { name: 'quote', status: 'suggested' },
+    ],
   },
 ];
 
@@ -71,7 +86,7 @@ const graph = buildKnowledgeGraph({
 });
 
 describe('KnowledgeList', () => {
-  it('lists entries newest first with type, status and related links, and opens them', () => {
+  it('lists entries newest first with type, confidence and related links, and opens them', () => {
     const onOpen = jest.fn();
     const nodes = graph.nodes.filter((node) => node.pageId !== undefined);
     wrap(<KnowledgeList graph={graph} nodes={nodes} onOpen={onOpen} />);
@@ -91,38 +106,61 @@ describe('KnowledgeList', () => {
     expect(onOpen).toHaveBeenCalledWith(
       expect.objectContaining({ label: 'Shipping quote failures' })
     );
-
-    // Related names the service the alert is about; following it opens the service.
     fireEvent.click(within(rows[1]).getByText('shipping'));
     expect(onOpen).toHaveBeenLastCalledWith(
       expect.objectContaining({ id: serviceNodeId('shipping') })
     );
   });
-});
 
-describe('KnowledgeFilters', () => {
-  it('offers every type with its count and reports the picked types', () => {
-    const onKindsChange = jest.fn<void, [KnowledgeNodeKind[]]>();
+  it('offers Confirm on a suggested owner in Needs review', () => {
+    const quote = graph.byId.get(serviceNodeId('quote'))!;
     wrap(
-      <KnowledgeFilters
-        nodes={graph.nodes}
-        kinds={['alert']}
-        levels={[]}
-        onKindsChange={onKindsChange}
-        onLevelsChange={jest.fn()}
+      <KnowledgeList
+        graph={graph}
+        nodes={[quote]}
+        onOpen={jest.fn()}
+        mode="review"
+        teams={teams}
+        canManage
+        onAsk={jest.fn()}
       />
     );
+    fireEvent.click(screen.getByTestId(`nightshiftKnowledgeRowConfirm-${quote.id}`));
+    expect(mockConfirmService).toHaveBeenCalledWith({ team: 'sre', service: 'quote' });
+    expect(screen.getByTestId(`nightshiftKnowledgeRowAsk-${quote.id}`)).toBeInTheDocument();
+  });
+});
 
-    fireEvent.click(screen.getByTestId('nightshiftKnowledgeTypeButton'));
-    const runbook = screen.getByTestId('nightshiftKnowledgeTypeOption-runbook');
-    expect(runbook).toHaveTextContent('Runbooks');
-    expect(runbook).toHaveTextContent('1');
-    expect(screen.getByTestId('nightshiftKnowledgeTypeOption-alert')).toHaveAttribute(
-      'aria-checked',
-      'true'
+describe('FacetFilter', () => {
+  it('is a compact popover, lists options with counts, dims and sorts empty ones last', () => {
+    const onChange = jest.fn();
+    wrap(
+      <FacetFilter<string>
+        label="Type"
+        ariaLabel="Type"
+        options={['alert', 'runbook', 'query']}
+        selected={['alert']}
+        counts={
+          new Map([
+            ['alert', 2],
+            ['runbook', 5],
+          ])
+        }
+        getLabel={(value) => value}
+        onChange={onChange}
+        testSubject="facet"
+      />
     );
+    fireEvent.click(screen.getByTestId('facetButton'));
 
-    fireEvent.click(runbook);
-    expect(onKindsChange).toHaveBeenCalledWith(['alert', 'runbook']);
+    expect(screen.getByTestId('facetPanel')).toHaveStyle({ width: `${FILTER_POPOVER_WIDTH}px` });
+    const options = screen.getAllByRole('option').map((option) => option.textContent);
+    expect(options[0]).toContain('runbook');
+    expect(options[2]).toContain('query');
+    expect(screen.getByTestId('facetOption-query').className).toMatch(/css-/);
+    expect(screen.getByTestId('facetOption-alert')).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(screen.getByTestId('facetOption-runbook'));
+    expect(onChange).toHaveBeenCalledWith(['runbook', 'alert']);
   });
 });

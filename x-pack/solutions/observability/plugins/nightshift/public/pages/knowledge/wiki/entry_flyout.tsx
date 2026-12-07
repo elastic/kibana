@@ -8,6 +8,7 @@
 import React, { useState } from 'react';
 import {
   EuiBadge,
+  EuiButtonEmpty,
   EuiConfirmModal,
   EuiEmptyPrompt,
   EuiFlexGroup,
@@ -15,18 +16,32 @@ import {
   EuiFlyout,
   EuiFlyoutBody,
   EuiLink,
+  EuiSpacer,
+  EuiText,
+  EuiTitle,
+  useEuiTheme,
   useGeneratedHtmlId,
 } from '@elastic/eui';
+import { css } from '@emotion/css';
 import { i18n } from '@kbn/i18n';
 import { getNightshiftCapabilities } from '@kbn/nightshift-shared';
+import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 import { useKibana } from '../../../hooks/use_kibana';
-import { useTeams } from '../../../data/ownership/use_ownership';
+import { useOwnershipActions, useTeams } from '../../../data/ownership/use_ownership';
+import { useCurrentUsername } from '../../../data/automations/use_automations';
+import { SuggestedBadge } from '../../../components/ui/ownership_evidence';
 import { useMemoryPage, useDeleteMemoryPage, useSetMemoryArchived } from '../memory/use_memory';
 import { getSourceTaskPath } from '../memory/source_task';
 import { useDecisionTree } from '../decision_trees/use_decision_trees';
 import { contentWithoutDuplicateTitle } from '../page_markdown';
-import { useArchiveWikiPage, useRestoreWikiPage, useWikiPage } from './use_wiki';
-import { ServiceOwnerPanel, TeamOwnershipPanel } from './ownership_panel';
+import {
+  useArchiveWikiPage,
+  useConfirmWikiPage,
+  useRestoreWikiPage,
+  useWikiPage,
+  useWithdrawWikiConfirmation,
+} from './use_wiki';
+import { ServiceOwnerPanel } from './ownership_panel';
 import { ServiceInvestigations } from './service_view';
 import { getWikiStatusLabel } from './entity_type_labels';
 import {
@@ -35,7 +50,11 @@ import {
   type EntryAction,
   type EntryDetail,
 } from './entry_layout';
-import type { KnowledgeGraph, KnowledgeNode, KnowledgeNodeKind } from './knowledge_graph';
+import { nameKey, serviceNodeId, type KnowledgeGraph, type KnowledgeNode } from './knowledge_graph';
+import { getKindSingularLabel } from './kind_labels';
+import { RUNBOOK_KINDS } from './facets';
+import { ConfidenceIndicator } from './confidence_indicator';
+import { useInvestigationTitle } from './use_investigation_title';
 
 const percent = (value: number | undefined) =>
   value === undefined ? '—' : `${Math.round(value * 100)}%`;
@@ -55,30 +74,32 @@ const unique = (values: Array<string | undefined>): string[] => [
   ...new Set(values.filter((value): value is string => Boolean(value))),
 ];
 
+const isNotFound = (error: unknown) =>
+  (error as { response?: { status?: number } })?.response?.status === 404 ||
+  (error as { body?: { statusCode?: number } })?.body?.statusCode === 404;
+
 type Pending = { kind: 'archive' | 'restore' | 'delete' } | undefined;
 
 interface EntryFlyoutProps {
   graph: KnowledgeGraph;
   node: KnowledgeNode | undefined;
-  previous?: KnowledgeNode;
-  next?: KnowledgeNode;
   onClose: () => void;
-  onOpenKind: (kind: KnowledgeNodeKind) => void;
   onOpen: (node: KnowledgeNode) => void;
   onAsk?: (node: KnowledgeNode) => void;
+  onAskMessage?: (message: string) => void;
   onShowRelated?: (node: KnowledgeNode) => void;
 }
 
 /**
- * Every wiki entry opens here, beside the map or list. It reads the entry from its own store
+ * Every wiki entry opens here, beside the list or map. It reads the entry from its own store
  * (wiki page, memory or decision tree) and puts it in the one layout all entries share.
  */
 export const EntryFlyout = ({ node, onClose, ...rest }: EntryFlyoutProps) => (
   <EuiFlyout
     type="push"
-    size="45%"
+    size="50%"
     resizable
-    minWidth={420}
+    minWidth={560}
     pushMinBreakpoint="l"
     onClose={onClose}
     ownFocus={false}
@@ -107,55 +128,195 @@ export const EntryFlyout = ({ node, onClose, ...rest }: EntryFlyoutProps) => (
   </EuiFlyout>
 );
 
+/** A team's entry: the services it owns, what is known about each, and what is missing. */
+const TeamBody = ({
+  graph,
+  team,
+  canManage,
+  onOpen,
+}: {
+  graph: KnowledgeGraph;
+  team: Team;
+  canManage: boolean;
+  onOpen: (node: KnowledgeNode) => void;
+}) => {
+  const { euiTheme } = useEuiTheme();
+  const { confirmService } = useOwnershipActions();
+  const rows = team.services
+    .map((owned) => {
+      const service = graph.byId.get(serviceNodeId(owned.name));
+      const linked = service
+        ? [...(graph.neighbours.get(service.id) ?? [])]
+            .map((id) => graph.byId.get(id))
+            .filter(
+              (node): node is KnowledgeNode =>
+                node !== undefined && node.kind !== 'team' && node.kind !== 'service'
+            )
+        : [];
+      return {
+        owned,
+        service,
+        knowledge: linked.length,
+        noRunbook: !linked.some((node) => RUNBOOK_KINDS.has(node.kind)),
+        noAlert: !linked.some((node) => node.kind === 'alert'),
+      };
+    })
+    .sort(
+      (a, b) =>
+        b.knowledge - a.knowledge || nameKey(a.owned.name).localeCompare(nameKey(b.owned.name))
+    );
+  const withKnowledge = rows.filter((row) => row.knowledge > 0).length;
+  const withoutRunbook = rows.filter((row) => row.noRunbook).length;
+
+  return (
+    <div data-test-subj="nightshiftKnowledgeTeamBody">
+      <EuiText size="s">
+        <p>
+          {i18n.translate('xpack.nightshift.knowledge.team.summary', {
+            defaultMessage:
+              'Owns {services, plural, one {# service} other {# services}}; {known} with knowledge, {gaps} without a runbook.',
+            values: { services: rows.length, known: withKnowledge, gaps: withoutRunbook },
+          })}
+        </p>
+      </EuiText>
+      <EuiSpacer size="s" />
+      <EuiTitle size="xxs">
+        <h3>
+          {i18n.translate('xpack.nightshift.knowledge.team.services', {
+            defaultMessage: 'Services owned',
+          })}
+        </h3>
+      </EuiTitle>
+      <EuiSpacer size="xs" />
+      {rows.map(({ owned, service, knowledge, noRunbook, noAlert }) => (
+        <EuiFlexGroup
+          key={owned.name}
+          gutterSize="s"
+          alignItems="center"
+          responsive={false}
+          wrap
+          className={css`
+            padding: ${euiTheme.size.xs} 0;
+            border-bottom: ${euiTheme.border.thin};
+          `}
+          data-test-subj={`nightshiftKnowledgeTeamService-${owned.name}`}
+        >
+          <EuiFlexItem
+            className={css`
+              min-width: 140px;
+            `}
+          >
+            {service ? (
+              <EuiLink onClick={() => onOpen(service)}>{owned.name}</EuiLink>
+            ) : (
+              <EuiText size="s">{owned.name}</EuiText>
+            )}
+          </EuiFlexItem>
+          <EuiFlexItem grow={false}>
+            <EuiText size="xs" color="subdued">
+              {i18n.translate('xpack.nightshift.knowledge.team.knowledgeCount', {
+                defaultMessage:
+                  '{count, plural, =0 {no knowledge} one {# entry} other {# entries}}',
+                values: { count: knowledge },
+              })}
+            </EuiText>
+          </EuiFlexItem>
+          {noRunbook ? (
+            <EuiFlexItem grow={false}>
+              <EuiBadge color="warning">
+                {i18n.translate('xpack.nightshift.knowledge.team.noRunbook', {
+                  defaultMessage: 'No runbook',
+                })}
+              </EuiBadge>
+            </EuiFlexItem>
+          ) : null}
+          {noAlert ? (
+            <EuiFlexItem grow={false}>
+              <EuiBadge color="hollow">
+                {i18n.translate('xpack.nightshift.knowledge.team.noAlert', {
+                  defaultMessage: 'No alert',
+                })}
+              </EuiBadge>
+            </EuiFlexItem>
+          ) : null}
+          <EuiFlexItem grow={false}>
+            {owned.status === 'confirmed' ? (
+              <EuiBadge color="success">
+                {i18n.translate('xpack.nightshift.knowledge.team.confirmed', {
+                  defaultMessage: 'Confirmed',
+                })}
+              </EuiBadge>
+            ) : (
+              <SuggestedBadge team={team.slug} service={owned.name} />
+            )}
+          </EuiFlexItem>
+          {canManage && owned.status === 'suggested' ? (
+            <EuiFlexItem grow={false}>
+              <EuiButtonEmpty
+                size="xs"
+                iconType="check"
+                onClick={() => confirmService.mutate({ team: team.slug, service: owned.name })}
+              >
+                {i18n.translate('xpack.nightshift.knowledge.team.confirm', {
+                  defaultMessage: 'Confirm',
+                })}
+              </EuiButtonEmpty>
+            </EuiFlexItem>
+          ) : null}
+          {service ? (
+            <EuiFlexItem
+              grow={false}
+              className={css`
+                inline-size: 96px;
+              `}
+            >
+              <ConfidenceIndicator node={service} />
+            </EuiFlexItem>
+          ) : null}
+        </EuiFlexGroup>
+      ))}
+    </div>
+  );
+};
+
 const EntryContent = ({
   graph,
   node,
-  previous,
-  next,
   onClose,
-  onOpenKind,
   onOpen,
   onAsk,
+  onAskMessage,
   onShowRelated,
 }: EntryFlyoutProps & { node: KnowledgeNode }) => {
   const { application, http } = useKibana().services;
   const { canManage, canManageAndConfigure } = getNightshiftCapabilities(
     application.capabilities.nightshift
   );
+  const username = useCurrentUsername();
   const confirmTitleId = useGeneratedHtmlId();
   const [pending, setPending] = useState<Pending>();
+  const [confirmUnavailable, setConfirmUnavailable] = useState(false);
 
   const wiki = useWikiPage(node.pageId);
   const memory = useMemoryPage(node.memoryId);
   const tree = useDecisionTree(node.treeSymptom);
   const { data: ownership } = useTeams();
+  const { confirmService, updateTeam } = useOwnershipActions();
   const archiveWiki = useArchiveWikiPage();
   const restoreWiki = useRestoreWikiPage();
+  const confirmWiki = useConfirmWikiPage();
+  const withdrawWiki = useWithdrawWikiConfirmation();
   const setMemoryArchived = useSetMemoryArchived();
   const deleteMemory = useDeleteMemoryPage();
 
   const page = wiki.data?.page;
   const memoryDetail = memory.data;
   const treeDetail = tree.data?.tree;
+  const teams = ownership?.teams ?? [];
   const team = node.teamSlug
-    ? ownership?.teams.find((candidate) => candidate.slug === node.teamSlug)
+    ? teams.find((candidate) => candidate.slug === node.teamSlug)
     : undefined;
-
-  const rawContent = page?.content ?? memoryDetail?.page.content ?? treeDetail?.markdown;
-  const content = rawContent
-    ? withoutLeadingTitle(contentWithoutDuplicateTitle(node.label, rawContent))
-    : undefined;
-  const isLoading =
-    (node.pageId !== undefined && wiki.isLoading) ||
-    (node.memoryId !== undefined && memory.isLoading) ||
-    (node.treeSymptom !== undefined && tree.isLoading);
-
-  const summary =
-    node.kind === 'memory'
-      ? firstLine(memoryDetail?.page.context)
-      : node.kind === 'decision_tree'
-        ? undefined
-        : page?.description || undefined;
+  const isOwnership = node.kind === 'team' || node.kind === 'service';
 
   const investigations = unique([
     page?.conversation_id,
@@ -163,11 +324,31 @@ const EntryContent = ({
     memoryDetail?.page.conversation_id,
     node.conversationId,
   ]);
+  const investigationTitle = useInvestigationTitle(investigations[0]);
+
+  // Team and service pages say no more than their ownership records, so they are not shown.
+  const rawContent = isOwnership
+    ? undefined
+    : (page?.content ?? memoryDetail?.page.content ?? treeDetail?.markdown);
+  const content = rawContent
+    ? withoutLeadingTitle(contentWithoutDuplicateTitle(node.label, rawContent))
+    : undefined;
+  const isLoading =
+    (node.pageId !== undefined && !isOwnership && wiki.isLoading) ||
+    (node.memoryId !== undefined && memory.isLoading) ||
+    (node.treeSymptom !== undefined && tree.isLoading);
+
+  const summary =
+    node.kind === 'memory'
+      ? firstLine(memoryDetail?.page.context)
+      : isOwnership || node.kind === 'decision_tree'
+        ? undefined
+        : page?.description || undefined;
+
   const connectors = unique([node.source, memoryDetail?.page.source]);
-  // The detail is fresher than the list the graph was built from.
-  const sources = unique([
-    ...((page as { sources?: string[] } | undefined)?.sources ?? node.sources ?? []),
-  ]);
+  const sources = unique([...(page?.sources ?? node.sources ?? [])]);
+  const confirmedBy = page?.confirmed_by ?? node.confirmedBy;
+  const shownNode: KnowledgeNode = confirmedBy?.length ? { ...node, confirmedBy } : node;
 
   const details: EntryDetail[] = [];
   if (node.kind === 'memory' && memoryDetail) {
@@ -258,7 +439,7 @@ const EntryContent = ({
       }
     );
   }
-  if (page && node.kind !== 'team' && node.kind !== 'service') {
+  if (page && !isOwnership) {
     details.push(
       {
         key: 'status',
@@ -277,18 +458,19 @@ const EntryContent = ({
     );
   }
 
-  const detailsExtra =
+  const kindBody =
     node.kind === 'service' ? (
       <>
         <ServiceOwnerPanel service={node.service ?? node.label} canManage={canManage} />
+        <EuiSpacer size="m" />
         <ServiceInvestigations service={node.service ?? node.label} />
       </>
     ) : node.kind === 'team' && team ? (
-      <TeamOwnershipPanel team={team} canManage={canManage} />
+      <TeamBody graph={graph} team={team} canManage={canManage} onOpen={onOpen} />
     ) : undefined;
 
   const actions: EntryAction[] = [];
-  if (canManage && page?.version !== undefined) {
+  if (canManage && page?.version !== undefined && !isOwnership) {
     actions.push(
       page.status === 'archived'
         ? {
@@ -341,6 +523,61 @@ const EntryContent = ({
       });
     }
   }
+
+  // "This is correct": a person's confirmation on wiki pages; the ownership confirm for teams and
+  // services; nothing for memories and decision trees, which have no confirm.
+  const hasConfirmedMyself =
+    username !== undefined && (confirmedBy ?? []).some((entry) => entry.user === username);
+  const suggestedOwner =
+    node.kind === 'service'
+      ? teams
+          .flatMap((candidate) =>
+            candidate.services
+              .filter(
+                (owned) =>
+                  owned.status === 'suggested' &&
+                  nameKey(owned.name) === nameKey(node.service ?? node.label)
+              )
+              .map((owned) => ({ team: candidate.slug, service: owned.name }))
+          )
+          .at(0)
+      : undefined;
+  let onConfirm: (() => void) | undefined;
+  let onWithdraw: (() => void) | undefined;
+  if (node.kind === 'team') {
+    onConfirm =
+      canManage && team && team.status === 'suggested'
+        ? () => updateTeam.mutate({ slug: team.slug, body: { status: 'confirmed' } })
+        : undefined;
+  } else if (node.kind === 'service') {
+    onConfirm =
+      canManage && suggestedOwner ? () => confirmService.mutate(suggestedOwner) : undefined;
+  } else if (page && !confirmUnavailable) {
+    const onError = (error: unknown) => {
+      if (isNotFound(error)) {
+        setConfirmUnavailable(true);
+      }
+    };
+    if (hasConfirmedMyself) {
+      onWithdraw = () => withdrawWiki.mutate({ id: page.id }, { onError });
+    } else {
+      onConfirm = () => confirmWiki.mutate({ id: page.id }, { onError });
+    }
+  }
+  const onReport = onAskMessage
+    ? (note: string) =>
+        onAskMessage(
+          i18n.translate('xpack.nightshift.knowledge.entry.reportMessage', {
+            defaultMessage:
+              'Something is wrong in the Nightshift wiki {kind} "{title}": {note}\n\nCheck it against the evidence and correct the entry.',
+            values: {
+              kind: getKindSingularLabel(node.kind).toLowerCase(),
+              title: node.label,
+              note,
+            },
+          })
+        )
+    : undefined;
 
   const confirm = () => {
     const done = { onSettled: () => setPending(undefined) };
@@ -424,23 +661,24 @@ const EntryContent = ({
     <>
       <EntryLayout
         graph={graph}
-        node={node}
-        previous={previous}
-        next={next}
-        onClose={onClose}
-        onOpenKind={onOpenKind}
+        node={shownNode}
         onOpen={onOpen}
         onAsk={onAsk}
+        onShowRelated={onShowRelated}
         summary={summary}
         content={content}
         isLoading={isLoading}
         investigations={investigations}
+        investigationTitle={investigationTitle}
         connectors={connectors}
         sources={sources}
-        onShowRelated={onShowRelated}
+        kindBody={kindBody}
         details={details}
-        detailsExtra={detailsExtra}
         actions={actions}
+        onConfirm={onConfirm}
+        onWithdraw={onWithdraw}
+        isConfirming={confirmWiki.isLoading || withdrawWiki.isLoading}
+        onReport={onReport}
       />
       {pending ? (
         <EuiConfirmModal

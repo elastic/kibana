@@ -48,6 +48,18 @@ const levelOf = (score: number): ConfidenceLevel =>
  * corroborating a page, or the memory store's own confidence score.
  */
 export const confidenceOf = (node: KnowledgeNode): Confidence => {
+  // A person saying "this is correct" outweighs what runs inferred, without changing its status.
+  const confirmation = node.confirmedBy?.[node.confirmedBy.length - 1];
+  if (confirmation) {
+    return {
+      level: 'high',
+      score: 0.95,
+      reason: i18n.translate('xpack.nightshift.knowledge.confidence.personConfirmed', {
+        defaultMessage: 'Confirmed by {user}',
+        values: { user: confirmation.user },
+      }),
+    };
+  }
   if (node.kind === 'memory') {
     const confidence = node.memoryConfidence ?? 0;
     const usefulness = node.memoryUsefulness;

@@ -7,6 +7,7 @@
 
 import React, { useMemo } from 'react';
 import {
+  EuiButtonEmpty,
   EuiFlexGroup,
   EuiFlexItem,
   EuiIcon,
@@ -24,6 +25,12 @@ import { KIND_ICONS, useKindColors } from './kind_style';
 import { confidenceOf } from './confidence';
 import { ConfidenceIndicator } from './confidence_indicator';
 import { SourceLogos } from './sources';
+import { useOwnershipActions } from '../../../data/ownership/use_ownership';
+import { useInvestigationUrl } from './details_panel';
+import type { WikiTabId } from './facets';
+import type { AskIntent } from './use_ask_nightshift';
+import { nameKey } from './knowledge_graph';
+import type { Team } from '@kbn/nightshift-investigations-plugin/common';
 
 const MAX_RELATED = 3;
 
@@ -87,12 +94,50 @@ export const KnowledgeList = ({
   graph,
   nodes,
   onOpen,
+  mode = 'all',
+  teams = [],
+  canManage = false,
+  onAsk,
 }: {
   graph: KnowledgeGraph;
   nodes: KnowledgeNode[];
   onOpen: (node: KnowledgeNode) => void;
+  /** Needs review adds actions to each row; New this week adds how it was learned. */
+  mode?: WikiTabId;
+  teams?: Team[];
+  canManage?: boolean;
+  onAsk?: (node: KnowledgeNode, intent?: AskIntent) => void;
 }) => {
   const rows = useMemo(() => buildRows(graph, nodes), [graph, nodes]);
+  const { confirmService, updateTeam } = useOwnershipActions();
+  const investigationUrl = useInvestigationUrl();
+
+  /** The ownership a person can confirm from the row: a suggested team, or a suggested owner. */
+  const confirmFor = (node: KnowledgeNode): (() => void) | undefined => {
+    if (!canManage) {
+      return undefined;
+    }
+    if (node.kind === 'team' && node.teamSlug && node.certainty !== 'confirmed') {
+      const slug = node.teamSlug;
+      return () => updateTeam.mutate({ slug, body: { status: 'confirmed' } });
+    }
+    if (node.kind === 'service' && node.certainty !== 'confirmed') {
+      const owner = teams.find((team) =>
+        team.services.some(
+          (owned) =>
+            owned.status === 'suggested' &&
+            nameKey(owned.name) === nameKey(node.service ?? node.label)
+        )
+      );
+      const owned = owner?.services.find(
+        (candidate) => nameKey(candidate.name) === nameKey(node.service ?? node.label)
+      );
+      return owner && owned
+        ? () => confirmService.mutate({ team: owner.slug, service: owned.name })
+        : undefined;
+    }
+    return undefined;
+  };
 
   const columns: Array<EuiBasicTableColumn<KnowledgeRow>> = [
     {
@@ -202,6 +247,77 @@ export const KnowledgeList = ({
         ) : null,
     },
   ];
+
+  if (mode === 'review') {
+    columns.push({
+      name: i18n.translate('xpack.nightshift.knowledge.list.actions', {
+        defaultMessage: 'Actions',
+      }),
+      width: '200px',
+      render: (row: KnowledgeRow) => {
+        const confirm = confirmFor(row.node);
+        return (
+          <EuiFlexGroup gutterSize="xs" responsive={false} wrap>
+            {confirm ? (
+              <EuiFlexItem grow={false}>
+                <EuiButtonEmpty
+                  size="xs"
+                  iconType="check"
+                  onClick={confirm}
+                  data-test-subj={`nightshiftKnowledgeRowConfirm-${row.id}`}
+                >
+                  {i18n.translate('xpack.nightshift.knowledge.list.confirm', {
+                    defaultMessage: 'Confirm',
+                  })}
+                </EuiButtonEmpty>
+              </EuiFlexItem>
+            ) : null}
+            {onAsk ? (
+              <EuiFlexItem grow={false}>
+                <EuiButtonEmpty
+                  size="xs"
+                  iconType="sparkles"
+                  onClick={() => onAsk(row.node, 'corroborate')}
+                  data-test-subj={`nightshiftKnowledgeRowAsk-${row.id}`}
+                >
+                  {i18n.translate('xpack.nightshift.knowledge.list.ask', {
+                    defaultMessage: 'Ask Nightshift',
+                  })}
+                </EuiButtonEmpty>
+              </EuiFlexItem>
+            ) : null}
+          </EuiFlexGroup>
+        );
+      },
+    });
+  }
+  if (mode === 'new') {
+    columns.splice(columns.length - 1, 0, {
+      name: i18n.translate('xpack.nightshift.knowledge.list.learned', {
+        defaultMessage: 'How it was learned',
+      }),
+      width: '170px',
+      render: (row: KnowledgeRow) =>
+        row.node.conversationId ? (
+          <EuiLink href={investigationUrl(row.node.conversationId)}>
+            {i18n.translate('xpack.nightshift.knowledge.list.inInvestigation', {
+              defaultMessage: 'In an investigation',
+            })}
+          </EuiLink>
+        ) : (
+          <EuiText size="s" color="subdued">
+            {row.node.kind === 'memory'
+              ? i18n.translate('xpack.nightshift.knowledge.list.byOptimizer', {
+                  defaultMessage: 'By the memory optimizer',
+                })
+              : (row.node.source ??
+                i18n.translate('xpack.nightshift.knowledge.list.written', {
+                  defaultMessage: 'Written to the wiki',
+                }))}
+          </EuiText>
+        ),
+    });
+  }
 
   return (
     <EuiInMemoryTable<KnowledgeRow>

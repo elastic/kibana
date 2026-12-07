@@ -78,8 +78,6 @@ describe('EntryLayout', () => {
       <EntryLayout
         graph={graph}
         node={node}
-        onClose={jest.fn()}
-        onOpenKind={jest.fn()}
         onOpen={onOpen}
         onAsk={jest.fn()}
         summary="The ingress proxy returned 502s in us-east-2."
@@ -122,5 +120,60 @@ describe('EntryLayout', () => {
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeEntryMore'));
     fireEvent.click(screen.getByTestId('nightshiftKnowledgeEntryAction-archive'));
     expect(onArchive).toHaveBeenCalled();
+  });
+
+  it('has a footer to confirm or report, and the report goes to Nightshift with the note', () => {
+    const onConfirm = jest.fn();
+    const onReport = jest.fn();
+    const node = graph.byId.get(memoryNodeId('m1'))!;
+    wrap(
+      <EntryLayout
+        graph={graph}
+        node={{ ...node, confirmedBy: [{ user: 'ana', at: '2026-12-07T00:00:00.000Z' }] }}
+        onOpen={jest.fn()}
+        investigations={[]}
+        connectors={[]}
+        details={[]}
+        actions={[]}
+        onConfirm={onConfirm}
+        onReport={onReport}
+      />
+    );
+    expect(screen.getByTestId('nightshiftKnowledgeConfirmedBy')).toHaveTextContent(
+      'Confirmed by ana'
+    );
+    expect(screen.getByTestId('nightshiftKnowledgeConfidence')).toHaveAttribute(
+      'data-confidence',
+      'high'
+    );
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeConfirm'));
+    expect(onConfirm).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeReport'));
+    expect(screen.getByTestId('nightshiftKnowledgeReportSend')).toBeDisabled();
+    fireEvent.change(screen.getByTestId('nightshiftKnowledgeReportNote'), {
+      target: { value: 'The cluster moved to us-east-1' },
+    });
+    fireEvent.click(screen.getByTestId('nightshiftKnowledgeReportSend'));
+    expect(onReport).toHaveBeenCalledWith('The cluster moved to us-east-1');
+  });
+
+  it('puts the title on its own row and has no previous/next buttons', () => {
+    const node = graph.byId.get(memoryNodeId('m1'))!;
+    wrap(
+      <EntryLayout
+        graph={graph}
+        node={node}
+        onOpen={jest.fn()}
+        investigations={[]}
+        connectors={[]}
+        details={[]}
+        actions={[]}
+      />
+    );
+    expect(screen.getByTestId('nightshiftKnowledgeEntryTitle')).toHaveTextContent('Proxy 502s');
+    expect(screen.queryByTestId('nightshiftKnowledgeReader-previous')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftKnowledgeReader-next')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('nightshiftKnowledgeEntryFooter')).not.toBeInTheDocument();
   });
 });
