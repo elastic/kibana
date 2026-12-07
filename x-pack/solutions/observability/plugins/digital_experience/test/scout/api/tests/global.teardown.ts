@@ -6,6 +6,10 @@
  */
 
 import { globalTeardownHook } from '@kbn/scout-oblt';
+import {
+  CRASH_DATA_NAMESPACES,
+  deleteMobileCrashData,
+} from '../../common/fixtures/mobile_crash_data';
 import { deleteMobileData } from '../../common/fixtures/mobile_data';
 import { deleteOtelRumData } from '../../common/fixtures/otel_rum_data';
 import { deleteTimeZoneData } from '../../common/fixtures/time_zone_data';
@@ -23,6 +27,7 @@ globalTeardownHook(
       deleteOtelRumData(esClient),
       deleteTimeZoneData(esClient),
       deleteMobileData(esClient),
+      deleteMobileCrashData(esClient, CRASH_DATA_NAMESPACES.api),
     ]);
     const failures = results.flatMap((result) =>
       result.status === 'rejected' ? [result.reason] : []

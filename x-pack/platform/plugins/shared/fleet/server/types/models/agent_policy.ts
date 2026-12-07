@@ -90,7 +90,7 @@ export const AgentPolicyOverridesRequestSchema = schema.maybe(
         },
         meta: {
           description:
-            'Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. The override option should be used only in unusual circumstances and not as a routine procedure.',
+            'Override settings that are defined in the agent policy. Input, output permissions and OpenTelemetry collector settings (receivers, exporters, processors, connectors, extensions, service) cannot be overridden. Including `outputs`, `fleet`, or `agent.download` overrides also requires the Fleet **Settings: All** privilege. The override option should be used only in unusual circumstances and not as a routine procedure.',
         },
       }
     ),
@@ -590,6 +590,21 @@ export const AgentPolicyResponseSchema = AgentPolicySchema.extends(
           count: schema.number(),
         }),
         { maxSize: 1000 }
+      )
+    ),
+    active_agents_per_version: schema.maybe(
+      schema.arrayOf(
+        schema.object({
+          version: schema.string(),
+          count: schema.number(),
+        }),
+        {
+          maxSize: 1000,
+          meta: {
+            description:
+              'Number of active agents per version, excluding OpAMP agents. These are the agents package-level agent version conditions apply to.',
+          },
+        }
       )
     ),
     is_protected: schema.boolean({

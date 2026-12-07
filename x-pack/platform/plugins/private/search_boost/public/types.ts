@@ -5,11 +5,34 @@
  * 2.0.
  */
 
-import type { MouseEvent } from 'react';
+import type { FC, MouseEvent } from 'react';
+import type { CoreStart } from '@kbn/core/public';
+import type {
+  DatastreamFlyoutProps,
+  IndexManagementLocatorParams,
+  IndexManagementPluginStart,
+} from '@kbn/index-management-shared-types';
 import type { ManagementSetup } from '@kbn/management-plugin/public';
+import type { LocatorPublic, SharePluginStart } from '@kbn/share-plugin/public';
 
 export interface SearchBoostSetupDependencies {
   management: ManagementSetup;
+}
+
+/** The core services the page requests with and reports results through. */
+export type SearchBoostServices = Pick<
+  CoreStart,
+  'http' | 'notifications' | 'overlays' | 'rendering' | 'uiSettings'
+>;
+
+export interface SearchBoostStartDependencies {
+  indexManagement: IndexManagementPluginStart;
+  share: SharePluginStart;
+}
+
+export interface IndexManagementServices {
+  locator: LocatorPublic<IndexManagementLocatorParams>;
+  DataStreamFlyout: FC<DatastreamFlyoutProps>;
 }
 
 export interface LinkProps {
