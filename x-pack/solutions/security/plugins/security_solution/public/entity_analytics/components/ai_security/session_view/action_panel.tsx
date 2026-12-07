@@ -142,7 +142,7 @@ export const ActionPanel = ({
     ...processEvents.map(
       (record): EvidenceItem => ({
         key: `process:${record.entityId}`,
-        icon: 'console',
+        icon: 'commandLine',
         what: (
           <>
             {t.PROCESS_ROW} {record.name && <Code>{record.name}</Code>}

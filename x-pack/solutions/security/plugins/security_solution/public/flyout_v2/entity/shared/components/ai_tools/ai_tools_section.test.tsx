@@ -20,9 +20,20 @@ import { useSessionAlerts } from '../../../../../entity_analytics/components/ai_
 import { AiToolsSection } from './ai_tools_section';
 
 const openAiAgentSessionFlyoutAsChild = jest.fn();
+const openAiAssetFlyout = jest.fn();
 jest.mock('../../../../use_flyout_api', () => ({
-  useFlyoutApi: () => ({ openAiAgentSessionFlyoutAsChild }),
+  useFlyoutApi: () => ({ openAiAgentSessionFlyoutAsChild, openAiAssetFlyout }),
 }));
+jest.mock('../../../../../common/lib/kibana', () => ({
+  useKibana: () => ({ services: { application: { navigateToApp: jest.fn() } } }),
+}));
+jest.mock(
+  '../../../../../entity_analytics/components/ai_security/hooks/use_requester_people',
+  () => ({
+    getRequesterKey: (tool: string, email: string) => `${tool}|${email}`,
+    useRequesterPeople: () => ({ data: { installed: true, byAccount: new Map() } }),
+  })
+);
 jest.mock('../../../../../common/components/formatted_date', () => ({
   FormattedRelativePreferenceDate: ({ value }: { value: string }) => <time>{value}</time>,
 }));
@@ -134,4 +145,17 @@ it('retains the distinction between an omitted alert and an unavailable score co
   expect(alertRow.getByText('Not in the score’s returned inputs')).toBeInTheDocument();
   rerender(<AiToolsSection sessions={[session]} />);
   expect(alertRow.queryByTestId('aiToolsSectionInRisk')).not.toBeInTheDocument();
+});
+
+it('opens the agent a row is about from its name', () => {
+  render(<AiToolsSection sessions={[session]} />);
+  fireEvent.click(screen.getByTestId('aiToolsSectionOpenAgent'));
+  expect(openAiAssetFlyout).toHaveBeenCalledTimes(1);
+  expect(openAiAssetFlyout).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      title: 'Claude Code',
+      storeInstalled: true,
+      row: expect.objectContaining({ toolName: 'claude_code', accountEmail: 'avery@example.org' }),
+    })
+  );
 });

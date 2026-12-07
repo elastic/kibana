@@ -336,7 +336,7 @@ export const ConversationTimeline = ({
           case 'process':
             return row(
               entry,
-              'console',
+              'commandLine',
               <ProcessLine
                 step={entry.step}
                 alerts={entry.alerts}
@@ -347,7 +347,7 @@ export const ConversationTimeline = ({
           case 'fold':
             return row(
               entry,
-              'console',
+              'commandLine',
               <Fold
                 entry={entry}
                 forceOpen={!!selectedActionKey && entry.actionKeys.includes(selectedActionKey)}

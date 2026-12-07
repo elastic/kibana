@@ -15,6 +15,7 @@ import {
   EuiFlexItem,
   EuiHorizontalRule,
   EuiIcon,
+  EuiLink,
   EuiPanel,
   EuiSpacer,
   EuiText,
@@ -28,7 +29,11 @@ import { KbnWarningCallout } from '@kbn/ui-callout';
 import { SecurityPageName } from '@kbn/security-solution-navigation';
 import { FormattedRelativePreferenceDate } from '../../../../../common/components/formatted_date';
 import { SecuritySolutionLinkAnchor } from '../../../../../common/components/links';
-import { getMachineActivityPath } from '../../../../../entity_analytics/components/ai_security/activity/activity_scope';
+import {
+  getMachineActivityPath,
+  buildPageUrl,
+  DEFAULT_ACTIVITY_SORT,
+} from '../../../../../entity_analytics/components/ai_security/activity/activity_scope';
 import { useFlyoutApi } from '../../../../use_flyout_api';
 import {
   useApprovedLists,
@@ -44,7 +49,17 @@ import { riskInputKey } from '../../../../../entity_analytics/components/ai_secu
 import { getPolicy } from '../../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import { useSessionAlerts } from '../../../../../entity_analytics/components/ai_security/sessions/use_session_alerts';
 import { placeAlertsInSessions } from '../../../../../entity_analytics/components/ai_security/sessions/build_session_list';
-import { getKindCounts } from '../../../../../entity_analytics/components/ai_security/sessions/agent_groups';
+import {
+  buildAgentGroups,
+  getKindCounts,
+  getSessionGroup,
+} from '../../../../../entity_analytics/components/ai_security/sessions/agent_groups';
+import {
+  getRequesterKey,
+  useRequesterPeople,
+} from '../../../../../entity_analytics/components/ai_security/hooks/use_requester_people';
+import type { ReviewAlert } from '../../../../../entity_analytics/components/ai_security/sessions/build_session_list';
+import { useKibana } from '../../../../../common/lib/kibana';
 import {
   isUnattended,
   type SessionRecord,
@@ -57,6 +72,7 @@ import {
   PersonalAccountBadge,
   UnattendedBadge,
 } from '../../../../../entity_analytics/components/ai_security/components/agent_status_badges';
+import { returnToTrigger } from '../../../../../entity_analytics/components/ai_security/session_view/return_to_trigger';
 import { AI_SECURITY_SCOPE_ID } from '../../../../../entity_analytics/components/ai_security/constants';
 
 export const AI_TOOLS_SECTION_TEST_ID = 'aiToolsSection';
@@ -122,6 +138,18 @@ const VIEW_MACHINE_ACTIVITY = (machine: string) =>
     values: { machine },
   });
 
+const OPEN_AGENT = (agent: string) =>
+  i18n.translate('xpack.securitySolution.flyout.entity.aiTools.openAgent', {
+    defaultMessage: 'Open {agent}',
+    values: { agent },
+  });
+
+const OPEN_LATEST_INSTALL = (agent: string, count: number) =>
+  i18n.translate('xpack.securitySolution.flyout.entity.aiTools.openLatestInstall', {
+    defaultMessage: 'Open {agent}. These sessions ran on {count} installs; this opens the latest.',
+    values: { agent, count },
+  });
+
 const OPEN_REVIEW_ITEM = (action: string, name: string) =>
   i18n.translate('xpack.securitySolution.flyout.entity.aiTools.openReviewItem', {
     defaultMessage: '{action} for {name}',
@@ -173,6 +201,8 @@ interface ToolRow {
   readonly unattended: number;
   /** The sources that saw these sessions. */
   readonly sources: readonly string[];
+  /** The sessions on this row, which say which agent it is. */
+  readonly sessions: readonly SessionRecord[];
 }
 
 export interface AiToolsSectionProps {
@@ -204,7 +234,8 @@ export const AiToolsSection = ({
   machine,
   'data-test-subj': dataTestSubj = AI_TOOLS_SECTION_TEST_ID,
 }: AiToolsSectionProps) => {
-  const { openAiAgentSessionFlyoutAsChild } = useFlyoutApi();
+  const { openAiAgentSessionFlyoutAsChild, openAiAssetFlyout } = useFlyoutApi();
+  const { application } = useKibana().services;
   const approved = useApprovedLists();
   const alerts = useSessionAlerts();
   const policyFindings = usePolicyFindings();
@@ -228,6 +259,7 @@ export const AiToolsSection = ({
           localUser: session.userName,
           last: [known?.row.last, session.start].filter(Boolean).sort().pop() as string,
           sources: [...new Set([...(known?.row.sources ?? []), ...session.sources])],
+          sessions: [...(known?.row.sessions ?? []), session],
           unattended: (known?.row.unattended ?? 0) + (isUnattended(session) ? 1 : 0),
         },
         counts: { ...known?.counts, [session.kind]: (known?.counts[session.kind] ?? 0) + 1 },
@@ -237,6 +269,14 @@ export const AiToolsSection = ({
       .map(({ row, counts }) => ({ ...row, counts: getKindCounts(counts) }))
       .sort((a, b) => b.last.localeCompare(a.last));
   }, [sessions]);
+  const accounts = useMemo(
+    () =>
+      rows.flatMap(({ tool, requester }) =>
+        requester ? [{ toolName: tool, accountEmail: requester }] : []
+      ),
+    [rows]
+  );
+  const people = useRequesterPeople(accounts);
   const sessionAlerts = useMemo(() => {
     const placed = placeAlertsInSessions(sessions, alerts.data ?? []);
     return [...placed.entries()].flatMap(([sessionId, found]) =>
@@ -258,6 +298,43 @@ export const AiToolsSection = ({
   // A read that hit a cap says so even when it kept nothing.
   if (sessions.length === 0 && !partial) return null;
 
+  /**
+   * Opens the agent a row is about. A row is a tool and an account, which can span installs on several machines, so
+   * the latest one opens and the link says so.
+   */
+  const openAgent = (row: ToolRow, trigger: HTMLElement) => {
+    const [latest] = buildAgentGroups(row.sessions, new Map());
+    if (!latest) return;
+    const account = row.requester
+      ? people.data?.byAccount.get(getRequesterKey(row.tool, row.requester))
+      : undefined;
+    returnToTrigger(
+      openAiAssetFlyout({
+        row: {
+          ...latest,
+          person: account?.person,
+          personRisk: account?.personRisk,
+          accountEntityId: account?.accountEntityId,
+        },
+        title: getAgentDisplayName(row.tool),
+        storeInstalled: people.data?.installed === true,
+        alertsUnavailable: policyFindings.isError,
+        alerts: (alerts.data ?? []) as readonly ReviewAlert[],
+        findings: policyFindings.data?.findings ?? [],
+        onViewActivity: () =>
+          application.navigateToApp('securitySolutionUI', {
+            deepLinkId: SecurityPageName.aiSecurity,
+            path: buildPageUrl('', {
+              tab: 'sessions',
+              scope: { assetKey: latest.key },
+              sort: DEFAULT_ACTIVITY_SORT,
+            }),
+          }),
+      }),
+      trigger
+    );
+  };
+
   /** One panel per tool and account. A flyout is narrow, so each fact is a line and not a column. */
   const renderRow = (row: ToolRow) => {
     const approval = getApproval(
@@ -265,6 +342,7 @@ export const AiToolsSection = ({
       approved.lists,
       row.sources
     );
+    const installs = new Set(row.sessions.map((session) => getSessionGroup(session)?.key)).size;
     return (
       <EuiPanel hasBorder paddingSize="s" key={row.key} data-test-subj="aiToolsSectionRow">
         <EuiFlexGroup gutterSize="s" alignItems="center" wrap responsive={false}>
@@ -272,7 +350,23 @@ export const AiToolsSection = ({
             <EuiIcon type={getAgentIconType(row.tool)} size="m" aria-hidden={true} />
           </EuiFlexItem>
           <EuiFlexItem grow={false}>
-            <strong>{getAgentDisplayName(row.tool)}</strong>
+            <EuiToolTip
+              content={
+                installs > 1
+                  ? OPEN_LATEST_INSTALL(getAgentDisplayName(row.tool), installs)
+                  : undefined
+              }
+            >
+              <EuiLink
+                onClick={(event: React.MouseEvent<HTMLElement>) =>
+                  openAgent(row, event.currentTarget)
+                }
+                aria-label={OPEN_AGENT(getAgentDisplayName(row.tool))}
+                data-test-subj="aiToolsSectionOpenAgent"
+              >
+                <strong>{getAgentDisplayName(row.tool)}</strong>
+              </EuiLink>
+            </EuiToolTip>
           </EuiFlexItem>
           {approval.notApproved && (
             <EuiFlexItem grow={false}>
