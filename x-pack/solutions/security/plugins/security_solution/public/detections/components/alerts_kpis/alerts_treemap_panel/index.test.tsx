@@ -312,6 +312,18 @@ describe('AlertsTreemapPanel', () => {
     expect(useQueryAlerts).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
   });
 
+  it('still queries when the page data view failed to load', () => {
+    mockUsePageDataView.mockReturnValue({ dataView: undefined, status: 'error' });
+
+    render(
+      <TestProviders>
+        <AlertsTreemapPanel {...defaultProps} />
+      </TestProviders>
+    );
+
+    expect(useQueryAlerts).toHaveBeenCalledWith(expect.objectContaining({ skip: false }));
+  });
+
   it('wraps a filter on a nested field in a nested query', () => {
     mockUsePageDataView.mockReturnValue({
       dataView: {

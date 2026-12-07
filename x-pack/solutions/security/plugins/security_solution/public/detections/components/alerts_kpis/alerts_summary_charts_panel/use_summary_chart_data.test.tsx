@@ -182,6 +182,14 @@ describe('get summary charts data', () => {
     expect(mockUseQueryAlerts).toHaveBeenCalledWith(expect.objectContaining({ skip: true }));
   });
 
+  it('should still query when the page data view failed to load', () => {
+    mockUsePageDataView.mockReturnValue({ dataView: undefined, status: 'error' });
+
+    renderUseSummaryChartData();
+
+    expect(mockUseQueryAlerts).toHaveBeenCalledWith(expect.objectContaining({ skip: false }));
+  });
+
   describe('filters on nested fields', () => {
     const nestedFilter: Filter = {
       meta: { disabled: false, key: 'threat.enrichments.matched.atomic' },

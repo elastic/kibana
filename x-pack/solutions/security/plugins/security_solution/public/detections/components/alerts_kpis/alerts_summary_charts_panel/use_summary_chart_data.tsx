@@ -95,7 +95,9 @@ export const useSummaryChartData: UseAlerts = ({
   const { uiSettings } = useKibana().services;
   const { dataView, status: dataViewStatus } = usePageDataView();
   // The data view starts as an empty placeholder, so a query sent before it loads is aborted and sent again.
-  const skipQuery = skip || dataViewStatus !== 'ready';
+  // A data view that failed to load still queries, without the nested field mappings, rather than never loading.
+  const isDataViewLoading = dataViewStatus === 'pristine' || dataViewStatus === 'loading';
+  const skipQuery = skip || isDataViewLoading;
   const additionalFilters = useMemo(() => {
     try {
       const config = getEsQueryConfig(uiSettings);

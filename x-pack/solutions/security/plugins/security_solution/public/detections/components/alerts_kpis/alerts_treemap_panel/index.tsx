@@ -97,6 +97,9 @@ const AlertsTreemapPanelComponent: React.FC<Props> = ({
   const uniqueQueryId = useMemo(() => `${ALERTS_TREEMAP_ID}-${uuidv4()}`, []);
 
   const { dataView, status: dataViewStatus } = usePageDataView();
+  // The data view starts as an empty placeholder, so a query sent before it loads is aborted and sent again.
+  // A data view that failed to load still queries, without the nested field mappings, rather than never loading.
+  const isDataViewLoading = dataViewStatus === 'pristine' || dataViewStatus === 'loading';
   const additionalFilters = useMemo(() => {
     try {
       const config = getEsQueryConfig(uiSettings);
@@ -131,8 +134,7 @@ const AlertsTreemapPanelComponent: React.FC<Props> = ({
       stackByField1,
       to,
     }),
-    // The data view starts as an empty placeholder, so a query sent before it loads is aborted and sent again.
-    skip: !isPanelExpanded || dataViewStatus !== 'ready',
+    skip: !isPanelExpanded || isDataViewLoading,
     indexName: signalIndexName,
     queryName: ALERTS_QUERY_NAMES.TREE_MAP,
   });
