@@ -174,14 +174,11 @@ export const prebuiltSuggestionDataset: CoverageExample[] = [
     output: {
       verdict: 'prebuilt_available',
       primaryRule: {
-        ruleId: '7afc6cc9-8800-4c7f-be6b-b688d2dea248',
-        name: 'Potential Execution via SSH Backdoor',
+        ruleId: '4c3c6c47-e38f-4944-be27-5c80be973bd7',
+        name: 'Unusual SSHD Child Process',
       },
       alternateRuleNames: [],
-      decoyRuleNames: [
-        'Unusual SSHD Child Process',
-        'Network Connection Initiated by Suspicious SSHD Child Process',
-      ],
+      decoyRuleNames: ['Network Connection Initiated by Suspicious SSHD Child Process'],
     },
     metadata: {
       difficulty: 'medium',

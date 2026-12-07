@@ -66,10 +66,13 @@ The `coverage_check` step takes its model from the `alertzero_efficient` inferen
 from `--model`. Before the first example, the suite sets that feature to the `--model` endpoint, and
 it restores the previous setting at the end. An example on any other model stops the run.
 
-Preflight requests `security_detection_engine` 9.6.1 and verifies Fleet's per-package result
-and that each expected prebuilt rule is available and uninstalled. This catalog still includes
-the rule expected by RS-03, which was deprecated in 9.6.2. Use a fresh stack if Fleet already
-has a different version of the catalog.
+Preflight installs the latest `security_detection_engine` and verifies Fleet's per-package result
+and that each expected prebuilt rule is available and uninstalled. When Elastic deprecates a rule
+that a dataset expects, the preflight fails. Update the dataset to the rule that replaces it.
+
+The review opens its investigation through an AlertZero route, which answers 404 while
+`securitySolution:enableAlertZero` is off. Preflight turns the setting on in the default space,
+and the cleanup restores the previous value.
 
 ## Runs as the eval user, not as a service account
 
@@ -82,8 +85,8 @@ anything on the stack.
 ## Cleanup
 
 - Each example removes its run, indicator, and investigation in a `finally` block. The client
-  reads the investigation id from the step in `INVESTIGATION_STEPS` (`src/constants.ts`). The
-  preflight fails if the installed review has none of these steps, so a rename cannot leave open
+  reads the investigation id from the step `INVESTIGATION_STEP_ID` (`src/constants.ts`). The
+  preflight fails if the installed review does not have this step, so a rename cannot leave open
   investigations behind.
 - A transient polling error is retried. A remaining API error is recorded on that example.
   A run on the wrong model ends the experiment, and the worker teardown removes open runs.

@@ -36,19 +36,16 @@ export const AGENT_BUILDER_CONVERSATIONS_PATH = '/api/agent_builder/conversation
 export const AGENT_BUILDER_API_VERSION = '2023-10-31';
 
 /**
- * Steps that open the investigation conversation the analyst sees, with the output field that
- * holds its id. Branches before elastic/kibana#301386 still use `create_investigation`, so
- * the suite accepts both. The preflight fails when the yaml has none of them.
+ * Step that opens the investigation conversation the analyst sees. Its output holds the id in
+ * `investigationConversationId`.
  */
-export const INVESTIGATION_STEPS = [
-  { stepId: 'find_or_create_investigation', conversationIdField: 'investigationConversationId' },
-  { stepId: 'create_investigation', conversationIdField: 'conversation_id' },
-] as const;
+export const INVESTIGATION_STEP_ID = 'find_or_create_investigation';
 
-/** Fleet package that carries the Elastic prebuilt detection rules catalog. */
+/**
+ * Fleet package that carries the Elastic prebuilt detection rules catalog. The suite installs
+ * the latest version, so the preflight fails when Elastic removes a rule the datasets expect.
+ */
 export const PREBUILT_RULES_PACKAGE = 'security_detection_engine';
-// RS-03's expected rule was deprecated in 9.6.2 and disappears from the installable catalog.
-export const PREBUILT_RULES_PACKAGE_VERSION = '9.6.1';
 export const FLEET_BULK_INSTALL_PATH = '/api/fleet/epm/packages/_bulk';
 export const FLEET_API_VERSION = '2023-10-31';
 

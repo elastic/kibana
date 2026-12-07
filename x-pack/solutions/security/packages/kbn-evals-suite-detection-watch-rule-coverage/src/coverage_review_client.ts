@@ -24,7 +24,7 @@ import {
   COVERAGE_REVIEW_WORKFLOW_ID,
   EVAL_INDICATOR_TAG,
   EVAL_SPACE_ID,
-  INVESTIGATION_STEPS,
+  INVESTIGATION_STEP_ID,
   WORKFLOWS_API_VERSION,
 } from './constants';
 import { ModelMismatchError } from './model_mismatch_error';
@@ -114,12 +114,9 @@ export const extractCoverageCheck = (
 /** Conversations the run wrote: the investigation and the conversation of the check. */
 const extractConversationIds = (steps: WorkflowStepExecutionDto[]): string[] =>
   [
-    ...INVESTIGATION_STEPS,
-    { stepId: COVERAGE_CHECK_STEP_ID, conversationIdField: 'conversation_id' },
-  ].flatMap(({ stepId, conversationIdField }) => {
-    const id = asString(stepOutput(steps, stepId)?.[conversationIdField]);
-    return id ? [id] : [];
-  });
+    asString(stepOutput(steps, INVESTIGATION_STEP_ID)?.investigationConversationId),
+    asString(stepOutput(steps, COVERAGE_CHECK_STEP_ID)?.conversation_id),
+  ].flatMap((id) => (id ? [id] : []));
 
 /** True once the check has a result, or the run can no longer produce one. */
 const isCheckSettled = ({ status, stepExecutions = [] }: WorkflowExecutionDto): boolean =>

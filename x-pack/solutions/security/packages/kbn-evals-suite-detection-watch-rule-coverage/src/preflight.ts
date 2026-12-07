@@ -10,17 +10,20 @@ import type { EsClient } from '@kbn/scout';
 import type { ToolingLog } from '@kbn/tooling-log';
 import type { BulkInstallPackagesResponse } from '@kbn/fleet-plugin/common';
 import { getInferenceEndpointId, type EvalConnector } from '@kbn/evals';
-import { ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID } from '@kbn/alertzero-common';
+import {
+  ALERTZERO_EFFICIENT_INFERENCE_FEATURE_ID,
+  ALERTZERO_ENABLED_SETTING_ID,
+} from '@kbn/alertzero-common';
 import {
   AI_INDEX_NAME,
   COVERAGE_CHECK_STEP_ID,
   COVERAGE_REVIEW_WORKFLOW_ID,
   EVAL_INDICATOR_TAG,
   FLEET_API_VERSION,
+  EVAL_SPACE_ID,
   FLEET_BULK_INSTALL_PATH,
-  INVESTIGATION_STEPS,
+  INVESTIGATION_STEP_ID,
   PREBUILT_RULES_PACKAGE,
-  PREBUILT_RULES_PACKAGE_VERSION,
   SEARCH_INFERENCE_ENDPOINTS_API_VERSION,
   WORKFLOWS_API_VERSION,
 } from './constants';
@@ -31,9 +34,8 @@ interface CoverageCleanupClient {
 }
 
 /**
- * Fails when the installed coverage review is missing or no longer has the check step or an
- * investigation step. The suite does not create the workflow: it must measure the document that
- * the plugin installs.
+ * Fails when the installed coverage review is missing or no longer has a step the client reads.
+ * The suite does not create the workflow: it must measure the document that the plugin installs.
  */
 const assertWorkflowInstalled = async ({
   fetch,
@@ -58,20 +60,13 @@ const assertWorkflowInstalled = async ({
         `Original error: ${String(err)}`
     );
   }
-  const hasStep = (stepId: string): boolean =>
-    new RegExp(`^ {2}- name: ${stepId}$`, 'm').test(yaml);
-  if (!hasStep(COVERAGE_CHECK_STEP_ID)) {
+  const missingSteps = [COVERAGE_CHECK_STEP_ID, INVESTIGATION_STEP_ID].filter(
+    (stepId) => !new RegExp(`^ {2}- name: ${stepId}$`, 'm').test(yaml)
+  );
+  if (missingSteps.length > 0) {
     throw new Error(
-      `Managed workflow "${COVERAGE_REVIEW_WORKFLOW_ID}" has no step "${COVERAGE_CHECK_STEP_ID}". ` +
-        `Update COVERAGE_CHECK_STEP_ID in src/constants.ts when the yaml renames it.`
-    );
-  }
-  const investigationStepIds = INVESTIGATION_STEPS.map(({ stepId }) => stepId);
-  if (!investigationStepIds.some(hasStep)) {
-    throw new Error(
-      `Managed workflow "${COVERAGE_REVIEW_WORKFLOW_ID}" has none of the investigation steps ` +
-        `${investigationStepIds.join(', ')}, so the suite cannot remove the investigations it ` +
-        `opens. Update INVESTIGATION_STEPS in src/constants.ts when the yaml renames the step.`
+      `Managed workflow "${COVERAGE_REVIEW_WORKFLOW_ID}" has no step ${missingSteps.join(', ')}. ` +
+        `Update the step ids in src/constants.ts when the yaml renames a step.`
     );
   }
   log.info(`Managed workflow ${COVERAGE_REVIEW_WORKFLOW_ID} is installed`);
@@ -86,31 +81,20 @@ const installPrebuiltRulesPackage = async ({
   log: ToolingLog;
 }): Promise<void> => {
   const name = PREBUILT_RULES_PACKAGE;
-  const version = PREBUILT_RULES_PACKAGE_VERSION;
-  log.info(`Installing ${name} ${version} (prebuilt rules catalog)`);
+  log.info(`Installing the latest ${name} (prebuilt rules catalog)`);
   const { items } = await fetch<BulkInstallPackagesResponse>(FLEET_BULK_INSTALL_PATH, {
     method: 'POST',
     headers: { 'elastic-api-version': FLEET_API_VERSION },
-    body: JSON.stringify({
-      packages: [{ name, version }],
-      force: false,
-      allow_outdated_version: true,
-    }),
+    body: JSON.stringify({ packages: [name], force: false }),
   });
   const item = items?.find((candidate) => candidate.name === name);
   if (!item) {
-    throw new Error(`Fleet returned no install result for ${name} ${version}`);
+    throw new Error(`Fleet returned no install result for ${name}`);
   }
   if ('error' in item) {
-    throw new Error(
-      `Fleet could not install ${name} ${version} (${item.statusCode}): ${item.error}`
-    );
+    throw new Error(`Fleet could not install ${name} (${item.statusCode}): ${item.error}`);
   }
-  if (item.version !== version) {
-    throw new Error(
-      `Expected ${name} ${version}, but Fleet reports ${item.version}. Use a fresh stack.`
-    );
-  }
+  log.info(`Prebuilt rules catalog: ${name} ${item.version}`);
 };
 
 /**
@@ -139,9 +123,8 @@ const assertCatalogRulesAvailable = async ({
   }
   if (missing.length > 0) {
     throw new Error(
-      `Rules missing from the ${PREBUILT_RULES_PACKAGE} ${PREBUILT_RULES_PACKAGE_VERSION} catalog: ${missing.join(
-        ', '
-      )}`
+      `Rules missing from the ${PREBUILT_RULES_PACKAGE} catalog: ${missing.join(', ')}. ` +
+        `Elastic may have deprecated them. Update the datasets to the rules that replace them.`
     );
   }
   if (installed.length > 0) {
@@ -231,6 +214,37 @@ const pinCoverageCheckModel = async ({
   return { inferenceId, restore: () => putInferenceSettings(fetch, previous) };
 };
 
+const UI_SETTINGS_PATH = `/s/${EVAL_SPACE_ID}/internal/kibana/settings`;
+
+const setUiSetting = async (fetch: HttpHandler, key: string, value: unknown): Promise<void> => {
+  await fetch(UI_SETTINGS_PATH, {
+    method: 'POST',
+    body: JSON.stringify({ changes: { [key]: value } }),
+  });
+};
+
+/**
+ * The review opens its investigation through an AlertZero route, and AlertZero routes answer 404
+ * while the setting is off, which is the default. Returns a function that restores the
+ * previous value. A `null` value removes the user value.
+ */
+const enableAlertZero = async ({
+  fetch,
+  log,
+}: {
+  fetch: HttpHandler;
+  log: ToolingLog;
+}): Promise<() => Promise<void>> => {
+  const { settings } = await fetch<{ settings: Record<string, { userValue?: unknown }> }>(
+    UI_SETTINGS_PATH,
+    { method: 'GET' }
+  );
+  const previous = settings[ALERTZERO_ENABLED_SETTING_ID]?.userValue ?? null;
+  log.info(`Turning on ${ALERTZERO_ENABLED_SETTING_ID} in space ${EVAL_SPACE_ID}`);
+  await setUiSetting(fetch, ALERTZERO_ENABLED_SETTING_ID, true);
+  return () => setUiSetting(fetch, ALERTZERO_ENABLED_SETTING_ID, previous);
+};
+
 /**
  * Removes the indicators that a killed run left behind. A pending indicator in the AI index is
  * work for the Detection Watch sweep, so a leftover would start real reviews on this stack.
@@ -278,10 +292,21 @@ export const prepareCoverageEnvironment = async ({
     fetch,
     ruleIds: expectedPrebuiltRuleIds,
   });
-  const { inferenceId, restore } = await pinCoverageCheckModel({
-    fetch,
-    log,
-    connector,
-  });
-  return { inferenceId, cleanup: restore };
+  const restoreAlertZero = await enableAlertZero({ fetch, log });
+  try {
+    const { inferenceId, restore } = await pinCoverageCheckModel({
+      fetch,
+      log,
+      connector,
+    });
+    return {
+      inferenceId,
+      cleanup: async () => {
+        await Promise.all([restore(), restoreAlertZero()]);
+      },
+    };
+  } catch (err) {
+    await restoreAlertZero();
+    throw err;
+  }
 };

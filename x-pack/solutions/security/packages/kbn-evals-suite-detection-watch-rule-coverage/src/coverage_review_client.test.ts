@@ -102,36 +102,33 @@ describe('CoverageReviewClient', () => {
 
   beforeEach(() => jest.clearAllMocks());
 
-  it.each([
-    ['find_or_create_investigation', { investigationConversationId: 'investigation-id' }],
-    ['create_investigation', { conversation_id: 'investigation-id' }],
-  ])(
-    'deletes the investigation from %s and the check conversation',
-    async (stepId, investigationOutput) => {
-      const fetch = jest
-        .fn()
-        .mockResolvedValueOnce({ workflowExecutionId: 'run-id' })
-        .mockResolvedValueOnce({
-          status: 'RUNNING',
-          stepExecutions: [
-            step({ stepId, output: investigationOutput }),
-            step({ output: { ...output, conversation_id: 'check-id' } }),
-          ],
-        })
-        .mockResolvedValue({});
-      const client = new CoverageReviewClient(fetch, esClient, log, 'inference-id');
+  it('deletes the investigation and the check conversation', async () => {
+    const fetch = jest
+      .fn()
+      .mockResolvedValueOnce({ workflowExecutionId: 'run-id' })
+      .mockResolvedValueOnce({
+        status: 'RUNNING',
+        stepExecutions: [
+          step({
+            stepId: 'find_or_create_investigation',
+            output: { investigationConversationId: 'investigation-id' },
+          }),
+          step({ output: { ...output, conversation_id: 'check-id' } }),
+        ],
+      })
+      .mockResolvedValue({});
+    const client = new CoverageReviewClient(fetch, esClient, log, 'inference-id');
 
-      await expect(client.run(input)).resolves.toMatchObject({ checkFailed: false });
-      expect(fetch.mock.calls.map(([path, { method }]) => `${method} ${path}`)).toEqual([
-        expect.stringMatching(/^POST .*\/run$/),
-        'GET /api/workflows/executions/run-id',
-        'POST /api/workflows/executions/run-id/cancel',
-        'DELETE /api/agent_builder/conversations/investigation-id',
-        'DELETE /api/agent_builder/conversations/check-id',
-      ]);
-      expect(esClient.delete).toHaveBeenCalledTimes(1);
-    }
-  );
+    await expect(client.run(input)).resolves.toMatchObject({ checkFailed: false });
+    expect(fetch.mock.calls.map(([path, { method }]) => `${method} ${path}`)).toEqual([
+      expect.stringMatching(/^POST .*\/run$/),
+      'GET /api/workflows/executions/run-id',
+      'POST /api/workflows/executions/run-id/cancel',
+      'DELETE /api/agent_builder/conversations/investigation-id',
+      'DELETE /api/agent_builder/conversations/check-id',
+    ]);
+    expect(esClient.delete).toHaveBeenCalledTimes(1);
+  });
 
   it('retries a transient polling failure and cancels the run', async () => {
     jest.useFakeTimers();

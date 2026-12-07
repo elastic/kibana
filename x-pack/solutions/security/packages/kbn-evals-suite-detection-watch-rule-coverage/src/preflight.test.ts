@@ -7,11 +7,11 @@
 
 import type { EvalConnector } from '@kbn/evals';
 import { ToolingLog } from '@kbn/tooling-log';
+import { ALERTZERO_ENABLED_SETTING_ID } from '@kbn/alertzero-common';
 import {
   FLEET_BULK_INSTALL_PATH,
   PREBUILT_RULES_INSTALLATION_REVIEW_PATH,
   PREBUILT_RULES_PACKAGE,
-  PREBUILT_RULES_PACKAGE_VERSION,
 } from './constants';
 import { prepareCoverageEnvironment } from './preflight';
 
@@ -35,11 +35,14 @@ const catalogInstall = {
   items: [
     {
       name: PREBUILT_RULES_PACKAGE,
-      version: PREBUILT_RULES_PACKAGE_VERSION,
+      version: '9.6.3',
       result: { status: 'installed' },
     },
   ],
 };
+
+const UI_SETTINGS_PATH = '/s/default/internal/kibana/settings';
+const INFERENCE_SETTINGS_PATH = '/internal/search_inference_endpoints/settings';
 
 const workflowYaml = (...stepIds: string[]) => ({
   yaml: `steps:\n${stepIds.map((stepId) => `  - name: ${stepId}\n`).join('')}`,
@@ -48,26 +51,21 @@ const workflowYaml = (...stepIds: string[]) => ({
 const mockPreflight = () =>
   jest.fn().mockResolvedValueOnce(workflowYaml('find_or_create_investigation', 'coverage_check'));
 
+/** Preflight up to the settings: the workflow, the catalog install and the catalog lookup. */
+const mockCatalogReady = () =>
+  mockPreflight()
+    .mockResolvedValueOnce(catalogInstall)
+    .mockRejectedValueOnce({ status: 404 })
+    .mockResolvedValueOnce({ rules: [{ name: 'Expected rule' }] });
+
 describe('prepareCoverageEnvironment', () => {
   it('fails before any change if the workflow has no investigation step', async () => {
     const fetch = jest.fn().mockResolvedValueOnce(workflowYaml('investigation', 'coverage_check'));
 
     await expect(prepareCoverageEnvironment({ ...options, fetch })).rejects.toThrow(
-      'none of the investigation steps find_or_create_investigation, create_investigation'
+      'has no step find_or_create_investigation'
     );
     expect(fetch).toHaveBeenCalledTimes(1);
-  });
-
-  it('accepts the create_investigation step of older branches', async () => {
-    const fetch = jest
-      .fn()
-      .mockResolvedValueOnce(workflowYaml('create_investigation', 'coverage_check'))
-      .mockResolvedValueOnce({ items: [] });
-
-    await expect(prepareCoverageEnvironment({ ...options, fetch })).rejects.toThrow(
-      'no install result'
-    );
-    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it('fails on a per-package error from a successful Fleet HTTP response', async () => {
@@ -87,13 +85,12 @@ describe('prepareCoverageEnvironment', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it.each([
-    [{ items: [] }, 'no install result'],
-    [{ items: [{ name: PREBUILT_RULES_PACKAGE, version: '10.0.0' }] }, 'Fleet reports 10.0.0'],
-  ])('rejects an unexpected Fleet result %j', async (reply, error) => {
-    const fetch = mockPreflight().mockResolvedValueOnce(reply);
+  it('rejects a Fleet result without the catalog package', async () => {
+    const fetch = mockPreflight().mockResolvedValueOnce({ items: [] });
 
-    await expect(prepareCoverageEnvironment({ ...options, fetch })).rejects.toThrow(error);
+    await expect(prepareCoverageEnvironment({ ...options, fetch })).rejects.toThrow(
+      'no install result'
+    );
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -109,11 +106,10 @@ describe('prepareCoverageEnvironment', () => {
     expect(fetch).toHaveBeenCalledTimes(4);
   });
 
-  it('checks the pinned catalog before changing the inference setting', async () => {
-    const fetch = mockPreflight()
-      .mockResolvedValueOnce(catalogInstall)
-      .mockRejectedValueOnce({ status: 404 })
-      .mockResolvedValueOnce({ rules: [{ name: 'Expected rule' }] })
+  it('checks the latest catalog before changing the settings, and restores them', async () => {
+    const fetch = mockCatalogReady()
+      .mockResolvedValueOnce({ settings: {} })
+      .mockResolvedValueOnce({})
       .mockResolvedValueOnce({ data: { features: [] } })
       .mockResolvedValue({});
 
@@ -123,16 +119,7 @@ describe('prepareCoverageEnvironment', () => {
       2,
       FLEET_BULK_INSTALL_PATH,
       expect.objectContaining({
-        body: JSON.stringify({
-          packages: [
-            {
-              name: PREBUILT_RULES_PACKAGE,
-              version: PREBUILT_RULES_PACKAGE_VERSION,
-            },
-          ],
-          force: false,
-          allow_outdated_version: true,
-        }),
+        body: JSON.stringify({ packages: [PREBUILT_RULES_PACKAGE], force: false }),
       })
     );
     expect(fetch).toHaveBeenNthCalledWith(
@@ -143,12 +130,46 @@ describe('prepareCoverageEnvironment', () => {
         body: expect.stringContaining('expected-rule'),
       })
     );
+    expect(fetch).toHaveBeenNthCalledWith(
+      6,
+      UI_SETTINGS_PATH,
+      expect.objectContaining({
+        method: 'POST',
+        body: JSON.stringify({ changes: { [ALERTZERO_ENABLED_SETTING_ID]: true } }),
+      })
+    );
+
+    fetch.mockClear();
     await result.cleanup();
-    expect(fetch).toHaveBeenLastCalledWith(
-      '/internal/search_inference_endpoints/settings',
+    expect(fetch).toHaveBeenCalledWith(
+      INFERENCE_SETTINGS_PATH,
       expect.objectContaining({
         method: 'PUT',
         body: JSON.stringify({ features: [] }),
+      })
+    );
+    expect(fetch).toHaveBeenCalledWith(
+      UI_SETTINGS_PATH,
+      expect.objectContaining({
+        body: JSON.stringify({ changes: { [ALERTZERO_ENABLED_SETTING_ID]: null } }),
+      })
+    );
+  });
+
+  it('restores the AlertZero setting if pinning the model fails', async () => {
+    const fetch = mockCatalogReady()
+      .mockResolvedValueOnce({ settings: { [ALERTZERO_ENABLED_SETTING_ID]: { userValue: false } } })
+      .mockResolvedValueOnce({})
+      .mockRejectedValueOnce(new Error('inference settings unavailable'))
+      .mockResolvedValue({});
+
+    await expect(prepareCoverageEnvironment({ ...options, fetch })).rejects.toThrow(
+      'inference settings unavailable'
+    );
+    expect(fetch).toHaveBeenLastCalledWith(
+      UI_SETTINGS_PATH,
+      expect.objectContaining({
+        body: JSON.stringify({ changes: { [ALERTZERO_ENABLED_SETTING_ID]: false } }),
       })
     );
   });
