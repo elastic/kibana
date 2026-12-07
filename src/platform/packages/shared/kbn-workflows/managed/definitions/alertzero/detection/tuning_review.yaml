@@ -1842,7 +1842,7 @@ steps:
         author_name: "{{ consts.author_name }}"
         conversation_id: "{{ steps.find_or_create_investigation.output.investigationConversationId }}"
         message: |-
-          **The approved change could not be applied.** The rule was changed or deleted after this proposal was created.
+          **The approved change could not be applied.** {% if steps.resolve_stale_action.output.processed == true %}The rule was changed after this proposal was created.{% elsif steps.recheck_rule.error.message contains 'HTTP 404' %}The rule was deleted after this proposal was created.{% else %}The rule was changed or deleted after this proposal was created.{% endif %}
 
           {% if steps.resolve_stale_action.output.processed == true %}The alerts are being marked as reviewed.{% else %}The alerts stay untagged.{% endif %}
 

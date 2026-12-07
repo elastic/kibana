@@ -355,23 +355,48 @@ describe('tuning_review stale approved action', () => {
   });
 
   it.each([
-    ['a processed stale action', true, 'The alerts are being marked as reviewed.'],
-    ['an unprocessed stale action', false, 'The alerts stay untagged.'],
-  ])('journals why a stale action did nothing for %s', (_scenario, processed, ending) => {
-    const note = stepByName('note_action_failed');
-    const { message } = (note?.with?.inputs ?? {}) as { message: string };
+    [
+      'a rule changed since',
+      true,
+      null,
+      'The rule was changed after this proposal was created.',
+      'The alerts are being marked as reviewed.',
+    ],
+    [
+      'a rule deleted since',
+      false,
+      { message: 'HTTP 404: Not Found' },
+      'The rule was deleted after this proposal was created.',
+      'The alerts stay untagged.',
+    ],
+    [
+      'a rule that could not be read',
+      false,
+      { message: 'HTTP 500: boom' },
+      'The rule was changed or deleted after this proposal was created.',
+      'The alerts stay untagged.',
+    ],
+  ])(
+    'journals why a stale action did nothing for %s',
+    (_scenario, processed, recheckError, reason, ending) => {
+      const note = stepByName('note_action_failed');
+      const { message } = (note?.with?.inputs ?? {}) as { message: string };
 
-    // Posts to the investigation the review reuses. A stale reference to a renamed step
-    // would leave the note unposted without any error.
-    const investigation = 'steps.find_or_create_investigation.output.investigationConversationId';
-    expect(note?.if).toContain(investigation);
-    expect(JSON.stringify(note?.with?.inputs)).toContain(investigation);
+      // Posts to the investigation the review reuses. A stale reference to a renamed step
+      // would leave the note unposted without any error.
+      const investigation =
+        'steps.find_or_create_investigation.output.investigationConversationId';
+      expect(note?.if).toContain(investigation);
+      expect(JSON.stringify(note?.with?.inputs)).toContain(investigation);
 
-    expect(renderTemplate(message, { resolve_stale_action: { output: { processed } } })).toBe(
-      '**The approved change could not be applied.** The rule was changed or deleted after this ' +
-        `proposal was created.\n\n${ending}`
-    );
-  });
+      expect(
+        renderTemplate(message, {
+          resolve_stale_action: { output: { processed } },
+          recheck_rule: { error: recheckError, output: {} },
+        })
+      ).toBe(`**The approved change could not be applied.** ${reason}\n\n${ending}`);
+    }
+  );
 
   // A tagging failure fails the run, so it must come last. Before the note and the close it
   // would leave the investigation open and unexplained, and the settled proposal cannot be
