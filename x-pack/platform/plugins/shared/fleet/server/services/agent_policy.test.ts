@@ -1506,7 +1506,8 @@ describe('Agent policy', () => {
             { name: 'apache', title: 'Apache', version_condition: '>=9.3.0' },
             { name: 'nginx', title: 'Nginx', version_condition: '>=8.0.0' },
           ],
-        })
+        }),
+        { refresh: false }
       );
     });
 
@@ -1566,7 +1567,8 @@ describe('Agent policy', () => {
               { name: 'apache', title: 'Apache', version_condition: '>=8.12.0' },
               { name: 'apache', title: 'Apache', version_condition: '>=8.12.0' },
             ],
-          })
+          }),
+          { refresh: false }
         );
       } finally {
         jest.mocked(getPackageInfo).mockReset();
@@ -1589,7 +1591,8 @@ describe('Agent policy', () => {
           has_agent_version_conditions: false,
           min_agent_version: null,
           package_agent_version_conditions: null,
-        })
+        }),
+        { refresh: false }
       );
     });
 
@@ -1608,7 +1611,8 @@ describe('Agent policy', () => {
           has_agent_version_conditions: true,
           min_agent_version: null,
           package_agent_version_conditions: null,
-        })
+        }),
+        { refresh: false }
       );
     });
 
@@ -1712,7 +1716,8 @@ describe('Agent policy', () => {
           has_agent_version_conditions: false,
           min_agent_version: null,
           package_agent_version_conditions: null,
-        })
+        }),
+        { refresh: false }
       );
       expect(reassignAgentsFromVersionSpecificPolicies).toHaveBeenCalledWith(
         soClient,
@@ -1756,7 +1761,8 @@ describe('Agent policy', () => {
           expect.objectContaining({
             has_agent_version_conditions: true,
             min_agent_version: '9.3.0',
-          })
+          }),
+          { refresh: false }
         );
       }
     );
@@ -2842,7 +2848,8 @@ describe('Agent policy', () => {
       expect(soClient.update).toHaveBeenCalledWith(
         expect.anything(),
         'agent-policy',
-        expect.objectContaining({ has_agent_version_conditions: true })
+        expect.objectContaining({ has_agent_version_conditions: true }),
+        { refresh: false }
       );
     });
 
@@ -2864,7 +2871,8 @@ describe('Agent policy', () => {
       expect(soClient.update).toHaveBeenCalledWith(
         expect.anything(),
         'agent-policy',
-        expect.objectContaining({ has_agent_version_conditions: false })
+        expect.objectContaining({ has_agent_version_conditions: false }),
+        { refresh: false }
       );
     });
 

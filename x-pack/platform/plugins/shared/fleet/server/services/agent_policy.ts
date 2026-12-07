@@ -340,7 +340,11 @@ class AgentPolicyService {
         updated_at: new Date().toISOString(),
         updated_by: user ? user.username : 'system',
         ...agentVersionData,
-      })
+      },
+      // Every read that follows (here, in the deploy, and in other saves) gets the agent
+      // policy by ID, which is realtime, so there is no need to wait for a refresh. Searches
+      // (the agent policies list, the unique name check) can trail by up to one refresh.
+      { refresh: false })
       .catch(catchAndSetErrorStackTrace.withMessage(`SO update to agent policy [${id}] failed`));
 
     const newAgentPolicy = await this.get(soClient, id, false);
