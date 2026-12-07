@@ -43,7 +43,7 @@ export const updateAlertsAssignees = async (args: UpdateAlertsAssigneesArgs) => 
       script: getUpdateAlertAssigneesScript(assignees),
       query: { bool: { filter } },
       ignore_unavailable: true,
-      ...('query' in args ? { conflicts: args.conflicts ?? 'abort' } : {}),
+      ...('query' in args ? { conflicts: args.conflicts ?? 'proceed' } : {}),
     });
     auditAlertUpdateResponseFailure(auditLogger, target, response);
     return response;

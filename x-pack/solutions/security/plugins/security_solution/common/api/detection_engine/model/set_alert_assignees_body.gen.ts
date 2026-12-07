@@ -59,7 +59,7 @@ export const SetAlertAssigneesByQuery = lazySchema(() =>
     conflicts: z
       .enum(['abort', 'proceed'])
       .optional()
-      .default('abort')
+      .default('proceed')
       .describe(
         'How to handle version conflicts. `abort` stops at the first conflict. `proceed` counts the conflict and continues.'
       ),

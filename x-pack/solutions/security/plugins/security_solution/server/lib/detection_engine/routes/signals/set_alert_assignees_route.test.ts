@@ -149,19 +149,19 @@ describe('setAlertAssigneesRoute', () => {
       expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).toHaveBeenCalledWith(
         expect.objectContaining({
           query: { bool: { filter: openAlertsQuery } },
-          conflicts: 'abort',
+          conflicts: 'proceed',
         })
       );
     });
 
     test('passes conflicts through to Elasticsearch', async () => {
       await server.inject(
-        postQuery(getQueryRequestBody({ conflicts: 'proceed' })),
+        postQuery(getQueryRequestBody({ conflicts: 'abort' })),
         requestContextMock.convertContext(context)
       );
 
       expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).toHaveBeenCalledWith(
-        expect.objectContaining({ conflicts: 'proceed' })
+        expect.objectContaining({ conflicts: 'abort' })
       );
     });
 

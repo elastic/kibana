@@ -111,26 +111,28 @@ describe('updateAlertsAssignees', () => {
       );
     });
 
-    it('aborts on version conflicts by default', async () => {
+    it('proceeds on version conflicts by default', async () => {
       await updateAlertsAssignees({
         ...queryArgs,
-        context: requestContextMock.convertContext(context),
-      });
-
-      expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).toHaveBeenCalledWith(
-        expect.objectContaining({ conflicts: 'abort' })
-      );
-    });
-
-    it('proceeds on version conflicts when asked to', async () => {
-      await updateAlertsAssignees({
-        ...queryArgs,
-        conflicts: 'proceed',
         context: requestContextMock.convertContext(context),
       });
 
       expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).toHaveBeenCalledWith(
         expect.objectContaining({ conflicts: 'proceed' })
+      );
+    });
+
+    it('aborts on version conflicts when asked to', async () => {
+      // Encoding WHY: `abort` is not the default, so this is the only cover for the caller's
+      // value reaching Elasticsearch at all.
+      await updateAlertsAssignees({
+        ...queryArgs,
+        conflicts: 'abort',
+        context: requestContextMock.convertContext(context),
+      });
+
+      expect(context.core.elasticsearch.client.asCurrentUser.updateByQuery).toHaveBeenCalledWith(
+        expect.objectContaining({ conflicts: 'abort' })
       );
     });
 

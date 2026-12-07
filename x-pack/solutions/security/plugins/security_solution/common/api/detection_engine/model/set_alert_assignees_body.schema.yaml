@@ -68,7 +68,7 @@ components:
           enum:
             - abort
             - proceed
-          default: abort
+          default: proceed
           description: >-
             How to handle version conflicts. `abort` stops at the first conflict.
             `proceed` counts the conflict and continues.

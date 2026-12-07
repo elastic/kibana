@@ -10614,7 +10614,7 @@ components:
           $ref: '#/components/schemas/AlertAssignees'
           description: Details about the assignees to assign and unassign.
         conflicts:
-          default: abort
+          default: proceed
           description: How to handle version conflicts. `abort` stops at the first
             conflict. `proceed` counts the conflict and continues.
           enum:
