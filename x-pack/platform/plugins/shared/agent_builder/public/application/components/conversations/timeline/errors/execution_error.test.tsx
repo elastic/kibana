@@ -195,7 +195,8 @@ describe('ExecutionError', () => {
     it('classifies a connector error and keeps the status code', () => {
       const error = deserializeExecutionError({
         code: AgentBuilderErrorCode.agentExecutionError,
-        message: 'Received an unsuccessful status code for request from inference entity id [.x] status [403].',
+        message:
+          'Received an unsuccessful status code for request from inference entity id [.x] status [403].',
         meta: { errCode: AgentExecutionErrorCode.connectorError, statusCode: 403 },
       });
 
