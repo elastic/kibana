@@ -5,7 +5,15 @@
  * 2.0.
  */
 
-import { decodePDFRawStream, PDFDocument, PDFRawStream } from 'pdf-lib';
+import {
+  decodePDFRawStream,
+  PDFArray,
+  PDFDict,
+  PDFDocument,
+  PDFName,
+  PDFRawStream,
+  PDFString,
+} from 'pdf-lib';
 
 /** The drawing operators of a page of a PDF, as text. */
 export const contentOfPage = async (pdf: Uint8Array, pageIndex: number): Promise<string> => {
@@ -27,3 +35,17 @@ export const asDrawn = (text: string): string =>
   Array.from(text)
     .map((character) => (character.codePointAt(0) ?? 0).toString(16).toUpperCase().padStart(2, '0'))
     .join('');
+
+/** The URLs the links of a page of a PDF open, in the order they were drawn. */
+export const linksOfPage = async (pdf: Uint8Array, pageIndex: number): Promise<string[]> => {
+  const document = await PDFDocument.load(pdf);
+  const annotations = document
+    .getPages()
+    [pageIndex].node.lookupMaybe(PDFName.of('Annots'), PDFArray);
+  return (annotations?.asArray() ?? []).flatMap((reference) => {
+    const annotation = document.context.lookup(reference, PDFDict);
+    const action = annotation.lookupMaybe(PDFName.of('A'), PDFDict);
+    const uri = action?.lookupMaybe(PDFName.of('URI'), PDFString);
+    return uri ? [uri.decodeText()] : [];
+  });
+};

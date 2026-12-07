@@ -16,7 +16,7 @@ import type {
   ScorecardWorstPage,
 } from '../../../common/types/scorecard';
 import { formatMeasureValue, formatReportPeriod, formatSignedDelta } from './format';
-import type { PdfReport, PdfRow, PdfTable, PdfTone } from './pdf/report_pdf';
+import type { PdfCell, PdfColumn, PdfReport, PdfRow, PdfTable, PdfTone } from './pdf/report_pdf';
 import { formatUtcDateTime, PDF_CONTENT_WIDTH, renderReportPdf } from './pdf/report_pdf';
 
 /*
@@ -108,15 +108,26 @@ export const formatChange = ({ change, changeUnit, value, previous }: ScorecardM
   return value === previous ? '0.0%' : 'new';
 };
 
-const SECTION_COLUMNS = [
-  { heading: 'Measure', align: 'left', offset: 8, maxWidth: 270 },
-  { heading: 'This period', align: 'right', offset: 340 },
-  { heading: 'Previous', align: 'right', offset: 420 },
-  { heading: 'Change', align: 'right', offset: PDF_CONTENT_WIDTH - 8 },
-] as const;
+/** The columns of a section, with the baseline and the samples unless the report is `compact`. */
+const sectionColumnsOf = (compact: boolean): PdfColumn[] =>
+  compact
+    ? [
+        { heading: 'Measure', align: 'left', offset: 8, maxWidth: 270 },
+        { heading: 'This period', align: 'right', offset: 340 },
+        { heading: 'Previous', align: 'right', offset: 420 },
+        { heading: 'Change', align: 'right', offset: PDF_CONTENT_WIDTH - 8 },
+      ]
+    : [
+        { heading: 'Measure', align: 'left', offset: 8, maxWidth: 165 },
+        { heading: 'This period', align: 'right', offset: 245 },
+        { heading: 'Previous', align: 'right', offset: 310 },
+        { heading: 'Change', align: 'right', offset: 375 },
+        { heading: 'Last 4 periods', align: 'right', offset: 455 },
+        { heading: 'Samples', align: 'right', offset: PDF_CONTENT_WIDTH - 8 },
+      ];
 
-const toMeasureRow = (measure: ScorecardMeasure): PdfRow => {
-  const { ratings } = measure;
+const toMeasureRow = (measure: ScorecardMeasure, compact: boolean): PdfRow => {
+  const ratings = compact ? null : measure.ratings;
   return {
     cells: [
       { text: measureLabelOf(measure) },
@@ -127,6 +138,19 @@ const toMeasureRow = (measure: ScorecardMeasure): PdfRow => {
       },
       { text: formatMeasureValue(measure.unit, measure.previous, ASCII), tone: 'subdued' },
       { text: formatChange(measure), tone: DIRECTION_TONE[measure.direction] },
+      ...(compact
+        ? []
+        : ([
+            { text: formatMeasureValue(measure.unit, measure.baseline, ASCII), tone: 'subdued' },
+            {
+              // A count is its own sample, like on the scorecard page.
+              text:
+                measure.sampleCount === null
+                  ? '-'
+                  : formatMeasureValue('count', measure.sampleCount, ASCII),
+              tone: 'subdued',
+            },
+          ] satisfies PdfCell[])),
     ],
     ...(ratings
       ? {
@@ -141,10 +165,10 @@ const toMeasureRow = (measure: ScorecardMeasure): PdfRow => {
   };
 };
 
-const toSectionTable = ({ id, title, measures }: ScorecardSection): PdfTable => ({
+const toSectionTable = ({ id, title, measures }: ScorecardSection, compact: boolean): PdfTable => ({
   title: SECTION_TITLES[id] ?? title,
-  columns: [...SECTION_COLUMNS],
-  rows: measures.map(toMeasureRow),
+  columns: sectionColumnsOf(compact),
+  rows: measures.map((measure) => toMeasureRow(measure, compact)),
 });
 
 const WORST_PAGES_COLUMNS = [
@@ -155,7 +179,10 @@ const WORST_PAGES_COLUMNS = [
   { heading: 'CLS', align: 'right', offset: PDF_CONTENT_WIDTH - 8 },
 ] as const;
 
-const toWorstPagesTable = (worstPages: ScorecardWorstPage[]): PdfTable => {
+const toWorstPagesTable = (
+  worstPages: ScorecardWorstPage[],
+  pageLinks: Readonly<Record<string, string>>
+): PdfTable => {
   // A vital that is not good stands out, so what to fix on a page is visible at a glance.
   const vitalCell = (
     page: ScorecardWorstPage,
@@ -170,7 +197,8 @@ const toWorstPagesTable = (worstPages: ScorecardWorstPage[]): PdfTable => {
     keepTogether: true,
     rows: worstPages.map((page) => ({
       cells: [
-        { text: page.page },
+        // The scorecard of the page, in the scope of the report.
+        { text: page.page, ...(pageLinks[page.page] ? { link: pageLinks[page.page] } : {}) },
         { text: formatMeasureValue('count', page.pageLoads, ASCII) },
         vitalCell(page, 'lcp', formatMeasureValue('ms', page.lcpP75Ms, ASCII)),
         vitalCell(page, 'inp', formatMeasureValue('ms', page.inpP75Ms, ASCII)),
@@ -188,7 +216,14 @@ const environmentLabelOf = (environment?: string): string => {
   return environment === ENVIRONMENT_NOT_DEFINED_VALUE ? 'Not defined' : environment;
 };
 
-const toPdfReport = (report: ScorecardReport, timeZone: string): PdfReport => {
+const VIEW_IN_KIBANA = 'View in Kibana';
+
+const toPdfReport = (
+  report: ScorecardReport,
+  timeZone: string,
+  links: ScorecardLinks,
+  compact: boolean
+): PdfReport => {
   const { serviceName, environment, period, previousPeriod, coreWebVitals, worstPages } = report;
   const { title, details } = describeAssessment(coreWebVitals);
   return {
@@ -204,22 +239,38 @@ const toPdfReport = (report: ScorecardReport, timeZone: string): PdfReport => {
       {
         text: `Compared with: ${formatReportPeriod(previousPeriod, timeZone, ASCII)}`,
       },
+      ...(links.report ? [{ text: VIEW_IN_KIBANA, link: links.report }] : []),
     ],
     callout: { tone: ASSESSMENT_TONE[coreWebVitals.current.status], title, details },
     tables: [
-      ...report.sections.map(toSectionTable),
-      ...(worstPages.length > 0 ? [toWorstPagesTable(worstPages)] : []),
+      ...report.sections.map((section) => toSectionTable(section, compact)),
+      ...(worstPages.length > 0 && !compact
+        ? [toWorstPagesTable(worstPages, links.pages ?? {})]
+        : []),
     ],
     footer: `Generated ${formatUtcDateTime(report.generatedAt)}`,
     generatedAt: report.generatedAt,
   };
 };
 
+/** Where the PDF links to in Kibana: the live scorecard, and the scorecard of a worst page by its page. */
+export interface ScorecardLinks {
+  report?: string;
+  pages?: Readonly<Record<string, string>>;
+}
+
 /**
- * Renders the scorecard as a PDF: a header with the period, a table per section and the worst
- * pages. The days of the periods are those of `timeZone`, like the days of the email.
+ * Renders the scorecard as a PDF: a header with the period and a link to the live scorecard, a
+ * table per section with its baseline and samples, and the worst pages, each linked to its
+ * scorecard. The days of the periods are those of `timeZone`, like the days of the email.
+ * `compact` is the smallest version, for a delivery that has a size limit: no worst pages, no
+ * baselines, samples or shares of ratings.
  */
 export const renderScorecardPdf = (
   report: ScorecardReport,
-  { timeZone = 'UTC' }: { timeZone?: string } = {}
-): Promise<Uint8Array> => renderReportPdf(toPdfReport(report, timeZone));
+  {
+    timeZone = 'UTC',
+    links = {},
+    compact = false,
+  }: { timeZone?: string; links?: ScorecardLinks; compact?: boolean } = {}
+): Promise<Uint8Array> => renderReportPdf(toPdfReport(report, timeZone, links, compact));

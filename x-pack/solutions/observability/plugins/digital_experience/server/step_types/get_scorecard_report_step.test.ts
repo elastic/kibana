@@ -138,6 +138,8 @@ describe('digital-experience.getScorecardReport', () => {
         summary: expect.stringContaining('scorecard: shop'),
         slack_summary: expect.stringContaining('*Digital Experience scorecard: shop*'),
         teams_summary: expect.stringContaining('**Digital Experience scorecard: shop**'),
+        // Without a Kibana URL there is nothing to link to.
+        links: { pages: {} },
         has_regression: false,
         should_send: true,
       },
@@ -339,6 +341,12 @@ describe('digital-experience.getScorecardReport', () => {
         pageUrl: [{ value: '/products/{slug}', exclude: false }],
       },
     });
+    // The PDF step takes the same links as the email, so a PDF links where the email does.
+    expect(result.output?.links.pages).toEqual({ '/products/{slug}': link });
+    expect(result.output?.links.report).toContain(
+      '/s/ops/app/digital_experience/shop/reports/scorecard'
+    );
+    expect(result.output?.links.report).not.toContain(encodeURIComponent('/products/{slug}'));
   });
 
   it('rejects invalid filters or KQL with ValidationError', async () => {

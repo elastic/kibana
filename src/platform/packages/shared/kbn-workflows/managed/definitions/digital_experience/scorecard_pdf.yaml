@@ -3,4 +3,5 @@
     if: "${{ steps.scorecard.output.should_send == true }}"
     with:
       report: ${{ steps.scorecard.output.report }}
+      links: ${{ steps.scorecard.output.links }}
       time_zone: __TIME_ZONE__
