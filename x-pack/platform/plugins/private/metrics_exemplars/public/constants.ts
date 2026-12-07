@@ -15,8 +15,11 @@ export const TRACE_ID_COLUMN = 'trace_id';
 export const SPAN_ID_COLUMN = 'span_id';
 export const SOURCE_COLUMN = '_source';
 
-/** Data streams Elasticsearch stores exemplars in, used for the flyout's data view. */
-export const EXEMPLARS_INDEX_PATTERN = 'exemplars-*';
+/**
+ * Exemplar data streams ES writes to, such as `exemplars-generic.otel-default` and
+ * `exemplars-generic.prometheus-default`. Read by the flyout's data view.
+ */
+export const EXEMPLARS_INDEX_PATTERN = 'exemplars-*.otel-*,exemplars-*.prometheus-*';
 /** Shared with the trace timeline opened from the overview, so it replaces the flyout with a Back button. */
 export const EXEMPLAR_FLYOUT_HISTORY_KEY = Symbol('metricsExemplarsFlyout');
 export const TRACE_OVERVIEW_TAB_ID = 'metrics_exemplars_trace_overview';
