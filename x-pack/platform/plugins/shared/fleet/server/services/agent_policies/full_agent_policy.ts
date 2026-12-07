@@ -230,6 +230,7 @@ export async function getFullAgentPolicy(
       packageInfoCache,
       proxy: dataOutputProxy,
       logger,
+      standalone,
     });
   }
 

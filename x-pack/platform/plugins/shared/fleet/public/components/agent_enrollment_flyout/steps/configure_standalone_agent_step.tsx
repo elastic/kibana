@@ -98,6 +98,20 @@ export const ConfigureStandaloneAgentStep = ({
       />
     );
 
+  // Only shown while the placeholder is in the YAML, i.e. for policies with OTel integrations
+  // before an API key is generated in the flyout.
+  const encodedApiKeyMsg =
+    isK8s !== 'IS_KUBERNETES' && yaml?.includes('${ENCODED_API_KEY}') ? (
+      <FormattedMessage
+        id="xpack.fleet.agentEnrollment.stepConfigureAgentEncodedApiKeyDescription"
+        defaultMessage="If you use an existing API key, also replace {encodedApiKeyVariable} in the {exportersSection} section with the base64 encoded form of the key."
+        values={{
+          encodedApiKeyVariable: <EuiCode>ENCODED_API_KEY</EuiCode>,
+          exportersSection: <EuiCode>exporters</EuiCode>,
+        }}
+      />
+    ) : null;
+
   const downloadMsg =
     isK8s === 'IS_KUBERNETES' ? (
       <FormattedMessage
@@ -120,6 +134,12 @@ export const ConfigureStandaloneAgentStep = ({
         {!yaml ? null : (
           <EuiText>
             <>{policyMsg}</>
+            {encodedApiKeyMsg && (
+              <>
+                <EuiSpacer size="s" />
+                <>{encodedApiKeyMsg}</>
+              </>
+            )}
             <EuiSpacer size="m" />
             {apiKey && (
               <KbnSuccessCallout

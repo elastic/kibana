@@ -72,7 +72,10 @@ function _formatSecrets(
   return formattedText;
 }
 
+// `apiKey` is in `id:api_key` form. Elasticsearch outputs take it as is, while the OTel
+// Elasticsearch exporter expects it base64 encoded.
 function replaceApiKey(ymlText: string, apiKey: string) {
-  const regex = new RegExp(/\$\{API_KEY}/, 'g');
-  return ymlText.replace(regex, `'${apiKey}'`);
+  return ymlText
+    .replace(/\$\{API_KEY}/g, `'${apiKey}'`)
+    .replace(/\$\{ENCODED_API_KEY}/g, `'${btoa(apiKey)}'`);
 }
