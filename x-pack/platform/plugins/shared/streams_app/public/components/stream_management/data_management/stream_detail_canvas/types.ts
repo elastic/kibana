@@ -17,6 +17,7 @@ import type {
   DestinationSignal,
   DestinationViewModel,
 } from '../../../streams_layout/destinations/types';
+import type { UnitRoutableLine } from '../../../../services/unit_connections';
 import type { SourceType } from '../../../streams_layout/sources/types';
 
 export const SOURCE_NODE_TYPE = 'source';
@@ -40,12 +41,21 @@ export interface SourceNodeData extends Record<string, unknown> {
 export interface DestinationNodeData extends Record<string, unknown> {
   title: string;
   subtitle?: string;
+  /** A short status on its own line, such as `No source`. */
+  notice?: string;
   streamName?: string;
   bucket?: string;
   endpoint?: string;
   destinationId?: string;
   /** Decides whether the node shows stats. A node without it shows none. */
   destinationType?: DestinationViewModel['type'];
+  /**
+   * Whether a source feeds the destination in the saved unit. Stats describe what is deployed, so
+   * a destination without one shows no stats and is not requested. The staged state decides the
+   * notice, not this.
+   */
+  hasSavedSource: boolean;
+  iconType?: IconType;
   signals?: DestinationSignal[];
   indexCount?: number;
   targetedIndexNames?: string[];
@@ -60,11 +70,15 @@ export interface RoutingNodeRule {
   connected: boolean;
   action?: 'copy' | 'move';
   signals?: DestinationSignal[];
+  /** Why the last save rejected the rule. */
+  diagnostics?: string[];
 }
 
 export interface RoutingNodeData extends Record<string, unknown> {
   pipelineId: string;
   rules: RoutingNodeRule[];
+  /** Why the last save rejected the routing, for every rule and the node itself. */
+  diagnostics?: string[];
 }
 
 export interface ProcessingNodeData extends Record<string, unknown> {
@@ -90,6 +104,8 @@ export interface UnitEdgeData extends Record<string, unknown> {
   reference?: UnitEdgeReference;
   /** The slot "Add processing" writes to; unset when the line leads to a read-only node. */
   processingTarget?: UnitEdgeProcessingTarget;
+  /** The line "Add routing" puts a routing node on; unset when the line cannot be routed. */
+  routingLine?: UnitRoutableLine;
 }
 
 export type SourceNode = Node<SourceNodeData, typeof SOURCE_NODE_TYPE>;

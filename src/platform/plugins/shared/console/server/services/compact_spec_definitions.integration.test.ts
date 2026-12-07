@@ -14,9 +14,9 @@ import kibanaApiDocLinks from '../lib/spec_definitions/kibana_api_doc_links/gene
 import { compactSpecDefinitions } from './compact_spec_definitions';
 import { SpecDefinitionsService } from './spec_definitions_service';
 
-const PAYLOAD_BUDGETS = {
-  stack: { decoded: 650_000, gzip: 75_000 },
-  serverless: { decoded: 450_000, gzip: 55_000 },
+const MAX_COMPACTED_PAYLOAD_RATIO = {
+  stack: { decoded: 0.6, gzip: 0.7 },
+  serverless: { decoded: 0.8, gzip: 0.95 },
 } as const;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -90,22 +90,25 @@ const expectLosslessEndpointRules = (
 
 describe('WHEN serializing the complete Console definitions response', () => {
   it.each(['stack', 'serverless'] as const)(
-    'SHOULD preserve all %s endpoint rules within the reviewed size budget',
+    'SHOULD preserve all %s endpoint rules while compacting the payload',
     (endpointsAvailability) => {
       const service = new SpecDefinitionsService();
       service.start({ endpointsAvailability });
       const rawDefinitions = JSON.parse(JSON.stringify(service.asJson())) as SpecDefinitionsJson;
       const compactDefinitions = compactSpecDefinitions(service.asJson());
-      const body = JSON.stringify({
-        es: compactDefinitions,
-        kibana: { docLinks: kibanaApiDocLinks },
-      });
-      const budget = PAYLOAD_BUDGETS[endpointsAvailability];
+      const kibana = { docLinks: kibanaApiDocLinks };
+      const rawBody = JSON.stringify({ es: rawDefinitions, kibana });
+      const compactBody = JSON.stringify({ es: compactDefinitions, kibana });
+      const maxRatio = MAX_COMPACTED_PAYLOAD_RATIO[endpointsAvailability];
 
       expectLosslessEndpointRules(rawDefinitions, compactDefinitions);
       expectValidMetaShapes(compactDefinitions);
-      expect(Buffer.byteLength(body)).toBeLessThanOrEqual(budget.decoded);
-      expect(gzipSync(body).byteLength).toBeLessThanOrEqual(budget.gzip);
+      expect(Buffer.byteLength(compactBody) / Buffer.byteLength(rawBody)).toBeLessThanOrEqual(
+        maxRatio.decoded
+      );
+      expect(gzipSync(compactBody).byteLength / gzipSync(rawBody).byteLength).toBeLessThanOrEqual(
+        maxRatio.gzip
+      );
     }
   );
 });

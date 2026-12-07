@@ -5,14 +5,12 @@
  * 2.0.
  */
 
-import { z } from '@kbn/zod/v4';
-import { StepCategory } from '@kbn/workflows';
 import { createServerStepDefinition } from '@kbn/workflows-extensions/server';
 import type { CoreStart, Logger } from '@kbn/core/server';
 import { isConversationNotFoundError } from '@kbn/agent-builder-common';
 import type { AgentBuilderPluginStart } from '@kbn/agent-builder-server';
 import type { InferenceServerStart } from '@kbn/inference-plugin/server';
-import { MAX_KEYWORD_LENGTH } from '../../common';
+import { NIGHTSHIFT_INVESTIGATION_DECISION_TREE_USAGE_ID } from '@kbn/nightshift-shared';
 import { usesDecisionTrees } from '../agents/agent_policy';
 import {
   extractAccessedTreeIdsFromRounds,
@@ -27,16 +25,67 @@ import {
 } from '../decision_trees/causal_check';
 import { prepareReinforcementTurn } from '../decision_trees/register_decision_trees';
 import {
-  createInvestigationMemoryTelemetry,
+  createInvestigationBackgroundTelemetry,
   createOptimizeModel,
 } from '../lib/create_optimize_model';
-import { investigationRoundInputsSchema, withToolResults } from '../investigation_round';
+import { resolveRound, withToolResults } from '../investigation_round';
+import type {
+  CausalCheckErrorCode,
+  CausalCheckOutcome,
+  DecisionTreeCausalCheckEvent,
+  NightshiftTelemetryClient,
+} from '../telemetry';
 import { withNightshiftBackgroundSpan } from '../tracing';
-import { toolCallsSchema, toolResultsSchema } from './tool_calls_schema';
 import { withTimeout } from './with_timeout';
+import { decisionTreePrepareStepCommonDefinition } from '../../common/workflows/steps/decision_tree_prepare';
 
 /** Matches Deductive's causal check, which gives the call 90s. */
 const CAUSAL_CHECK_TIMEOUT_MS = 90_000;
+const CAUSAL_CHECK_TIMEOUT_MESSAGE = `Causal check timed out after ${CAUSAL_CHECK_TIMEOUT_MS}ms`;
+const CAUSAL_CHECK_LOG_TAGS = ['nightshift', 'decision_trees', 'causal_check'];
+
+class CausalCheckModelUnavailableError extends Error {
+  constructor() {
+    super('No model is available for the causal check');
+    this.name = 'CausalCheckModelUnavailableError';
+  }
+}
+
+type CausalCheckAttempt =
+  | {
+      status: 'completed';
+      verdict: CausalCheckResult;
+      durationMs: number;
+    }
+  | {
+      status: 'failed';
+      error: Error;
+      errorCode: CausalCheckErrorCode;
+      durationMs: number;
+    };
+
+const classifyCausalCheckError = (error: unknown, parentAborted: boolean): CausalCheckErrorCode => {
+  if (error instanceof CausalCheckModelUnavailableError) {
+    return 'model_unavailable';
+  }
+  if (error instanceof Error && error.message === CAUSAL_CHECK_TIMEOUT_MESSAGE) {
+    return 'timeout';
+  }
+  if (parentAborted) {
+    return 'cancelled';
+  }
+  if (error instanceof Error && error.name === 'AbortError') {
+    return 'timeout';
+  }
+  return 'inference_error';
+};
+
+const outcomeFromVerdict = (verdict: CausalCheckResult): CausalCheckOutcome => {
+  if (verdict.causalConfirmed) {
+    return 'confirmed';
+  }
+  return verdict.isFeedback ? 'unconfirmed_feedback' : 'not_feedback';
+};
 
 export const decisionTreePrepareStepDefinition = ({
   getAgentBuilder,
@@ -45,6 +94,7 @@ export const decisionTreePrepareStepDefinition = ({
   getUiSettings,
   logger,
   isEnabled,
+  telemetry,
 }: {
   getAgentBuilder: () => AgentBuilderPluginStart | undefined;
   getInference?: () => InferenceServerStart | undefined;
@@ -52,76 +102,10 @@ export const decisionTreePrepareStepDefinition = ({
   getUiSettings?: () => CoreStart['uiSettings'] | undefined;
   logger: Logger;
   isEnabled?: () => boolean;
+  telemetry?: NightshiftTelemetryClient;
 }) =>
   createServerStepDefinition({
-    id: 'nightshift.decisionTreePrepare',
-    label: 'Prepare Decision Tree Reinforcement Turn',
-    category: StepCategory.Ai,
-    description:
-      'Builds the closing reinforcement message for a completed investigation round: the decision ' +
-      'trees available to edit, the learnings already on file, and the turn script. A follow-up ' +
-      'round only edits the trees of its own investigation, and is skipped when there are none. ' +
-      'A follow-up that has trees gets one LLM causal check: only a cause the investigation data ' +
-      'shows reinforces a path.',
-    inputSchema: z.object({
-      prompt: investigationRoundInputsSchema.prompt.optional(),
-      response: investigationRoundInputsSchema.response.optional(),
-      connector_id: z
-        .string()
-        .max(MAX_KEYWORD_LENGTH)
-        .optional()
-        .describe('Strict model override for a direct run.'),
-      round_connector_id: z
-        .string()
-        .max(MAX_KEYWORD_LENGTH)
-        .optional()
-        .describe('Inference connector the triggering agent used for this round.'),
-      conversation_id: z
-        .string()
-        .max(512)
-        .optional()
-        .describe('The investigation (conversation) the round belongs to.'),
-      round_id: z.string().max(1024).optional().describe('The completed round.'),
-      agent_id: z
-        .string()
-        .max(1024)
-        .optional()
-        .describe('Agent id that produced the round. Rounds from other agents are skipped.'),
-      tool_calls: toolCallsSchema.describe(
-        'Investigator tool calls from this round. Used to see which decision-tree files were read.'
-      ),
-      tool_results: toolResultsSchema.describe(
-        'Results of the investigator tool calls, keyed by tool_call_id.'
-      ),
-      background_trace_id: z
-        .string()
-        .max(128)
-        .optional()
-        .describe('Deterministic T_background trace id from materialize.'),
-    }),
-    outputSchema: z.object({
-      message: z.string().describe('Message to hand the reinforcement agent.'),
-      tree_count: z.number().describe('Number of decision trees the agent may edit.'),
-      opened_ids: z
-        .array(z.string())
-        .optional()
-        .describe('Canonical symptom:<slug> tree ids opened by the investigator this round.'),
-      turn_kind: z
-        .enum(['initial_investigation', 'feedback_reinforcement'])
-        .describe('Whether this round seeds the trees or follows up on them.'),
-      skipped: z.boolean().describe('True when this round is not eligible for reinforcement.'),
-      causal_check: z
-        .object({
-          is_feedback: z.boolean().describe('The human message speaks to the root cause.'),
-          causal_confirmed: z
-            .boolean()
-            .describe('The investigation data shows the cause the message states.'),
-          causal_summary: z.string().describe('What was confirmed, or which evidence is missing.'),
-          learning: z.string().describe('What the human taught the investigator.'),
-        })
-        .optional()
-        .describe('For a follow-up with trees to edit: what its causal check found.'),
-    }),
+    ...decisionTreePrepareStepCommonDefinition,
     handler: async (context) => {
       const {
         conversation_id: conversationId,
@@ -143,8 +127,8 @@ export const decisionTreePrepareStepDefinition = ({
         },
       };
 
-      // The combined optimize workflow installs with Wiki or Memory, so this step runs even
-      // when the tree feature is off. `skipped` also gates the reinforcement agent steps.
+      // The combined optimize workflow also installs with Wiki or Memory alone, so this step runs
+      // even when the tree feature is off. `skipped` also gates the reinforcement agent steps.
       if (isEnabled && !isEnabled()) {
         context.logger.info('Skipped decision tree prepare (flag off)');
         return skippedOutput;
@@ -181,6 +165,11 @@ export const decisionTreePrepareStepDefinition = ({
       });
       const rounds = conversation?.rounds ?? [];
       const earlierRounds = roundsBefore(rounds, roundId);
+      const isFollowUp = earlierRounds.length > 0;
+      const savedCurrentRound = rounds.find((round) => round.id === roundId);
+      const roundResolution = isFollowUp
+        ? resolveRound({ rounds, attachments: conversation?.attachments }, { roundId })
+        : undefined;
       const roundToolCalls = withToolResults(
         (toolCalls ?? []) as InvestigationToolCall[],
         toolResults ?? []
@@ -190,9 +179,12 @@ export const decisionTreePrepareStepDefinition = ({
       const { spaceId } = workflowContext.workflow;
       const executionId = workflowContext.execution?.id;
 
+      let causalCheckAttempt: CausalCheckAttempt | undefined;
+
       // A lost verdict leaves the tree where it was before causal checks existed: extended, with
       // no cause claimed. Failing here would also stop the reinforcement run.
       const checkCausal = async (): Promise<CausalCheckResult> => {
+        const startedAtMs = Date.now();
         try {
           const verdict = await withTimeout(
             async (signal) => {
@@ -204,13 +196,16 @@ export const decisionTreePrepareStepDefinition = ({
                 inference: getInference?.(),
                 savedObjects: getSavedObjects?.(),
                 uiSettings: getUiSettings?.(),
-                telemetryMetadata: createInvestigationMemoryTelemetry(executionId ?? ''),
+                telemetryMetadata: createInvestigationBackgroundTelemetry(
+                  NIGHTSHIFT_INVESTIGATION_DECISION_TREE_USAGE_ID,
+                  executionId ?? ''
+                ),
                 logger,
               });
               if (!model) {
-                throw new Error('No model is available for the causal check');
+                throw new CausalCheckModelUnavailableError();
               }
-              const startedAt = rounds.find((round) => round.id === roundId)?.started_at;
+              const startedAt = savedCurrentRound?.started_at;
               return createLlmCausalCheck({ inferenceClient: model.inferenceClient, signal })(
                 buildCausalCheckTranscript({
                   earlierRounds,
@@ -224,26 +219,120 @@ export const decisionTreePrepareStepDefinition = ({
               );
             },
             CAUSAL_CHECK_TIMEOUT_MS,
-            `Causal check timed out after ${CAUSAL_CHECK_TIMEOUT_MS}ms`,
+            CAUSAL_CHECK_TIMEOUT_MESSAGE,
             context.abortSignal
           );
-          context.logger.info(
-            `Round "${roundId}" of "${conversationId}" causal check: feedback=${verdict.isFeedback} confirmed=${verdict.causalConfirmed}`
-          );
+          const durationMs = Math.max(0, Math.round(Date.now() - startedAtMs));
+          causalCheckAttempt = { status: 'completed', verdict, durationMs };
           return verdict;
-        } catch (error) {
-          context.logger.warn(
-            `Round "${roundId}" of "${conversationId}" has no causal verdict: ${
-              error instanceof Error ? error.message : String(error)
-            }`
-          );
+        } catch (err) {
+          const error = err instanceof Error ? err : new Error(String(err));
+          const durationMs = Math.max(0, Math.round(Date.now() - startedAtMs));
+          const errorCode = classifyCausalCheckError(error, Boolean(context.abortSignal?.aborted));
+          causalCheckAttempt = { status: 'failed', error, errorCode, durationMs };
           return NO_CAUSAL_VERDICT;
         }
       };
+
+      const recordCausalCheckTelemetry = ({
+        span,
+        outcome,
+        treeCount,
+        openedTreeCount,
+        verdict,
+        durationMs,
+        errorCode,
+        error,
+      }: {
+        span?: Parameters<Parameters<typeof withNightshiftBackgroundSpan>[1]>[0];
+        outcome: CausalCheckOutcome;
+        treeCount: number;
+        openedTreeCount: number;
+        verdict?: CausalCheckResult;
+        durationMs?: number;
+        errorCode?: CausalCheckErrorCode;
+        error?: Error;
+      }): void => {
+        const event: DecisionTreeCausalCheckEvent = {
+          agent_id: agentId ?? 'unknown',
+          conversation_id: conversationId,
+          round_id: roundId,
+          ...(executionId ? { workflow_execution_id: executionId } : {}),
+          outcome,
+          ...(verdict
+            ? {
+                is_feedback: verdict.isFeedback,
+                causal_confirmed: verdict.causalConfirmed,
+                has_learning: verdict.learning.trim().length > 0,
+              }
+            : {}),
+          tree_count: treeCount,
+          opened_tree_count: openedTreeCount,
+          ...(roundResolution ? { recorder_outcome: roundResolution.outcome } : {}),
+          ...(roundResolution?.hasConfirmedCause !== undefined
+            ? { recorder_has_confirmed_cause: roundResolution.hasConfirmedCause }
+            : {}),
+          ...(durationMs !== undefined ? { duration_ms: durationMs } : {}),
+          ...(errorCode ? { error_code: errorCode } : {}),
+        };
+
+        span?.setAttribute('nightshift.causal_check.outcome', outcome);
+        if (roundResolution) {
+          span?.setAttribute('nightshift.causal_check.recorder_outcome', roundResolution.outcome);
+          if (roundResolution.hasConfirmedCause !== undefined) {
+            span?.setAttribute(
+              'nightshift.causal_check.recorder_has_confirmed_cause',
+              roundResolution.hasConfirmedCause
+            );
+          }
+        }
+        if (verdict) {
+          span?.setAttribute('nightshift.causal_check.is_feedback', verdict.isFeedback);
+          span?.setAttribute('nightshift.causal_check.confirmed', verdict.causalConfirmed);
+          span?.setAttribute(
+            'nightshift.causal_check.has_learning',
+            verdict.learning.trim().length > 0
+          );
+        }
+        if (durationMs !== undefined) {
+          span?.setAttribute('nightshift.causal_check.duration_ms', durationMs);
+        }
+        if (errorCode) {
+          span?.setAttribute('nightshift.causal_check.error_code', errorCode);
+        }
+
+        // The structured record goes to the Kibana logger: the workflow step logger drops `labels`
+        // from console output, and the workflow-log datastream does not map them. Raw error
+        // messages stay on `context.logger` (customer ES) because inference errors can quote data.
+        if (outcome === 'failed') {
+          const summary = `Round "${roundId}" of "${conversationId}" causal check failed (${errorCode})`;
+          logger.warn(summary, {
+            tags: CAUSAL_CHECK_LOG_TAGS,
+            labels: { ...event },
+          });
+          context.logger.warn(`${summary}: ${error?.message ?? 'unknown error'}`);
+        } else {
+          const message =
+            `Round "${roundId}" of "${conversationId}" causal check: outcome=${outcome}` +
+            (verdict
+              ? ` feedback=${verdict.isFeedback} confirmed=${verdict.causalConfirmed}`
+              : '') +
+            (roundResolution ? ` recorder=${roundResolution.outcome}` : '') +
+            ` trees=${treeCount}`;
+          logger.info(message, { tags: CAUSAL_CHECK_LOG_TAGS, labels: { ...event } });
+          context.logger.info(message);
+        }
+
+        telemetry?.reportDecisionTreeCausalCheck(event);
+      };
+
       const turn = await withNightshiftBackgroundSpan(
         {
           name: 'nightshift.decisionTreePrepare',
           traceId: context.input.background_trace_id || executionId,
+          foregroundTraceId: context.input.round_trace_id,
+          roundId,
+          conversationId,
           spaceId,
           workflowExecutionId: executionId,
           request: context.contextManager?.getFakeRequest?.(),
@@ -253,9 +342,9 @@ export const decisionTreePrepareStepDefinition = ({
         },
         async (span) => {
           const res = await prepareReinforcementTurn({
-            turnKind:
-              earlierRounds.length === 0 ? 'initial_investigation' : 'feedback_reinforcement',
+            turnKind: isFollowUp ? 'feedback_reinforcement' : 'initial_investigation',
             investigationId: conversationId,
+            roundId,
             earlierAccessedTreeIds: extractAccessedTreeIdsFromRounds(earlierRounds),
             connectorNames: [],
             esClient: context.contextManager.getScopedEsClient(),
@@ -266,14 +355,43 @@ export const decisionTreePrepareStepDefinition = ({
           });
           if (res.skipped) {
             span?.setAttribute('nightshift.skipped', true);
+            if (isFollowUp) {
+              recordCausalCheckTelemetry({
+                span,
+                outcome: 'skipped_no_trees',
+                treeCount: 0,
+                openedTreeCount: 0,
+              });
+            }
             return res;
           }
           span?.setAttribute('nightshift.tree_count', res.treeCount);
           span?.setAttribute('nightshift.turn_kind', res.turnKind);
           span?.setAttribute('nightshift.opened_tree_ids', JSON.stringify(res.openedTreeIds));
-          if (res.verdict) {
-            span?.setAttribute('nightshift.causal_check.is_feedback', res.verdict.isFeedback);
-            span?.setAttribute('nightshift.causal_check.confirmed', res.verdict.causalConfirmed);
+          if (isFollowUp) {
+            if (causalCheckAttempt?.status === 'failed') {
+              recordCausalCheckTelemetry({
+                span,
+                outcome: 'failed',
+                treeCount: res.treeCount,
+                openedTreeCount: res.openedTreeIds.length,
+                durationMs: causalCheckAttempt.durationMs,
+                errorCode: causalCheckAttempt.errorCode,
+                error: causalCheckAttempt.error,
+              });
+            } else if (res.verdict) {
+              recordCausalCheckTelemetry({
+                span,
+                outcome: outcomeFromVerdict(res.verdict),
+                treeCount: res.treeCount,
+                openedTreeCount: res.openedTreeIds.length,
+                verdict: res.verdict,
+                durationMs:
+                  causalCheckAttempt?.status === 'completed'
+                    ? causalCheckAttempt.durationMs
+                    : undefined,
+              });
+            }
           }
           return res;
         }

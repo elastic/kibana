@@ -19,6 +19,7 @@ import { getSandboxConnectorsRoute } from './get_sandbox_connectors';
 import { getSandboxConnectorTypesRoute } from './get_sandbox_connector_types';
 import { sandboxAllowlistRoutes } from './sandbox_allowlist';
 import { customContextRoutes } from './custom_context';
+import { investigationQuotaRoutes } from './investigation_quotas';
 import { onboardingRoutes } from './onboarding';
 import { getDecisionTreesAvailabilityRoute } from './get_decision_trees_availability';
 import { listDecisionTreesRoute } from './list_decision_trees';
@@ -32,6 +33,11 @@ import {
   updateAutomationRoute,
   deleteAutomationRoute,
   listAutomationRunsRoute,
+  runAutomationRoute,
+  getAutomationRunActivityRoute,
+  getAutomationsRunCountsRoute,
+  getAutomationsLastRunsRoute,
+  repairAutomationRoute,
 } from './automations';
 import { getMemoryAvailabilityRoute } from './get_memory_availability';
 import { listMemoryPagesRoute } from './list_memory_pages';
@@ -44,7 +50,11 @@ import {
   enableInvestigatorServiceAccountRoute,
   getInvestigatorServiceAccountRoute,
 } from './investigator_service_account';
-import { previewKnowledgePurgeRoute, purgeKnowledgeRoute } from './purge_knowledge';
+import {
+  getKnowledgePurgeStatusRoute,
+  previewKnowledgePurgeRoute,
+  purgeKnowledgeRoute,
+} from './purge_knowledge';
 
 export const nightshiftInvestigationsRouteRepository = {
   ...startInvestigationRoute,
@@ -62,6 +72,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...getSandboxConnectorTypesRoute,
   ...sandboxAllowlistRoutes,
   ...customContextRoutes,
+  ...investigationQuotaRoutes,
   ...onboardingRoutes,
   ...getDecisionTreesAvailabilityRoute,
   ...listDecisionTreesRoute,
@@ -74,6 +85,11 @@ export const nightshiftInvestigationsRouteRepository = {
   ...updateAutomationRoute,
   ...deleteAutomationRoute,
   ...listAutomationRunsRoute,
+  ...runAutomationRoute,
+  ...getAutomationRunActivityRoute,
+  ...getAutomationsRunCountsRoute,
+  ...getAutomationsLastRunsRoute,
+  ...repairAutomationRoute,
   ...getMemoryAvailabilityRoute,
   ...listMemoryPagesRoute,
   ...getMemoryPageRoute,
@@ -85,6 +101,7 @@ export const nightshiftInvestigationsRouteRepository = {
   ...disableInvestigatorServiceAccountRoute,
   ...previewKnowledgePurgeRoute,
   ...purgeKnowledgeRoute,
+  ...getKnowledgePurgeStatusRoute,
 };
 
 export type NightshiftInvestigationsRouteRepository =

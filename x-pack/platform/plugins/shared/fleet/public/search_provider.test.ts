@@ -9,15 +9,10 @@ import { TestScheduler } from 'rxjs/testing';
 import { NEVER, firstValueFrom, of } from 'rxjs';
 
 import { coreMock } from '@kbn/core/public/mocks';
-import type { CustomIntegrationsSetup } from '@kbn/custom-integrations-plugin/public';
 
 import { allowedExperimentalValues } from '../common/experimental_features';
 
-import {
-  createCustomIntegrationsSearchProvider,
-  createPackageSearchProvider,
-  toSearchResult,
-} from './search_provider';
+import { createPackageSearchProvider, toSearchResult } from './search_provider';
 import type { GetPackagesResponse } from './types';
 import { ExperimentalFeaturesService } from './services/experimental_features';
 
@@ -649,7 +644,7 @@ describe('Package search provider', () => {
             title,
             version: '1.0.0',
             ...extra,
-          } as GetPackagesResponse['items'][number]);
+          }) as GetPackagesResponse['items'][number];
 
         const packages = [
           makePackage('aws', 'AWS', {
@@ -677,8 +672,13 @@ describe('Package search provider', () => {
             ],
           }),
           ...['One', 'Two', 'Three', 'Four', 'Five'].map((n) =>
-            makePackage(`kafka_${n.toLowerCase()}`, `Stream ${n}`, { group: 'kafka' })
+            makePackage(`docker_${n.toLowerCase()}`, `Stream ${n}`, { group: 'docker' })
           ),
+          makePackage('nginx_otel', 'NGINX OpenTelemetry Assets', { type: 'content' }),
+          makePackage('docker_otel', 'Docker OpenTelemetry Assets', {
+            type: 'content',
+            group: 'docker',
+          }),
           // A group with a single package is not a collection
           makePackage('redis', 'Redis', { group: 'redis' }),
           makePackage('sample', 'Sample'),
@@ -709,11 +709,13 @@ describe('Package search provider', () => {
           collectionTilesEnabled = true,
           search,
           maxResults = 100,
+          items = packages,
         }: {
           onboardingEnabled?: boolean;
           collectionTilesEnabled?: boolean;
           search: { term?: string; types?: string[] };
           maxResults?: number;
+          items?: GetPackagesResponse['items'];
         }) => {
           ExperimentalFeaturesService.init({
             ...allowedExperimentalValues,
@@ -724,7 +726,7 @@ describe('Package search provider', () => {
           (start.application.getUrlForApp as jest.Mock).mockImplementation(
             (app: string, options?: { path?: string }) => `/app/${app}${options?.path ?? ''}`
           );
-          mockSendGetPackages.mockReturnValue(Promise.resolve({ data: { items: packages } }));
+          mockSendGetPackages.mockReturnValue(Promise.resolve({ data: { items } }));
           setupMock.getStartServices.mockResolvedValue([start, {}, {}] as any);
 
           return firstValueFrom(
@@ -792,14 +794,38 @@ describe('Package search provider', () => {
 
             expect(result).toEqual(
               expect.objectContaining({
-                id: 'collection:kafka',
+                id: 'collection:docker',
                 meta: {
-                  trailingLabel: 'Collection of 5',
+                  trailingLabel: 'Collection of 6',
                   description:
-                    'Stream One, Stream Two, Stream Three, and 2 more are part of the Kafka collection',
+                    'Stream One, Stream Two, Stream Three, and 2 more are part of the Docker collection',
                 },
               })
             );
+          });
+
+          test('uses the icon of the member named after the group, whatever the order', async () => {
+            const results = await find({
+              search: { term: 'iis' },
+              items: [
+                makePackage('iis_otel_input', 'IIS (OpenTelemetry)', {
+                  group: 'iis',
+                  icons: [{ type: 'image/svg+xml', src: '/img/otel.svg', path: '' }],
+                }),
+                makePackage('iis', 'IIS (ECS)', {
+                  group: 'iis',
+                  version: '1.24.10',
+                  icons: [{ type: 'image/svg+xml', src: '/img/iis.svg', path: '' }],
+                }),
+              ],
+            });
+
+            expect(results).toEqual([
+              expect.objectContaining({
+                id: 'collection:iis',
+                icon: '/api/fleet/epm/packages/iis/1.24.10/img/iis.svg',
+              }),
+            ]);
           });
 
           test('a group with a single package stays a regular result', async () => {
@@ -819,6 +845,34 @@ describe('Package search provider', () => {
           });
         });
 
+        describe('content packages', () => {
+          test('are left out of search results', async () => {
+            const results = await find({ search: { term: 'opentelemetry assets' } });
+
+            expect(ids(results)).toEqual(['collection:docker']);
+          });
+
+          test('are left out when collection tiles are disabled', async () => {
+            const results = await find({
+              collectionTilesEnabled: false,
+              search: { term: 'opentelemetry assets' },
+            });
+
+            expect(ids(results)).toEqual([]);
+          });
+
+          test('in a group still count as collection members', async () => {
+            const [result] = await find({ search: { term: 'docker' } });
+
+            expect(result).toEqual(
+              expect.objectContaining({
+                id: 'collection:docker',
+                meta: expect.objectContaining({ trailingLabel: 'Collection of 6' }),
+              })
+            );
+          });
+        });
+
         test('an unrelated search returns no collection', async () => {
           const results = await find({ search: { term: 'sample' } });
 
@@ -831,7 +885,7 @@ describe('Package search provider', () => {
           expect(ids(results)).toEqual([
             'aws-onboarding',
             'collection:nginx',
-            'collection:kafka',
+            'collection:docker',
             'redis',
             'sample',
           ]);
@@ -840,7 +894,7 @@ describe('Package search provider', () => {
         test('collections do not use up maxResults', async () => {
           const results = await find({ search: { types: ['integration'] }, maxResults: 3 });
 
-          expect(ids(results)).toEqual(['aws-onboarding', 'collection:nginx', 'collection:kafka']);
+          expect(ids(results)).toEqual(['aws-onboarding', 'collection:nginx', 'collection:docker']);
         });
       });
     });
@@ -881,148 +935,6 @@ describe('Package search provider', () => {
       };
       const { icon } = toSearchResult(pkg, startMock.application, startMock.http.basePath)[0];
       expect(icon).toMatchInlineSnapshot(`"logoElasticsearch"`);
-    });
-  });
-});
-
-describe('Custom Integrations search provider', () => {
-  let customIntegrationsMock: CustomIntegrationsSetup;
-  const customIntegrationsMockData = [
-    {
-      id: 'custom1',
-      title: 'Custom Integration 1',
-      uiInternalPath: '/app/custom1',
-      icons: [{ src: 'icon1.svg' }],
-    },
-    {
-      id: 'custom2',
-      title: 'Custom Integration 2',
-      uiInternalPath: '/app/custom2',
-      icons: [{ src: 'icon2.svg' }],
-    },
-  ];
-
-  beforeEach(() => {
-    customIntegrationsMock = {
-      getReplacementCustomIntegrations: jest.fn(),
-    } as unknown as CustomIntegrationsSetup;
-  });
-
-  afterEach(() => {
-    jest.clearAllMocks();
-  });
-
-  describe('#find', () => {
-    test('returns formatted results', () => {
-      getTestScheduler().run(({ expectObservable, hot }) => {
-        (customIntegrationsMock.getReplacementCustomIntegrations as jest.Mock).mockReturnValue(
-          hot('--a|', { a: customIntegrationsMockData })
-        );
-
-        const customIntegrationsSearchProvider =
-          createCustomIntegrationsSearchProvider(customIntegrationsMock);
-
-        expectObservable(
-          customIntegrationsSearchProvider.find(
-            { term: 'custom' },
-            { aborted$: NEVER, maxResults: 100, preference: '' }
-          )
-        ).toBe('--a|', {
-          a: [
-            {
-              id: 'custom1',
-              score: 80,
-              title: 'Custom Integration 1',
-              type: 'integration',
-              url: '/app/custom1',
-              icon: 'icon1.svg',
-            },
-            {
-              id: 'custom2',
-              score: 80,
-              title: 'Custom Integration 2',
-              type: 'integration',
-              url: '/app/custom2',
-              icon: 'icon2.svg',
-            },
-          ],
-        });
-      });
-
-      expect(customIntegrationsMock.getReplacementCustomIntegrations).toHaveBeenCalledTimes(1);
-    });
-
-    test('returns empty array if no term is provided', () => {
-      getTestScheduler().run(({ expectObservable, hot }) => {
-        (customIntegrationsMock.getReplacementCustomIntegrations as jest.Mock).mockReturnValue(
-          hot('--a|', { a: [] })
-        );
-
-        const customIntegrationsSearchProvider =
-          createCustomIntegrationsSearchProvider(customIntegrationsMock);
-
-        expectObservable(
-          customIntegrationsSearchProvider.find(
-            { term: '' },
-            { aborted$: NEVER, maxResults: 100, preference: '' }
-          )
-        ).toBe('(a|)', {
-          a: [],
-        });
-      });
-
-      expect(customIntegrationsMock.getReplacementCustomIntegrations).toHaveBeenCalledTimes(0);
-    });
-
-    test('completes without returning results if aborted', () => {
-      getTestScheduler().run(({ expectObservable, hot }) => {
-        (customIntegrationsMock.getReplacementCustomIntegrations as jest.Mock).mockReturnValue(
-          hot('--a|', { a: customIntegrationsMockData })
-        );
-        const aborted$ = hot('-a', { a: undefined });
-        const customIntegrationsSearchProvider =
-          createCustomIntegrationsSearchProvider(customIntegrationsMock);
-
-        expectObservable(
-          customIntegrationsSearchProvider.find(
-            { term: 'custom' },
-            { aborted$, maxResults: 100, preference: '' }
-          )
-        ).toBe('-|');
-      });
-
-      expect(customIntegrationsMock.getReplacementCustomIntegrations).toHaveBeenCalledTimes(1);
-    });
-
-    test('respects maximum results', () => {
-      getTestScheduler().run(({ hot, expectObservable }) => {
-        (customIntegrationsMock.getReplacementCustomIntegrations as jest.Mock).mockReturnValue(
-          hot('--a|', { a: customIntegrationsMockData })
-        );
-
-        const customIntegrationsSearchProvider =
-          createCustomIntegrationsSearchProvider(customIntegrationsMock);
-
-        expectObservable(
-          customIntegrationsSearchProvider.find(
-            { term: 'custom' },
-            { aborted$: NEVER, maxResults: 1, preference: '' }
-          )
-        ).toBe('--a|', {
-          a: [
-            {
-              id: 'custom1',
-              score: 80,
-              title: 'Custom Integration 1',
-              type: 'integration',
-              url: '/app/custom1',
-              icon: 'icon1.svg',
-            },
-          ],
-        });
-      });
-
-      expect(customIntegrationsMock.getReplacementCustomIntegrations).toHaveBeenCalledTimes(1);
     });
   });
 });

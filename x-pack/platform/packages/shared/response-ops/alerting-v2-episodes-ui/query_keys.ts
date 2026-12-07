@@ -26,7 +26,8 @@ export const queryKeys = {
     sortState?: EpisodesSortState,
     timeRange?: { from: string; to: string } | null,
     additionalSourceId?: string,
-    queryV2Source?: boolean
+    queryV2Source?: boolean,
+    extraSourceFields?: readonly string[]
   ) =>
     [
       ...queryKeys.listAll(),
@@ -37,6 +38,7 @@ export const queryKeys = {
       timeRange,
       additionalSourceId,
       queryV2Source,
+      ...(extraSourceFields?.length ? [extraSourceFields] : []),
     ] as const,
   episodeAll: () => [...queryKeys.all, 'episode'] as const,
   episode: (spaceId: string, episodeId: string) =>
@@ -94,8 +96,19 @@ export const queryKeys = {
     queryV2Source?: boolean
   ) =>
     [...queryKeys.tagOptionsAll(), spaceId, timeRange, additionalSourceId, queryV2Source] as const,
+  connectorSourcesAll: () => [...queryKeys.all, 'connector-sources'] as const,
+  connectorSources: (
+    spaceId: string,
+    timeRange?: { from: string; to: string } | null,
+    queryV2Source?: boolean
+  ) => [...queryKeys.connectorSourcesAll(), spaceId, timeRange, queryV2Source] as const,
   tagSuggestionsAll: () => [...queryKeys.all, 'tag-suggestions'] as const,
   tagSuggestions: (spaceId: string) => [...queryKeys.tagSuggestionsAll(), spaceId] as const,
+  conditionFieldNames: (sourceId: string, ruleTypeIds: string[]) =>
+    [...queryKeys.all, 'condition-field-names', sourceId, [...ruleTypeIds].sort()] as const,
+  ruleEventFields: () => [...queryKeys.all, 'rule-event-fields'] as const,
+  additionalSearchFields: (sourceId?: string) =>
+    [...queryKeys.all, 'additional-search-fields', sourceId] as const,
   assigneeSuggestions: (searchTerm: string) =>
     [...queryKeys.all, 'assignee-suggestions', searchTerm] as const,
   bulkGetProfiles: (uids: string[]) => [...queryKeys.all, 'bulk-get-profiles', ...uids] as const,

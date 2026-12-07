@@ -80,8 +80,7 @@ import {
 } from '../../../../common/sse_view';
 import type { SseDetection, SseEventGroup } from '../../../../common/sse_view';
 
-export interface SignificantSecurityEventInlineContentProps
-  extends AttachmentRenderProps<SignificantSecurityEventAttachment> {
+export interface SignificantSecurityEventInlineContentProps extends AttachmentRenderProps<SignificantSecurityEventAttachment> {
   navigation: AttachmentNavigationDeps;
 }
 
@@ -198,6 +197,19 @@ const hostsLabel = (count: number): string =>
 const usersLabel = (count: number): string =>
   i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.entityLineUsers', {
     defaultMessage: '{count, plural, one {# user} other {# users}}',
+    values: { count },
+  });
+
+/** "{count}+ hosts": the producer capped the names it kept, so the count is a floor. */
+const atLeastHostsLabel = (count: number): string =>
+  i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.detectionScopeAtLeastHosts', {
+    defaultMessage: '{count}+ hosts',
+    values: { count },
+  });
+
+const atLeastUsersLabel = (count: number): string =>
+  i18n.translate('xpack.alertzero.agentBuilder.attachments.sse.detectionScopeAtLeastUsers', {
+    defaultMessage: '{count}+ users',
     values: { count },
   });
 
@@ -618,10 +630,18 @@ const SAMPLE_ENTITY_LIMIT = 3;
 const DetectionScope: React.FC<{ detection: SseDetection }> = ({ detection }) => {
   const parts = [eventsLabel(detection.total)];
   if (detection.host_count != null) {
-    parts.push(hostsLabel(detection.host_count));
+    parts.push(
+      detection.hosts_truncated
+        ? atLeastHostsLabel(detection.host_count)
+        : hostsLabel(detection.host_count)
+    );
   }
   if (detection.user_count != null) {
-    parts.push(usersLabel(detection.user_count));
+    parts.push(
+      detection.users_truncated
+        ? atLeastUsersLabel(detection.user_count)
+        : usersLabel(detection.user_count)
+    );
   }
 
   const sampleHosts = (detection.hosts ?? []).slice(0, SAMPLE_ENTITY_LIMIT);
@@ -771,8 +791,8 @@ const WhatMatched: React.FC<{
       huntIndices.length === 0
         ? citedIndices
         : huntResult?.tier1.per_index_truncated
-        ? [...huntIndices, ...citedIndices]
-        : huntIndices;
+          ? [...huntIndices, ...citedIndices]
+          : huntIndices;
     const esql = buildIocMatchEsql({ indices, field: detection.field, value, iocType: ioc?.type });
     if (!esql) {
       return undefined;

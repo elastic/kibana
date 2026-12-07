@@ -15,7 +15,7 @@ import {
   euiShadowHover,
 } from '@elastic/eui';
 import { css } from '@emotion/react';
-import { CHAT_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
+import { CHAT_MESSAGE_MAX_LENGTH, STEER_MESSAGE_MAX_LENGTH } from '@kbn/agent-builder-common';
 import { i18n } from '@kbn/i18n';
 import type { PropsWithChildren } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -34,6 +34,7 @@ import { useInputDraft } from '../../../hooks/use_input_draft';
 import { useActiveSpaceId } from '../../../context/active_space_context';
 import { useSubmitMessage } from '../../../hooks/use_submit_message';
 import { useSendUserMessage } from '../../../hooks/use_send_user_message';
+import { useSendSteer } from '../../../hooks/use_send_steer';
 import { ChatTriggerMode } from '../../../../../common/http_api/chat';
 import { useAgentBuilderAgents } from '../../../hooks/agents/use_agents';
 import { useAgentBuilderAgentById } from '../../../hooks/agents/use_agent_by_id';
@@ -45,6 +46,7 @@ import {
   useConversationTitle,
   useHasActiveConversation,
 } from '../../../hooks/use_conversation';
+import { useIsThread } from '../../../hooks/threads/use_thread';
 import { useIsAwaitingPrompt } from '../../../hooks/use_is_awaiting_prompt';
 import { MessageEditor, useMessageEditor, CommandBadgeSerializationError } from './message_editor';
 import { getLeadingMention } from './mentions/get_leading_mention';
@@ -79,7 +81,9 @@ const wrapperStyles = ({ euiTheme }: UseEuiTheme) => css`
   width: 100%;
   border-radius: ${CONVERSATION_INPUT_SHELL_RADIUS}px;
   ${euiCanAnimate} {
-    transition: background-color ${euiTheme.animation.fast} ease-out, box-shadow 250ms;
+    transition:
+      background-color ${euiTheme.animation.fast} ease-out,
+      box-shadow 250ms;
   }
 `;
 
@@ -118,7 +122,8 @@ const headerStyles = ({ euiTheme }: UseEuiTheme) => css`
   grid-template-rows: 0fr;
   visibility: hidden;
   ${euiCanAnimate} {
-    transition: grid-template-rows ${euiTheme.animation.fast} ease-out,
+    transition:
+      grid-template-rows ${euiTheme.animation.fast} ease-out,
       visibility 0s linear ${euiTheme.animation.fast};
   }
 `;
@@ -190,6 +195,27 @@ interface ConversationInputProps {
   onSubmitOverride?: (message: string) => void;
 }
 
+// A steer carries text only.
+const imageInSteerMessage = i18n.translate(
+  'xpack.agentBuilder.conversationInput.steer.imageNotSent',
+  {
+    defaultMessage:
+      "Images can't be sent to a running agent. Remove the image, or wait for the agent to finish.",
+  }
+);
+const steerTooLongMessage = i18n.translate('xpack.agentBuilder.conversationInput.steer.tooLong', {
+  defaultMessage:
+    'A message to a running agent can be at most {max} characters. Shorten it, or wait for the agent to finish.',
+  values: { max: STEER_MESSAGE_MAX_LENGTH },
+});
+const imagePasteWhileRunningMessage = i18n.translate(
+  'xpack.agentBuilder.conversationInput.steer.imagePasteRefused',
+  {
+    defaultMessage:
+      "Images can't be sent to a running agent. Wait for it to finish, then paste the image again.",
+  }
+);
+
 const disabledPlaceholder = (agentId?: string) =>
   i18n.translate('xpack.agentBuilder.conversationInput.textArea.disabledPlaceholder', {
     defaultMessage: 'Agent "{agentId}" has been deleted. Please start a new conversation.',
@@ -206,16 +232,27 @@ const enabledPlaceholder = i18n.translate(
 
 const getMessageEditorAriaLabel = ({
   isNewConversation,
+  isThread,
   conversationTitle,
 }: {
   isNewConversation: boolean;
+  isThread: boolean;
   conversationTitle: string;
-}): string | undefined => {
+}): string => {
   if (isNewConversation) {
     return i18n.translate(
       'xpack.agentBuilder.conversationInput.messageEditor.newConversationLabel',
       { defaultMessage: 'New conversation, Message input' }
     );
+  }
+  if (!conversationTitle) {
+    return isThread
+      ? i18n.translate('xpack.agentBuilder.conversationInput.messageEditor.newThreadLabel', {
+          defaultMessage: 'New thread, Message input',
+        })
+      : i18n.translate('xpack.agentBuilder.conversationInput.messageEditor.newConversationLabel', {
+          defaultMessage: 'New conversation, Message input',
+        });
   }
   return i18n.translate('xpack.agentBuilder.conversationInput.messageEditor.conversationLabel', {
     defaultMessage: '{title} conversation, Message input',
@@ -240,7 +277,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
 }) => {
   const [hoveredImageName, setHoveredImageName] = useState<string | null>(null);
 
-  const { isResponseLoading } = useConversationStream();
+  const { isResponseLoading, canCancel } = useConversationStream();
   const { isFetched } = useAgentBuilderAgents();
   const agentId = useAgentId();
   const conversationId = useConversationId();
@@ -250,7 +287,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   const spaceId = useActiveSpaceId();
   const { sessionTag } = useConversationContext();
 
-  const { draft, saveDraft, clearDraft } = useInputDraft({
+  const { draft, saveDraft, clearDraft, keepUnsentFor } = useInputDraft({
     spaceId,
     sessionTag,
     username,
@@ -273,6 +310,16 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   >(null);
   const saveDraftDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastEditorContentRef = useRef('');
+  // A late failure must find out where the composer is by then, and whether it still exists.
+  const shownRef = useRef({ agentId, conversationId });
+  shownRef.current = { agentId, conversationId };
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   const handleContentChange = useCallback(() => {
     try {
       const content = messageEditorControllerRef.current?.getContent() ?? '';
@@ -322,12 +369,20 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   } = useConversationContext();
   const { submitMessage, isCreatingConversation } = useSubmitMessage();
   const { mutateAsync: sendUserMessage, isLoading: isSendingUserMessage } = useSendUserMessage();
+  const { sendSteer, steerIfBusy, isUnansweredSteer, isSending: isSendingSteer } = useSendSteer();
+  const canSteer = canCancel && Boolean(conversationId) && !isAwaitingPrompt;
+  // Never mode posts to the team instead of steering, attachments included.
+  const willSteer = canSteer && triggerMode !== ChatTriggerMode.Never;
 
   const { uploadingNames, handlePasteFile, handleAfterInput, handleRemoveAttachment } =
     useImageUpload({
       addErrorToast,
       messageEditorController,
     });
+  const refuseImagePaste = (): undefined => {
+    addErrorToast(imagePasteWhileRunningMessage);
+    return undefined;
+  };
 
   const validateAgentId = useValidateAgentId();
   const isAgentIdValid = validateAgentId(agentId);
@@ -355,7 +410,8 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   const isSubmitDisabled =
     messageEditorController.isEmpty ||
     isMessageTooLong ||
-    isResponseLoading ||
+    (isResponseLoading && !canSteer) ||
+    isSendingSteer ||
     isSendingUserMessage ||
     isCreatingConversation ||
     !agentExists ||
@@ -367,8 +423,8 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   const placeholder = isAgentDeleted
     ? disabledPlaceholder(agentId)
     : isBoundAgentForbidden
-    ? labels.executionIdentity.chatForbiddenPlaceholder
-    : enabledPlaceholder;
+      ? labels.executionIdentity.chatForbiddenPlaceholder
+      : enabledPlaceholder;
 
   const editorContainerStyles = css`
     display: flex;
@@ -389,10 +445,12 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   }, [attachments, shouldHideAttachments]);
 
   const isNewConversation = !conversationId;
+  const isThread = useIsThread();
   const { title: conversationTitle } = useConversationTitle();
 
   const messageEditorAriaLabel = getMessageEditorAriaLabel({
     isNewConversation,
+    isThread,
     conversationTitle,
   });
 
@@ -495,6 +553,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       saveDraftDebounceRef.current = null;
     }
 
+    // Never mode bypasses steering.
     if (triggerMode === ChatTriggerMode.Never) {
       sendUserMessage(content)
         .then(() => {
@@ -510,11 +569,63 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
         });
       return;
     }
+
+    const sentFrom = shownRef.current;
+    // Preserve newer drafts on failure.
+    const restoreUnsent = (unsent: string) => {
+      const shown = shownRef.current;
+      // The composer may show another conversation by now, or be gone: the text goes to the
+      // draft of the conversation it was sent to.
+      if (
+        !mountedRef.current ||
+        shown.conversationId !== sentFrom.conversationId ||
+        shown.agentId !== sentFrom.agentId
+      ) {
+        keepUnsentFor(sentFrom, unsent);
+        return;
+      }
+      if (lastEditorContentRef.current !== '') {
+        return;
+      }
+      lastEditorContentRef.current = unsent;
+      messageEditorControllerRef.current?.setContent(unsent);
+    };
+    // Both steer paths carry bounded text only; an image would travel as a bare reference.
+    const steerRefusal =
+      content.length > STEER_MESSAGE_MAX_LENGTH
+        ? steerTooLongMessage
+        : messageEditorController.getPlaceholderNames().length > 0
+          ? imageInSteerMessage
+          : undefined;
+
+    // Retry uncertain sends through steering, also after the run ends.
+    if (canSteer || isUnansweredSteer(content)) {
+      if (steerRefusal) {
+        addErrorToast(steerRefusal);
+        return;
+      }
+      // Cleared at the submit, as for an ordinary send, so edits made during the request are kept.
+      lastEditorContentRef.current = '';
+      clearDraft();
+      messageEditorController.clear();
+      markSent();
+      onSubmit?.();
+      sendSteer(content, { onUnsent: restoreUnsent }).then((sent) => {
+        if (!sent) {
+          restoreUnsent(content);
+        }
+      });
+      return;
+    }
     lastEditorContentRef.current = '';
     if (onSubmitOverride) {
       onSubmitOverride(content);
     } else {
-      submitMessage(content);
+      // A send refused as busy is steered instead, unless it carries what a steer cannot.
+      const steerable = steerRefusal === undefined && (attachments?.length ?? 0) === 0;
+      submitMessage(content, {
+        onRejected: steerIfBusy(content, { onUnsent: restoreUnsent, steerable }),
+      });
     }
     clearDraft();
     messageEditorController.clear();
@@ -562,7 +673,9 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
           placeholder={placeholder}
           ariaLabel={messageEditorAriaLabel}
           data-test-subj="agentBuilderConversationInputEditor"
-          onPasteFile={upsertAttachments ? handlePasteFile : undefined}
+          onPasteFile={
+            upsertAttachments ? (willSteer ? refuseImagePaste : handlePasteFile) : undefined
+          }
           onAfterInput={handleAfterInput}
           onHoveredPlaceholderChange={setHoveredImageName}
           uploadingNames={uploadingNames}
@@ -579,7 +692,8 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
         <InputActions
           onSubmit={handleSubmit}
           isSubmitDisabled={isSubmitDisabled}
-          isSubmitting={isCreatingConversation || isSendingUserMessage}
+          isSubmitting={isCreatingConversation || isSendingUserMessage || isSendingSteer}
+          showSubmitWhileRunning={canSteer}
           showTriggerModeSelector={isTriggerModeSelectable}
           triggerMode={triggerMode}
           onTriggerModeChange={setTriggerMode}
