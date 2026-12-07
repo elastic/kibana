@@ -9,7 +9,7 @@ import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_se
 import { getPolicy } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
 import type {
   InventoryFindingSession,
-  InventoryReadResponse,
+  PlacedSessions,
 } from '../../../../../common/entity_analytics/ai_security/groups/inventory_read';
 import { rankSessionAlerts } from '../activity/notable_session';
 import type { AgentGroupRow } from '../types';
@@ -86,7 +86,7 @@ export const buildLeads = ({
 }: {
   findings: readonly PolicyFinding[];
   alerts: readonly ReviewAlert[];
-  alertSessions: InventoryReadResponse['alerts'] | undefined;
+  alertSessions: PlacedSessions | undefined;
   groupsByKey: ReadonlyMap<string, AgentGroupRow>;
   includeMock: boolean;
   sessionForFinding: (finding: PolicyFinding) => InventoryFindingSession | undefined;

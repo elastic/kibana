@@ -5,28 +5,12 @@
  * 2.0.
  */
 
-import type { PolicyFinding } from '../policies/policy_types';
 import type { ScopedSessionsRead, SessionKind, SessionSource } from '../sessions/session_summary';
-import type { AlertEvidence, EvidenceSession } from './asset_evidence';
+import type { EvidenceSession } from './asset_evidence';
 import type { AgentGroup } from './agent_group';
 
 export const AI_AGENT_SESSIONS_INVENTORY_URL =
   '/internal/security_solution/ai_agent_sessions/inventory';
-
-export const INVENTORY_MAX_ALERTS = 1_000;
-export const INVENTORY_MAX_FINDINGS = 5_000;
-export const INVENTORY_MAX_ANCESTORS = 128;
-
-export type InventoryAlertReference = AlertEvidence & { readonly alertId: string };
-export type InventoryFindingReference = Pick<
-  PolicyFinding,
-  'actionKey' | 'conversationId' | 'processEntityId' | 'hostId'
->;
-
-export interface InventoryReadRequest {
-  readonly alerts: readonly InventoryAlertReference[];
-  readonly findings: readonly InventoryFindingReference[];
-}
 
 export interface InventoryGroup extends AgentGroup {
   readonly toolName: string;
@@ -57,8 +41,18 @@ export interface InventoryAlertSession extends InventoryFindingSession {
   readonly requesterEmail?: string;
 }
 
+/** The session each alert (by alert ID) or finding (by action key) belongs to, as the page joins them. */
+export type PlacedSessions = Readonly<Record<string, InventoryAlertSession | undefined>>;
+
+/**
+ * The inventory's rows, and every session in the window keyed by ID, with the conversation and launch process each one
+ * is found by. The page joins its alerts and findings to these, so it sends nothing.
+ */
 export interface InventoryReadResponse extends ScopedSessionsRead {
   readonly groups: Readonly<Record<string, InventoryGroup>>;
-  readonly alerts: Readonly<Record<string, InventoryAlertSession | undefined>>;
-  readonly findings: Readonly<Record<string, InventoryFindingSession | undefined>>;
+  readonly sessions: Readonly<Record<string, InventoryAlertSession>>;
+  /** A vendor conversation's ID to the session ID. */
+  readonly conversations: Readonly<Record<string, string>>;
+  /** A process entity ID to the session ID of the launch it started. */
+  readonly processes: Readonly<Record<string, string>>;
 }

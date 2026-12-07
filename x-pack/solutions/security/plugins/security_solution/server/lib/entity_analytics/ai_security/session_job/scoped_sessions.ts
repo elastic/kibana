@@ -7,15 +7,18 @@
 
 import type { ElasticsearchClient } from '@kbn/core/server';
 import { getSessionsWindow } from '../../../../../common/entity_analytics/ai_security/activity/build_agent_sessions';
+import type {
+  TimeWindow,
+  AgentIdentity,
+} from '../../../../../common/entity_analytics/ai_security/activity/types';
 import { ACTIVITY_MAX_PROCESS_EVENTS } from '../../../../../common/entity_analytics/ai_security/activity/constants';
-import type { AgentIdentity } from '../../../../../common/entity_analytics/ai_security/activity/types';
-import { getAgentGroup } from '../../../../../common/entity_analytics/ai_security/groups/agent_group';
-import { getEvidenceAsset } from '../../../../../common/entity_analytics/ai_security/groups/asset_evidence';
+import {
+  getAgentGroup,
+  type AgentGroup,
+} from '../../../../../common/entity_analytics/ai_security/groups/agent_group';
 import type {
   InventoryAlertSession,
-  InventoryFindingSession,
   InventoryGroup,
-  InventoryReadRequest,
   InventoryReadResponse,
 } from '../../../../../common/entity_analytics/ai_security/groups/inventory_read';
 import {
@@ -177,6 +180,29 @@ const compare = (a: SessionCursor, b: SessionCursor): number =>
   a.source.localeCompare(b.source) ||
   (a.processId ?? '').localeCompare(b.processId ?? '') ||
   (a.evidenceId ?? '').localeCompare(b.evidenceId ?? '');
+
+const PAGE_MARGIN_MS = 10 * 60 * 1000;
+
+const clampTime = (time: number, { from, to }: TimeWindow): string =>
+  new Date(Math.min(Math.max(time, Date.parse(from)), Date.parse(to))).toISOString();
+
+/**
+ * The span of the sessions on a page, with a margin, inside the read window. A session still running has no
+ * end, so its span runs to the end of the window.
+ */
+const getPageWindow = (
+  sessions: readonly AiAgentSessionSummary[],
+  window: TimeWindow
+): TimeWindow => {
+  const starts = sessions.map(({ event }) => Date.parse(event.start));
+  if (sessions.length === 0 || starts.some(Number.isNaN)) return window;
+  const ends = sessions.map(({ event }) => (event.end ? Date.parse(event.end) : undefined));
+  const running = ends.some((end) => end === undefined || Number.isNaN(end));
+  return {
+    from: clampTime(Math.min(...starts) - PAGE_MARGIN_MS, window),
+    to: running ? window.to : clampTime(Math.max(...(ends as number[])) + PAGE_MARGIN_MS, window),
+  };
+};
 
 const candidates = async (
   context: ReadContext,
@@ -361,20 +387,26 @@ const candidates = async (
           }
           return;
         }
-        const key = JSON.stringify([install.agentName, install.hostId]);
+        // Only the page's own sessions are shown, so read what happened around them. A machine with a month of
+        // history would otherwise fill the read's row limit with nights nobody opened.
+        const around = getPageWindow(
+          page.filter((summary) => installsByProcess.get(processKey(summary)) === install),
+          window
+        );
+        const key = JSON.stringify([install.agentName, install.hostId, around.from, around.to]);
         const descendants =
           byHost.get(key) ??
           readDescendantStarts(
             context.esClient,
             context.namespace,
             install,
-            window,
+            around,
             context.signal
           );
         byHost.set(key, descendants);
         const [events, reach] = await Promise.all([
           descendants,
-          readSideEffects(context.esClient, context.namespace, install, window, context.signal),
+          readSideEffects(context.esClient, context.namespace, install, around, context.signal),
         ]);
         for (const summary of launch(install, groups, events, reach)) {
           if (summary.process) endpointByProcess.set(processKey(summary), summary);
@@ -401,124 +433,118 @@ const candidates = async (
 const MAX_INVENTORY_GROUPS = 10_000;
 const MAX_MACHINES_PER_GROUP = 10_000;
 
-type InventoryData = Pick<InventoryReadResponse, 'groups' | 'alerts' | 'findings'>;
+const addToGroup = (
+  group: AgentGroup,
+  summary: AiAgentSessionSummary,
+  placed: InventoryAlertSession,
+  known: InventoryGroup | undefined
+): InventoryGroup => {
+  const { toolName, hostId, hostName, requesterEmail, sources, kind, isMock } = placed;
+  const userName = summary.user?.name;
+  const seen = summary.event.end ?? summary.event.start;
+  const machines = known?.machines ?? [];
+  const newMachine = hostId && !machines.some((machine) => machine.hostId === hostId);
+  const unattended =
+    summary.process?.interactive !== true &&
+    summary.process?.entry_leader?.entry_meta?.type !== undefined;
+  return {
+    ...group,
+    toolName,
+    agentId: summary.gen_ai.agent.id,
+    accountEmail: requesterEmail?.toLowerCase(),
+    ...(group.kind === 'install' && { hostId, hostName, userName }),
+    lastSeen: known && known.lastSeen > seen ? known.lastSeen : seen,
+    sources: [...new Set([...(known?.sources ?? []), ...sources])],
+    counts: { ...known?.counts, [kind]: (known?.counts[kind] ?? 0) + 1 },
+    machines:
+      hostId && newMachine && machines.length < MAX_MACHINES_PER_GROUP
+        ? [...machines, { hostId, hostName }]
+        : machines,
+    unattendedSessions: (known?.unattendedSessions ?? 0) + Number(unattended),
+    mockOnly: (known?.mockOnly ?? true) && isMock,
+  };
+};
 
-/** Read grouping facts and place only the alerts and findings named by this request. */
+type InventoryData = Pick<
+  InventoryReadResponse,
+  'groups' | 'sessions' | 'conversations' | 'processes'
+>;
+
+/**
+ * Read the grouping facts, and index each session by the conversation and the launch process it came from. The page
+ * joins its own alerts and findings to that index, so the request carries no evidence.
+ */
 export const readSessionInventory = async (
   input: ReadContext,
-  { alerts, findings }: InventoryReadRequest,
   now = Date.now()
 ): Promise<ReadResult<InventoryData>> => {
   const { context, status, isPartial, queryCount } = coverage(input);
   const { summaries } = await candidates(context, { orderByCursor: false }, now, status);
-  const alertConversations = new Set(alerts.map(({ sessionId }) => sessionId));
-  const alertProcesses = new Set(
-    alerts.flatMap(({ processEntityId, parentEntityId, ancestry }) => [
-      processEntityId,
-      parentEntityId,
-      ...ancestry,
-    ])
-  );
-  const findingConversations = new Set(findings.map(({ conversationId }) => conversationId));
-  const findingProcesses = new Set(findings.map(({ processEntityId }) => processEntityId));
   const groups = new Map<string, InventoryGroup>();
-  const byConversation = new Map<string, InventoryAlertSession>();
-  const byProcess = new Map<string, InventoryAlertSession>();
-  const findingsByConversation = new Map<string, InventoryFindingSession>();
-  const findingsByProcess = new Map<string, InventoryFindingSession>();
-  for (const summary of summaries) {
+  const sessions = new Map<string, InventoryAlertSession>();
+  const conversations = new Map<string, string>();
+  const processes = new Map<string, string>();
+  const placements = summaries.flatMap((summary) => {
     const sessionId = displayId(summary);
-    if (!sessionId) continue;
-    const { id: agentId, name: toolName } = summary.gen_ai.agent;
-    const {
-      id: conversationId,
-      requester_email: requesterEmail,
-      sources,
-      kind,
-    } = summary.ai_agent_session;
+    if (!sessionId) return [];
+    const { name: toolName, id: agentId } = summary.gen_ai.agent;
+    const { requester_email: requesterEmail, kind, sources } = summary.ai_agent_session;
     const { id: hostId, name: hostName } = summary.host ?? {};
-    const userName = summary.user?.name;
-    const processEntityId = summary.process?.entity_id;
-    const isMock = !!summary.tags?.includes('poc-mock');
-    const group = getAgentGroup({ toolName, agentId, requesterEmail, hostId, userName });
-    const findingMatch = { sessionId, assetKey: group?.key, hostId, toolName, isMock };
-    const alertMatch = {
-      ...findingMatch,
+    const group = getAgentGroup({
+      toolName,
+      agentId,
+      requesterEmail,
+      hostId,
+      userName: summary.user?.name,
+    });
+    const placed: InventoryAlertSession = {
+      sessionId,
+      assetKey: group?.key,
+      hostId,
+      toolName,
+      isMock: !!summary.tags?.includes('poc-mock'),
       start: summary.event.start,
       kind,
       sources,
       hostName,
       requesterEmail,
     };
-    if (conversationId && alertConversations.has(conversationId)) {
-      byConversation.set(conversationId, alertMatch);
+    return [{ summary, group, placed }];
+  });
+  for (const { summary, placed } of placements) {
+    const conversationId = summary.ai_agent_session.id;
+    const processEntityId = summary.process?.entity_id;
+    sessions.set(placed.sessionId, placed);
+    // The first session with a key keeps it, as the page's own order of sessions would.
+    if (conversationId && !conversations.has(conversationId)) {
+      conversations.set(conversationId, placed.sessionId);
     }
-    if (processEntityId && alertProcesses.has(processEntityId)) {
-      byProcess.set(processEntityId, alertMatch);
+    if (processEntityId && !processes.has(processEntityId)) {
+      processes.set(processEntityId, placed.sessionId);
     }
+  }
+  for (const { summary, group, placed } of placements) {
+    const known = group && groups.get(group.key);
     if (
-      conversationId &&
-      findingConversations.has(conversationId) &&
-      !findingsByConversation.has(conversationId)
+      known &&
+      placed.hostId &&
+      known.machines.length === MAX_MACHINES_PER_GROUP &&
+      !known.machines.some(({ hostId }) => hostId === placed.hostId)
     ) {
-      findingsByConversation.set(conversationId, findingMatch);
+      status.partial = true;
     }
-    if (
-      processEntityId &&
-      findingProcesses.has(processEntityId) &&
-      !findingsByProcess.has(processEntityId)
-    ) {
-      findingsByProcess.set(processEntityId, findingMatch);
-    }
-
-    if (!group) continue;
-    const known = groups.get(group.key);
-    const seen = summary.event.end ?? summary.event.start;
-    const machines = known?.machines ?? [];
-    const newMachine = hostId && !machines.some((machine) => machine.hostId === hostId);
-    if (newMachine && machines.length === MAX_MACHINES_PER_GROUP) status.partial = true;
-    const unattended =
-      summary.process?.interactive !== true &&
-      summary.process?.entry_leader?.entry_meta?.type !== undefined;
-    groups.set(group.key, {
-      ...group,
-      toolName,
-      agentId,
-      accountEmail: requesterEmail?.toLowerCase(),
-      ...(group.kind === 'install' && { hostId, hostName, userName }),
-      lastSeen: known && known.lastSeen > seen ? known.lastSeen : seen,
-      sources: [...new Set([...(known?.sources ?? []), ...sources])],
-      counts: { ...known?.counts, [kind]: (known?.counts[kind] ?? 0) + 1 },
-      machines:
-        hostId && newMachine && machines.length < MAX_MACHINES_PER_GROUP
-          ? [...machines, { hostId, hostName }]
-          : machines,
-      unattendedSessions: (known?.unattendedSessions ?? 0) + Number(unattended),
-      mockOnly: (known?.mockOnly ?? true) && isMock,
-    });
+    if (group) groups.set(group.key, addToGroup(group, summary, placed, known || undefined));
   }
   const orderedGroups = [...groups.entries()].sort(([, a], [, b]) =>
     b.lastSeen.localeCompare(a.lastSeen)
   );
   if (orderedGroups.length > MAX_INVENTORY_GROUPS) status.partial = true;
-  const matchedAlerts = new Map<string, InventoryAlertSession>();
-  for (const alert of alerts) {
-    const match = getEvidenceAsset(alert, { byConversation, byProcess });
-    if (match) matchedAlerts.set(alert.alertId, match);
-  }
-  const matchedFindings = new Map<string, InventoryFindingSession>();
-  for (const finding of findings) {
-    const match = getEvidenceAsset(finding, {
-      byConversation: findingsByConversation,
-      byProcess: findingsByProcess,
-    });
-    if (match) matchedFindings.set(finding.actionKey, match);
-  }
   return {
     data: {
       groups: Object.fromEntries(orderedGroups.slice(0, MAX_INVENTORY_GROUPS)),
-      alerts: Object.fromEntries(matchedAlerts),
-      findings: Object.fromEntries(matchedFindings),
+      sessions: Object.fromEntries(sessions),
+      conversations: Object.fromEntries(conversations),
+      processes: Object.fromEntries(processes),
     },
     partial: isPartial(),
     queries: queryCount(),

@@ -119,6 +119,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
     sourceOptions,
     shownRows,
     leads,
+    leadsLoading,
     isLoading,
     isError,
     storeInstalled,
@@ -352,6 +353,7 @@ export const EntityAnalyticsAiSecurityPage = () => {
         <>
           <WhereToInvestigate
             leads={leads}
+            loading={leadsLoading}
             onOpen={onOpenLead}
             onViewActivity={() => {
               setSessionGroup(null);

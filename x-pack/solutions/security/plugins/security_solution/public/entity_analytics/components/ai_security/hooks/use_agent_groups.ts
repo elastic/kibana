@@ -17,9 +17,9 @@ import { useSpaceId } from '../../../../common/hooks/use_space_id';
 import { useKibana } from '../../../../common/lib/kibana';
 import { AI_AGENTS_QUERY_KEYS } from '../constants';
 import {
-  buildInventoryRequest,
   buildInventoryRows,
   getInventoryAlertStats,
+  placeEvidence,
 } from '../inventory/inventory_rows';
 import type { ReviewAlert } from '../sessions/build_session_list';
 import { getSessionsState } from '../sessions/sessions_state';
@@ -29,31 +29,28 @@ import { getRequesterKey, useRequesterPeople } from './use_requester_people';
 const NO_ALERTS: ReviewAlert[] = [];
 const NO_FINDINGS: PolicyFinding[] = [];
 
-/** The inventory's rows, with the person and their risk added where Entity Store is available. */
+/**
+ * The inventory's rows, with the person and their risk added where Entity Store is available. The rows come from one
+ * read that waits for nothing. The alerts and findings arrive on their own and are joined to its sessions here.
+ */
 export const useAgentGroups = ({
   alerts = NO_ALERTS,
   findings = NO_FINDINGS,
-  evidenceReady,
   alertsUnavailable,
 }: {
   alerts?: readonly ReviewAlert[];
   findings?: readonly PolicyFinding[];
-  evidenceReady: boolean;
   alertsUnavailable: boolean;
 }) => {
   const { http } = useKibana().services;
   const spaceId = useSpaceId();
-  const { body, partial } = useMemo(
-    () => buildInventoryRequest(alerts, findings),
-    [alerts, findings]
-  );
   const inventory = useQuery({
-    queryKey: [AI_AGENTS_QUERY_KEYS.inventory, spaceId, body],
-    enabled: !!spaceId && evidenceReady,
+    queryKey: [AI_AGENTS_QUERY_KEYS.inventory, spaceId],
+    enabled: !!spaceId,
     queryFn: ({ signal }) =>
       http.post<InventoryReadResponse>(AI_AGENT_SESSIONS_INVENTORY_URL, {
         version: API_VERSIONS.internal.v1,
-        body: JSON.stringify(body),
+        body: JSON.stringify({}),
         signal,
       }),
   });
@@ -63,11 +60,12 @@ export const useAgentGroups = ({
   }, [inventory.data, spaceId]);
   const data =
     inventory.data ?? (previous.current?.spaceId === spaceId ? previous.current?.data : undefined);
-  const isLoading = !data && (!evidenceReady || inventory.isLoading);
+  const isLoading = !data && inventory.isLoading;
   const isError = inventory.isError && !data;
+  const placed = useMemo(() => placeEvidence(data, alerts, findings), [data, alerts, findings]);
   const alertStats = useMemo(
-    () => getInventoryAlertStats(alerts, data?.alerts, Date.now()),
-    [alerts, data?.alerts]
+    () => getInventoryAlertStats(alerts, placed.alerts, Date.now()),
+    [alerts, placed.alerts]
   );
   const base = useMemo(
     () => buildInventoryRows(data?.groups, alertStats.counts),
@@ -99,8 +97,8 @@ export const useAgentGroups = ({
     isLoading,
     isError,
     alertsUnavailable,
-    alertSessions: data?.alerts,
-    findingSessions: data?.findings,
-    partial: partial || data?.partial === true || (inventory.isError && !!data),
+    alertSessions: placed.alerts,
+    findingSessions: placed.findings,
+    partial: data?.partial === true || (inventory.isError && !!data),
   };
 };

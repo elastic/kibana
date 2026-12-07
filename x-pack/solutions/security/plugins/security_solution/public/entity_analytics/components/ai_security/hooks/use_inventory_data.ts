@@ -6,27 +6,17 @@
  */
 
 import { useCallback, useMemo, useState } from 'react';
-import { useQueries } from '@kbn/react-query';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import {
   getPolicy,
   type AiPolicyId,
 } from '../../../../../common/entity_analytics/ai_security/policies/policy_definitions';
-import {
-  AI_AGENT_SESSION_GET_URL,
-  type AiAgentSessionGetResponse,
-} from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
-import { API_VERSIONS } from '../../../../../common/entity_analytics/constants';
-import { useSpaceId } from '../../../../common/hooks/use_space_id';
-import { useKibana } from '../../../../common/lib/kibana';
 import { filterBySearch } from '../components/agent_filters';
 import type { HeaderOption, LinkFilter } from '../components/inventory_header';
 import { SOURCE_CONFIG, type SourceKey } from '../components/source_badge_config';
-import { AI_AGENTS_QUERY_KEYS } from '../constants';
-import { buildLeads, type Lead } from '../inventory/where_to_investigate';
+import { buildLeads } from '../inventory/where_to_investigate';
 import { buildSessionList } from '../sessions/build_session_list';
 import { countPolicyFindings } from '../sessions/policy_finding_counts';
-import { summaryToRow, toSessionRecord } from '../sessions/session_records';
 import { getSessionsState } from '../sessions/sessions_state';
 import { useSessionAlerts } from '../sessions/use_session_alerts';
 import { useAgentGroups } from './use_agent_groups';
@@ -36,8 +26,6 @@ import { useSourceData } from './use_source_data';
 import { useDetections } from './use_detections';
 
 export const useInventoryData = (activityOpen: boolean) => {
-  const { http } = useKibana().services;
-  const spaceId = useSpaceId();
   const approved = useApprovedLists();
   const sessionAlerts = useSessionAlerts();
   const policyFindings = usePolicyFindings();
@@ -46,7 +34,6 @@ export const useInventoryData = (activityOpen: boolean) => {
   const inventory = useAgentGroups({
     alerts: sessionAlerts.data,
     findings: policyFindings.data?.findings,
-    evidenceReady: !sessionAlerts.isLoading && findingsReady,
     alertsUnavailable: sessionAlerts.isError,
   });
   const { rows: allRows, isLoading, isError, storeInstalled } = inventory;
@@ -149,7 +136,7 @@ export const useInventoryData = (activityOpen: boolean) => {
     return filterBySearch(ruleRows, search);
   }, [rows, linkFilter, sourceFilter, ruleFilter, detections.strip, findingCounts.byGroup, search]);
 
-  const selectedLeads = useMemo(
+  const leads = useMemo(
     () =>
       buildLeads({
         findings: policyFindings.data?.findings ?? [],
@@ -168,54 +155,12 @@ export const useInventoryData = (activityOpen: boolean) => {
       findingMatch,
     ]
   );
-  const selectedIds = [
-    ...new Set(
-      selectedLeads.flatMap(({ target }) => {
-        const id =
-          target.kind === 'session'
-            ? target.row.session.id
-            : findingMatch(target.finding)?.sessionId;
-        return id ? [id] : [];
-      })
-    ),
-  ];
-  const selectedReads = useQueries({
-    queries: selectedIds.map((sessionId) => ({
-      queryKey: [AI_AGENTS_QUERY_KEYS.sessionList, spaceId, 'by-id', sessionId],
-      enabled: !!spaceId,
-      queryFn: async ({ signal }: { signal?: AbortSignal }) => {
-        const response = await http.post<AiAgentSessionGetResponse>(AI_AGENT_SESSION_GET_URL, {
-          version: API_VERSIONS.internal.v1,
-          body: JSON.stringify({ sessionId }),
-          signal,
-        });
-        return {
-          record: response.summary && toSessionRecord(summaryToRow(response.summary)),
-          partial: response.partial,
-          took: response.took,
-        };
-      },
-    })),
-  });
-  const readForSession = (id: string) => selectedReads[selectedIds.indexOf(id)];
-  const leads = selectedLeads.map((lead): Lead => {
-    if (lead.target.kind !== 'session') return lead;
-    const { row } = lead.target;
-    const record = readForSession(row.session.id)?.data?.record;
-    return record
-      ? { ...lead, target: { kind: 'session', row: { ...row, session: record } } }
-      : lead;
-  });
-  const sessionForFinding = (finding: PolicyFinding) => {
-    const match = findingMatch(finding);
-    if (!match) return undefined;
-    const read = readForSession(match.sessionId);
-    return read?.isError || (read?.isSuccess && !read.data.record) ? undefined : match;
-  };
-  const partial =
-    inventory.partial ||
-    (findingsReady && !policyFindings.data) ||
-    selectedReads.some(({ data, isError }) => isError || (data && (data.partial || !data.record)));
+  // A lead's session is read when the lead is opened, by its ID, so nothing here waits on it.
+  const sessionForFinding = findingMatch;
+  // What ranks the leads is the alerts, the findings and the sessions they are joined to. Until all three
+  // have arrived the list would be reordered under the reader.
+  const leadsLoading = sessionAlerts.isLoading || !findingsReady || isLoading;
+  const partial = inventory.partial || (findingsReady && !policyFindings.data);
   return {
     inventory,
     approved,
@@ -249,6 +194,7 @@ export const useInventoryData = (activityOpen: boolean) => {
     sourceOptions,
     shownRows,
     leads,
+    leadsLoading,
     isLoading,
     isError,
     storeInstalled,

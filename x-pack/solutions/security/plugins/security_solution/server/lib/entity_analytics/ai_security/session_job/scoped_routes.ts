@@ -19,10 +19,6 @@ import {
 } from '../../../../../common/entity_analytics/ai_security/sessions/session_summary';
 import {
   AI_AGENT_SESSIONS_INVENTORY_URL,
-  INVENTORY_MAX_ALERTS,
-  INVENTORY_MAX_ANCESTORS,
-  INVENTORY_MAX_FINDINGS,
-  type InventoryReadRequest,
   type InventoryReadResponse,
 } from '../../../../../common/entity_analytics/ai_security/groups/inventory_read';
 import type { EntityAnalyticsRoutesDeps } from '../../types';
@@ -53,32 +49,7 @@ const forEntitySchema = lazySchema(() =>
   })
 );
 
-const inventorySchema = lazySchema(() => {
-  const id = z.string().min(1).max(512);
-  return z.object({
-    alerts: z
-      .array(
-        z.object({
-          alertId: id,
-          sessionId: id.optional(),
-          processEntityId: id.optional(),
-          parentEntityId: id.optional(),
-          ancestry: z.array(id).max(INVENTORY_MAX_ANCESTORS),
-        })
-      )
-      .max(INVENTORY_MAX_ALERTS),
-    findings: z
-      .array(
-        z.object({
-          actionKey: z.string().min(1).max(1400),
-          conversationId: id.optional(),
-          processEntityId: id.optional(),
-          hostId: id.optional(),
-        })
-      )
-      .max(INVENTORY_MAX_FINDINGS),
-  });
-});
+const inventorySchema = lazySchema(() => z.object({}));
 
 /** Reads for one session, one entity's tools and the inventory, with source coverage. */
 export const registerAiAgentScopedSessionRoutes = ({
@@ -143,11 +114,11 @@ export const registerAiAgentScopedSessionRoutes = ({
     },
   });
 
-  add<InventoryReadRequest, Omit<InventoryReadResponse, 'took'>>({
+  add<Record<string, never>, Omit<InventoryReadResponse, 'took'>>({
     path: AI_AGENT_SESSIONS_INVENTORY_URL,
     body: inventorySchema,
-    read: async (input, refs) => {
-      const { data, partial, queries } = await readSessionInventory(input, refs);
+    read: async (input) => {
+      const { data, partial, queries } = await readSessionInventory(input);
       return { ...data, partial, queries };
     },
   });

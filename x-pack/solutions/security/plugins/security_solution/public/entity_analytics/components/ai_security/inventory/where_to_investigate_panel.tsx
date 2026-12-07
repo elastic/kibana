@@ -12,6 +12,7 @@ import {
   EuiFlexItem,
   EuiIcon,
   EuiPanel,
+  EuiSkeletonText,
   EuiText,
   EuiTitle,
   useEuiTheme,
@@ -29,6 +30,7 @@ const TITLE = i18n.translate(`${ID}.title`, { defaultMessage: 'Where to investig
 const NOTHING = i18n.translate(`${ID}.nothing`, {
   defaultMessage: 'No open alert or policy finding in the last 30 days.',
 });
+const LOADING = i18n.translate(`${ID}.loading`, { defaultMessage: 'Finding where to investigate' });
 const OPEN = i18n.translate(`${ID}.open`, { defaultMessage: 'Open' });
 const OPEN_LEAD = (title: string) =>
   i18n.translate(`${ID}.openLead`, { defaultMessage: 'Open {title}', values: { title } });
@@ -169,10 +171,13 @@ const LeadRow = ({
 /** Up to four actions to look at first, each named by the rule or policy that put it here. */
 export const WhereToInvestigate = ({
   leads,
+  loading = false,
   onOpen,
   onViewActivity,
 }: {
   leads: readonly Lead[];
+  /** What ranks the leads hasn't all arrived. The list is held back so it never reorders once shown. */
+  loading?: boolean;
   onOpen: (lead: Lead) => void;
   onViewActivity: () => void;
 }) => (
@@ -200,12 +205,22 @@ export const WhereToInvestigate = ({
         </EuiButtonEmpty>
       </EuiFlexItem>
     </EuiFlexGroup>
-    {leads.length === 0 && (
+    {loading && (
+      <div
+        css={{ padding: '0 16px 16px' }}
+        role="status"
+        aria-label={LOADING}
+        data-test-subj="aiSecurityLeadsLoading"
+      >
+        <EuiSkeletonText lines={3} size="s" />
+      </div>
+    )}
+    {!loading && leads.length === 0 && (
       <EuiText size="s" color="subdued" css={{ padding: '0 16px 16px' }}>
         {NOTHING}
       </EuiText>
     )}
-    {leads.map((lead, index) => (
+    {(loading ? [] : leads).map((lead, index) => (
       <LeadRow
         key={lead.key}
         lead={lead}

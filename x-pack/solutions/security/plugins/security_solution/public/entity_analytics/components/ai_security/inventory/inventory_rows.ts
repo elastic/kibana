@@ -6,12 +6,11 @@
  */
 
 import {
-  INVENTORY_MAX_ALERTS,
-  INVENTORY_MAX_ANCESTORS,
-  INVENTORY_MAX_FINDINGS,
-  type InventoryReadRequest,
+  type InventoryAlertSession,
   type InventoryReadResponse,
+  type PlacedSessions,
 } from '../../../../../common/entity_analytics/ai_security/groups/inventory_read';
+import { getEvidenceAsset } from '../../../../../common/entity_analytics/ai_security/groups/asset_evidence';
 import type { PolicyFinding } from '../../../../../common/entity_analytics/ai_security/policies/policy_types';
 import { ALERT_WINDOW_DAYS, type GroupAlertCounts } from '../sessions/agent_alerts';
 import type { DetectionCount } from '../sessions/build_detections';
@@ -23,7 +22,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /** Alerts in the order in which the list encounters their sessions. */
 export const placeInventoryAlerts = (
   alerts: readonly ReviewAlert[],
-  sessions: InventoryReadResponse['alerts'] | undefined
+  sessions: PlacedSessions | undefined
 ): Map<string, ReviewAlert[]> => {
   const placed = new Map<string, ReviewAlert[]>();
   for (const alert of alerts) {
@@ -38,7 +37,7 @@ export const placeInventoryAlerts = (
 
 export const getInventoryAlertStats = (
   alerts: readonly ReviewAlert[],
-  sessions: InventoryReadResponse['alerts'] | undefined,
+  sessions: PlacedSessions | undefined,
   now: number
 ) => {
   const counts = new Map<string, GroupAlertCounts>();
@@ -67,61 +66,38 @@ export const getInventoryAlertStats = (
   return { counts, detections: [...detections.values()] };
 };
 
-const validId = (id: string | undefined) => id === undefined || (id.length > 0 && id.length <= 512);
-
-export const buildInventoryRequest = (
+/**
+ * Join the page's own alerts and findings to the sessions the inventory read returned, by the identities their
+ * sources recorded. Nothing about the evidence goes to the server.
+ */
+export const placeEvidence = (
+  read: Pick<InventoryReadResponse, 'sessions' | 'conversations' | 'processes'> | undefined,
   alerts: readonly ReviewAlert[],
   findings: readonly PolicyFinding[]
-): { body: InventoryReadRequest; partial: boolean } => {
-  // Count UTF-8 JSON bytes so long process ancestries also fit the default 1 MiB HTTP body limit.
-  const encoder = new TextEncoder();
-  let remainingBytes = 1024 * 1024 - JSON.stringify({ alerts: [], findings: [] }).length;
-  const fitsRequest = (
-    ref: InventoryReadRequest['alerts'][number] | InventoryReadRequest['findings'][number]
-  ) => {
-    const bytes = encoder.encode(JSON.stringify(ref)).byteLength + 1;
-    if (bytes > remainingBytes) return false;
-    remainingBytes -= bytes;
-    return true;
-  };
-  const alertRefs = alerts
-    .filter(({ id, sessionId, processEntityId, parentEntityId }) =>
-      [id, sessionId, processEntityId, parentEntityId].every(validId)
-    )
-    .slice(0, INVENTORY_MAX_ALERTS)
-    .map(({ id: alertId, sessionId, processEntityId, parentEntityId, ancestry }) => ({
-      alertId,
-      sessionId,
-      processEntityId,
-      parentEntityId,
-      ancestry: ancestry.filter(validId).slice(0, INVENTORY_MAX_ANCESTORS),
-    }))
-    .filter(fitsRequest);
-  // A finding can carry several policies, all referring to the same action.
-  const findingRefs = new Map<string, InventoryReadRequest['findings'][number]>();
-  let partial =
-    alertRefs.length < alerts.length ||
-    alerts.some(
-      ({ ancestry }) => ancestry.length > INVENTORY_MAX_ANCESTORS || !ancestry.every(validId)
-    );
-  for (const { actionKey, conversationId, processEntityId, hostId } of findings) {
-    if (findingRefs.has(actionKey)) continue;
-    if (
-      findingRefs.size >= INVENTORY_MAX_FINDINGS ||
-      actionKey.length === 0 ||
-      actionKey.length > 1400 ||
-      ![conversationId, processEntityId, hostId].every(validId)
-    ) {
-      partial = true;
-      continue;
-    }
-    if (conversationId || processEntityId) {
-      const reference = { actionKey, conversationId, processEntityId, hostId };
-      if (fitsRequest(reference)) findingRefs.set(actionKey, reference);
-      else partial = true;
-    }
+): { alerts: PlacedSessions; findings: PlacedSessions } => {
+  if (!read) return { alerts: {}, findings: {} };
+  const lookup = (ids: Readonly<Record<string, string>>) =>
+    ({
+      get: (id: string) => {
+        const sessionId = Object.hasOwn(ids, id) ? ids[id] : undefined;
+        return sessionId !== undefined && Object.hasOwn(read.sessions, sessionId)
+          ? read.sessions[sessionId]
+          : undefined;
+      },
+    } as ReadonlyMap<string, InventoryAlertSession>);
+  const index = { byConversation: lookup(read.conversations), byProcess: lookup(read.processes) };
+  const placedAlerts: Record<string, InventoryAlertSession | undefined> = {};
+  for (const alert of alerts) {
+    const match = getEvidenceAsset(alert, index);
+    if (match) placedAlerts[alert.id] = match;
   }
-  return { body: { alerts: alertRefs, findings: [...findingRefs.values()] }, partial };
+  const placedFindings: Record<string, InventoryAlertSession | undefined> = {};
+  for (const finding of findings) {
+    if (Object.hasOwn(placedFindings, finding.actionKey)) continue;
+    const match = getEvidenceAsset(finding, index);
+    if (match) placedFindings[finding.actionKey] = match;
+  }
+  return { alerts: placedAlerts, findings: placedFindings };
 };
 
 export const buildInventoryRows = (
