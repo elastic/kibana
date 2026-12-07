@@ -58,8 +58,6 @@ import { useConversationContext } from '../../../context/conversation/conversati
 import { AttachmentPillsRow } from './attachment_pills_row';
 import { useImageUpload } from './use_image_upload';
 import { useSlashCommands } from './slash_commands/use_slash_commands';
-import { parseSlashCommand } from './slash_commands/parse_slash_command';
-import type { ParsedSlashCommand } from './slash_commands/parse_slash_command';
 
 const containerAriaLabel = i18n.translate('xpack.agentBuilder.conversationInput.container.label', {
   defaultMessage: 'Message input form',
@@ -373,8 +371,7 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
   const { submitMessage, isCreatingConversation } = useSubmitMessage();
   const { mutateAsync: sendUserMessage, isLoading: isSendingUserMessage } = useSendUserMessage();
   const { sendSteer, steerIfBusy, isUnansweredSteer, isSending: isSendingSteer } = useSendSteer();
-  const slashCommands = useSlashCommands();
-  const [isRunningSlashCommand, setIsRunningSlashCommand] = useState(false);
+  const { runSlashCommand, isRunningSlashCommand } = useSlashCommands();
   const canSteer = canCancel && Boolean(conversationId) && !isAwaitingPrompt;
   // Never mode posts to the team instead of steering, attachments included.
   const willSteer = canSteer && triggerMode !== ChatTriggerMode.Never;
@@ -537,32 +534,6 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
     [messageEditorController]
   );
 
-  // A command is not a message: it is neither sent nor steered, and the text is kept when refused.
-  const runSlashCommand = async (
-    { command, args }: ParsedSlashCommand,
-    content: string,
-    restoreUnsent: (unsent: string) => void
-  ): Promise<void> => {
-    if (command.unavailableReason) {
-      addErrorToast(command.unavailableReason);
-      return;
-    }
-    lastEditorContentRef.current = '';
-    clearDraft();
-    messageEditorController.clear();
-    setIsRunningSlashCommand(true);
-    try {
-      await command.run(args);
-    } catch (commandError: unknown) {
-      restoreUnsent(content);
-      addErrorToast({ title: formatAgentBuilderErrorMessage(commandError) });
-    } finally {
-      if (mountedRef.current) {
-        setIsRunningSlashCommand(false);
-      }
-    }
-  };
-
   const handleSubmit = () => {
     if (isSubmitDisabled) {
       return;
@@ -605,11 +576,20 @@ const ConversationInputComponent: React.FC<ConversationInputProps> = ({
       }
       lastEditorContentRef.current = unsent;
       messageEditorControllerRef.current?.setContent(unsent);
+      saveDraft(unsent);
     };
 
-    const slashCommand = parseSlashCommand(content, slashCommands);
-    if (slashCommand) {
-      runSlashCommand(slashCommand, content, restoreUnsent);
+    // A command is not a message: it is neither sent nor steered, and the text is kept when refused.
+    if (
+      runSlashCommand(content, {
+        onBeforeRun: () => {
+          lastEditorContentRef.current = '';
+          clearDraft();
+          messageEditorController.clear();
+        },
+        onRestore: restoreUnsent,
+      })
+    ) {
       return;
     }
 

@@ -59,14 +59,11 @@ export const useThreadCommand = (): SlashCommand => {
   const descriptor = useThreadCommandDescriptor();
   const { mutateAsync: createThread } = useCreateThread();
 
-  return useMemo(
-    () => ({
-      ...descriptor,
-      run: async (args: string) => {
-        const message = args.trim();
-        await createThread(message ? { message } : {});
-      },
-    }),
-    [descriptor, createThread]
-  );
+  return {
+    ...descriptor,
+    run: async (args: string) => {
+      const message = args.trim();
+      await createThread(message ? { message } : {});
+    },
+  };
 };

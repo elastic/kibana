@@ -23,7 +23,7 @@ import {
   useEuiTheme,
   keys,
 } from '@elastic/eui';
-import type { EuiSelectableOption, IconType } from '@elastic/eui';
+import type { EuiSelectableOption, IconType, UseEuiTheme } from '@elastic/eui';
 import { i18n } from '@kbn/i18n';
 import type { CommandMenuHandle } from '../../types';
 
@@ -58,6 +58,20 @@ const enterIconStyles = css`
 
 const leadingIconStyles = css`
   flex-shrink: 0;
+`;
+
+const rowStyles = ({ euiTheme }: UseEuiTheme) => css`
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: ${euiTheme.size.s};
+`;
+
+const leadingStyles = ({ euiTheme }: UseEuiTheme) => css`
+  display: flex;
+  align-items: center;
+  gap: ${euiTheme.size.s};
+  min-width: 0;
 `;
 
 export interface CommandMenuListOption {
@@ -136,7 +150,7 @@ export const CommandMenuList = forwardRef<CommandMenuHandle, CommandMenuListProp
         options.map(({ label, key, renderLabel, iconType }) => ({
           label,
           key,
-          data: renderLabel != null || iconType != null ? { renderLabel, iconType } : undefined,
+          data: { renderLabel, iconType },
         })),
       [options]
     );
@@ -180,26 +194,6 @@ export const CommandMenuList = forwardRef<CommandMenuHandle, CommandMenuListProp
     const listHeight =
       options.length > MAX_VISIBLE_ROWS ? MAX_VISIBLE_ROWS * MENU_ROW_HEIGHT : undefined;
     const activeKey = options[activeIndex]?.key;
-
-    const rowStyles = useMemo(
-      () => css`
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: ${euiTheme.size.s};
-      `,
-      [euiTheme]
-    );
-
-    const leadingStyles = useMemo(
-      () => css`
-        display: flex;
-        align-items: center;
-        gap: ${euiTheme.size.s};
-        min-width: 0;
-      `,
-      [euiTheme]
-    );
 
     const activeHighlightStyles = css`
       ${getRowSelector(activeIndex)} {

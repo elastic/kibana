@@ -5,10 +5,23 @@
  * 2.0.
  */
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { formatAgentBuilderErrorMessage } from '@kbn/agent-builder-browser';
 import { useIsThreadsEnabled } from '../../../../hooks/threads/use_is_threads_enabled';
-import type { SlashCommand, SlashCommandDescriptor } from './types';
+import { useToasts } from '../../../../hooks/use_toasts';
+import { parseSlashCommand } from './parse_slash_command';
+import type { SlashCommandDescriptor } from './types';
 import { useThreadCommand, useThreadCommandDescriptor } from './use_thread_command';
+
+export interface RunSlashCommandCallbacks {
+  readonly onBeforeRun: () => void;
+  readonly onRestore: (content: string) => void;
+}
+
+export interface UseSlashCommandsResult {
+  readonly runSlashCommand: (content: string, callbacks: RunSlashCommandCallbacks) => boolean;
+  readonly isRunningSlashCommand: boolean;
+}
 
 export const useSlashCommandDescriptors = (): readonly SlashCommandDescriptor[] => {
   const isThreadsEnabled = useIsThreadsEnabled();
@@ -20,12 +33,56 @@ export const useSlashCommandDescriptors = (): readonly SlashCommandDescriptor[] 
   );
 };
 
-export const useSlashCommands = (): readonly SlashCommand[] => {
+export const useSlashCommands = (): UseSlashCommandsResult => {
   const isThreadsEnabled = useIsThreadsEnabled();
   const threadCommand = useThreadCommand();
+  const { addErrorToast } = useToasts();
+  const [isRunningSlashCommand, setIsRunningSlashCommand] = useState(false);
 
-  return useMemo(
-    () => (isThreadsEnabled ? [threadCommand] : []),
-    [isThreadsEnabled, threadCommand]
-  );
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const commands = isThreadsEnabled ? [threadCommand] : [];
+
+  const runSlashCommand = (
+    content: string,
+    { onBeforeRun, onRestore }: RunSlashCommandCallbacks
+  ): boolean => {
+    const parsed = parseSlashCommand(content, commands);
+    if (!parsed) {
+      return false;
+    }
+
+    const { command, args } = parsed;
+    if (command.unavailableReason) {
+      addErrorToast(command.unavailableReason);
+      return true;
+    }
+
+    onBeforeRun();
+    setIsRunningSlashCommand(true);
+
+    const execute = async (): Promise<void> => {
+      try {
+        await command.run(args);
+      } catch (commandError: unknown) {
+        onRestore(content);
+        addErrorToast({ title: formatAgentBuilderErrorMessage(commandError) });
+      } finally {
+        if (mountedRef.current) {
+          setIsRunningSlashCommand(false);
+        }
+      }
+    };
+
+    void execute();
+    return true;
+  };
+
+  return { runSlashCommand, isRunningSlashCommand };
 };

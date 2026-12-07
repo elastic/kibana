@@ -12,6 +12,10 @@ export interface ParsedSlashCommand {
   readonly args: string;
 }
 
+// Matches a leading `/command` with optional whitespace-separated arguments (including multiline):
+// - "/thread"                -> name: "thread", args: undefined
+// - "/thread dig into this"  -> name: "thread", args: "dig into this"
+// - "/thread line 1\nline 2" -> name: "thread", args: "line 1\nline 2"
 const SLASH_COMMAND_PATTERN = /^\/(\S+)(?:\s+([\s\S]*))?$/;
 
 /**

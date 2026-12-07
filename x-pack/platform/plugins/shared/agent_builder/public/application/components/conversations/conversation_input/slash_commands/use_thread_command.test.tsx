@@ -10,6 +10,7 @@ import { useConversationId } from '../../../../context/conversation/use_conversa
 import { useCreateThread } from '../../../../hooks/threads/use_create_thread';
 import { useIsThreadsEnabled } from '../../../../hooks/threads/use_is_threads_enabled';
 import { useIsThread } from '../../../../hooks/threads/use_thread';
+import { useToasts } from '../../../../hooks/use_toasts';
 import { THREAD_ICON } from '../../threads/constants';
 import { useSlashCommandDescriptors, useSlashCommands } from './use_slash_commands';
 import { useThreadCommand, useThreadCommandDescriptor } from './use_thread_command';
@@ -22,8 +23,13 @@ jest.mock('../../../../hooks/threads/use_is_threads_enabled', () => ({
   useIsThreadsEnabled: jest.fn(),
 }));
 jest.mock('../../../../hooks/threads/use_thread', () => ({ useIsThread: jest.fn() }));
+jest.mock('../../../../hooks/use_toasts', () => ({ useToasts: jest.fn() }));
+jest.mock('@kbn/agent-builder-browser', () => ({
+  formatAgentBuilderErrorMessage: (error: Error) => error.message,
+}));
 
 const createThread = jest.fn();
+const addErrorToast = jest.fn();
 
 const setState = ({
   conversationId = 'conv-1',
@@ -38,6 +44,7 @@ const setState = ({
   jest.mocked(useIsThread).mockReturnValue(isThread);
   jest.mocked(useCreateThread).mockReturnValue({ mutateAsync: createThread } as never);
   jest.mocked(useIsThreadsEnabled).mockReturnValue(isThreadsEnabled);
+  jest.mocked(useToasts).mockReturnValue({ addErrorToast, addSuccessToast: jest.fn() } as never);
 };
 
 describe('useThreadCommand', () => {
@@ -102,30 +109,133 @@ describe('useThreadCommand', () => {
 });
 
 describe('useSlashCommands', () => {
+  const onBeforeRun = jest.fn();
+  const onRestore = jest.fn();
+
   beforeEach(() => {
     jest.clearAllMocks();
+    createThread.mockResolvedValue({ id: 'thread-1' });
   });
 
-  it('lists the thread command when threads are enabled', () => {
+  it('runs a matched command with its arguments and clears running state on completion', async () => {
     setState();
     const { result } = renderHook(() => useSlashCommands());
 
-    expect(result.current.map(({ name }) => name)).toEqual(['thread']);
+    let matched = false;
+    await act(async () => {
+      matched = result.current.runSlashCommand('/thread dig into this', { onBeforeRun, onRestore });
+    });
+
+    expect(matched).toBe(true);
+    expect(onBeforeRun).toHaveBeenCalledTimes(1);
+    expect(createThread).toHaveBeenCalledWith({ message: 'dig into this' });
+    expect(onRestore).not.toHaveBeenCalled();
+    expect(result.current.isRunningSlashCommand).toBe(false);
   });
 
-  it('lists no commands when threads are disabled', () => {
+  it('runs a bare command with no arguments', async () => {
+    setState();
+    const { result } = renderHook(() => useSlashCommands());
+
+    await act(async () => {
+      result.current.runSlashCommand('/thread', { onBeforeRun, onRestore });
+    });
+
+    expect(createThread).toHaveBeenCalledWith({});
+  });
+
+  it('returns false when threads are disabled', () => {
     setState({ isThreadsEnabled: false });
     const { result } = renderHook(() => useSlashCommands());
 
-    expect(result.current).toEqual([]);
+    const matched = result.current.runSlashCommand('/thread dig into this', {
+      onBeforeRun,
+      onRestore,
+    });
+
+    expect(matched).toBe(false);
+    expect(onBeforeRun).not.toHaveBeenCalled();
+    expect(createThread).not.toHaveBeenCalled();
   });
 
-  it('keeps unavailable commands so they can be refused when typed', () => {
+  it('returns false for text that only looks like a command', () => {
+    setState();
+    const { result } = renderHook(() => useSlashCommands());
+
+    const matched = result.current.runSlashCommand('/threads are great', {
+      onBeforeRun,
+      onRestore,
+    });
+
+    expect(matched).toBe(false);
+    expect(onBeforeRun).not.toHaveBeenCalled();
+    expect(createThread).not.toHaveBeenCalled();
+  });
+
+  it('refuses an unavailable command with its reason toast without clearing the composer', () => {
     setState({ conversationId: null });
     const { result } = renderHook(() => useSlashCommands());
 
-    expect(result.current).toHaveLength(1);
-    expect(result.current[0].unavailableReason).toBeDefined();
+    const matched = result.current.runSlashCommand('/thread dig into this', {
+      onBeforeRun,
+      onRestore,
+    });
+
+    expect(matched).toBe(true);
+    expect(addErrorToast).toHaveBeenCalledWith(expect.stringContaining('existing conversation'));
+    expect(onBeforeRun).not.toHaveBeenCalled();
+    expect(createThread).not.toHaveBeenCalled();
+  });
+
+  it('restores the input and reports an error toast when the command rejects', async () => {
+    setState();
+    createThread.mockRejectedValue(new Error('Conversation not found'));
+    const { result } = renderHook(() => useSlashCommands());
+
+    await act(async () => {
+      result.current.runSlashCommand('/thread dig into this', { onBeforeRun, onRestore });
+    });
+
+    expect(onRestore).toHaveBeenCalledWith('/thread dig into this');
+    expect(addErrorToast).toHaveBeenCalledWith({ title: 'Conversation not found' });
+    expect(result.current.isRunningSlashCommand).toBe(false);
+  });
+
+  it('recovers and unlocks running state when the command throws synchronously', async () => {
+    setState();
+    createThread.mockImplementationOnce(() => {
+      throw new Error('Unexpected failure');
+    });
+    const { result } = renderHook(() => useSlashCommands());
+
+    await act(async () => {
+      result.current.runSlashCommand('/thread dig into this', { onBeforeRun, onRestore });
+    });
+
+    expect(onRestore).toHaveBeenCalledWith('/thread dig into this');
+    expect(addErrorToast).toHaveBeenCalledWith({ title: 'Unexpected failure' });
+    expect(result.current.isRunningSlashCommand).toBe(false);
+  });
+
+  it('tracks isRunningSlashCommand while the command is in flight', async () => {
+    setState();
+    let resolveRun: (value: { id: string }) => void = () => {};
+    createThread.mockReturnValue(
+      new Promise<{ id: string }>((resolve) => {
+        resolveRun = resolve;
+      })
+    );
+    const { result } = renderHook(() => useSlashCommands());
+
+    act(() => {
+      result.current.runSlashCommand('/thread dig into this', { onBeforeRun, onRestore });
+    });
+    expect(result.current.isRunningSlashCommand).toBe(true);
+
+    await act(async () => {
+      resolveRun({ id: 'thread-1' });
+    });
+    expect(result.current.isRunningSlashCommand).toBe(false);
   });
 });
 
