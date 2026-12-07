@@ -24,8 +24,8 @@ import type { EncryptedSavedObjectsClient } from '@kbn/encrypted-saved-objects-s
 import { FIXTURE_POLICY } from '@kbn/ols/src/__fixtures__';
 import { systemIndicesSuperuser } from '@kbn/test';
 
-import { EncryptedSavedObjectsService } from '../server/crypto';
-import { setupSavedObjects } from '../server/saved_objects';
+import { EncryptedSavedObjectsService } from '../../server/crypto';
+import { setupSavedObjects } from '../../server/saved_objects';
 
 const TYPE = 'ols_encrypted';
 const OWNER = { type: 'user', id: 'u_owner' };
