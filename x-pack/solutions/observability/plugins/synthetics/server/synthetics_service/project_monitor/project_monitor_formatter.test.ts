@@ -4,6 +4,7 @@
  * 2.0; you may not use this file except in compliance with the Elastic License
  * 2.0.
  */
+import { fromKueryExpression } from '@kbn/es-query';
 import { loggerMock } from '@kbn/logging-mocks';
 import { savedObjectsClientMock, savedObjectsServiceMock } from '@kbn/core/server/mocks';
 import { ProjectMonitorFormatter } from './project_monitor_formatter';
@@ -538,6 +539,152 @@ describe('ProjectMonitorFormatter', () => {
 
       expect(result).not.toBeNull();
       expect(pushMonitorFormatter.failedMonitors).toEqual([]);
+    });
+  });
+
+  describe('HTTP monitors with Kerberos or NTLM', () => {
+    const httpMonitor = {
+      type: MonitorTypeEnum.HTTP,
+      id: 'intranet-health',
+      name: 'Intranet health',
+      schedule: 5,
+      urls: 'https://intranet.example.com',
+    };
+    const kerberos = {
+      enabled: true,
+      auth_type: 'password',
+      realm: 'CORP.LOCAL',
+      username: 'svc',
+      password: 'secret',
+      krb5_conf: '[libdefaults]\n  default_realm = CORP.LOCAL\n',
+    };
+    const ntlm = { enabled: true, username: 'ntlm-user', password: 'ntlm-pass' };
+
+    const validate = async (monitor: Record<string, unknown>) => {
+      const pushMonitorFormatter = new ProjectMonitorFormatter({
+        projectId: 'test-project',
+        spaceId: 'default-space',
+        monitors: [],
+        routeContext,
+      });
+      pushMonitorFormatter.getProjectMonitorsForProject = jest.fn().mockResolvedValue([]);
+      await pushMonitorFormatter.init();
+
+      const result = pushMonitorFormatter.validateProjectMonitor({
+        monitor: monitor as typeof httpMonitor,
+        publicLocations,
+        privateLocations,
+        isNewMonitor: true,
+      });
+      return { result, failedMonitors: pushMonitorFormatter.failedMonitors };
+    };
+
+    it.each([
+      ['Kerberos', { kerberos }],
+      ['NTLM', { ntlm }],
+    ])('rejects %s on an Elastic managed location', async (_name, auth) => {
+      const { result, failedMonitors } = await validate({
+        ...httpMonitor,
+        ...auth,
+        locations: ['loc-0'],
+      });
+
+      expect(result).toBeNull();
+      expect(failedMonitors).toEqual([
+        expect.objectContaining({
+          id: 'intranet-health',
+          reason: 'Monitor authentication configuration is invalid',
+          details: expect.stringContaining('only supported on private locations'),
+        }),
+      ]);
+    });
+
+    it.each([
+      ['Kerberos', { kerberos }],
+      ['NTLM', { ntlm }],
+    ])('allows %s on a private location', async (_name, auth) => {
+      const { result, failedMonitors } = await validate({
+        ...httpMonitor,
+        ...auth,
+        privateLocations: ['Test private location'],
+      });
+
+      expect(result).not.toBeNull();
+      expect(failedMonitors).toEqual([]);
+    });
+  });
+
+  describe('getProjectMonitorsForProject', () => {
+    it.each([
+      [
+        'quotes and KQL operators',
+        'a" or synthetics-monitor-multi-space.attributes.project_id: * or synthetics-monitor-multi-space.attributes.project_id: "b',
+      ],
+      ['backslash before quote', 'a\\" OR * OR "b'],
+      ['literal All project name', 'All'],
+    ])('escapes %s in the project_id KQL filter', async (_label, projectId) => {
+      const findMock = jest.fn().mockResolvedValue({ saved_objects: [] });
+      const formatter = new ProjectMonitorFormatter({
+        projectId,
+        spaceId: 'default-space',
+        monitors: [{ ...testMonitors[0], id: 'All' }] as any,
+        routeContext: {
+          ...routeContext,
+          monitorConfigRepository: { find: findMock },
+        } as any,
+      });
+
+      await formatter.getProjectMonitorsForProject();
+
+      expect(findMock).toHaveBeenCalledTimes(1);
+      const { filter } = findMock.mock.calls[0][0];
+
+      expect(fromKueryExpression(filter)).toEqual({
+        type: 'function',
+        function: 'and',
+        arguments: [
+          {
+            type: 'function',
+            function: 'is',
+            arguments: [
+              {
+                type: 'literal',
+                value: 'synthetics-monitor-multi-space.attributes.project_id',
+                isQuoted: false,
+              },
+              { type: 'literal', value: projectId, isQuoted: true },
+            ],
+          },
+          {
+            type: 'function',
+            function: 'is',
+            arguments: [
+              {
+                type: 'literal',
+                value: 'synthetics-monitor-multi-space.attributes.journey_id',
+                isQuoted: false,
+              },
+              { type: 'literal', value: 'All', isQuoted: true },
+            ],
+          },
+        ],
+      });
+    });
+
+    it('returns empty array without querying when monitors list is empty', async () => {
+      const findMock = jest.fn().mockResolvedValue({ saved_objects: [] });
+      const formatter = new ProjectMonitorFormatter({
+        projectId: 'my-project',
+        spaceId: 'default-space',
+        monitors: [],
+        routeContext: {
+          ...routeContext,
+          monitorConfigRepository: { find: findMock },
+        } as any,
+      });
+
+      await expect(formatter.getProjectMonitorsForProject()).resolves.toEqual([]);
+      expect(findMock).not.toHaveBeenCalled();
     });
   });
 });
