@@ -23,6 +23,14 @@ const TS_ONLY = {
   to: '2026-11-05T15:00:00.000Z',
 };
 
+// 10:00 on 2026-11-08 holds `metered/with-metric`, with replicas, and `metricless/without-metric`,
+// in the cluster `scout-metricless-cluster`, with an identity and no metric at all.
+const METRICS_ONLY = {
+  types: ['k8s.deployment'],
+  from: '2026-11-08T09:00:00.000Z',
+  to: '2026-11-08T11:00:00.000Z',
+};
+
 // The two suggested filters of `k8s.deployment`: an attribute and an identity field.
 const CLUSTER = 'k8s.cluster.name';
 const NAMESPACE = 'kubernetes.namespace';
@@ -92,6 +100,21 @@ apiTest.describe(
 
         expect(namespaces).toHaveStatusCode(200);
         expect(namespaces.body.values).toStrictEqual(['timeseries']);
+        expect(namespaces.body.errors).toStrictEqual([]);
+        expect(clusters).toHaveStatusCode(200);
+        expect(clusters.body.values).toStrictEqual(['scout-cluster']);
+        expect(clusters.body.errors).toStrictEqual([]);
+      }
+    );
+
+    apiTest(
+      'leaves out the values of documents that carry no metric, as the list does',
+      async ({ apiClient }) => {
+        const namespaces = await postValues(apiClient, { ...METRICS_ONLY, attribute: NAMESPACE });
+        const clusters = await postValues(apiClient, { ...METRICS_ONLY, attribute: CLUSTER });
+
+        expect(namespaces).toHaveStatusCode(200);
+        expect(namespaces.body.values).toStrictEqual(['metered']);
         expect(namespaces.body.errors).toStrictEqual([]);
         expect(clusters).toHaveStatusCode(200);
         expect(clusters.body.values).toStrictEqual(['scout-cluster']);
