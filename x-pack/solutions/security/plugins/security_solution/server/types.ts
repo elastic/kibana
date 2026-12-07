@@ -41,10 +41,7 @@ import type { EndpointInternalFleetServicesInterface } from './endpoint/services
 import type { RiskScoreDataClient } from './lib/entity_analytics/risk_score/risk_score_data_client';
 import type { AssetCriticalityDataClient } from './lib/entity_analytics/asset_criticality';
 import type { IDetectionRulesClient } from './lib/detection_engine/rule_management/logic/detection_rules_client/detection_rules_client_interface';
-import type { PrivilegeMonitoringDataClient } from './lib/entity_analytics/privilege_monitoring/engine/data_client';
-import type { ApiKeyManager as PrivilegedUsersApiKeyManager } from './lib/entity_analytics/privilege_monitoring/auth/api_key';
 import type { ProductFeaturesService } from './lib/product_features_service';
-import type { MonitoringEntitySourceDataClient } from './lib/entity_analytics/privilege_monitoring/data_sources/monitoring_entity_source_data_client';
 import type { MlAuthz } from './lib/machine_learning/authz';
 import type { SiemMigrationClients } from './lib/siem_migrations/types';
 import type { CheckOsqueryResponseActionAuthz } from './endpoint/services/actions/utils/rule_response_actions_validators';
@@ -78,9 +75,6 @@ export interface SecuritySolutionApiRequestHandlerContext {
   getRiskScoreDataClient: () => RiskScoreDataClient;
   getAssetCriticalityDataClient: () => AssetCriticalityDataClient;
   getEntityStoreUpdateClient: () => EntityStoreUpdateClient;
-  getPrivilegeMonitoringDataClient: () => PrivilegeMonitoringDataClient;
-  getMonitoringEntitySourceDataClient: () => MonitoringEntitySourceDataClient;
-  getPrivilegedUserMonitoringApiKeyManager: () => PrivilegedUsersApiKeyManager;
   siemMigrations: SiemMigrationClients;
   getInferenceClient: () => InferenceClient;
   getProductFeatureService: () => ProductFeaturesService;

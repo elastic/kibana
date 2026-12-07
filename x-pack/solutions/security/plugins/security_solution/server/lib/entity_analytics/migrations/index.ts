@@ -13,8 +13,6 @@ import { updateAssetCriticalityMappings } from '../asset_criticality/migrations/
 import { updateRiskScoreMappings } from '../risk_score/migrations/update_risk_score_mappings';
 import { cleanupLegacyRiskEngine } from '../risk_score/migrations/cleanup_previous_risk_engine';
 import { createEventIngestedPipelineInAllNamespaces } from '../utils/event_ingested_pipeline';
-import { updatePrivilegedMonitoringSourceIndex } from '../privilege_monitoring/migrations/update_source_index';
-import { upsertPrivilegedMonitoringEntitySource } from '../privilege_monitoring/migrations/upsert_entity_source';
 import { installPrebuiltWatchlists } from '../watchlists/migrations/install_prebuilt_watchlists';
 import { scheduleAlertEntityIdBackfill } from './backfill_alert_entity_id';
 import type { ExperimentalFeatures } from '../../../../common/experimental_features';
@@ -43,15 +41,6 @@ export interface EntityAnalyticsMigrationsParams {
  * - Update the mapping object [here](../asset_criticality/constants.ts)
  * - Pump the `ASSET_CRITICALITY_MAPPINGS_VERSIONS` version [here](../asset_criticality/constants.ts)
  *
- * ### How to update managed entity sources (privmon/watchlist data sources)?
- * 1. For entity source mappings:
- *     - Update the mapping object [here](../privilege_monitoring/saved_objects/monitoring_entity_source_type.ts)
- *     - Pump the `version` [here](../privilege_monitoring/saved_objects/monitoring_entity_source_type.ts)
- * 2. For entity source matchers: 
- *     - Update the matchers definitions [here](../privilege_monitoring/data_sources/constants.ts)
- *     - Pump the `MANAGED_SOURCES_VERSION` [here](../privilege_monitoring/saved_objects/monitoring_entity_source_type.ts)
- * note: If you change the `latest` property, the transform will reinstall after the engine task runs.
- * 
  * ### How to update prebuilt watchlists?
  * - Update the prebuilt watchlists definitions [here](../watchlists/migrations/install_prebuilt_watchlists.ts)
  * - Pump the `PREBUILT_WATCHLISTS_VERSION` [here](../watchlists/migrations/install_prebuilt_watchlists.ts)
@@ -65,8 +54,6 @@ export const scheduleEntityAnalyticsMigration = async (params: EntityAnalyticsMi
   await updateAssetCriticalityMappings(paramsWithScopedLogger);
   await scheduleAssetCriticalityEcsCompliancyMigration(paramsWithScopedLogger);
   await updateRiskScoreMappings(paramsWithScopedLogger);
-  await updatePrivilegedMonitoringSourceIndex(paramsWithScopedLogger);
-  await upsertPrivilegedMonitoringEntitySource(paramsWithScopedLogger);
 
   if (paramsWithScopedLogger.experimentalFeatures?.entityAnalyticsWatchlistEnabled) {
     await installPrebuiltWatchlists(paramsWithScopedLogger);

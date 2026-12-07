@@ -10,7 +10,6 @@ import { memoize } from 'lodash';
 import type { KibanaRequest, Logger, RequestHandlerContext } from '@kbn/core/server';
 
 import type { BuildFlavor } from '@kbn/config';
-import { MonitoringEntitySourceDataClient } from './lib/entity_analytics/privilege_monitoring/data_sources/monitoring_entity_source_data_client';
 import type { Immutable } from '../common/endpoint/types';
 import type { EndpointAuthz } from '../common/endpoint/types/authz';
 import { AppClientFactory } from './client';
@@ -32,9 +31,6 @@ import type {
   SecuritySolutionApiRequestHandlerContext,
   SecuritySolutionRequestHandlerContext,
 } from './types';
-import { PrivilegeMonitoringDataClient } from './lib/entity_analytics/privilege_monitoring/engine/data_client';
-import { getApiKeyManager as getApiKeyManagerPrivilegedUserMonitoring } from './lib/entity_analytics/privilege_monitoring/auth/api_key';
-import { monitoringEntitySourceType } from './lib/entity_analytics/privilege_monitoring/saved_objects';
 import { getSiemMigrationClients } from './lib/siem_migrations';
 import { calculateRulesAuthz } from './lib/detection_engine/rule_management/authz';
 
@@ -112,15 +108,6 @@ export class RequestContextFactory implements IRequestContextFactory {
     const getAuditLogger = () => security?.audit.asScoped(request);
     const getLogger = () => options.logger;
 
-    const getPrivilegedUserMonitoringApiKeyManager = () =>
-      getApiKeyManagerPrivilegedUserMonitoring({
-        core: coreStart,
-        logger: options.logger,
-        security: startPlugins.security,
-        encryptedSavedObjects: startPlugins.encryptedSavedObjects,
-        request,
-        namespace: getSpaceId(),
-      });
 
     const mlAuthz = buildMlAuthz({
       license: licensing.license,
@@ -191,8 +178,6 @@ export class RequestContextFactory implements IRequestContextFactory {
       getInternalUiSettingsClient: memoize(() =>
         coreStart.uiSettings.asScopedToClient(getInternalSoClient())
       ),
-
-      getPrivilegedUserMonitoringApiKeyManager,
 
       getProductFeatureService: () => productFeaturesService,
 
@@ -272,31 +257,6 @@ export class RequestContextFactory implements IRequestContextFactory {
             auditLogger: getAuditLogger(),
           })
       ),
-      getPrivilegeMonitoringDataClient: memoize(() => {
-        return new PrivilegeMonitoringDataClient({
-          logger: options.logger,
-          clusterClient: coreContext.elasticsearch.client,
-          namespace: getSpaceId(),
-          savedObjects: coreStart.savedObjects,
-          taskManager: startPlugins.taskManager,
-          apiKeyManager: getPrivilegedUserMonitoringApiKeyManager(),
-          auditLogger: coreStart.security.audit.asScoped(request),
-          kibanaVersion: options.kibanaVersion,
-          telemetry: core.analytics,
-          experimentalFeatures: options.config.experimentalFeatures,
-        });
-      }),
-      getMonitoringEntitySourceDataClient: memoize(() => {
-        const soClient = coreContext.savedObjects.getClient({
-          includedHiddenTypes: [monitoringEntitySourceType.name],
-        });
-        return new MonitoringEntitySourceDataClient({
-          logger: options.logger,
-          clusterClient: coreContext.elasticsearch.client,
-          namespace: getSpaceId(),
-          soClient,
-        });
-      }),
       getEntityStoreUpdateClient: memoize(() => {
         const { workflowsExtensions } = startPlugins;
         return startPlugins.entityStore.createCRUDClient(

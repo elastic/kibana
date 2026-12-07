@@ -9,8 +9,8 @@ import type {
   Matcher,
   MonitoringEntitySourceType,
 } from '../../../../../common/api/entity_analytics';
-import type { IntegrationType } from './constants';
-import { INTEGRATION_TYPES } from './constants';
+import type { IntegrationType } from '../../watchlists/entity_sources/infra/constants';
+import { INTEGRATION_TYPES } from '../../watchlists/entity_sources/infra/constants';
 
 export const OKTA_ADMIN_ROLES: string[] = [
   'Super Administrator',

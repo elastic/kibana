@@ -1192,34 +1192,6 @@ export const ENTITY_STORE_API_CALL_EVENT: EventTypeOpts<{
   },
 };
 
-export const PRIVMON_ENGINE_INITIALIZATION_EVENT: EventTypeOpts<{
-  duration: number;
-}> = {
-  eventType: 'privmon_engine_initialization',
-  schema: {
-    duration: {
-      type: 'long',
-      _meta: {
-        description: 'Duration (in seconds) of the privilege monitoring engine initialization',
-      },
-    },
-  },
-};
-
-export const PRIVMON_ENGINE_RESOURCE_INIT_FAILURE_EVENT: EventTypeOpts<{
-  error: string;
-}> = {
-  eventType: 'privmon_engine_resource_init_failure',
-  schema: {
-    error: {
-      type: 'keyword',
-      _meta: {
-        description: 'Error message for a resource initialization failure',
-      },
-    },
-  },
-};
-
 export type AttacksApiCallOperation = 'search' | 'tags' | 'assignees' | 'status';
 
 export const ATTACKS_API_CALL_EVENT: EventTypeOpts<{
@@ -2778,8 +2750,6 @@ export const events = [
   ENTITY_ANALYTICS_AI_TOOL_USAGE_EVENT,
   ENTITY_HIGHLIGHTS_USAGE_EVENT,
   ENTITY_AI_SUMMARY_PERSISTED_EVENT,
-  PRIVMON_ENGINE_INITIALIZATION_EVENT,
-  PRIVMON_ENGINE_RESOURCE_INIT_FAILURE_EVENT,
   WATCHLIST_API_CALL_EVENT,
   ATTACKS_API_CALL_EVENT,
   TELEMETRY_DATA_STREAM_EVENT,
