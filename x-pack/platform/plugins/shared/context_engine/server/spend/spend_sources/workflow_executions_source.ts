@@ -132,8 +132,7 @@ const cachedWithinInput = ({ cachedTokens, inputTokens }: UsageRecord) =>
  * Sums the records of the slices of time, so that how many records a space has depends on its AI
  * indices, workflows and connectors, not on how staggered the attachments are.
  */
-const rollUp = (records: UsageRecord[]): UsageRecord[] => {
-  const rolled = new Map<string, UsageRecord>();
+const rollUpInto = (rolled: Map<string, UsageRecord>, records: UsageRecord[]): void => {
   for (const record of records) {
     const key = [
       record.aiIndexId,
@@ -150,7 +149,6 @@ const rollUp = (records: UsageRecord[]): UsageRecord[] => {
       rolled.set(key, { ...record, cachedTokens: cachedWithinInput(record) });
     }
   }
-  return [...rolled.values()];
 };
 
 const chunk = <T>(items: T[], size: number): T[][] => {
@@ -314,14 +312,14 @@ export const createWorkflowExecutionsSpendSource = ({
     };
 
     const batches = chunk(partial, MAX_PARTIAL_PERIODS_PER_SEARCH);
-    const partialResults: UsageRecord[][] = [];
+    const rolled = new Map<string, UsageRecord>();
     let nextBatch = 0;
     let hasFailed = false;
     const runBatches = async () => {
       while (!hasFailed && nextBatch < batches.length) {
         const index = nextBatch++;
         try {
-          partialResults[index] = await searchPartial(batches[index]);
+          rollUpInto(rolled, await searchPartial(batches[index]));
         } catch (error) {
           hasFailed = true;
           throw error;
@@ -337,6 +335,7 @@ export const createWorkflowExecutionsSpendSource = ({
       throw error;
     });
     const [wholeRecords] = await Promise.all([wholeSearch, ...workers]);
-    return rollUp([...wholeRecords, ...partialResults.flat()]);
+    rollUpInto(rolled, wholeRecords);
+    return [...rolled.values()];
   },
 });

@@ -9,7 +9,12 @@ import { errors } from '@elastic/elasticsearch';
 import type { DiagnosticResult } from '@elastic/elasticsearch';
 import { elasticsearchServiceMock, loggingSystemMock } from '@kbn/core/server/mocks';
 import { MAX_AI_INDEX_AUTOMATIONS } from '../../common/constants';
-import { attachedDreamingWorkflowIdsFor, dreamingWorkflowIdFor } from '../dreaming/schedule';
+import {
+  attachedDreamingWorkflowIdsFor,
+  dreamingWorkflowIdFor,
+  transcriptDreamingBatchWorkflowIdFor,
+  transcriptDreamingWorkflowIdFor,
+} from '../dreaming/schedule';
 import { createSpaceDslFilter } from '../utils/space_filter';
 import { AiIndexService } from './service';
 import {
@@ -746,13 +751,63 @@ describe('AiIndexService', () => {
       const [target] = await service.listSpendTargets(DEFAULT_SPACE);
 
       expect(target.automations).toEqual(
-        attachedDreamingWorkflowIdsFor('customer_support', DEFAULT_SPACE).map((workflowId) => ({
-          workflowId,
-        }))
+        expect.arrayContaining(
+          attachedDreamingWorkflowIdsFor('customer_support', DEFAULT_SPACE).map((workflowId) => ({
+            workflowId,
+          }))
+        )
       );
       expect(target.automations).toEqual(
         expect.arrayContaining([
           { workflowId: dreamingWorkflowIdFor('customer_support', DEFAULT_SPACE) },
+        ])
+      );
+    });
+
+    it('counts the transcript dreaming batch workflow toward transcript dreaming, for managed and attached AI indices', async () => {
+      const transcriptId = transcriptDreamingWorkflowIdFor('customer_support', DEFAULT_SPACE);
+      const batchId = transcriptDreamingBatchWorkflowIdFor('customer_support', DEFAULT_SPACE);
+      mockSearchHits(
+        storedHit({
+          ...aiIndexDocument,
+          managed: true,
+          automations: [],
+          dreaming: preferenceDreaming,
+        }),
+        storedHit(
+          {
+            ...aiIndexDocument,
+            id: 'attached',
+            automations: [
+              {
+                type: 'workflow',
+                value: transcriptDreamingWorkflowIdFor('attached', DEFAULT_SPACE),
+              },
+            ],
+            automation_history: [
+              {
+                type: 'workflow',
+                value: transcriptDreamingWorkflowIdFor('attached', DEFAULT_SPACE),
+                attached_at: '2026-07-03T00:00:00.000Z',
+              },
+            ],
+          },
+          { id: 'attached' }
+        )
+      );
+
+      const [managed, attached] = await service.listSpendTargets(DEFAULT_SPACE);
+
+      expect(managed.automations).toEqual(
+        expect.arrayContaining([{ workflowId: batchId, countsAs: transcriptId }])
+      );
+      expect(attached.automations).toEqual(
+        expect.arrayContaining([
+          {
+            workflowId: transcriptDreamingBatchWorkflowIdFor('attached', DEFAULT_SPACE),
+            countsAs: transcriptDreamingWorkflowIdFor('attached', DEFAULT_SPACE),
+            attachedAt: '2026-07-03T00:00:00.000Z',
+          },
         ])
       );
     });

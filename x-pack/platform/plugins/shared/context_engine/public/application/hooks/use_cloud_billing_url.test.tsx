@@ -6,7 +6,7 @@
  */
 
 import { QueryClient, QueryClientProvider } from '@kbn/react-query';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import React from 'react';
 import { useCloudBillingUrl } from './use_cloud_billing_url';
 
@@ -51,6 +51,30 @@ describe('useCloudBillingUrl', () => {
     );
     expect(result.current).toBeUndefined();
     expect(queryClient.getQueryData(['context_engine', 'cloud_billing_url'])).toBeNull();
+  });
+
+  it('looks an absent billing url up again once it is stale, and keeps a found one', async () => {
+    const getPrivilegedUrls = jest
+      .fn()
+      .mockResolvedValueOnce({})
+      .mockResolvedValue({ billingUrl: 'https://cloud/billing' });
+    mockCloud = { isCloudEnabled: true, getPrivilegedUrls };
+    const key = ['context_engine', 'cloud_billing_url'];
+
+    const first = renderHook(() => useCloudBillingUrl(), { wrapper });
+    await waitFor(() => expect(queryClient.getQueryData(key)).toBeNull());
+    first.unmount();
+    act(() => {
+      queryClient.invalidateQueries(key);
+    });
+    const second = renderHook(() => useCloudBillingUrl(), { wrapper });
+    await waitFor(() => expect(second.result.current).toBe('https://cloud/billing'));
+    expect(
+      queryClient
+        .getQueryCache()
+        .find(key)
+        ?.isStaleByTime(60 * 60 * 1000)
+    ).toBe(false);
   });
 
   it('does not look anything up outside Cloud', () => {

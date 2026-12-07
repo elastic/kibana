@@ -5,8 +5,11 @@
  * 2.0.
  */
 
-import { useQuery } from '@kbn/react-query';
+import { useQuery, useQueryClient } from '@kbn/react-query';
 import { useKibana } from './use_kibana';
+
+const QUERY_KEY = ['context_engine', 'cloud_billing_url'];
+const ABSENT_URL_STALE_TIME_MS = 60 * 1000;
 
 /** The Elastic Cloud billing page, or `undefined` when the cloud plugin does not provide it. */
 export const useCloudBillingUrl = (): string | undefined => {
@@ -14,12 +17,17 @@ export const useCloudBillingUrl = (): string | undefined => {
     services: { cloud },
   } = useKibana();
 
+  const queryClient = useQueryClient();
+  const hasUrl = queryClient.getQueryData<string | null>(QUERY_KEY) != null;
+
   const { data } = useQuery<string | null, Error>({
-    queryKey: ['context_engine', 'cloud_billing_url'],
+    queryKey: QUERY_KEY,
     // `null`, not `undefined`, for an absent url: a query function may not resolve to `undefined`.
     queryFn: async () => (await cloud?.getPrivilegedUrls())?.billingUrl ?? null,
     enabled: cloud?.isCloudEnabled === true,
-    staleTime: Infinity,
+    // A found url never changes; an absent one is looked up again, since the cloud plugin may not
+    // have had it yet.
+    staleTime: hasUrl ? Infinity : ABSENT_URL_STALE_TIME_MS,
     retry: false,
   });
 

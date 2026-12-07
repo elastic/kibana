@@ -43,12 +43,10 @@ const AI_INDEX_SPEND_SECURITY: RouteSecurity = {
 };
 
 /**
- * Both privilege decisions come from the single check the route authorization already made. Without
- * a check result no authorization is in force (security is off), so ordinary reads stay allowed
- * while managed ones stay closed.
+ * Both privilege decisions come from the single check the route authorization already made, and
+ * both need an affirmative result: without one nothing is known about the caller's privileges.
  */
 const canReadWorkflows = (request: KibanaRequest): boolean =>
-  request.authzResult === undefined ||
   WorkflowsManagementOperationPrivileges.read.every(
     (privilege) => request.authzResult?.[privilege] === true
   );

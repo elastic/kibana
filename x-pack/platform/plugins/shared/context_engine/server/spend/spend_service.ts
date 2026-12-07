@@ -140,7 +140,18 @@ export class SpendService implements SpendServiceApi {
     const space = emptySpend();
     const byAiIndex = new Map<string, SpendTotals>();
     const byAiIndexWorkflow = new Map<string, Map<string, SpendTotals>>();
-    for (const record of usage) {
+    const countsAs = new Map<string, string>(
+      targets.flatMap(({ id, automations }) =>
+        automations.flatMap(({ workflowId, countsAs: parent }) =>
+          parent === undefined ? [] : [[`${id}|${workflowId}`, parent] as const]
+        )
+      )
+    );
+    for (const { workflowId: ownWorkflowId, ...rest } of usage) {
+      const record = {
+        ...rest,
+        workflowId: countsAs.get(`${rest.aiIndexId}|${ownWorkflowId}`) ?? ownWorkflowId,
+      };
       if (record.countsTowardSpace !== false) {
         addUsage(space, record, prices);
       }

@@ -43,7 +43,11 @@ import type {
 import { buildManagedAiIndexDocId, createAiIndexStorageClient } from './storage';
 import { deriveAutomationHistory } from './automation_history';
 import type { AiIndexAutomationInterval } from './automation_history';
-import { attachedDreamingWorkflowIdsFor } from '../dreaming/schedule';
+import {
+  attachedDreamingWorkflowIdsFor,
+  transcriptDreamingBatchWorkflowIdFor,
+  transcriptDreamingWorkflowIdFor,
+} from '../dreaming/schedule';
 import { buildTraceQueries } from './trace_queries';
 import { createAiIndexIdentityDslFilter } from '../utils/ai_index_identity_filter';
 
@@ -112,6 +116,8 @@ export interface AiIndexSpendAutomation {
   workflowId: string;
   attachedAt?: string;
   removedAt?: string;
+  /** The workflow whose spend this workflow's runs count toward, when it runs on its behalf. */
+  countsAs?: string;
 }
 
 export interface AiIndexSpendTarget {
@@ -138,7 +144,7 @@ const toSpendAutomations = (document: AiIndexDocument): AiIndexSpendAutomation[]
         !history.some((entry) => entry.value === value && entry.removed_at === undefined)
     )
     .map(({ value }): AiIndexSpendAutomation => ({ workflowId: value }));
-  return [
+  const automations: AiIndexSpendAutomation[] = [
     ...history.map((entry: AiIndexAutomationInterval): AiIndexSpendAutomation => ({
       workflowId: entry.value,
       ...(entry.attached_at !== undefined && { attachedAt: entry.attached_at }),
@@ -150,6 +156,20 @@ const toSpendAutomations = (document: AiIndexDocument): AiIndexSpendAutomation[]
     })),
     ...legacy,
     ...managedDreaming,
+  ];
+  // Transcript dreaming delegates its model calls to a batch workflow that is never attached. Its
+  // runs count toward the transcript dreaming workflow, over the same periods.
+  const transcriptId = transcriptDreamingWorkflowIdFor(document.id, document.space);
+  const batchId = transcriptDreamingBatchWorkflowIdFor(document.id, document.space);
+  return [
+    ...automations,
+    ...automations
+      .filter(({ workflowId }) => workflowId === transcriptId)
+      .map((automation): AiIndexSpendAutomation => ({
+        ...automation,
+        workflowId: batchId,
+        countsAs: transcriptId,
+      })),
   ];
 };
 

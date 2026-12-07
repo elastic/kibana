@@ -294,6 +294,26 @@ describe('SpendService', () => {
       expect(aiIndex.cost_usd).toBe(2);
     });
 
+    it('counts the usage of a workflow that runs on behalf of another toward the other', async () => {
+      const { service } = createService({
+        targets: [
+          {
+            id: 'a',
+            automations: [{ workflowId: 'parent' }, { workflowId: 'batch', countsAs: 'parent' }],
+          },
+        ],
+        records: [usage('a', 1, HAIKU, 'parent'), usage('a', 2, HAIKU, 'batch')],
+      });
+
+      const { ai_index: aiIndex, workflows } = await service.getAiIndexSpend('default', 'a');
+
+      expect(workflows).toEqual([
+        expect.objectContaining({ workflow_id: 'parent', removed: false }),
+      ]);
+      expect(workflows[0].spend.cost_usd).toBe(3);
+      expect(aiIndex.cost_usd).toBe(3);
+    });
+
     it('flags a workflow that is no longer attached, and not one that was re-attached', async () => {
       const { service } = createService({
         targets: [

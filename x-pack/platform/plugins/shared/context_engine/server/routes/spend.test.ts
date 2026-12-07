@@ -55,6 +55,10 @@ describe('spend routes', () => {
     return route;
   };
 
+  const workflowsReadAuthz = Object.fromEntries(
+    WorkflowsManagementOperationPrivileges.read.map((privilege) => [privilege, true])
+  );
+
   const managedReadAuthz = (granted: boolean) =>
     Object.fromEntries(
       WorkflowsManagementOperationPrivileges.readManaged.map((privilege) => [privilege, granted])
@@ -184,7 +188,10 @@ describe('spend routes', () => {
     });
     getWorkflowsSourceByIds.mockResolvedValue([{ id: 'wf-ok', name: 'Nightly' }]);
 
-    await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' } });
+    await callRoute(AI_INDEX_SPEND_PATH, {
+      params: { aiIndexId: 'tickets' },
+      authzResult: workflowsReadAuthz,
+    });
 
     expect(getWorkflowsSourceByIds).toHaveBeenCalledTimes(1);
     expect(getWorkflowsSourceByIds).toHaveBeenCalledWith(
@@ -221,7 +228,10 @@ describe('spend routes', () => {
     // The management API returns soft-deleted workflows only when they are readable.
     getWorkflowsSourceByIds.mockResolvedValue([{ id: 'wf-deleted-readable', name: 'Old nightly' }]);
 
-    await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' } });
+    await callRoute(AI_INDEX_SPEND_PATH, {
+      params: { aiIndexId: 'tickets' },
+      authzResult: workflowsReadAuthz,
+    });
 
     const [{ body }] = response.ok.mock.calls[0] as unknown as [
       { body: { workflows: unknown[]; other_workflows: unknown } },
@@ -318,16 +328,17 @@ describe('spend routes', () => {
       expect(body.other_workflows).toBeUndefined();
     });
 
-    it('fails closed for managed rows only when the privilege result is missing', async () => {
+    it('folds every workflow when the privilege result is missing', async () => {
       mockSpendOfManagedAndPlain();
 
       await callRoute(AI_INDEX_SPEND_PATH, { params: { aiIndexId: 'tickets' } });
 
       const [{ body }] = response.ok.mock.calls[0] as unknown as [
-        { body: { workflows: Array<{ workflow_id: string }>; other_workflows: { count: number } } },
+        { body: { workflows: unknown[]; other_workflows: { count: number } } },
       ];
-      expect(body.workflows.map(({ workflow_id: id }) => id)).toEqual(['wf-plain']);
-      expect(body.other_workflows.count).toBe(2);
+      expect(getWorkflowsSourceByIds).not.toHaveBeenCalled();
+      expect(body.workflows).toEqual([]);
+      expect(body.other_workflows.count).toBe(3);
     });
 
     it('declares reading managed workflows as an extended privilege of the route', () => {
