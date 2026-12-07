@@ -157,18 +157,19 @@ const withWarning = (
 };
 
 export interface StorageProviderFlyoutProps {
-  /** The provider to edit; omitted when adding one */
+  /** The provider to edit; omitted when adding one. A different one resets the form to it. */
   provider?: ExportProvider;
   /** The `id`s of the policy's other providers, for the uniqueness check */
   otherIds: readonly string[];
   isSaving: boolean;
-  /** The server's message when the last provider field save failed */
+  /** Why the last save failed */
   errorMessage?: string;
   /** The server's message when the key save failed, after the provider's fields were saved */
   keyErrorMessage?: string;
   /**
-   * True once the provider's fields are already saved and only the key can still be retried; the
-   * fields become read-only and the only possible save retries the key.
+   * True once only the key is left to save (the provider's fields are already saved); the fields
+   * become read-only, the only possible save retries the key, and a new `provider` keeps the
+   * entered key.
    */
   isKeyOnlyRetry?: boolean;
   onSave: (input: StorageProviderSaveInput) => void;
@@ -213,6 +214,22 @@ export const StorageProviderFlyout = memo<StorageProviderFlyoutProps>(
       isKeyOnlyRetry || !hasKeyReference || isReplacingKey || isAccountNameChanged;
     const trimmedAccountKey = accountKeyInput.trim();
     const hasKeyEntered = showKeyInput && trimmedAccountKey !== '';
+
+    // The provider changed elsewhere (or its fields were just saved): its latest version replaces
+    // the user's edits, in this render (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes)
+    const [formProvider, setFormProvider] = useState(provider);
+    if (provider !== formProvider) {
+      setFormProvider(provider);
+      setValues(toFormValues(provider));
+      setTouched({});
+      // In a key-only retry the new provider is the one whose fields were just saved, and the
+      // entered key is the one still to save
+      if (!isKeyOnlyRetry) {
+        setAccountKeyInput('');
+        setIsKeyTouched(false);
+        setIsReplacingKey(false);
+      }
+    }
 
     const updatedProvider = useMemo(() => toExportProvider(values), [values]);
     const fieldErrors = useMemo(
