@@ -26,6 +26,7 @@ interface TimeoutOptions {
 }
 
 const DEFAULT_LIBRARY_TIMEOUT = 30_000;
+
 /**
  * Dashboard viewport can be slow to appear on cold CI runs (see https://github.com/elastic/kibana/pull/275767);
  * the default 10s flakes on slower agents. Revisit once the root cause is fixed.
@@ -294,12 +295,12 @@ export class DashboardApp {
       );
       await expect(titleButton).toBeVisible({ timeout: DEFAULT_LIBRARY_TIMEOUT });
       await titleButton.click();
-      await this.page.testSubj.waitForSelector(
-        `embeddablePanelHeading-${names[i].replace(/[- ]/g, '')}`,
-        {
-          state: 'visible',
-        }
-      );
+
+      // Strip whitespace only: the panel header builds this subject with
+      // `replace(/\s/g, '')`, so titles keep their hyphens.
+      await this.page.testSubj
+        .locator(`embeddablePanelHeading-${names[i].replace(/\s/g, '')}`)
+        .waitFor({ state: 'visible', timeout: DEFAULT_LIBRARY_TIMEOUT });
     }
     await this.closeLibraryFlyout();
   }
