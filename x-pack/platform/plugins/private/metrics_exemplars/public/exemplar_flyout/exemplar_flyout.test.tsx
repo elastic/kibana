@@ -93,16 +93,12 @@ describe('openExemplarFlyout', () => {
     const { dataViews } = openFlyout(exemplarWithoutSpan);
 
     expect(await screen.findByTestId('docViewer')).toBeInTheDocument();
-    expect(dataViews.create).toHaveBeenCalledWith(
+    expect(dataViews.create).toHaveBeenCalledWith({
       // The id is stable so the service caches the view across flyout openings.
-      {
-        id: 'metrics-exemplars-ad-hoc',
-        title: EXEMPLARS_INDEX_PATTERN,
-        timeFieldName: TIMESTAMP_COLUMN,
-      },
-      undefined,
-      false
-    );
+      id: 'metrics-exemplars-ad-hoc',
+      title: EXEMPLARS_INDEX_PATTERN,
+      timeFieldName: TIMESTAMP_COLUMN,
+    });
     const record = getExemplarRecord(exemplarWithoutSpan);
     expect(getDocViewerProps()).toEqual({
       hit: record,
@@ -156,12 +152,5 @@ describe('openExemplarFlyout', () => {
 
     expect(screen.queryByTestId('docViewer')).not.toBeInTheDocument();
     expect(await screen.findByTestId('docViewer')).toBeInTheDocument();
-  });
-
-  it('tells when the data view could not be created', async () => {
-    openFlyout(exemplarWithoutSpan, getDataViews(jest.fn().mockRejectedValue(new Error('boom'))));
-
-    expect(await screen.findByText('The exemplar fields could not be loaded.')).toBeInTheDocument();
-    expect(screen.queryByTestId('docViewer')).not.toBeInTheDocument();
   });
 });

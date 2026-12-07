@@ -7,7 +7,7 @@
 
 import React, { useMemo } from 'react';
 import useAsync from 'react-use/lib/useAsync';
-import { EuiLoadingSpinner, EuiText } from '@elastic/eui';
+import { EuiLoadingSpinner } from '@elastic/eui';
 import type { CoreStart } from '@kbn/core/public';
 import type { DataViewsPublicPluginStart } from '@kbn/data-views-plugin/public';
 import type { ObservabilityIndexes } from '@kbn/discover-utils';
@@ -39,20 +39,20 @@ interface ExemplarFlyoutProps {
   readonly dataViews: DataViewsPublicPluginStart;
 }
 
-/** Ad hoc data view over the exemplar data streams, so the Table tab shows the mapped field types. */
+/**
+ * Ad hoc data view over the exemplar data streams, so the Table tab shows the mapped field types.
+ * The service reports a failed field fetch itself and returns the view without them, so the flyout
+ * keeps showing the exemplar with its fields untyped.
+ */
 const useAdHocExemplarsDataView = (dataViews: DataViewsPublicPluginStart) =>
   useAsync(
     () =>
-      dataViews.create(
+      dataViews.create({
         // The id is stable, so the service caches the view across flyout openings.
-        {
-          id: 'metrics-exemplars-ad-hoc',
-          title: EXEMPLARS_INDEX_PATTERN,
-          timeFieldName: TIMESTAMP_COLUMN,
-        },
-        undefined,
-        false
-      ),
+        id: 'metrics-exemplars-ad-hoc',
+        title: EXEMPLARS_INDEX_PATTERN,
+        timeFieldName: TIMESTAMP_COLUMN,
+      }),
     [dataViews]
   );
 
@@ -86,17 +86,7 @@ const ExemplarDocViewer = ({ exemplar, indexes, dataViews }: ExemplarFlyoutProps
     () => spanReference && withTraceOverviewTab(indexes, spanReference),
     [indexes, spanReference]
   );
-  const { value: dataView, error } = useAdHocExemplarsDataView(dataViews);
-
-  if (error) {
-    return (
-      <EuiText size="s" color="danger">
-        {i18n.translate('xpack.metricsExemplars.flyout.dataViewError', {
-          defaultMessage: 'The exemplar fields could not be loaded.',
-        })}
-      </EuiText>
-    );
-  }
+  const { value: dataView } = useAdHocExemplarsDataView(dataViews);
 
   if (!dataView) {
     return <EuiLoadingSpinner />;
