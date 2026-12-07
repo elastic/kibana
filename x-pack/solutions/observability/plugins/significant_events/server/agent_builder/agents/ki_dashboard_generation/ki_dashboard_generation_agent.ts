@@ -22,7 +22,7 @@ export const kiDashboardGenerationAgentType = {
   id: KI_DASHBOARD_GENERATION_AGENT_TYPE_ID,
   name: 'KI Dashboard Generation',
   description:
-    'Builds a dashboard for a source from its knowledge indicators, one panel per query, grouped by the entities they are about.',
+    'Builds a dashboard for a source from its visualization knowledge indicators, one panel per chart, grouped by the entities they are about.',
   avatar_icon: 'logoElastic',
   baseConfiguration: {
     instructions,
