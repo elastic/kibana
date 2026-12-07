@@ -214,7 +214,7 @@ export interface EntityFlyoutApi {
 
 /**
  * Developer-facing API to open the new (EUI-based) entity flyouts (host / user / service / generic)
- * and their tool flyouts, in the same mindset as `useExpandableFlyoutApi`, `useDocumentFlyoutApi`,
+ * and their tool flyouts, in the same mindset as `useDocumentFlyoutApi`, `useAttackFlyoutApi`,
  * etc. It encapsulates the provider wiring (`flyoutProviders` + `overlays.openSystemFlyout`, via
  * `useOpenFlyout`) and the per-flyout properties so call sites don't repeat them. `useOpenFlyout`
  * also reports open/close telemetry for every method below.
@@ -564,10 +564,10 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
         (engineType === 'host'
           ? formatFlyoutTitle(HOST_TITLE, entityName)
           : engineType === 'user'
-          ? formatFlyoutTitle(USER_TITLE, entityName)
-          : engineType === 'service'
-          ? formatFlyoutTitle(SERVICE_TITLE, entityName)
-          : GENERIC_ENTITY_TITLE);
+            ? formatFlyoutTitle(USER_TITLE, entityName)
+            : engineType === 'service'
+              ? formatFlyoutTitle(SERVICE_TITLE, entityName)
+              : GENERIC_ENTITY_TITLE);
       writeOnOpen(descriptor);
       const onClose = buildOnClose(null);
       open(
@@ -668,10 +668,10 @@ export const useEntityFlyoutApi = (): EntityFlyoutApi => {
         (engineType === 'host'
           ? formatFlyoutTitle(HOST_TITLE, titleValue)
           : engineType === 'user'
-          ? formatFlyoutTitle(USER_TITLE, titleValue)
-          : engineType === 'service'
-          ? formatFlyoutTitle(SERVICE_TITLE, titleValue)
-          : GENERIC_ENTITY_TITLE);
+            ? formatFlyoutTitle(USER_TITLE, titleValue)
+            : engineType === 'service'
+              ? formatFlyoutTitle(SERVICE_TITLE, titleValue)
+              : GENERIC_ENTITY_TITLE);
       open(
         children,
         {

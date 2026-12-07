@@ -43,7 +43,7 @@ const interaction = (field: string, value: string, negate = false) => ({
 });
 
 const createFilterManager = (appFilters: Filter[] = []) =>
-  ({ getAppFilters: () => appFilters } as unknown as FilterManager);
+  ({ getAppFilters: () => appFilters }) as unknown as FilterManager;
 
 describe('buildInteractionFilters', () => {
   const build = (

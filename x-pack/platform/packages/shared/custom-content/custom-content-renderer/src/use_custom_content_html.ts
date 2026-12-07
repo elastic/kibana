@@ -36,9 +36,13 @@ export interface UseCustomContentHtmlParams {
   euiTheme: EuiThemeComputed;
   isApproximate: boolean;
   projectRouting: ProjectRouting | undefined;
+  /** The dashboard's search session; previews outside a dashboard have none. */
+  searchSessionId?: string;
   query: Query | AggregateQuery | undefined;
   filters: Filter[] | undefined;
   esqlVariables: ESQLControlVariable[] | undefined;
+  /** False until the host has the filters and control values to fetch with; a panel with queries waits. */
+  isFetchContextReady?: boolean;
   isInteractive: boolean;
   /** Records the panel's ES|QL request for the Inspect action. */
   requestAdapter?: RequestAdapter;
@@ -79,9 +83,11 @@ export function useCustomContentHtml({
   euiTheme,
   isApproximate,
   projectRouting,
+  searchSessionId,
   query,
   filters,
   esqlVariables,
+  isFetchContextReady = true,
   isInteractive,
   requestAdapter,
   setApproximationApplied,
@@ -91,11 +97,14 @@ export function useCustomContentHtml({
   // Once for each panel that is shown: a new one on every fetch would reload the frame on every
   // refresh, and gains nothing, as the data cannot see the page.
   const [interactionNonce] = useState(createInteractionNonce);
-  const [isLoading, setIsLoading] = useState(false);
+  // A panel with queries starts loading, so its host never sees it as done before it has fetched.
+  const [isLoading, setIsLoading] = useState(
+    () => Boolean(savedTemplate?.trim()) && esqlQueries.length > 0
+  );
   const [error, setError] = useState<string | undefined>();
 
   const trimmedTemplate = savedTemplate?.trim() || undefined;
-  const { http, uiSettings, search } = services;
+  const { http, uiSettings, search, getNow } = services;
   // Callers build the list inline, so compare it by value to keep it from refetching on every render.
   const stableEsqlQueries = useStableList(esqlQueries);
 
@@ -106,6 +115,12 @@ export function useCustomContentHtml({
       );
       setColumns(NO_COLUMNS);
       setIsLoading(false);
+      setError(undefined);
+      return;
+    }
+
+    if (trimmedTemplate && !isFetchContextReady) {
+      setIsLoading(true);
       setError(undefined);
       return;
     }
@@ -122,6 +137,9 @@ export function useCustomContentHtml({
       fetchEsqlDatasets(search, http, stableEsqlQueries, timeRange, controller.signal, {
         isApproximate,
         projectRouting,
+        searchSessionId,
+        // A refetch the panel starts itself (a template or query edit) stays in the dashboard's session and its now, like Lens.
+        now: getNow?.(),
         query,
         filters,
         esQueryConfig: getEsQueryConfig(uiSettings),
@@ -167,14 +185,17 @@ export function useCustomContentHtml({
     timeRange,
     isApproximate,
     projectRouting,
+    searchSessionId,
     query,
     filters,
     esqlVariables,
+    isFetchContextReady,
     requestAdapter,
     interactionNonce,
     http,
     uiSettings,
     search,
+    getNow,
     setApproximationApplied,
   ]);
 

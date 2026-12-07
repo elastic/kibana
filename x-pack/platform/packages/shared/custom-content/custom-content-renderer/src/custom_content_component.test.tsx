@@ -87,6 +87,31 @@ describe('CustomContentComponent', () => {
     expect(onLoadingChange).toHaveBeenCalledWith(true);
   });
 
+  it('reports loading while it waits for the fetch context, so a dashboard export waits for it', () => {
+    const onLoadingChange = jest.fn();
+    mockUseCustomContentHtml.mockReturnValue({
+      html: '',
+      isLoading: true,
+      error: undefined,
+      noContent: false,
+      columns: new Set<string>(),
+      interactionNonce: NONCE,
+    });
+
+    render(
+      <CustomContentComponent
+        {...defaultProps}
+        isFetchContextReady={false}
+        onLoadingChange={onLoadingChange}
+      />
+    );
+
+    expect(mockUseCustomContentHtml).toHaveBeenCalledWith(
+      expect.objectContaining({ isFetchContextReady: false })
+    );
+    expect(onLoadingChange).toHaveBeenLastCalledWith(true);
+  });
+
   // The chat card renders model output and has no use for the origin of Kibana: a host that does not
   // listen to clicks must not get it.
   it('sandboxes a host that does not listen to clicks to user-initiated top navigation only', () => {
