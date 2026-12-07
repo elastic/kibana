@@ -21,6 +21,10 @@ export const NAV_WATCHES = i18n.translate('xpack.alertzero.chrome.nav.watches', 
   defaultMessage: 'Watches',
 });
 
+export const NAV_TRAILS = i18n.translate('xpack.alertzero.chrome.nav.trails', {
+  defaultMessage: 'Trails',
+});
+
 export const SECURITY_BREADCRUMB = i18n.translate(
   'xpack.alertzero.chrome.breadcrumbs.securityLabel',
   { defaultMessage: 'Security' }

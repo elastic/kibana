@@ -159,6 +159,8 @@
       "@kbn/alerts-ui-shared/*": ["./src/platform/packages/shared/kbn-alerts-ui-shared/*"],
       "@kbn/alertzero-common": ["./x-pack/solutions/security/packages/kbn-alertzero-common"],
       "@kbn/alertzero-common/*": ["./x-pack/solutions/security/packages/kbn-alertzero-common/*"],
+      "@kbn/alertzero-graph": ["./x-pack/solutions/security/packages/kbn-alertzero-graph"],
+      "@kbn/alertzero-graph/*": ["./x-pack/solutions/security/packages/kbn-alertzero-graph/*"],
       "@kbn/alertzero-plugin": ["./x-pack/solutions/security/plugins/alertzero"],
       "@kbn/alertzero-plugin/*": ["./x-pack/solutions/security/plugins/alertzero/*"],
       "@kbn/ambient-common-types": ["./src/platform/packages/private/kbn-ambient-common-types"],

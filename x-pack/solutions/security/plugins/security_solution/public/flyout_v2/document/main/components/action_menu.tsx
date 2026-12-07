@@ -61,6 +61,7 @@ export interface ActionMenuGroupsProps {
   osqueryItems: EuiContextMenuPanelItemDescriptor[];
   runAlertWorkflowItems: EuiContextMenuPanelItemDescriptor[];
   statusItems: EuiContextMenuPanelItemDescriptor[];
+  viewTrailItems: EuiContextMenuPanelItemDescriptor[];
 }
 
 /**
@@ -88,6 +89,7 @@ export const getActionGroups = ({
   osqueryItems,
   runAlertWorkflowItems,
   statusItems,
+  viewTrailItems,
 }: ActionMenuGroupsProps): EuiContextMenuPanelItemDescriptor[][] => {
   const alertManagementItems = [
     ...(!isRemoteDocument && isAlert ? alertAssigneeItems : []),
@@ -108,7 +110,10 @@ export const getActionGroups = ({
     !isRemoteDocument && isAlert ? exceptionItems : [],
     responseActionItems,
     !isRemoteDocument && !isAlert ? noteItems : [],
-    isInSecurityApp ? investigateInTimelineItems : [],
+    [
+      ...(!isRemoteDocument && isAlert ? viewTrailItems : []),
+      ...(isInSecurityApp ? investigateInTimelineItems : []),
+    ],
     !isInSecurityApp ? exploreItems : [],
   ];
 };
@@ -167,6 +172,7 @@ export const ActionMenu = ({
   runDocumentWorkflowPanels,
   statusItems,
   statusPanels,
+  viewTrailItems,
 }: ActionMenuProps) => {
   const items = useMemo(() => {
     const [statusRaw, alertMgmt, exceptions, response, notes, timeline, explore] = getActionGroups({
@@ -187,6 +193,7 @@ export const ActionMenu = ({
       osqueryItems,
       runAlertWorkflowItems,
       statusItems,
+      viewTrailItems,
     });
 
     const orderedItems = withGroupSeparators([
@@ -223,6 +230,7 @@ export const ActionMenu = ({
     reportActionClicked,
     runAlertWorkflowItems,
     statusItems,
+    viewTrailItems,
   ]);
 
   const panels = useMemo(

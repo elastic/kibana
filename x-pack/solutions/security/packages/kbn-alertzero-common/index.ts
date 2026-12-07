@@ -300,3 +300,55 @@ export {
 } from './impl/hunt/hunt_eligible_ioc';
 export { isPlaceholderEmailHost, isPlaceholderEmailIoc } from './impl/hunt/placeholder_email';
 export { isNonRoutableIPv4, isNonRoutableIPv6, isNonRoutableIpIoc } from './impl/ip_ranges';
+
+export {
+  ALERTZERO_TRAIL_ALERT_URL,
+  ALERTZERO_TRAIL_BATCH_URL,
+  ALERTZERO_TRAILS_SUMMARY_URL,
+  ALERTZERO_TRAILS_URL,
+  TRAIL_CLOSE_ALERTS_ACTION_WORKFLOW_ID,
+  TRAIL_EVIDENCE_BOUNDS,
+  TRAIL_EVIDENCE_FIELDS,
+  TRAIL_EXECUTION_TEXT_MAX_LENGTH,
+  TRAIL_INVESTIGATION_BOUNDS,
+  MAX_TRAIL_VERDICT_SCAN,
+  TRAIL_PROPOSAL_CREATION_WORKFLOW_ID,
+  buildTrailAlertUrl,
+  buildTrailBatchUrl,
+} from './trails/trail_constants';
+export {
+  TRAIL_RUN_GROUPS,
+  getTrailRunGroupAlertCount,
+  getTrailRunGroups,
+} from './trails/trail_run_groups';
+export type { TrailRunGroup } from './trails/trail_run_groups';
+export {
+  TRAIL_CONNECTOR_KINDS,
+  TRAIL_CONNECTOR_KIND_BY_LINK,
+  TRAIL_NODE_UNAVAILABLE_DETAIL_MAX_LENGTH,
+  TRAIL_NODE_UNAVAILABLE_REASONS,
+  TRAIL_RANGES,
+} from './trails/trail_types';
+export type {
+  Trail,
+  TrailAlertRef,
+  TrailConnectorKind,
+  TrailDecisionOutcome,
+  TrailEdge,
+  TrailEdgeKind,
+  TrailEvidenceAlert,
+  TrailInvestigationEvent,
+  TrailInvestigationEventKind,
+  TrailLinkKind,
+  TrailListItem,
+  TrailListResponse,
+  TrailNode,
+  TrailNodeStatus,
+  TrailNodeUnavailableReasonCode,
+  TrailOutcome,
+  TrailRange,
+  TrailResolution,
+  TrailSummary,
+  TrailUnavailableReason,
+  TrailVerdict,
+} from './trails/trail_types';

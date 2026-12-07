@@ -7,6 +7,7 @@
 
 export { apiTest, tags } from '@kbn/scout-security';
 export {
+  ALERTZERO_READ_NO_PROPOSALS_ROLE,
   ALERTZERO_READ_NO_SECURITY_ROLE,
   ALERTZERO_READ_ONLY_ROLE,
   HUNT_ALL_ROUTES,
@@ -18,6 +19,8 @@ export {
   HUNT_WRITE_ROUTES,
   SECURITY_READ_ONLY_ROLE,
   TI_HEADERS,
+  TRAILS_FULL_READER_ROLE,
+  TRAILS_READER_ROLE,
 } from './constants';
 export {
   cleanupThreatReportsByIds,
@@ -40,3 +43,29 @@ export {
 } from './helpers';
 export { type SupplyWorkflowKey } from './supply_workflow_ids';
 export { findStepOutput, runWorkflow, waitForExecution } from './workflow_runs';
+export {
+  ALERT_ANALYSIS_WORKFLOW_ID,
+  BATCH_WORKFLOW_ID,
+  CLOSE_ALERTS_ACTION_WORKFLOW_ID,
+  CREATE_PROPOSAL_WORKFLOW_ID,
+  createInvestigation,
+  deleteAlertsIndex,
+  deleteProposals,
+  deleteSpaceRuns,
+  ensureProposalsIndex,
+  EXECUTIONS_INDEX,
+  readWorkflowUid,
+  REVIEW_WORKFLOW_ID,
+  SEEDED_INVESTIGATION_ATTACHMENT_DESCRIPTION,
+  SEEDED_INVESTIGATION_ENTITIES,
+  SEEDED_INVESTIGATION_EVENT_COUNT,
+  SEEDED_INVESTIGATION_NOTE,
+  SEEDED_INVESTIGATION_SUMMARY,
+  seedAlerts,
+  seedBatchRun,
+  seedClassifyRun,
+  seedPendingProposal,
+  STEP_EXECUTIONS_INDEX,
+  type ClassifyVerdictSeed,
+} from './trail_seed';
+export { asRole, getTrailRoute } from './trail_requests';
