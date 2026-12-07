@@ -48,7 +48,7 @@ export const syncConnectorCatalog = async ({
   source: CatalogSource;
   storage: ConnectorCatalogStorage;
   verifier: CatalogVerifier;
-  /** Runs after the manifest is verified and parsed, before any lookup, download, or write. */
+  /** Runs after the manifest is parsed, before any lookup, download, or write. */
   checkManifestUpdate?: CheckCatalogManifestUpdate;
   maxManifestEntries: number;
   logger: Logger;
@@ -60,7 +60,6 @@ export const syncConnectorCatalog = async ({
   const storedManifest = await storage.getManifest(options);
   signal.throwIfAborted();
   const raw = await source.getManifest(options);
-  await verifier.verifyManifest(raw);
   const parsed = parseCatalogManifest(raw, { maxEntries: maxManifestEntries, logger });
   const { catalogVersion, definitions, assets, hasSkippedEntries } = parsed;
   checkManifestUpdate?.({

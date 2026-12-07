@@ -58,8 +58,8 @@ export interface CatalogSource {
   getAsset(entry: CatalogManifestAssetEntry, options?: CatalogRequestOptions): Promise<Buffer>;
 }
 
+/** Checks each definition and asset against the manifest. The source vouches for the manifest. */
 export interface CatalogVerifier {
-  verifyManifest(raw: string): Promise<void>;
   verifyDefinition(entry: CatalogManifestDefinitionEntry, yaml: string): Promise<void>;
   verifyAsset(entry: CatalogManifestAssetEntry, content: Buffer): Promise<void>;
 }

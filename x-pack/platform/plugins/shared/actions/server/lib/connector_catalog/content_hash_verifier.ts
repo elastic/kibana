@@ -19,7 +19,6 @@ const sha256 = (content: string | Buffer): string =>
  * package whose signature verified against Elastic's key, as Fleet does.
  */
 export const createContentHashVerifier = (): CatalogVerifier => ({
-  verifyManifest: async () => {},
   verifyDefinition: async ({ id, version, contentHash }, yaml) => {
     const expected = contentHash.toLowerCase();
     if (!expected.startsWith(SHA256_PREFIX)) {

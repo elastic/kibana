@@ -6,7 +6,6 @@
  */
 
 import { loggingSystemMock } from '@kbn/core-logging-server-mocks';
-import { createAcceptAllCatalogVerifier } from './catalog_verifier';
 import { syncConnectorCatalog } from './sync_connector_catalog';
 import type {
   CatalogSource,
@@ -67,11 +66,9 @@ describe('syncConnectorCatalog', () => {
       createAsset: jest.fn().mockResolvedValue({ created: true }),
       replaceManifest: jest.fn().mockResolvedValue({ replaced: true }),
     };
-    const acceptAll = createAcceptAllCatalogVerifier();
     verifier = {
-      verifyManifest: jest.fn(acceptAll.verifyManifest),
-      verifyDefinition: jest.fn(acceptAll.verifyDefinition),
-      verifyAsset: jest.fn(acceptAll.verifyAsset),
+      verifyDefinition: jest.fn().mockResolvedValue(undefined),
+      verifyAsset: jest.fn().mockResolvedValue(undefined),
     };
   });
 
@@ -86,7 +83,6 @@ describe('syncConnectorCatalog', () => {
     const definition = { id, version, path: definitionUrl, contentHash };
     const asset = { sha256, path: iconPath };
     expect(source.getManifest).toHaveBeenCalledWith(options);
-    expect(verifier.verifyManifest).toHaveBeenCalledWith(manifest);
     expect(storage.getManifest).toHaveBeenCalledWith(options);
     expect(storage.getMissingDefinitions).toHaveBeenCalledWith([{ id, version }], options);
     expect(storage.getMissingAssets).toHaveBeenCalledWith([sha256], options);
@@ -107,7 +103,6 @@ describe('syncConnectorCatalog', () => {
     const callOrder = [
       storage.getManifest,
       source.getManifest,
-      verifier.verifyManifest,
       storage.getMissingDefinitions,
       storage.getMissingAssets,
       source.getDefinition,
@@ -274,19 +269,6 @@ describe('syncConnectorCatalog', () => {
     await expect(run(1)).rejects.toThrow('entry limit');
     expect(storage.getMissingDefinitions).not.toHaveBeenCalled();
     expect(storage.getMissingAssets).not.toHaveBeenCalled();
-    expect(storage.createDefinition).not.toHaveBeenCalled();
-    expect(storage.createAsset).not.toHaveBeenCalled();
-    expect(storage.replaceManifest).not.toHaveBeenCalled();
-  });
-
-  it('stops before looking up, downloading or writing documents if manifest verification fails', async () => {
-    verifier.verifyManifest.mockRejectedValue(new Error('invalid manifest'));
-
-    await expect(run()).rejects.toThrow('invalid manifest');
-    expect(storage.getMissingDefinitions).not.toHaveBeenCalled();
-    expect(storage.getMissingAssets).not.toHaveBeenCalled();
-    expect(source.getDefinition).not.toHaveBeenCalled();
-    expect(source.getAsset).not.toHaveBeenCalled();
     expect(storage.createDefinition).not.toHaveBeenCalled();
     expect(storage.createAsset).not.toHaveBeenCalled();
     expect(storage.replaceManifest).not.toHaveBeenCalled();
