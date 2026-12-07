@@ -8,13 +8,52 @@
  */
 
 import type { RemoteModule } from '@kbn/core-remote-common';
-import { WorkflowExecutorToken, WorkflowLogToken, WorkflowStorageToken } from './tokens';
+import {
+  WorkflowChildToken,
+  WorkflowControlToken,
+  WorkflowDataPlaneToken,
+  WorkflowExecutorToken,
+  WorkflowLogToken,
+  WorkflowStepRunnerToken,
+  WorkflowStorageToken,
+} from './tokens';
 
-export { WorkflowExecutorToken, WorkflowLogToken, WorkflowStorageToken } from './tokens';
+export {
+  WorkflowExecutorToken,
+  WorkflowLogToken,
+  WorkflowStorageToken,
+  WorkflowStepRunnerToken,
+  WorkflowDataPlaneToken,
+  WorkflowControlToken,
+} from './tokens';
 export type { WorkflowExecutorApi, WorkflowLogApi, WorkflowStorageApi } from './tokens';
 
 export const remoteModule: RemoteModule = {
   providers: [
+    {
+      token: WorkflowChildToken,
+      placement: 'coordinator',
+      modulePath: require.resolve('./native_child_api'),
+      exportName: 'NativeChildApi',
+    },
+    {
+      token: WorkflowStepRunnerToken,
+      placement: 'coordinator',
+      modulePath: require.resolve('./workflow_step_runner'),
+      exportName: 'WorkflowStepRunner',
+    },
+    {
+      token: WorkflowDataPlaneToken,
+      placement: 'executor',
+      modulePath: require.resolve('./executor_data_plane'),
+      exportName: 'ExecutorDataPlane',
+    },
+    {
+      token: WorkflowControlToken,
+      placement: 'coordinator',
+      modulePath: require.resolve('./workflow_control'),
+      exportName: 'WorkflowControl',
+    },
     {
       token: WorkflowExecutorToken,
       placement: 'executor',
@@ -24,15 +63,15 @@ export const remoteModule: RemoteModule = {
     },
     {
       token: WorkflowStorageToken,
-      placement: 'coordinator',
-      modulePath: require.resolve('./workflow_storage'),
-      exportName: 'WorkflowStorage',
+      placement: 'executor',
+      modulePath: require.resolve('./executor_storage'),
+      exportName: 'ExecutorStorage',
     },
     {
       token: WorkflowLogToken,
-      placement: 'coordinator',
-      modulePath: require.resolve('./workflow_log'),
-      exportName: 'WorkflowLog',
+      placement: 'executor',
+      modulePath: require.resolve('./executor_log'),
+      exportName: 'ExecutorLog',
     },
   ],
 };

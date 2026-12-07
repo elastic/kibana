@@ -19,6 +19,20 @@ export function createBridge(): {
   } = { loaded: [] };
 
   class Bridge extends RpcTarget {
+    residentSetSize(): number {
+      return process.memoryUsage.rss();
+    }
+
+    memoryUsage(): { pid: number; gcAvailable: boolean; usage: NodeJS.MemoryUsage } {
+      global.gc?.();
+      global.gc?.();
+      return {
+        pid: process.pid,
+        gcAvailable: typeof global.gc === 'function',
+        usage: process.memoryUsage(),
+      };
+    }
+
     loadedModules(): string[] {
       return state.loaded;
     }

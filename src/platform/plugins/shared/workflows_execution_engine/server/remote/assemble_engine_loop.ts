@@ -7,20 +7,40 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
-import type { CoreStart, ElasticsearchClient, KibanaRequest, Logger } from '@kbn/core/server';
+import { randomUUID } from 'node:crypto';
+import type { CoreStart, ElasticsearchClient, KibanaRequest } from '@kbn/core/server';
+import { recordRemoteTiming } from '@kbn/core-remote-common';
 import {
   type EsWorkflowExecution,
   type EsWorkflowStepExecution,
   type WorkflowYaml,
 } from '@kbn/workflows';
 import { WorkflowGraph } from '@kbn/workflows/graph';
-import type { WorkflowLogApi, WorkflowStepCatalogApi, WorkflowStorageApi } from './tokens';
+import type { StepHandlerContext, StepHandlerResult } from '@kbn/workflows-extensions/server';
+import { createNativeChildNode } from './native_child_node';
+import { noopLogger } from './noop_logger';
+import { createRemoteNode } from './remote_node';
+import { createRemoteStepDefinition } from './remote_step_definition';
+import type {
+  WorkflowChildApi,
+  WorkflowDispatchFacts,
+  WorkflowLogApi,
+  WorkflowRunOutcome,
+  WorkflowStepCatalogApi,
+  WorkflowStepDescription,
+  WorkflowStepRunnerApi,
+  WorkflowStorageApi,
+} from './tokens';
 import type { ConnectorExecutor } from '../connector_executor';
 import { defaultWorkflowSettings } from '../default_workflow_settings';
 import type { LogsRepository } from '../repositories/logs_repository';
 import type { StepExecutionRepository } from '../repositories/step_execution_repository';
 import type { WorkflowExecutionRepository } from '../repositories/workflow_execution_repository';
 import { NodesFactory } from '../step/nodes_factory';
+import {
+  createPlannedStepDependencyAnalyzer,
+  type StepDependencyPlan,
+} from '../workflow_context_manager/step_dependency_plan';
 import { StepExecutionRuntimeFactory } from '../workflow_context_manager/step_execution_runtime_factory';
 import { StepIoService } from '../workflow_context_manager/step_io_service';
 import type { ContextDependencies } from '../workflow_context_manager/types';
@@ -28,18 +48,25 @@ import { WorkflowExecutionCursor } from '../workflow_context_manager/workflow_ex
 import { WorkflowExecutionRuntimeManager } from '../workflow_context_manager/workflow_execution_runtime_manager';
 import { WorkflowExecutionState } from '../workflow_context_manager/workflow_execution_state';
 import { WorkflowRuntimeGraph } from '../workflow_context_manager/workflow_runtime_graph';
+import type { IWorkflowEventLogger } from '../workflow_event_logger/types';
 import { WorkflowEventLoggerFactory } from '../workflow_event_logger/workflow_event_logger_factory';
 import { WorkflowEventQueue } from '../workflow_event_logger/workflow_event_queue';
 import { workflowExecutionLoop } from '../workflow_execution_loop/workflow_execution_loop';
 import type { WorkflowTaskManager } from '../workflow_task_manager/workflow_task_manager';
 
 interface EngineLoopRequest {
+  children?: WorkflowChildApi;
   execution: EsWorkflowExecution;
+  dependencyPlan: StepDependencyPlan;
   scopeId: string;
   steps: WorkflowStepCatalogApi;
   storage: WorkflowStorageApi;
   log: WorkflowLogApi;
   resume: boolean;
+  signal: AbortSignal;
+  esClient?: ElasticsearchClient;
+  facts?: WorkflowDispatchFacts;
+  remoteSteps?: { runner: WorkflowStepRunnerApi; descriptions: WorkflowStepDescription[] };
 }
 
 /**
@@ -47,8 +74,11 @@ interface EngineLoopRequest {
  * Plugin start contracts stay on the coordinator. This function calls them through the
  * storage and log capabilities. It does not call `setupDependencies`.
  */
-export async function runWorkflowEngineInWorker(request: EngineLoopRequest): Promise<string> {
+export async function runWorkflowEngineInWorker(
+  request: EngineLoopRequest
+): Promise<WorkflowRunOutcome> {
   const { execution, scopeId, steps, storage, log } = request;
+  recordRemoteTiming('engine_start', { executionId: execution.id, scopeId });
   const compiled = WorkflowGraph.fromWorkflowDefinition(
     execution.workflowDefinition as WorkflowYaml,
     defaultWorkflowSettings
@@ -63,11 +93,12 @@ export async function runWorkflowEngineInWorker(request: EngineLoopRequest): Pro
     logger
   );
   const stepIoService = new StepIoService({
+    dependencyAnalyzer: createPlannedStepDependencyAnalyzer(request.dependencyPlan),
     stepRepository: stepExecutionRepository,
     state: workflowExecutionState,
     // Finite so a later job reloads step outputs from storage. Infinity skips that fetch
     // and assumes the outputs are still in this isolate, which they are not after a pause.
-    evictionMinBytes: 0,
+    evictionMinBytes: request.facts?.evictionMinBytes ?? 0,
     logger,
   });
   const eventQueue = new WorkflowEventQueue(logsRepository(log), logger);
@@ -79,15 +110,23 @@ export async function runWorkflowEngineInWorker(request: EngineLoopRequest): Pro
   );
   const fakeRequest = {} as KibanaRequest;
   const coreStart = {
-    http: { basePath: { publicBaseUrl: 'http://127.0.0.1:5601', serverBasePath: '' } },
+    http: {
+      basePath: {
+        publicBaseUrl: request.facts?.kibanaUrl ?? 'http://127.0.0.1:5601',
+        serverBasePath: '',
+      },
+    },
   } as unknown as CoreStart;
-  const esClient = blockedEsClient();
+  const esClient = request.esClient ?? blockedEsClient();
   const dependencies = contextDependencies({
     coreStart,
     fakeRequest,
     execution,
     steps,
     scopeId,
+    stepIoService,
+    remoteSteps: request.remoteSteps,
+    facts: request.facts,
   });
   const workflowExecutionCursor = new WorkflowExecutionCursor({
     workflowExecutionGraph,
@@ -104,6 +143,40 @@ export async function runWorkflowEngineInWorker(request: EngineLoopRequest): Pro
     coreStart,
     dependencies,
   });
+  if (request.remoteSteps) {
+    const { runner, descriptions } = request.remoteSteps;
+    dependencies.remoteNode = (runtime) => {
+      if (
+        request.children &&
+        (runtime.node.stepType === 'workflow.execute' ||
+          runtime.node.stepType === 'workflow.executeAsync')
+      ) {
+        const maxWorkflowDepth = request.facts?.maxWorkflowDepth;
+        if (maxWorkflowDepth === undefined)
+          throw new Error('Child execution requires dispatch depth policy');
+        return createNativeChildNode({
+          children: request.children,
+          scopeId,
+          runtime,
+          workflowRuntime,
+          stepIoService,
+          maxWorkflowDepth,
+        });
+      }
+      const description = descriptions.find(
+        ({ type, mode }) => type === runtime.node.stepType && mode === 'node'
+      );
+      if (!description) return;
+      return createRemoteNode({
+        description,
+        runner,
+        runtime,
+        workflowRuntime,
+        stepIoService,
+        scopeId,
+      });
+    };
+  }
   const stepExecutionRuntimeFactory = new StepExecutionRuntimeFactory({
     workflowExecutionState,
     stepIoService,
@@ -115,7 +188,7 @@ export async function runWorkflowEngineInWorker(request: EngineLoopRequest): Pro
     dependencies,
   });
   const nodesFactory = new NodesFactory(
-    connectorStandIn(scopeId, storage),
+    connectorStandIn(scopeId, storage, workflowLogger, request.remoteSteps?.runner),
     workflowRuntime,
     workflowLogger,
     workflowExecutionGraph,
@@ -123,7 +196,6 @@ export async function runWorkflowEngineInWorker(request: EngineLoopRequest): Pro
     dependencies,
     stepIoService
   );
-  const abortController = new AbortController();
 
   if (request.resume) {
     await workflowRuntime.resume();
@@ -145,11 +217,14 @@ export async function runWorkflowEngineInWorker(request: EngineLoopRequest): Pro
     esClient,
     fakeRequest,
     coreStart,
-    signal: abortController.signal,
-    workflowTaskManager: taskManagerStandIn(scopeId, storage),
+    signal: request.signal,
+    workflowTaskManager: taskManagerStandIn(scopeId, storage, stepIoService),
   });
 
-  return workflowRuntime.getWorkflowExecution().status;
+  return {
+    status: workflowRuntime.getWorkflowExecution().status,
+    failedStepContext: workflowExecutionState.getLastFailedStepContext(),
+  };
 }
 
 function executionRepository(
@@ -166,6 +241,8 @@ function executionRepository(
         update as Partial<EsWorkflowExecution> & { id: string }
       );
     },
+    getWorkflowExecutionById: (id: string, spaceId: string) =>
+      storage.getExecution(scopeId, id, spaceId),
     getWorkflowExecutionCancelState: (id: string, spaceId: string) =>
       storage.getCancelState(scopeId, id, spaceId),
   } as unknown as WorkflowExecutionRepository;
@@ -188,31 +265,93 @@ function logsRepository(log: WorkflowLogApi): LogsRepository {
   } as unknown as LogsRepository;
 }
 
-function taskManagerStandIn(scopeId: string, storage: WorkflowStorageApi): WorkflowTaskManager {
+function taskManagerStandIn(
+  scopeId: string,
+  storage: WorkflowStorageApi,
+  stepIoService: StepIoService
+): WorkflowTaskManager {
+  const schedule = async (
+    execution: EsWorkflowExecution,
+    resumeAt: Date,
+    kind: Parameters<WorkflowStorageApi['scheduleResume']>[4]
+  ) => {
+    await stepIoService.flush();
+    return storage.scheduleResume(
+      scopeId,
+      execution.id,
+      execution.spaceId,
+      resumeAt.toISOString(),
+      kind
+    );
+  };
   return {
-    scheduleResumeTask: async ({
+    scheduleResumeTask: ({
       workflowExecution,
       resumeAt,
-    }: {
-      workflowExecution: EsWorkflowExecution;
-      resumeAt: Date;
-    }) =>
-      storage.scheduleResume(
+    }: Parameters<WorkflowTaskManager['scheduleResumeTask']>[0]) =>
+      schedule(workflowExecution, resumeAt, 'resume'),
+    scheduleWorkflowGlobalTimeoutResumeTask: ({
+      workflowExecution,
+      resumeAt,
+    }: Parameters<WorkflowTaskManager['scheduleWorkflowGlobalTimeoutResumeTask']>[0]) =>
+      schedule(workflowExecution, resumeAt, 'global_timeout'),
+    ensureWakeTask: async ({
+      executionId,
+      spaceId,
+      runAt,
+    }: Parameters<WorkflowTaskManager['ensureWakeTask']>[0]) => {
+      await stepIoService.flush();
+      await storage.scheduleResume(
         scopeId,
-        workflowExecution.id,
-        workflowExecution.spaceId,
-        resumeAt.toISOString()
-      ),
+        executionId,
+        spaceId,
+        (runAt ?? new Date()).toISOString(),
+        'ensure_wake'
+      );
+    },
+    runExistingResumeTask: async (executionId: string) => {
+      await storage.scheduleResume(scopeId, executionId, '', new Date().toISOString(), 'wake');
+    },
   } as unknown as WorkflowTaskManager;
 }
 
-function connectorStandIn(scopeId: string, storage: WorkflowStorageApi): ConnectorExecutor {
+function connectorStandIn(
+  scopeId: string,
+  storage: WorkflowStorageApi,
+  logger: Pick<IWorkflowEventLogger, 'logWarn'>,
+  runner?: WorkflowStepRunnerApi
+): ConnectorExecutor {
+  const execute = async (params: Parameters<ConnectorExecutor['execute']>[0], system = false) => {
+    if (!runner) return storage.executeConnector(scopeId, { ...params, system });
+    params.abortController.signal.throwIfAborted();
+    const invocationId = randomUUID();
+    const pending = runner.invoke({
+      invocationId,
+      scopeId,
+      phase: 'connector',
+      system,
+      connectorType: params.connectorType,
+      connectorNameOrId: params.connectorNameOrId,
+      input: params.input,
+      aborted: params.abortController.signal.aborted,
+    });
+    const onAbort = () => {
+      void runner
+        .cancel(invocationId)
+        .catch(() => logger.logWarn('Remote connector cancellation failed'));
+    };
+    params.abortController.signal.addEventListener('abort', onAbort, { once: true });
+    try {
+      const result = await pending;
+      return result?.output;
+    } finally {
+      params.abortController.signal.removeEventListener('abort', onAbort);
+    }
+  };
   return {
-    execute: (params: {
-      connectorType: string;
-      connectorNameOrId: string;
-      input: Record<string, unknown>;
-    }) => storage.executeConnector(scopeId, params),
+    execute,
+    executeSystemConnector: (params: Parameters<ConnectorExecutor['executeSystemConnector']>[0]) =>
+      execute({ ...params, connectorNameOrId: `system-connector-${params.connectorType}` }, true),
   } as unknown as ConnectorExecutor;
 }
 
@@ -222,12 +361,18 @@ function contextDependencies({
   execution,
   steps,
   scopeId,
+  stepIoService,
+  remoteSteps,
+  facts,
 }: {
   coreStart: CoreStart;
   fakeRequest: KibanaRequest;
   execution: EsWorkflowExecution;
   steps: WorkflowStepCatalogApi;
   scopeId: string;
+  stepIoService: StepIoService;
+  remoteSteps?: EngineLoopRequest['remoteSteps'];
+  facts?: WorkflowDispatchFacts;
 }): ContextDependencies {
   const attribution = {
     type: 'workflow',
@@ -236,36 +381,89 @@ function contextDependencies({
     runId: execution.id,
   };
   return {
+    runtimeMetadata: {
+      elasticsearchDefinition: (type) =>
+        remoteSteps?.descriptions.find((item) => item.type === type)?.elasticsearch,
+      isSpecConnector: (type) =>
+        remoteSteps?.descriptions.find((item) => item.type.split('.', 2)[0] === type)
+          ?.isSpecConnector ?? false,
+    },
     cloudSetup: undefined,
     coreStart,
     actions: {} as ContextDependencies['actions'],
     taskManager: {} as ContextDependencies['taskManager'],
+    ...(remoteSteps
+      ? {
+          remoteStepDefinition: (stepType, runtime) => {
+            const description = remoteSteps.descriptions.find(({ type }) => type === stepType);
+            if (!description || (description.mode !== 'handler' && description.mode !== 'poll'))
+              return;
+            const definition = createRemoteStepDefinition({
+              description,
+              runner: remoteSteps.runner,
+              runtime,
+              scopeId,
+              flush: () => stepIoService.flush(),
+            });
+            if (steps.supports(stepType) && 'handler' in definition) {
+              return {
+                ...definition,
+                handler: async (context: StepHandlerContext) =>
+                  stepHandlerResult(
+                    await steps.run(
+                      stepType,
+                      scopeId,
+                      { with: context.input, config: context.config },
+                      { attribution, handlerContext: context }
+                    )
+                  ),
+              };
+            }
+            return definition;
+          },
+        }
+      : {}),
     workflowsExtensions: {
-      hasStepDefinition: (stepType: string) => steps.supports(stepType),
+      hasStepDefinition: (stepType: string) =>
+        steps.supports(stepType) ||
+        (remoteSteps?.descriptions.some(
+          ({ type, mode }) => type === stepType && (mode === 'handler' || mode === 'poll')
+        ) ??
+          false),
       getStepDefinition: (stepType: string) => ({
         id: stepType,
-        handler: async (context: { input: unknown; config: unknown }) => {
+        handler: async (context: StepHandlerContext) => {
           const result = await steps.run(
             stepType,
             scopeId,
             { with: context.input, config: context.config },
-            { attribution }
+            { attribution, handlerContext: context }
           );
-          return { output: unwrapOutput(result) };
+          return stepHandlerResult(result);
         },
       }),
     } as unknown as ContextDependencies['workflowsExtensions'],
-    config: { logging: { console: false } } as ContextDependencies['config'],
+    dispatchFacts: facts,
+    config: {
+      logging: { console: false },
+      hitlExternalResume: { enabled: facts?.hitlExternalResumeEnabled ?? false },
+    } as ContextDependencies['config'],
     spaceId: execution.spaceId,
     request: fakeRequest,
   };
 }
 
-function unwrapOutput(result: unknown): unknown {
-  if (result && typeof result === 'object' && 'output' in result) {
-    return (result as { output: unknown }).output;
+function stepHandlerResult(
+  result: Awaited<ReturnType<WorkflowStepCatalogApi['run']>>
+): StepHandlerResult {
+  if (result && typeof result === 'object') {
+    const output = 'output' in result ? result.output : undefined;
+    if ('error' in result && result.error instanceof Error) {
+      return { output, error: result.error };
+    }
+    if ('output' in result) return { output };
   }
-  return result;
+  return { output: result };
 }
 
 function blockedEsClient(): ElasticsearchClient {
@@ -278,23 +476,4 @@ function blockedEsClient(): ElasticsearchClient {
       get: () => fail,
     }
   ) as ElasticsearchClient;
-}
-
-function noopLogger(): Logger {
-  const logger = {
-    debug() {},
-    info() {},
-    warn() {},
-    error() {},
-    trace() {},
-    fatal() {},
-    log() {},
-    isLevelEnabled() {
-      return false;
-    },
-    get() {
-      return logger;
-    },
-  };
-  return logger as unknown as Logger;
 }

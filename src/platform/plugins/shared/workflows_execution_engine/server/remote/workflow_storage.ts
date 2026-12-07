@@ -10,11 +10,8 @@
 import { isMainThread, threadId } from 'node:worker_threads';
 import { remotable } from '@kbn/core-remote-common';
 import type { Logger } from '@kbn/logging';
-import {
-  type EsWorkflowExecution,
-  type EsWorkflowStepExecution,
-  ExecutionStatus,
-} from '@kbn/workflows';
+import type { EsWorkflowExecution, EsWorkflowStepExecution } from '@kbn/workflows';
+import { ExecutionStatus } from '@kbn/workflows-runtime';
 import type { WorkflowStorageApi, WorkflowThreadIdentity } from './tokens';
 import type {
   StepExecutionField,
@@ -27,11 +24,17 @@ export interface WorkflowStorageCallbacks {
     scopeId: string,
     workflowRunId: string,
     spaceId: string,
-    resumeAt: string
+    resumeAt: string,
+    kind?: 'resume' | 'global_timeout' | 'ensure_wake' | 'wake'
   ): Promise<{ taskId: string }>;
   executeConnector(
     scopeId: string,
-    params: { connectorType: string; connectorNameOrId: string; input: Record<string, unknown> }
+    params: {
+      connectorType: string;
+      connectorNameOrId: string;
+      input: Record<string, unknown>;
+      system?: boolean;
+    }
   ): Promise<unknown>;
 }
 
@@ -46,8 +49,7 @@ const REFRESHED_STATUSES = new Set<EsWorkflowExecution['status']>([
 ]);
 
 /**
- * Coordinator-side persistence. The executor decides transitions; this class performs the
- * existing repository reads and writes. It is not loaded in the worker.
+ * Repository-backed persistence shared by Core-bound and direct worker clients.
  */
 @remotable()
 export class WorkflowStorage implements WorkflowStorageApi {
@@ -129,14 +131,20 @@ export class WorkflowStorage implements WorkflowStorageApi {
     scopeId: string,
     workflowRunId: string,
     spaceId: string,
-    resumeAt: string
+    resumeAt: string,
+    kind?: 'resume' | 'global_timeout' | 'ensure_wake' | 'wake'
   ): Promise<{ taskId: string }> {
-    return this.callbacks.scheduleResume(scopeId, workflowRunId, spaceId, resumeAt);
+    return this.callbacks.scheduleResume(scopeId, workflowRunId, spaceId, resumeAt, kind);
   }
 
   async executeConnector(
     scopeId: string,
-    params: { connectorType: string; connectorNameOrId: string; input: Record<string, unknown> }
+    params: {
+      connectorType: string;
+      connectorNameOrId: string;
+      input: Record<string, unknown>;
+      system?: boolean;
+    }
   ): Promise<unknown> {
     return this.callbacks.executeConnector(scopeId, params);
   }

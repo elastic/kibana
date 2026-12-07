@@ -9,6 +9,7 @@
 
 import { createRequire } from 'node:module';
 import { Container } from 'inversify';
+import { recordRemoteTiming } from '@kbn/core-remote-common';
 import type { RemoteWorkerSpec } from '@kbn/core-remote-common';
 
 interface StepInstance {
@@ -63,7 +64,8 @@ export async function buildExecutor(
   spec: RemoteWorkerSpec,
   coordinator: ReadonlyMap<string, unknown>,
   loaded: string[],
-  load: (modulePath: string, exportName: string, loaded: string[]) => unknown = loadExport
+  load: typeof loadExport = loadExport,
+  inProcessOverrides: ReadonlyMap<string, object> = new Map()
 ): Promise<object> {
   const container = new Container();
   for (const id of spec.coordinatorTokenIds) {
@@ -75,6 +77,11 @@ export async function buildExecutor(
   }
 
   for (const provider of spec.executorProviders) {
+    const override = inProcessOverrides.get(provider.tokenId);
+    if (override) {
+      container.bind(Symbol.for(provider.tokenId)).toConstantValue(override);
+      continue;
+    }
     const Ctor = (await load(
       provider.modulePath,
       provider.exportName,
@@ -88,6 +95,8 @@ export async function buildExecutor(
     let constructor: Promise<Constructor<StepInstance>> | undefined;
     factories.set(contribution.stepType, () => ({
       async run(scopeId, input, context) {
+        const cached = constructor !== undefined;
+        const started = performance.now();
         constructor ??= Promise.resolve(
           load(contribution.modulePath, contribution.exportName, loaded)
         ).then((value) => {
@@ -96,6 +105,13 @@ export async function buildExecutor(
           return Ctor;
         });
         const Ctor = await constructor;
+        recordRemoteTiming('contribution_import', {
+          graphId: spec.id,
+          scopeId,
+          stepType: contribution.stepType,
+          cached,
+          durationMs: performance.now() - started,
+        });
         return container.get(Ctor).run(scopeId, input, context);
       },
     }));

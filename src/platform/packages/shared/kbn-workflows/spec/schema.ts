@@ -7,6 +7,7 @@
  * License v3.0 only", or the "Server Side Public License, v 1".
  */
 
+import { LoopStepTypes } from '@kbn/workflows-runtime';
 import { z } from '@kbn/zod/v4';
 import { convertLegacyFieldsToJsonSchema } from './lib/field_conversion';
 import { BaseEventSchema } from './schema/common/base_event';
@@ -258,7 +259,7 @@ export const MaxIterationsSchema = z.union([
 ]);
 export type MaxIterations = z.infer<typeof MaxIterationsSchema>;
 
-export const DEFAULT_LOOP_MAX_ITERATIONS = 2000;
+export { DEFAULT_LOOP_MAX_ITERATIONS } from '@kbn/workflows-runtime';
 
 export const LoopStepPropsSchema = z.object({
   'max-iterations': MaxIterationsSchema.optional(),
@@ -1294,11 +1295,8 @@ const StepSchema = z.lazy(() =>
 );
 export type Step = z.infer<typeof StepSchema>;
 
-export const LoopStepTypes = [
-  ForEachStepSchema.shape.type.value,
-  WhileStepSchema.shape.type.value,
-] as const;
-export type LoopStepType = (typeof LoopStepTypes)[number];
+export { LoopStepTypes } from '@kbn/workflows-runtime';
+export type { LoopStepType } from '@kbn/workflows-runtime';
 
 export const BuiltInStepTypes = [
   ...LoopStepTypes,
@@ -1621,7 +1619,7 @@ export const BaseSerializedErrorSchema = z.object({
   message: z.string(),
   details: z.record(z.string(), z.unknown()).optional(),
 });
-export type SerializedError = z.infer<typeof BaseSerializedErrorSchema>;
+export type { SerializedError } from '@kbn/workflows-runtime';
 
 export const WhileContextSchema = z.object({
   iteration: z.number().int(),

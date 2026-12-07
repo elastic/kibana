@@ -9,60 +9,74 @@
 
 import { inject } from 'inversify';
 import { isMainThread, threadId } from 'node:worker_threads';
-import { recordRemoteHeap, remotable } from '@kbn/core-remote-common';
-import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows';
-import { runWorkflowEngineInWorker } from './assemble_engine_loop';
+import { recordRemoteHeap, recordRemoteTiming, remotable } from '@kbn/core-remote-common';
+import { ExecutionStatus, isTerminalStatus } from '@kbn/workflows-runtime';
 import {
+  type WorkflowChildApi,
+  WorkflowChildToken,
+  type WorkflowDataPlaneApi,
+  WorkflowDataPlaneToken,
   type WorkflowExecutorApi,
   type WorkflowLogApi,
   WorkflowLogToken,
+  type WorkflowRunOutcome,
+  type WorkflowRunRequest,
   type WorkflowStepCatalogApi,
   WorkflowStepCatalogToken,
+  type WorkflowStepDescription,
+  type WorkflowStepRunnerApi,
+  WorkflowStepRunnerToken,
   type WorkflowStorageApi,
   WorkflowStorageToken,
 } from './tokens';
+import { workflowDefinitionHash } from '../workflow_context_manager/step_dependency_plan';
+import { WorkflowTaskManagerAbortError } from '../workflow_task_shutdown';
 
 interface ExecutableStep {
   name?: string;
   type?: string;
   steps?: unknown;
   branches?: unknown;
+  else?: ExecutableStep[];
+  cases?: Array<{ steps?: ExecutableStep[] }>;
+  default?: ExecutableStep[];
+  'on-failure'?: { fallback?: ExecutableStep[] };
 }
 
-/**
- * Steps that finish inside the current task. `if` and `foreach` are in this set.
- * A `wait` of at least five seconds parks and comes back through the resume task.
- */
-const IN_PROCESS_TYPES = new Set(['wait', 'if', 'foreach', 'while', 'switch', 'data.set']);
-
-/**
- * Pauses this proof does not run. They use the same resume entry as a long wait.
- * Parallel also stores branch progress. Human input also sends a message through
- * `executeConnector` and reads `resumeInput`.
- */
-const PARKING_TYPES = new Set([
+const CORE_STEP_TYPES = new Set([
+  'wait',
+  'if',
+  'foreach',
+  'while',
+  'switch',
+  'data.set',
   'parallel',
   'waitForInput',
   'waitForApproval',
-  'workflow.execute',
-  'workflow.executeAsync',
+  'workflow.output',
+  'workflow.fail',
+  'loop.break',
+  'loop.continue',
 ]);
 
 /**
- * Worker entry for one workflow run. The existing step walker runs here.
- * `CoreStart`, Actions, Task Manager, and Workflows Extensions stay on the coordinator.
- * Making those constructors remotable later means splitting the parts that should run
- * in the worker out of the plugin start contracts. This proof does not do that split.
+ * Executes the same engine in either backend with dispatch-bound data clients and lazy nodes.
+ * Plugin-owned phases use the coordinator capability; their implementation graph stays out of the worker.
  */
 @remotable()
 export class WorkflowExecutor implements WorkflowExecutorApi {
+  private stopped = false;
+  private readonly active = new Map<string, AbortController>();
   constructor(
     @inject(WorkflowStepCatalogToken)
     private readonly steps: WorkflowStepCatalogApi,
     @inject(WorkflowStorageToken)
     private readonly storage: WorkflowStorageApi,
     @inject(WorkflowLogToken)
-    private readonly log: WorkflowLogApi
+    private readonly log: WorkflowLogApi,
+    @inject(WorkflowDataPlaneToken) private readonly data?: WorkflowDataPlaneApi,
+    @inject(WorkflowStepRunnerToken) private readonly stepRunner?: WorkflowStepRunnerApi,
+    @inject(WorkflowChildToken) private readonly children?: WorkflowChildApi
   ) {}
 
   async placement(): Promise<{
@@ -83,11 +97,48 @@ export class WorkflowExecutor implements WorkflowExecutorApi {
     return Date.now() - start;
   }
 
-  async run(request: {
-    scopeId: string;
-    workflowRunId: string;
-    spaceId: string;
-  }): Promise<{ status: string }> {
+  async cancel(scopeId: string, reason?: 'task_manager'): Promise<void> {
+    this.active
+      .get(scopeId)
+      ?.abort(reason === 'task_manager' ? new WorkflowTaskManagerAbortError() : undefined);
+  }
+
+  async [Symbol.asyncDispose](): Promise<void> {
+    this.stopped = true;
+    const scopeIds = [...this.active.keys()];
+    for (const controller of this.active.values()) {
+      controller.abort(new Error('Workflow coordinator disconnected'));
+    }
+    await Promise.all(scopeIds.map((scopeId) => this.data?.close(scopeId)));
+  }
+
+  async run(request: WorkflowRunRequest): Promise<WorkflowRunOutcome> {
+    if (this.stopped) throw new Error('Workflow executor is disposed');
+    recordRemoteTiming('received', {
+      executionId: request.workflowRunId,
+      scopeId: request.scopeId,
+    });
+    if (this.active.has(request.scopeId)) throw new Error('Remote scope is already executing');
+    const controller = new AbortController();
+    this.active.set(request.scopeId, controller);
+    let outcome = 'failed';
+    try {
+      await this.data?.open(request.scopeId, request.credentials);
+      const result = await this.execute(request, controller.signal);
+      outcome = result.status;
+      return result;
+    } finally {
+      this.active.delete(request.scopeId);
+      await this.data?.close(request.scopeId);
+      recordRemoteHeap('REMOTE_WORKER_HEAP', outcome);
+    }
+  }
+
+  private async execute(
+    request: WorkflowRunRequest,
+    signal: AbortSignal
+  ): Promise<WorkflowRunOutcome> {
+    signal.throwIfAborted();
     const execution = await this.storage.getExecution(
       request.scopeId,
       request.workflowRunId,
@@ -98,21 +149,43 @@ export class WorkflowExecutor implements WorkflowExecutorApi {
     }
 
     try {
-      this.assertRunnable(execution.workflowDefinition);
+      if (execution.status === ExecutionStatus.PENDING && !execution.startedAt) {
+        throw new Error('Remote workflow execution requires a durable start barrier');
+      }
+      if (
+        !request.dependencyPlan ||
+        request.dependencyPlan.definitionHash !==
+          workflowDefinitionHash(execution.workflowDefinition)
+      ) {
+        throw new Error('Workflow dependency plan does not match the execution definition');
+      }
+      const descriptions = await this.assertRunnable(execution.workflowDefinition);
       const resume =
         execution.status === ExecutionStatus.WAITING ||
         execution.status === ExecutionStatus.WAITING_FOR_INPUT ||
+        execution.status === ExecutionStatus.WAITING_FOR_CHILD ||
         (execution.status === ExecutionStatus.RUNNING && Boolean(execution.currentNodeId));
-      const status = await runWorkflowEngineInWorker({
+      const importStarted = performance.now();
+      const { runWorkflowEngineInWorker } = await import('./assemble_engine_loop');
+      recordRemoteTiming('engine_import', {
+        executionId: execution.id,
+        durationMs: performance.now() - importStarted,
+      });
+      const outcome = await runWorkflowEngineInWorker({
         execution,
+        dependencyPlan: request.dependencyPlan,
+        signal,
         scopeId: request.scopeId,
         steps: this.steps,
         storage: this.storage,
         log: this.log,
         resume,
+        esClient: this.data?.user(request.scopeId),
+        facts: request.facts,
+        children: this.children,
+        remoteSteps: this.stepRunner ? { runner: this.stepRunner, descriptions } : undefined,
       });
-      recordRemoteHeap('REMOTE_WORKER_HEAP', status);
-      return { status };
+      return outcome;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       await this.storage.complete(request.scopeId, {
@@ -121,28 +194,47 @@ export class WorkflowExecutor implements WorkflowExecutorApi {
         error: { type: 'RemoteExecutionError', message },
         startedAt: execution.startedAt,
       });
-      recordRemoteHeap('REMOTE_WORKER_HEAP', 'failed');
       throw error;
     }
   }
 
-  private assertRunnable(definition: { steps?: ExecutableStep[] } | undefined): void {
-    for (const step of walkSteps(definition?.steps)) {
+  private async assertRunnable(
+    definition:
+      | {
+          steps?: ExecutableStep[];
+          settings?: { 'on-failure'?: { fallback?: ExecutableStep[] } };
+        }
+      | undefined
+  ): Promise<WorkflowStepDescription[]> {
+    const references = [
+      ...walkSteps(definition?.steps),
+      ...walkSteps(definition?.settings?.['on-failure']?.fallback),
+    ];
+    for (const step of references) {
       const stepName = step.name ?? step.type ?? 'step';
       if (!step.type) {
         throw new Error(`Remote step "${stepName}" is missing a type`);
       }
-      if (PARKING_TYPES.has(step.type)) {
-        throw new Error(
-          `Unsupported remote step type "${step.type}". Parallel, human input, polling, and child workflows are not run in this remote proof.`
-        );
-      }
-      if (!IN_PROCESS_TYPES.has(step.type) && !this.steps.supports(step.type)) {
+      if (
+        !this.stepRunner &&
+        !CORE_STEP_TYPES.has(step.type) &&
+        !step.type.startsWith('elasticsearch.') &&
+        !this.steps.supports(step.type)
+      ) {
         throw new Error(
           `Unsupported remote step type "${step.type}". Experimental remote execution only runs steps registered for this anchor.`
         );
       }
     }
+    const describedTypes = references
+      .map(({ type }) => type ?? '')
+      .filter((type) => !CORE_STEP_TYPES.has(type));
+    // Catalog-supported (native contribution) types are optional: the coordinator describes them
+    // when it also has a definition, but a catalog-only contribution must not be rejected.
+    const optional = describedTypes.filter((type) => this.steps.supports(type));
+    return this.stepRunner && describedTypes.length
+      ? this.stepRunner.describe(describedTypes, { optional })
+      : [];
   }
 }
 
@@ -156,6 +248,10 @@ function walkSteps(steps: unknown): ExecutableStep[] {
       const record = step as ExecutableStep;
       found.push(record);
       found.push(...walkSteps(record.steps));
+      found.push(...walkSteps(record.else));
+      found.push(...walkSteps(record.default));
+      found.push(...walkSteps(record['on-failure']?.fallback));
+      for (const branch of record.cases ?? []) found.push(...walkSteps(branch.steps));
       if (Array.isArray(record.branches)) {
         for (const branch of record.branches) {
           if (branch && typeof branch === 'object') {
