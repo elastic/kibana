@@ -17043,7 +17043,6 @@
     "xpack.agenticInvestigations.subjects.nestedAlertTriggerLabel": "Déclencheur · Alerte · {start}",
     "xpack.agenticInvestigations.subjects.opensInNewTab": "S’ouvre dans un nouvel onglet",
     "xpack.agenticInvestigations.subjects.slackChannel": "#{channel}",
-    "xpack.agenticInvestigations.subjects.trigger": "Déclenchement",
     "xpack.agenticInvestigations.subjects.triggerLabel": "Déclencheur · {type}",
     "xpack.agenticInvestigations.subjects.type.alert": "Alerte",
     "xpack.agenticInvestigations.subjects.type.manual": "Question",
