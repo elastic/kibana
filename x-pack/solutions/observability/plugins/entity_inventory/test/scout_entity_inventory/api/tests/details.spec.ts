@@ -100,6 +100,43 @@ apiTest.describe(
     );
 
     apiTest(
+      'merges the metrics of a deployment read from both the Agent and the OTel source into one entry',
+      async ({ apiClient }) => {
+        // The archive writes cart-api to state_deployment (available, desired) and k8sclusterreceiver (available, desired, restarts).
+        const response = await postDetails(
+          apiClient,
+          'internal/entity_inventory/entities/k8s.deployment/_details',
+          {
+            from: '2026-11-01T09:00:00.000Z',
+            to: '2026-11-01T11:00:00.000Z',
+            entities: [
+              { 'kubernetes.namespace': 'checkout', 'kubernetes.deployment.name': 'cart-api' },
+            ],
+          }
+        );
+
+        expect(response).toHaveStatusCode(200);
+        const { timeseries, queries }: DetailsResponse = response.body;
+
+        expect(
+          queries.map(({ indexPattern, engine, error }) => ({ indexPattern, engine, error }))
+        ).toStrictEqual([
+          { indexPattern: 'metrics-kubernetes.state_deployment-*', engine: 'TS', error: null },
+          { indexPattern: 'metrics-kubernetes.state_deployment-*', engine: 'FROM', error: null },
+          { indexPattern: 'metrics-k8sclusterreceiver.otel-*', engine: 'TS', error: null },
+          { indexPattern: 'metrics-k8sclusterreceiver.otel-*', engine: 'FROM', error: null },
+        ]);
+        expect(timeseries).toStrictEqual({
+          'k8s.deployment:checkout/cart-api': {
+            'k8s.container.restarts': [{ x: '2026-11-01T10:00:00.000Z', y: 5 }],
+            'k8s.deployment.available': [{ x: '2026-11-01T10:00:00.000Z', y: 3 }],
+            'k8s.deployment.desired': [{ x: '2026-11-01T10:00:00.000Z', y: 3 }],
+          },
+        });
+      }
+    );
+
+    apiTest(
       'reads no other deployment for an unmatched requested entity',
       async ({ apiClient }) => {
         // The archive holds cart-api, payments and ingress in this window; none of them may come back.
