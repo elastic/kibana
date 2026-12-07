@@ -97,4 +97,12 @@ export type EmbeddableServerDefinition<
    * Throws error when panel config is not supported.
    */
   throwOnUnmappedPanel?: (config: EmbeddableState) => void;
+
+  /**
+   * Returns the panel that replaces a panel of this type when containers, such as dashboard, read it.
+   * Receives the EmbeddableState that transformOut returns, and returns the replacement panel type and
+   * config, which the replacement type's schema validates, or `undefined` to leave the panel unchanged.
+   * Throwing drops the panel with a warning.
+   */
+  getReplacementPanel?: (state: EmbeddableState) => { type: string; config: object } | undefined;
 };

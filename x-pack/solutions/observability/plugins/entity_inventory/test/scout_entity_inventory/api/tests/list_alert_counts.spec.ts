@@ -26,14 +26,18 @@ const SPACE_ID = `entity-inventory-alert-counts-${randomUUID()}`;
 const WINDOW = { from: '2026-11-01T09:00:00.000Z', to: '2026-11-01T11:00:00.000Z' };
 const CART_API_ID = 'k8s.deployment:checkout/cart-api';
 
-// The alerts are seeded as one active and one recovered alert in the test space, and two active alerts
-// in the default space, so each space has a different count; see `fixtures/alerts.ts`.
-const TEST_SPACE_COUNT = 1;
-const DEFAULT_SPACE_COUNT = 2;
+// The test space gets an active alert without the maintenance window field, one with an empty list,
+// one in a maintenance window and a recovered alert: the three active ones count, and only the one
+// with a window id counts as in maintenance. The default space gets three active alerts and none in
+// a maintenance window, so the spaces differ in their maintained count; see `fixtures/alerts.ts`.
+const TEST_SPACE_COUNT = 3;
+const TEST_SPACE_IN_MAINTENANCE_COUNT = 1;
+const DEFAULT_SPACE_COUNT = 3;
 
 interface AlertCountsResponse {
   alertCounts?: {
     byEntityId: Record<string, number>;
+    inMaintenanceByEntityId: Record<string, number>;
     errors: Array<{ indexPattern: string; kind: string; status: number | null; reason: string }>;
   };
 }
@@ -72,7 +76,7 @@ apiTest.describe(
       });
 
     apiTest(
-      "counts only the active alerts of the request's space for an entity whose identity they reproduce",
+      "counts the active alerts of the request's space, and those in a maintenance window separately, for an entity whose identity they reproduce",
       async ({ apiClient }) => {
         const response = await postList(apiClient, `s/${SPACE_ID}/`, {
           ...WINDOW,
@@ -82,6 +86,9 @@ apiTest.describe(
         expect(response).toHaveStatusCode(200);
         const { alertCounts }: AlertCountsResponse = response.body;
         expect(alertCounts?.byEntityId[CART_API_ID]).toBe(TEST_SPACE_COUNT);
+        expect(alertCounts?.inMaintenanceByEntityId[CART_API_ID]).toBe(
+          TEST_SPACE_IN_MAINTENANCE_COUNT
+        );
         expect(alertCounts?.errors).toStrictEqual([]);
       }
     );
@@ -94,6 +101,8 @@ apiTest.describe(
         expect(response).toHaveStatusCode(200);
         const { alertCounts }: AlertCountsResponse = response.body;
         expect(alertCounts?.byEntityId[CART_API_ID]).toBe(DEFAULT_SPACE_COUNT);
+        expect(alertCounts?.inMaintenanceByEntityId).toBeDefined();
+        expect(alertCounts?.inMaintenanceByEntityId[CART_API_ID]).toBeUndefined();
         expect(alertCounts?.errors).toStrictEqual([]);
       }
     );

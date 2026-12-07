@@ -5,5 +5,6 @@
  * 2.0.
  */
 
-export const RULE_NAME = `[data-test-subj="ruleName"]`;
-export const INSTALL_SINGLE_RULE_BUTTON = `[data-test-subj*="installSinglePrebuiltRuleButton"]`;
+export { registerUpdateRoute } from './register_update_route';
+export { update } from './update';
+export type { MapUpdateRequestBody, MapUpdateResponseBody } from './types';

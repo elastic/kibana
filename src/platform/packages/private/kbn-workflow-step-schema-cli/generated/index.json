@@ -1830,11 +1830,11 @@
   "variants": {
     "strict": {
       "path": "strict/schema.json",
-      "sha256": "b323bb814c6833076e9a51376cc4486a181e0389c3785f4587ff924dd3053dcd"
+      "sha256": "4072cf1952f3f3c7d9ceeeb418321f8c5583da4bdcf2e1df26c314500e29a89b"
     },
     "template": {
       "path": "template/schema.json",
-      "sha256": "b0045406f2f9dc0d72cfaf2a27a3d0cdb49fd9093994f281a0f752e3ce3e9f36"
+      "sha256": "07a74a5061baf731072a6a65c9e7dc1c2435a8ab728b857d7c63ddec90491d95"
     }
   }
 }
